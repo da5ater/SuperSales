@@ -1,0 +1,62 @@
+---
+name: verify
+description: Verify the Al-Amin CRM (Twenty CRM in this repo) works by driving its web front headless with Playwright the way a user does - sign in, People, create a person, see it, open it. Use after any change to packages/ or alameen/, before claiming a piece is done.
+---
+
+# Verify Al-Amin
+
+Surface: the Twenty web UI at `http://localhost:$FRONT_PORT`, backed by the Twenty server, worker, Postgres and Redis. Everything is driven through the browser. Ports live in `alameen/dev/.env` (defaults: front 3301, server 3300, pg 3332, redis 3379; another worktree uses 3300 + 100 x slot).
+
+Run all commands from the repo root. Prefix every yarn, nx or node command that builds or runs Playwright with:
+
+    export PATH=~/.local/bin:$PATH TMPDIR=~/.cache/alameen-tmp
+
+(`/tmp` is a 3.9 GB RAM disk and fills up; yarn 4 lives in `~/.local/bin`.) One stack at a time: the machine has 7 GB RAM, the whole stack measures about 1.9 GB.
+
+## Launch
+
+    alameen/dev/up.sh
+
+Starts Postgres and Redis (docker compose, project `alameen-dev`, named volume), writes `packages/twenty-server/.env` and `packages/twenty-front/.env`, builds server and front if sources changed (`--rebuild` forces), creates and seeds the database with Twenty's own dev seed on first run, starts server, worker and a static server for the front, waits until each answers, then prints URLs and login. Ready means: server `/healthz` answers, the front serves, worker pid is alive, and the seed workspace exists. The first run after a wipe builds both (about 8 minutes); later runs take seconds. Idempotent: running it with everything up changes nothing.
+
+Dev login (Twenty's seed, workspace "Apple"): `tim@apple.dev` / `tim@apple.dev`.
+
+## Doctor
+
+    node .claude/skills/verify/verify.mjs --doctor
+
+Read-only. Checks the server health endpoint, the front, and that the server, worker and front processes are alive. Exit 3 with the fix when not. Run it first whenever anything looks off. `alameen/dev/status.sh` prints the same processes plus memory.
+
+## Drive
+
+    node .claude/skills/verify/verify.mjs [--only <step>]
+
+Headless chromium through the repo's own `playwright` package. Steps are the `STEPS` list in `verify.mjs` (`sign-in`, `open-people`, `create-person`, `person-in-table`, `open-record`, `delete-person`). Add a step by appending `{ name, run({ page, expect }) }`. Selectors are role, text and placeholder based; Twenty hides zero-width characters in some placeholders, so use the `zw()` helper for those. Steps share one browser session, so `--only` works only for the first step or a step whose precondition you set up.
+
+Every run uses a unique person name (`Verify Probe<millis>`) and soft-deletes it in the last step, so reruns leave no visible test data. Never use real people in new steps; sample phones use `+2010999900xx`.
+
+The run also fails on any browser console error, page error, failed request or HTTP 4xx/5xx, except entries in `ALLOWED_CONSOLE_ERRORS` in `verify.mjs`, each with a written reason. Add to that list only with a reason.
+
+Playwright 1.60 wants chromium revision 1223. If it is missing: `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 npx playwright install chromium`. The override is needed on Ubuntu 26.04 and `verify.mjs` sets it itself there. Warning: `playwright install` deletes other revisions from the shared `~/.cache/ms-playwright`.
+
+## Evidence
+
+Each run writes screenshots to `alameen/dev/.run/verify/<timestamp>/` (gitignored, never removed by `down.sh`). A failing step adds `FAIL-<step>.png`. Read the screenshot before guessing. Proof standards: drive the real UI path, no internal setters; the person must survive a page reload (server-saved); the final step checks the delete took effect. For a new feature, add steps that exercise it through the UI and check a side effect (for example the row after reload, or a GraphQL read), not just the click.
+
+The script ends by printing `status.sh`: RSS of server, worker and front processes plus `docker stats` for the containers, and a total.
+
+## Cleanup
+
+    alameen/dev/down.sh          # stops what up.sh started, keeps data
+    alameen/dev/down.sh --wipe   # also deletes the database volume
+
+Kills by pid file (process group), never by name. Evidence in `alameen/dev/.run/verify/` stays. Always run `down.sh` before ending a session.
+
+## Gotchas
+
+- Each `up.sh` rewrites both package `.env` files from `.example` plus `alameen/dev/.env`. Do not hand-edit them.
+- The server reads `NODE_PORT`, not `PORT`.
+- Seeded data has about 1200 people and 600 companies, plus Twenty's demo objects (Pets, Rockets). Company logos load from the external twenty-icons.com and need internet.
+- Logs: `alameen/dev/.run/{server,worker,front}.log`, builds in `build-*.log`, seed in `db-init.log`.
+
+Feature map: [features/README.md](features/README.md).

@@ -10,7 +10,6 @@ done
 if [ "${1:-}" = "--wipe" ]; then
   log "stopping containers and deleting volumes of $COMPOSE_PROJECT_NAME"
   dc down -v --remove-orphans
-  rm -f "$RUN_DIR"/*.stamp
 else
   log "stopping containers of $COMPOSE_PROJECT_NAME (volumes kept)"
   dc down --remove-orphans
