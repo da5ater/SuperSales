@@ -9,7 +9,7 @@ JSON=false; [ "${1:-}" = "--json" ] && JSON=true
 rows=(); total_kb=0
 for s in server worker front; do
   if is_running "$s"; then
-    pid="$(cat "$(pidfile "$s")")"; kb=0
+    pid="$(our_pid "$s")"; kb=0
     for p in $(tree_pids "$pid"); do
       r="$(awk '/^VmRSS:/ {print $2}' "/proc/$p/status" 2>/dev/null || true)"; kb=$((kb + ${r:-0}))
     done
@@ -23,8 +23,13 @@ while IFS='|' read -r name mem; do
   containers+=("$name|$mib"); total_kb=$((total_kb + ${mib%.*} * 1024))
 done < <(dc ps -q 2>/dev/null | xargs -r docker stats --no-stream --format '{{.Name}}|{{.MemUsage}}' 2>/dev/null)
 
+# Builds made from other sources than the ones on disk now (the running code is not what is in the tree).
+stale=(); stale_build server "$SERVER_OUT" && stale+=(server); stale_build front "$FRONT_OUT" && stale+=(front)
+
 if $JSON; then
-  printf '{"total_mib":%d,"processes":{' $((total_kb / 1024))
+  printf '{"total_mib":%d,"stale":[' $((total_kb / 1024))
+  sep=""; for n in ${stale[@]+"${stale[@]}"}; do printf '%s"%s"' "$sep" "$n"; sep=","; done
+  printf '],"processes":{'
   sep=""; for r in "${rows[@]}"; do IFS='|' read -r n st m <<<"$r"; printf '%s"%s":%s' "$sep" "$n" "$m"; sep=","; done
   printf '},"containers":{'
   sep=""; for r in ${containers[@]+"${containers[@]}"}; do IFS='|' read -r n m <<<"$r"; printf '%s"%s":%s' "$sep" "$n" "${m%.*}"; sep=","; done
@@ -38,4 +43,5 @@ echo
 echo "CONTAINERS (docker stats --no-stream)"
 dc ps -q 2>/dev/null | xargs -r docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' || true
 echo
+[ ${#stale[@]} -eq 0 ] || echo "STALE BUILD: ${stale[*]} (sources changed since the build; run alameen/dev/up.sh)"
 echo "TOTAL: $((total_kb / 1024)) MiB (host process RSS + container usage)"
