@@ -82,7 +82,7 @@ stop_service() {
 
 # Source stamp: HEAD, tracked changes and the contents of untracked files under packages/.
 src_stamp() {
-  { git -C "$REPO_ROOT" rev-parse HEAD
+  { git -C "$REPO_ROOT" rev-parse HEAD:packages
     git -C "$REPO_ROOT" diff HEAD -- packages
     git -C "$REPO_ROOT" ls-files -o --exclude-standard -z packages | (cd "$REPO_ROOT" && xargs -0 -r sha1sum); } | sha1sum | cut -d' ' -f1
 }
