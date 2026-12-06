@@ -33,6 +33,9 @@ set_env() { # file KEY VALUE: replace the line or append it
 log "starting postgres + redis (project $COMPOSE_PROJECT_NAME)"
 dc up -d --wait --quiet-pull >"$RUN_DIR/compose.log" 2>&1 || { cat "$RUN_DIR/compose.log" >&2; die "docker compose up failed"; }
 
+dc exec -T db psql -U postgres -d default -qc 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' >>"$RUN_DIR/compose.log" 2>&1 \
+  || die "could not enable pg_stat_statements (log: $RUN_DIR/compose.log)"
+
 # 2. Env files Twenty reads (both are gitignored upstream) -------------------
 SERVER_URL="http://localhost:$SERVER_PORT"
 FRONT_URL="http://localhost:$FRONT_PORT"
@@ -43,6 +46,11 @@ set_env "$SERVER_DIR/.env" APP_SECRET "$APP_SECRET"
 set_env "$SERVER_DIR/.env" NODE_PORT "$SERVER_PORT"
 set_env "$SERVER_DIR/.env" SERVER_URL "$SERVER_URL"
 set_env "$SERVER_DIR/.env" FRONTEND_URL "$FRONT_URL"
+# Trim by config: no mail/calendar sync, billing or multi-workspace in this single-tenant stack.
+for flag in MESSAGING_PROVIDER_GMAIL_ENABLED MESSAGING_PROVIDER_MICROSOFT_ENABLED CALENDAR_PROVIDER_GOOGLE_ENABLED \
+            CALENDAR_PROVIDER_MICROSOFT_ENABLED IS_IMAP_SMTP_CALDAV_ENABLED IS_BILLING_ENABLED IS_MULTIWORKSPACE_ENABLED; do
+  set_env "$SERVER_DIR/.env" "$flag" false
+done
 cp "$FRONT_DIR/.env.example" "$FRONT_DIR/.env"
 set_env "$FRONT_DIR/.env" REACT_APP_SERVER_BASE_URL "$SERVER_URL"
 set_env "$FRONT_DIR/.env" REACT_APP_PORT "$FRONT_PORT"
@@ -68,6 +76,17 @@ else
   # A worker left over without its server would run on dist we are about to touch: restart them together.
   is_running server || stop_service worker
 fi
+# Config is read at process start, so a changed env file or compose file also restarts what runs from it.
+cfg_hash() { cat "$@" 2>/dev/null | sha1sum | cut -d' ' -f1; }
+SERVER_CFG="$(cfg_hash "$SERVER_DIR/.env" "$DEV_DIR/.env" "$DEV_DIR/docker-compose.yml")"
+FRONT_CFG="$(cfg_hash "$FRONT_DIR/.env" "$DEV_DIR/.env")"
+for pair in "server:$SERVER_CFG" "worker:$SERVER_CFG" "front:$FRONT_CFG"; do
+  svc="${pair%%:*}"
+  if is_running "$svc" && [ "$(cat "$RUN_DIR/$svc.cfg" 2>/dev/null)" != "${pair#*:}" ]; then
+    log "$svc config changed: restarting it"
+    if [ "$svc" = front ]; then stop_service front; else stop_service server; stop_service worker; fi
+  fi
+done
 if $REBUILD || stale_build front "$FRONT_OUT"; then
   is_running front && log "front build is stale: stopping front"
   stop_service front
@@ -117,9 +136,10 @@ start_service() { # name cwd command...
   for _ in $(seq 1 50); do cmdline_has "$pid" "$(svc_marker "$name")" && break; sleep 0.1; done
   cmdline_has "$pid" "$(svc_marker "$name")" || die "$name did not start (log: $RUN_DIR/$name.log)"
   record_pid "$name" "$pid"
+  case "$name" in front) echo "$FRONT_CFG";; *) echo "$SERVER_CFG";; esac >"$RUN_DIR/$name.cfg"
 }
-start_service server "$SERVER_DIR" node dist/main.js
-start_service worker "$SERVER_DIR" node dist/queue-worker/queue-worker.js
+start_service server "$SERVER_DIR" node --max-old-space-size="${SERVER_HEAP_MB:-1024}" dist/main.js
+start_service worker "$SERVER_DIR" node --max-old-space-size="${WORKER_HEAP_MB:-768}" dist/queue-worker/queue-worker.js
 start_service front "$REPO_ROOT" node "$DEV_DIR/serve-front.mjs" "$FRONT_DIR/build" "$FRONT_PORT" "$SERVER_URL"
 
 wait_http "server" "$SERVER_URL/healthz"
