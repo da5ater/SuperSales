@@ -1,9 +1,6 @@
 name: CI
 on:
-  pull_request:
-    branches: [develop, main]
   push:
-    branches: [develop]
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -22,9 +19,13 @@ jobs:
       - name: Pick the diff base
         shell: bash
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          base=$(git merge-base "$BASE_REF" HEAD 2>/dev/null || true)
+          if [ "$GITHUB_REF_NAME" = develop ]; then
+            base=$(git rev-parse -q --verify "$BEFORE^{commit}" || true)
+          else
+            base=$(git merge-base origin/develop HEAD 2>/dev/null || true)
+          fi
           if [ -z "$base" ] || ! git cat-file -e "$base:nx.json" 2>/dev/null; then
             base=$(cat .github/upstream-base)
           fi

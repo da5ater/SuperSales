@@ -18,5 +18,5 @@ Open the branch as a PR into `develop` and merge it with a merge commit (not squ
 ## What differs from upstream
 
 - `README.md` is ours.
-- `.github/workflows/` holds only `ci.yaml`: lint and typecheck of the projects a change touches (`nx affected`). Twenty's own workflows are removed; they need large runners and would spend this private repo's Actions minutes.
-- `.github/upstream-base` is the Twenty commit last merged. CI diffs against it when the PR's base has no Twenty code yet.
+- `.github/workflows/` holds only `ci.yaml`: on every push, lint and typecheck of the projects the branch changed against `develop` (`nx affected`). It runs on push, not on pull requests, because GitHub sent no pull-request event for the import PR. Twenty's own workflows are removed; they need large runners and would spend this private repo's Actions minutes.
+- `.github/upstream-base` is the Twenty commit last merged. CI diffs against it when `develop` has no Twenty code yet.
