@@ -80,15 +80,19 @@ stop_service() {
   rm -f "$(pidfile "$1")"
 }
 
-# Source stamp: HEAD, tracked changes and the contents of untracked files under packages/.
+# Source stamp of one build: the tree of packages/, tracked changes and the contents of untracked
+# files, leaving out the sibling app that build does not use (front never reads server, server never reads front).
+# src_stamp <name>
 src_stamp() {
-  { git -C "$REPO_ROOT" rev-parse HEAD:packages
-    git -C "$REPO_ROOT" diff HEAD -- packages
-    git -C "$REPO_ROOT" ls-files -o --exclude-standard -z packages | (cd "$REPO_ROOT" && xargs -0 -r sha1sum); } | sha1sum | cut -d' ' -f1
+  local skip="twenty-front"; [ "$1" = front ] && skip="twenty-server"
+  local spec=(packages ":(exclude)packages/$skip")
+  { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -v "[[:space:]]packages/$skip$"
+    git -C "$REPO_ROOT" diff HEAD -- "${spec[@]}"
+    git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum); } | sha1sum | cut -d' ' -f1
 }
 # stale_build <name> <output-file>: succeeds when the build is missing or was made from other sources.
 stale_build() {
-  [ -f "$2" ] && [ "$(cat "$RUN_DIR/$1.stamp" 2>/dev/null)" = "$(src_stamp)" ] && return 1
+  [ -f "$2" ] && [ "$(cat "$RUN_DIR/$1.stamp" 2>/dev/null)" = "$(src_stamp "$1")" ] && return 1
   return 0
 }
 SERVER_OUT="$SERVER_DIR/dist/main.js"

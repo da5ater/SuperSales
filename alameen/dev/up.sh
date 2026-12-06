@@ -54,7 +54,7 @@ node_run() { # node entry run in $SERVER_DIR with the server env
 }
 build() { # name nx-target
   log "building $1 (first build takes minutes)"
-  local stamp; stamp="$(src_stamp)"
+  local stamp; stamp="$(src_stamp "$1")"
   (cd "$REPO_ROOT" && npx nx build "$2" --skip-nx-cache >"$RUN_DIR/build-$1.log" 2>&1) \
     || { tail -n 30 "$RUN_DIR/build-$1.log" >&2; die "$1 build failed (log: $RUN_DIR/build-$1.log)"; }
   echo "$stamp" > "$RUN_DIR/$1.stamp"
