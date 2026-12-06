@@ -3,7 +3,7 @@ on:
   push:
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' }}
 permissions:
   contents: read
 jobs:
