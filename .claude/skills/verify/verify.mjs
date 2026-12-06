@@ -11,14 +11,19 @@ import { fileURLToPath } from 'node:url';
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
 
-// Ports come from the same env file the stack was started with.
-const env = Object.fromEntries(
-  readFileSync(join(DEV, '.env'), 'utf8')
-    .split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s).slice(0, 2)),
-);
-const FRONT = `http://localhost:${env.FRONT_PORT}`;
-const SERVER = `http://localhost:${env.SERVER_PORT}`;
-const LOGIN = { email: 'tim@apple.dev', password: 'tim@apple.dev' }; // Twenty's dev seed
+// Ports come from the same env file the stack was started with; null when up.sh has never run here.
+function readEnv() {
+  let text;
+  try { text = readFileSync(join(DEV, '.env'), 'utf8'); } catch { return null; }
+  return Object.fromEntries(
+    text.split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s).slice(0, 2)),
+  );
+}
+const env = readEnv();
+const FRONT = `http://localhost:${env?.FRONT_PORT}`;
+const SERVER = `http://localhost:${env?.SERVER_PORT}`;
+// Twenty's dev seed. VERIFY_PASSWORD exists only so the sign-in step can be shown to fail on a wrong password.
+const LOGIN = { email: 'tim@apple.dev', password: process.env.VERIFY_PASSWORD ?? 'tim@apple.dev' };
 
 // Playwright 1.60 refuses Ubuntu 26.04; its Ubuntu 24.04 build runs fine there.
 if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(readFileSync('/etc/os-release', 'utf8'))) {
@@ -34,8 +39,7 @@ const ALLOWED_CONSOLE_ERRORS = [
 ];
 
 const runId = new Date().toISOString().replace(/[:.]/g, '-');
-const ART = join(DEV, '.run/verify', runId);
-mkdirSync(ART, { recursive: true });
+const ART = join(DEV, '.run/verify', runId); // created by main(), never by --doctor
 const person = { first: 'Verify', last: `Probe${Date.now()}` };
 const fullName = `${person.first} ${person.last}`;
 
@@ -55,7 +59,12 @@ const STEPS = [
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await page.getByPlaceholder('Password').fill(LOGIN.password);
       await page.getByRole('button', { name: 'Sign in' }).click();
-      await expect(page.getByText('People').first(), 'left menu shows People after login');
+      // "People" renders behind the login modal, so it proves nothing. Signed in means the password
+      // field is gone, the URL left the sign-in flow, and the app shell answers a click.
+      try { await page.getByPlaceholder('Password').waitFor({ state: 'hidden', timeout: 15000 }); }
+      catch { throw new Error(`sign-in did not complete: the password field is still shown (wrong credentials?) at ${page.url()}`); }
+      await expect(page.getByText('Ctrl K', { exact: false }).last(), 'signed-in shell (command menu hint) is visible');
+      await expect(page.getByRole('button', { name: 'Create new Person' }).or(page.getByText('People', { exact: true }).first()), 'left menu shows People');
       await shot(page, 'sign-in');
     },
   },
@@ -110,8 +119,10 @@ const STEPS = [
       await expect(page.getByText('This record has been deleted'), 'deleted-record banner');
       await page.getByText('People', { exact: true }).first().click();
       await expect(page.getByRole('button', { name: 'Create new Person' }), 'back on People');
-      await expect(page.getByText('Mark Young').first(), 'table loaded');
-      if (await page.getByText(fullName).count()) throw new Error(`${fullName} is still listed after delete`);
+      await page.reload(); // a fresh load from the server: the client cache cannot hide a failed delete
+      await expect(page.getByRole('button', { name: 'Create new Person' }), 'People after reload');
+      await expect(page.getByText('Mark Young').first(), 'table loaded from the server');
+      if (await page.getByText(fullName).count()) throw new Error(`${fullName} is still listed after delete and reload`);
       await shot(page, 'delete-person');
     },
   },
@@ -130,6 +141,10 @@ const expect = async (locator, what) => {
 
 // Read-only: is the stack worth driving? Exits 3 with the fix when it is not.
 async function doctor() {
+  if (!env) {
+    console.log('alameen/dev/.env is missing, the stack was never started here. Run alameen/dev/up.sh, then retry.');
+    process.exit(3);
+  }
   const problems = [];
   const reach = async (name, url) => {
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) }).catch((e) => ({ ok: false, status: String(e.cause?.code ?? e.message) }));
@@ -143,8 +158,12 @@ async function doctor() {
     console.log(`${mib > 0 ? 'ok  ' : 'DOWN'} process ${name} ${mib} MiB`);
     if (mib === 0) problems.push(name);
   }
+  for (const name of mem.stale ?? []) {
+    console.log(`STALE ${name} build: sources changed since it was built, the running code is old`);
+    problems.push(`${name} build is stale`);
+  }
   if (problems.length) {
-    console.log(`\nNot drivable (${problems.join(', ')}). Run alameen/dev/up.sh, then retry.`);
+    console.log(`\nNot drivable (${problems.join(', ')}). Run alameen/dev/up.sh (it rebuilds and restarts stale builds), then retry.`);
     process.exit(3);
   }
 }
@@ -153,6 +172,12 @@ async function main() {
   await doctor();
   if (process.argv.includes('--doctor')) return;
   const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
+  const selected = STEPS.filter((s) => !only || s.name === only);
+  if (!selected.length) {
+    console.error(`FAIL: --only ${only ?? '(missing name)'} matches no step. Steps: ${STEPS.map((s) => s.name).join(', ')}`);
+    process.exit(2);
+  }
+  mkdirSync(ART, { recursive: true });
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -168,11 +193,24 @@ async function main() {
   });
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
   // Chrome's 'Failed to load resource' console line omits the URL, so record failing responses with it.
-  page.on('response', (r) => r.status() >= 400 && consoleErrors.push(`HTTP ${r.status()} ${r.url()}`));
+  // Twenty answers GraphQL failures with HTTP 200 and an `errors` body, so read those too.
+  const pendingBodies = [];
+  page.on('response', (r) => {
+    if (r.status() >= 400) consoleErrors.push(`HTTP ${r.status()} ${r.url()}`);
+    else if (/\/(graphql|metadata)\b/.test(new URL(r.url()).pathname) && r.request().method() === 'POST') {
+      pendingBodies.push(r.json().then((body) => {
+        for (const b of Array.isArray(body) ? body : [body]) {
+          if (Array.isArray(b?.errors) && b.errors.length) {
+            consoleErrors.push(`GRAPHQL ERRORS ${r.request().postDataJSON()?.operationName ?? '?'}: ${b.errors.map((e) => e.message).join(' | ')}`);
+          }
+        }
+      }).catch(() => {})); // not JSON, or the page navigated away: nothing to read
+    }
+  });
 
   const started = Date.now();
   let failed = null;
-  for (const step of STEPS.filter((s) => !only || s.name === only)) {
+  for (const step of selected) {
     const t0 = Date.now();
     try {
       await step.run({ page, expect });
@@ -185,6 +223,8 @@ async function main() {
     }
   }
 
+  // A streaming response (subscription) never finishes its body; give the rest a few seconds, then move on.
+  await Promise.race([Promise.all(pendingBodies), new Promise((res) => setTimeout(res, 5000))]);
   const unexpected = consoleErrors.filter((e) => !ALLOWED_CONSOLE_ERRORS.some((a) => a.pattern.test(e)));
   if (!failed && unexpected.length) {
     failed = 'console-errors';
