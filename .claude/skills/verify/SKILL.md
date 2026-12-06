@@ -45,6 +45,10 @@ Each run writes screenshots to `alameen/dev/.run/verify/<timestamp>/` (gitignore
 
 The script ends by printing `status.sh`: RSS of server, worker and front processes plus `docker stats` for the containers, and a total.
 
+## Backup and baseline
+
+`alameen/dev/backup.sh [--test-restore]` dumps the database and local file storage to `alameen/dev/.run/backups/<timestamp>/`; with `--test-restore` it restores into a scratch database, checks the Apple person count, and drops it. `alameen/dev/baseline.sh` remeasures cold start, idle RAM and p95 load times (numbers and methods in `features/stack.md`).
+
 ## Cleanup
 
     alameen/dev/down.sh          # stops what up.sh started, keeps data
