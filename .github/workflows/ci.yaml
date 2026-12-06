@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' }}
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/yarn-install
+      - name: Pick the diff base
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = develop ]; then
+            base=$(git rev-parse -q --verify "$BEFORE^{commit}" || true)
+          else
+            base=$(git merge-base origin/develop HEAD 2>/dev/null || true)
+          fi
+          if [ -z "$base" ] || ! git cat-file -e "$base:nx.json" 2>/dev/null; then
+            base=$(cat .github/upstream-base)
+          fi
+          echo "NX_BASE=$base" >> "$GITHUB_ENV"
+          echo "NX_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          git diff --stat "$base" HEAD | tail -1
+      - name: Lint and typecheck affected projects
+        run: npx nx affected -t lint,typecheck --parallel=2 --nxBail
