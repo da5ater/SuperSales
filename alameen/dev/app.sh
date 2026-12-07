@@ -31,7 +31,7 @@ manifest_ids() {
 # Live workspaces without this app at $VERSION, or missing any of its metadata, one id per line. The version
 # alone is not proof: a failed upgrade sync leaves core.application at the new version (seen on Twenty 2.9).
 behind() {
-  local ids; ids="$(manifest_ids)"
+  local ids; ids="$(manifest_ids)" || exit 1
   sql "select w.id from core.workspace w
        where $LIVE
          and (not exists (select 1 from core.application a

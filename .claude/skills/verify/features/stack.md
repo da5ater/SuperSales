@@ -41,3 +41,17 @@ Config behind them: Gmail, Microsoft and Google mail/calendar sync, IMAP/SMTP/Ca
 
 - After `down.sh --wipe` the next `up.sh` keeps the builds and re-seeds the database (about 90 seconds). Editing `packages/` makes the next `up.sh` rebuild and restart what changed (server edit: server and worker; front edit: front); editing the env or compose config restarts what reads it.
 - Only one stack fits in memory comfortably.
+
+## After B5 (alameen app 0.9.0: four objects, about 140 fields, 20 indexes)
+
+Measured 2026-12-07 on the same machine with `alameen/dev/baseline.sh`, then `loads.mjs 25` once more to check the spread.
+
+| Number | B2 | B5 baseline run | B5 second loads run |
+| --- | --- | --- | --- |
+| Cold start | 28.7 s | 36.5 s (compose 4 s, migrations and server boot 30 s, worker 2 s, `app.sh` 1 s with nothing new) | |
+| Idle RAM, whole stack | 1569 MiB | 1563 MiB (server 774, worker 686, front 60, postgres 36, redis 6) | |
+| People list p95 | 3094 ms (median 1978) | 5491 ms (median 2666; two loads over 5 s) | 3479 ms (median 2800) |
+| Person record p95 | 2636 ms | 2872 ms | 2366 ms |
+| Listings list p95 | none | 3774 ms (median 2576) | 3030 ms (median 2004) |
+
+The Listings list is timed like People (new page, until the 20th row) on 25 fake listings, each on a fake property, that `loads.mjs` creates first and destroys after (names start with قياس). Idle RAM did not move. The People list median rose by about 40% across both B5 runs while the person record did not; inferred cause: every cold page load fetches the whole workspace metadata, which now carries four more objects, and the People list renders after it. The first run's p95 is two outliers on a machine in use; the second run is within 13% of B2. Not yet proven: measure the metadata response size and time before and after to confirm.
