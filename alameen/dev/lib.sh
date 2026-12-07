@@ -1,0 +1,98 @@
+DEV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$DEV_DIR/../.." && pwd)"
+RUN_DIR="$DEV_DIR/.run"
+SERVER_DIR="$REPO_ROOT/packages/twenty-server"
+FRONT_DIR="$REPO_ROOT/packages/twenty-front"
+
+# Yarn 4 lives in ~/.local/bin on this machine; /tmp is a small RAM disk.
+export PATH="$HOME/.local/bin:$PATH"
+export TMPDIR="${ALAMEEN_TMPDIR:-$HOME/.cache/alameen-tmp}"
+
+log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+
+ensure_dirs() { mkdir -p "$TMPDIR" "$RUN_DIR"; }
+
+create_env() {
+  [ -f "$DEV_DIR/.env" ] && return 0
+  local secret; secret="$(openssl rand -hex 24)" || die "openssl is required to generate APP_SECRET"
+  [ -n "$secret" ] || die "openssl returned an empty APP_SECRET"
+  cp "$DEV_DIR/.env.example" "$DEV_DIR/.env"
+  sed -i "s|^APP_SECRET=.*|APP_SECRET=$secret|" "$DEV_DIR/.env"
+  log "created alameen/dev/.env (edit ports there for another worktree slot)"
+}
+
+load_env() {
+  [ -f "$DEV_DIR/.env" ] || die "alameen/dev/.env is missing: run alameen/dev/up.sh"
+  set -a; . "$DEV_DIR/.env"; set +a
+  case "$COMPOSE_PROJECT_NAME" in alameen-*) ;; *) die "COMPOSE_PROJECT_NAME must start with alameen-";; esac
+  case "${APP_SECRET:-}" in ""|replace_me_on_first_up) die "APP_SECRET in alameen/dev/.env is empty or still the placeholder: delete the file and rerun up.sh";; esac
+  export COMPOSE_FILE="$DEV_DIR/docker-compose.yml"
+}
+
+dc() { docker compose --project-directory "$DEV_DIR" "$@"; }
+
+# Process helpers. Each service runs in its own session (setsid), so its pid is its group id.
+# A pid file holds "<pid> <start time>" (field 22 of /proc/<pid>/stat). A process only counts as ours
+# when pid, start time and command line all match what we recorded; anything else is a reused pid.
+pidfile() { echo "$RUN_DIR/$1.pid"; }
+svc_marker() {
+  case "$1" in
+    server) echo "dist/main.js";;
+    worker) echo "dist/queue-worker/queue-worker.js";;
+    front) echo "serve-front.mjs";;
+    *) die "unknown service $1";;
+  esac
+}
+proc_start() {
+  local stat; stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
+  stat="${stat##*) }" # drop "pid (comm) " so a comm with spaces cannot shift the fields
+  set -- $stat; echo "${20}" # field 22 overall is the 20th after "pid (comm)"
+}
+proc_pgid() { local stat; stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1; stat="${stat##*) }"; set -- $stat; echo "$3"; }
+cmdline_has() { tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null | grep -qF -- "$2"; }
+record_pid() { echo "$2 $(proc_start "$2")" >"$(pidfile "$1")"; }
+
+our_pid() {
+  local f pid start; f="$(pidfile "$1")"
+  [ -f "$f" ] || return 1
+  read -r pid start <"$f" || true
+  if [ -n "${pid:-}" ] && [ -n "${start:-}" ] && [ "$(proc_start "$pid" 2>/dev/null || true)" = "$start" ] \
+     && cmdline_has "$pid" "$(svc_marker "$1")"; then
+    echo "$pid"; return 0
+  fi
+  rm -f "$f"; return 1
+}
+is_running() { our_pid "$1" >/dev/null; }
+
+stop_service() {
+  local pid; pid="$(our_pid "$1")" || return 0
+  if [ "$(proc_pgid "$pid")" = "$pid" ]; then kill -TERM -- "-$pid" 2>/dev/null || true; else kill -TERM "$pid" 2>/dev/null || true; fi
+  for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "$pid" 2>/dev/null && is_running "$1"; then
+    if [ "$(proc_pgid "$pid")" = "$pid" ]; then kill -KILL -- "-$pid" 2>/dev/null || true; else kill -KILL "$pid" 2>/dev/null || true; fi
+  fi
+  rm -f "$(pidfile "$1")"
+}
+
+# Source stamp of one build: the tree of packages/, tracked changes and the contents of untracked
+# files, leaving out the sibling app that build does not use (front never reads server, server never reads front).
+src_stamp() {
+  local skip="twenty-front"; [ "$1" = front ] && skip="twenty-server"
+  local spec=(packages ":(exclude)packages/$skip")
+  { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -v "[[:space:]]packages/$skip$"
+    git -C "$REPO_ROOT" diff HEAD -- "${spec[@]}"
+    git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum); } | sha1sum | cut -d' ' -f1
+}
+stale_build() {
+  [ -f "$2" ] && [ "$(cat "$RUN_DIR/$1.stamp" 2>/dev/null)" = "$(src_stamp "$1")" ] && return 1
+  return 0
+}
+SERVER_OUT="$SERVER_DIR/dist/main.js"
+FRONT_OUT="$FRONT_DIR/build/index.html"
+
+tree_pids() {
+  local p="$1"
+  echo "$p"
+  for c in $(pgrep -P "$p" 2>/dev/null); do tree_pids "$c"; done
+}
