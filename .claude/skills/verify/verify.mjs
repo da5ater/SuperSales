@@ -155,6 +155,13 @@ async function doctor() {
     console.log(`STALE ${name} build: sources changed since it was built, the running code is old`);
     problems.push(`${name} build is stale`);
   }
+  // Twenty swallows a failed pre-install at workspace creation, so assert the end state per workspace.
+  try {
+    console.log(execFileSync(join(DEV, 'app.sh'), ['--check'], { encoding: 'utf8' }).trimEnd());
+  } catch (e) {
+    console.log(`${e.stdout ?? ''}${e.stderr ?? ''}`.trimEnd() || `FAIL alameen app check: ${e.message}`);
+    problems.push('alameen app missing or old on a workspace');
+  }
   if (problems.length) {
     console.log(`\nNot drivable (${problems.join(', ')}). Run alameen/dev/up.sh (it rebuilds and restarts stale builds), then retry.`);
     process.exit(3);

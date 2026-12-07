@@ -1,0 +1,126 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { appBuild } from 'twenty-sdk/cli';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+const APP_PATH = join(__dirname, '../..');
+const ARABIC = /\p{Script=Arabic}/u;
+
+// The parts of the built .twenty/output/manifest.json this test reads.
+type Field = {
+  name: string;
+  label: string;
+  objectUniversalIdentifier: string;
+  options?: { value: string; label: string }[];
+};
+type Manifest = {
+  application: { displayName: string };
+  objects: {
+    universalIdentifier: string;
+    nameSingular: string;
+    labelSingular: string;
+    labelPlural: string;
+    fields: Field[];
+  }[];
+  fields: Field[];
+  views?: { name: string }[];
+  navigationMenuItems?: { name?: string }[];
+};
+
+// Default fields Twenty adds to every object that the UI never shows (system columns and the
+// morph relations behind the Timeline, Files, Notes and Tasks tabs, whose tab titles Twenty translates).
+const HIDDEN_DEFAULT_FIELDS = new Set([
+  'id',
+  'position',
+  'searchVector',
+  'timelineActivities',
+  'attachments',
+  'noteTargets',
+  'taskTargets',
+]);
+
+let manifest: Manifest;
+
+beforeAll(async () => {
+  const result = await appBuild({ appPath: APP_PATH });
+
+  if (!result.success) throw new Error(result.error.message);
+  manifest = JSON.parse(
+    readFileSync(join(result.data.outputDir, 'manifest.json'), 'utf8'),
+  );
+});
+
+// One line per entity: where it sits (by name, not by array index) and its universalIdentifier.
+const identities = (node: unknown, path: string, out: string[]): string[] => {
+  if (Array.isArray(node)) {
+    node.forEach((child, index) => {
+      const name =
+        child?.nameSingular ?? child?.name ?? child?.value ?? child?.label;
+
+      identities(child, `${path}/${name ?? index}`, out);
+    });
+  } else if (node !== null && typeof node === 'object') {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'universalIdentifier' && typeof value === 'string') {
+        out.push(`${path} ${value}`);
+      } else {
+        identities(value, `${path}.${key}`, out);
+      }
+    }
+  }
+
+  return out;
+};
+
+describe('alameen manifest', () => {
+  it('keeps every universalIdentifier (a changed one drops the entity and its data)', () => {
+    expect(identities(manifest, '', []).sort()).toMatchSnapshot();
+  });
+
+  it('labels everything a user sees in Arabic', () => {
+    const notArabic: string[] = [];
+    const expectArabic = (where: string, text: string | undefined) => {
+      if (!text || !ARABIC.test(text)) notArabic.push(`${where}: ${text}`);
+    };
+
+    expectArabic('application', manifest.application.displayName);
+    for (const object of manifest.objects) {
+      expectArabic(`${object.nameSingular} singular`, object.labelSingular);
+      expectArabic(`${object.nameSingular} plural`, object.labelPlural);
+      for (const field of object.fields) {
+        if (HIDDEN_DEFAULT_FIELDS.has(field.name)) continue;
+        expectArabic(`${object.nameSingular}.${field.name}`, field.label);
+        for (const option of field.options ?? []) {
+          expectArabic(`${object.nameSingular}.${field.name} option`, option.label);
+        }
+      }
+    }
+    const ourObjects = new Set(manifest.objects.map((o) => o.universalIdentifier));
+
+    for (const field of manifest.fields) {
+      // Reverse sides of the default relations live on Twenty's own hidden objects.
+      if (!ourObjects.has(field.objectUniversalIdentifier) && field.name.startsWith('target')) continue;
+      expectArabic(`field ${field.name}`, field.label);
+    }
+    for (const view of manifest.views ?? []) expectArabic(`view ${view.name}`, view.name);
+    for (const item of manifest.navigationMenuItems ?? []) {
+      if (item.name !== undefined) expectArabic(`menu ${item.name}`, item.name);
+    }
+
+    expect(notArabic).toEqual([]);
+  });
+
+  it('keeps API names English: camelCase fields, UPPER_SNAKE option keys', () => {
+    const bad: string[] = [];
+
+    for (const field of [...manifest.objects.flatMap((o) => o.fields), ...manifest.fields]) {
+      if (!/^[a-z][a-zA-Z0-9]*$/.test(field.name)) bad.push(field.name);
+      for (const option of field.options ?? []) {
+        if (!/^[A-Z][A-Z0-9_]*$/.test(option.value)) bad.push(`${field.name}=${option.value}`);
+      }
+    }
+
+    expect(bad).toEqual([]);
+  });
+});

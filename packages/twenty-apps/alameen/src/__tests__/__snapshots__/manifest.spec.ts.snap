@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`alameen manifest > keeps every universalIdentifier (a changed one drops the entity and its data) 1`] = `
+[
+  ".application 723f1765-8d4f-4f03-b568-12cbc34d2d2c",
+  ".roles/عقارات الأمين 4ee9774e-f34b-500d-ae04-2547bd6da51f",
+]
+`;

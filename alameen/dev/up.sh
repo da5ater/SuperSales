@@ -136,6 +136,10 @@ wait_http "front" "$FRONT_URL/"
 sleep 2; is_running worker || { tail -n 30 "$RUN_DIR/worker.log" >&2; die "worker exited (log: $RUN_DIR/worker.log)"; }
 log "worker running (pid $(our_pid worker))"
 
+# The alameen app (Property, Sighting, Listing, Area): publish it when its version went up and install it on
+# every workspace behind. Idempotent: with nothing new it builds, finds every workspace current, and changes nothing.
+"$DEV_DIR/app.sh" || die "alameen app install failed (see above)"
+
 cat <<MSG
 
 Al-Amin dev stack is up in $((SECONDS - START))s
