@@ -1,0 +1,26 @@
+import { defineView, ViewKey, ViewType } from 'twenty-sdk/define';
+
+import { LISTING, uid } from 'src/ids';
+import { columns } from 'src/views/columns';
+
+const F = LISTING.field;
+
+export default defineView({
+  universalIdentifier: uid('view.listings'),
+  name: 'كل العروض',
+  objectUniversalIdentifier: LISTING.object,
+  key: ViewKey.INDEX,
+  type: ViewType.TABLE,
+  icon: 'IconTag',
+  position: 0,
+  fields: columns('view.listings', [
+    F.name,
+    F.property,
+    F.status,
+    F.askingPrice,
+    F.lastConfirmedAt,
+    F.listedAt,
+    F.owner,
+    F.negotiable,
+  ]),
+});

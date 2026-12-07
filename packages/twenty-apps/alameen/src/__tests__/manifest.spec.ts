@@ -26,7 +26,10 @@ type Manifest = {
   fields: Field[];
   views?: { name: string }[];
   navigationMenuItems?: { name?: string }[];
+  pageLayouts?: { name: string; tabs?: Tab[] }[];
+  pageLayoutTabs?: Tab[];
 };
+type Tab = { title: string; widgets?: { title: string }[] };
 
 // Default fields Twenty adds to every object that the UI never shows (system columns and the
 // morph relations behind the Timeline, Files, Notes and Tasks tabs, whose tab titles Twenty translates).
@@ -114,6 +117,16 @@ describe('alameen manifest', () => {
     for (const view of manifest.views ?? []) expectArabic(`view ${view.name}`, view.name);
     for (const item of manifest.navigationMenuItems ?? []) {
       if (item.name !== undefined) expectArabic(`menu ${item.name}`, item.name);
+    }
+    for (const layout of manifest.pageLayouts ?? []) expectArabic(`page layout ${layout.name}`, layout.name);
+    const tabs = [
+      ...(manifest.pageLayouts ?? []).flatMap((layout) => layout.tabs ?? []),
+      ...(manifest.pageLayoutTabs ?? []),
+    ];
+
+    for (const tab of tabs) {
+      expectArabic(`tab ${tab.title}`, tab.title);
+      for (const widget of tab.widgets ?? []) expectArabic(`widget ${widget.title}`, widget.title);
     }
 
     expect(notArabic).toEqual([]);

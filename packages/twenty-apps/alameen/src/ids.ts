@@ -81,6 +81,7 @@ export const PROPERTY = objectIds('property', [
   'purpose',
   'notes',
   'sightings',
+  'listings',
 ]);
 
 export const SIGHTING = objectIds('sighting', [
@@ -97,7 +98,24 @@ export const SIGHTING = objectIds('sighting', [
   'notes',
 ]);
 
+export const LISTING = objectIds('listing', [
+  ...DEFAULT,
+  'property',
+  'owner',
+  'status',
+  'lastConfirmedAt',
+  'listedAt',
+  'askingPrice',
+  'bottomPrice',
+  'priceDropPlan',
+  'downPaymentPercent',
+  'installmentYears',
+  'negotiable',
+  'bumpFrequency',
+]);
+
 // Fields we add to Twenty's own Person object.
 export const PERSON = {
   postedSightings: uid('person.postedSightings'),
+  ownedListings: uid('person.ownedListings'),
 };
