@@ -76,11 +76,13 @@ stop_service() {
 }
 
 # Source stamp of one build: the tree of packages/, tracked changes and the contents of untracked
-# files, leaving out the sibling app that build does not use (front never reads server, server never reads front).
+# files, leaving out the sibling app that build does not use (front never reads server, server never reads front)
+# and packages/twenty-apps, which neither build reads (no nx project there, none in either build's dependency
+# graph). Our alameen app lives there and ships through alameen/dev/app.sh, not through these builds.
 src_stamp() {
   local skip="twenty-front"; [ "$1" = front ] && skip="twenty-server"
-  local spec=(packages ":(exclude)packages/$skip")
-  { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -v "[[:space:]]packages/$skip$"
+  local spec=(packages ":(exclude)packages/$skip" ":(exclude)packages/twenty-apps")
+  { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -Ev "[[:space:]]packages/($skip|twenty-apps)$"
     git -C "$REPO_ROOT" diff HEAD -- "${spec[@]}"
     git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum); } | sha1sum | cut -d' ' -f1
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listingsSteps } from './listings.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -26,6 +26,11 @@ if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(re
   process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE = 'ubuntu24.04-x64';
 }
 
+// Our own browser folder: `playwright install` prunes other revisions from the shared ~/.cache/ms-playwright.
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= `${process.env.HOME}/.cache/alameen-playwright`;
+// Imported after the line above: Playwright reads the browser folder when it loads.
+const { chromium } = await import('playwright');
+
 const ALLOWED_CONSOLE_ERRORS = [
   {
     pattern: /^HTTP 404 https:\/\/twenty-icons\.com\//,
@@ -41,6 +46,7 @@ const fullName = `${person.first} ${person.last}`;
 const consoleErrors = [];
 const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), fullPage: true });
 
+const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
   {
     name: 'sign-in',
@@ -121,6 +127,7 @@ const STEPS = [
       await shot(page, 'delete-person');
     },
   },
+  ...listings,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -154,6 +161,13 @@ async function doctor() {
   for (const name of mem.stale ?? []) {
     console.log(`STALE ${name} build: sources changed since it was built, the running code is old`);
     problems.push(`${name} build is stale`);
+  }
+  // Twenty swallows a failed pre-install at workspace creation, so assert the end state per workspace.
+  try {
+    console.log(execFileSync(join(DEV, 'app.sh'), ['--check'], { encoding: 'utf8' }).trimEnd());
+  } catch (e) {
+    console.log(`${e.stdout ?? ''}${e.stderr ?? ''}`.trimEnd() || `FAIL alameen app check: ${e.message}`);
+    problems.push('alameen app missing, old or stale');
   }
   if (problems.length) {
     console.log(`\nNot drivable (${problems.join(', ')}). Run alameen/dev/up.sh (it rebuilds and restarts stale builds), then retry.`);
@@ -213,6 +227,10 @@ async function main() {
       console.log(`FAIL ${step.name}: ${e.message}\n     screenshot: ${join(ART, `FAIL-${step.name}.png`)}`);
       break;
     }
+  }
+
+  if (failed && failed !== 'cleanup-listings') {
+    await listings.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
   }
 
   // A streaming response (subscription) never finishes its body; give the rest a few seconds, then move on.
