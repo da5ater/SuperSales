@@ -12,9 +12,8 @@ ensure_dirs
 APP_DIR="$REPO_ROOT/packages/twenty-apps/alameen"
 APP_ID="$(grep -oE "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" "$APP_DIR/src/ids.ts" | head -1)"
 VERSION="$(node -p "require('$APP_DIR/package.json').version")"
-# Twenty's dev seed: the Apple workspace and its long-lived API key. The tarball is uploaded into Apple.
+# Twenty's dev seed workspace Apple owns the registration: the tarball is uploaded into it.
 OWNER_WORKSPACE=20202020-1c25-4d02-bf25-6aeccf7ea419
-OWNER_API_KEY=20202020-f401-4d8a-a731-64d007c27bad
 
 sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1"; }
 # Workspaces that hold records: active or suspended, with a schema. Twenty's dev seed also makes Empty3
@@ -85,7 +84,7 @@ elif [ "$PUBLISHED" = "$VERSION" ]; then
   log "version $VERSION is already published"
 else
   log "publishing $VERSION (registered: ${PUBLISHED:-none})"
-  TOKEN="$(node "$DEV_DIR/api-key.mjs" "$OWNER_WORKSPACE" "$OWNER_API_KEY")"
+  TOKEN="$("$DEV_DIR/workspace-key.sh" "$OWNER_WORKSPACE")"
   (cd "$APP_DIR" && node -e '
     const { appDeploy } = require("twenty-sdk/cli");
     const [tarballPath, serverUrl, token] = process.argv.slice(1);

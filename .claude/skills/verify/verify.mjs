@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listingsSteps } from './listings.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -121,6 +122,7 @@ const STEPS = [
       await shot(page, 'delete-person');
     },
   },
+  ...listingsSteps({ FRONT, SERVER, DEV, shot }),
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
