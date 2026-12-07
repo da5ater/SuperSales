@@ -80,4 +80,24 @@ export const PROPERTY = objectIds('property', [
   'immediateHandover',
   'purpose',
   'notes',
+  'sightings',
 ]);
+
+export const SIGHTING = objectIds('sighting', [
+  ...DEFAULT,
+  'property',
+  'source',
+  'postUrl',
+  'contentHash',
+  'poster',
+  'seenAt',
+  'recordedAt',
+  'price',
+  'priceUnit',
+  'notes',
+]);
+
+// Fields we add to Twenty's own Person object.
+export const PERSON = {
+  postedSightings: uid('person.postedSightings'),
+};

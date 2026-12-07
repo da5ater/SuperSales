@@ -56,7 +56,12 @@ const identities = (node: unknown, path: string, out: string[]): string[] => {
   if (Array.isArray(node)) {
     node.forEach((child, index) => {
       const name =
-        child?.nameSingular ?? child?.name ?? child?.value ?? child?.label;
+        child?.nameSingular ??
+        child?.name ??
+        child?.value ??
+        child?.label ??
+        child?.title ??
+        child?.universalIdentifier;
 
       identities(child, `${path}/${name ?? index}`, out);
     });

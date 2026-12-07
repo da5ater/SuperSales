@@ -20,22 +20,39 @@ sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1";
 # Workspaces that hold records: active or suspended, with a schema. Twenty's dev seed also makes Empty3
 # and Empty4, test fixtures with no schema, no metadata and no users, where nothing can be installed.
 LIVE="w.\"activationStatus\" in ('ACTIVE', 'SUSPENDED') and w.\"databaseSchema\" <> ''"
-# Live workspaces without this app at $VERSION, one id per line.
+MANIFEST="$APP_DIR/.twenty/output/manifest.json"
+# The ids of the objects, fields, indexes and views in the last build, as a SQL array.
+manifest_ids() {
+  [ -f "$MANIFEST" ] || die "no app build at $MANIFEST: run alameen/dev/app.sh"
+  node -e 'const m = require(process.argv[1]);
+    const ids = [...m.objects, ...m.objects.flatMap((o) => o.fields), ...m.fields, ...(m.indexes ?? []), ...(m.views ?? [])]
+      .map((e) => e.universalIdentifier);
+    console.log(`array[${ids.map((id) => `'"'"'${id}'"'"'`).join(",")}]::text[]`);' "$MANIFEST"
+}
+# Live workspaces without this app at $VERSION, or missing any of its metadata, one id per line. The version
+# alone is not proof: a failed upgrade sync leaves core.application at the new version (seen on Twenty 2.9).
 behind() {
+  local ids; ids="$(manifest_ids)"
   sql "select w.id from core.workspace w
        where $LIVE
-         and not exists (select 1 from core.application a
-                         where a.\"workspaceId\" = w.id and a.\"universalIdentifier\" = '$APP_ID' and a.version = '$VERSION')
+         and (not exists (select 1 from core.application a
+                          where a.\"workspaceId\" = w.id and a.\"universalIdentifier\" = '$APP_ID' and a.version = '$VERSION')
+              or cardinality($ids) <> (select count(*) from (
+                   select \"universalIdentifier\" from core.\"objectMetadata\" where \"workspaceId\" = w.id
+                   union all select \"universalIdentifier\" from core.\"fieldMetadata\" where \"workspaceId\" = w.id
+                   union all select \"universalIdentifier\" from core.\"indexMetadata\" where \"workspaceId\" = w.id
+                   union all select \"universalIdentifier\" from core.view where \"workspaceId\" = w.id and \"deletedAt\" is null
+                 ) present where present.\"universalIdentifier\"::text = any($ids)))
        order by w.id"
 }
 check() {
   local ws; ws="$(behind)"
   if [ -n "$ws" ]; then
-    for id in $ws; do echo "MISSING alameen app $VERSION on workspace $id ($(sql "select \"displayName\" from core.workspace where id = '$id'"))"; done
+    for id in $ws; do echo "MISSING alameen app $VERSION (or part of its metadata) on workspace $id ($(sql "select \"displayName\" from core.workspace where id = '$id'"))"; done
     echo "fix: alameen/dev/app.sh"
     return 1
   fi
-  echo "ok   alameen app $VERSION on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records"
+  echo "ok   alameen app $VERSION with all its objects, fields, indexes and views on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records"
 }
 # semver_cmp a b prints -1, 0 or 1 (plain x.y.z versions only).
 semver_cmp() {
@@ -94,8 +111,8 @@ if [ -n "$ws" ]; then
     || { tail -n 30 "$RUN_DIR/app-install.log" >&2; die "install-pre-installed-apps failed (log: $RUN_DIR/app-install.log)"; }
   # The service swallows per-app failures: read them from the log.
   if grep -q "Failed to install" "$RUN_DIR/app-install.log"; then
-    grep "Failed to install" "$RUN_DIR/app-install.log" | head -n 5 >&2
-    die "install failed on some workspace (log: $RUN_DIR/app-install.log)"
+    grep "Failed to install" "$RUN_DIR/app-install.log" | sed 's/\x1b\[[0-9;]*m//g' | head -n 5 >&2
+    die "install failed on some workspace (log: $RUN_DIR/app-install.log). A failed upgrade still records the version: fix the app, bump \"version\", rerun"
   fi
 else
   log "every workspace already has $VERSION"
