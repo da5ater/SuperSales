@@ -80,6 +80,14 @@ export const PROPERTY = objectIds('property', [
   'immediateHandover',
   'purpose',
   'notes',
+  'papersCheckedAt',
+  'papersCheckedBy',
+  'papersSeen',
+  'latitude',
+  'longitude',
+  'marketStatus',
+  'ourEstimate',
+  'ourEstimateAt',
   'sightings',
   'listings',
 ]);
@@ -112,6 +120,9 @@ export const LISTING = objectIds('listing', [
   'installmentYears',
   'negotiable',
   'bumpFrequency',
+  'dealType',
+  'netPriceToSeller',
+  'feePaperSignedAt',
 ]);
 
 // Fields we add to Twenty's own Person object.

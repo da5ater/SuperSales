@@ -9,7 +9,9 @@ const ARABIC = /\p{Script=Arabic}/u;
 
 // The parts of the built .twenty/output/manifest.json this test reads.
 type Field = {
+  universalIdentifier: string;
   name: string;
+  type: string;
   label: string;
   objectUniversalIdentifier: string;
   options?: { value: string; label: string }[];
@@ -18,13 +20,19 @@ type Manifest = {
   application: { displayName: string };
   objects: {
     universalIdentifier: string;
+    labelIdentifierFieldMetadataUniversalIdentifier: string;
     nameSingular: string;
     labelSingular: string;
     labelPlural: string;
     fields: Field[];
   }[];
   fields: Field[];
-  views?: { name: string }[];
+  views?: {
+    name: string;
+    type?: string;
+    objectUniversalIdentifier: string;
+    fields?: { fieldMetadataUniversalIdentifier: string }[];
+  }[];
   navigationMenuItems?: { name?: string }[];
   pageLayouts?: { name: string; tabs?: Tab[] }[];
   pageLayoutTabs?: Tab[];
@@ -130,6 +138,29 @@ describe('alameen manifest', () => {
     }
 
     expect(notArabic).toEqual([]);
+  });
+
+  // A record page's fields widget shows only the fields its view lists, so a new field left out of
+  // that view would never appear on the page.
+  it('lists every field of an object in its record-page fields view', () => {
+    const missing: string[] = [];
+
+    for (const view of (manifest.views ?? []).filter((v) => v.type === 'FIELDS_WIDGET')) {
+      const object = manifest.objects.find((o) => o.universalIdentifier === view.objectUniversalIdentifier)!;
+      const listed = new Set(view.fields?.map((f) => f.fieldMetadataUniversalIdentifier));
+
+      for (const field of object.fields) {
+        const shownElsewhere =
+          field.type === 'RELATION' ||
+          field.universalIdentifier === object.labelIdentifierFieldMetadataUniversalIdentifier ||
+          field.name === 'deletedAt' ||
+          HIDDEN_DEFAULT_FIELDS.has(field.name);
+
+        if (!shownElsewhere && !listed.has(field.universalIdentifier)) missing.push(`${view.name}: ${field.name}`);
+      }
+    }
+
+    expect(missing).toEqual([]);
   });
 
   it('keeps API names English: camelCase fields, UPPER_SNAKE option keys', () => {

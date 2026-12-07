@@ -42,6 +42,23 @@ const integer = (
   universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
 });
 
+// Five decimals of a degree is about one metre.
+const coordinate = (
+  universalIdentifier: string,
+  name: string,
+  label: string,
+  icon: string,
+): ObjectField => ({
+  universalIdentifier,
+  name,
+  type: FieldType.NUMBER,
+  label,
+  icon,
+  isNullable: true,
+  defaultValue: null,
+  universalSettings: { dataType: NumberDataType.FLOAT, decimals: 5 },
+});
+
 // The real flat, house, land or shop, entered once. What the market says about it (prices, who
 // posted it) is a Sighting; our own offer on it is a Listing. Facts we may not know are nullable
 // selects with no default: empty means unknown.
@@ -111,6 +128,10 @@ export default defineObject({
       isNullable: true,
       defaultValue: null,
     },
+    // The GPS pin as two numbers, not an ADDRESS field: Twenty's address input has no lat/lng boxes and
+    // fills them only from Google Places, which this stack does not enable.
+    coordinate(F.latitude, 'latitude', 'خط العرض', 'IconCurrentLocation'),
+    coordinate(F.longitude, 'longitude', 'خط الطول', 'IconWorld'),
     flag(F.onMainStreet, 'onMainStreet', 'على شارع رئيسي', 'IconRoadSign'),
     flag(F.isCorner, 'isCorner', 'ناصية', 'IconBorderCorners'),
     integer(F.sizeM2, 'sizeM2', 'المساحة (م²)', 'IconRuler'),
@@ -189,6 +210,46 @@ export default defineObject({
       defaultValue: null,
     },
     {
+      // Empty means nobody has checked the papers yet.
+      universalIdentifier: F.papersCheckedAt,
+      name: 'papersCheckedAt',
+      type: FieldType.DATE_TIME,
+      label: 'راجعنا الورق يوم',
+      icon: 'IconFileCertificate',
+      isNullable: true,
+      defaultValue: null,
+    },
+    {
+      universalIdentifier: F.papersCheckedBy,
+      name: 'papersCheckedBy',
+      type: FieldType.SELECT,
+      label: 'مين راجع',
+      icon: 'IconUserCheck',
+      isNullable: true,
+      options: options(F.papersCheckedBy, [
+        ['MOHAMED', 'محمد', 'blue'],
+        ['DAD', 'الحاج', 'green'],
+        ['BROTHER', 'الأخ', 'orange'],
+      ]),
+    },
+    {
+      // The papers we saw with our own eyes, named as Desouk sellers and buyers name them.
+      universalIdentifier: F.papersSeen,
+      name: 'papersSeen',
+      type: FieldType.MULTI_SELECT,
+      label: 'الورق اللي شفناه',
+      icon: 'IconFiles',
+      isNullable: true,
+      options: options(F.papersSeen, [
+        ['REGISTERED_CONTRACT', 'عقد مسجل', 'green'],
+        ['PRELIMINARY_CONTRACT', 'عقد ابتدائي', 'yellow'],
+        ['LICENCE', 'رخصة', 'turquoise'],
+        ['RECONCILIATION', 'التصالح', 'sky'],
+        ['POWER_OF_ATTORNEY', 'توكيل', 'purple'],
+        ['UTILITY_RECEIPTS', 'إيصالات المرافق', 'gray'],
+      ]),
+    },
+    {
       universalIdentifier: F.finishing,
       name: 'finishing',
       type: FieldType.SELECT,
@@ -258,6 +319,30 @@ export default defineObject({
         ['LIVING', 'سكن', 'blue'],
         ['INVESTMENT', 'استثمار', 'orange'],
       ]),
+    },
+    {
+      universalIdentifier: F.marketStatus,
+      name: 'marketStatus',
+      type: FieldType.SELECT,
+      label: 'حالته في السوق',
+      icon: 'IconSpeakerphone',
+      isNullable: true,
+      options: options(F.marketStatus, [
+        ['ON_SALE', 'معروض للبيع', 'green'],
+        ['SIGN_ONLY', 'يافطة بس', 'yellow'],
+        ['UNFINISHED', 'تحت الإنشاء', 'gray'],
+      ]),
+    },
+    // Our free price check. The gap to the asking price and the comparables are derived by a job, not stored here.
+    { ...egp, universalIdentifier: F.ourEstimate, name: 'ourEstimate', label: 'تقديرنا', icon: 'IconCalculator' },
+    {
+      universalIdentifier: F.ourEstimateAt,
+      name: 'ourEstimateAt',
+      type: FieldType.DATE_TIME,
+      label: 'اتقدر يوم',
+      icon: 'IconCalendarStats',
+      isNullable: true,
+      defaultValue: null,
     },
     {
       universalIdentifier: F.notes,

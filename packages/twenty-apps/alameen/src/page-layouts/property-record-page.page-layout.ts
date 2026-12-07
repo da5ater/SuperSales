@@ -3,6 +3,7 @@ import { definePageLayout } from 'twenty-sdk/define';
 import { PROPERTY } from 'src/ids';
 import { canvasTab, recordPage } from 'src/page-layouts/record-page';
 import { PRICE_HISTORY_VIEW } from 'src/views/price-history.view';
+import { PROPERTY_FIELDS_VIEW } from 'src/views/property-fields.view';
 
 const KEY = 'pageLayout.property';
 
@@ -17,13 +18,16 @@ export default definePageLayout(
       [PROPERTY.field.area, 'المنطقة'],
       [PROPERTY.field.listings, 'عروضنا'],
     ],
-    [
-      canvasTab(KEY, 'priceHistory', 'سجل الأسعار', 'IconChartLine', 150, 'FIELD', {
-        configurationType: 'FIELD',
-        fieldMetadataId: PROPERTY.field.sightings,
-        fieldDisplayMode: 'TABLE',
-        viewId: PRICE_HISTORY_VIEW,
-      }),
-    ],
+    {
+      fieldsViewId: PROPERTY_FIELDS_VIEW,
+      extraTabs: [
+        canvasTab(KEY, 'priceHistory', 'سجل الأسعار', 'IconChartLine', 150, 'FIELD', {
+          configurationType: 'FIELD',
+          fieldMetadataId: PROPERTY.field.sightings,
+          fieldDisplayMode: 'TABLE',
+          viewId: PRICE_HISTORY_VIEW,
+        }),
+      ],
+    },
   ),
 );

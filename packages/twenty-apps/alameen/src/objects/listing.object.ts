@@ -71,6 +71,21 @@ export default defineObject({
       },
     },
     {
+      // Decides what the prices mean: a SALE price is the total, a RENT price is per month.
+      universalIdentifier: F.dealType,
+      name: 'dealType',
+      type: FieldType.SELECT,
+      label: 'البيع ولا الإيجار',
+      description: 'بيع: الأسعار إجمالي. إيجار: الأسعار في الشهر',
+      icon: 'IconArrowsLeftRight',
+      isNullable: false,
+      defaultValue: "'SALE'",
+      options: options(F.dealType, [
+        ['SALE', 'بيع', 'blue'],
+        ['RENT', 'إيجار', 'purple'],
+      ]),
+    },
+    {
       universalIdentifier: F.status,
       name: 'status',
       type: FieldType.SELECT,
@@ -106,8 +121,31 @@ export default defineObject({
       defaultValue: 'now',
       universalSettings: { displayFormat: DateDisplayFormat.RELATIVE },
     },
-    { ...egp, universalIdentifier: F.askingPrice, name: 'askingPrice', label: 'السعر المطلوب', icon: 'IconCash' },
-    { ...egp, universalIdentifier: F.bottomPrice, name: 'bottomPrice', label: 'أقل سعر', icon: 'IconCashOff' },
+    {
+      ...egp,
+      universalIdentifier: F.askingPrice,
+      name: 'askingPrice',
+      label: 'السعر المطلوب',
+      description: 'للبيع السعر كله، وللإيجار في الشهر',
+      icon: 'IconCash',
+    },
+    {
+      ...egp,
+      universalIdentifier: F.bottomPrice,
+      name: 'bottomPrice',
+      label: 'أقل سعر',
+      description: 'للبيع السعر كله، وللإيجار في الشهر',
+      icon: 'IconCashOff',
+    },
+    {
+      // What the seller wants in hand; we sell above it.
+      ...egp,
+      universalIdentifier: F.netPriceToSeller,
+      name: 'netPriceToSeller',
+      label: 'صافي للمالك',
+      description: 'السعر اللي المالك عايزه في إيده، واحنا بنبيع فوقه',
+      icon: 'IconWallet',
+    },
     {
       universalIdentifier: F.priceDropPlan,
       name: 'priceDropPlan',
@@ -159,6 +197,17 @@ export default defineObject({
         ['WEEKLY', 'كل أسبوع', 'orange'],
         ['RARELY', 'نادراً', 'gray'],
       ]),
+    },
+    {
+      // The seller's signed fee-on-sale paper; the scan goes in the record's files. Empty means not signed.
+      universalIdentifier: F.feePaperSignedAt,
+      name: 'feePaperSignedAt',
+      type: FieldType.DATE_TIME,
+      label: 'ورقة العمولة اتمضت يوم',
+      description: 'فاضي يعني المالك لسه ممضاش. الورقة نفسها في الملفات',
+      icon: 'IconSignature',
+      isNullable: true,
+      defaultValue: null,
     },
     ...arabicDefaultFields(F),
   ],
