@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,6 +9,11 @@ const env = Object.fromEntries(readFileSync(join(DEV, '.env'), 'utf8').split('\n
 const FRONT = `http://localhost:${env.FRONT_PORT}`;
 const N = Number(process.argv[2] ?? 25);
 if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(readFileSync('/etc/os-release', 'utf8'))) process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE = 'ubuntu24.04-x64';
+
+// Our own browser folder: `playwright install` prunes other revisions from the shared ~/.cache/ms-playwright.
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= `${process.env.HOME}/.cache/alameen-playwright`;
+// Imported after the line above: Playwright reads the browser folder when it loads.
+const { chromium } = await import('playwright');
 
 const stats = (ms) => {
   const s = [...ms].sort((a, b) => a - b);

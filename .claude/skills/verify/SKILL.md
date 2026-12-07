@@ -39,7 +39,7 @@ Every run uses a unique person name (`Verify Probe<millis>`) and probe names (`Ø
 
 The run also fails on any browser console error, page error, failed request, HTTP 4xx/5xx, or GraphQL response whose body has an `errors` array (Twenty returns those with HTTP 200), except entries in `ALLOWED_CONSOLE_ERRORS` in `verify.mjs`, each with a written reason. Add to that list only with a reason.
 
-Playwright 1.60 wants chromium revision 1223. If it is missing: `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 npx playwright install chromium`. The override is needed on Ubuntu 26.04 and `verify.mjs` sets it itself there. Warning: `playwright install` deletes other revisions from the shared `~/.cache/ms-playwright`.
+Playwright 1.60 wants chromium revision 1223. `verify.mjs` and `loads.mjs` use their own browser folder, `~/.cache/alameen-playwright`, so installing never prunes another project's browsers from the shared `~/.cache/ms-playwright`. If it is missing: `PLAYWRIGHT_BROWSERS_PATH=~/.cache/alameen-playwright PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 npx playwright install chromium`. The override is needed on Ubuntu 26.04 and the scripts set it themselves there.
 
 ## Evidence
 
