@@ -7,7 +7,8 @@ The `alameen` Twenty app (`packages/twenty-apps/alameen`) gives every workspace 
 - `menu` side menu items العروض، العقارات، الظهورات، المناطق above Twenty's own.
 - `property` a Property with its area, finishing and papers; the four proofs are its licence status, three meter flags, lift and ready-to-move-in.
 - `price-history` the سجل الأسعار tab on a Property page: its sightings newest first with price, unit and source. Add New there creates a Sighting of that Property.
-- `listing` status متاح by default, last confirmed and listed-since shown relative; asking price changes appear in the النشاط tab with the old and new price.
+- `listing` status متاح by default, last confirmed and listed-since shown relative; asking price changes appear in the النشاط tab with the old and new price. البيع ولا الإيجار (بيع by default) decides whether the prices are the total or per month; صافي للمالك and ورقة العمولة اتمضت يوم sit with the prices.
+- `papers-and-estimate` on a Property: the papers we checked (when, who, which) right under الترخيص; a GPS pin as خط العرض and خط الطول; حالته في السوق and our free price check (تقديرنا, اتقدر يوم) with the market fields. The record pages order their fields through the بيانات العقار and بيانات العرض views.
 - `four-proofs-view` saved view الضمانات الأربعة on العقارات: licence رخصة, خالصة التصالح or حيز عمراني; all three meters; lift شغال; ready to move in.
 - `orphans` views ظهورات من غير عقار and عروض من غير عقار.
 - `person-tab` an العقارات tab on a Person page with the sightings they posted and the listings they own.
@@ -28,6 +29,7 @@ Preconditions: `up.sh` finished (it runs `alameen/dev/app.sh`), `verify.mjs --do
 - **Property.** `create-property`: an Area, then a Property in it with لوكس, خالصة التصالح, lift شغال and the four flags; after a reload the record page shows each value.
 - **Price history.** `add-sightings`: two Sightings from the Property's سجل الأسعار tab at 3,000,000 and 5,000,000; after a reload both rows show 3m and 5m.
 - **Listing.** `create-listing`: a Listing linked to the Property; after a reload its page shows the Property and status متاح.
+- **Rent and papers.** `listing-rent-and-papers`: in the side panel the probe Listing becomes إيجار, and the probe Property gets راجعنا الورق يوم (today, from the date picker) and الورق اللي شفناه عقد مسجل and رخصة; after a reload both record pages show them, and the API reads RENT, today and the two keys.
 - **Four proofs.** `four-proofs-view`: the view lists the Property after a reload; set its lift to عطلان and it is gone from the view after a reload.
 - **Licence boundary.** `four-proofs-inside-licence`: two Properties made through the API with the other three proofs, one داخل الرخصة and one خالصة التصالح; after a reload the view lists the second and not the first.
 - **Boundary.** `workspace-boundary`: GraphQL as Apple finds the probe Property once; as YCombinator the same query (on the same objects) finds none. Keys come from `alameen/dev/workspace-key.sh`.

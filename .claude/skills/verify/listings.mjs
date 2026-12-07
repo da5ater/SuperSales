@@ -78,6 +78,13 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     try { await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
     catch { throw new Error(`expected: ${what}`); }
   };
+  // Opens a record of the list page in the side panel on its fields tab (the panel reopens on the tab last used).
+  const openInSidePanel = async (page, name) => {
+    await tableLoaded(page);
+    await page.getByText(name, { exact: true }).first().click();
+    await page.getByRole('button', { name: /^Open/ }).waitFor();
+    await page.getByText('الرئيسية', { exact: true }).last().click();
+  };
   let propertyUrl;
   const openFourProofsView = async (page) => {
     await openMenu(page, 'العقارات', 'properties');
@@ -189,6 +196,59 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const status = await recordFieldText(page, 'status');
         if (!status.includes('متاح')) throw new Error(`a new listing should be متاح, shows "${status}"`);
         await shot(page, 'create-listing');
+      },
+    },
+    {
+      // Rent changes what the listing's prices mean; papers checked records who saw which papers, and when.
+      name: 'listing-rent-and-papers',
+      async run({ page }) {
+        await openMenu(page, 'العروض', 'listings');
+        await openInSidePanel(page, probe.listing);
+        await choose(page, 'dealType', 'إيجار');
+        await page.getByRole('button', { name: 'Close side panel' }).click();
+
+        await openMenu(page, 'العقارات', 'properties');
+        await openInSidePanel(page, probe.property);
+        await clickField(page, 'papersCheckedAt');
+        // Picking a day saves and closes the picker; an Escape now would close the side panel.
+        await page.locator('.react-datepicker__day--today').first().click();
+        await page.locator('.react-datepicker').waitFor({ state: 'hidden' });
+        await clickField(page, 'papersSeen');
+        for (const paper of ['عقد مسجل', 'رخصة']) await page.getByRole('listbox').getByText(paper, { exact: true }).click();
+        await page.keyboard.press('Escape');
+        await page.getByRole('listbox').waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Close side panel' }).click();
+
+        // Read back from the server: the record pages after a reload, then the API.
+        await page.goto(propertyUrl);
+        await page.reload();
+        await expectText(page, probe.area, 'the property page after a reload');
+        const papers = await recordFieldText(page, 'papersSeen');
+        for (const paper of ['عقد مسجل', 'رخصة']) if (!papers.includes(paper)) throw new Error(`after reload papersSeen shows "${papers}", missing ${paper}`);
+        const checkedAt = await recordFieldText(page, 'papersCheckedAt');
+        if (!/\d/.test(checkedAt)) throw new Error(`after reload papersCheckedAt shows "${checkedAt}", expected a date`);
+        await shot(page, 'listing-rent-and-papers-property');
+
+        const [listingId] = await idsByName(APPLE, 'listings', probe.listing);
+        await page.goto(`${FRONT}/object/listing/${listingId}`);
+        await page.reload();
+        await expectText(page, probe.property, 'the listing page after a reload');
+        const dealType = await recordFieldText(page, 'dealType');
+        if (!dealType.includes('إيجار')) throw new Error(`after reload dealType shows "${dealType}", expected إيجار`);
+        await shot(page, 'listing-rent-and-papers-listing');
+
+        const today = new Date().toISOString().slice(0, 10);
+        const { listings, properties } = await graphql(APPLE, `{
+          listings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { edges { node { dealType } } }
+          properties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { edges { node { papersCheckedAt papersSeen } } } }`);
+        const listing = listings.edges[0].node;
+        const property = properties.edges[0].node;
+        if (listing.dealType !== 'RENT') throw new Error(`the API has dealType ${listing.dealType}, expected RENT`);
+        if ([...(property.papersSeen ?? [])].sort().join() !== 'LICENCE,REGISTERED_CONTRACT') throw new Error(`the API has papersSeen ${property.papersSeen}`);
+        // The picker sets the local day; allow the UTC date to sit a day either side of it.
+        if (Math.abs(Date.parse(property.papersCheckedAt.slice(0, 10)) - Date.parse(today)) > 86400000) {
+          throw new Error(`the API has papersCheckedAt ${property.papersCheckedAt}, expected about ${today}`);
+        }
       },
     },
     {
