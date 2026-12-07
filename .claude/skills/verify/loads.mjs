@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,26 @@ const stats = (ms) => {
   const at = (p) => s[Math.ceil(p * s.length) - 1];
   return { n: s.length, min: s[0], median: at(0.5), p95: at(0.95), max: s[s.length - 1] };
 };
+
+// The Listings list needs rows to time: 25 fake listings, each on its own fake property, made here and
+// destroyed at the end (names start with قياس, so a leftover from a crashed run is easy to find).
+const token = execFileSync(join(DEV, 'workspace-key.sh'), ['20202020-1c25-4d02-bf25-6aeccf7ea419'], { encoding: 'utf8' }).trim();
+const gql = async (query) => {
+  const res = await fetch(`http://localhost:${env.SERVER_PORT}/graphql`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query }),
+  });
+  const body = await res.json();
+  if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join(' | '));
+  return body.data;
+};
+const FIXTURES = 25;
+const removeFixtures = () =>
+  gql(`mutation { destroyListings(filter: { name: { like: "قياس%" } }) { id } destroyProperties(filter: { name: { like: "قياس%" } }) { id } }`);
+await removeFixtures();
+const { createProperties } = await gql(`mutation { createProperties(data: [${Array.from({ length: FIXTURES }, (_, i) => `{ name: "قياس عقار ${i}", finishing: LUX }`).join(', ')}]) { id } }`);
+await gql(`mutation { createListings(data: [${createProperties.map((p, i) => `{ name: "قياس عرض ${i}", propertyId: "${p.id}", askingPrice: { amountMicros: ${(i + 1) * 100000000000}, currencyCode: "EGP" } }`).join(', ')}]) { id } }`);
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -53,5 +74,9 @@ const record = await timed(`${FRONT}/object/person/${recordId}`, async (p) => {
   await p.getByText('mark.young@example.com').first().waitFor();
   await p.getByText('Surveyor, minerals').first().waitFor();
 });
+const listings = await timed(`${FRONT}/objects/listings`, async (p) => {
+  await p.locator('[data-testid^="row-id-"]').nth(19).waitFor();
+});
 await browser.close();
-console.log(JSON.stringify({ list: stats(list), record: stats(record) }));
+await removeFixtures();
+console.log(JSON.stringify({ list: stats(list), record: stats(record), listings: stats(listings) }));

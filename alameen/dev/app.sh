@@ -63,15 +63,23 @@ if [ "${1:-}" = "--check" ]; then check; exit; fi
 
 [ -d "$APP_DIR/node_modules" ] || { log "installing app dependencies"; (cd "$APP_DIR" && yarn install --immutable >"$RUN_DIR/app-yarn.log" 2>&1) || die "yarn install failed (log: $RUN_DIR/app-yarn.log)"; }
 
-log "building alameen app $VERSION"
-(cd "$APP_DIR" && node -e '
-  const { appBuild } = require("twenty-sdk/cli");
-  appBuild({ appPath: process.cwd(), tarball: true }).then((r) => {
-    if (!r.success) { console.error(r.error.message); process.exit(1); }
-    console.log(r.data.tarballPath);
-  });' >"$RUN_DIR/app-build.log" 2>&1) || { tail -n 30 "$RUN_DIR/app-build.log" >&2; die "app build failed (log: $RUN_DIR/app-build.log)"; }
-TARBALL="$(tail -n 1 "$RUN_DIR/app-build.log")"
-MANIFEST_HASH="$(sha1sum "$APP_DIR/.twenty/output/manifest.json" | cut -d' ' -f1)"
+# The app's sources: every file git tracks or would track under the app folder, by content.
+APP_SRC="$(cd "$REPO_ROOT" && git ls-files -co --exclude-standard -z -- packages/twenty-apps/alameen | xargs -0 sha1sum | sha1sum | cut -d' ' -f1)"
+TARBALL="$APP_DIR/.twenty/output/alameen-$VERSION.tgz"
+if [ "$(cat "$RUN_DIR/app.src" 2>/dev/null)" = "$APP_SRC" ] && [ -f "$TARBALL" ] && [ -f "$MANIFEST" ]; then
+  log "alameen app $VERSION build is current"
+else
+  log "building alameen app $VERSION"
+  (cd "$APP_DIR" && node -e '
+    const { appBuild } = require("twenty-sdk/cli");
+    appBuild({ appPath: process.cwd(), tarball: true }).then((r) => {
+      if (!r.success) { console.error(r.error.message); process.exit(1); }
+      console.log(r.data.tarballPath);
+    });' >"$RUN_DIR/app-build.log" 2>&1) || { tail -n 30 "$RUN_DIR/app-build.log" >&2; die "app build failed (log: $RUN_DIR/app-build.log)"; }
+  [ "$(tail -n 1 "$RUN_DIR/app-build.log")" = "$TARBALL" ] || die "the build wrote $(tail -n 1 "$RUN_DIR/app-build.log"), expected $TARBALL"
+  echo "$APP_SRC" >"$RUN_DIR/app.src"
+fi
+MANIFEST_HASH="$(sha1sum "$MANIFEST" | cut -d' ' -f1)"
 
 PUBLISHED="$(sql "select coalesce(\"latestAvailableVersion\", '') from core.\"applicationRegistration\" where \"universalIdentifier\" = '$APP_ID'")"
 if [ -n "$PUBLISHED" ] && [ "$(semver_cmp "$VERSION" "$PUBLISHED")" -lt 0 ]; then
