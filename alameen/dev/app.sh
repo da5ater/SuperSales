@@ -29,10 +29,11 @@ manifest_ids() {
     const list = process.argv[2] === "views" ? (m.views ?? []) : [...m.objects, ...m.objects.flatMap((o) => o.fields), ...m.fields, ...(m.indexes ?? [])];
     console.log(`array[${list.map((e) => `'"'"'${e.universalIdentifier}'"'"'`).join(",")}]::text[]`);' "$MANIFEST" "$1"
 }
-# The app's sources: every file git tracks or would track under the app folder, by content. A tracked file
+# The app's sources: every file git tracks or would track under the app folder, by content, in path order
+# (ls-files lists untracked files last, so committing them would otherwise change the hash). A tracked file
 # removed from disk is skipped (its absence still changes the hash).
 app_src() {
-  (cd "$REPO_ROOT" && git ls-files -co --exclude-standard -z -- packages/twenty-apps/alameen \
+  (cd "$REPO_ROOT" && git ls-files -co --exclude-standard -z -- packages/twenty-apps/alameen | sort -z \
     | while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\0' "$f"; done \
     | xargs -0 -r sha1sum | sha1sum | cut -d' ' -f1)
 }
