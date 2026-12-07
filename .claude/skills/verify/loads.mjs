@@ -34,10 +34,12 @@ const FIXTURES = 25;
 const removeFixtures = () =>
   gql(`mutation { destroyListings(filter: { name: { like: "قياس%" } }) { id } destroyProperties(filter: { name: { like: "قياس%" } }) { id } }`);
 await removeFixtures();
+let browser;
+try {
 const { createProperties } = await gql(`mutation { createProperties(data: [${Array.from({ length: FIXTURES }, (_, i) => `{ name: "قياس عقار ${i}", finishing: LUX }`).join(', ')}]) { id } }`);
 await gql(`mutation { createListings(data: [${createProperties.map((p, i) => `{ name: "قياس عرض ${i}", propertyId: "${p.id}", askingPrice: { amountMicros: ${(i + 1) * 100000000000}, currencyCode: "EGP" } }`).join(', ')}]) { id } }`);
 
-const browser = await chromium.launch();
+browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const setup = await context.newPage();
 setup.setDefaultTimeout(30000);
@@ -77,6 +79,8 @@ const record = await timed(`${FRONT}/object/person/${recordId}`, async (p) => {
 const listings = await timed(`${FRONT}/objects/listings`, async (p) => {
   await p.locator('[data-testid^="row-id-"]').nth(19).waitFor();
 });
-await browser.close();
-await removeFixtures();
 console.log(JSON.stringify({ list: stats(list), record: stats(record), listings: stats(listings) }));
+} finally {
+  await browser?.close();
+  await removeFixtures();
+}
