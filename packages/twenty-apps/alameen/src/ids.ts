@@ -104,6 +104,7 @@ export const SIGHTING = objectIds('sighting', [
   'price',
   'priceUnit',
   'notes',
+  'dealType',
 ]);
 
 export const LISTING = objectIds('listing', [

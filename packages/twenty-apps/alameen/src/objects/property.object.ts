@@ -334,7 +334,7 @@ export default defineObject({
       ]),
     },
     // Our free price check. The gap to the asking price and the comparables are derived by a job, not stored here.
-    { ...egp, universalIdentifier: F.ourEstimate, name: 'ourEstimate', label: 'تقديرنا', icon: 'IconCalculator' },
+    { ...egp, universalIdentifier: F.ourEstimate, name: 'ourEstimate', label: 'تقديرنا', description: 'سعر البيع الإجمالي حسب فحص السعر', icon: 'IconCalculator' },
     {
       universalIdentifier: F.ourEstimateAt,
       name: 'ourEstimateAt',

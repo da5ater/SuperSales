@@ -18,6 +18,7 @@ export default defineView({
     F.property,
     F.price,
     F.priceUnit,
+    F.dealType,
     F.source,
     F.seenAt,
     F.poster,

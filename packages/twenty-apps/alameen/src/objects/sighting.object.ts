@@ -140,6 +140,20 @@ export default defineObject({
       ]),
     },
     {
+      universalIdentifier: F.dealType,
+      name: 'dealType',
+      type: FieldType.SELECT,
+      label: 'بيع ولا إيجار',
+      description: 'إيجار: السعر في الشهر. تاريخ الأسعار ومتوسط المنطقة بيحسبوا البيع بس',
+      icon: 'IconArrowsLeftRight',
+      isNullable: false,
+      defaultValue: "'SALE'",
+      options: options(F.dealType, [
+        ['SALE', 'بيع', 'blue'],
+        ['RENT', 'إيجار', 'purple'],
+      ]),
+    },
+    {
       universalIdentifier: F.notes,
       name: 'notes',
       type: FieldType.TEXT,

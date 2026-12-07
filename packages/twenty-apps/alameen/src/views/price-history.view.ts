@@ -21,7 +21,7 @@ export default defineView({
   objectUniversalIdentifier: SIGHTING.object,
   type: ViewType.TABLE_WIDGET,
   icon: 'IconChartLine',
-  fields: columns(PRICE_HISTORY_VIEW, [F.name, F.seenAt, F.price, F.priceUnit, F.source, F.poster]),
+  fields: columns(PRICE_HISTORY_VIEW, [F.name, F.seenAt, F.price, F.priceUnit, F.dealType, F.source, F.poster]),
   filters: [
     {
       universalIdentifier: uid(`${PRICE_HISTORY_VIEW}.filter.property`),

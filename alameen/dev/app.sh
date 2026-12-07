@@ -33,7 +33,7 @@ manifest_ids() {
 # (ls-files lists untracked files last, so committing them would otherwise change the hash). A tracked file
 # removed from disk is skipped (its absence still changes the hash).
 app_src() {
-  (cd "$REPO_ROOT" && git ls-files -co --exclude-standard -z -- packages/twenty-apps/alameen | sort -z \
+  (cd "$REPO_ROOT" && git ls-files -co --exclude-standard -z -- packages/twenty-apps/alameen | LC_ALL=C sort -z \
     | while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\0' "$f"; done \
     | xargs -0 -r sha1sum | sha1sum | cut -d' ' -f1)
 }

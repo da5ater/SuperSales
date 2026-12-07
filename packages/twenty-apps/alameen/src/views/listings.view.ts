@@ -17,6 +17,7 @@ export default defineView({
     F.name,
     F.property,
     F.status,
+    F.dealType,
     F.askingPrice,
     F.lastConfirmedAt,
     F.listedAt,
