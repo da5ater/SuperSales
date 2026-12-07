@@ -1,9 +1,6 @@
-# Postgres + Redis only. Twenty's server, worker and front run as host processes (see up.sh).
-# Project name, ports and volumes all come from alameen/dev/.env.
 services:
   db:
     image: postgres:16
-    # pg_stat_statements for query timing; 128MB shared buffers keeps the container small.
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "shared_buffers=128MB"]
     volumes:
       - db-data:/var/lib/postgresql/data

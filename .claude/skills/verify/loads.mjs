@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Times page loads of the signed-in app, headless. Usage: node loads.mjs [count=25]
-// Prints one JSON line. Called by alameen/dev/baseline.sh; read-only against the app.
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,7 +12,7 @@ if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(re
 
 const stats = (ms) => {
   const s = [...ms].sort((a, b) => a - b);
-  const at = (p) => s[Math.ceil(p * s.length) - 1]; // nearest rank
+  const at = (p) => s[Math.ceil(p * s.length) - 1];
   return { n: s.length, min: s[0], median: at(0.5), p95: at(0.95), max: s[s.length - 1] };
 };
 
@@ -29,7 +27,7 @@ await setup.getByPlaceholder('Password').fill('tim@apple.dev');
 await setup.getByRole('button', { name: 'Sign in' }).click();
 await setup.getByPlaceholder('Password').waitFor({ state: 'hidden' });
 await setup.goto(`${FRONT}/objects/people`);
-const row = setup.locator('[data-testid^="row-id-"]', { hasText: 'Mark Young' }).first(); // a seeded, fake person
+const row = setup.locator('[data-testid^="row-id-"]', { hasText: 'Mark Young' }).first();
 await row.waitFor();
 const recordId = (await row.getAttribute('data-testid')).replace('row-id-', '');
 await setup.close();
@@ -49,11 +47,11 @@ async function timed(url, ready) {
   return out;
 }
 const list = await timed(`${FRONT}/objects/people`, async (p) => {
-  await p.locator('[data-testid^="row-id-"]').nth(19).waitFor(); // 20th table row rendered
+  await p.locator('[data-testid^="row-id-"]').nth(19).waitFor();
 });
 const record = await timed(`${FRONT}/object/person/${recordId}`, async (p) => {
-  await p.getByText('mark.young@example.com').first().waitFor(); // Emails field value
-  await p.getByText('Surveyor, minerals').first().waitFor(); // Job Title field value
+  await p.getByText('mark.young@example.com').first().waitFor();
+  await p.getByText('Surveyor, minerals').first().waitFor();
 });
 await browser.close();
 console.log(JSON.stringify({ list: stats(list), record: stats(record) }));

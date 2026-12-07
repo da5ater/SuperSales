@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Bring up the Al-Amin dev stack: Postgres + Redis (docker), then Twenty's server, worker and front
-# as host processes. Idempotent: a second run with everything up changes nothing; a run after
-# down.sh keeps the data (named volume). A build whose source stamp differs from the sources (or --rebuild)
-# stops the affected services (server and worker together, front alone), rebuilds, migrates and restarts.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 ensure_dirs
@@ -11,7 +7,7 @@ load_env
 START=$SECONDS
 REBUILD=false; [ "${1:-}" = "--rebuild" ] && REBUILD=true
 
-wait_http() { # name url [seconds]
+wait_http() {
   local name="$1" url="$2" max="${3:-180}"
   for _ in $(seq 1 "$max"); do
     curl -fsS -o /dev/null --max-time 3 "$url" 2>/dev/null && { log "$name answers at $url"; return 0; }
@@ -25,18 +21,16 @@ wait_http() { # name url [seconds]
   die "$name did not answer at $url within ${max}s"
 }
 
-set_env() { # file KEY VALUE: replace the line or append it
+set_env() {
   if grep -q "^$2=" "$1"; then sed -i "s|^$2=.*|$2=$3|" "$1"; else echo "$2=$3" >> "$1"; fi
 }
 
-# 1. Postgres + Redis ---------------------------------------------------------
 log "starting postgres + redis (project $COMPOSE_PROJECT_NAME)"
 dc up -d --wait --quiet-pull >"$RUN_DIR/compose.log" 2>&1 || { cat "$RUN_DIR/compose.log" >&2; die "docker compose up failed"; }
 
 dc exec -T db psql -U postgres -d default -qc 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' >>"$RUN_DIR/compose.log" 2>&1 \
   || die "could not enable pg_stat_statements (log: $RUN_DIR/compose.log)"
 
-# 2. Env files Twenty reads (both are gitignored upstream) -------------------
 SERVER_URL="http://localhost:$SERVER_PORT"
 FRONT_URL="http://localhost:$FRONT_PORT"
 cp "$SERVER_DIR/.env.example" "$SERVER_DIR/.env"
@@ -46,7 +40,6 @@ set_env "$SERVER_DIR/.env" APP_SECRET "$APP_SECRET"
 set_env "$SERVER_DIR/.env" NODE_PORT "$SERVER_PORT"
 set_env "$SERVER_DIR/.env" SERVER_URL "$SERVER_URL"
 set_env "$SERVER_DIR/.env" FRONTEND_URL "$FRONT_URL"
-# Trim by config: no mail/calendar sync, billing or multi-workspace in this single-tenant stack.
 for flag in MESSAGING_PROVIDER_GMAIL_ENABLED MESSAGING_PROVIDER_MICROSOFT_ENABLED CALENDAR_PROVIDER_GOOGLE_ENABLED \
             CALENDAR_PROVIDER_MICROSOFT_ENABLED IS_IMAP_SMTP_CALDAV_ENABLED IS_BILLING_ENABLED IS_MULTIWORKSPACE_ENABLED; do
   set_env "$SERVER_DIR/.env" "$flag" false
@@ -55,12 +48,10 @@ cp "$FRONT_DIR/.env.example" "$FRONT_DIR/.env"
 set_env "$FRONT_DIR/.env" REACT_APP_SERVER_BASE_URL "$SERVER_URL"
 set_env "$FRONT_DIR/.env" REACT_APP_PORT "$FRONT_PORT"
 
-# 3. Builds. A stale build (sources changed since it was made, or --rebuild) stops the services that
-# run from it first, so nothing keeps serving old code. Server and worker share dist, so they go together.
-node_run() { # node entry run in $SERVER_DIR with the server env
+node_run() {
   (cd "$SERVER_DIR" && node "$@")
 }
-build() { # name nx-target
+build() {
   log "building $1 (first build takes minutes)"
   local stamp; stamp="$(src_stamp "$1")"
   (cd "$REPO_ROOT" && npx nx build "$2" --skip-nx-cache >"$RUN_DIR/build-$1.log" 2>&1) \
@@ -95,9 +86,8 @@ else
   log "front build is current"
 fi
 
-# 4. Database: schema, migrations and Twenty's dev seed on first run -----------
 psql_count() { dc exec -T db psql -U postgres -d default -tAc "$1" 2>/dev/null || echo 0; }
-init_step() { # logfile description command...  (Twenty's commands can exit 0 after failing; the seed check below covers that)
+init_step() {
   local logf="$1" what="$2"; shift 2
   node_run "$@" >>"$logf" 2>&1 || { tail -n 30 "$logf" >&2; die "$what failed (log: $logf)"; }
 }
@@ -124,8 +114,7 @@ if ! is_running server; then
   fi
 fi
 
-# 5. Processes ---------------------------------------------------------------
-start_service() { # name cwd command...
+start_service() {
   local name="$1" cwd="$2"; shift 2
   if is_running "$name"; then log "$name already running (pid $(our_pid "$name"))"; return; fi
   cd "$cwd"

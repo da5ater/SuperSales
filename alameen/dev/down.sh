@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stop everything up.sh started. Data survives; --wipe also deletes the compose volumes.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env

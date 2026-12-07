@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Measure the numbers later changes are compared against. Takes about 4 minutes and restarts the stack:
-#  1. cold start: down.sh (data kept, builds current), then the wall time of up.sh until it prints "is up"
-#  2. idle RAM: 60 s with nothing driving the stack, then status.sh --json (host process RSS + docker stats)
-#  3. p95 load times: 25 loads each of the People list and one person record, headless Playwright
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env

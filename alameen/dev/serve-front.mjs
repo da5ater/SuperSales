@@ -1,5 +1,3 @@
-// Static server for the built Twenty front: node serve-front.mjs <buildDir> <port> <serverUrl>
-// Serves files, falls back to index.html (SPA), and points the front at the API through window._env_.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';

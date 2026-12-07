@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Back up the dev database (pg_dump, custom format) and Twenty's local file storage into
-# alameen/dev/.run/backups/<timestamp>/. With --test-restore it then restores that dump into a
-# scratch database on the same Postgres, checks the Apple workspace person count matches the live
-# one, and drops the scratch database. The live database is only read (dump and counts).
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -23,7 +19,6 @@ after="$(count_live)"
 [ -s "$OUT/db.dump" ] && dc exec -T db pg_restore -l <"$OUT/db.dump" >/dev/null || die "dump is empty or unreadable"
 log "database dumped: $OUT/db.dump ($(du -h "$OUT/db.dump" | cut -f1)), Apple people $after"
 
-# Local file storage (attachments, avatars). S3 or other drivers keep files elsewhere and are not copied.
 STORAGE_TYPE="$(grep -E '^STORAGE_TYPE=' "$SERVER_DIR/.env" | tail -1 | cut -d= -f2 || true)"; STORAGE_TYPE="${STORAGE_TYPE:-local}"
 STORAGE_PATH="$(grep -E '^STORAGE_LOCAL_PATH=' "$SERVER_DIR/.env" | tail -1 | cut -d= -f2 || true)"; STORAGE_PATH="${STORAGE_PATH:-.local-storage}"
 case "$STORAGE_PATH" in /*) ;; *) STORAGE_PATH="$SERVER_DIR/$STORAGE_PATH";; esac

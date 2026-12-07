@@ -1,4 +1,3 @@
-# Shared by up.sh, down.sh, status.sh. Source it, do not run it.
 DEV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$DEV_DIR/../.." && pwd)"
 RUN_DIR="$DEV_DIR/.run"
@@ -12,7 +11,6 @@ export TMPDIR="${ALAMEEN_TMPDIR:-$HOME/.cache/alameen-tmp}"
 log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
-# Only up.sh creates directories and .env; status.sh, down.sh and the doctor are read-only.
 ensure_dirs() { mkdir -p "$TMPDIR" "$RUN_DIR"; }
 
 create_env() {
@@ -46,7 +44,7 @@ svc_marker() {
     *) die "unknown service $1";;
   esac
 }
-proc_start() { # pid -> start time in clock ticks since boot; fails when the pid does not exist
+proc_start() {
   local stat; stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
   stat="${stat##*) }" # drop "pid (comm) " so a comm with spaces cannot shift the fields
   set -- $stat; echo "${20}" # field 22 overall is the 20th after "pid (comm)"
@@ -55,8 +53,6 @@ proc_pgid() { local stat; stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1;
 cmdline_has() { tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null | grep -qF -- "$2"; }
 record_pid() { echo "$2 $(proc_start "$2")" >"$(pidfile "$1")"; }
 
-# Prints the pid when the pid file names a live process that is provably ours. Otherwise deletes
-# the pid file and prints nothing. Never signals anything.
 our_pid() {
   local f pid start; f="$(pidfile "$1")"
   [ -f "$f" ] || return 1
@@ -71,7 +67,6 @@ is_running() { our_pid "$1" >/dev/null; }
 
 stop_service() {
   local pid; pid="$(our_pid "$1")" || return 0
-  # Signal the whole group only when this pid leads it; otherwise just the pid.
   if [ "$(proc_pgid "$pid")" = "$pid" ]; then kill -TERM -- "-$pid" 2>/dev/null || true; else kill -TERM "$pid" 2>/dev/null || true; fi
   for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
   if kill -0 "$pid" 2>/dev/null && is_running "$1"; then
@@ -82,7 +77,6 @@ stop_service() {
 
 # Source stamp of one build: the tree of packages/, tracked changes and the contents of untracked
 # files, leaving out the sibling app that build does not use (front never reads server, server never reads front).
-# src_stamp <name>
 src_stamp() {
   local skip="twenty-front"; [ "$1" = front ] && skip="twenty-server"
   local spec=(packages ":(exclude)packages/$skip")
@@ -90,7 +84,6 @@ src_stamp() {
     git -C "$REPO_ROOT" diff HEAD -- "${spec[@]}"
     git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum); } | sha1sum | cut -d' ' -f1
 }
-# stale_build <name> <output-file>: succeeds when the build is missing or was made from other sources.
 stale_build() {
   [ -f "$2" ] && [ "$(cat "$RUN_DIR/$1.stamp" 2>/dev/null)" = "$(src_stamp "$1")" ] && return 1
   return 0
@@ -98,7 +91,6 @@ stale_build() {
 SERVER_OUT="$SERVER_DIR/dist/main.js"
 FRONT_OUT="$FRONT_DIR/build/index.html"
 
-# Every pid in the process tree under a root pid (including itself).
 tree_pids() {
   local p="$1"
   echo "$p"

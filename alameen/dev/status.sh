@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# What runs, and the measured memory: RSS of each host process tree plus docker stats, and a total.
-# Pass --json for one machine-readable line (used by the verify skill).
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -23,7 +21,6 @@ while IFS='|' read -r name mem; do
   containers+=("$name|$mib"); total_kb=$((total_kb + ${mib%.*} * 1024))
 done < <(dc ps -q 2>/dev/null | xargs -r docker stats --no-stream --format '{{.Name}}|{{.MemUsage}}' 2>/dev/null)
 
-# Builds made from other sources than the ones on disk now (the running code is not what is in the tree).
 stale=(); stale_build server "$SERVER_OUT" && stale+=(server); stale_build front "$FRONT_OUT" && stale+=(front)
 
 if $JSON; then

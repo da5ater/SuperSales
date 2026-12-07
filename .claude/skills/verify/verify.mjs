@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Drives the Al-Amin dev stack headless the way a user does. Usage: node verify.mjs [--only step-name]
-// Steps are the STEPS list below; add a step by appending { name, run(ctx) }.
-// Any failed step or unexpected browser console error exits 1 with a screenshot in the artifacts dir.
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -11,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
 
-// Ports come from the same env file the stack was started with; null when up.sh has never run here.
 function readEnv() {
   let text;
   try { text = readFileSync(join(DEV, '.env'), 'utf8'); } catch { return null; }
@@ -30,7 +26,6 @@ if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(re
   process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE = 'ubuntu24.04-x64';
 }
 
-// Known upstream console noise. Each entry needs a written reason. Everything else fails the run.
 const ALLOWED_CONSOLE_ERRORS = [
   {
     pattern: /^HTTP 404 https:\/\/twenty-icons\.com\//,
@@ -39,7 +34,7 @@ const ALLOWED_CONSOLE_ERRORS = [
 ];
 
 const runId = new Date().toISOString().replace(/[:.]/g, '-');
-const ART = join(DEV, '.run/verify', runId); // created by main(), never by --doctor
+const ART = join(DEV, '.run/verify', runId);
 const person = { first: 'Verify', last: `Probe${Date.now()}` };
 const fullName = `${person.first} ${person.last}`;
 
@@ -133,13 +128,11 @@ function zw(text) {
   return new RegExp([...text].join('[\\u200b-\\u200d]*'));
 }
 
-// Visible-within-timeout assertion that names what it checked.
 const expect = async (locator, what) => {
   try { await locator.waitFor({ state: 'visible', timeout: 15000 }); }
   catch { throw new Error(`expected: ${what}`); }
 };
 
-// Read-only: is the stack worth driving? Exits 3 with the fix when it is not.
 async function doctor() {
   if (!env) {
     console.log('alameen/dev/.env is missing, the stack was never started here. Run alameen/dev/up.sh, then retry.');
@@ -192,7 +185,6 @@ async function main() {
     if (!reason.includes('ERR_ABORTED')) consoleErrors.push(`REQUEST FAILED ${r.url()} ${reason}`);
   });
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
-  // Chrome's 'Failed to load resource' console line omits the URL, so record failing responses with it.
   // Twenty answers GraphQL failures with HTTP 200 and an `errors` body, so read those too.
   const pendingBodies = [];
   page.on('response', (r) => {
