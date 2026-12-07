@@ -62,7 +62,10 @@ const identities = (node: unknown, path: string, out: string[]): string[] => {
     });
   } else if (node !== null && typeof node === 'object') {
     for (const [key, value] of Object.entries(node)) {
-      if (key === 'universalIdentifier' && typeof value === 'string') {
+      // Select options carry their identity in `id`.
+      const isOptionId = key === 'id' && path.includes('.options/');
+
+      if ((key === 'universalIdentifier' || isOptionId) && typeof value === 'string') {
         out.push(`${path} ${value}`);
       } else {
         identities(value, `${path}.${key}`, out);

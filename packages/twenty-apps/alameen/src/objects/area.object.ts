@@ -1,0 +1,60 @@
+import { defineObject, FieldType, RelationType } from 'twenty-sdk/define';
+
+import { arabicDefaultFields, egp, options } from 'src/fields';
+import { AREA, PROPERTY } from 'src/ids';
+
+export default defineObject({
+  universalIdentifier: AREA.object,
+  nameSingular: 'area',
+  namePlural: 'areas',
+  labelSingular: 'منطقة',
+  labelPlural: 'المناطق',
+  description: 'مكان في دسوق أو حواليها',
+  icon: 'IconMap',
+  isSearchable: true,
+  labelIdentifierFieldMetadataUniversalIdentifier: AREA.field.name,
+  fields: [
+    {
+      universalIdentifier: AREA.field.name,
+      name: 'name',
+      type: FieldType.TEXT,
+      label: 'الاسم',
+      icon: 'IconAbc',
+      isNullable: true,
+      defaultValue: null,
+    },
+    {
+      universalIdentifier: AREA.field.ring,
+      name: 'ring',
+      type: FieldType.SELECT,
+      label: 'النطاق',
+      icon: 'IconCircles',
+      isNullable: false,
+      defaultValue: "'DESOUK_CITY'",
+      options: options(AREA.field.ring, [
+        ['DESOUK_CITY', 'مدينة دسوق', 'blue'],
+        ['VILLAGE', 'قرية', 'green'],
+        ['GOVERNORATE', 'باقي المحافظة', 'gray'],
+      ]),
+    },
+    {
+      // Derived: written only by the nightly roll-up from sightings (next PR). Never typed by hand.
+      ...egp,
+      universalIdentifier: AREA.field.medianPricePerM2,
+      name: 'medianPricePerM2',
+      label: 'متوسط سعر المتر',
+      icon: 'IconChartLine',
+    },
+    {
+      universalIdentifier: AREA.field.properties,
+      name: 'properties',
+      type: FieldType.RELATION,
+      label: 'العقارات',
+      icon: 'IconBuildingCommunity',
+      relationTargetObjectMetadataUniversalIdentifier: PROPERTY.object,
+      relationTargetFieldMetadataUniversalIdentifier: PROPERTY.field.area,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
+    },
+    ...arabicDefaultFields(AREA.field),
+  ],
+});

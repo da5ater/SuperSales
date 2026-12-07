@@ -1,3 +1,4 @@
+import { generateDefaultFieldUniversalIdentifier } from 'twenty-sdk/define';
 import { v5 } from 'uuid';
 
 export const APPLICATION_UNIVERSAL_IDENTIFIER =
@@ -9,3 +10,74 @@ export const APPLICATION_UNIVERSAL_IDENTIFIER =
 // src/__tests__/manifest.spec.ts snapshots every id to make that change visible in review.
 export const uid = (key: string): string =>
   v5(key, APPLICATION_UNIVERSAL_IDENTIFIER);
+
+// Fields Twenty adds to every object. We redeclare the visible ones with Arabic labels, under the
+// id the SDK would give them, so they stay the same field.
+const DEFAULT_FIELDS = new Set([
+  'name',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
+  'createdBy',
+  'updatedBy',
+]);
+
+const objectIds = <F extends string>(object: string, fields: readonly F[]) => {
+  const objectId = uid(object);
+
+  return {
+    object: objectId,
+    field: Object.fromEntries(
+      fields.map((field) => [
+        field,
+        DEFAULT_FIELDS.has(field)
+          ? generateDefaultFieldUniversalIdentifier({
+              objectUniversalIdentifier: objectId,
+              fieldName: field,
+            })
+          : uid(`${object}.${field}`),
+      ]),
+    ) as Record<F, string>,
+  };
+};
+
+const DEFAULT = ['name', 'createdAt', 'updatedAt', 'deletedAt', 'createdBy', 'updatedBy'] as const;
+
+export const AREA = objectIds('area', [
+  ...DEFAULT,
+  'ring',
+  'medianPricePerM2',
+  'properties',
+]);
+
+export const PROPERTY = objectIds('property', [
+  ...DEFAULT,
+  'propertyType',
+  'area',
+  'street',
+  'onMainStreet',
+  'isCorner',
+  'sizeM2',
+  'rooms',
+  'receptionLayout',
+  'floor',
+  'isTopFloor',
+  'landShareM2',
+  'views',
+  'licenceStatus',
+  'titleHolder',
+  'coOwners',
+  'finishing',
+  'isNewTower',
+  'lift',
+  'ownersAssociation',
+  'hasElectricityMeter',
+  'hasWaterMeter',
+  'hasGasMeter',
+  'readyToMoveIn',
+  'furnishing',
+  'monthlyRent',
+  'immediateHandover',
+  'purpose',
+  'notes',
+]);
