@@ -17,6 +17,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       { name: `بوست تجربة تاني ${run}`, price: '5000000', shown: '5m' },
     ],
     listing: `عرض تجربة ${run}`,
+    // Made through the API for the four-proofs boundary: both hold the three other proofs.
+    insideLicence: `عقار داخل الرخصة تجربة ${run}`,
+    reconciled: `عقار خالصة تجربة ${run}`,
   };
 
   // GraphQL as a workspace, through a dev API key (alameen/dev/workspace-key.sh makes one if needed).
@@ -76,8 +79,30 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     catch { throw new Error(`expected: ${what}`); }
   };
   let propertyUrl;
+  const openFourProofsView = async (page) => {
+    await openMenu(page, 'العقارات', 'properties');
+    await page.getByText('كل العقارات').first().click();
+    await page.getByText('الضمانات الأربعة', { exact: true }).last().click();
+    await page.waitForURL(/viewId=/);
+    await page.reload();
+    await expectText(page, 'الضمانات الأربعة', 'the four-proofs view is open after a reload');
+  };
+  // Soft-deletes the probes through the API (Twenty's own delete); safe to run twice or with nothing created.
+  const removeProbes = async () => {
+    const remove = async (plural, singular, names) => {
+      for (const name of names) {
+        for (const id of await idsByName(APPLE, plural, name)) {
+          await graphql(APPLE, `mutation { delete${singular}(id: "${id}") { id } }`);
+        }
+      }
+    };
+    await remove('listings', 'Listing', [probe.listing]);
+    await remove('sightings', 'Sighting', probe.sightings.map((s) => s.name));
+    await remove('properties', 'Property', [probe.property, probe.insideLicence, probe.reconciled]);
+    await remove('areas', 'Area', [probe.area]);
+  };
 
-  return [
+  const steps = [
     {
       name: 'open-listings',
       async run({ page }) {
@@ -170,14 +195,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // The saved view lists the property while it has all four proofs and drops it when the lift breaks.
       name: 'four-proofs-view',
       async run({ page }) {
-        const openView = async () => {
-          await openMenu(page, 'العقارات', 'properties');
-          await page.getByText('كل العقارات').first().click();
-          await page.getByText('الضمانات الأربعة', { exact: true }).last().click();
-          await page.waitForURL(/viewId=/);
-          await page.reload();
-          await expectText(page, 'الضمانات الأربعة', 'the four-proofs view is open after a reload');
-        };
+        const openView = () => openFourProofsView(page);
         await openView();
         await expectText(page, probe.property, 'the four-proofs view lists the probe property');
         await shot(page, 'four-proofs-view');
@@ -188,6 +206,21 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await tableLoaded(page);
         if (await page.getByText(probe.property, { exact: true }).count()) throw new Error('the four-proofs view still lists the property with its lift عطلان');
         await shot(page, 'four-proofs-view-dropped');
+      },
+    },
+    {
+      // داخل الرخصة is not licensed (Mohamed, 2026-12-06): with the other three proofs holding, the view must
+      // still drop it. A control with خالصة التصالح and the same proofs shows the view is loaded and filtering.
+      name: 'four-proofs-inside-licence',
+      async run({ page }) {
+        const proofs = 'finishing: LUX, lift: WORKS, hasElectricityMeter: true, hasWaterMeter: true, hasGasMeter: true, readyToMoveIn: true';
+        await graphql(APPLE, `mutation { createProperties(data: [
+          { name: ${JSON.stringify(probe.insideLicence)}, licenceStatus: INSIDE_LICENCE, ${proofs} },
+          { name: ${JSON.stringify(probe.reconciled)}, licenceStatus: RECONCILED, ${proofs} }]) { id } }`);
+        await openFourProofsView(page);
+        await expectText(page, probe.reconciled, 'the four-proofs view lists the خالصة التصالح control after a reload');
+        if (await page.getByText(probe.insideLicence, { exact: true }).count()) throw new Error('the four-proofs view lists a property whose licence is داخل الرخصة');
+        await shot(page, 'four-proofs-inside-licence');
       },
     },
     {
@@ -207,17 +240,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // Soft-deletes the probes through the API (Twenty's own delete), then proves from the UI they are gone.
       name: 'cleanup-listings',
       async run({ page }) {
-        const remove = async (plural, singular, names) => {
-          for (const name of names) {
-            for (const id of await idsByName(APPLE, plural, name)) {
-              await graphql(APPLE, `mutation { delete${singular}(id: "${id}") { id } }`);
-            }
-          }
-        };
-        await remove('listings', 'Listing', [probe.listing]);
-        await remove('sightings', 'Sighting', probe.sightings.map((s) => s.name));
-        await remove('properties', 'Property', [probe.property]);
-        await remove('areas', 'Area', [probe.area]);
+        await removeProbes();
         for (const [label, urlPart, name] of [['العروض', 'listings', probe.listing], ['العقارات', 'properties', probe.property], ['الظهورات', 'sightings', probe.sightings[0].name], ['المناطق', 'areas', probe.area]]) {
           await page.goto(`${FRONT}/objects/${urlPart}`);
           await page.reload();
@@ -229,4 +252,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
   ];
+  // verify.mjs calls this after a failed step, so a stopped run leaves no probes behind.
+  steps.cleanup = removeProbes;
+  return steps;
 };

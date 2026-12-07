@@ -29,8 +29,9 @@ Preconditions: `up.sh` finished (it runs `alameen/dev/app.sh`), `verify.mjs --do
 - **Price history.** `add-sightings`: two Sightings from the Property's سجل الأسعار tab at 3,000,000 and 5,000,000; after a reload both rows show 3m and 5m.
 - **Listing.** `create-listing`: a Listing linked to the Property; after a reload its page shows the Property and status متاح.
 - **Four proofs.** `four-proofs-view`: the view lists the Property after a reload; set its lift to عطلان and it is gone from the view after a reload.
+- **Licence boundary.** `four-proofs-inside-licence`: two Properties made through the API with the other three proofs, one داخل الرخصة and one خالصة التصالح; after a reload the view lists the second and not the first.
 - **Boundary.** `workspace-boundary`: GraphQL as Apple finds the probe Property once; as YCombinator the same query (on the same objects) finds none. Keys come from `alameen/dev/workspace-key.sh`.
-- **Cleanup.** `cleanup-listings`: soft-deletes the probes through the API; each list page reloaded no longer shows them.
+- **Cleanup.** `cleanup-listings`: soft-deletes the probes through the API; each list page reloaded no longer shows them. After a failed step `verify.mjs` removes the probes anyway.
 
 ## Gotchas
 

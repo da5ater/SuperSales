@@ -42,6 +42,7 @@ const fullName = `${person.first} ${person.last}`;
 const consoleErrors = [];
 const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), fullPage: true });
 
+const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
   {
     name: 'sign-in',
@@ -122,7 +123,7 @@ const STEPS = [
       await shot(page, 'delete-person');
     },
   },
-  ...listingsSteps({ FRONT, SERVER, DEV, shot }),
+  ...listings,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -162,7 +163,7 @@ async function doctor() {
     console.log(execFileSync(join(DEV, 'app.sh'), ['--check'], { encoding: 'utf8' }).trimEnd());
   } catch (e) {
     console.log(`${e.stdout ?? ''}${e.stderr ?? ''}`.trimEnd() || `FAIL alameen app check: ${e.message}`);
-    problems.push('alameen app missing or old on a workspace');
+    problems.push('alameen app missing, old or stale');
   }
   if (problems.length) {
     console.log(`\nNot drivable (${problems.join(', ')}). Run alameen/dev/up.sh (it rebuilds and restarts stale builds), then retry.`);
@@ -222,6 +223,10 @@ async function main() {
       console.log(`FAIL ${step.name}: ${e.message}\n     screenshot: ${join(ART, `FAIL-${step.name}.png`)}`);
       break;
     }
+  }
+
+  if (failed && failed !== 'cleanup-listings') {
+    await listings.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
   }
 
   // A streaming response (subscription) never finishes its body; give the rest a few seconds, then move on.
