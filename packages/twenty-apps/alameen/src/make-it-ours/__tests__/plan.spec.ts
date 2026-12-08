@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { planMetadata, type SnapshotObject } from 'src/make-it-ours/plan';
+import { plan, type Snapshot, type SnapshotObject, type Wanted } from 'src/make-it-ours/plan';
+import { STANDARD } from 'src/make-it-ours/state';
+
+const COMPANY = STANDARD.company.object;
+const STANDARD_APP = 'standard-app';
 
 const object = (universalIdentifier: string, props: Partial<SnapshotObject> = {}): SnapshotObject => ({
   id: `id-${universalIdentifier}`,
   universalIdentifier,
+  applicationId: STANDARD_APP,
   isActive: true,
   labelSingular: 'Company',
   labelPlural: 'Companies',
@@ -18,45 +23,77 @@ const field = (universalIdentifier: string, isActive = true, label = 'Label') =>
   isActive,
   label,
 });
+const card = (fieldUid: string, applicationId = STANDARD_APP) => ({
+  id: `card-${fieldUid}-${applicationId}`,
+  applicationId,
+  objectMetadataId: `id-${COMPANY}`,
+  type: 'FIELD',
+  fieldMetadataId: `id-${fieldUid}`,
+});
+const fieldsCard = (objectUid: string, applicationId = STANDARD_APP) => ({
+  id: `fields-${objectUid}-${applicationId}`,
+  applicationId,
+  objectMetadataId: `id-${objectUid}`,
+  type: 'FIELDS',
+  fieldMetadataId: null,
+});
 
-const wanted = {
+const wanted: Wanted = {
   objects: [
     { object: 'opportunity', isActive: false },
-    { object: 'company', labelSingular: 'مكتب', labelPlural: 'المكاتب' },
+    { object: COMPANY, labelSingular: 'مكتب', labelPlural: 'المكاتب' },
   ],
   fields: [
     { field: 'company.employees', isActive: false },
     { field: 'person.company', label: 'المكتب' },
   ],
+  cards: { fields: ['company.opportunities', 'company.people'], fieldsCardsOf: [COMPANY] },
 };
 
-describe('planMetadata', () => {
-  it('writes only the properties that differ, objects before fields', () => {
-    const snapshot = [
-      object('opportunity'),
-      object('company', { labelSingular: 'مكتب', fields: [field('company.employees')] }),
-      object('person', { fields: [field('person.company', true, 'Company')] }),
-    ];
+const companyFields = (employeesActive: boolean) => [
+  field('company.employees', employeesActive),
+  field('company.opportunities', false),
+  field('company.people'),
+];
+// Cards another app put on the page (ours, the office tab) are never removed, nor Person's fields card.
+const othersCards = [card('company.people', 'alameen'), fieldsCard(COMPANY, 'alameen'), fieldsCard('person')];
 
-    expect(planMetadata(snapshot, wanted)).toEqual([
+const fresh: Snapshot = {
+  objects: [
+    object('opportunity'),
+    object(COMPANY, { labelSingular: 'مكتب', fields: companyFields(true) }),
+    object('person', { fields: [field('person.company', true, 'Company')] }),
+  ],
+  widgets: [card('company.opportunities'), card('company.people'), fieldsCard(COMPANY), ...othersCards],
+};
+
+const converged: Snapshot = {
+  objects: [
+    object('opportunity', { isActive: false }),
+    object(COMPANY, { labelSingular: 'مكتب', labelPlural: 'المكاتب', fields: companyFields(false) }),
+    object('person', { fields: [field('person.company', true, 'المكتب')] }),
+  ],
+  widgets: othersCards,
+};
+
+describe('make-it-ours plan', () => {
+  it("writes only what differs, objects first, and only on Twenty's own cards", () => {
+    expect(plan(fresh, wanted)).toEqual([
       { kind: 'object', id: 'id-opportunity', update: { isActive: false } },
-      { kind: 'object', id: 'id-company', update: { labelPlural: 'المكاتب' } },
+      { kind: 'object', id: `id-${COMPANY}`, update: { labelPlural: 'المكاتب' } },
       { kind: 'field', id: 'id-company.employees', update: { isActive: false } },
       { kind: 'field', id: 'id-person.company', update: { label: 'المكتب' } },
+      { kind: 'removeCard', id: `card-company.opportunities-${STANDARD_APP}` },
+      { kind: 'removeCard', id: `card-company.people-${STANDARD_APP}` },
+      { kind: 'removeCard', id: `fields-${COMPANY}-${STANDARD_APP}` },
     ]);
   });
 
   it('writes nothing on a workspace already in the wanted state', () => {
-    const snapshot = [
-      object('opportunity', { isActive: false }),
-      object('company', { labelSingular: 'مكتب', labelPlural: 'المكاتب', fields: [field('company.employees', false)] }),
-      object('person', { fields: [field('person.company', true, 'المكتب')] }),
-    ];
-
-    expect(planMetadata(snapshot, wanted)).toEqual([]);
+    expect(plan(converged, wanted)).toEqual([]);
   });
 
   it('skips a target the workspace does not have', () => {
-    expect(planMetadata([object('company', { labelSingular: 'مكتب', labelPlural: 'المكاتب' })], wanted)).toEqual([]);
+    expect(plan({ objects: [object(COMPANY, { labelSingular: 'مكتب', labelPlural: 'المكاتب' })], widgets: [] }, wanted)).toEqual([]);
   });
 });

@@ -9,6 +9,7 @@ export const STANDARD = {
   company: {
     object: '20202020-b374-4779-a561-80086cb2e17f',
     fields: {
+      name: '20202020-4d99-4e2e-a84c-4a27837b1ece',
       domainName: '20202020-0c28-43d8-8ba5-3659924d3489',
       address: '20202020-c5ce-4adc-b7b6-9c0979fc55e7',
       employees: '20202020-8965-464a-8a75-74bafc152a0b',
@@ -65,6 +66,18 @@ export const FIELDS: FieldState[] = [
   ),
   { field: C.opportunities, isActive: false },
   { field: STANDARD.person.fields.pointOfContactForOpportunities, isActive: false },
+  { field: C.name, label: 'الاسم' },
   { field: C.people, label: 'السماسرة' },
   { field: STANDARD.person.fields.company, label: 'المكتب' },
 ];
+
+const P = STANDARD.person.fields;
+
+// Cards on Twenty's own record pages to remove, by the field a card shows. Twenty still draws the card of
+// an inactive field, empty, so the Opportunity cards go. On Company the app's own office tab replaces
+// Twenty's Home tab: its People card goes, and so does its fields card (fieldsCardsOf), which would show
+// Account Owner. Twenty hides a tab left without cards.
+export const RECORD_PAGE_CARDS: { fields: string[]; fieldsCardsOf: string[] } = {
+  fields: [C.opportunities, P.pointOfContactForOpportunities, C.people],
+  fieldsCardsOf: [STANDARD.company.object],
+};

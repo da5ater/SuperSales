@@ -1,0 +1,34 @@
+import { definePageLayoutTab, PageLayoutTabLayoutMode, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
+
+import { OFFICE, uid } from 'src/ids';
+import { relationCard } from 'src/page-layouts/record-page';
+import { OFFICE_FIELDS_VIEW } from 'src/views/office-fields.view';
+
+const KEY = 'pageLayout.company.office';
+
+// Twenty's Company record page (twenty-shared STANDARD_PAGE_LAYOUT_UNIVERSAL_IDENTIFIERS
+// .companyRecordPage, not exported by the npm twenty-sdk 2.9.0).
+const COMPANY_RECORD_PAGE = '20202020-a101-4001-8001-c0aba11c0001';
+
+// The office's own tab on Twenty's Company page. Position 5 puts it before Twenty's Home tab (10), and the
+// first tab is the one Twenty pins on the left. make-it-ours removes the cards of Twenty's Home tab
+// (its fields card shows Account Owner, which Twenty refuses to turn off), so Twenty hides that tab.
+export default definePageLayoutTab({
+  universalIdentifier: uid(KEY),
+  pageLayoutUniversalIdentifier: COMPANY_RECORD_PAGE,
+  title: 'المكتب',
+  icon: 'IconBuildingStore',
+  position: 5,
+  layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
+  widgets: [
+    {
+      universalIdentifier: uid(`${KEY}.widget.fields`),
+      title: 'البيانات',
+      type: 'FIELDS',
+      // A FIELDS configuration names its view by viewUniversalIdentifier (see recordPage()).
+      configuration: { configurationType: 'FIELDS', viewUniversalIdentifier: OFFICE_FIELDS_VIEW } as never,
+    },
+    relationCard(KEY, OFFICE.area, 'المنطقة', 1),
+    relationCard(KEY, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.fields.people.universalIdentifier, 'السماسرة', 2),
+  ],
+});
