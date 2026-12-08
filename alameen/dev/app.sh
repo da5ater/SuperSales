@@ -4,7 +4,8 @@
 #   app.sh          build; publish when the version went up; flag it pre-installed; install it on
 #                   workspaces that lack this version; then --check
 #   app.sh --check  read-only: exit 1 and name each workspace (active or suspended, with a schema) without this version
-#                   or missing an object, field or index of it; exit 1 when the app sources changed since the last build.
+#                   or missing an object, field or index of it, or whose Twenty objects, fields, cards or menu drifted
+#                   from src/make-it-ours/state.ts; exit 1 when the app sources changed since the last build.
 #                   A view a user deleted is only a warning: it never blocks a running stack.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -59,8 +60,37 @@ views_missing() {
                   where v.\"workspaceId\" = w.id and v.\"deletedAt\" is null and v.\"universalIdentifier\"::text = any($ids)))
        from core.workspace w where $LIVE order by w.id" | awk '$2 > 0'
 }
+# Runs the app's make-it-ours function on a workspace as an upgrade (never the first-install sample removal)
+# and prints what it planned (dry run) or wrote, e.g. {"field":1}; {} when the workspace is as wanted.
+make_it_ours() { # <workspaceId> dry|apply
+  local token; token="$("$DEV_DIR/workspace-key.sh" "$1")" || return 1
+  node -e 'const [url, token, uid, version, mode] = process.argv.slice(1);
+    const call = (query, variables) => fetch(`${url}/metadata`, { method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ query, variables }) }).then((r) => r.json());
+    (async () => {
+      const fns = (await call("{ findManyLogicFunctions { id universalIdentifier } }")).data.findManyLogicFunctions;
+      const fn = fns.find((f) => f.universalIdentifier === uid);
+      if (!fn) throw new Error("make-it-ours is not installed");
+      const payload = { previousVersion: version, dryRun: mode === "dry" };
+      const r = (await call("mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { data status error } }",
+        { i: { id: fn.id, payload } })).data.executeOneLogicFunction;
+      if (r.status !== "SUCCESS") throw new Error(JSON.stringify(r.error));
+      console.log(JSON.stringify(r.data[mode === "dry" ? "planned" : "written"]));
+    })().catch((e) => { console.error(e.message); process.exit(1); });' \
+    "http://localhost:$SERVER_PORT" "$token" "$(make_it_ours_uid)" "$VERSION" "$2"
+}
+make_it_ours_uid() { node -p 'require(process.argv[1]).logicFunctions.find((f) => f.name === "make-it-ours").universalIdentifier' "$MANIFEST"; }
+# Live workspaces whose Twenty metadata drifted from src/make-it-ours/state.ts, "<workspace id> <planned writes>" per line.
+ours_drift() {
+  local id planned
+  for id in $(sql "select w.id from core.workspace w where $LIVE order by w.id"); do
+    planned="$(make_it_ours "$id" dry)" || { echo "$id unreadable"; continue; }
+    [ "$planned" = "{}" ] || echo "$id $planned"
+  done
+}
 check() {
-  local ws stale=0; ws="$(behind)"
+  local ws drift stale=0; ws="$(behind)"
   if [ "$(cat "$RUN_DIR/app.src" 2>/dev/null)" != "$(app_src)" ]; then
     echo "STALE alameen app: its sources changed since the last build, so this check read an old manifest"
     stale=1
@@ -71,6 +101,12 @@ check() {
     return 1
   fi
   if [ "$stale" = 1 ]; then echo "fix: alameen/dev/app.sh"; return 1; fi
+  drift="$(ours_drift)"
+  if [ -n "$drift" ]; then
+    echo "$drift" | while read -r id planned; do echo "DRIFT workspace $id ($(sql "select \"displayName\" from core.workspace where id = '$id'")): make-it-ours would write $planned"; done
+    echo "fix: alameen/dev/app.sh"
+    return 1
+  fi
   # The app's cron jobs run only while Twenty's per-minute logic-function trigger is scheduled (up.sh does it).
   if [ "$(dc exec -T redis redis-cli exists bull:cron-queue:repeat:CronTriggerCronJob | tr -d '\r')" != 1 ]; then
     echo "MISSING Twenty's logic-function cron trigger: the app's jobs never run"
@@ -78,7 +114,7 @@ check() {
     return 1
   fi
   views_missing | while read -r id n; do echo "WARN workspace $id lacks $n shipped view(s), deleted by a user: left alone"; done
-  echo "ok   alameen app $VERSION with all its objects, fields and indexes on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records"
+  echo "ok   alameen app $VERSION with all its objects, fields and indexes, and Twenty's own metadata as make-it-ours wants it, on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records"
 }
 # semver_cmp a b prints -1, 0 or 1 (plain x.y.z versions only).
 semver_cmp() {
@@ -150,4 +186,9 @@ if [ -n "$ws" ]; then
 else
   log "every workspace already has $VERSION"
 fi
+# An install runs make-it-ours, but a change made by hand afterwards stays until the next version: fix it here.
+while read -r id planned; do
+  log "make-it-ours on workspace $id: $planned"
+  make_it_ours "$id" apply >/dev/null || die "make-it-ours failed on workspace $id"
+done < <(ours_drift)
 check

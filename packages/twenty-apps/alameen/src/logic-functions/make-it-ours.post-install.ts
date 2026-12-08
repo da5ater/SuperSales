@@ -41,23 +41,25 @@ const removePrefill = async (api: ReturnType<typeof createApi>, now: Date) => {
 
 // After every install and upgrade: bring Twenty's own objects, fields, cards and menu to the state in
 // src/make-it-ours/state.ts. It reads first and writes only what differs, so a second run writes nothing
-// and a run that crashed midway converges on the next one.
-const handler = async (payload: InstallPayload) => {
+// and a run that crashed midway converges on the next one. alameen/dev/app.sh also calls it: with
+// `dryRun` to report drift (`planned`, nothing written), and without to fix it.
+const handler = async (payload: InstallPayload & { dryRun?: boolean }) => {
   const started = Date.now();
   const api = createApi();
+  const dryRun = payload.dryRun === true;
 
   // First, while Opportunity is still on: a new workspace's sample records go to the trash.
-  const prefillRemoved = removesPrefill(payload) ? await removePrefill(api, new Date(started)) : 'not a first install';
+  const prefillRemoved = !dryRun && removesPrefill(payload) ? await removePrefill(api, new Date(started)) : 'not a first install';
   const snapshot = await readSnapshot(api);
   const writes = plan(snapshot, { objects: OBJECTS, fields: FIELDS, cards: RECORD_PAGE_CARDS, menuRemovedObjects: MENU_REMOVED_OBJECTS });
-  for (const write of writes) await applyWrite(api, write);
+  if (!dryRun) for (const write of writes) await applyWrite(api, write);
 
-  const written: Partial<Record<Write['kind'], number>> = {};
-  for (const { kind } of writes) written[kind] = (written[kind] ?? 0) + 1;
+  const counts: Partial<Record<Write['kind'], number>> = {};
+  for (const { kind } of writes) counts[kind] = (counts[kind] ?? 0) + 1;
   const summary = {
     payload,
     read: { objects: snapshot.objects.length, widgets: snapshot.widgets.length, menuItems: snapshot.menu.length },
-    written,
+    [dryRun ? 'planned' : 'written']: counts,
     prefillRemoved,
     apiCalls: api.calls(),
     ms: Date.now() - started,
