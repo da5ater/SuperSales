@@ -1,11 +1,10 @@
+import type { createApi } from 'src/jobs/api';
+
 // Twenty's sample records, put in every workspace created through sign-up
-// (workspace.service.ts prefillCreatedWorkspaceRecords). Removed in this order (the workflow first, so its trigger is off
-// before any person goes; Opportunity's rows before the object is turned off). Each id is fixed in Twenty's source, under
+// (workspace.service.ts prefillCreatedWorkspaceRecords). make-it-ours trashes them in this order, Opportunity's
+// rows before the object is turned off. Each id is fixed in Twenty's source, under
 // packages/twenty-server/src/engine/workspace-manager/standard-objects-prefill-data/utils/:
 export const PREFILL = {
-  // prefill-workflows.util.ts:18-19 ("Create company when adding a new person"). Deleting a workflow
-  // deactivates its versions (workflow-delete-many.post-query.hook.ts), so its trigger stops.
-  workflows: ['887c6c06-fbc5-4b45-8d6b-f7b6b0f40b12'],
   // prefill-companies.util.ts:4-8 (Airbnb, Anthropic, Stripe, Figma, Notion)
   companies: [
     'c776ee49-f608-4a77-8cc8-6fe96ae1e43f',
@@ -35,12 +34,20 @@ export const PREFILL = {
   dashboards: ['f31ecf3b-87d3-4e8a-a84b-b6f0f3f8c7e2'],
 } as const;
 
+// Twenty's sample workflow "Create company when adding a new person" (prefill-workflows.util.ts:18-19). Not the
+// hook's: workflow records follow the WORKFLOWS permission flag alone, which the app role does not hold, so
+// alameen/dev/app.sh trashes it with a workspace API key (deleting a workflow deactivates its versions,
+// workflow-delete-many.post-query.hook.ts, so its trigger stops). Twenty's dev seed writes this same id
+// (dev-seeder-data.service.ts:329), so after a dev reset Apple's and YCombinator's copy goes to the trash too.
+export const PREFILL_WORKFLOW = '887c6c06-fbc5-4b45-8d6b-f7b6b0f40b12';
+
 export type PrefillPlural = keyof typeof PREFILL;
 export type PrefillCandidate = { id: string; createdAt: string; createdBy: { source: string }; updatedBy: { source: string } };
 
 // Twenty prefills the samples seconds before it installs the pre-installed apps. A sample older than this
 // belongs to a workspace that existed before the app came, or is one a person restored from the trash
-// (a restore keeps updatedBy SYSTEM): either way it stays, so the removal happens once, at creation.
+// (a restore keeps updatedBy SYSTEM): either way it stays. So although every hook run tries, samples only
+// go in a workspace's first hour.
 export const PREFILL_MAX_AGE_MS = 60 * 60 * 1000;
 
 // The records of one object that are still Twenty's fresh, untouched samples: a fixed prefill id, created
@@ -59,6 +66,42 @@ export const untouchedPrefill = (plural: PrefillPlural, found: readonly PrefillC
     .map((r) => r.id);
 };
 
-// Only on the app's first install in a workspace: an upgrade never removes anything, and a workspace
-// that already had the app (Apple, YCombinator, the production one after its first day) keeps what it has.
-export const removesPrefill = (payload: { previousVersion?: string }) => payload.previousVersion === undefined;
+const capitalized = (plural: string) => plural[0].toUpperCase() + plural.slice(1);
+
+// Soft-deletes Twenty's untouched samples (untouchedPrefill), so they sit in the trash; `dryRun` only counts
+// them. Runs on every make-it-ours run, so a removal that failed is tried again on the next one. The
+// delete repeats the untouched test, so a sample edited since the read is kept. A failure lands in the
+// result per object and never fails the install: the samples are a nuisance, the app's install is not.
+// alameen/dev/app.sh --check warns about samples still live, so a missed removal shows.
+export const removePrefill = async (
+  api: Pick<ReturnType<typeof createApi>, 'readAll' | 'gql'>,
+  now: Date,
+  dryRun = false,
+): Promise<Partial<Record<PrefillPlural, number | string>>> => {
+  const removed: Partial<Record<PrefillPlural, number | string>> = {};
+  for (const plural of Object.keys(PREFILL) as PrefillPlural[]) {
+    try {
+      const found = await api.readAll<PrefillCandidate>(
+        plural,
+        'id createdAt createdBy { source } updatedBy { source }',
+        `{ id: { in: ${JSON.stringify(PREFILL[plural])} } }`,
+      );
+      const ids = untouchedPrefill(plural, found, now);
+      if (ids.length === 0) continue;
+      if (dryRun) {
+        removed[plural] = ids.length;
+        continue;
+      }
+      const mutation = `delete${capitalized(plural)}`;
+      const result = await api.gql<Record<string, { id: string }[]>>(
+        `mutation($ids: [UUID!]!) { ${mutation}(filter: {
+          id: { in: $ids }, createdBy: { source: { eq: SYSTEM } }, updatedBy: { source: { eq: SYSTEM } } }) { id } }`,
+        { ids },
+      );
+      removed[plural] = result[mutation].length;
+    } catch (error) {
+      removed[plural] = `failed: ${(error as Error).message}`;
+    }
+  }
+  return removed;
+};

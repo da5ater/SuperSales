@@ -17,15 +17,19 @@ the root workspaces.
 own metadata to `src/make-it-ours/state.ts`: Opportunity off (rows kept), Company shown as مكتب/المكاتب
 with its sales fields off, Arabic labels for People and Tasks, Twenty's Opportunity and fields cards off the
 record pages, and Twenty's menu items replaced by the app's (`src/navigation-menu-items`). It reads first
-and writes only the difference. On a workspace's first install only, it also trashes Twenty's untouched
-sample records (`src/make-it-ours/prefill.ts`). `alameen/dev/app.sh --check` runs it as a dry run to report
-drift; `app.sh` fixes drift. Uninstalling the app does not undo any of it.
+and writes only the difference. Every run also trashes Twenty's untouched sample records under an hour old
+(`src/make-it-ours/prefill.ts`), so a removal that failed is retried; `alameen/dev/app.sh --check` warns
+about samples still live. `app.sh` trashes Twenty's sample workflow "Create company when adding a new
+person" with a workspace API key (only while Twenty made and last changed it). Twenty's dev seed writes that
+same workflow id, so after a dev reset Apple's and YCombinator's copy goes to the trash too: accepted.
+`alameen/dev/app.sh --check` (read-only, makes no API key) runs make-it-ours as a dry run to report drift;
+`app.sh` fixes drift. Uninstalling the app does not undo any of it.
 
 - The اليوم page is the page layout `pageLayout.today` (`/page/<id>`, the id differs per workspace). A new
   section is one view file plus one entry in `src/today/sections.ts`.
 - `CALL_ASSIGNEE_EMAIL` (app variable, set per workspace in Settings, Applications) names who gets the
-  freshness call tasks; an upgrade keeps the value set there.
-- The app role (`src/roles/default.role.ts`) has DATA_MODEL (object and field updates), LAYOUTS (record-page
-  cards and workspace menu items) and WORKFLOWS (Twenty's sample workflow: workflow records follow that flag
-  only), plus soft delete on Company, Person, Opportunity and Dashboard for the sample records. No destroy,
-  and not canUpdateAllSettings.
+  freshness call tasks; an upgrade keeps the value set there. A call task whose assignee someone cleared
+  gets it again on the job's next daily run (06:00).
+- The app role (`src/roles/default.role.ts`) has DATA_MODEL (object and field updates) and LAYOUTS
+  (record-page cards and workspace menu items), plus soft delete on Company, Person, Opportunity and
+  Dashboard for the sample records. No WORKFLOWS, no destroy, and not canUpdateAllSettings.
