@@ -21,6 +21,12 @@ export const FRESHNESS_TASKS = {
 } as const;
 export type FreshnessTaskKind = keyof typeof FRESHNESS_TASKS;
 
+// Task.taskKind of each freshness task: the اليوم page and this job find them by it, not by title.
+export const FRESHNESS_TASK_KIND = {
+  call: 'OWNER_CALL',
+  escalation: 'OWNER_ESCALATION',
+} as const satisfies Record<FreshnessTaskKind, string>;
+
 export type Period = { id: string; lastConfirmedAt: Date };
 
 // A task's id comes from its listing, its kind and the confirmation it follows up, so "find before create"

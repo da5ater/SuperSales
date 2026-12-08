@@ -4,7 +4,7 @@ import { uid } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { applyWrite, readSnapshot } from 'src/make-it-ours/metadata';
 import { plan, type Write } from 'src/make-it-ours/plan';
-import { FIELDS, OBJECTS, RECORD_PAGE_CARDS } from 'src/make-it-ours/state';
+import { FIELDS, MENU_REMOVED_OBJECTS, OBJECTS, RECORD_PAGE_CARDS } from 'src/make-it-ours/state';
 
 export const MAKE_IT_OURS = uid('logicFunction.makeItOurs');
 
@@ -16,14 +16,14 @@ const handler = async (payload: InstallPayload) => {
   const api = createApi();
 
   const snapshot = await readSnapshot(api);
-  const writes = plan(snapshot, { objects: OBJECTS, fields: FIELDS, cards: RECORD_PAGE_CARDS });
+  const writes = plan(snapshot, { objects: OBJECTS, fields: FIELDS, cards: RECORD_PAGE_CARDS, menuRemovedObjects: MENU_REMOVED_OBJECTS });
   for (const write of writes) await applyWrite(api, write);
 
   const written: Partial<Record<Write['kind'], number>> = {};
   for (const { kind } of writes) written[kind] = (written[kind] ?? 0) + 1;
   const summary = {
     payload,
-    read: { objects: snapshot.objects.length, widgets: snapshot.widgets.length },
+    read: { objects: snapshot.objects.length, widgets: snapshot.widgets.length, menuItems: snapshot.menu.length },
     written,
     apiCalls: api.calls(),
     ms: Date.now() - started,

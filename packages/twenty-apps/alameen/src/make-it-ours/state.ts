@@ -34,7 +34,20 @@ export const STANDARD = {
     object: '20202020-3319-4234-a34c-82d5c0e881a6',
     fields: { ownedOpportunities: '20202020-9e4d-4b3a-8c1f-6d7e8f9a0b1c' },
   },
-  task: { object: '20202020-1ba1-48ba-bc83-ef7e5990ed10', fields: {} },
+  task: {
+    object: '20202020-1ba1-48ba-bc83-ef7e5990ed10',
+    fields: {
+      title: '20202020-b386-4cb7-aa5a-08d4a4d92680',
+      dueAt: '20202020-fd99-40da-951b-4cb9a352fce3',
+      assignee: '20202020-065a-4f42-a906-e20422c1753f',
+      status: '20202020-70bc-48f9-89c5-6aa730b151e0',
+    },
+  },
+  note: { object: '20202020-0b00-45cd-b6f6-6cd806fc6804', fields: {} },
+  dashboard: { object: '20202020-3840-4b6d-9425-0c5188b05ca8', fields: {} },
+  workflow: { object: '20202020-62be-406c-b9ca-8caa50d51392', fields: {} },
+  workflowRun: { object: '20202020-4e28-4e95-a9d7-6c00874f843c', fields: {} },
+  workflowVersion: { object: '20202020-d65d-4ab9-9344-d77bfb376a3d', fields: {} },
 } as const;
 
 export type ObjectState = {
@@ -69,6 +82,11 @@ export const FIELDS: FieldState[] = [
   { field: C.name, label: 'الاسم' },
   { field: C.people, label: 'السماسرة' },
   { field: STANDARD.person.fields.company, label: 'المكتب' },
+  // The columns of the اليوم page's task sections.
+  { field: STANDARD.task.fields.title, label: 'المهمة' },
+  { field: STANDARD.task.fields.dueAt, label: 'الميعاد' },
+  { field: STANDARD.task.fields.assignee, label: 'المسؤول' },
+  { field: STANDARD.task.fields.status, label: 'الحالة' },
 ];
 
 const P = STANDARD.person.fields;
@@ -81,3 +99,18 @@ export const RECORD_PAGE_CARDS: { fields: string[]; fieldsCardsOf: string[] } = 
   fields: [C.opportunities, P.pointOfContactForOpportunities, C.people],
   fieldsCardsOf: [STANDARD.company.object],
 };
+
+// Twenty's own workspace menu items that go, by the object each opens, and Twenty's folders whose items
+// all go (the Workflows folder). The app's menu items (src/navigation-menu-items) replace the ones kept:
+// People, Tasks and Dashboards. A person's own favourites are never touched.
+export const MENU_REMOVED_OBJECTS: string[] = [
+  STANDARD.company.object,
+  STANDARD.person.object,
+  STANDARD.opportunity.object,
+  STANDARD.task.object,
+  STANDARD.note.object,
+  STANDARD.dashboard.object,
+  STANDARD.workflow.object,
+  STANDARD.workflowRun.object,
+  STANDARD.workflowVersion.object,
+];

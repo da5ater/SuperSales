@@ -20,18 +20,28 @@ export type SnapshotWidget = {
   type: string;
   fieldMetadataId: string | null;
 };
-export type Snapshot = { objects: SnapshotObject[]; widgets: SnapshotWidget[] };
+// A workspace-level menu item (a person's own favourites are not read).
+export type SnapshotMenuItem = {
+  id: string;
+  type: string;
+  applicationId: string;
+  targetObjectMetadataId: string | null;
+  folderId: string | null;
+};
+export type Snapshot = { objects: SnapshotObject[]; widgets: SnapshotWidget[]; menu: SnapshotMenuItem[] };
 
 export type Wanted = {
   objects: readonly ObjectState[];
   fields: readonly FieldState[];
   cards: { fields: readonly string[]; fieldsCardsOf: readonly string[] };
+  menuRemovedObjects: readonly string[];
 };
 
 export type Write =
   | { kind: 'object'; id: string; update: Partial<Omit<ObjectState, 'object'>> }
   | { kind: 'field'; id: string; update: Partial<Omit<FieldState, 'field'>> }
-  | { kind: 'removeCard'; id: string };
+  | { kind: 'removeCard'; id: string }
+  | { kind: 'removeMenuItem'; id: string };
 
 // The properties of `wanted` whose value differs from `current`.
 const differences = <T extends Record<string, unknown>>(wanted: T, current: Record<string, unknown>): Partial<T> =>
@@ -43,8 +53,8 @@ const changed = <T extends Record<string, unknown>>(current: { id: string } | un
 };
 
 // The writes that bring the snapshot to the wanted state, and none for a target the workspace lacks.
-// Objects come first, so Opportunity is off before its relation fields. Only cards of Twenty's own
-// (Standard) app are touched.
+// Objects come first, so Opportunity is off before its relation fields. Only cards and menu items of
+// Twenty's own (Standard) app are touched.
 export const plan = (snapshot: Snapshot, wanted: Wanted): Write[] => {
   const objectByUid = new Map(snapshot.objects.map((o) => [o.universalIdentifier, o]));
   const fieldByUid = new Map(snapshot.objects.flatMap((o) => o.fields.map((f) => [f.universalIdentifier, f])));
@@ -54,6 +64,20 @@ export const plan = (snapshot: Snapshot, wanted: Wanted): Write[] => {
     new Set(uids.flatMap((uid) => byUid.get(uid)?.id ?? []));
   const fieldIds = ids(wanted.cards.fields, fieldByUid);
   const objectIds = ids(wanted.cards.fieldsCardsOf, objectByUid);
+  const removedTargets = ids(wanted.menuRemovedObjects, objectByUid);
+  const standardMenu = snapshot.menu.filter((m) => m.applicationId === standardApp);
+  const opensRemoved = (m: SnapshotMenuItem) => m.type !== 'FOLDER' && removedTargets.has(m.targetObjectMetadataId ?? '');
+  const removedFolders = new Set(
+    standardMenu
+      .filter((f) => f.type === 'FOLDER')
+      .filter((f) => {
+        const items = snapshot.menu.filter((m) => m.folderId === f.id);
+        return items.length > 0 && items.every(opensRemoved);
+      })
+      .map((f) => f.id),
+  );
+  // Removing a folder removes its items, so those are not removed one by one.
+  const menuToRemove = standardMenu.filter((m) => removedFolders.has(m.id) || (opensRemoved(m) && !removedFolders.has(m.folderId ?? '')));
   const cardsToRemove = snapshot.widgets.filter(
     (w) =>
       w.applicationId === standardApp &&
@@ -68,5 +92,6 @@ export const plan = (snapshot: Snapshot, wanted: Wanted): Write[] => {
       changed(fieldByUid.get(field), props).map((w): Write => ({ kind: 'field', ...w })),
     ),
     ...cardsToRemove.map((w): Write => ({ kind: 'removeCard', id: w.id })),
+    ...menuToRemove.map((m): Write => ({ kind: 'removeMenuItem', id: m.id })),
   ];
 };

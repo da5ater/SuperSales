@@ -48,7 +48,23 @@ const wanted: Wanted = {
     { field: 'person.company', label: 'المكتب' },
   ],
   cards: { fields: ['company.opportunities', 'company.people'], fieldsCardsOf: [COMPANY] },
+  menuRemovedObjects: [COMPANY, 'workflow', 'workflowRun'],
 };
+
+const item = (id: string, props: { type?: string; target?: string; folderId?: string; applicationId?: string } = {}) => ({
+  id,
+  type: props.type ?? 'OBJECT',
+  applicationId: props.applicationId ?? STANDARD_APP,
+  targetObjectMetadataId: props.target ? `id-${props.target}` : null,
+  folderId: props.folderId ?? null,
+});
+// Kept: the app's own item, a Twenty page item, and a Twenty folder holding an item that stays.
+const keptMenu = [
+  item('ours', { target: COMPANY, applicationId: 'alameen' }),
+  item('star-history', { type: 'PAGE_LAYOUT' }),
+  item('mixed-folder', { type: 'FOLDER' }),
+  item('mixed-person', { target: 'person', folderId: 'mixed-folder' }),
+];
 
 const companyFields = (employeesActive: boolean) => [
   field('company.employees', employeesActive),
@@ -63,8 +79,19 @@ const fresh: Snapshot = {
     object('opportunity'),
     object(COMPANY, { labelSingular: 'مكتب', fields: companyFields(true) }),
     object('person', { fields: [field('person.company', true, 'Company')] }),
+    object('workflow'),
+    object('workflowRun'),
   ],
   widgets: [card('company.opportunities'), card('company.people'), fieldsCard(COMPANY), ...othersCards],
+  menu: [
+    item('companies', { target: COMPANY }),
+    item('workflows', { type: 'FOLDER' }),
+    item('workflow', { target: 'workflow', folderId: 'workflows' }),
+    item('workflow-runs', { target: 'workflowRun', folderId: 'workflows' }),
+    // In a folder that stays, the item alone goes.
+    item('mixed-workflow', { target: 'workflow', folderId: 'mixed-folder' }),
+    ...keptMenu,
+  ],
 };
 
 const converged: Snapshot = {
@@ -72,12 +99,15 @@ const converged: Snapshot = {
     object('opportunity', { isActive: false }),
     object(COMPANY, { labelSingular: 'مكتب', labelPlural: 'المكاتب', fields: companyFields(false) }),
     object('person', { fields: [field('person.company', true, 'المكتب')] }),
+    object('workflow'),
+    object('workflowRun'),
   ],
   widgets: othersCards,
+  menu: keptMenu,
 };
 
 describe('make-it-ours plan', () => {
-  it("writes only what differs, objects first, and only on Twenty's own cards", () => {
+  it("writes only what differs, objects first, and only on Twenty's own cards and menu", () => {
     expect(plan(fresh, wanted)).toEqual([
       { kind: 'object', id: 'id-opportunity', update: { isActive: false } },
       { kind: 'object', id: `id-${COMPANY}`, update: { labelPlural: 'المكاتب' } },
@@ -86,6 +116,10 @@ describe('make-it-ours plan', () => {
       { kind: 'removeCard', id: `card-company.opportunities-${STANDARD_APP}` },
       { kind: 'removeCard', id: `card-company.people-${STANDARD_APP}` },
       { kind: 'removeCard', id: `fields-${COMPANY}-${STANDARD_APP}` },
+      { kind: 'removeMenuItem', id: 'companies' },
+      // The folder goes with its items, so they are not removed one by one.
+      { kind: 'removeMenuItem', id: 'workflows' },
+      { kind: 'removeMenuItem', id: 'mixed-workflow' },
     ]);
   });
 
@@ -94,6 +128,6 @@ describe('make-it-ours plan', () => {
   });
 
   it('skips a target the workspace does not have', () => {
-    expect(plan({ objects: [object(COMPANY, { labelSingular: 'مكتب', labelPlural: 'المكاتب' })], widgets: [] }, wanted)).toEqual([]);
+    expect(plan({ objects: [object(COMPANY, { labelSingular: 'مكتب', labelPlural: 'المكاتب' })], widgets: [], menu: [] }, wanted)).toEqual([]);
   });
 });

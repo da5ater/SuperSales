@@ -1,5 +1,5 @@
 import { type createApi } from 'src/jobs/api';
-import { type Snapshot, type SnapshotObject, type SnapshotWidget, type Write } from 'src/make-it-ours/plan';
+import { type Snapshot, type SnapshotMenuItem, type SnapshotObject, type SnapshotWidget, type Write } from 'src/make-it-ours/plan';
 import { STANDARD } from 'src/make-it-ours/state';
 
 type Api = ReturnType<typeof createApi>;
@@ -45,6 +45,16 @@ const readRecordPageWidgets = async (api: Api, objectIds: string[]): Promise<Sna
   );
 };
 
+// The workspace's menu. An app token has no member, so it reads only workspace-level items.
+const readMenu = async (api: Api): Promise<SnapshotMenuItem[]> =>
+  (
+    await api.metadata<{ navigationMenuItems: (SnapshotMenuItem & { userWorkspaceId: string | null })[] }>(
+      `{ navigationMenuItems { id type applicationId targetObjectMetadataId folderId userWorkspaceId } }`,
+    )
+  ).navigationMenuItems
+    .filter((m) => m.userWorkspaceId === null)
+    .map(({ userWorkspaceId: _, ...m }) => m);
+
 export const readSnapshot = async (api: Api): Promise<Snapshot> => {
   const objects = await readObjects(api);
   const idOf = (uid: string) => objects.find((o) => o.universalIdentifier === uid)?.id;
@@ -53,6 +63,7 @@ export const readSnapshot = async (api: Api): Promise<Snapshot> => {
   return {
     objects,
     widgets: await readRecordPageWidgets(api, [company, person].filter((id): id is string => !!id)),
+    menu: await readMenu(api),
   };
 };
 
@@ -69,6 +80,9 @@ export const applyWrite = async (api: Api, write: Write): Promise<void> => {
       await api.metadata(`mutation($input: UpdateOneFieldMetadataInput!) { updateOneField(input: $input) { id } }`, {
         input: { id: write.id, update: write.update },
       });
+      return;
+    case 'removeMenuItem':
+      await api.metadata(`mutation($id: UUID!) { deleteNavigationMenuItem(id: $id) { id } }`, { id: write.id });
       return;
     case 'removeCard':
       await api.metadata(`mutation($id: String!) { destroyPageLayoutWidget(id: $id) }`, { id: write.id });

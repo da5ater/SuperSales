@@ -150,3 +150,14 @@ export const OFFICE = {
   relationship: uid('company.relationship'),
   listingsSeen: uid('company.listingsSeen'),
 };
+
+// Fields we add to Twenty's own Task object.
+export const TASK = {
+  taskKind: uid('task.taskKind'),
+};
+
+// The اليوم page (src/today) and its menu.
+export const TODAY = {
+  page: uid('pageLayout.today'),
+  tab: uid('pageLayout.today.tab'),
+};
