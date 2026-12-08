@@ -32,6 +32,14 @@ load_env() {
 
 dc() { docker compose --project-directory "$DEV_DIR" "$@"; }
 
+# The id of a live API key of a workspace that has a role there (the dev seed gives Apple one), or nothing.
+# Read-only: workspace-key.sh creates one when there is none.
+workspace_key_id() {
+  dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "select k.id from core.\"apiKey\" k
+    join core.\"roleTarget\" rt on rt.\"apiKeyId\" = k.id and rt.\"workspaceId\" = k.\"workspaceId\"
+    where k.\"workspaceId\" = '$1' and k.\"revokedAt\" is null and k.\"expiresAt\" > now() order by k.\"createdAt\" limit 1" </dev/null
+}
+
 # Process helpers. Each service runs in its own session (setsid), so its pid is its group id.
 # A pid file holds "<pid> <start time>" (field 22 of /proc/<pid>/stat). A process only counts as ours
 # when pid, start time and command line all match what we recorded; anything else is a reused pid.

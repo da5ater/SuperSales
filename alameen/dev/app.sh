@@ -2,11 +2,14 @@
 # The lever for the alameen Twenty app (packages/twenty-apps/alameen): brings every workspace to the
 # app version in its package.json. Each step reads current state first, so a rerun changes nothing.
 #   app.sh          build; publish when the version went up; flag it pre-installed; install it on
-#                   workspaces that lack this version; then --check
-#   app.sh --check  read-only: exit 1 and name each workspace (active or suspended, with a schema) without this version
-#                   or missing an object, field or index of it, or whose Twenty objects, fields, cards or menu drifted
-#                   from src/make-it-ours/state.ts; exit 1 when the app sources changed since the last build.
-#                   A view a user deleted is only a warning: it never blocks a running stack.
+#                   workspaces that lack this version; trash Twenty's sample workflow; fix make-it-ours drift;
+#                   then --check
+#   app.sh --check  read-only (no API key made, nothing written): exit 1 and name each workspace (active or
+#                   suspended, with a schema) without this version or missing an object, field or index of it,
+#                   or whose Twenty objects, fields, cards or menu drifted from src/make-it-ours/state.ts; exit 1
+#                   when the app sources changed since the last build. Only warnings, never a failure: a view a
+#                   user deleted, Twenty's sample records still live, and a workspace with no API key, whose
+#                   drift is then not checked (app.sh makes it a key).
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -18,7 +21,8 @@ VERSION="$(node -p "require('$APP_DIR/package.json').version")"
 # Twenty's dev seed workspace Apple owns the registration: the tarball is uploaded into it.
 OWNER_WORKSPACE=20202020-1c25-4d02-bf25-6aeccf7ea419
 
-sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1"; }
+# </dev/null: docker exec reads stdin, which would eat the rest of a "while read" loop that calls it.
+sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null; }
 # Workspaces that hold records: active or suspended, with a schema. Twenty's dev seed also makes Empty3
 # and Empty4, test fixtures with no schema, no metadata and no users, where nothing can be installed.
 LIVE="w.\"activationStatus\" in ('ACTIVE', 'SUSPENDED') and w.\"databaseSchema\" <> ''"
@@ -60,10 +64,16 @@ views_missing() {
                   where v.\"workspaceId\" = w.id and v.\"deletedAt\" is null and v.\"universalIdentifier\"::text = any($ids)))
        from core.workspace w where $LIVE order by w.id" | awk '$2 > 0'
 }
-# Runs the app's make-it-ours function on a workspace as an upgrade (never the first-install sample removal)
-# and prints what it planned (dry run) or wrote, e.g. {"field":1}; {} when the workspace is as wanted.
-make_it_ours() { # <workspaceId> dry|apply
-  local token; token="$("$DEV_DIR/workspace-key.sh" "$1")" || return 1
+# A workspace's API-key JWT. `mint` makes the workspace a dev key when it has none (workspace-key.sh, which
+# also clears the server's key cache in Redis); `read` only signs a key that exists, and prints nothing without one.
+ws_token() { # <workspaceId> read|mint
+  if [ "$2" = mint ]; then "$DEV_DIR/workspace-key.sh" "$1"; return; fi
+  local key; key="$(workspace_key_id "$1")" || return 1
+  [ -z "$key" ] || node "$DEV_DIR/api-key.mjs" "$1" "$key"
+}
+# Runs the app's make-it-ours function on a workspace as an upgrade and prints what it planned (dry run) or
+# wrote, e.g. {"field":1}; {} when the workspace is as wanted. Its sample-record removal is not counted here.
+make_it_ours() { # <workspaceId> <token> dry|apply
   node -e 'const [url, token, uid, version, mode] = process.argv.slice(1);
     const call = (query, variables) => fetch(`${url}/metadata`, { method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -78,19 +88,57 @@ make_it_ours() { # <workspaceId> dry|apply
       if (r.status !== "SUCCESS") throw new Error(JSON.stringify(r.error));
       console.log(JSON.stringify(r.data[mode === "dry" ? "planned" : "written"]));
     })().catch((e) => { console.error(e.message); process.exit(1); });' \
-    "http://localhost:$SERVER_PORT" "$token" "$(make_it_ours_uid)" "$VERSION" "$2"
+    "http://localhost:$SERVER_PORT" "$2" "$(make_it_ours_uid)" "$VERSION" "$3"
 }
 make_it_ours_uid() { node -p 'require(process.argv[1]).logicFunctions.find((f) => f.name === "make-it-ours").universalIdentifier' "$MANIFEST"; }
-# Live workspaces whose Twenty metadata drifted from src/make-it-ours/state.ts, "<workspace id> <planned writes>" per line.
-ours_drift() {
-  local id planned
+# Live workspaces whose Twenty metadata drifted from src/make-it-ours/state.ts, "<workspace id> <planned writes>"
+# per line; "<workspace id> no-key" for one without an API key when only reading.
+ours_drift() { # read|mint
+  local id token planned
   for id in $(sql "select w.id from core.workspace w where $LIVE order by w.id"); do
-    planned="$(make_it_ours "$id" dry)" || { echo "$id unreadable"; continue; }
+    token="$(ws_token "$id" "$1")" || { echo "$id unreadable"; continue; }
+    [ -n "$token" ] || { echo "$id no-key"; continue; }
+    planned="$(make_it_ours "$id" "$token" dry)" || { echo "$id unreadable"; continue; }
     [ "$planned" = "{}" ] || echo "$id $planned"
   done
 }
+# Twenty's sample records (src/make-it-ours/prefill.ts) still live, "<workspace id> <object> <n>, ..." per line.
+# Read straight from each workspace's schema.
+PREFILL_TS="$APP_DIR/src/make-it-ours/prefill.ts"
+prefill_live() {
+  local counts schema id
+  # One "select '<object>', count(*) ..." per object, unioned, with SCHEMA standing for the workspace's schema.
+  counts="$(node -e 'const src = require("fs").readFileSync(process.argv[1], "utf8");
+    const table = { companies: "company", people: "person", opportunities: "opportunity", dashboards: "dashboard" };
+    const block = src.slice(src.indexOf("export const PREFILL = {"), src.indexOf("} as const;"));
+    const lists = [...block.matchAll(/(\w+): \[([^\]]*)\]/g)].map(([, k, ids]) => [k, table[k], ids.match(/[0-9a-f-]{36}/g)]);
+    lists.push(["workflow", "workflow", [src.match(/PREFILL_WORKFLOW = .([0-9a-f-]{36})/)[1]]]);
+    if (lists.length !== 5 || lists.some(([, t, ids]) => !t || !ids)) throw new Error("cannot read the ids in prefill.ts");
+    console.log(lists.map(([k, t, ids]) => `select '"'"'${k}'"'"' o, count(*) n from SCHEMA.${t} where "deletedAt" is null and id = any(array[${ids.map((i) => `'"'"'${i}'"'"'`).join(",")}]::uuid[])`).join(" union all "));' "$PREFILL_TS")" || return 1
+  sql "select w.id || ' ' || w.\"databaseSchema\" from core.workspace w where $LIVE order by w.id" | while read -r id schema; do
+    sql "select string_agg(o || ' ' || n, ', ') from (${counts//SCHEMA/\"$schema\"}) x where n > 0" | sed -n "s/^\(..*\)$/$id \1/p"
+  done
+}
+# Trashes Twenty's sample workflow (PREFILL_WORKFLOW in prefill.ts) where it is still Twenty's: the fixed id,
+# created and last updated by SYSTEM. Through the API, so Twenty deactivates its versions and its trigger stops.
+# Prints what it did; nothing when there is no such workflow (already trashed, or none).
+trash_sample_workflow() { # <workspaceId> <token>
+  node -e 'const [url, token, id] = process.argv.slice(1);
+    const call = async (query) => { const r = await (await fetch(`${url}/graphql`, { method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ query }) })).json();
+      if (r.errors?.length) throw new Error(JSON.stringify(r.errors)); return r.data; };
+    (async () => {
+      const [wf] = (await call(`{ workflows(filter: { id: { eq: "${id}" } }) { edges { node { name createdBy { source } updatedBy { source } } } } }`)).workflows.edges.map((e) => e.node);
+      if (!wf) return;
+      if (wf.createdBy.source !== "SYSTEM" || wf.updatedBy.source !== "SYSTEM") return console.log(`kept the sample workflow "${wf.name}": a person changed it`);
+      const gone = (await call(`mutation { deleteWorkflows(filter: { id: { in: ["${id}"] },
+        createdBy: { source: { eq: SYSTEM } }, updatedBy: { source: { eq: SYSTEM } } }) { id } }`)).deleteWorkflows;
+      console.log(gone.length ? `trashed the sample workflow "${wf.name}"` : `kept the sample workflow "${wf.name}": changed while trashing`);
+    })().catch((e) => { console.error(e.message); process.exit(1); });' \
+    "http://localhost:$SERVER_PORT" "$2" "$(node -e 'console.log(require("fs").readFileSync(process.argv[1], "utf8").match(/PREFILL_WORKFLOW = .([0-9a-f-]{36})/)[1])' "$PREFILL_TS")"
+}
 check() {
-  local ws drift stale=0; ws="$(behind)"
+  local ws drift nokey stale=0; ws="$(behind)"
   if [ "$(cat "$RUN_DIR/app.src" 2>/dev/null)" != "$(app_src)" ]; then
     echo "STALE alameen app: its sources changed since the last build, so this check read an old manifest"
     stale=1
@@ -101,7 +149,14 @@ check() {
     return 1
   fi
   if [ "$stale" = 1 ]; then echo "fix: alameen/dev/app.sh"; return 1; fi
-  drift="$(ours_drift)"
+  drift="$(ours_drift read)"
+  # A workspace without an API key cannot be read through the API, and --check makes none: a warning, not a
+  # failure, since nothing is known to be wrong there. app.sh makes the key and checks it.
+  echo "$drift" | awk '$2 == "no-key" { print $1 }' | while read -r id; do
+    echo "WARN workspace $id ($(sql "select \"displayName\" from core.workspace where id = '$id'")): no key, make-it-ours drift not checked (alameen/dev/app.sh makes one)"
+  done
+  nokey="$(echo "$drift" | awk '$2 == "no-key"' | wc -l)"
+  drift="$(echo "$drift" | awk 'NF && $2 != "no-key"')"
   if [ -n "$drift" ]; then
     echo "$drift" | while read -r id planned; do echo "DRIFT workspace $id ($(sql "select \"displayName\" from core.workspace where id = '$id'")): make-it-ours would write $planned"; done
     echo "fix: alameen/dev/app.sh"
@@ -114,7 +169,12 @@ check() {
     return 1
   fi
   views_missing | while read -r id n; do echo "WARN workspace $id lacks $n shipped view(s), deleted by a user: left alone"; done
-  echo "ok   alameen app $VERSION with all its objects, fields and indexes, and Twenty's own metadata as make-it-ours wants it, on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records"
+  # make-it-ours trashes the samples only in a workspace's first hour, app.sh the workflow on every run: one
+  # still live is one a person kept or restored, or a removal that failed.
+  prefill_live | while read -r id rest; do
+    echo "WARN workspace $id ($(sql "select \"displayName\" from core.workspace where id = '$id'")) still has Twenty's sample records: $rest"
+  done
+  echo "ok   alameen app $VERSION with all its objects, fields and indexes, and Twenty's own metadata as make-it-ours wants it, on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records$([ "$nokey" = 0 ] || echo " (metadata not checked on $nokey: no key)")"
 }
 # semver_cmp a b prints -1, 0 or 1 (plain x.y.z versions only).
 semver_cmp() {
@@ -186,9 +246,14 @@ if [ -n "$ws" ]; then
 else
   log "every workspace already has $VERSION"
 fi
+# Twenty's sample workflow goes here, not in make-it-ours: the app role does not hold WORKFLOWS.
+for id in $(sql "select w.id from core.workspace w where $LIVE order by w.id"); do
+  did="$(trash_sample_workflow "$id" "$(ws_token "$id" mint)")" || die "trashing the sample workflow failed on workspace $id"
+  [ -z "$did" ] || log "workspace $id: $did"
+done
 # An install runs make-it-ours, but a change made by hand afterwards stays until the next version: fix it here.
 while read -r id planned; do
   log "make-it-ours on workspace $id: $planned"
-  make_it_ours "$id" apply >/dev/null || die "make-it-ours failed on workspace $id"
-done < <(ours_drift)
+  make_it_ours "$id" "$(ws_token "$id" mint)" apply >/dev/null || die "make-it-ours failed on workspace $id"
+done < <(ours_drift mint)
 check

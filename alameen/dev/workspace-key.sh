@@ -6,11 +6,9 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
 WS="${1:?usage: workspace-key.sh <workspaceId>}"
-sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1"; }
+sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null; }
 
-# Any live key of this workspace that has a role there (the dev seed gives Apple one), else our own.
-key="$(sql "select k.id from core.\"apiKey\" k join core.\"roleTarget\" rt on rt.\"apiKeyId\" = k.id and rt.\"workspaceId\" = k.\"workspaceId\"
-            where k.\"workspaceId\" = '$WS' and k.\"revokedAt\" is null and k.\"expiresAt\" > now() order by k.\"createdAt\" limit 1")"
+key="$(workspace_key_id "$WS")"
 if [ -z "$key" ]; then
   key="$(sql "with k as (insert into core.\"apiKey\" (name, \"expiresAt\", \"workspaceId\")
                          values ('dev probe key', now() + interval '10 years', '$WS') returning id)
