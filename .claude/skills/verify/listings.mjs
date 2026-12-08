@@ -1,6 +1,6 @@
 // Steps for the Desouk market objects of the alameen app (features/listings.md): Listings in Arabic, a
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
-// workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
+// area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -20,7 +20,29 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     // Made through the API for the four-proofs boundary: both hold the three other proofs.
     insideLicence: `عقار داخل الرخصة تجربة ${run}`,
     reconciled: `عقار خالصة تجربة ${run}`,
+    // The area price roll-up: sale prices of 20,000, 30,000 and 20,000 per m² (median 20,000), plus a rent
+    // sighting and a sighting older than 180 days that would each move the median if counted.
+    market: {
+      area: `منطقة سعر تجربة ${run}`,
+      property: `عقار سعر تجربة ${run}`,
+      sightings: [
+        { name: `سعر إجمالي تجربة ${run}`, dealType: 'SALE', unit: 'TOTAL', price: 2_000_000 },
+        { name: `سعر للمتر تجربة ${run}`, dealType: 'SALE', unit: 'PER_M2', price: 30_000 },
+        { name: `سعر للقيراط تجربة ${run}`, dealType: 'SALE', unit: 'PER_QIRAT', price: 3_500_000 },
+        { name: `سعر إيجار تجربة ${run}`, dealType: 'RENT', unit: 'TOTAL', price: 9_000_000 },
+        { name: `سعر قديم تجربة ${run}`, dealType: 'SALE', unit: 'PER_M2', price: 100_000, daysAgo: 200 },
+      ],
+      listing: `عرض سعر تجربة ${run}`,
+    },
+    // The freshness chain, one listing per step, plus a rent listing it must leave alone.
+    fresh: {
+      unconfirm: { name: `عرض قديم تجربة ${run}`, status: 'AVAILABLE', days: 31 },
+      escalate: { name: `عرض متأخر تجربة ${run}`, status: 'UNCONFIRMED', days: 38 },
+      withdraw: { name: `عرض منسي تجربة ${run}`, status: 'UNCONFIRMED', days: 45 },
+      rent: { name: `عرض إيجار قديم تجربة ${run}`, status: 'AVAILABLE', days: 31, dealType: 'RENT' },
+    },
   };
+  const freshListings = Object.values(probe.fresh).map((l) => l.name);
 
   // GraphQL as a workspace, through a dev API key (alameen/dev/workspace-key.sh makes one if needed).
   const tokens = {};
@@ -34,6 +56,42 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const body = await res.json();
     if (body.errors?.length) throw new Error(`GraphQL as ${workspaceId}: ${body.errors.map((e) => e.message).join(' | ')}`);
     return body.data;
+  };
+  const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
+  // Runs one of the app's jobs now, as Apple, the way its cron would; returns the job's own summary.
+  const runJob = async (name) => {
+    tokens[APPLE] ??= execFileSync(join(DEV, 'workspace-key.sh'), [APPLE], { encoding: 'utf8' }).trim();
+    const metadata = async (query, variables) => {
+      const res = await fetch(`${SERVER}/metadata`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokens[APPLE]}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, variables }),
+      });
+      const body = await res.json();
+      if (body.errors?.length) throw new Error(`metadata API: ${body.errors.map((e) => e.message).join(' | ')}`);
+      return body.data;
+    };
+    const fn = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions.find((f) => f.name === name);
+    if (!fn) throw new Error(`no logic function ${name} in Apple: is the app installed?`);
+    const { executeOneLogicFunction: result } = await metadata(
+      'mutation($input: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $input) { data status error } }',
+      { input: { id: fn.id, payload: {} } },
+    );
+    if (result.status !== 'SUCCESS') throw new Error(`${name} ended ${result.status}: ${result.error?.errorMessage}`);
+    console.log(`     ${name}: ${JSON.stringify(result.data)}`);
+    return result.data;
+  };
+  const noWrites = (name, summary) => {
+    const wrote = Object.entries(summary.written).filter(([, n]) => n !== 0);
+    if (wrote.length) throw new Error(`a second ${name} run wrote ${wrote.map(([k, n]) => `${n} ${k}`).join(', ')}; it must write nothing`);
+  };
+  // The probe listings' tasks, as "listing name: task title" lines.
+  const probeTasks = async () => {
+    const ids = (await Promise.all(freshListings.map((name) => idsByName(APPLE, 'listings', name)))).flat();
+    if (!ids.length) return [];
+    const { taskTargets } = await graphql(APPLE, `{ taskTargets(filter: { targetListingId: { in: ${JSON.stringify(ids)} } }) {
+      edges { node { targetListing { name } task { id title } } } } }`);
+    return taskTargets.edges.map((e) => e.node).filter((n) => n.task).map((n) => ({ listing: n.targetListing.name, ...n.task }));
   };
   const idsByName = async (workspaceId, plural, name) =>
     (await graphql(workspaceId, `{ ${plural}(filter: { name: { eq: ${JSON.stringify(name)} } }) { edges { node { id } } } }`))[
@@ -103,10 +161,11 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
       }
     };
-    await remove('listings', 'Listing', [probe.listing]);
-    await remove('sightings', 'Sighting', probe.sightings.map((s) => s.name));
-    await remove('properties', 'Property', [probe.property, probe.insideLicence, probe.reconciled]);
-    await remove('areas', 'Area', [probe.area]);
+    for (const task of await probeTasks()) await graphql(APPLE, `mutation { deleteTask(id: "${task.id}") { id } }`);
+    await remove('listings', 'Listing', [probe.listing, probe.market.listing, ...freshListings]);
+    await remove('sightings', 'Sighting', [...probe.sightings, ...probe.market.sightings].map((s) => s.name));
+    await remove('properties', 'Property', [probe.property, probe.insideLicence, probe.reconciled, probe.market.property]);
+    await remove('areas', 'Area', [probe.area, probe.market.area]);
   };
 
   const steps = [
@@ -284,6 +343,97 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // The nightly roll-up, run now: the area median per m² counts sale prices of the last 180 days in any
+      // unit and nothing else; the property estimate and the listing gap follow; the second run writes nothing.
+      name: 'area-price-rollup',
+      async run({ page }) {
+        const m = probe.market;
+        const { createArea: area } = await graphql(APPLE, `mutation { createArea(data: { name: ${JSON.stringify(m.area)} }) { id } }`);
+        const { createProperty: property } = await graphql(APPLE, `mutation { createProperty(data: {
+          name: ${JSON.stringify(m.property)}, areaId: "${area.id}", sizeM2: 100 }) { id } }`);
+        await graphql(APPLE, `mutation { createSightings(data: [${m.sightings.map((x) => `{ name: ${JSON.stringify(x.name)}, propertyId: "${property.id}",
+          dealType: ${x.dealType}, priceUnit: ${x.unit}, price: { amountMicros: ${x.price * 1e6}, currencyCode: "EGP" },
+          seenAt: "${daysAgo(x.daysAgo ?? 1)}" }`).join(', ')}]) { id } }`);
+        const { createListing: listing } = await graphql(APPLE, `mutation { createListing(data: { name: ${JSON.stringify(m.listing)},
+          propertyId: "${property.id}", dealType: SALE, askingPrice: { amountMicros: ${2_600_000 * 1e6}, currencyCode: "EGP" } }) { id } }`);
+
+        await runJob('area-price-rollup');
+        const read = async () => {
+          const { area: a, property: p, listing: l } = await graphql(APPLE, `{
+            area(filter: { id: { eq: "${area.id}" } }) { medianPricePerM2 { amountMicros } }
+            property(filter: { id: { eq: "${property.id}" } }) { marketEstimate { amountMicros } }
+            listing(filter: { id: { eq: "${listing.id}" } }) { askingGapPercent } }`);
+          return { median: a.medianPricePerM2.amountMicros / 1e6, estimate: p.marketEstimate.amountMicros / 1e6, gap: l.askingGapPercent };
+        };
+        const first = await read();
+        const want = { median: 20_000, estimate: 2_000_000, gap: 30 };
+        if (JSON.stringify(first) !== JSON.stringify(want)) throw new Error(`the API has ${JSON.stringify(first)}, expected ${JSON.stringify(want)}`);
+
+        // What a user sees, each page reloaded from the server.
+        for (const [object, id, field, shown] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m'], ['listing', listing.id, 'askingGapPercent', '30']]) {
+          await page.goto(`${FRONT}/object/${object}/${id}`);
+          await page.reload();
+          await page.locator(`[id^="fields-"][id$="-${field}"]`).first().getByText(shown).waitFor().catch(() => {});
+          const text = await recordFieldText(page, field);
+          if (!text.includes(shown)) throw new Error(`after reload the ${object} page shows ${field} "${text}", expected ${shown}`);
+          await shot(page, `area-price-rollup-${object}`);
+        }
+        await openMenu(page, 'العروض', 'listings');
+        await page.getByText('كل العروض').first().click();
+        await page.getByText('أعلى من السوق', { exact: true }).last().click();
+        await page.waitForURL(/viewId=/);
+        await page.reload();
+        await expectText(page, m.listing, 'the أعلى من السوق view lists the probe listing at +30% after a reload');
+        await shot(page, 'area-price-rollup-above-market');
+
+        noWrites('area-price-rollup', await runJob('area-price-rollup'));
+        const second = await read();
+        if (JSON.stringify(second) !== JSON.stringify(first)) throw new Error(`a second run changed ${JSON.stringify(first)} to ${JSON.stringify(second)}`);
+      },
+    },
+    {
+      // The daily freshness job, run now on listings last confirmed 31, 38 and 45 days ago: each takes its
+      // one step, a rent listing takes none, and the second run changes nothing and adds no task.
+      name: 'listing-freshness',
+      async run({ page }) {
+        await graphql(APPLE, `mutation { createListings(data: [${Object.values(probe.fresh).map((l) => `{ name: ${JSON.stringify(l.name)},
+          dealType: ${l.dealType ?? 'SALE'}, status: ${l.status}, lastConfirmedAt: "${daysAgo(l.days)}" }`).join(', ')}]) { id } }`);
+
+        await runJob('listing-freshness');
+        const state = async () => {
+          const { listings } = await graphql(APPLE, `{ listings(filter: { name: { in: ${JSON.stringify(freshListings)} } }) { edges { node { name status } } } }`);
+          const tasks = await probeTasks();
+          return Object.fromEntries(Object.entries(probe.fresh).map(([key, l]) => [key, {
+            status: listings.edges.find((e) => e.node.name === l.name)?.node.status,
+            tasks: tasks.filter((t) => t.listing === l.name).map((t) => t.title.split(':')[0]).sort(),
+          }]));
+        };
+        const first = await state();
+        const want = {
+          unconfirm: { status: 'UNCONFIRMED', tasks: ['اتصل بالمالك وأكد العرض'] },
+          escalate: { status: 'UNCONFIRMED', tasks: ['العرض لسه مش متأكد'] },
+          withdraw: { status: 'WITHDRAWN', tasks: [] },
+          rent: { status: 'AVAILABLE', tasks: [] },
+        };
+        if (JSON.stringify(first) !== JSON.stringify(want)) throw new Error(`after the job: ${JSON.stringify(first)}, expected ${JSON.stringify(want)}`);
+
+        // What a user sees on the listing that turned: its status and its one call task, after a reload.
+        const [id] = await idsByName(APPLE, 'listings', probe.fresh.unconfirm.name);
+        await page.goto(`${FRONT}/object/listing/${id}`);
+        await page.reload();
+        await expectText(page, probe.fresh.unconfirm.name, 'the stale listing page after a reload');
+        const status = await recordFieldText(page, 'status');
+        if (!status.includes('محتاج تأكيد')) throw new Error(`after reload the stale listing shows status "${status}", expected محتاج تأكيد`);
+        await page.getByText('المهام', { exact: true }).filter({ visible: true }).first().click();
+        await expectText(page, `اتصل بالمالك وأكد العرض: ${probe.fresh.unconfirm.name}`, 'the call task on the listing tasks tab');
+        await shot(page, 'listing-freshness');
+
+        noWrites('listing-freshness', await runJob('listing-freshness'));
+        const second = await state();
+        if (JSON.stringify(second) !== JSON.stringify(first)) throw new Error(`a second run changed ${JSON.stringify(first)} to ${JSON.stringify(second)}`);
+      },
+    },
+    {
       // A side-effect check, not a click: the probe property exists in Apple and is invisible from YCombinator,
       // where the same object exists (the query would fail if it did not).
       name: 'workspace-boundary',
@@ -301,7 +451,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'cleanup-listings',
       async run({ page }) {
         await removeProbes();
-        for (const [label, urlPart, name] of [['العروض', 'listings', probe.listing], ['العقارات', 'properties', probe.property], ['الظهورات', 'sightings', probe.sightings[0].name], ['المناطق', 'areas', probe.area]]) {
+        for (const [label, urlPart, name] of [['العروض', 'listings', probe.listing], ['العروض', 'listings', probe.fresh.unconfirm.name], ['العقارات', 'properties', probe.property], ['الظهورات', 'sightings', probe.sightings[0].name], ['المناطق', 'areas', probe.area], ['المناطق', 'areas', probe.market.area]]) {
           await page.goto(`${FRONT}/objects/${urlPart}`);
           await page.reload();
           await expectText(page, label, `${label} page after reload`);
