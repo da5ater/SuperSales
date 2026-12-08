@@ -1,0 +1,38 @@
+# Make it ours
+
+A workspace with the `alameen` app reads as Al-Amin's own tool. The app's post-install function
+`make-it-ours` (`src/logic-functions/make-it-ours.post-install.ts`) changes Twenty's own metadata after
+every install and upgrade, to the state in `src/make-it-ours/state.ts`. It writes only what differs, so a
+second run writes nothing. Steps live in `make-it-ours.mjs`.
+
+## Sub-features
+
+- `menu` the workspace menu, top to bottom: اليوم، العقارات، العروض، الناس، المكاتب، المهام، المناطق، الظهورات، Dashboards. Twenty's own items for Companies, People, Opportunities, Tasks, Notes, Dashboards and the Workflows folder are gone; the app's items replace the ones kept. The dev seed's demo objects (Pets, Star History…) follow; a production workspace has none. A person's own favourites are never touched.
+- `no-opportunities` Opportunity is inactive. Its rows stay (Apple keeps its 50). Its cards on the Company and Person record pages are gone. Its URL `/objects/opportunities` still renders if typed: Twenty serves an inactive object.
+- `offices` Company reads مكتب / المكاتب. Its sales fields (domain, address, employees, LinkedIn, X, ARR, ICP) and the Opportunity relations are inactive. The menu opens the app's view المكاتب with النوع (مكتب or مطور)، المنطقة، العلاقة (عادي, شريك, محظور; عادي by default)، التليفونات، صفحة الفيسبوك، ظهورات شفناها، السماسرة. A record page has the app's المكتب tab.
+- `today` the standalone page اليوم (`/page/<id>`; the B4 shell opens it at start). Its first section مكالمات مستحقة lists open owner calls (Task.taskKind تأكيد العرض مع المالك or تأكيد تاني مع المالك) due today or earlier, oldest first.
+- `call-assignee` the freshness job assigns its call tasks per the app variable `CALL_ASSIGNEE_EMAIL` (Settings, Applications, عقارات الأمين): the member with that email; unset, the only member when there is one, else nobody. It fills an empty assignee only, never moving a task someone was given.
+- `samples` on a workspace created after the app (production), the first install moves Twenty's sample companies, people, opportunities and My First Dashboard to the trash and trashes the workflow "Create company when adding a new person", which turns it off. Only Twenty's fixed prefill ids, only rows still made and last updated by SYSTEM and under an hour old. Never on an upgrade, so Apple and YCombinator keep everything.
+
+## How to get to it (user POV)
+
+- Sign in: the menu above. Click اليوم for the calls due; المكاتب for the offices; open an office for its المكتب tab.
+- Set who gets the calls: Settings, Applications, عقارات الأمين, CALL_ASSIGNEE_EMAIL.
+
+## Driving it with verify.mjs
+
+Preconditions: `verify.mjs --doctor` exits 0. Its `app.sh --check` also fails when Twenty's metadata drifted from `state.ts` (make-it-ours run as a dry run per workspace); `app.sh` fixes the drift.
+
+- **Menu.** `sidebar-order`: after a reload the sidebar starts with the nine items above, in order, and has none of Twenty's removed items.
+- **Opportunity.** `no-opportunities`: the metadata API reads Opportunity inactive, GraphQL still counts its rows, and an office record page after a reload shows العلاقة and none of Employees, Domain, ARR, Opportunities, Account Owner.
+- **Offices.** `offices-fields`: the menu's المكاتب view after a reload shows our eight columns and none of Twenty's sales ones. A probe office made through the API as مطور and شريك shows both on its page after a reload.
+- **Today.** `today-calls-due`: sets CALL_ASSIGNEE_EMAIL to tim@apple.dev, makes a listing last confirmed 31 days ago and a call task due tomorrow, runs listing-freshness, opens اليوم from the menu and reloads: the listing's call task is there, tomorrow's is not.
+- **Assignee.** `call-assignee`: GraphQL reads the call task assigned to tim@apple.dev. Reassigned to jony.ive@apple.dev, a second job run leaves it with Jony.
+- **Cleanup.** `cleanup-make-it-ours`: soft-deletes the probes; اليوم after a reload, once it shows as many rows as the server has calls due, no longer shows the call task.
+
+## Gotchas
+
+- An app cannot write Twenty's views. Twenty's own "All المكاتب" view (reached from the Opened list or the view picker) still shows Created by, Account Owner and Creation date.
+- Account Owner stays active: Twenty refuses to update a field whose other side is a non-nullable relation with a null default (`workspaceMember.accountOwnerForCompanies`). The office page hides it by removing Twenty's fields card.
+- A sample restored from the trash keeps updatedBy SYSTEM, so the hour limit is what keeps a later reinstall from trashing it again.
+- Uninstalling the app does not undo make-it-ours: labels, inactive fields and objects, removed cards and menu items stay as they are.

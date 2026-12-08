@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listingsSteps } from './listings.mjs';
+import { makeItOursSteps } from './make-it-ours.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -50,6 +51,7 @@ const consoleErrors = [];
 const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), fullPage: true });
 
 const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
+const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
   {
     name: 'sign-in',
@@ -131,6 +133,7 @@ const STEPS = [
     },
   },
   ...listings,
+  ...ours,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -181,10 +184,12 @@ async function doctor() {
 async function main() {
   await doctor();
   if (process.argv.includes('--doctor')) return;
+  // --only a,b runs those steps in list order, e.g. --only sign-in,sidebar-order.
   const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
-  const selected = STEPS.filter((s) => !only || s.name === only);
-  if (!selected.length) {
-    console.error(`FAIL: --only ${only ?? '(missing name)'} matches no step. Steps: ${STEPS.map((s) => s.name).join(', ')}`);
+  const names = only?.split(',') ?? [];
+  const selected = STEPS.filter((s) => !only || names.includes(s.name));
+  if (!selected.length || selected.length !== (only ? names.length : STEPS.length)) {
+    console.error(`FAIL: --only ${only ?? '(missing name)'} names no step or an unknown one. Steps: ${STEPS.map((s) => s.name).join(', ')}`);
     process.exit(2);
   }
   mkdirSync(ART, { recursive: true });
@@ -232,8 +237,10 @@ async function main() {
     }
   }
 
-  if (failed && failed !== 'cleanup-listings') {
-    await listings.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
+  if (failed) {
+    for (const steps of [listings, ours]) {
+      await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
+    }
   }
 
   // A streaming response (subscription) never finishes its body; give the rest a few seconds, then move on.

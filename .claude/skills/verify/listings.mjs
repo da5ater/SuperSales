@@ -1,11 +1,7 @@
 // Steps for the Desouk market objects of the alameen app (features/listings.md): Listings in Arabic, a
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
 // area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
-import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
-
-const APPLE = '20202020-1c25-4d02-bf25-6aeccf7ea419';
-const YCOMBINATOR = '3b8e6458-5fc1-4e63-8563-008ccddaa6db';
+import { APPLE, workspaceApi, YCOMBINATOR } from './api.mjs';
 
 export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -52,43 +48,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const freshListings = Object.values(probe.fresh).map((l) => l.name);
 
-  // GraphQL as a workspace, through a dev API key (alameen/dev/workspace-key.sh makes one if needed).
-  const tokens = {};
-  const graphql = async (workspaceId, query) => {
-    tokens[workspaceId] ??= execFileSync(join(DEV, 'workspace-key.sh'), [workspaceId], { encoding: 'utf8' }).trim();
-    const res = await fetch(`${SERVER}/graphql`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${tokens[workspaceId]}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
-    });
-    const body = await res.json();
-    if (body.errors?.length) throw new Error(`GraphQL as ${workspaceId}: ${body.errors.map((e) => e.message).join(' | ')}`);
-    return body.data;
-  };
+  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
-  // Runs one of the app's jobs now, as Apple, the way its cron would; returns the job's own summary.
-  const runJob = async (name) => {
-    tokens[APPLE] ??= execFileSync(join(DEV, 'workspace-key.sh'), [APPLE], { encoding: 'utf8' }).trim();
-    const metadata = async (query, variables) => {
-      const res = await fetch(`${SERVER}/metadata`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${tokens[APPLE]}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, variables }),
-      });
-      const body = await res.json();
-      if (body.errors?.length) throw new Error(`metadata API: ${body.errors.map((e) => e.message).join(' | ')}`);
-      return body.data;
-    };
-    const fn = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions.find((f) => f.name === name);
-    if (!fn) throw new Error(`no logic function ${name} in Apple: is the app installed?`);
-    const { executeOneLogicFunction: result } = await metadata(
-      'mutation($input: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $input) { data status error } }',
-      { input: { id: fn.id, payload: {} } },
-    );
-    if (result.status !== 'SUCCESS') throw new Error(`${name} ended ${result.status}: ${result.error?.errorMessage}`);
-    console.log(`     ${name}: ${JSON.stringify(result.data)}`);
-    return result.data;
-  };
   const noWrites = (name, summary) => {
     const wrote = Object.entries(summary.written).filter(([, n]) => n !== 0);
     if (wrote.length) throw new Error(`a second ${name} run wrote ${wrote.map(([k, n]) => `${n} ${k}`).join(', ')}; it must write nothing`);
