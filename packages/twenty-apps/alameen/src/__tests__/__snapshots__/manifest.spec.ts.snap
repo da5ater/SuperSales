@@ -336,6 +336,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".views/أعلى من السوق.fields/a65e99c2-fbde-5e4b-945a-c236ad2f1757 a65e99c2-fbde-5e4b-945a-c236ad2f1757",
   ".views/أعلى من السوق.fields/fe3d622e-ef9d-5f2b-a6ec-dc82fdff0d29 fe3d622e-ef9d-5f2b-a6ec-dc82fdff0d29",
   ".views/أعلى من السوق.filters/20.1 85d06bfe-74d1-5654-bc95-fed7c0efd75f",
+  ".views/أعلى من السوق.filters/SOLD,WITHDRAWN b6e5ab4a-6fe0-5a28-b387-bc7a3805b022",
   ".views/الضمانات الأربعة 8b5e5cb2-acea-5e31-92c3-90330feab40d",
   ".views/الضمانات الأربعة.fields/2c2536b6-9788-5c74-a403-b37362f1b5a6 2c2536b6-9788-5c74-a403-b37362f1b5a6",
   ".views/الضمانات الأربعة.fields/2f18a4d9-40ff-551b-9b0f-ec7c10f56672 2f18a4d9-40ff-551b-9b0f-ec7c10f56672",

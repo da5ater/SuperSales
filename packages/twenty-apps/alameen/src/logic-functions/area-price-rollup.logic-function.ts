@@ -68,8 +68,11 @@ export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION.areaPriceRollup,
   name: 'area-price-rollup',
   description: 'Nightly: area median sale price per m², property market estimates and listing asking gaps',
-  timeoutSeconds: 120,
+  // Twenty takes no batch of rows with different values, and the server spends about 10 ms on each row
+  // update, so a first run over thousands of rows can pass two minutes. 900 s is Twenty's maximum; a run
+  // cut short still converges, since the next one writes only what is still out of date.
+  timeoutSeconds: 900,
   handler,
-  // 23:00 UTC is 01:00 in Cairo.
-  cronTriggerSettings: { pattern: '0 23 * * *' },
+  // 01:00 worker local time: the desktop's own clock.
+  cronTriggerSettings: { pattern: '0 1 * * *' },
 });

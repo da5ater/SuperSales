@@ -67,7 +67,8 @@ export const planRollup = ({
 
   for (const s of sightings) {
     if (s.dealType !== 'SALE') continue;
-    const perM2 = s.price === null ? null : normalizePerM2(s.price, s.unit, s.sizeM2);
+    // A price of 0 or less is a placeholder, not a price.
+    const perM2 = s.price === null || s.price <= 0 ? null : normalizePerM2(s.price, s.unit, s.sizeM2);
     if (perM2 === null || s.areaId === null) {
       skippedSightings++;
       continue;
@@ -84,7 +85,7 @@ export const planRollup = ({
   );
   const gap = (l: ListingRow) => {
     const estimate = l.propertyId === null ? null : (estimateByProperty.get(l.propertyId) ?? null);
-    if (l.dealType !== 'SALE' || l.asking === null || !estimate) return null;
+    if (l.dealType !== 'SALE' || l.asking === null || l.asking <= 0 || !estimate) return null;
     return tenths(((l.asking - estimate) / estimate) * 100);
   };
 

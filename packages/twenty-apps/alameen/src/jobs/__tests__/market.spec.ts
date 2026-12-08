@@ -78,6 +78,33 @@ describe('planRollup', () => {
     expect(plan.areas).toEqual([{ id: 'a', value: 20_000 }]);
   });
 
+  it('counts a price of 0 or less as no price: it is skipped, and a listing asking 0 gets no gap', () => {
+    const plan = planRollup({
+      sightings: [sale(0, 'TOTAL', 'a', 150), sale(-5, 'PER_M2'), sale(20_000, 'PER_M2')],
+      areas: [{ id: 'a', median: null }],
+      properties: [{ id: 'p', areaId: 'a', sizeM2: 100, estimate: null }],
+      listings: [{ id: 'l', dealType: 'SALE', propertyId: 'p', asking: 0, gap: null }],
+    });
+
+    expect(plan.skippedSightings).toBe(2);
+    expect(plan.areas).toEqual([{ id: 'a', value: 20_000 }]);
+    expect(plan.listings).toEqual([]);
+  });
+
+  it('stores a fractional gap that reads back as the same value, so the next run writes nothing', () => {
+    const input = {
+      sightings: [sale(20_000, 'PER_M2')],
+      areas: [{ id: 'a', median: 20_000 }],
+      properties: [{ id: 'p', areaId: 'a', sizeM2: 100, estimate: 2_000_000 }],
+    };
+    const first = planRollup({ ...input, listings: [{ id: 'l', dealType: 'SALE', propertyId: 'p', asking: 2_246_000, gap: null }] });
+
+    expect(first.listings).toEqual([{ id: 'l', value: 12.3 }]);
+    // What the store hands back: the number, parsed from its JSON text.
+    const stored = JSON.parse(JSON.stringify(first.listings[0].value));
+    expect(planRollup({ ...input, listings: [{ id: 'l', dealType: 'SALE', propertyId: 'p', asking: 2_246_000, gap: stored }] }).listings).toEqual([]);
+  });
+
   it('returns no change when every stored value already matches', () => {
     const plan = planRollup({
       sightings: [sale(3_000_000, 'TOTAL', 'a', 150), sale(3_500_000, 'TOTAL', 'a', 150)],

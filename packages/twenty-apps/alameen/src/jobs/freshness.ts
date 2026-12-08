@@ -1,28 +1,55 @@
-// The listing freshness chain as a table on the age of lastConfirmedAt. Only the job moves a status,
-// and only AVAILABLE → UNCONFIRMED → WITHDRAWN; RESERVED, SOLD and WITHDRAWN never move.
+import { uid } from 'src/ids';
+
+// The listing freshness chain. Only the job moves a status, and only AVAILABLE → UNCONFIRMED → WITHDRAWN;
+// RESERVED, SOLD and WITHDRAWN never move. Freshness is about the owner still being there, so it covers
+// sale and rent listings alike.
 
 export const UNCONFIRM_DAYS = 30;
-// Mohamed, 2026-12-06: the escalation call 7 days after unconfirmed, withdrawn 14 days after it.
-export const ESCALATE_DAYS = UNCONFIRM_DAYS + 7;
-export const WITHDRAW_DAYS = UNCONFIRM_DAYS + 14;
+// Mohamed, 2026-12-06: the escalation call 7 days after unconfirmed, withdrawn 14 days after it. Both count
+// from the day the job unconfirmed the listing, so a listing found long past 30 days still gets its two weeks.
+export const ESCALATE_DAYS = 7;
+export const WITHDRAW_DAYS = 14;
 
 const DAY_MS = 86_400_000;
 
 export type ListingStatus = 'AVAILABLE' | 'RESERVED' | 'SOLD' | 'WITHDRAWN' | 'UNCONFIRMED';
 export type FreshnessStep = 'none' | 'unconfirm' | 'escalate' | 'withdraw';
 
+export const FRESHNESS_TASKS = {
+  call: 'اتصل بالمالك وأكد العرض',
+  escalation: 'العرض لسه مش متأكد: اتصل تاني',
+} as const;
+export type FreshnessTaskKind = keyof typeof FRESHNESS_TASKS;
+
+export type Period = { id: string; lastConfirmedAt: Date };
+
+// A task's id comes from its listing, its kind and the confirmation it follows up, so "find before create"
+// is a lookup by id, and confirming the listing again starts a new period whose tasks get new ids.
+export const freshnessTaskId = (listing: Period, kind: FreshnessTaskKind) =>
+  uid(`freshness.${kind}.${listing.id}.${listing.lastConfirmedAt.toISOString()}`);
+
+// unconfirmedAt is when the job unconfirmed the listing: the createdAt of this period's call task, null
+// when there is none yet (a listing a person set to UNCONFIRMED gets its call task, and its clock, now).
 export const freshnessStep = (
-  listing: { status: ListingStatus; lastConfirmedAt: Date; hasEscalationTask: boolean },
+  listing: { status: ListingStatus; lastConfirmedAt: Date; unconfirmedAt: Date | null; hasEscalationTask: boolean },
   now: Date,
 ): FreshnessStep => {
-  const age = now.getTime() - listing.lastConfirmedAt.getTime();
-
-  if (listing.status === 'AVAILABLE') return age >= UNCONFIRM_DAYS * DAY_MS ? 'unconfirm' : 'none';
+  if (now.getTime() - listing.lastConfirmedAt.getTime() < UNCONFIRM_DAYS * DAY_MS) return 'none';
+  if (listing.status === 'AVAILABLE') return 'unconfirm';
   if (listing.status !== 'UNCONFIRMED') return 'none';
-  if (age >= WITHDRAW_DAYS * DAY_MS) return 'withdraw';
-  if (age >= ESCALATE_DAYS * DAY_MS && !listing.hasEscalationTask) return 'escalate';
+  if (listing.unconfirmedAt === null) return 'unconfirm';
+
+  const sinceUnconfirmed = now.getTime() - listing.unconfirmedAt.getTime();
+  if (sinceUnconfirmed >= WITHDRAW_DAYS * DAY_MS) return 'withdraw';
+  if (sinceUnconfirmed >= ESCALATE_DAYS * DAY_MS && !listing.hasEscalationTask) return 'escalate';
   return 'none';
 };
 
-// The oldest lastConfirmedAt that can still need no step: the job reads only listings older than this.
+// An open freshness task is done once its listing is withdrawn or confirmed again (a new lastConfirmedAt
+// makes the task's period an old one).
+export const isTaskSettled = (taskId: string, listing: Period & { status: ListingStatus }) =>
+  listing.status === 'WITHDRAWN' ||
+  !(Object.keys(FRESHNESS_TASKS) as FreshnessTaskKind[]).some((kind) => freshnessTaskId(listing, kind) === taskId);
+
+// The newest lastConfirmedAt that is stale: the job reads only listings confirmed before this.
 export const staleBefore = (now: Date) => new Date(now.getTime() - UNCONFIRM_DAYS * DAY_MS);
