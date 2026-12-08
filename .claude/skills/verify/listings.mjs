@@ -32,14 +32,22 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         { name: `سعر إيجار تجربة ${run}`, dealType: 'RENT', unit: 'TOTAL', price: 9_000_000 },
         { name: `سعر قديم تجربة ${run}`, dealType: 'SALE', unit: 'PER_M2', price: 100_000, daysAgo: 200 },
       ],
+      // Asking 2,600,000 on a 2,000,000 estimate: +30%, listed above market.
       listing: `عرض سعر تجربة ${run}`,
+      // Controls the أعلى من السوق view must leave out: +12.3% (also a fractional gap that must read back
+      // exactly), and a sold listing at +30%.
+      near: `عرض سعر قريب تجربة ${run}`,
+      sold: `عرض سعر مباع تجربة ${run}`,
     },
-    // The freshness chain, one listing per step, plus a rent listing it must leave alone.
+    // The freshness chain on sale and rent listings alike, every listing last confirmed `days` ago. Escalation
+    // and withdrawal count from the day the job unconfirmed a listing, so the 45- and 60-day listings are only
+    // unconfirmed at first; the step then moves their clock by backdating their call tasks.
     fresh: {
-      unconfirm: { name: `عرض قديم تجربة ${run}`, status: 'AVAILABLE', days: 31 },
-      escalate: { name: `عرض متأخر تجربة ${run}`, status: 'UNCONFIRMED', days: 38 },
-      withdraw: { name: `عرض منسي تجربة ${run}`, status: 'UNCONFIRMED', days: 45 },
-      rent: { name: `عرض إيجار قديم تجربة ${run}`, status: 'AVAILABLE', days: 31, dealType: 'RENT' },
+      unconfirm: { name: `عرض قديم تجربة ${run}`, days: 31 },
+      escalate: { name: `عرض متأخر تجربة ${run}`, days: 45, unconfirmedDaysAgo: 7 },
+      withdraw: { name: `عرض منسي تجربة ${run}`, days: 60, unconfirmedDaysAgo: 14 },
+      rent: { name: `عرض إيجار قديم تجربة ${run}`, days: 31, dealType: 'RENT' },
+      confirmed: { name: `عرض اتأكد تجربة ${run}`, days: 31 },
     },
   };
   const freshListings = Object.values(probe.fresh).map((l) => l.name);
@@ -85,13 +93,16 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const wrote = Object.entries(summary.written).filter(([, n]) => n !== 0);
     if (wrote.length) throw new Error(`a second ${name} run wrote ${wrote.map(([k, n]) => `${n} ${k}`).join(', ')}; it must write nothing`);
   };
-  // The probe listings' tasks, as "listing name: task title" lines.
+  // The freshness probes' live tasks, found through their targets: a listing already soft-deleted (a run
+  // stopped midway) still leads to its tasks.
   const probeTasks = async () => {
-    const ids = (await Promise.all(freshListings.map((name) => idsByName(APPLE, 'listings', name)))).flat();
-    if (!ids.length) return [];
-    const { taskTargets } = await graphql(APPLE, `{ taskTargets(filter: { targetListingId: { in: ${JSON.stringify(ids)} } }) {
-      edges { node { targetListing { name } task { id title } } } } }`);
-    return taskTargets.edges.map((e) => e.node).filter((n) => n.task).map((n) => ({ listing: n.targetListing.name, ...n.task }));
+    const { listings } = await graphql(APPLE, `{ listings(filter: { name: { in: ${JSON.stringify(freshListings)} },
+      and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { edges { node { id name } } } }`);
+    const names = new Map(listings.edges.map((e) => [e.node.id, e.node.name]));
+    if (!names.size) return [];
+    const { taskTargets } = await graphql(APPLE, `{ taskTargets(filter: { targetListingId: { in: ${JSON.stringify([...names.keys()])} } }) {
+      edges { node { targetListingId task { id title status } } } } }`);
+    return taskTargets.edges.map((e) => e.node).filter((n) => n.task).map((n) => ({ listing: names.get(n.targetListingId), ...n.task }));
   };
   const idsByName = async (workspaceId, plural, name) =>
     (await graphql(workspaceId, `{ ${plural}(filter: { name: { eq: ${JSON.stringify(name)} } }) { edges { node { id } } } }`))[
@@ -132,6 +143,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const tableLoaded = (page) =>
     page.locator('[data-testid^="row-id-"]').or(page.getByText(/^Add your first|^No records matching/)).first().waitFor();
   const recordFieldText = (page, name) => page.locator(`[id^="fields-"][id$="-${name}"]`).first().innerText();
+  // Waits until a record page field shows exactly `value`, else fails with what it shows.
+  const expectField = async (page, name, value) => {
+    const field = page.locator(`[id^="fields-"][id$="-${name}"]`).first();
+    try { await field.getByText(value, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
+    catch { throw new Error(`the ${name} field shows "${(await field.count()) ? await field.innerText() : '(no such field)'}", expected ${value}`); }
+  };
   const expectText = async (page, text, what) => {
     try { await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
     catch { throw new Error(`expected: ${what}`); }
@@ -162,7 +179,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       }
     };
     for (const task of await probeTasks()) await graphql(APPLE, `mutation { deleteTask(id: "${task.id}") { id } }`);
-    await remove('listings', 'Listing', [probe.listing, probe.market.listing, ...freshListings]);
+    await remove('listings', 'Listing', [probe.listing, probe.market.listing, probe.market.near, probe.market.sold, ...freshListings]);
     await remove('sightings', 'Sighting', [...probe.sightings, ...probe.market.sightings].map((s) => s.name));
     await remove('properties', 'Property', [probe.property, probe.insideLicence, probe.reconciled, probe.market.property]);
     await remove('areas', 'Area', [probe.area, probe.market.area]);
@@ -203,11 +220,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload(); // every value below is read back from the server
         await expectText(page, probe.area, 'the property page shows its area after a reload');
         const wanted = { finishing: 'لوكس', licenceStatus: 'خالصة التصالح', lift: 'شغال', hasElectricityMeter: 'True', hasWaterMeter: 'True', hasGasMeter: 'True', readyToMoveIn: 'True' };
-        for (const [field, value] of Object.entries(wanted)) {
-          await page.locator(`[id^="fields-"][id$="-${field}"]`).first().getByText(value, { exact: true }).waitFor().catch(() => {});
-          const text = await recordFieldText(page, field);
-          if (!text.includes(value)) throw new Error(`after reload ${field} shows "${text}", expected ${value}`);
-        }
+        for (const [field, value] of Object.entries(wanted)) await expectField(page, field, value);
         await shot(page, 'create-property');
       },
     },
@@ -354,29 +367,32 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await graphql(APPLE, `mutation { createSightings(data: [${m.sightings.map((x) => `{ name: ${JSON.stringify(x.name)}, propertyId: "${property.id}",
           dealType: ${x.dealType}, priceUnit: ${x.unit}, price: { amountMicros: ${x.price * 1e6}, currencyCode: "EGP" },
           seenAt: "${daysAgo(x.daysAgo ?? 1)}" }`).join(', ')}]) { id } }`);
-        const { createListing: listing } = await graphql(APPLE, `mutation { createListing(data: { name: ${JSON.stringify(m.listing)},
-          propertyId: "${property.id}", dealType: SALE, askingPrice: { amountMicros: ${2_600_000 * 1e6}, currencyCode: "EGP" } }) { id } }`);
+        const listingIds = {};
+        for (const [key, asking, status] of [['listing', 2_600_000, 'AVAILABLE'], ['near', 2_246_000, 'AVAILABLE'], ['sold', 2_600_000, 'SOLD']]) {
+          ({ createListing: { id: listingIds[key] } } = await graphql(APPLE, `mutation { createListing(data: { name: ${JSON.stringify(m[key])},
+            propertyId: "${property.id}", dealType: SALE, status: ${status}, askingPrice: { amountMicros: ${asking * 1e6}, currencyCode: "EGP" } }) { id } }`));
+        }
 
         await runJob('area-price-rollup');
         const read = async () => {
-          const { area: a, property: p, listing: l } = await graphql(APPLE, `{
+          const { area: a, property: p, listings: l } = await graphql(APPLE, `{
             area(filter: { id: { eq: "${area.id}" } }) { medianPricePerM2 { amountMicros } }
             property(filter: { id: { eq: "${property.id}" } }) { marketEstimate { amountMicros } }
-            listing(filter: { id: { eq: "${listing.id}" } }) { askingGapPercent } }`);
-          return { median: a.medianPricePerM2.amountMicros / 1e6, estimate: p.marketEstimate.amountMicros / 1e6, gap: l.askingGapPercent };
+            listings(filter: { id: { in: ${JSON.stringify(Object.values(listingIds))} } }) { edges { node { id askingGapPercent } } } }`);
+          const gap = (key) => l.edges.find((e) => e.node.id === listingIds[key]).node.askingGapPercent;
+          return { median: a.medianPricePerM2.amountMicros / 1e6, estimate: p.marketEstimate.amountMicros / 1e6, gap: gap('listing'), nearGap: gap('near'), soldGap: gap('sold') };
         };
         const first = await read();
-        const want = { median: 20_000, estimate: 2_000_000, gap: 30 };
+        const want = { median: 20_000, estimate: 2_000_000, gap: 30, nearGap: 12.3, soldGap: 30 };
         if (JSON.stringify(first) !== JSON.stringify(want)) throw new Error(`the API has ${JSON.stringify(first)}, expected ${JSON.stringify(want)}`);
 
-        // What a user sees, each page reloaded from the server.
-        for (const [object, id, field, shown] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m'], ['listing', listing.id, 'askingGapPercent', '30']]) {
+        // What a user sees, each page reloaded from the server, in Twenty's short number format.
+        for (const [object, id, field, shown] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m'],
+          ['listing', listingIds.listing, 'askingGapPercent', '30'], ['listing', listingIds.near, 'askingGapPercent', '12.3']]) {
           await page.goto(`${FRONT}/object/${object}/${id}`);
           await page.reload();
-          await page.locator(`[id^="fields-"][id$="-${field}"]`).first().getByText(shown).waitFor().catch(() => {});
-          const text = await recordFieldText(page, field);
-          if (!text.includes(shown)) throw new Error(`after reload the ${object} page shows ${field} "${text}", expected ${shown}`);
-          await shot(page, `area-price-rollup-${object}`);
+          await expectField(page, field, shown);
+          await shot(page, `area-price-rollup-${object}-${shown}`);
         }
         await openMenu(page, 'العروض', 'listings');
         await page.getByText('كل العروض').first().click();
@@ -384,6 +400,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.waitForURL(/viewId=/);
         await page.reload();
         await expectText(page, m.listing, 'the أعلى من السوق view lists the probe listing at +30% after a reload');
+        for (const control of [m.near, m.sold]) {
+          if (await page.getByText(control, { exact: true }).count()) throw new Error(`the أعلى من السوق view lists ${control}, which it must leave out`);
+        }
         await shot(page, 'area-price-rollup-above-market');
 
         noWrites('area-price-rollup', await runJob('area-price-rollup'));
@@ -392,45 +411,62 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // The daily freshness job, run now on listings last confirmed 31, 38 and 45 days ago: each takes its
-      // one step, a rent listing takes none, and the second run changes nothing and adds no task.
+      // The daily freshness job, run now. First run: every stale listing, sale or rent, however long past 30
+      // days, turns UNCONFIRMED with one call task. Then the clock moves for two of them (their call tasks
+      // backdated 7 and 14 days) and one is confirmed again; the second run escalates, withdraws and marks
+      // the settled call tasks done. A third run changes nothing.
       name: 'listing-freshness',
       async run({ page }) {
         await graphql(APPLE, `mutation { createListings(data: [${Object.values(probe.fresh).map((l) => `{ name: ${JSON.stringify(l.name)},
-          dealType: ${l.dealType ?? 'SALE'}, status: ${l.status}, lastConfirmedAt: "${daysAgo(l.days)}" }`).join(', ')}]) { id } }`);
-
-        await runJob('listing-freshness');
+          dealType: ${l.dealType ?? 'SALE'}, status: AVAILABLE, lastConfirmedAt: "${daysAgo(l.days)}" }`).join(', ')}]) { id } }`);
+        const kind = (title) => (title.startsWith('اتصل بالمالك') ? 'call' : title.startsWith('العرض لسه مش متأكد') ? 'escalation' : title);
         const state = async () => {
           const { listings } = await graphql(APPLE, `{ listings(filter: { name: { in: ${JSON.stringify(freshListings)} } }) { edges { node { name status } } } }`);
           const tasks = await probeTasks();
           return Object.fromEntries(Object.entries(probe.fresh).map(([key, l]) => [key, {
             status: listings.edges.find((e) => e.node.name === l.name)?.node.status,
-            tasks: tasks.filter((t) => t.listing === l.name).map((t) => t.title.split(':')[0]).sort(),
+            tasks: tasks.filter((t) => t.listing === l.name).map((t) => `${kind(t.title)}:${t.status}`).sort(),
           }]));
         };
-        const first = await state();
-        const want = {
-          unconfirm: { status: 'UNCONFIRMED', tasks: ['اتصل بالمالك وأكد العرض'] },
-          escalate: { status: 'UNCONFIRMED', tasks: ['العرض لسه مش متأكد'] },
-          withdraw: { status: 'WITHDRAWN', tasks: [] },
-          rent: { status: 'AVAILABLE', tasks: [] },
+        const expectState = async (after, want) => {
+          const got = await state();
+          if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`after ${after}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
         };
-        if (JSON.stringify(first) !== JSON.stringify(want)) throw new Error(`after the job: ${JSON.stringify(first)}, expected ${JSON.stringify(want)}`);
+        const unconfirmed = { status: 'UNCONFIRMED', tasks: ['call:TODO'] };
+
+        await runJob('listing-freshness');
+        await expectState('the first run', { unconfirm: unconfirmed, escalate: unconfirmed, withdraw: unconfirmed, rent: unconfirmed, confirmed: unconfirmed });
+
+        const tasks = await probeTasks();
+        for (const l of Object.values(probe.fresh).filter((l) => l.unconfirmedDaysAgo)) {
+          const call = tasks.find((t) => t.listing === l.name && kind(t.title) === 'call');
+          await graphql(APPLE, `mutation { updateTask(id: "${call.id}", data: { createdAt: "${daysAgo(l.unconfirmedDaysAgo + 1 / 24)}" }) { id } }`);
+        }
+        const [confirmedId] = await idsByName(APPLE, 'listings', probe.fresh.confirmed.name);
+        await graphql(APPLE, `mutation { updateListing(id: "${confirmedId}", data: { status: AVAILABLE, lastConfirmedAt: "${new Date().toISOString()}" }) { id } }`);
+
+        await runJob('listing-freshness');
+        const second = {
+          unconfirm: unconfirmed,
+          escalate: { status: 'UNCONFIRMED', tasks: ['call:TODO', 'escalation:TODO'] },
+          withdraw: { status: 'WITHDRAWN', tasks: ['call:DONE'] },
+          rent: unconfirmed,
+          confirmed: { status: 'AVAILABLE', tasks: ['call:DONE'] },
+        };
+        await expectState('the second run', second);
 
         // What a user sees on the listing that turned: its status and its one call task, after a reload.
         const [id] = await idsByName(APPLE, 'listings', probe.fresh.unconfirm.name);
         await page.goto(`${FRONT}/object/listing/${id}`);
         await page.reload();
         await expectText(page, probe.fresh.unconfirm.name, 'the stale listing page after a reload');
-        const status = await recordFieldText(page, 'status');
-        if (!status.includes('محتاج تأكيد')) throw new Error(`after reload the stale listing shows status "${status}", expected محتاج تأكيد`);
+        await expectField(page, 'status', 'محتاج تأكيد');
         await page.getByText('المهام', { exact: true }).filter({ visible: true }).first().click();
         await expectText(page, `اتصل بالمالك وأكد العرض: ${probe.fresh.unconfirm.name}`, 'the call task on the listing tasks tab');
         await shot(page, 'listing-freshness');
 
         noWrites('listing-freshness', await runJob('listing-freshness'));
-        const second = await state();
-        if (JSON.stringify(second) !== JSON.stringify(first)) throw new Error(`a second run changed ${JSON.stringify(first)} to ${JSON.stringify(second)}`);
+        await expectState('a third run', second);
       },
     },
     {
@@ -451,6 +487,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'cleanup-listings',
       async run({ page }) {
         await removeProbes();
+        const leftTasks = await probeTasks();
+        if (leftTasks.length) throw new Error(`the freshness probes still have ${leftTasks.length} live tasks after cleanup`);
         for (const [label, urlPart, name] of [['العروض', 'listings', probe.listing], ['العروض', 'listings', probe.fresh.unconfirm.name], ['العقارات', 'properties', probe.property], ['الظهورات', 'sightings', probe.sightings[0].name], ['المناطق', 'areas', probe.area], ['المناطق', 'areas', probe.market.area]]) {
           await page.goto(`${FRONT}/objects/${urlPart}`);
           await page.reload();
