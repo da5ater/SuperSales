@@ -28,16 +28,20 @@ type Manifest = {
   }[];
   fields: Field[];
   views?: {
+    universalIdentifier: string;
     name: string;
     type?: string;
     objectUniversalIdentifier: string;
-    fields?: { fieldMetadataUniversalIdentifier: string }[];
+    fields?: { fieldMetadataUniversalIdentifier: string; isVisible: boolean }[];
   }[];
   navigationMenuItems?: { name?: string }[];
-  pageLayouts?: { name: string; tabs?: Tab[] }[];
+  pageLayouts?: { name: string; type: string; objectUniversalIdentifier: string; tabs?: Tab[] }[];
   pageLayoutTabs?: Tab[];
 };
-type Tab = { title: string; widgets?: { title: string }[] };
+type Tab = {
+  title: string;
+  widgets?: { title: string; type: string; configuration?: { viewUniversalIdentifier?: string | null } }[];
+};
 
 // Default fields Twenty adds to every object that the UI never shows (system columns and the
 // morph relations behind the Timeline, Files, Notes and Tasks tabs, whose tab titles Twenty translates).
@@ -140,14 +144,25 @@ describe('alameen manifest', () => {
     expect(notArabic).toEqual([]);
   });
 
-  // A record page's fields widget shows only the fields its view lists, so a new field left out of
-  // that view would never appear on the page.
-  it('lists every field of an object in its record-page fields view', () => {
+  // A record page's fields widget shows only the visible fields of the view it names (every field when it
+  // names none), so a field left out of that view, or a page pointing at another view, never shows.
+  it('shows every field of an object on its record page', () => {
     const missing: string[] = [];
 
-    for (const view of (manifest.views ?? []).filter((v) => v.type === 'FIELDS_WIDGET')) {
-      const object = manifest.objects.find((o) => o.universalIdentifier === view.objectUniversalIdentifier)!;
-      const listed = new Set(view.fields?.map((f) => f.fieldMetadataUniversalIdentifier));
+    for (const object of manifest.objects) {
+      const page = (manifest.pageLayouts ?? []).find(
+        (layout) => layout.type === 'RECORD_PAGE' && layout.objectUniversalIdentifier === object.universalIdentifier,
+      );
+      const widget = page?.tabs?.flatMap((tab) => tab.widgets ?? []).find((w) => w.type === 'FIELDS');
+
+      if (!widget) {
+        missing.push(`${object.nameSingular}: no record page with a fields widget`);
+        continue;
+      }
+      const viewId = widget.configuration?.viewUniversalIdentifier;
+      if (!viewId) continue;
+      const view = (manifest.views ?? []).find((v) => v.universalIdentifier === viewId);
+      const shown = new Set(view?.fields?.filter((f) => f.isVisible).map((f) => f.fieldMetadataUniversalIdentifier));
 
       for (const field of object.fields) {
         const shownElsewhere =
@@ -156,7 +171,7 @@ describe('alameen manifest', () => {
           field.name === 'deletedAt' ||
           HIDDEN_DEFAULT_FIELDS.has(field.name);
 
-        if (!shownElsewhere && !listed.has(field.universalIdentifier)) missing.push(`${view.name}: ${field.name}`);
+        if (!shownElsewhere && !shown.has(field.universalIdentifier)) missing.push(`${page!.name}: ${field.name}`);
       }
     }
 

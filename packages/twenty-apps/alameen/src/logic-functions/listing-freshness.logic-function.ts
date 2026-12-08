@@ -1,0 +1,133 @@
+import { defineLogicFunction } from 'twenty-sdk/define';
+
+import { LOGIC_FUNCTION, uid } from 'src/ids';
+import { createApi } from 'src/jobs/api';
+import {
+  FRESHNESS_TASKS,
+  freshnessStep,
+  freshnessTaskId,
+  isTaskSettled,
+  staleBefore,
+  type FreshnessStep,
+  type FreshnessTaskKind,
+  type ListingStatus,
+} from 'src/jobs/freshness';
+
+type Listing = { id: string; name: string | null; status: ListingStatus; lastConfirmedAt: string; ownerId: string | null };
+type Task = { id: string; createdAt: string; deletedAt: string | null };
+
+const period = (listing: { id: string; lastConfirmedAt: string }) => ({ id: listing.id, lastConfirmedAt: new Date(listing.lastConfirmedAt) });
+
+// Daily: listings unconfirmed for 30 days get a call task and turn UNCONFIRMED; 7 days after that an
+// escalation task; 14 days after it they are WITHDRAWN. Open freshness tasks of a listing confirmed again
+// or withdrawn are marked done. Each write is guarded, so a rerun or a crash midway converges.
+const handler = async () => {
+  const started = Date.now();
+  const now = new Date(started);
+  const api = createApi();
+  const cutoff = staleBefore(now).toISOString();
+
+  const listings = await api.readAll<Listing>(
+    'listings',
+    'id name status lastConfirmedAt ownerId',
+    `{ status: { in: [AVAILABLE, UNCONFIRMED] }, lastConfirmedAt: { lt: "${cutoff}" } }`,
+  );
+
+  // A task deleted by a user still exists for this lookup: it stays deleted, and its createdAt still dates the period.
+  const kinds = Object.keys(FRESHNESS_TASKS) as FreshnessTaskKind[];
+  const existing = new Map(
+    (
+      await api.readByIdsWithDeleted<Task>('tasks', 'id createdAt deletedAt', listings.flatMap((l) => kinds.map((k) => freshnessTaskId(period(l), k))))
+    ).map((t) => [t.id, t]),
+  );
+
+  const steps = listings.map((listing) => {
+    const call = existing.get(freshnessTaskId(period(listing), 'call'));
+    const step = freshnessStep(
+      {
+        status: listing.status,
+        lastConfirmedAt: new Date(listing.lastConfirmedAt),
+        unconfirmedAt: call ? new Date(call.createdAt) : null,
+        hasEscalationTask: existing.has(freshnessTaskId(period(listing), 'escalation')),
+      },
+      now,
+    );
+    return { listing, step };
+  });
+
+  // Ensure each wanted task and its targets (the listing, and the owner when there is one), then statuses.
+  const taskFor: Partial<Record<FreshnessStep, FreshnessTaskKind>> = { unconfirm: 'call', escalate: 'escalation' };
+  const wanted = steps.flatMap(({ listing, step }) => {
+    const kind = taskFor[step];
+    return kind ? [{ listing, kind }] : [];
+  });
+  const newTasks = wanted
+    .map(({ listing, kind }) => ({
+      id: freshnessTaskId(period(listing), kind),
+      title: `${FRESHNESS_TASKS[kind]}: ${listing.name ?? ''}`.trim(),
+      status: 'TODO',
+      dueAt: now.toISOString(),
+    }))
+    .filter((t) => !existing.has(t.id));
+  const targets = wanted.flatMap(({ listing, kind }) => {
+    const task = freshnessTaskId(period(listing), kind);
+    if (existing.get(task)?.deletedAt) return [];
+    return [
+      { id: uid(`${task}.listing`), taskId: task, targetListingId: listing.id },
+      ...(listing.ownerId ? [{ id: uid(`${task}.owner`), taskId: task, targetPersonId: listing.ownerId }] : []),
+    ];
+  });
+  const existingTargets = new Set(
+    (await api.readByIdsWithDeleted<{ id: string }>('taskTargets', 'id', targets.map((t) => t.id))).map((t) => t.id),
+  );
+  const tasksCreated = await api.createMany('Task', 'Tasks', newTasks);
+  const targetsCreated = await api.createMany('TaskTarget', 'TaskTargets', targets.filter((t) => !existingTargets.has(t.id)));
+
+  // Each status write is guarded by the status and the stale lastConfirmedAt it was read with, so a
+  // listing a user changed or confirmed since the read is left alone.
+  const ids = (step: FreshnessStep) => steps.filter((s) => s.step === step).map((s) => ({ id: s.listing.id, value: true }));
+  const stale = `lastConfirmedAt: { lt: "${cutoff}" }`;
+  const unconfirmed = await api.updateByValue('Listing', 'Listings', ids('unconfirm'), () => ({ status: 'UNCONFIRMED' }), `status: { eq: AVAILABLE }, ${stale}`);
+  const withdrawn = await api.updateByValue('Listing', 'Listings', ids('withdraw'), () => ({ status: 'WITHDRAWN' }), `status: { eq: UNCONFIRMED }, ${stale}`);
+
+  // Open freshness tasks whose listing was confirmed again or withdrawn are done.
+  const open = await api.readAll<{ id: string; taskTargets: { edges: { node: { targetListingId: string | null } }[] } }>(
+    'tasks',
+    'id taskTargets { edges { node { targetListingId } } }',
+    `{ status: { in: [TODO, IN_PROGRESS] }, createdBy: { source: { eq: APPLICATION } },
+       or: [${Object.values(FRESHNESS_TASKS).map((title) => `{ title: { startsWith: ${JSON.stringify(`${title}:`)} } }`).join(', ')}] }`,
+  );
+  const listingOf = new Map(
+    open.flatMap((t) => t.taskTargets.edges.flatMap((e) => (e.node.targetListingId ? [[t.id, e.node.targetListingId] as const] : []))),
+  );
+  const targetListings = new Map(
+    (await api.readByIdsWithDeleted<Listing & { deletedAt: string | null }>('listings', 'id name status lastConfirmedAt ownerId deletedAt', [...new Set(listingOf.values())]))
+      .filter((l) => !l.deletedAt)
+      .map((l) => [l.id, l]),
+  );
+  const settled = [...listingOf].flatMap(([taskId, listingId]) => {
+    const listing = targetListings.get(listingId);
+    return listing && isTaskSettled(taskId, { ...period(listing), status: listing.status }) ? [{ id: taskId, value: true }] : [];
+  });
+  const tasksDone = await api.updateByValue('Task', 'Tasks', settled, () => ({ status: 'DONE' }), 'status: { in: [TODO, IN_PROGRESS] }');
+
+  const summary = {
+    read: { staleListings: listings.length, openFreshnessTasks: open.length },
+    written: { tasks: tasksCreated, taskTargets: targetsCreated, unconfirmed, withdrawn, tasksDone },
+    apiCalls: api.calls(),
+    ms: Date.now() - started,
+  };
+
+  console.log(JSON.stringify(summary));
+  return summary;
+};
+
+export default defineLogicFunction({
+  universalIdentifier: LOGIC_FUNCTION.listingFreshness,
+  name: 'listing-freshness',
+  description: 'Daily: unconfirm, escalate and withdraw listings by how long ago they were last confirmed',
+  timeoutSeconds: 120,
+  handler,
+  // 06:00 worker local time: the desktop's own clock, so the call tasks are there in the morning.
+  cronTriggerSettings: { pattern: '0 6 * * *' },
+});

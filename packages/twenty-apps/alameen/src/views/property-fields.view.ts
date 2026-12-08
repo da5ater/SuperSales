@@ -39,6 +39,7 @@ export default defineView(
     F.readyToMoveIn,
     F.furnishing,
     F.marketStatus,
+    F.marketEstimate,
     F.ourEstimate,
     F.ourEstimateAt,
     F.monthlyRent,

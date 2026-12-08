@@ -136,6 +136,16 @@ wait_http "front" "$FRONT_URL/"
 sleep 2; is_running worker || { tail -n 30 "$RUN_DIR/worker.log" >&2; die "worker exited (log: $RUN_DIR/worker.log)"; }
 log "worker running (pid $(our_pid worker))"
 
+# Cron-triggered logic functions (the alameen jobs) only fire once Twenty's per-minute CronTriggerCronJob is
+# scheduled in Redis. Twenty's seed never schedules it. Only this one cron, not cron:register:all, which would
+# also start the messaging, calendar and workflow crons this stack does not use. The scheduler is an upsert.
+if [ -z "$(dc exec -T redis redis-cli exists bull:cron-queue:repeat:CronTriggerCronJob | grep -x 1)" ]; then
+  log "scheduling Twenty's logic-function cron trigger"
+  init_step "$RUN_DIR/cron.log" "cron trigger scheduling" dist/command/command.js cron:trigger:start-cron-trigger
+else
+  log "logic-function cron trigger already scheduled"
+fi
+
 # The alameen app (Property, Sighting, Listing, Area): publish it when its version went up and install it on
 # every workspace behind. Idempotent: with nothing new it builds, finds every workspace current, and changes nothing.
 "$DEV_DIR/app.sh" || die "alameen app install failed (see above)"

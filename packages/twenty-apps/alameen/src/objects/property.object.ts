@@ -336,6 +336,15 @@ export default defineObject({
     // Our free price check. The gap to the asking price and the comparables are derived by a job, not stored here.
     { ...egp, universalIdentifier: F.ourEstimate, name: 'ourEstimate', label: 'تقديرنا', description: 'سعر البيع الإجمالي حسب فحص السعر', icon: 'IconCalculator' },
     {
+      // Derived: written only by the nightly area roll-up (area median per m² × size). Never typed by hand.
+      ...egp,
+      universalIdentifier: F.marketEstimate,
+      name: 'marketEstimate',
+      label: 'سعر السوق التقديري',
+      description: 'محسوب كل ليلة: متوسط سعر المتر في المنطقة × المساحة. متكتبوش بإيدك',
+      icon: 'IconChartArrows',
+    },
+    {
       universalIdentifier: F.ourEstimateAt,
       name: 'ourEstimateAt',
       type: FieldType.DATE_TIME,
