@@ -3,6 +3,7 @@
 exports[`alameen manifest > keeps every universalIdentifier (a changed one drops the entity and its data) 1`] = `
 [
   ".application 723f1765-8d4f-4f03-b568-12cbc34d2d2c",
+  ".application.postInstallLogicFunction 9a2ea938-4864-57f2-8f5c-6c964624b5cd",
   ".fields/ownedListings 003b0b8d-598d-5d6e-bd27-32051748f82f",
   ".fields/postedSightings e8b66db6-8c50-5961-bbb1-9aed04a0091f",
   ".fields/targetArea 6e783d39-70fa-5c16-a7c9-fe3a35431eea",
@@ -72,6 +73,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".indexes/f3db019e-2114-5ea4-94b9-470d73efd5f2.fields/5c0c9e21-0f74-57b4-808e-9475a268dcec 5c0c9e21-0f74-57b4-808e-9475a268dcec",
   ".logicFunctions/area-price-rollup af334238-c3fa-55b8-af75-73518402f119",
   ".logicFunctions/listing-freshness f170e4e7-bb82-584d-a2fd-f3ffd78da621",
+  ".logicFunctions/make-it-ours 9a2ea938-4864-57f2-8f5c-6c964624b5cd",
   ".navigationMenuItems/7ff2984d-9c78-59d0-8df7-95295c232749 7ff2984d-9c78-59d0-8df7-95295c232749",
   ".navigationMenuItems/85abe190-d924-5ce8-bb22-150ba241b8fc 85abe190-d924-5ce8-bb22-150ba241b8fc",
   ".navigationMenuItems/8a1adf87-6179-586c-a7dc-ff343fe95916 8a1adf87-6179-586c-a7dc-ff343fe95916",
