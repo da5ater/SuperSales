@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints a dev API-key JWT for a workspace, creating the workspace's "dev probe key" (Admin role) the first
-# time. Used where a script must act as a given workspace, e.g. verify's workspace-boundary step reads as
-# YCombinator, which Twenty's dev seed gives no usable key. Dev database only. Usage: workspace-key.sh <workspaceId>
+# time. Used where a script must act as a given workspace, e.g. verify's workspace-boundary step reads the
+# hidden test workspace, which has no API key of its own. Dev database only. Usage: workspace-key.sh <workspaceId>
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env

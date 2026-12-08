@@ -21,7 +21,9 @@ and writes only the difference. Every run also trashes Twenty's untouched sample
 (`src/make-it-ours/prefill.ts`), so a removal that failed is retried; `alameen/dev/app.sh --check` warns
 about samples still live. `app.sh` trashes Twenty's sample workflow "Create company when adding a new
 person" with a workspace API key (only while Twenty made and last changed it). Twenty's dev seed writes that
-same workflow id, so after a dev reset Apple's and YCombinator's copy goes to the trash too: accepted.
+same workflow id, so a workspace made by that seed has its copy trashed too: accepted. The dev stack no
+longer uses that seed: `alameen/dev/up.sh` makes the workspace عقارات الأمين through Twenty's sign-up, the
+way production gets one, and `alameen/dev/seed.mjs` adds our small Arabic sample.
 `alameen/dev/app.sh --check` (read-only, makes no API key) runs make-it-ours as a dry run to report drift;
 `app.sh` fixes drift. Uninstalling the app does not undo any of it.
 

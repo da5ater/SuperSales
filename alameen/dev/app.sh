@@ -18,13 +18,11 @@ ensure_dirs
 APP_DIR="$REPO_ROOT/packages/twenty-apps/alameen"
 APP_ID="$(grep -oE "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" "$APP_DIR/src/ids.ts" | head -1)"
 VERSION="$(node -p "require('$APP_DIR/package.json').version")"
-# Twenty's dev seed workspace Apple owns the registration: the tarball is uploaded into it.
-OWNER_WORKSPACE=20202020-1c25-4d02-bf25-6aeccf7ea419
 
 # </dev/null: docker exec reads stdin, which would eat the rest of a "while read" loop that calls it.
 sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null; }
-# Workspaces that hold records: active or suspended, with a schema. Twenty's dev seed also makes Empty3
-# and Empty4, test fixtures with no schema, no metadata and no users, where nothing can be installed.
+# Workspaces that hold records: active or suspended, with a schema. A workspace whose sign-up never finished
+# activation has no schema and no metadata, and nothing can be installed there.
 LIVE="w.\"activationStatus\" in ('ACTIVE', 'SUSPENDED') and w.\"databaseSchema\" <> ''"
 MANIFEST="$APP_DIR/.twenty/output/manifest.json"
 # The ids of the last build's objects, fields and indexes (kind "schema") or views (kind "views"), as a SQL array.
@@ -214,6 +212,9 @@ elif [ "$PUBLISHED" = "$VERSION" ]; then
   log "version $VERSION is already published"
 else
   log "publishing $VERSION (registered: ${PUBLISHED:-none})"
+  # Our workspace owns the registration: the tarball is uploaded into it.
+  OWNER_WORKSPACE="$(dev_workspace_id ours)"
+  [ -n "$OWNER_WORKSPACE" ] || die "no workspace عقارات الأمين to publish from: run alameen/dev/up.sh"
   TOKEN="$("$DEV_DIR/workspace-key.sh" "$OWNER_WORKSPACE")"
   (cd "$APP_DIR" && node -e '
     const { appDeploy } = require("twenty-sdk/cli");

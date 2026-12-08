@@ -5,17 +5,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { APPLE, workspaceApi } from './api.mjs';
+import { OURS, workspaceApi } from './api.mjs';
 
-// The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it. Twenty's dev seed
-// adds its demo objects after Dashboards; a production workspace has none.
+// The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it.
 const MENU = ['اليوم', 'العقارات', 'العروض', 'الناس', 'المكاتب', 'المهام', 'المناطق', 'الظهورات', 'Dashboards'];
 const MENU_GONE = ['Opportunities', 'Companies', 'People', 'Tasks', 'Notes', 'Workflows'];
 // The offices table: our columns, and none of Twenty's sales fields.
 const OFFICE_COLUMNS = ['الاسم', 'النوع', 'المنطقة', 'العلاقة', 'التليفونات', 'صفحة الفيسبوك', 'ظهورات شفناها', 'السماسرة'];
 const OFFICE_GONE = ['Employees', 'Domain', 'ARR', 'Opportunities', 'Account Owner'];
-const ASSIGNEE = 'tim@apple.dev';
-const OTHER_MEMBER = 'jony.ive@apple.dev';
+// The workspace's two members (alameen/dev/accounts.json): call tasks go to Dad, as in the dev workspace.
+const { ours: ACCOUNTS } = JSON.parse(readFileSync(new URL('../../../alameen/dev/accounts.json', import.meta.url), 'utf8'));
+const ASSIGNEE = ACCOUNTS.dad.email;
+const OTHER_MEMBER = ACCOUNTS.owner.email;
 
 export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -30,11 +31,11 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, metadata, runJob } = workspaceApi({ SERVER, DEV });
 
   const ids = async (plural, field, value) =>
-    (await graphql(APPLE, `{ ${plural}(filter: { ${field}: { eq: ${JSON.stringify(value)} } }) { edges { node { id } } } }`))[plural].edges.map(
+    (await graphql(OURS, `{ ${plural}(filter: { ${field}: { eq: ${JSON.stringify(value)} } }) { edges { node { id } } } }`))[plural].edges.map(
       (e) => e.node.id,
     );
   const callTask = async () => {
-    const { tasks } = await graphql(APPLE, `{ tasks(filter: { title: { eq: ${JSON.stringify(callTitle)} } }) {
+    const { tasks } = await graphql(OURS, `{ tasks(filter: { title: { eq: ${JSON.stringify(callTitle)} } }) {
       edges { node { id taskKind assignee { userEmail } } } } }`);
     if (tasks.edges.length !== 1) throw new Error(`expected one call task "${callTitle}", found ${tasks.edges.length}`);
     return tasks.edges[0].node;
@@ -54,7 +55,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const callsDueLoaded = async (page) => {
     const endOfToday = new Date();
     endOfToday.setHours(24, 0, 0, 0);
-    const { tasks } = await graphql(APPLE, `{ tasks(filter: { taskKind: { in: [OWNER_CALL, OWNER_ESCALATION] },
+    const { tasks } = await graphql(OURS, `{ tasks(filter: { taskKind: { in: [OWNER_CALL, OWNER_ESCALATION] },
       status: { in: [TODO, IN_PROGRESS] }, dueAt: { lt: "${endOfToday.toISOString()}" } }) { totalCount } }`);
     try { await page.waitForFunction((n) => document.querySelectorAll('[data-testid^="row-id-"]').length === n, tasks.totalCount, { timeout: 15000 }); }
     catch { throw new Error(`اليوم shows ${await page.locator('[data-testid^="row-id-"]').count()} call rows, the server has ${tasks.totalCount} calls due`); }
@@ -67,12 +68,12 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // A view item reads "<view> · <object>" (المكاتب · مكتب).
         .map((a) => a.innerText.split('·')[0].trim()),
     );
-  const appId = async () => (await metadata(APPLE, '{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين').id;
+  const appId = async () => (await metadata(OURS, '{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين').id;
   const callAssigneeEmail = async () =>
-    (await metadata(APPLE, `{ findOneApplication(id: "${await appId()}") { applicationVariables { key value } } }`))
+    (await metadata(OURS, `{ findOneApplication(id: "${await appId()}") { applicationVariables { key value } } }`))
       .findOneApplication.applicationVariables.find((v) => v.key === 'CALL_ASSIGNEE_EMAIL')?.value ?? '';
   const setCallAssignee = async (email) => {
-    await metadata(APPLE, `mutation($key: String!, $value: String!, $app: UUID!) {
+    await metadata(OURS, `mutation($key: String!, $value: String!, $app: UUID!) {
       updateOneApplicationVariable(key: $key, value: $value, applicationId: $app) }`, { key: 'CALL_ASSIGNEE_EMAIL', value: email, app: await appId() });
   };
   // CALL_ASSIGNEE_EMAIL as it was before today-calls-due set it; undefined once put back.
@@ -85,13 +86,13 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
     assigneeBefore = undefined;
     return now;
   };
-  const setAssignee = (taskId, memberId) => graphql(APPLE, `mutation { updateTask(id: "${taskId}", data: { assigneeId: ${memberId ? `"${memberId}"` : 'null'} }) { id } }`);
+  const setAssignee = (taskId, memberId) => graphql(OURS, `mutation { updateTask(id: "${taskId}", data: { assigneeId: ${memberId ? `"${memberId}"` : 'null'} }) { id } }`);
   const removeProbes = async () => {
     for (const title of [callTitle, probe.futureTask]) {
-      for (const id of await ids('tasks', 'title', title)) await graphql(APPLE, `mutation { deleteTask(id: "${id}") { id } }`);
+      for (const id of await ids('tasks', 'title', title)) await graphql(OURS, `mutation { deleteTask(id: "${id}") { id } }`);
     }
-    for (const id of await ids('listings', 'name', probe.listing)) await graphql(APPLE, `mutation { deleteListing(id: "${id}") { id } }`);
-    for (const id of await ids('companies', 'name', probe.office)) await graphql(APPLE, `mutation { deleteCompany(id: "${id}") { id } }`);
+    for (const id of await ids('listings', 'name', probe.listing)) await graphql(OURS, `mutation { deleteListing(id: "${id}") { id } }`);
+    for (const id of await ids('companies', 'name', probe.office)) await graphql(OURS, `mutation { deleteCompany(id: "${id}") { id } }`);
   };
 
   const steps = [
@@ -111,16 +112,18 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // Opportunity is off (metadata), its rows are kept, and an office page shows no Opportunities card.
+      // Opportunity is off (metadata), its rows are kept (Twenty's sample opportunities, in the trash since
+      // make-it-ours moved them there), and an office page shows no Opportunities card.
       name: 'no-opportunities',
       async run({ page }) {
-        const { objects } = await metadata(APPLE, '{ objects(paging: { first: 1000 }, filter: {}) { edges { node { nameSingular isActive } } } }');
+        const { objects } = await metadata(OURS, '{ objects(paging: { first: 1000 }, filter: {}) { edges { node { nameSingular isActive } } } }');
         const opportunity = objects.edges.find((e) => e.node.nameSingular === 'opportunity')?.node;
         if (!opportunity || opportunity.isActive) throw new Error(`Opportunity is ${opportunity ? 'still active' : 'missing'}`);
-        const { opportunities } = await graphql(APPLE, '{ opportunities { totalCount } }');
-        if (!opportunities.totalCount) throw new Error('the opportunity rows are gone: turning the object off must keep them');
-        console.log(`     Opportunity inactive, ${opportunities.totalCount} rows kept`);
-        const [company] = (await graphql(APPLE, '{ companies(first: 1, orderBy: { name: AscNullsLast }) { edges { node { id name } } } }')).companies.edges;
+        const { opportunities: live } = await graphql(OURS, '{ opportunities { totalCount } }');
+        const { opportunities: trashed } = await graphql(OURS, '{ opportunities(filter: { deletedAt: { is: NOT_NULL } }) { totalCount } }');
+        if (!trashed.totalCount) throw new Error('the opportunity rows are gone: turning the object off must keep them');
+        console.log(`     Opportunity inactive, ${live.totalCount} live and ${trashed.totalCount} in the trash, kept`);
+        const [company] = (await graphql(OURS, '{ companies(first: 1, orderBy: { name: AscNullsLast }) { edges { node { id name } } } }')).companies.edges;
         await page.goto(`${FRONT}/object/company/${company.node.id}`);
         await page.reload();
         await expectText(page, company.node.name, 'an office record page after a reload');
@@ -141,7 +144,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const column of OFFICE_COLUMNS) await expectText(page, column, `the offices table shows the ${column} column`);
         await expectNoText(page, OFFICE_GONE, 'the offices table');
         // A partner developer office, read back through the server after a reload.
-        const { createCompany } = await graphql(APPLE, `mutation { createCompany(data: { name: ${JSON.stringify(probe.office)},
+        const { createCompany } = await graphql(OURS, `mutation { createCompany(data: { name: ${JSON.stringify(probe.office)},
           officeType: DEVELOPER, relationship: PARTNER }) { id } }`);
         await page.goto(`${FRONT}/object/company/${createCompany.id}`);
         await page.reload();
@@ -158,9 +161,9 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         assigneeBefore ??= await callAssigneeEmail();
         await setCallAssignee(ASSIGNEE);
-        await graphql(APPLE, `mutation { createListing(data: { name: ${JSON.stringify(probe.listing)}, dealType: SALE, status: AVAILABLE,
+        await graphql(OURS, `mutation { createListing(data: { name: ${JSON.stringify(probe.listing)}, dealType: SALE, status: AVAILABLE,
           lastConfirmedAt: "${new Date(Date.now() - 31 * 86400000).toISOString()}" }) { id } }`);
-        await graphql(APPLE, `mutation { createTask(data: { title: ${JSON.stringify(probe.futureTask)}, taskKind: OWNER_CALL, status: TODO,
+        await graphql(OURS, `mutation { createTask(data: { title: ${JSON.stringify(probe.futureTask)}, taskKind: OWNER_CALL, status: TODO,
           dueAt: "${new Date(Date.now() + 86400000).toISOString()}" }) { id } }`);
         await runJob('listing-freshness');
         await page.getByText('اليوم', { exact: true }).first().click();

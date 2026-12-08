@@ -9,15 +9,17 @@ dc exec -T db pg_isready -U postgres -d default -q || die "Postgres is not runni
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="$RUN_DIR/backups/$STAMP"
 mkdir -p "$OUT"
-SCHEMA="$(psql_live "select \"databaseSchema\" from core.workspace where \"displayName\" = 'Apple'")"
-[[ "$SCHEMA" =~ ^workspace_[a-z0-9]+$ ]] || die "Apple workspace schema not found (got '$SCHEMA'): is the stack seeded?"
+OURS="$(dev_workspace_id ours)"
+[ -n "$OURS" ] || die "no workspace عقارات الأمين: is the stack set up? (alameen/dev/up.sh)"
+SCHEMA="$(psql_live "select \"databaseSchema\" from core.workspace where id = '$OURS'")"
+[[ "$SCHEMA" =~ ^workspace_[a-z0-9]+$ ]] || die "schema of عقارات الأمين not found (got '$SCHEMA')"
 count_live() { psql_live "select count(*) from \"$SCHEMA\".person"; }
 
 before="$(count_live)"
 dc exec -T db pg_dump -U postgres -d default -Fc >"$OUT/db.dump" || die "pg_dump failed"
 after="$(count_live)"
 [ -s "$OUT/db.dump" ] && dc exec -T db pg_restore -l <"$OUT/db.dump" >/dev/null || die "dump is empty or unreadable"
-log "database dumped: $OUT/db.dump ($(du -h "$OUT/db.dump" | cut -f1)), Apple people $after"
+log "database dumped: $OUT/db.dump ($(du -h "$OUT/db.dump" | cut -f1)), people $after"
 
 STORAGE_TYPE="$(grep -E '^STORAGE_TYPE=' "$SERVER_DIR/.env" | tail -1 | cut -d= -f2 || true)"; STORAGE_TYPE="${STORAGE_TYPE:-local}"
 STORAGE_PATH="$(grep -E '^STORAGE_LOCAL_PATH=' "$SERVER_DIR/.env" | tail -1 | cut -d= -f2 || true)"; STORAGE_PATH="${STORAGE_PATH:-.local-storage}"
@@ -43,11 +45,11 @@ dc exec -T db pg_restore -U postgres -d "$SCRATCH" --no-owner <"$OUT/db.dump" >"
 restored="$(dc exec -T db psql -U postgres -d "$SCRATCH" -tAc "select count(*) from \"$SCHEMA\".person")" \
   || die "restored database has no $SCHEMA.person (log: $OUT/restore.log)"
 if [ "$restored" != "$before" ] && [ "$restored" != "$after" ]; then
-  die "restore check FAILED: Apple people live $before..$after, restored $restored"
+  die "restore check FAILED: people live $before..$after, restored $restored"
 fi
-ws="$(dc exec -T db psql -U postgres -d "$SCRATCH" -tAc "select count(*) from core.workspace where \"displayName\" = 'Apple'")"
-[ "$ws" = 1 ] || die "restore check FAILED: Apple workspace missing in the restored database"
+ws="$(dc exec -T db psql -U postgres -d "$SCRATCH" -tAc "select count(*) from core.workspace where id = '$OURS'")"
+[ "$ws" = 1 ] || die "restore check FAILED: workspace عقارات الأمين missing in the restored database"
 drop_scratch; trap - EXIT
 left="$(psql_live "select count(*) from pg_database where datname = '$SCRATCH'")"
 [ "$left" = 0 ] || die "scratch database $SCRATCH was not dropped"
-log "restore check PASSED: Apple people live $after, restored $restored; scratch database dropped"
+log "restore check PASSED: people live $after, restored $restored; scratch database dropped"

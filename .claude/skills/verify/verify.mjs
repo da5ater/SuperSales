@@ -19,8 +19,12 @@ function readEnv() {
 const env = readEnv();
 const FRONT = `http://localhost:${env?.FRONT_PORT}`;
 const SERVER = `http://localhost:${env?.SERVER_PORT}`;
-// Twenty's dev seed. VERIFY_PASSWORD exists only so the sign-in step can be shown to fail on a wrong password.
-const LOGIN = { email: 'tim@apple.dev', password: process.env.VERIFY_PASSWORD ?? 'tim@apple.dev' };
+// Mohamed's dev login (alameen/dev/accounts.json). VERIFY_PASSWORD exists only so the sign-in step can be shown
+// to fail on a wrong password.
+const { ours: ACCOUNTS } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
+const LOGIN = { email: ACCOUNTS.owner.email, password: process.env.VERIFY_PASSWORD ?? ACCOUNTS.owner.password };
+// A person of the sample alameen/dev/seed.mjs makes: its row proves the people table loaded from the server.
+const SAMPLE_PERSON = 'أحمد (عينة)';
 
 // Playwright 1.60 refuses Ubuntu 26.04; its Ubuntu 24.04 build runs fine there.
 if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(readFileSync('/etc/os-release', 'utf8'))) {
@@ -35,7 +39,7 @@ const { chromium } = await import('playwright');
 const ALLOWED_CONSOLE_ERRORS = [
   {
     pattern: /^HTTP 404 https:\/\/twenty-icons\.com\//,
-    reason: 'Company logos come from the external twenty-icons.com; it returns 404 for seed company domains it has no icon for. Upstream behavior, no effect on Al-Amin data.',
+    reason: 'Logos come from the external twenty-icons.com; it returns 404 for a domain it has no icon for (Twenty asks for one at sign-up). Upstream behavior, no effect on Al-Amin data.',
   },
 ];
 
@@ -127,7 +131,7 @@ const STEPS = [
       await expect(page.getByRole('button', { name: PEOPLE.create }), `back on ${PEOPLE.menu}`);
       await page.reload(); // a fresh load from the server: the client cache cannot hide a failed delete
       await expect(page.getByRole('button', { name: PEOPLE.create }), `${PEOPLE.menu} after reload`);
-      await expect(page.getByText('Mark Young').first(), 'table loaded from the server');
+      await expect(page.getByText(SAMPLE_PERSON).first(), 'table loaded from the server');
       if (await page.getByText(fullName).count()) throw new Error(`${fullName} is still listed after delete and reload`);
       await shot(page, 'delete-person');
     },

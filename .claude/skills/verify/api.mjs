@@ -3,30 +3,35 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-export const APPLE = '20202020-1c25-4d02-bf25-6aeccf7ea419';
-export const YCOMBINATOR = '3b8e6458-5fc1-4e63-8563-008ccddaa6db';
+// The dev workspaces (alameen/dev/accounts.json): ours, عقارات الأمين, and the hidden test workspace the
+// boundary step reads. Their ids differ per database, so calls name them and the ids are read on first use.
+export const OURS = 'ours';
+export const TEST = 'test';
 
 export const workspaceApi = ({ SERVER, DEV }) => {
   const tokens = {};
-  const call = async (workspaceId, endpoint, query, variables) => {
-    tokens[workspaceId] ??= execFileSync(join(DEV, 'workspace-key.sh'), [workspaceId], { encoding: 'utf8' }).trim();
+  const call = async (workspace, endpoint, query, variables) => {
+    if (!tokens[workspace]) {
+      const id = execFileSync(join(DEV, 'workspace-id.sh'), [workspace], { encoding: 'utf8' }).trim();
+      tokens[workspace] = execFileSync(join(DEV, 'workspace-key.sh'), [id], { encoding: 'utf8' }).trim();
+    }
     const res = await fetch(`${SERVER}/${endpoint}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${tokens[workspaceId]}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${tokens[workspace]}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, variables }),
     });
     const body = await res.json();
-    if (body.errors?.length) throw new Error(`${endpoint} as ${workspaceId}: ${body.errors.map((e) => e.message).join(' | ')}`);
+    if (body.errors?.length) throw new Error(`${endpoint} as ${workspace}: ${body.errors.map((e) => e.message).join(' | ')}`);
     return body.data;
   };
   const graphql = (workspaceId, query, variables) => call(workspaceId, 'graphql', query, variables);
   const metadata = (workspaceId, query, variables) => call(workspaceId, 'metadata', query, variables);
-  // Runs one of the app's logic functions now, as Apple; returns the function's own summary.
+  // Runs one of the app's logic functions now, in our workspace; returns the function's own summary.
   const runJob = async (name, payload = {}) => {
-    const fn = (await metadata(APPLE, '{ findManyLogicFunctions { id name } }')).findManyLogicFunctions.find((f) => f.name === name);
-    if (!fn) throw new Error(`no logic function ${name} in Apple: is the app installed?`);
+    const fn = (await metadata(OURS, '{ findManyLogicFunctions { id name } }')).findManyLogicFunctions.find((f) => f.name === name);
+    if (!fn) throw new Error(`no logic function ${name} in our workspace: is the app installed?`);
     const { executeOneLogicFunction: result } = await metadata(
-      APPLE,
+      OURS,
       'mutation($input: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $input) { data status error } }',
       { input: { id: fn.id, payload } },
     );

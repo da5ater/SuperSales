@@ -38,7 +38,7 @@ export const PREFILL = {
 // hook's: workflow records follow the WORKFLOWS permission flag alone, which the app role does not hold, so
 // alameen/dev/app.sh trashes it with a workspace API key (deleting a workflow deactivates its versions,
 // workflow-delete-many.post-query.hook.ts, so its trigger stops). Twenty's dev seed writes this same id
-// (dev-seeder-data.service.ts:329), so after a dev reset Apple's and YCombinator's copy goes to the trash too.
+// (dev-seeder-data.service.ts:329), so a workspace made by that seed has its copy trashed too.
 export const PREFILL_WORKFLOW = '887c6c06-fbc5-4b45-8d6b-f7b6b0f40b12';
 
 export type PrefillPlural = keyof typeof PREFILL;

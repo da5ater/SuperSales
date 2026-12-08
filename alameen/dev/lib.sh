@@ -32,7 +32,16 @@ load_env() {
 
 dc() { docker compose --project-directory "$DEV_DIR" "$@"; }
 
-# The id of a live API key of a workspace that has a role there (the dev seed gives Apple one), or nothing.
+# The id of a dev workspace, "ours" (عقارات الأمين) or "test" (the hidden one verify's boundary step reads),
+# found by its owner's login in accounts.json; nothing when it does not exist. Read-only.
+dev_workspace_id() {
+  local email; email="$(node -p "require('$DEV_DIR/accounts.json')['$1'].owner.email")" || return 1
+  dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "select uw.\"workspaceId\" from core.\"userWorkspace\" uw
+    join core.\"user\" u on u.id = uw.\"userId\" where u.email = '$email' and uw.\"deletedAt\" is null
+    order by uw.\"createdAt\" limit 1" </dev/null
+}
+
+# The id of a live API key of a workspace that has a role there, or nothing.
 # Read-only: workspace-key.sh creates one when there is none.
 workspace_key_id() {
   dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "select k.id from core.\"apiKey\" k
