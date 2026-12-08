@@ -3,6 +3,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 import { LOGIC_FUNCTION, uid } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import {
+  FRESHNESS_TASK_KIND,
   FRESHNESS_TASKS,
   freshnessStep,
   freshnessTaskId,
@@ -65,6 +66,7 @@ const handler = async () => {
     .map(({ listing, kind }) => ({
       id: freshnessTaskId(period(listing), kind),
       title: `${FRESHNESS_TASKS[kind]}: ${listing.name ?? ''}`.trim(),
+      taskKind: FRESHNESS_TASK_KIND[kind],
       status: 'TODO',
       dueAt: now.toISOString(),
     }))
@@ -90,12 +92,32 @@ const handler = async () => {
   const unconfirmed = await api.updateByValue('Listing', 'Listings', ids('unconfirm'), () => ({ status: 'UNCONFIRMED' }), `status: { eq: AVAILABLE }, ${stale}`);
   const withdrawn = await api.updateByValue('Listing', 'Listings', ids('withdraw'), () => ({ status: 'WITHDRAWN' }), `status: { eq: UNCONFIRMED }, ${stale}`);
 
+  // Freshness tasks made before Task.taskKind existed are found once by their title and given their kind.
+  const kindOfTitle = (title: string) =>
+    (Object.keys(FRESHNESS_TASKS) as FreshnessTaskKind[]).find((kind) => title.startsWith(`${FRESHNESS_TASKS[kind]}:`));
+  const untyped = await api.readAll<{ id: string; title: string }>(
+    'tasks',
+    'id title',
+    `{ taskKind: { is: NULL }, createdBy: { source: { eq: APPLICATION } },
+       or: [${Object.values(FRESHNESS_TASKS).map((title) => `{ title: { startsWith: ${JSON.stringify(`${title}:`)} } }`).join(', ')}] }`,
+  );
+  const kindsBackfilled = await api.updateByValue(
+    'Task',
+    'Tasks',
+    untyped.flatMap((t) => {
+      const kind = kindOfTitle(t.title);
+      return kind ? [{ id: t.id, value: FRESHNESS_TASK_KIND[kind] }] : [];
+    }),
+    (taskKind) => ({ taskKind }),
+    'taskKind: { is: NULL }',
+  );
+
   // Open freshness tasks whose listing was confirmed again or withdrawn are done.
   const open = await api.readAll<{ id: string; taskTargets: { edges: { node: { targetListingId: string | null } }[] } }>(
     'tasks',
     'id taskTargets { edges { node { targetListingId } } }',
     `{ status: { in: [TODO, IN_PROGRESS] }, createdBy: { source: { eq: APPLICATION } },
-       or: [${Object.values(FRESHNESS_TASKS).map((title) => `{ title: { startsWith: ${JSON.stringify(`${title}:`)} } }`).join(', ')}] }`,
+       taskKind: { in: [${Object.values(FRESHNESS_TASK_KIND).join(', ')}] } }`,
   );
   const listingOf = new Map(
     open.flatMap((t) => t.taskTargets.edges.flatMap((e) => (e.node.targetListingId ? [[t.id, e.node.targetListingId] as const] : []))),
@@ -113,7 +135,7 @@ const handler = async () => {
 
   const summary = {
     read: { staleListings: listings.length, openFreshnessTasks: open.length },
-    written: { tasks: tasksCreated, taskTargets: targetsCreated, unconfirmed, withdrawn, tasksDone },
+    written: { tasks: tasksCreated, taskTargets: targetsCreated, unconfirmed, withdrawn, tasksDone, kindsBackfilled },
     apiCalls: api.calls(),
     ms: Date.now() - started,
   };
