@@ -3,6 +3,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 import { LOGIC_FUNCTION, uid } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import {
+  callAssignee,
   FRESHNESS_TASK_KIND,
   FRESHNESS_TASKS,
   freshnessStep,
@@ -27,6 +28,10 @@ const handler = async () => {
   const now = new Date(started);
   const api = createApi();
   const cutoff = staleBefore(now).toISOString();
+
+  // CALL_ASSIGNEE_EMAIL is the app variable set in Settings → Applications → عقارات الأمين.
+  const members = await api.readAll<{ id: string; userEmail: string | null }>('workspaceMembers', 'id userEmail');
+  const assigneeId = callAssignee(members, process.env.CALL_ASSIGNEE_EMAIL);
 
   const listings = await api.readAll<Listing>(
     'listings',
@@ -67,6 +72,7 @@ const handler = async () => {
       id: freshnessTaskId(period(listing), kind),
       title: `${FRESHNESS_TASKS[kind]}: ${listing.name ?? ''}`.trim(),
       taskKind: FRESHNESS_TASK_KIND[kind],
+      assigneeId,
       status: 'TODO',
       dueAt: now.toISOString(),
     }))
@@ -113,9 +119,13 @@ const handler = async () => {
   );
 
   // Open freshness tasks whose listing was confirmed again or withdrawn are done.
-  const open = await api.readAll<{ id: string; taskTargets: { edges: { node: { targetListingId: string | null } }[] } }>(
+  const open = await api.readAll<{
+    id: string;
+    assigneeId: string | null;
+    taskTargets: { edges: { node: { targetListingId: string | null } }[] };
+  }>(
     'tasks',
-    'id taskTargets { edges { node { targetListingId } } }',
+    'id assigneeId taskTargets { edges { node { targetListingId } } }',
     `{ status: { in: [TODO, IN_PROGRESS] }, createdBy: { source: { eq: APPLICATION } },
        taskKind: { in: [${Object.values(FRESHNESS_TASK_KIND).join(', ')}] } }`,
   );
@@ -133,9 +143,20 @@ const handler = async () => {
   });
   const tasksDone = await api.updateByValue('Task', 'Tasks', settled, () => ({ status: 'DONE' }), 'status: { in: [TODO, IN_PROGRESS] }');
 
+  // Open freshness tasks nobody holds go to the call assignee; a task someone was given stays theirs.
+  const done = new Set(settled.map((t) => t.id));
+  const unassigned = assigneeId ? open.filter((t) => t.assigneeId === null && !done.has(t.id)) : [];
+  const tasksAssigned = await api.updateByValue(
+    'Task',
+    'Tasks',
+    unassigned.map((t) => ({ id: t.id, value: assigneeId })),
+    (value) => ({ assigneeId: value }),
+    'assigneeId: { is: NULL }',
+  );
+
   const summary = {
-    read: { staleListings: listings.length, openFreshnessTasks: open.length },
-    written: { tasks: tasksCreated, taskTargets: targetsCreated, unconfirmed, withdrawn, tasksDone, kindsBackfilled },
+    read: { members: members.length, assigned: assigneeId !== null, staleListings: listings.length, openFreshnessTasks: open.length },
+    written: { tasks: tasksCreated, taskTargets: targetsCreated, unconfirmed, withdrawn, tasksDone, kindsBackfilled, tasksAssigned },
     apiCalls: api.calls(),
     ms: Date.now() - started,
   };

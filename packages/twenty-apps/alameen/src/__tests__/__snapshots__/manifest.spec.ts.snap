@@ -3,6 +3,7 @@
 exports[`alameen manifest > keeps every universalIdentifier (a changed one drops the entity and its data) 1`] = `
 [
   ".application 723f1765-8d4f-4f03-b568-12cbc34d2d2c",
+  ".application.applicationVariables.CALL_ASSIGNEE_EMAIL f21ef3a4-0d10-54f1-a2d6-d3eea709a3c9",
   ".application.postInstallLogicFunction 9a2ea938-4864-57f2-8f5c-6c964624b5cd",
   ".fields/area ffbbf522-a901-5a4a-8dca-a88493cf8eb6",
   ".fields/facebookPage 241d38fc-54c9-51e2-82c2-38cddb6eb5a2",

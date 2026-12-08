@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { freshnessStep, freshnessTaskId, isTaskSettled, type ListingStatus } from 'src/jobs/freshness';
+import { callAssignee, freshnessStep, freshnessTaskId, isTaskSettled, type ListingStatus } from 'src/jobs/freshness';
 
 const DAY = 86_400_000;
 const confirmed = new Date('2026-11-01T09:00:00Z');
@@ -89,5 +89,26 @@ describe('isTaskSettled', () => {
   it('settles both tasks once the listing is withdrawn', () => {
     expect(isTaskSettled(call, { ...listing, status: 'WITHDRAWN' })).toBe(true);
     expect(isTaskSettled(escalation, { ...listing, status: 'WITHDRAWN' })).toBe(true);
+  });
+});
+
+describe('callAssignee', () => {
+  const tim = { id: 'tim', userEmail: 'tim@apple.dev' };
+  const jony = { id: 'jony', userEmail: 'jony.ive@apple.dev' };
+
+  it('picks the member whose login is the set email, in any case', () => {
+    expect(callAssignee([tim, jony], 'Tim@Apple.dev ')).toBe('tim');
+  });
+
+  it('assigns nobody when the set email matches no member', () => {
+    expect(callAssignee([tim, jony], 'nobody@apple.dev')).toBeNull();
+    expect(callAssignee([tim], 'nobody@apple.dev')).toBeNull();
+  });
+
+  it('with no email set, picks the only member, and nobody among several', () => {
+    expect(callAssignee([tim], undefined)).toBe('tim');
+    expect(callAssignee([tim], '')).toBe('tim');
+    expect(callAssignee([tim, jony], undefined)).toBeNull();
+    expect(callAssignee([], undefined)).toBeNull();
   });
 });
