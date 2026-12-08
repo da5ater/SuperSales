@@ -71,6 +71,12 @@ check() {
     return 1
   fi
   if [ "$stale" = 1 ]; then echo "fix: alameen/dev/app.sh"; return 1; fi
+  # The app's cron jobs run only while Twenty's per-minute logic-function trigger is scheduled (up.sh does it).
+  if [ "$(dc exec -T redis redis-cli exists bull:cron-queue:repeat:CronTriggerCronJob | tr -d '\r')" != 1 ]; then
+    echo "MISSING Twenty's logic-function cron trigger: the app's jobs never run"
+    echo "fix: alameen/dev/up.sh"
+    return 1
+  fi
   views_missing | while read -r id n; do echo "WARN workspace $id lacks $n shipped view(s), deleted by a user: left alone"; done
   echo "ok   alameen app $VERSION with all its objects, fields and indexes on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records"
 }

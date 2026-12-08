@@ -21,7 +21,9 @@ Starts Postgres and Redis (docker compose, project `alameen-dev`, named volume),
 
 Dev login (Twenty's seed, workspace "Apple"): `tim@apple.dev` / `tim@apple.dev`.
 
-The source stamp leaves out `packages/twenty-apps`: neither build reads it. Our `alameen` app there (Property, Sighting, Listing, Area) ships through `alameen/dev/app.sh`: it builds the app, publishes it when the `version` in its `package.json` went up (and refuses a changed app at the same version), flags it pre-installed so new workspaces get it, and installs it on every workspace that lacks it. `app.sh --check` only reports. A workspace "holds records" when it is active or suspended and has a schema; the seed's Empty3 and Empty4 have none.
+The source stamp leaves out `packages/twenty-apps`: neither build reads it. Our `alameen` app there (Property, Sighting, Listing, Area) ships through `alameen/dev/app.sh`: it builds the app, publishes it when the `version` in its `package.json` went up (and refuses a changed app at the same version), flags it pre-installed so new workspaces get it, and installs it on every workspace that lacks it. `app.sh --check` only reports.
+
+The app's jobs are cron logic functions. They run in the worker on Twenty's LOCAL driver (the default when `NODE_ENV=development`, which `up.sh` keeps), and only while Twenty's per-minute `CronTriggerCronJob` is scheduled in Redis; Twenty's seed never schedules it, so `up.sh` does (`cron:trigger:start-cron-trigger`, only that cron) and `app.sh --check` fails without it. To run a job now, call the metadata mutation `executeOneLogicFunction(input: { id, payload: {} })` with a workspace key from `workspace-key.sh`; `id` is the function's row in `core."logicFunction"` for that workspace. The verify steps for the jobs do this. A workspace "holds records" when it is active or suspended and has a schema; the seed's Empty3 and Empty4 have none.
 
 ## Doctor
 
