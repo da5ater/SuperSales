@@ -1,6 +1,10 @@
 // Steps for "make it ours" (features/make-it-ours.md): the menu in Mohamed's order, Opportunity off,
 // Companies shown as Offices with only our fields, the اليوم page with its calls due, and call tasks
-// assigned per CALL_ASSIGNEE_EMAIL. Every probe name is unique per run; the last step soft-deletes them.
+// assigned per CALL_ASSIGNEE_EMAIL, and a second make-it-ours run that writes nothing. Every probe name is
+// unique per run; the last step soft-deletes them.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { APPLE, workspaceApi } from './api.mjs';
 
 // The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it. Twenty's dev seed
@@ -63,12 +67,25 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // A view item reads "<view> · <object>" (المكاتب · مكتب).
         .map((a) => a.innerText.split('·')[0].trim()),
     );
+  const appId = async () => (await metadata(APPLE, '{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين').id;
+  const callAssigneeEmail = async () =>
+    (await metadata(APPLE, `{ findOneApplication(id: "${await appId()}") { applicationVariables { key value } } }`))
+      .findOneApplication.applicationVariables.find((v) => v.key === 'CALL_ASSIGNEE_EMAIL')?.value ?? '';
   const setCallAssignee = async (email) => {
-    const { findManyApplications } = await metadata(APPLE, '{ findManyApplications { id name } }');
-    const app = findManyApplications.find((a) => a.name === 'عقارات الأمين');
     await metadata(APPLE, `mutation($key: String!, $value: String!, $app: UUID!) {
-      updateOneApplicationVariable(key: $key, value: $value, applicationId: $app) }`, { key: 'CALL_ASSIGNEE_EMAIL', value: email, app: app.id });
+      updateOneApplicationVariable(key: $key, value: $value, applicationId: $app) }`, { key: 'CALL_ASSIGNEE_EMAIL', value: email, app: await appId() });
   };
+  // CALL_ASSIGNEE_EMAIL as it was before today-calls-due set it; undefined once put back.
+  let assigneeBefore;
+  const restoreCallAssignee = async () => {
+    if (assigneeBefore === undefined) return;
+    await setCallAssignee(assigneeBefore);
+    const now = await callAssigneeEmail();
+    if (now !== assigneeBefore) throw new Error(`CALL_ASSIGNEE_EMAIL reads "${now}" after restoring it to "${assigneeBefore}"`);
+    assigneeBefore = undefined;
+    return now;
+  };
+  const setAssignee = (taskId, memberId) => graphql(APPLE, `mutation { updateTask(id: "${taskId}", data: { assigneeId: ${memberId ? `"${memberId}"` : 'null'} }) { id } }`);
   const removeProbes = async () => {
     for (const title of [callTitle, probe.futureTask]) {
       for (const id of await ids('tasks', 'title', title)) await graphql(APPLE, `mutation { deleteTask(id: "${id}") { id } }`);
@@ -139,6 +156,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // tomorrow does not show.
       name: 'today-calls-due',
       async run({ page }) {
+        assigneeBefore ??= await callAssigneeEmail();
         await setCallAssignee(ASSIGNEE);
         await graphql(APPLE, `mutation { createListing(data: { name: ${JSON.stringify(probe.listing)}, dealType: SALE, status: AVAILABLE,
           lastConfirmedAt: "${new Date(Date.now() - 31 * 86400000).toISOString()}" }) { id } }`);
@@ -157,16 +175,34 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // CALL_ASSIGNEE_EMAIL fills an empty assignee and never overwrites one a person set.
+      // CALL_ASSIGNEE_EMAIL fills an empty assignee, on a new task and on an existing one, and never
+      // overwrites one a person set. Then CALL_ASSIGNEE_EMAIL goes back to what it was.
       name: 'call-assignee',
       async run() {
         const task = await callTask();
         if (task.assignee?.userEmail !== ASSIGNEE) throw new Error(`the call task is assigned to ${task.assignee?.userEmail ?? 'nobody'}, expected ${ASSIGNEE}`);
-        await graphql(APPLE, `mutation { updateTask(id: "${task.id}", data: { assigneeId: "${await memberId(OTHER_MEMBER)}" }) { id } }`);
+        await setAssignee(task.id, null);
+        await runJob('listing-freshness');
+        const refilled = await callTask();
+        if (refilled.assignee?.userEmail !== ASSIGNEE) throw new Error(`a cleared assignee reads ${refilled.assignee?.userEmail ?? 'nobody'} after the job, expected ${ASSIGNEE}`);
+        await setAssignee(task.id, await memberId(OTHER_MEMBER));
         await runJob('listing-freshness');
         const after = await callTask();
         if (after.assignee?.userEmail !== OTHER_MEMBER) throw new Error(`the job moved the call task from ${OTHER_MEMBER} to ${after.assignee?.userEmail ?? 'nobody'}`);
-        console.log(`     assigned to ${ASSIGNEE}; reassigned to ${OTHER_MEMBER}, the job left it there`);
+        const restored = await restoreCallAssignee();
+        console.log(`     assigned to ${ASSIGNEE}; cleared, the job refilled it; reassigned to ${OTHER_MEMBER}, the job left it there; CALL_ASSIGNEE_EMAIL back to "${restored}"`);
+      },
+    },
+    {
+      // make-it-ours converges: run it, then once more, and the second run writes nothing at all.
+      name: 'hook-second-run',
+      async run() {
+        const version = JSON.parse(readFileSync(join(DEV, '../../packages/twenty-apps/alameen/package.json'), 'utf8')).version;
+        const payload = { previousVersion: version, newVersion: version };
+        await runJob('make-it-ours', payload);
+        const second = await runJob('make-it-ours', payload);
+        const wrote = { ...second.written, ...second.prefillRemoved };
+        if (!second.written || Object.keys(wrote).length) throw new Error(`a second make-it-ours run wrote ${JSON.stringify(wrote)}`);
       },
     },
     {
@@ -184,6 +220,8 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
   ];
-  steps.cleanup = removeProbes;
+  steps.cleanup = async () => {
+    try { await restoreCallAssignee(); } finally { await removeProbes(); }
+  };
   return steps;
 };
