@@ -18,7 +18,7 @@ const F = LISTING.field;
 // stored count goes stale daily); past asking prices are in the record's timeline (app objects are
 // audit-logged).
 //
-// Status moves: AVAILABLE ⇄ RESERVED → SOLD by hand. The freshness job (next PR) alone moves
+// Status moves: AVAILABLE ⇄ RESERVED → SOLD by hand. The freshness job alone moves
 // AVAILABLE → UNCONFIRMED when lastConfirmedAt is 30 days old, then UNCONFIRMED → WITHDRAWN 14 days
 // later; confirming sets lastConfirmedAt to now and the status back to AVAILABLE.
 export default defineObject({
@@ -145,6 +145,19 @@ export default defineObject({
       label: 'صافي للمالك',
       description: 'السعر اللي المالك عايزه في إيده، واحنا بنبيع فوقه',
       icon: 'IconWallet',
+    },
+    {
+      // Derived: written only by the nightly area roll-up. Percent points, not Twenty's percentage type,
+      // which shows a fraction times 100.
+      universalIdentifier: F.askingGapPercent,
+      name: 'askingGapPercent',
+      type: FieldType.NUMBER,
+      label: 'فرق عن السوق %',
+      description: 'محسوب كل ليلة للبيع: السعر المطلوب فوق سعر السوق التقديري بكام في المية',
+      icon: 'IconPercentage',
+      isNullable: true,
+      defaultValue: null,
+      universalSettings: { dataType: NumberDataType.FLOAT, decimals: 1 },
     },
     {
       universalIdentifier: F.priceDropPlan,

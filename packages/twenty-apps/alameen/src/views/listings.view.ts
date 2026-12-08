@@ -19,6 +19,7 @@ export default defineView({
     F.status,
     F.dealType,
     F.askingPrice,
+    F.askingGapPercent,
     F.lastConfirmedAt,
     F.listedAt,
     F.owner,

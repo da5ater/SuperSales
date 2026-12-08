@@ -38,11 +38,12 @@ export default defineObject({
       ]),
     },
     {
-      // Derived: written only by the nightly roll-up from sightings (next PR). Never typed by hand.
+      // Derived: written only by the nightly roll-up from sightings. Never typed by hand.
       ...egp,
       universalIdentifier: AREA.field.medianPricePerM2,
       name: 'medianPricePerM2',
       label: 'متوسط سعر المتر',
+      description: 'محسوب كل ليلة: الوسيط لأسعار البيع للمتر في آخر ١٨٠ يوم. الإيجار مش بيتحسب',
       icon: 'IconChartLine',
     },
     {

@@ -13,6 +13,7 @@ export default defineView(
     F.dealType,
     F.status,
     F.askingPrice,
+    F.askingGapPercent,
     F.bottomPrice,
     F.netPriceToSeller,
     F.negotiable,

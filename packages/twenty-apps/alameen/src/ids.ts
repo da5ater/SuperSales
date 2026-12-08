@@ -88,6 +88,7 @@ export const PROPERTY = objectIds('property', [
   'marketStatus',
   'ourEstimate',
   'ourEstimateAt',
+  'marketEstimate',
   'sightings',
   'listings',
 ]);
@@ -124,7 +125,14 @@ export const LISTING = objectIds('listing', [
   'dealType',
   'netPriceToSeller',
   'feePaperSignedAt',
+  'askingGapPercent',
 ]);
+
+// The jobs: cron logic functions.
+export const LOGIC_FUNCTION = {
+  areaPriceRollup: uid('logicFunction.areaPriceRollup'),
+  listingFreshness: uid('logicFunction.listingFreshness'),
+};
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {
