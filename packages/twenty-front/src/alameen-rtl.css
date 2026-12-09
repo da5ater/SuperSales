@@ -4,7 +4,10 @@
  * `scale` is its own property, so it never fights a component's `transform`
  * (a rotating chevron, an animated arrow). Icons that point at a place, not a
  * reading direction, stay: arrow-up-right (opens elsewhere), arrow-back-up
- * (undo).
+ * (undo). The sidebar layout icons turn too, because the navigation drawer and
+ * the side panel swap sides. Media controls (player-skip, player-track) keep
+ * their tape direction; arrow-ramp (a road turn), corner and arrow-bar arrows
+ * appear only in the icon picker, so a picked icon looks as picked.
  */
 [dir='rtl'] .tabler-icon-chevron-left,
 [dir='rtl'] .tabler-icon-chevron-right,
@@ -19,7 +22,12 @@
 [dir='rtl'] .tabler-icon-arrow-narrow-left,
 [dir='rtl'] .tabler-icon-arrow-narrow-right,
 [dir='rtl'] .tabler-icon-caret-left,
-[dir='rtl'] .tabler-icon-caret-right {
+[dir='rtl'] .tabler-icon-caret-right,
+[dir='rtl'] .tabler-icon-layout-sidebar-left-collapse,
+[dir='rtl'] .tabler-icon-layout-sidebar-left-expand,
+[dir='rtl'] .tabler-icon-layout-sidebar-right,
+[dir='rtl'] .tabler-icon-layout-sidebar-right-collapse,
+[dir='rtl'] .tabler-icon-layout-sidebar-right-expand {
   scale: -1 1;
 }
 
