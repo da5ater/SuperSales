@@ -1,7 +1,7 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { LOGIC_FUNCTION, uid } from 'src/ids';
-import { createApi } from 'src/jobs/api';
+import { createApi, WITH_DELETED } from 'src/jobs/api';
 import {
   callAssignee,
   FRESHNESS_TASK_KIND,
@@ -43,7 +43,7 @@ const handler = async () => {
   const kinds = Object.keys(FRESHNESS_TASKS) as FreshnessTaskKind[];
   const existing = new Map(
     (
-      await api.readByIdsWithDeleted<Task>('tasks', 'id createdAt deletedAt', listings.flatMap((l) => kinds.map((k) => freshnessTaskId(period(l), k))))
+      await api.readWhereIn<Task>('tasks', 'id createdAt deletedAt', 'id', listings.flatMap((l) => kinds.map((k) => freshnessTaskId(period(l), k))), WITH_DELETED)
     ).map((t) => [t.id, t]),
   );
 
@@ -86,7 +86,7 @@ const handler = async () => {
     ];
   });
   const existingTargets = new Set(
-    (await api.readByIdsWithDeleted<{ id: string }>('taskTargets', 'id', targets.map((t) => t.id))).map((t) => t.id),
+    (await api.readWhereIn<{ id: string }>('taskTargets', 'id', 'id', targets.map((t) => t.id), WITH_DELETED)).map((t) => t.id),
   );
   const tasksCreated = await api.createMany('Task', 'Tasks', newTasks);
   const targetsCreated = await api.createMany('TaskTarget', 'TaskTargets', targets.filter((t) => !existingTargets.has(t.id)));
@@ -133,7 +133,7 @@ const handler = async () => {
     open.flatMap((t) => t.taskTargets.edges.flatMap((e) => (e.node.targetListingId ? [[t.id, e.node.targetListingId] as const] : []))),
   );
   const targetListings = new Map(
-    (await api.readByIdsWithDeleted<Listing & { deletedAt: string | null }>('listings', 'id name status lastConfirmedAt ownerId deletedAt', [...new Set(listingOf.values())]))
+    (await api.readWhereIn<Listing & { deletedAt: string | null }>('listings', 'id name status lastConfirmedAt ownerId deletedAt', 'id', [...new Set(listingOf.values())], WITH_DELETED))
       .filter((l) => !l.deletedAt)
       .map((l) => [l.id, l]),
   );

@@ -1,3 +1,5 @@
+import { type Amount, FOREIGN } from 'src/jobs/match';
+
 // The jobs' only I/O: GraphQL on the workspace the function runs in. Twenty hands each run a token
 // scoped to that workspace (TWENTY_APP_ACCESS_TOKEN), so no query can reach another workspace.
 
@@ -25,7 +27,8 @@ const inPool = async <T, R>(items: readonly T[], limit: number, work: (item: T) 
   return results;
 };
 
-const WITH_DELETED = '{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }';
+// A filter field that lets a read see soft-deleted records too.
+export const WITH_DELETED = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 
 export const createApi = () => {
   let calls = 0;
@@ -69,11 +72,12 @@ export const createApi = () => {
     return rows;
   };
 
-  // The records with these ids, soft-deleted ones included, MAX_ROWS ids per query.
-  const readByIdsWithDeleted = async <T>(plural: string, fields: string, ids: readonly string[]): Promise<T[]> => {
+  // The records whose `field` is one of `values`, MAX_ROWS values per query; `extra` (filter fields, such as
+  // WITH_DELETED) is ANDed in.
+  const readWhereIn = async <T>(plural: string, fields: string, field: string, values: readonly string[], extra = ''): Promise<T[]> => {
     const rows: T[] = [];
-    for (const chunk of chunks(ids)) {
-      rows.push(...(await readAll<T>(plural, fields, `{ id: { in: ${JSON.stringify(chunk)} }, and: [${WITH_DELETED}] }`)));
+    for (const chunk of chunks(values)) {
+      rows.push(...(await readAll<T>(plural, fields, `{ ${field}: { in: ${JSON.stringify(chunk)} } ${extra} }`)));
     }
     return rows;
   };
@@ -115,8 +119,12 @@ export const createApi = () => {
     return written.reduce((sum, n) => sum + n, 0);
   };
 
-  return { gql, metadata, readAll, readByIdsWithDeleted, createMany, updateByValue, calls: () => calls };
+  return { gql, metadata, readAll, readWhereIn, createMany, updateByValue, calls: () => calls };
 };
+
+// An amount in EGP, FOREIGN when entered in another currency, or null when empty.
+export const amount = (money: Money): Amount =>
+  money?.amountMicros === null || money?.amountMicros === undefined ? null : money.currencyCode === 'EGP' ? Number(money.amountMicros) / 1_000_000 : FOREIGN;
 
 // An amount in EGP, or null when empty or in another currency (nothing compares across currencies).
 export const egpAmount = (money: Money): number | null =>

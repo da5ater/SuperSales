@@ -131,19 +131,20 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await expectText(page, 'الضمانات الأربعة', 'the four-proofs view is open after a reload');
   };
   // Soft-deletes the probes through the API (Twenty's own delete); safe to run twice or with nothing created.
+  // One read and one delete per object, so the run stays inside the dev key's 100 requests a minute.
   const removeProbes = async () => {
-    const remove = async (plural, singular, names) => {
-      for (const name of names) {
-        for (const id of await idsByName(OURS, plural, name)) {
-          await graphql(OURS, `mutation { delete${singular}(id: "${id}") { id } }`);
-        }
-      }
+    const removeIds = async (plural, ids) => {
+      if (ids.length) await graphql(OURS, `mutation { delete${plural}(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
     };
-    for (const task of await probeTasks()) await graphql(OURS, `mutation { deleteTask(id: "${task.id}") { id } }`);
-    await remove('listings', 'Listing', [probe.listing, probe.market.listing, probe.market.near, probe.market.sold, ...freshListings]);
-    await remove('sightings', 'Sighting', [...probe.sightings, ...probe.market.sightings].map((s) => s.name));
-    await remove('properties', 'Property', [probe.property, probe.insideLicence, probe.reconciled, probe.market.property]);
-    await remove('areas', 'Area', [probe.area, probe.market.area]);
+    const remove = async (plural, Plural, names) => {
+      const { [plural]: found } = await graphql(OURS, `{ ${plural}(filter: { name: { in: ${JSON.stringify(names)} } }) { edges { node { id } } } }`);
+      await removeIds(Plural, found.edges.map((e) => e.node.id));
+    };
+    await removeIds('Tasks', (await probeTasks()).map((task) => task.id));
+    await remove('listings', 'Listings', [probe.listing, probe.market.listing, probe.market.near, probe.market.sold, ...freshListings]);
+    await remove('sightings', 'Sightings', [...probe.sightings, ...probe.market.sightings].map((s) => s.name));
+    await remove('properties', 'Properties', [probe.property, probe.insideLicence, probe.reconciled, probe.market.property]);
+    await remove('areas', 'Areas', [probe.area, probe.market.area]);
   };
 
   const steps = [

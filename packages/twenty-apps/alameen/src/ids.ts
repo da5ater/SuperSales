@@ -49,6 +49,7 @@ export const AREA = objectIds('area', [
   'medianPricePerM2',
   'properties',
   'offices',
+  'wishAreas',
 ]);
 
 export const PROPERTY = objectIds('property', [
@@ -107,6 +108,7 @@ export const SIGHTING = objectIds('sighting', [
   'priceUnit',
   'notes',
   'dealType',
+  'matches',
 ]);
 
 export const LISTING = objectIds('listing', [
@@ -127,18 +129,54 @@ export const LISTING = objectIds('listing', [
   'netPriceToSeller',
   'feePaperSignedAt',
   'askingGapPercent',
+  'matches',
 ]);
+
+// A buyer's wish (طلب): what they want and can pay. Matching reads only the Wish, never the Person.
+export const WISH = objectIds('wish', [
+  ...DEFAULT,
+  'buyer',
+  'status',
+  'dealType',
+  'propertyTypes',
+  'wishAreas',
+  'budgetMin',
+  'budgetMax',
+  'paymentMode',
+  'downPaymentMax',
+  'installmentYearsMin',
+  'moveInBy',
+  'notes',
+  'matches',
+]);
+
+// One area of a Wish: the junction that lets a Wish name several areas.
+export const WISH_AREA = objectIds('wishArea', [...DEFAULT, 'wish', 'area']);
+
+// A Wish met by a Listing or a Sighting, written only by the match jobs.
+export const MATCH = objectIds('match', [...DEFAULT, 'wish', 'buyer', 'listing', 'sighting', 'fit', 'status']);
 
 // The jobs: cron logic functions.
 export const LOGIC_FUNCTION = {
   areaPriceRollup: uid('logicFunction.areaPriceRollup'),
   listingFreshness: uid('logicFunction.listingFreshness'),
+  matchRecent: uid('logicFunction.matchRecent'),
+  matchNightly: uid('logicFunction.matchNightly'),
 };
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {
   postedSightings: uid('person.postedSightings'),
   ownedListings: uid('person.ownedListings'),
+  buyerStage: uid('person.buyerStage'),
+  sellerStage: uid('person.sellerStage'),
+  leadSource: uid('person.leadSource'),
+  temperature: uid('person.temperature'),
+  followUpAt: uid('person.followUpAt'),
+  lostReason: uid('person.lostReason'),
+  priceWanted: uid('person.priceWanted'),
+  wishes: uid('person.wishes'),
+  matches: uid('person.matches'),
 };
 
 // Fields we add to Twenty's own Company object, shown as Offices (المكاتب).

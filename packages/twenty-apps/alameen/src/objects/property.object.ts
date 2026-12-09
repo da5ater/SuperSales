@@ -11,6 +11,17 @@ import { AREA, LISTING, PROPERTY, SIGHTING } from 'src/ids';
 
 const F = PROPERTY.field;
 
+// Also the choices of a Wish's propertyTypes, so a wish names types by the same keys.
+export const PROPERTY_TYPES = [
+  ['APARTMENT', 'شقة', 'blue'],
+  ['HOUSE', 'بيت', 'turquoise'],
+  ['BUILDING_LAND', 'أرض مباني', 'orange'],
+  ['AGRICULTURAL_LAND', 'أرض زراعية', 'green'],
+  ['SHOP', 'محل', 'purple'],
+  ['BUILDING', 'عمارة', 'sky'],
+  ['FACTORY', 'مصنع', 'gray'],
+] as const;
+
 const flag = (
   universalIdentifier: string,
   name: string,
@@ -95,15 +106,7 @@ export default defineObject({
       icon: 'IconHome',
       isNullable: false,
       defaultValue: "'APARTMENT'",
-      options: options(F.propertyType, [
-        ['APARTMENT', 'شقة', 'blue'],
-        ['HOUSE', 'بيت', 'turquoise'],
-        ['BUILDING_LAND', 'أرض مباني', 'orange'],
-        ['AGRICULTURAL_LAND', 'أرض زراعية', 'green'],
-        ['SHOP', 'محل', 'purple'],
-        ['BUILDING', 'عمارة', 'sky'],
-        ['FACTORY', 'مصنع', 'gray'],
-      ]),
+      options: options(F.propertyType, PROPERTY_TYPES),
     },
     {
       universalIdentifier: F.area,

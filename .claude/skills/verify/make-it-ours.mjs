@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { OURS, workspaceApi } from './api.mjs';
 
 // The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it.
-const MENU = ['اليوم', 'العقارات', 'العروض', 'الناس', 'المكاتب', 'المهام', 'المناطق', 'الظهورات', 'Dashboards'];
+const MENU = ['اليوم', 'العقارات', 'العروض', 'الطلبات', 'الناس', 'المكاتب', 'المهام', 'المناطق', 'الظهورات', 'Dashboards'];
 const MENU_GONE = ['Opportunities', 'Companies', 'People', 'Tasks', 'Notes', 'Workflows'];
 // The offices table: our columns, and none of Twenty's sales fields.
 const OFFICE_COLUMNS = ['الاسم', 'النوع', 'المنطقة', 'العلاقة', 'التليفونات', 'صفحة الفيسبوك', 'ظهورات شفناها', 'السماسرة'];
@@ -50,15 +50,26 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       if (await page.getByText(text, { exact: true }).filter({ visible: true }).count()) throw new Error(`${where} shows "${text}"`);
     }
   };
-  // Waits until the calls-due table on اليوم shows as many rows as the server has calls due (open, due by
-  // the end of today, local time), so a row missing from the page is missing from the server's answer.
+  // Waits until the calls-due table on اليوم shows exactly the calls the server has due (open, due by the
+  // end of today, local time), so a row missing from the page is missing from the server's answer. اليوم has
+  // other sections (matches, follow-ups), so only rows of those tasks count.
   const callsDueLoaded = async (page) => {
     const endOfToday = new Date();
     endOfToday.setHours(24, 0, 0, 0);
-    const { tasks } = await graphql(OURS, `{ tasks(filter: { taskKind: { in: [OWNER_CALL, OWNER_ESCALATION] },
-      status: { in: [TODO, IN_PROGRESS] }, dueAt: { lt: "${endOfToday.toISOString()}" } }) { totalCount } }`);
-    try { await page.waitForFunction((n) => document.querySelectorAll('[data-testid^="row-id-"]').length === n, tasks.totalCount, { timeout: 15000 }); }
-    catch { throw new Error(`اليوم shows ${await page.locator('[data-testid^="row-id-"]').count()} call rows, the server has ${tasks.totalCount} calls due`); }
+    const due = [];
+    for (let after = null, more = true; more; ) {
+      const { tasks } = await graphql(OURS, `query($after: String) { tasks(first: 200, after: $after, filter: { taskKind: { in: [OWNER_CALL, OWNER_ESCALATION] },
+        status: { in: [TODO, IN_PROGRESS] }, dueAt: { lt: "${endOfToday.toISOString()}" } }) { edges { node { id } } pageInfo { hasNextPage endCursor } } }`, { after });
+      due.push(...tasks.edges.map((e) => e.node.id));
+      [after, more] = [tasks.pageInfo.endCursor, tasks.pageInfo.hasNextPage];
+    }
+    // Runs in the page, so it carries everything it needs.
+    const taskRows = ([n, ids]) => {
+      const shown = [...document.querySelectorAll('[data-testid^="row-id-"]')].filter((r) => ids.includes(r.dataset.testid.slice('row-id-'.length))).length;
+      return n === null ? shown : shown === n;
+    };
+    try { await page.waitForFunction(taskRows, [due.length, due], { timeout: 15000 }); }
+    catch { throw new Error(`اليوم shows ${await page.evaluate(taskRows, [null, due])} call rows, the server has ${due.length} calls due`); }
   };
   // The workspace menu items, top to bottom, as the sidebar draws them.
   const sidebar = (page) =>

@@ -1,7 +1,7 @@
 import { defineObject, FieldType, RelationType, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, options } from 'src/fields';
-import { AREA, OFFICE, PROPERTY } from 'src/ids';
+import { AREA, OFFICE, PROPERTY, WISH_AREA } from 'src/ids';
 
 export default defineObject({
   universalIdentifier: AREA.object,
@@ -64,6 +64,16 @@ export default defineObject({
       icon: 'IconBuildingStore',
       relationTargetObjectMetadataUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.universalIdentifier,
       relationTargetFieldMetadataUniversalIdentifier: OFFICE.area,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
+    },
+    {
+      universalIdentifier: AREA.field.wishAreas,
+      name: 'wishAreas',
+      type: FieldType.RELATION,
+      label: 'طلبات فيها',
+      icon: 'IconHeartSearch',
+      relationTargetObjectMetadataUniversalIdentifier: WISH_AREA.object,
+      relationTargetFieldMetadataUniversalIdentifier: WISH_AREA.field.area,
       universalSettings: { relationType: RelationType.ONE_TO_MANY },
     },
     ...arabicDefaultFields(AREA.field),
