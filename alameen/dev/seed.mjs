@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+// Brings the dev workspace عقارات الأمين (accounts.json) to a known state through Twenty's own API: while Dad
+// is not a member yet, Mohamed signs in and finishes Twenty's onboarding with the calls its own pages make,
+// then Dad joins through the workspace invite link; CALL_ASSIGNEE_EMAIL is set to Dad when it is empty; and our
+// small Arabic sample (every name ends in "(عينة)", phones +2010999900xx, no real people). Each sample row has
+// a fixed id and is created only when no row with that id exists, live or in the trash, so a rerun writes
+// nothing and a sample someone deleted stays deleted. The app's two jobs run once when a sample row was
+// created, so the stale listing gets its call task. Everything after the sign-ups goes through the
+// workspace's dev API key (workspace-key.sh), so a rerun signs nobody in.
+// Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs)
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DEV = dirname(fileURLToPath(import.meta.url));
+const env = Object.fromEntries(readFileSync(join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s)));
+const SERVER = `http://localhost:${env.SERVER_PORT}`;
+const FRONT = `http://localhost:${env.FRONT_PORT}`;
+const { ours } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
+
+const call = async (endpoint, token, query, variables) => {
+  const res = await fetch(`${SERVER}/${endpoint}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ query, variables }),
+  });
+  const body = await res.json();
+  if (body.errors?.length) throw new Error(`${endpoint}: ${body.errors.map((e) => e.message).join(' | ')}`);
+  return body.data;
+};
+const tokensFrom = async (loginToken) =>
+  (await call('metadata', null, `mutation($t: String!, $o: String!) { getAuthTokensFromLoginToken(loginToken: $t, origin: $o) {
+    tokens { accessOrWorkspaceAgnosticToken { token } } } }`, { t: loginToken, o: FRONT })).getAuthTokensFromLoginToken.tokens.accessOrWorkspaceAgnosticToken.token;
+const signIn = async ({ email, password }) =>
+  tokensFrom((await call('metadata', null, `mutation($e: String!, $p: String!, $o: String!) {
+    getLoginTokenFromCredentials(email: $e, password: $p, origin: $o) { loginToken { token } } }`, { e: email, p: password, o: FRONT }))
+    .getLoginTokenFromCredentials.loginToken.token);
+const me = async (token) => (await call('metadata', token, '{ currentUser { onboardingStatus workspaceMember { id } currentWorkspace { id displayName inviteHash } } }')).currentUser;
+
+// Twenty's onboarding, finished with the calls its own pages make: name the profile, skip the mail sync,
+// skip inviting the team (Dad joins below, through the invite link).
+const finishOnboarding = async (token, person) => {
+  for (let i = 0; i < 5; i++) {
+    const user = await me(token);
+    switch (user.onboardingStatus) {
+      case 'COMPLETED': return user;
+      case 'PROFILE_CREATION':
+        await call('metadata', token, 'mutation($i: UpdateWorkspaceMemberSettingsInput!) { updateWorkspaceMemberSettings(input: $i) }',
+          { i: { workspaceMemberId: user.workspaceMember.id, update: { name: { firstName: person.firstName, lastName: person.lastName } } } });
+        break;
+      case 'SYNC_EMAIL': await call('metadata', token, 'mutation { skipSyncEmailOnboardingStep { success } }'); break;
+      case 'INVITE_TEAM': await call('metadata', token, 'mutation { sendInvitations(emails: []) { success } }'); break;
+      case 'BOOK_ONBOARDING': await call('metadata', token, 'mutation { skipBookOnboardingStep { success } }'); break;
+      default: throw new Error(`${person.email}: onboarding stuck at ${user.onboardingStatus}`);
+    }
+  }
+  throw new Error(`${person.email}: onboarding did not finish`);
+};
+
+const said = [];
+const WORKSPACE = execFileSync(join(DEV, 'workspace-id.sh'), ['ours'], { encoding: 'utf8' }).trim();
+const key = execFileSync(join(DEV, 'workspace-key.sh'), [WORKSPACE], { encoding: 'utf8' }).trim();
+const gql = (query, variables) => call('graphql', key, query, variables);
+const metadata = (query, variables) => call('metadata', key, query, variables);
+
+const memberEmails = async () => (await gql('{ workspaceMembers { edges { node { userEmail } } } }')).workspaceMembers.edges.map((e) => e.node.userEmail);
+if (!(await memberEmails()).includes(ours.dad.email)) {
+  const workspace = (await finishOnboarding(await signIn(ours.owner), ours.owner)).currentWorkspace;
+  if (workspace.id !== WORKSPACE) throw new Error(`${ours.owner.email} signs into "${workspace.displayName}" ${workspace.id}, expected ${ours.workspace} ${WORKSPACE}`);
+  const { signUpInWorkspace } = await call('metadata', null, `mutation($e: String!, $p: String!, $h: String!, $w: UUID!) {
+    signUpInWorkspace(email: $e, password: $p, workspaceInviteHash: $h, workspaceId: $w) { loginToken { token } } }`,
+    { e: ours.dad.email, p: ours.dad.password, h: workspace.inviteHash, w: workspace.id });
+  await finishOnboarding(await tokensFrom(signUpInWorkspace.loginToken.token), ours.dad);
+  said.push(`${ours.owner.email} finished onboarding, ${ours.dad.email} joined through the invite link`);
+}
+
+const app = (await metadata('{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين');
+if (!app) throw new Error('the alameen app is not installed on عقارات الأمين: run alameen/dev/app.sh');
+const assignee = (await metadata(`{ findOneApplication(id: "${app.id}") { applicationVariables { key value } } }`))
+  .findOneApplication.applicationVariables.find((v) => v.key === 'CALL_ASSIGNEE_EMAIL')?.value;
+if (!assignee) {
+  await metadata('mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }',
+    { k: 'CALL_ASSIGNEE_EMAIL', v: ours.dad.email, a: app.id });
+  said.push(`CALL_ASSIGNEE_EMAIL set to ${ours.dad.email}`);
+}
+
+// The sample. Ids: a1a00000-0000-4000-8000-<object code><row>. Times are relative to the run that creates the row.
+const id = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
+const AREA = { center: id(1, 1), army: id(1, 2) };
+const OFFICE = { partner: id(5, 1), plain: id(5, 2) };
+const PERSON = { owner1: id(6, 1), agent: id(6, 2), owner2: id(6, 3) };
+const PROPERTY = { flat: id(2, 1), house: id(2, 2), land: id(2, 3) };
+const LISTING = { flat: id(3, 1), house: id(3, 2), stale: id(3, 3) };
+const SIGHTING = { flat1: id(4, 1), flat2: id(4, 2), land: id(4, 3) };
+const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
+const egp = (amount) => ({ amountMicros: amount * 1e6, currencyCode: 'EGP' });
+const phone = (n) => ({ primaryPhoneNumber: `10999900${n}`, primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' });
+
+const SAMPLE = [
+  ['areas', 'Area', [
+    { id: AREA.center, name: 'وسط البلد - دسوق (عينة)', ring: 'DESOUK_CITY' },
+    { id: AREA.army, name: 'شارع الجيش - دسوق (عينة)', ring: 'DESOUK_CITY' },
+  ]],
+  ['companies', 'Company', [
+    { id: OFFICE.partner, name: 'مكتب النور للعقارات (عينة)', officeType: 'OFFICE', relationship: 'PARTNER', areaId: AREA.center, phones: phone('01') },
+    { id: OFFICE.plain, name: 'مكتب السلام (عينة)', officeType: 'OFFICE', relationship: 'NONE', areaId: AREA.army, phones: phone('02') },
+  ]],
+  ['people', 'Person', [
+    { id: PERSON.owner1, name: { firstName: 'أحمد', lastName: '(عينة)' }, phones: phone('11') },
+    { id: PERSON.agent, name: { firstName: 'سعيد', lastName: '(عينة)' }, phones: phone('12'), companyId: OFFICE.partner },
+    { id: PERSON.owner2, name: { firstName: 'محمود', lastName: '(عينة)' }, phones: phone('13') },
+  ]],
+  ['properties', 'Property', [
+    { id: PROPERTY.flat, name: 'شقة ١٢٠ متر - وسط البلد (عينة)', propertyType: 'APARTMENT', areaId: AREA.center, sizeM2: 120, finishing: 'LUX', licenceStatus: 'LICENSED' },
+    { id: PROPERTY.house, name: 'بيت دورين - شارع الجيش (عينة)', propertyType: 'HOUSE', areaId: AREA.army, sizeM2: 200 },
+    { id: PROPERTY.land, name: 'أرض مباني ٣٠٠ متر (عينة)', propertyType: 'BUILDING_LAND', areaId: AREA.army, sizeM2: 300 },
+  ]],
+  ['listings', 'Listing', [
+    { id: LISTING.flat, name: 'بيع شقة وسط البلد (عينة)', propertyId: PROPERTY.flat, ownerId: PERSON.owner1, dealType: 'SALE', status: 'AVAILABLE',
+      askingPrice: egp(1_800_000), listedAt: daysAgo(20), lastConfirmedAt: daysAgo(3) },
+    { id: LISTING.house, name: 'إيجار بيت شارع الجيش (عينة)', propertyId: PROPERTY.house, ownerId: PERSON.owner2, dealType: 'RENT', status: 'AVAILABLE',
+      askingPrice: egp(6_000), listedAt: daysAgo(10), lastConfirmedAt: daysAgo(5) },
+    // Last confirmed 31 days ago: the freshness job turns it محتاج تأكيد and gives it a call task due today.
+    { id: LISTING.stale, name: 'بيع أرض مباني (عينة)', propertyId: PROPERTY.land, ownerId: PERSON.owner2, dealType: 'SALE', status: 'AVAILABLE',
+      askingPrice: egp(3_000_000), listedAt: daysAgo(40), lastConfirmedAt: daysAgo(31) },
+  ]],
+  ['sightings', 'Sighting', [
+    { id: SIGHTING.flat1, name: 'بوست شقة وسط البلد (عينة)', propertyId: PROPERTY.flat, posterId: PERSON.agent, source: 'FACEBOOK_GROUP',
+      dealType: 'SALE', priceUnit: 'TOTAL', price: egp(1_750_000), seenAt: daysAgo(10) },
+    { id: SIGHTING.flat2, name: 'شقة وسط البلد عند مكتب تاني (عينة)', propertyId: PROPERTY.flat, source: 'OTHER_OFFICE',
+      dealType: 'SALE', priceUnit: 'PER_M2', price: egp(15_000), seenAt: daysAgo(4) },
+    { id: SIGHTING.land, name: 'يافطة أرض شارع الجيش (عينة)', propertyId: PROPERTY.land, source: 'SIGN',
+      dealType: 'SALE', priceUnit: 'TOTAL', price: egp(3_200_000), seenAt: daysAgo(6) },
+  ]],
+];
+const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
+const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit']);
+const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? v : literal(v)}`).join(', ')} }`;
+const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
+
+if (process.argv.includes('--ids')) {
+  const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
+  const { getPageLayouts: pageLayouts } = await metadata('{ getPageLayouts { id name } }');
+  const { getViews: views } = await metadata('{ getViews { id name } }');
+  console.log(JSON.stringify({
+    login: { email: ours.owner.email, password: ours.owner.password, url: `${FRONT}/welcome?email=${encodeURIComponent(ours.owner.email)}` },
+    workspace: WORKSPACE, today: pageLayouts.find((p) => p.name === 'اليوم')?.id ?? null, officesView: views.find((v) => v.name === 'المكاتب')?.id ?? null,
+    area: AREA.center, property: PROPERTY.flat, listing: LISTING.flat, staleListing: LISTING.stale, callTask: taskTargets.edges[0]?.node.task ?? null,
+    partnerOffice: OFFICE.partner, person: PERSON.owner1,
+  }, null, 2));
+  process.exit(0);
+}
+
+let created = 0;
+for (const [plural, singular, rows] of SAMPLE) {
+  const ids = rows.map((r) => r.id);
+  const found = new Set((await gql(`{ ${plural}(filter: { id: { in: ${JSON.stringify(ids)} }, ${anyState} }) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id));
+  for (const row of rows.filter((r) => !found.has(r.id))) {
+    await gql(`mutation { create${singular}(data: ${input(row)}) { id } }`);
+    created++;
+  }
+}
+if (created) {
+  said.push(`${created} sample row(s) created`);
+  const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
+  for (const name of ['listing-freshness', 'area-price-rollup']) {
+    const fn = fns.find((f) => f.name === name);
+    if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
+    const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',
+      { i: { id: fn.id, payload: {} } });
+    if (r.status !== 'SUCCESS') throw new Error(`${name} ended ${r.status}: ${JSON.stringify(r.error)}`);
+    said.push(`ran ${name}`);
+  }
+}
+console.log(said.length ? said.join('; ') : 'the sample, Dad and CALL_ASSIGNEE_EMAIL are already in place');

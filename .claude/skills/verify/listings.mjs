@@ -1,11 +1,7 @@
 // Steps for the Desouk market objects of the alameen app (features/listings.md): Listings in Arabic, a
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
 // area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
-import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
-
-const APPLE = '20202020-1c25-4d02-bf25-6aeccf7ea419';
-const YCOMBINATOR = '3b8e6458-5fc1-4e63-8563-008ccddaa6db';
+import { OURS, TEST, workspaceApi } from './api.mjs';
 
 export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -52,43 +48,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const freshListings = Object.values(probe.fresh).map((l) => l.name);
 
-  // GraphQL as a workspace, through a dev API key (alameen/dev/workspace-key.sh makes one if needed).
-  const tokens = {};
-  const graphql = async (workspaceId, query) => {
-    tokens[workspaceId] ??= execFileSync(join(DEV, 'workspace-key.sh'), [workspaceId], { encoding: 'utf8' }).trim();
-    const res = await fetch(`${SERVER}/graphql`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${tokens[workspaceId]}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
-    });
-    const body = await res.json();
-    if (body.errors?.length) throw new Error(`GraphQL as ${workspaceId}: ${body.errors.map((e) => e.message).join(' | ')}`);
-    return body.data;
-  };
+  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
-  // Runs one of the app's jobs now, as Apple, the way its cron would; returns the job's own summary.
-  const runJob = async (name) => {
-    tokens[APPLE] ??= execFileSync(join(DEV, 'workspace-key.sh'), [APPLE], { encoding: 'utf8' }).trim();
-    const metadata = async (query, variables) => {
-      const res = await fetch(`${SERVER}/metadata`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${tokens[APPLE]}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, variables }),
-      });
-      const body = await res.json();
-      if (body.errors?.length) throw new Error(`metadata API: ${body.errors.map((e) => e.message).join(' | ')}`);
-      return body.data;
-    };
-    const fn = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions.find((f) => f.name === name);
-    if (!fn) throw new Error(`no logic function ${name} in Apple: is the app installed?`);
-    const { executeOneLogicFunction: result } = await metadata(
-      'mutation($input: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $input) { data status error } }',
-      { input: { id: fn.id, payload: {} } },
-    );
-    if (result.status !== 'SUCCESS') throw new Error(`${name} ended ${result.status}: ${result.error?.errorMessage}`);
-    console.log(`     ${name}: ${JSON.stringify(result.data)}`);
-    return result.data;
-  };
   const noWrites = (name, summary) => {
     const wrote = Object.entries(summary.written).filter(([, n]) => n !== 0);
     if (wrote.length) throw new Error(`a second ${name} run wrote ${wrote.map(([k, n]) => `${n} ${k}`).join(', ')}; it must write nothing`);
@@ -96,11 +57,11 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // The freshness probes' live tasks, found through their targets: a listing already soft-deleted (a run
   // stopped midway) still leads to its tasks.
   const probeTasks = async () => {
-    const { listings } = await graphql(APPLE, `{ listings(filter: { name: { in: ${JSON.stringify(freshListings)} },
+    const { listings } = await graphql(OURS, `{ listings(filter: { name: { in: ${JSON.stringify(freshListings)} },
       and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { edges { node { id name } } } }`);
     const names = new Map(listings.edges.map((e) => [e.node.id, e.node.name]));
     if (!names.size) return [];
-    const { taskTargets } = await graphql(APPLE, `{ taskTargets(filter: { targetListingId: { in: ${JSON.stringify([...names.keys()])} } }) {
+    const { taskTargets } = await graphql(OURS, `{ taskTargets(filter: { targetListingId: { in: ${JSON.stringify([...names.keys()])} } }) {
       edges { node { targetListingId task { id title status } } } } }`);
     return taskTargets.edges.map((e) => e.node).filter((n) => n.task).map((n) => ({ listing: names.get(n.targetListingId), ...n.task }));
   };
@@ -173,12 +134,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const removeProbes = async () => {
     const remove = async (plural, singular, names) => {
       for (const name of names) {
-        for (const id of await idsByName(APPLE, plural, name)) {
-          await graphql(APPLE, `mutation { delete${singular}(id: "${id}") { id } }`);
+        for (const id of await idsByName(OURS, plural, name)) {
+          await graphql(OURS, `mutation { delete${singular}(id: "${id}") { id } }`);
         }
       }
     };
-    for (const task of await probeTasks()) await graphql(APPLE, `mutation { deleteTask(id: "${task.id}") { id } }`);
+    for (const task of await probeTasks()) await graphql(OURS, `mutation { deleteTask(id: "${task.id}") { id } }`);
     await remove('listings', 'Listing', [probe.listing, probe.market.listing, probe.market.near, probe.market.sold, ...freshListings]);
     await remove('sightings', 'Sighting', [...probe.sightings, ...probe.market.sightings].map((s) => s.name));
     await remove('properties', 'Property', [probe.property, probe.insideLicence, probe.reconciled, probe.market.property]);
@@ -301,7 +262,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (!/\d/.test(checkedAt)) throw new Error(`after reload papersCheckedAt shows "${checkedAt}", expected a date`);
         await shot(page, 'listing-rent-and-papers-property');
 
-        const [listingId] = await idsByName(APPLE, 'listings', probe.listing);
+        const [listingId] = await idsByName(OURS, 'listings', probe.listing);
         await page.goto(`${FRONT}/object/listing/${listingId}`);
         await page.reload();
         await expectText(page, probe.property, 'the listing page after a reload');
@@ -310,7 +271,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'listing-rent-and-papers-listing');
 
         const today = new Date().toISOString().slice(0, 10);
-        const { listings, properties } = await graphql(APPLE, `{
+        const { listings, properties } = await graphql(OURS, `{
           listings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { edges { node { dealType } } }
           properties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { edges { node { papersCheckedAt papersSeen } } } }`);
         const listing = listings.edges[0].node;
@@ -346,7 +307,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'four-proofs-inside-licence',
       async run({ page }) {
         const proofs = 'finishing: LUX, lift: WORKS, hasElectricityMeter: true, hasWaterMeter: true, hasGasMeter: true, readyToMoveIn: true';
-        await graphql(APPLE, `mutation { createProperties(data: [
+        await graphql(OURS, `mutation { createProperties(data: [
           { name: ${JSON.stringify(probe.insideLicence)}, licenceStatus: INSIDE_LICENCE, ${proofs} },
           { name: ${JSON.stringify(probe.reconciled)}, licenceStatus: RECONCILED, ${proofs} }]) { id } }`);
         await openFourProofsView(page);
@@ -361,21 +322,21 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'area-price-rollup',
       async run({ page }) {
         const m = probe.market;
-        const { createArea: area } = await graphql(APPLE, `mutation { createArea(data: { name: ${JSON.stringify(m.area)} }) { id } }`);
-        const { createProperty: property } = await graphql(APPLE, `mutation { createProperty(data: {
+        const { createArea: area } = await graphql(OURS, `mutation { createArea(data: { name: ${JSON.stringify(m.area)} }) { id } }`);
+        const { createProperty: property } = await graphql(OURS, `mutation { createProperty(data: {
           name: ${JSON.stringify(m.property)}, areaId: "${area.id}", sizeM2: 100 }) { id } }`);
-        await graphql(APPLE, `mutation { createSightings(data: [${m.sightings.map((x) => `{ name: ${JSON.stringify(x.name)}, propertyId: "${property.id}",
+        await graphql(OURS, `mutation { createSightings(data: [${m.sightings.map((x) => `{ name: ${JSON.stringify(x.name)}, propertyId: "${property.id}",
           dealType: ${x.dealType}, priceUnit: ${x.unit}, price: { amountMicros: ${x.price * 1e6}, currencyCode: "EGP" },
           seenAt: "${daysAgo(x.daysAgo ?? 1)}" }`).join(', ')}]) { id } }`);
         const listingIds = {};
         for (const [key, asking, status] of [['listing', 2_600_000, 'AVAILABLE'], ['near', 2_246_000, 'AVAILABLE'], ['sold', 2_600_000, 'SOLD']]) {
-          ({ createListing: { id: listingIds[key] } } = await graphql(APPLE, `mutation { createListing(data: { name: ${JSON.stringify(m[key])},
+          ({ createListing: { id: listingIds[key] } } = await graphql(OURS, `mutation { createListing(data: { name: ${JSON.stringify(m[key])},
             propertyId: "${property.id}", dealType: SALE, status: ${status}, askingPrice: { amountMicros: ${asking * 1e6}, currencyCode: "EGP" } }) { id } }`));
         }
 
         await runJob('area-price-rollup');
         const read = async () => {
-          const { area: a, property: p, listings: l } = await graphql(APPLE, `{
+          const { area: a, property: p, listings: l } = await graphql(OURS, `{
             area(filter: { id: { eq: "${area.id}" } }) { medianPricePerM2 { amountMicros } }
             property(filter: { id: { eq: "${property.id}" } }) { marketEstimate { amountMicros } }
             listings(filter: { id: { in: ${JSON.stringify(Object.values(listingIds))} } }) { edges { node { id askingGapPercent } } } }`);
@@ -417,11 +378,11 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // the settled call tasks done. A third run changes nothing.
       name: 'listing-freshness',
       async run({ page }) {
-        await graphql(APPLE, `mutation { createListings(data: [${Object.values(probe.fresh).map((l) => `{ name: ${JSON.stringify(l.name)},
+        await graphql(OURS, `mutation { createListings(data: [${Object.values(probe.fresh).map((l) => `{ name: ${JSON.stringify(l.name)},
           dealType: ${l.dealType ?? 'SALE'}, status: AVAILABLE, lastConfirmedAt: "${daysAgo(l.days)}" }`).join(', ')}]) { id } }`);
         const kind = (title) => (title.startsWith('اتصل بالمالك') ? 'call' : title.startsWith('العرض لسه مش متأكد') ? 'escalation' : title);
         const state = async () => {
-          const { listings } = await graphql(APPLE, `{ listings(filter: { name: { in: ${JSON.stringify(freshListings)} } }) { edges { node { name status } } } }`);
+          const { listings } = await graphql(OURS, `{ listings(filter: { name: { in: ${JSON.stringify(freshListings)} } }) { edges { node { name status } } } }`);
           const tasks = await probeTasks();
           return Object.fromEntries(Object.entries(probe.fresh).map(([key, l]) => [key, {
             status: listings.edges.find((e) => e.node.name === l.name)?.node.status,
@@ -440,10 +401,10 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const tasks = await probeTasks();
         for (const l of Object.values(probe.fresh).filter((l) => l.unconfirmedDaysAgo)) {
           const call = tasks.find((t) => t.listing === l.name && kind(t.title) === 'call');
-          await graphql(APPLE, `mutation { updateTask(id: "${call.id}", data: { createdAt: "${daysAgo(l.unconfirmedDaysAgo + 1 / 24)}" }) { id } }`);
+          await graphql(OURS, `mutation { updateTask(id: "${call.id}", data: { createdAt: "${daysAgo(l.unconfirmedDaysAgo + 1 / 24)}" }) { id } }`);
         }
-        const [confirmedId] = await idsByName(APPLE, 'listings', probe.fresh.confirmed.name);
-        await graphql(APPLE, `mutation { updateListing(id: "${confirmedId}", data: { status: AVAILABLE, lastConfirmedAt: "${new Date().toISOString()}" }) { id } }`);
+        const [confirmedId] = await idsByName(OURS, 'listings', probe.fresh.confirmed.name);
+        await graphql(OURS, `mutation { updateListing(id: "${confirmedId}", data: { status: AVAILABLE, lastConfirmedAt: "${new Date().toISOString()}" }) { id } }`);
 
         await runJob('listing-freshness');
         const second = {
@@ -456,7 +417,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectState('the second run', second);
 
         // What a user sees on the listing that turned: its status and its one call task, after a reload.
-        const [id] = await idsByName(APPLE, 'listings', probe.fresh.unconfirm.name);
+        const [id] = await idsByName(OURS, 'listings', probe.fresh.unconfirm.name);
         await page.goto(`${FRONT}/object/listing/${id}`);
         await page.reload();
         await expectText(page, probe.fresh.unconfirm.name, 'the stale listing page after a reload');
@@ -470,16 +431,16 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // A side-effect check, not a click: the probe property exists in Apple and is invisible from YCombinator,
-      // where the same object exists (the query would fail if it did not).
+      // A side-effect check, not a click: the probe property exists in our workspace and is invisible from the
+      // hidden test workspace, where the same object exists (the query would fail if it did not).
       name: 'workspace-boundary',
       async run() {
-        const inApple = await idsByName(APPLE, 'properties', probe.property);
-        const inYc = await idsByName(YCOMBINATOR, 'properties', probe.property);
-        if (inApple.length !== 1) throw new Error(`Apple should have the probe property once, has ${inApple.length}`);
-        if (inYc.length !== 0) throw new Error(`YCombinator sees the Apple probe property (${inYc.length})`);
-        const ycTotal = (await graphql(YCOMBINATOR, '{ properties { totalCount } listings { totalCount } sightings { totalCount } areas { totalCount } }'));
-        console.log(`     Apple has the probe property; YCombinator has the objects (${Object.entries(ycTotal).map(([k, v]) => `${k} ${v.totalCount}`).join(', ')}) and not the probe`);
+        const inOurs = await idsByName(OURS, 'properties', probe.property);
+        const inTest = await idsByName(TEST, 'properties', probe.property);
+        if (inOurs.length !== 1) throw new Error(`our workspace should have the probe property once, has ${inOurs.length}`);
+        if (inTest.length !== 0) throw new Error(`the test workspace sees our probe property (${inTest.length})`);
+        const testTotal = (await graphql(TEST, '{ properties { totalCount } listings { totalCount } sightings { totalCount } areas { totalCount } }'));
+        console.log(`     our workspace has the probe property; the test workspace has the objects (${Object.entries(testTotal).map(([k, v]) => `${k} ${v.totalCount}`).join(', ')}) and not the probe`);
       },
     },
     {

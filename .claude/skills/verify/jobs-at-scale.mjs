@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The app's two jobs at a real data size, in Apple: N stale sale listings (default 250, more than Twenty's
+// The app's two jobs at a real data size, in our workspace: N stale sale listings (default 250, more than Twenty's
 // 200-row write limit), each on its own property in one probe area with four sale sightings.
 //   node .claude/skills/verify/jobs-at-scale.mjs create [n]   make the probes, in writes of 200 or fewer
 //   node .claude/skills/verify/jobs-at-scale.mjs run <job>    run area-price-rollup or listing-freshness now
@@ -12,14 +12,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const APPLE = '20202020-1c25-4d02-bf25-6aeccf7ea419';
 const PREFIX = 'حمل تجربة';
 const DEV = join(dirname(fileURLToPath(import.meta.url)), '../../../alameen/dev');
 const env = Object.fromEntries(
   readFileSync(join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => l.split('=')),
 );
 const SERVER = `http://localhost:${env.SERVER_PORT}`;
-const token = execFileSync(join(DEV, 'workspace-key.sh'), [APPLE], { encoding: 'utf8' }).trim();
+const OURS = execFileSync(join(DEV, 'workspace-id.sh'), ['ours'], { encoding: 'utf8' }).trim();
+const token = execFileSync(join(DEV, 'workspace-key.sh'), [OURS], { encoding: 'utf8' }).trim();
 
 const post = async (path, query, variables = {}) => {
   const res = await fetch(`${SERVER}/${path}`, {

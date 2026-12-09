@@ -30,9 +30,10 @@ const WITH_DELETED = '{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT
 export const createApi = () => {
   let calls = 0;
 
-  const gql = async <T>(query: string, variables: Record<string, unknown> = {}): Promise<T> => {
+  // `endpoint` is graphql for records, metadata for Twenty's schema, menu and layouts.
+  const request = async <T>(endpoint: 'graphql' | 'metadata', query: string, variables: Record<string, unknown>): Promise<T> => {
     calls++;
-    const response = await fetch(`${process.env.TWENTY_API_URL}/graphql`, {
+    const response = await fetch(`${process.env.TWENTY_API_URL}/${endpoint}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -43,10 +44,12 @@ export const createApi = () => {
     const body = await response.json();
 
     if (!response.ok || body.errors?.length) {
-      throw new Error(`GraphQL ${response.status}: ${JSON.stringify(body.errors ?? body)}`);
+      throw new Error(`GraphQL ${endpoint} ${response.status}: ${JSON.stringify(body.errors ?? body)}`);
     }
     return body.data as T;
   };
+  const gql = <T>(query: string, variables: Record<string, unknown> = {}) => request<T>('graphql', query, variables);
+  const metadata = <T>(query: string, variables: Record<string, unknown> = {}) => request<T>('metadata', query, variables);
 
   // Every record of `plural` matching `filter` (a GraphQL literal), a page of MAX_ROWS at a time.
   const readAll = async <T>(plural: string, fields: string, filter = '{}'): Promise<T[]> => {
@@ -112,7 +115,7 @@ export const createApi = () => {
     return written.reduce((sum, n) => sum + n, 0);
   };
 
-  return { gql, readAll, readByIdsWithDeleted, createMany, updateByValue, calls: () => calls };
+  return { gql, metadata, readAll, readByIdsWithDeleted, createMany, updateByValue, calls: () => calls };
 };
 
 // An amount in EGP, or null when empty or in another currency (nothing compares across currencies).

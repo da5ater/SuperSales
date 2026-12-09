@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 # Prints a dev API-key JWT for a workspace, creating the workspace's "dev probe key" (Admin role) the first
-# time. Used where a script must act as a given workspace, e.g. verify's workspace-boundary step reads as
-# YCombinator, which Twenty's dev seed gives no usable key. Dev database only. Usage: workspace-key.sh <workspaceId>
+# time. Used where a script must act as a given workspace, e.g. verify's workspace-boundary step reads the
+# hidden test workspace, which has no API key of its own. Dev database only. Usage: workspace-key.sh <workspaceId>
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
 WS="${1:?usage: workspace-key.sh <workspaceId>}"
-sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1"; }
+sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null; }
 
-# Any live key of this workspace that has a role there (the dev seed gives Apple one), else our own.
-key="$(sql "select k.id from core.\"apiKey\" k join core.\"roleTarget\" rt on rt.\"apiKeyId\" = k.id and rt.\"workspaceId\" = k.\"workspaceId\"
-            where k.\"workspaceId\" = '$WS' and k.\"revokedAt\" is null and k.\"expiresAt\" > now() order by k.\"createdAt\" limit 1")"
+key="$(workspace_key_id "$WS")"
 if [ -z "$key" ]; then
   key="$(sql "with k as (insert into core.\"apiKey\" (name, \"expiresAt\", \"workspaceId\")
                          values ('dev probe key', now() + interval '10 years', '$WS') returning id)

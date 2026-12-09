@@ -48,6 +48,7 @@ export const AREA = objectIds('area', [
   'ring',
   'medianPricePerM2',
   'properties',
+  'offices',
 ]);
 
 export const PROPERTY = objectIds('property', [
@@ -138,4 +139,25 @@ export const LOGIC_FUNCTION = {
 export const PERSON = {
   postedSightings: uid('person.postedSightings'),
   ownedListings: uid('person.ownedListings'),
+};
+
+// Fields we add to Twenty's own Company object, shown as Offices (المكاتب).
+export const OFFICE = {
+  officeType: uid('company.officeType'),
+  area: uid('company.area'),
+  phones: uid('company.phones'),
+  facebookPage: uid('company.facebookPage'),
+  relationship: uid('company.relationship'),
+  listingsSeen: uid('company.listingsSeen'),
+};
+
+// Fields we add to Twenty's own Task object.
+export const TASK = {
+  taskKind: uid('task.taskKind'),
+};
+
+// The اليوم page (src/today) and its menu.
+export const TODAY = {
+  page: uid('pageLayout.today'),
+  tab: uid('pageLayout.today.tab'),
 };

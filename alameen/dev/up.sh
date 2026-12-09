@@ -44,6 +44,9 @@ for flag in MESSAGING_PROVIDER_GMAIL_ENABLED MESSAGING_PROVIDER_MICROSOFT_ENABLE
             CALENDAR_PROVIDER_MICROSOFT_ENABLED IS_IMAP_SMTP_CALDAV_ENABLED IS_BILLING_ENABLED IS_MULTIWORKSPACE_ENABLED; do
   set_env "$SERVER_DIR/.env" "$flag" false
 done
+# Twenty's sign-in prefill fills tim@apple.dev, its dev seed's login (useSignInUpForm.ts), which this stack does
+# not have. The sign-in link printed below prefills our login's email instead (?email=).
+set_env "$SERVER_DIR/.env" SIGN_IN_PREFILLED false
 cp "$FRONT_DIR/.env.example" "$FRONT_DIR/.env"
 set_env "$FRONT_DIR/.env" REACT_APP_SERVER_BASE_URL "$SERVER_URL"
 set_env "$FRONT_DIR/.env" REACT_APP_PORT "$FRONT_PORT"
@@ -94,23 +97,27 @@ init_step() {
 if ! is_running server; then
   workspaces="$(psql_count 'select count(*) from core.workspace')"
   if [ "${workspaces:-0}" -eq 0 ]; then
-    log "first run: creating schema and seeding the dev workspace"
+    # No Twenty dev seed: the workspaces are made the way a new server's first sign-up makes one (create-workspaces.cjs).
+    log "first run: creating the schema, then the workspaces $(node -p "require('$DEV_DIR/accounts.json').ours.workspace") and a hidden test one through Twenty's sign-up"
     : >"$RUN_DIR/db-init.log"
     init_step "$RUN_DIR/db-init.log" "schema setup" dist/database/scripts/setup-db.js
     init_step "$RUN_DIR/db-init.log" "instance commands" dist/command/command.js run-instance-commands --force --include-slow
     init_step "$RUN_DIR/db-init.log" "cache flush" dist/command/command.js cache:flush
-    init_step "$RUN_DIR/db-init.log" "dev seed" dist/command/command.js workspace:seed:dev
+    init_step "$RUN_DIR/db-init.log" "workspace sign-up" "$DEV_DIR/create-workspaces.cjs"
   else
-    log "database already seeded ($workspaces workspace(s)); applying pending migrations"
+    log "database already set up ($workspaces workspace(s)); applying pending migrations"
     : >"$RUN_DIR/db-migrate.log"
     init_step "$RUN_DIR/db-migrate.log" "migrations" dist/command/command.js run-instance-commands --force
   fi
-  # workspace:seed:dev can exit 0 after a partial failure, and a half-written Apple workspace would make later runs skip seeding.
-  apple="$(psql_count "select count(*) from core.workspace where \"displayName\" = 'Apple'")"
-  tim="$(psql_count "select count(*) from core.\"user\" where email = 'tim@apple.dev'")"
-  if [ "${apple:-0}" -ne 1 ] || [ "${tim:-0}" -ne 1 ]; then
+  # Exactly our two workspaces, both active, ours the newest (single-workspace Twenty signs everyone into the
+  # newest). A half-made first run would otherwise make later runs skip creating them; a database from before
+  # (Twenty's dev seed: Apple, YCombinator) fails here too.
+  ours="$(dev_workspace_id ours)"; test="$(dev_workspace_id test)"
+  shape="$(psql_count "select count(*) || ' ' || count(*) filter (where \"activationStatus\" = 'ACTIVE' and id in ('${ours:-none}', '${test:-none}'))
+    || ' ' || coalesce((select id::text from core.workspace order by \"createdAt\" desc limit 1) = '${ours:-none}', false) from core.workspace")"
+  if [ "$shape" != "2 2 true" ]; then
     tail -n 30 "$RUN_DIR/db-init.log" >&2 2>/dev/null || true
-    die "seed incomplete (Apple workspace: ${apple:-0}, tim@apple.dev: ${tim:-0}). Run alameen/dev/down.sh --wipe, then up.sh"
+    die "the database is not the dev stack's (workspaces, active ones of ours, ours newest: $shape; want 2 2 true). Run alameen/dev/down.sh --wipe, then up.sh"
   fi
 fi
 
@@ -137,7 +144,7 @@ sleep 2; is_running worker || { tail -n 30 "$RUN_DIR/worker.log" >&2; die "worke
 log "worker running (pid $(our_pid worker))"
 
 # Cron-triggered logic functions (the alameen jobs) only fire once Twenty's per-minute CronTriggerCronJob is
-# scheduled in Redis. Twenty's seed never schedules it. Only this one cron, not cron:register:all, which would
+# scheduled in Redis. A new database never schedules it. Only this one cron, not cron:register:all, which would
 # also start the messaging, calendar and workflow crons this stack does not use. The scheduler is an upsert.
 if [ -z "$(dc exec -T redis redis-cli exists bull:cron-queue:repeat:CronTriggerCronJob | grep -x 1)" ]; then
   log "scheduling Twenty's logic-function cron trigger"
@@ -150,12 +157,34 @@ fi
 # every workspace behind. Idempotent: with nothing new it builds, finds every workspace current, and changes nothing.
 "$DEV_DIR/app.sh" || die "alameen app install failed (see above)"
 
+# Our own sample data, Dad's login and CALL_ASSIGNEE_EMAIL. Idempotent: a rerun creates nothing.
+seeded="$(node "$DEV_DIR/seed.mjs" 2>"$RUN_DIR/seed.log")" || { cat "$RUN_DIR/seed.log" >&2; die "seed.mjs failed (log: $RUN_DIR/seed.log)"; }
+log "sample data: $seeded"
+
+# Twenty's server admin (Settings > Admin Panel) is whoever signed up first, which is the hidden test login.
+# Move it to the owner flagged serverAdmin in accounts.json and off everyone else. Idempotent.
+ADMIN_EMAIL="$(node -p 'Object.values(require(process.argv[1])).flatMap(w => Object.values(w)).find(u => u && u.serverAdmin).email' "$DEV_DIR/accounts.json")"
+[[ "$ADMIN_EMAIL" =~ ^[a-z0-9.@_-]+$ ]] || die "accounts.json: no serverAdmin login (got '$ADMIN_EMAIL')"
+admin_shape() { psql_count "select string_agg(email, ',' order by email) from core.\"user\" where \"canAccessFullAdminPanel\" and \"canImpersonate\" and \"deletedAt\" is null"; }
+if [ "$(admin_shape)" != "$ADMIN_EMAIL" ]; then
+  psql_count "update core.\"user\" set \"canAccessFullAdminPanel\" = (email = '$ADMIN_EMAIL'), \"canImpersonate\" = (email = '$ADMIN_EMAIL')
+    where (\"canAccessFullAdminPanel\" or \"canImpersonate\") <> (email = '$ADMIN_EMAIL') or (\"canAccessFullAdminPanel\" <> \"canImpersonate\")" >/dev/null
+  [ "$(admin_shape)" = "$ADMIN_EMAIL" ] || die "could not make $ADMIN_EMAIL the server admin (admins now: $(admin_shape))"
+  log "server admin: $ADMIN_EMAIL"
+else
+  log "server admin already $ADMIN_EMAIL"
+fi
+
+LOGIN="$(node -p 'const a = require(process.argv[1]).ours; a.owner.email + " / " + a.owner.password + "   (workspace " + a.workspace + "; Dad: " + a.dad.email + " / " + a.dad.password + ")"' "$DEV_DIR/accounts.json")"
+SIGN_IN="$FRONT_URL/welcome?email=$(node -p 'encodeURIComponent(require(process.argv[1]).ours.owner.email)' "$DEV_DIR/accounts.json")"
 cat <<MSG
 
 Al-Amin dev stack is up in $((SECONDS - START))s
   front   $FRONT_URL
   server  $SERVER_URL   (GraphQL $SERVER_URL/graphql)
-  login   tim@apple.dev / tim@apple.dev   (workspace Apple, seeded by Twenty)
+  login   $LOGIN
+  sign in $SIGN_IN   (email filled in)
+  admin   $ADMIN_EMAIL   (Settings > Admin Panel)
   logs    $RUN_DIR/*.log
   stop    alameen/dev/down.sh    (--wipe also deletes the database volume)
 MSG

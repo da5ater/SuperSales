@@ -21,9 +21,11 @@ const stats = (ms) => {
   return { n: s.length, min: s[0], median: at(0.5), p95: at(0.95), max: s[s.length - 1] };
 };
 
-// The Listings list needs rows to time: 25 fake listings, each on its own fake property, made here and
-// destroyed at the end (names start with قياس, so a leftover from a crashed run is easy to find).
-const token = execFileSync(join(DEV, 'workspace-key.sh'), ['20202020-1c25-4d02-bf25-6aeccf7ea419'], { encoding: 'utf8' }).trim();
+// The lists need rows to time: 25 fake people and 25 fake listings, each on its own fake property, made here
+// in our workspace and destroyed at the end (names start with قياس, so a leftover from a crashed run is easy to find).
+const OURS = execFileSync(join(DEV, 'workspace-id.sh'), ['ours'], { encoding: 'utf8' }).trim();
+const token = execFileSync(join(DEV, 'workspace-key.sh'), [OURS], { encoding: 'utf8' }).trim();
+const ACCOUNTS = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours;
 const gql = async (query) => {
   const res = await fetch(`http://localhost:${env.SERVER_PORT}/graphql`, {
     method: 'POST',
@@ -36,11 +38,14 @@ const gql = async (query) => {
 };
 const FIXTURES = 25;
 const removeFixtures = () =>
-  gql(`mutation { destroyListings(filter: { name: { like: "قياس%" } }) { id } destroyProperties(filter: { name: { like: "قياس%" } }) { id } }`);
+  gql(`mutation { destroyListings(filter: { name: { like: "قياس%" } }) { id } destroyProperties(filter: { name: { like: "قياس%" } }) { id }
+    destroyPeople(filter: { name: { firstName: { like: "قياس%" } } }) { id } }`);
 await removeFixtures();
 let browser;
 try {
 const { createProperties } = await gql(`mutation { createProperties(data: [${Array.from({ length: FIXTURES }, (_, i) => `{ name: "قياس عقار ${i}", finishing: LUX }`).join(', ')}]) { id } }`);
+await gql(`mutation { createPeople(data: [${Array.from({ length: FIXTURES }, (_, i) => `{ name: { firstName: "قياس", lastName: "${i}" },
+  jobTitle: "قياس وظيفة ${i}", emails: { primaryEmail: "qiyas${i}@example.com" } }`).join(', ')}]) { id } }`);
 await gql(`mutation { createListings(data: [${createProperties.map((p, i) => `{ name: "قياس عرض ${i}", propertyId: "${p.id}", askingPrice: { amountMicros: ${(i + 1) * 100000000000}, currencyCode: "EGP" } }`).join(', ')}]) { id } }`);
 
 browser = await chromium.launch();
@@ -48,13 +53,13 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 const setup = await context.newPage();
 setup.setDefaultTimeout(30000);
 await setup.goto(FRONT);
-await setup.getByPlaceholder('Email').fill('tim@apple.dev');
+await setup.getByPlaceholder('Email').fill(ACCOUNTS.owner.email);
 await setup.getByRole('button', { name: 'Continue', exact: true }).click();
-await setup.getByPlaceholder('Password').fill('tim@apple.dev');
+await setup.getByPlaceholder('Password').fill(ACCOUNTS.owner.password);
 await setup.getByRole('button', { name: 'Sign in' }).click();
 await setup.getByPlaceholder('Password').waitFor({ state: 'hidden' });
 await setup.goto(`${FRONT}/objects/people`);
-const row = setup.locator('[data-testid^="row-id-"]', { hasText: 'Mark Young' }).first();
+const row = setup.locator('[data-testid^="row-id-"]', { hasText: 'qiyas0@example.com' }).first();
 await row.waitFor();
 const recordId = (await row.getAttribute('data-testid')).replace('row-id-', '');
 await setup.close();
@@ -77,8 +82,8 @@ const list = await timed(`${FRONT}/objects/people`, async (p) => {
   await p.locator('[data-testid^="row-id-"]').nth(19).waitFor();
 });
 const record = await timed(`${FRONT}/object/person/${recordId}`, async (p) => {
-  await p.getByText('mark.young@example.com').first().waitFor();
-  await p.getByText('Surveyor, minerals').first().waitFor();
+  await p.getByText('qiyas0@example.com').first().waitFor();
+  await p.getByText('قياس وظيفة 0', { exact: true }).first().waitFor();
 });
 const listings = await timed(`${FRONT}/objects/listings`, async (p) => {
   await p.locator('[data-testid^="row-id-"]').nth(19).waitFor();

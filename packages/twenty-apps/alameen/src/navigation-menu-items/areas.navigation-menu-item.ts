@@ -6,5 +6,5 @@ export default defineNavigationMenuItem({
   universalIdentifier: uid('menu.areas'),
   type: NavigationMenuItemType.OBJECT,
   targetObjectUniversalIdentifier: AREA.object,
-  position: -1,
+  position: -12,
 });

@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listingsSteps } from './listings.mjs';
+import { makeItOursSteps } from './make-it-ours.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -18,8 +19,12 @@ function readEnv() {
 const env = readEnv();
 const FRONT = `http://localhost:${env?.FRONT_PORT}`;
 const SERVER = `http://localhost:${env?.SERVER_PORT}`;
-// Twenty's dev seed. VERIFY_PASSWORD exists only so the sign-in step can be shown to fail on a wrong password.
-const LOGIN = { email: 'tim@apple.dev', password: process.env.VERIFY_PASSWORD ?? 'tim@apple.dev' };
+// Mohamed's dev login (alameen/dev/accounts.json). VERIFY_PASSWORD exists only so the sign-in step can be shown
+// to fail on a wrong password.
+const { ours: ACCOUNTS } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
+const LOGIN = { email: ACCOUNTS.owner.email, password: process.env.VERIFY_PASSWORD ?? ACCOUNTS.owner.password };
+// A person of the sample alameen/dev/seed.mjs makes: its row proves the people table loaded from the server.
+const SAMPLE_PERSON = 'أحمد (عينة)';
 
 // Playwright 1.60 refuses Ubuntu 26.04; its Ubuntu 24.04 build runs fine there.
 if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(readFileSync('/etc/os-release', 'utf8'))) {
@@ -34,9 +39,12 @@ const { chromium } = await import('playwright');
 const ALLOWED_CONSOLE_ERRORS = [
   {
     pattern: /^HTTP 404 https:\/\/twenty-icons\.com\//,
-    reason: 'Company logos come from the external twenty-icons.com; it returns 404 for seed company domains it has no icon for. Upstream behavior, no effect on Al-Amin data.',
+    reason: 'Logos come from the external twenty-icons.com; it returns 404 for a domain it has no icon for (Twenty asks for one at sign-up). Upstream behavior, no effect on Al-Amin data.',
   },
 ];
+
+// Twenty's Person object as the alameen app relabels it (make-it-ours): menu الناس, record شخص.
+const PEOPLE = { menu: 'الناس', create: 'Create new شخص', delete: 'Delete شخص' };
 
 const runId = new Date().toISOString().replace(/[:.]/g, '-');
 const ART = join(DEV, '.run/verify', runId);
@@ -47,6 +55,7 @@ const consoleErrors = [];
 const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), fullPage: true });
 
 const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
+const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
   {
     name: 'sign-in',
@@ -60,28 +69,28 @@ const STEPS = [
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await page.getByPlaceholder('Password').fill(LOGIN.password);
       await page.getByRole('button', { name: 'Sign in' }).click();
-      // "People" renders behind the login modal, so it proves nothing. Signed in means the password
+      // The people menu item renders behind the login modal, so it proves nothing. Signed in means the password
       // field is gone, the URL left the sign-in flow, and the app shell answers a click.
       try { await page.getByPlaceholder('Password').waitFor({ state: 'hidden', timeout: 15000 }); }
       catch { throw new Error(`sign-in did not complete: the password field is still shown (wrong credentials?) at ${page.url()}`); }
       await expect(page.getByText('Ctrl K', { exact: false }).last(), 'signed-in shell (command menu hint) is visible');
-      await expect(page.getByRole('button', { name: 'Create new Person' }).or(page.getByText('People', { exact: true }).first()), 'left menu shows People');
+      await expect(page.getByRole('button', { name: PEOPLE.create }).or(page.getByText(PEOPLE.menu, { exact: true }).first()), `left menu shows ${PEOPLE.menu}`);
       await shot(page, 'sign-in');
     },
   },
   {
     name: 'open-people',
     async run({ page, expect }) {
-      await page.getByText('People', { exact: true }).first().click();
+      await page.getByText(PEOPLE.menu, { exact: true }).first().click();
       await page.waitForURL(/\/objects\/people/);
-      await expect(page.getByRole('button', { name: 'Create new Person' }), 'create button is visible');
+      await expect(page.getByRole('button', { name: PEOPLE.create }), 'create button is visible');
       await shot(page, 'open-people');
     },
   },
   {
     name: 'create-person',
     async run({ page, expect }) {
-      await page.getByRole('button', { name: 'Create new Person' }).click();
+      await page.getByRole('button', { name: PEOPLE.create }).click();
       const first = page.getByPlaceholder(zw('First name'));
       await first.fill(person.first);
       await page.keyboard.press('Tab'); // the name is one composite field: Tab moves first name to last name
@@ -116,18 +125,19 @@ const STEPS = [
     name: 'delete-person',
     async run({ page, expect }) {
       await page.getByText('Ctrl K', { exact: false }).last().click();
-      await page.getByText('Delete Person', { exact: true }).click();
+      await page.getByText(PEOPLE.delete, { exact: true }).click();
       await expect(page.getByText('This record has been deleted'), 'deleted-record banner');
-      await page.getByText('People', { exact: true }).first().click();
-      await expect(page.getByRole('button', { name: 'Create new Person' }), 'back on People');
+      await page.getByText(PEOPLE.menu, { exact: true }).first().click();
+      await expect(page.getByRole('button', { name: PEOPLE.create }), `back on ${PEOPLE.menu}`);
       await page.reload(); // a fresh load from the server: the client cache cannot hide a failed delete
-      await expect(page.getByRole('button', { name: 'Create new Person' }), 'People after reload');
-      await expect(page.getByText('Mark Young').first(), 'table loaded from the server');
+      await expect(page.getByRole('button', { name: PEOPLE.create }), `${PEOPLE.menu} after reload`);
+      await expect(page.getByText(SAMPLE_PERSON).first(), 'table loaded from the server');
       if (await page.getByText(fullName).count()) throw new Error(`${fullName} is still listed after delete and reload`);
       await shot(page, 'delete-person');
     },
   },
   ...listings,
+  ...ours,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -178,10 +188,12 @@ async function doctor() {
 async function main() {
   await doctor();
   if (process.argv.includes('--doctor')) return;
+  // --only a,b runs those steps in list order, e.g. --only sign-in,sidebar-order.
   const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
-  const selected = STEPS.filter((s) => !only || s.name === only);
-  if (!selected.length) {
-    console.error(`FAIL: --only ${only ?? '(missing name)'} matches no step. Steps: ${STEPS.map((s) => s.name).join(', ')}`);
+  const names = only?.split(',') ?? [];
+  const selected = STEPS.filter((s) => !only || names.includes(s.name));
+  if (!selected.length || selected.length !== (only ? names.length : STEPS.length)) {
+    console.error(`FAIL: --only ${only ?? '(missing name)'} names no step or an unknown one. Steps: ${STEPS.map((s) => s.name).join(', ')}`);
     process.exit(2);
   }
   mkdirSync(ART, { recursive: true });
@@ -229,8 +241,10 @@ async function main() {
     }
   }
 
-  if (failed && failed !== 'cleanup-listings') {
-    await listings.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
+  if (failed) {
+    for (const steps of [listings, ours]) {
+      await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
+    }
   }
 
   // A streaming response (subscription) never finishes its body; give the rest a few seconds, then move on.

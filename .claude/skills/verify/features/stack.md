@@ -1,6 +1,6 @@
 # Local stack
 
-One command brings Twenty up with a seeded workspace; a second run is harmless; data survives `down.sh`.
+One command brings Twenty up with our workspace عقارات الأمين and its small sample; a second run changes nothing; data survives `down.sh`.
 
 ## Sub-features
 
@@ -31,15 +31,17 @@ Measured 2026-12-06 on the 7 GB WSL2 dev machine with `alameen/dev/baseline.sh`.
 | People list load, p95 | 3094 ms (median 1978, min 1137, max 3371) | 25 loads, headless Chromium. Each load is a new page in a signed-in context (browser HTTP cache warm, app state cold). Timed from `goto` commit until the 20th table row (`row-id-*`) is rendered. Nearest-rank p95 of 25 = the 24th value. |
 | Person record load, p95 | 2636 ms (median 2223, min 2019, max 2636) | Same method for the seeded person "Mark Young" (fake data). Timed until the Emails value and the Job Title value are both visible. |
 
-Config behind them: Gmail, Microsoft and Google mail/calendar sync, IMAP/SMTP/CalDAV, billing and multi-workspace all `false` in the server env `up.sh` writes (the dev seed and verify pass with multi-workspace off, checked on a fresh wiped database). Postgres 16 with `pg_stat_statements` preloaded and `shared_buffers=128MB`; Redis `maxmemory 128mb`, `noeviction`. Node heap caps `--max-old-space-size` 1024 (server) and 768 (worker), set in `alameen/dev/.env` (`SERVER_HEAP_MB`, `WORKER_HEAP_MB`): measured RSS is 773 and 688 MiB and the heap is only part of RSS, so the caps leave headroom while stopping a leak from taking the 7 GB machine.
+These and the B5 numbers below were measured on Twenty's dev seed (Apple, about 1,200 people). The stack no longer has it: `loads.mjs` now makes its own 25 fake people (and 25 listings) in عقارات الأمين and times a record of one of them, so a rerun measures a much smaller workspace and is not comparable row for row.
+
+Config behind them: Gmail, Microsoft and Google mail/calendar sync, IMAP/SMTP/CalDAV, billing and multi-workspace all `false` in the server env `up.sh` writes (the stack and verify pass with multi-workspace off, checked on a fresh wiped database; only `create-workspaces.cjs` turns it on, inside its own process, to make the second workspace). Postgres 16 with `pg_stat_statements` preloaded and `shared_buffers=128MB`; Redis `maxmemory 128mb`, `noeviction`. Node heap caps `--max-old-space-size` 1024 (server) and 768 (worker), set in `alameen/dev/.env` (`SERVER_HEAP_MB`, `WORKER_HEAP_MB`): measured RSS is 773 and 688 MiB and the heap is only part of RSS, so the caps leave headroom while stopping a leak from taking the 7 GB machine.
 
 ## Backup and restore
 
-`alameen/dev/backup.sh` writes `db.dump` (custom format) and `storage.tgz` (Twenty's local storage folder, `STORAGE_LOCAL_PATH`, default `packages/twenty-server/.local-storage`; skipped when `STORAGE_TYPE` is not `local`). `--test-restore` restores the dump into a scratch database `alameen_restore_<timestamp>` on the same Postgres, compares the Apple workspace person count with the live one, checks the workspace row, and drops the scratch database. The live database is only read.
+`alameen/dev/backup.sh` writes `db.dump` (custom format) and `storage.tgz` (Twenty's local storage folder, `STORAGE_LOCAL_PATH`, default `packages/twenty-server/.local-storage`; skipped when `STORAGE_TYPE` is not `local`). `--test-restore` restores the dump into a scratch database `alameen_restore_<timestamp>` on the same Postgres, compares the person count of عقارات الأمين with the live one, checks the workspace row, and drops the scratch database. The live database is only read.
 
 ## Gotchas
 
-- After `down.sh --wipe` the next `up.sh` keeps the builds and re-seeds the database (about 90 seconds). Editing `packages/` makes the next `up.sh` rebuild and restart what changed (server edit: server and worker; front edit: front); editing the env or compose config restarts what reads it.
+- After `down.sh --wipe` the next `up.sh` keeps the builds and makes both workspaces again through Twenty's sign-up, installs the app and adds the sample (about 150 seconds). Editing `packages/` makes the next `up.sh` rebuild and restart what changed (server edit: server and worker; front edit: front); editing the env or compose config restarts what reads it.
 - Only one stack fits in memory comfortably.
 
 ## After B5 (alameen app 0.9.0: four objects, about 140 fields, 20 indexes)

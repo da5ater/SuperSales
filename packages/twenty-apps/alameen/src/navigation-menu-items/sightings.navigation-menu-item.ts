@@ -6,5 +6,5 @@ export default defineNavigationMenuItem({
   universalIdentifier: uid('menu.sightings'),
   type: NavigationMenuItemType.OBJECT,
   targetObjectUniversalIdentifier: SIGHTING.object,
-  position: -2,
+  position: -11,
 });
