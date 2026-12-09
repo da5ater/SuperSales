@@ -10,6 +10,10 @@ the root workspaces.
 - Never change a key passed to `uid()` in `src/ids.ts`, and never rename or remove a field in one version
   (add, migrate, then drop in a later version). `yarn test` snapshots every id and fails on a change.
 - Checks: `yarn lint`, `yarn typecheck`, `yarn test` (CI job `alameen-app`).
+- Vivia: `src/vivia/sayable.ts` says, for every field of Listing, Property, Media, Post and Listing Q&A,
+  whether Vivia may say it. A new field on any of them fails `yarn typecheck` or `yarn test` until it is
+  classified there. Anything that hands her data goes through `viviaQuery` and `buildViviaContext`
+  (`src/vivia/context.ts`), never its own query.
 
 ## Make it ours
 
