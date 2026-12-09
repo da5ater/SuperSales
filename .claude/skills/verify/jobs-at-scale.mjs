@@ -6,6 +6,14 @@
 //   node .claude/skills/verify/jobs-at-scale.mjs state        what the jobs left on the probes
 //   node .claude/skills/verify/jobs-at-scale.mjs clear        clear the derived values and tasks, keep the probes
 //   node .claude/skills/verify/jobs-at-scale.mjs remove       destroy the probes and their tasks
+// And a match backlog: B buyers, each with one wish (1M to 2M) on a probe area, and L listings there at 1.5M,
+// so every pair fits (B x L Matches to make).
+//   node .claude/skills/verify/jobs-at-scale.mjs match-create [buyers] [listings]   default 15 x 250 = 3,750 pairs
+//   node .claude/skills/verify/jobs-at-scale.mjs run <job> [nowIso]   also match-recent or match-nightly; samples
+//                                                    the worker's RSS and Redis while the job runs
+//   node .claude/skills/verify/jobs-at-scale.mjs match-state    Matches per probe buyer
+//   node .claude/skills/verify/jobs-at-scale.mjs match-touch    edit every probe wish, so match-recent sees them changed
+//   node .claude/skills/verify/jobs-at-scale.mjs match-remove   destroy the probe buyers, wishes and their Matches
 // Probes are named "حمل تجربة …" and are destroyed, not soft-deleted, so no load data stays behind.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -18,6 +26,7 @@ const env = Object.fromEntries(
   readFileSync(join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => l.split('=')),
 );
 const SERVER = `http://localhost:${env.SERVER_PORT}`;
+const REDIS = `${env.COMPOSE_PROJECT_NAME}-redis-1`;
 const OURS = execFileSync(join(DEV, 'workspace-id.sh'), ['ours'], { encoding: 'utf8' }).trim();
 const token = execFileSync(join(DEV, 'workspace-key.sh'), [OURS], { encoding: 'utf8' }).trim();
 
@@ -28,6 +37,11 @@ const post = async (path, query, variables = {}) => {
     body: JSON.stringify({ query, variables }),
   });
   const body = await res.json();
+  // Twenty allows a dev API key 100 requests a minute (the jobs' own token is not held to it): wait it out.
+  if (body.errors?.some((e) => e.message.startsWith('Limit reached'))) {
+    await new Promise((resolve) => setTimeout(resolve, 61_000));
+    return post(path, query, variables);
+  }
   if (body.errors?.length) throw new Error(`${path}: ${body.errors.map((e) => e.message).join(' | ')}`);
   return body.data;
 };
@@ -68,6 +82,25 @@ const destroy = async (plural, ids) => {
   for (const chunk of chunks(ids)) await gql(`mutation { destroy${plural}(filter: { id: { in: ${JSON.stringify(chunk)} } }) { id } }`);
 };
 
+// The worker's whole process tree (job runs are child processes) in MiB, and Redis's used memory in MiB.
+const workerMiB = () => {
+  const [pid] = readFileSync(join(DEV, '.run/worker.pid'), 'utf8').trim().split(/\s+/);
+  const tree = execFileSync('ps', ['-e', '-o', 'pid=,ppid=,rss='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+  const ids = new Set([Number(pid)]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [p, pp] of tree) if (ids.has(pp) && !ids.has(p)) ids.add(p), (grew = true);
+  }
+  return Math.round(tree.filter(([p]) => ids.has(p)).reduce((sum, [, , rss]) => sum + rss, 0) / 1024);
+};
+const redisMiB = () =>
+  Math.round(Number(/used_memory:(\d+)/.exec(execFileSync('docker', ['exec', REDIS, 'redis-cli', 'info', 'memory'], { encoding: 'utf8' }))[1]) / 1048576);
+
+const matchProbe = {
+  people: () => readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} } } }`),
+  wishes: () => readAll('wishes', 'id buyerId', named),
+};
+
 const commands = {
   async create(n = '250') {
     const count = Number(n);
@@ -86,16 +119,80 @@ const commands = {
     console.log(`created 1 area, ${count} properties, 4 sightings, ${count} stale sale listings`);
   },
 
-  async run(name) {
+  async run(name, now) {
     const fn = (await post('metadata', '{ findManyLogicFunctions { id name } }')).findManyLogicFunctions.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}`);
+    const before = { workerMiB: workerMiB(), redisMiB: redisMiB() };
+    const peak = { ...before };
+    const sampler = setInterval(() => {
+      peak.workerMiB = Math.max(peak.workerMiB, workerMiB());
+      peak.redisMiB = Math.max(peak.redisMiB, redisMiB());
+    }, 500);
     const started = Date.now();
     const { executeOneLogicFunction: result } = await post(
       'metadata',
       'mutation($input: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $input) { data status error } }',
-      { input: { id: fn.id, payload: {} } },
+      { input: { id: fn.id, payload: now ? { now } : {} } },
     );
-    console.log(JSON.stringify({ job: name, status: result.status, wallMs: Date.now() - started, summary: result.data, error: result.error?.errorMessage }));
+    clearInterval(sampler);
+    console.log(JSON.stringify({ job: name, status: result.status, wallMs: Date.now() - started, before, peak, summary: result.data, error: result.error?.errorMessage }));
+  },
+
+  async 'match-create'(b = '15', l = '250') {
+    const [buyers, listings] = [Number(b), Number(l)];
+    // A second call adds to the same probe area.
+    const area = `${PREFIX} منطقة مطابقة`;
+    const [found] = await readAll('areas', 'id', `{ name: { eq: ${JSON.stringify(area)} } }`);
+    const areaId = found?.id ?? (await createMany('Areas', 'Area', [{ name: area }]))[0];
+    const offset = (await matchProbe.people()).length;
+    const propertyIds = await createMany('Properties', 'Property', Array.from({ length: listings }, (_, i) => ({
+      name: `${PREFIX} عقار مطابقة ${Date.now()}-${i}`, areaId, sizeM2: 120, propertyType: 'APARTMENT',
+    })));
+    await createMany('Listings', 'Listing', propertyIds.map((propertyId, i) => ({
+      name: `${PREFIX} عرض مطابقة ${i}`, propertyId, dealType: 'SALE', status: 'AVAILABLE', lastConfirmedAt: daysAgo(0), askingPrice: egp(1_500_000),
+    })));
+    const people = await createMany('People', 'Person', Array.from({ length: buyers }, (_, i) => ({
+      name: { firstName: PREFIX, lastName: `مشتري ${offset + i}` }, buyerStage: 'QUALIFIED',
+    })));
+    const wishIds = await createMany('Wishes', 'Wish', people.map((buyerId, i) => ({
+      name: `${PREFIX} طلب ${offset + i}`, buyerId, dealType: 'SALE', budgetMin: egp(1_000_000), budgetMax: egp(2_000_000),
+    })));
+    await createMany('WishAreas', 'WishArea', wishIds.map((wishId) => ({ wishId, areaId })));
+    console.log(`created ${buyers} buyers with a wish each and ${listings} listings in one probe area: ${buyers * listings} fitting pairs`);
+  },
+
+  async 'match-state'() {
+    const wishes = await matchProbe.wishes();
+    const perBuyer = new Map(wishes.map((w) => [w.buyerId, 0]));
+    for (const chunk of chunks(wishes.map((w) => w.id))) {
+      for (const m of await readAll('matches', 'buyerId', `{ wishId: { in: ${JSON.stringify(chunk)} } }`)) perBuyer.set(m.buyerId, perBuyer.get(m.buyerId) + 1);
+    }
+    const counts = [...perBuyer.values()];
+    // How many buyers hold how many Matches: a run that served buyers in turn leaves few distinct counts.
+    const buyersByCount = Object.fromEntries([...counts.reduce((m, n) => m.set(n, (m.get(n) ?? 0) + 1), new Map())].sort((x, y) => x[0] - y[0]));
+    console.log(JSON.stringify({ buyers: counts.length, matches: counts.reduce((a, n) => a + n, 0), buyersByCount }));
+  },
+
+  async 'match-touch'() {
+    const wishes = await matchProbe.wishes();
+    for (const chunk of chunks(wishes.map((w) => w.id))) {
+      await gql(`mutation($ids: [UUID!]) { updateWishes(filter: { id: { in: $ids } }, data: { notes: "${new Date().toISOString()}" }) { id } }`, { ids: chunk });
+    }
+    console.log(`touched ${wishes.length} wishes`);
+  },
+
+  async 'match-remove'() {
+    const wishes = await readAll('wishes', 'id', named);
+    let matches = 0;
+    for (const chunk of chunks(wishes.map((w) => w.id))) {
+      const ids = (await readAll('matches', 'id', `{ wishId: { in: ${JSON.stringify(chunk)} }, and: [${withDeleted}] }`)).map((m) => m.id);
+      await destroy('Matches', ids);
+      matches += ids.length;
+      await destroy('WishAreas', (await readAll('wishAreas', 'id', `{ wishId: { in: ${JSON.stringify(chunk)} }, and: [${withDeleted}] }`)).map((a) => a.id));
+    }
+    await destroy('Wishes', wishes.map((w) => w.id));
+    await destroy('People', (await readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} } }, and: [${withDeleted}] }`)).map((p) => p.id));
+    console.log(`destroyed ${matches} matches, ${wishes.length} wishes and their buyers; run "remove" for the listings and area`);
   },
 
   async state() {

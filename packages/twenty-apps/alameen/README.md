@@ -44,9 +44,27 @@ price (shown on the العميل tab, since Twenty's own fields card leaves app 
 one-to-many, because Twenty 2.9 cannot install a junction setting together with its new junction object.
 
 `src/jobs/match.ts` holds the rules (pure, tested in `match.spec.ts`); `src/jobs/match-run.ts` reads and
-writes. match-recent (every 5 minutes) handles what changed in the last 15 minutes; match-nightly (03:45)
-runs everything. Each Match id is `uid('match.<wish>.<offer>')`, so a pair is matched once, ever: a trashed
-Match is never recreated. One run creates at most 1,000 Matches (`MAX_NEW_MATCHES`).
+writes. match-recent (every 5 minutes) handles what changed in the last 15 minutes: listings, sightings and
+their Properties (area, type, size) on one side; wishes, their areas and their buyers (a buyer back from
+ضاع) on the other. match-nightly (03:47, off the five-minute ticks) runs everything. Each Match id is
+`uid('match.<wish>.<offer>')`, so a pair is matched once, ever; a create that meets an id the other job
+made in between counts it as done. Planning never builds wishes x offers: offers are bucketed by deal type
+and area, and each wish reads only its areas' buckets. Matches are served round-robin by buyer, then by
+wish, in batches of 1,000, until the run's limit (nightly 5,000, five-minute 1,000) or 80% of its timeout;
+the summary reports what is left as `deferred`. The limits guard Redis, not time: every created record
+leaves about 4 KB of event payload in Twenty's finished-job history for 4 hours, and 62,750 at once filled
+the dev stack's 128 MB Redis. Measured at 251 wishes x 250 listings: the nightly run created 5,000 in 3.1 s
+(Redis 85 to 103 MB), and reads plus planning with nothing to create take 0.7 to 1.0 s.
+
+Dismissing a Match: set its status to اتشالت, or delete it. A deleted Match goes to Twenty's trash, which
+Twenty purges after a while, and a purged pair would match again; so the next run takes a trashed Match out
+of the trash with status اتشالت (DISMISSED), where no purge reaches it. It stays off اليوم and still shows
+on the buyer's page. A Match whose wish, buyer or offer is in the trash too stays in the trash. Left open:
+a Match destroyed from the trash view within the five minutes before the next run is matched again.
+
+Money in another currency is never read as "no budget" or "no price": a wish whose budget (or an
+installments buyer's down-payment cap) is in another currency matches nothing, and an offer priced in
+another currency matches marked بعملة تانية (OTHER_CURRENCY).
 
 Why a cron and not a database-event trigger: a burst of 200 new listings started 200 node processes in the
 worker (local driver, 20 at a time), adding about 720 MB to the worker's memory (measured twice, B6a). The

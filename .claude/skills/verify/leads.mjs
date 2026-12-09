@@ -1,17 +1,25 @@
 // Steps for leads (features/leads.md): the buyers' and sellers' boards by stage, a stage moved on the Person
-// page, a Wish with an area, the match jobs (a match, no match, a sighting match, one match per pair ever),
-// and the اليوم sections مطابقات جديدة and متابعات النهارده. Probes use the sample's flat (an apartment of 120 m²
+// page, a Wish with an area, the match jobs (a match, no match, a sighting match, one match per pair ever, a
+// trashed match kept as dismissed, the five-minute window's edge, the nightly run, a buyer back from ضاع, a
+// property moved into the wish's area), and the اليوم sections مطابقات جديدة and متابعات النهارده. Probes use the sample's flat (an apartment of 120 m²
 // in وسط البلد) and land (شارع الجيش); every probe name is unique per run and the last step soft-deletes them.
 import { OURS, workspaceApi } from './api.mjs';
 
 const BUYER_STAGES = ['اتواصل', 'مؤهل', 'مكالمة محجوزة', 'اتكلمنا', 'وافق على العمولة', 'معاينة', 'صفقة', 'ضاع'];
 const SAMPLE = {
   areaCenter: 'a1a00000-0000-4000-8000-000001000001',
+  areaArmy: 'a1a00000-0000-4000-8000-000001000002',
+  wish: 'a1a00000-0000-4000-8000-000007000001',
   flat: 'a1a00000-0000-4000-8000-000002000001',
   buyer: 'a1a00000-0000-4000-8000-000006000004',
   land: 'a1a00000-0000-4000-8000-000002000003',
 };
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
+const DAY = 86_400_000;
+// Twenty's plural mutation names.
+const PLURAL = { Match: 'Matches', WishArea: 'WishAreas', Wish: 'Wishes', Listing: 'Listings', Sighting: 'Sightings', Property: 'Properties', Person: 'People' };
+// match-recent's window (RECENT_MINUTES in match-recent.logic-function.ts).
+const RECENT_MS = 15 * 60_000;
 
 export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -28,19 +36,33 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     otherArea: `عرض شارع الجيش تجربة ${run}`,
     perM2: `بوست للمتر تجربة ${run}`,
     overBudget: `بوست فوق الميزانية تجربة ${run}`,
+    perQirat: `بوست بالقيراط تجربة ${run}`,
+    dollars: `بوست بالدولار تجربة ${run}`,
+    oldPost: `بوست قديم تجربة ${run}`,
+    edge: `عرض طرف الشباك تجربة ${run}`,
+    lostBuyer: `عرض للمشتري الراجع تجربة ${run}`,
+    moved: `عرض عقار اتنقل تجربة ${run}`,
+    property: `عقار اتنقل تجربة ${run}`,
   };
   const matchName = (offer) => `${probe.buyer} ← ${offer}`;
   const { graphql, runJob } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const ids = { buyer: null, seller: null, wish: null };
 
-  const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`;
+  const egp = (amount, currency = 'EGP') => `{ amountMicros: ${amount * 1e6}, currencyCode: "${currency}" }`;
   const createListing = async (name, { property = SAMPLE.flat, dealType = 'SALE', price }) =>
     (await gql(`mutation { createListing(data: { name: ${JSON.stringify(name)}, propertyId: "${property}", dealType: ${dealType},
       status: AVAILABLE, askingPrice: ${egp(price)} }) { id } }`)).createListing.id;
-  const createSighting = async (name, { price, unit }) =>
+  const createSighting = async (name, { price, unit, currency = 'EGP', seenAt = new Date().toISOString() }) =>
     (await gql(`mutation { createSighting(data: { name: ${JSON.stringify(name)}, propertyId: "${SAMPLE.flat}", source: FACEBOOK_GROUP,
-      dealType: SALE, priceUnit: ${unit}, price: ${egp(price)} }) { id } }`)).createSighting.id;
+      dealType: SALE, priceUnit: ${unit}, price: ${egp(price, currency)}, seenAt: "${seenAt}" }) { id } }`)).createSighting.id;
+  // When the server last saved a record, in epoch ms.
+  const updatedAt = async (plural, id) =>
+    Date.parse((await gql(`{ ${plural}(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt } } } }`))[plural].edges[0].node.updatedAt);
+  // The sample wish's live Matches, which the handoff shows: the steps must leave them as they found them.
+  const sampleMatches = async () =>
+    (await gql(`{ matches(filter: { wishId: { eq: "${SAMPLE.wish}" } }) { edges { node { id } } } }`)).matches.edges.map((e) => e.node.id).sort().join(',');
+  let sampleBefore = null;
   // The probe wish's matches, trashed ones included, with the offer each one points at.
   const wishMatches = async () =>
     (await gql(`{ matches(filter: { wishId: { eq: "${ids.wish}" }, ${ANY_STATE} }) { edges { node {
@@ -110,34 +132,41 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.reload();
     await expectText(page, section, `the ${section} section on اليوم after a reload`);
   };
-  const runMatch = async () => {
-    const summary = await runJob('match-recent');
+  // match-recent now, or with its clock at `now` (epoch ms): its window is then the 15 minutes before `now`.
+  const runMatch = async (now) => {
+    const summary = await runJob('match-recent', now === undefined ? {} : { now: new Date(now).toISOString() });
     if (!summary || summary.created === undefined) throw new Error(`match-recent returned ${JSON.stringify(summary)}`);
     return summary;
   };
 
   // Soft-deletes the probes through the API (Twenty's own delete); safe to run twice or with nothing created.
   const removeProbes = async () => {
+    // One delete for everything a filter finds, so cleanup stays inside the dev key's 100 requests a minute.
     const remove = async (plural, singular, filter) => {
       const { [plural]: found } = await gql(`{ ${plural}(filter: ${filter}) { edges { node { id } } } }`);
-      for (const { node } of found.edges) await gql(`mutation { delete${singular}(id: "${node.id}") { id } }`);
+      const targets = found.edges.map((e) => e.node.id);
+      if (targets.length) await gql(`mutation { delete${PLURAL[singular]}(filter: { id: { in: ${JSON.stringify(targets)} } }) { id } }`);
     };
-    const offers = [probe.listing, probe.control, probe.rent, probe.otherArea];
-    const posts = [probe.perM2, probe.overBudget];
-    const wishes = (await gql(`{ wishes(filter: { name: { eq: ${JSON.stringify(probe.wish)} } }) { edges { node { id } } } }`)).wishes.edges.map((e) => e.node.id);
+    const offers = [probe.listing, probe.control, probe.rent, probe.otherArea, probe.edge, probe.lostBuyer, probe.moved];
+    const posts = [probe.perM2, probe.overBudget, probe.perQirat, probe.dollars, probe.oldPost];
+    const wishes = (await gql(`{ wishes(filter: { name: { eq: ${JSON.stringify(probe.wish)} }, ${ANY_STATE} }) { edges { node { id } } } }`)).wishes.edges.map((e) => e.node.id);
+    const offerIds = async (plural) =>
+      (await gql(`{ ${plural}(filter: { name: { in: ${JSON.stringify(plural === 'listings' ? offers : posts)} }, ${ANY_STATE} }) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
+    const [listingIds, sightingIds] = [await offerIds('listings'), await offerIds('sightings')];
+    // Wish and offers first: a match job restores a trashed Match whose wish and offer are live (as dismissed),
+    // so its Matches go to the trash only once they are.
+    await remove('wishes', 'Wish', `{ name: { eq: ${JSON.stringify(probe.wish)} } }`);
+    await remove('listings', 'Listing', `{ name: { in: ${JSON.stringify(offers)} } }`);
+    await remove('sightings', 'Sighting', `{ name: { in: ${JSON.stringify(posts)} } }`);
+    await remove('properties', 'Property', `{ name: { eq: ${JSON.stringify(probe.property)} } }`);
     for (const wishId of wishes) {
       await remove('matches', 'Match', `{ wishId: { eq: "${wishId}" } }`);
       await remove('wishAreas', 'WishArea', `{ wishId: { eq: "${wishId}" } }`);
     }
-    // The sample buyer's wish matches some probe offers too.
-    const offerIds = async (plural) =>
-      (await gql(`{ ${plural}(filter: { name: { in: ${JSON.stringify(plural === 'listings' ? offers : posts)} }, ${ANY_STATE} }) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
-    // Twenty rejects an empty "in" list, so a side with no probe offers is left out of the filter.
-    const bySide = [['listingId', await offerIds('listings')], ['sightingId', await offerIds('sightings')]].filter(([, list]) => list.length);
+    // The sample buyer's wish matches some probe offers too. Twenty rejects an empty "in" list, so a side
+    // with no probe offers is left out of the filter.
+    const bySide = [['listingId', listingIds], ['sightingId', sightingIds]].filter(([, list]) => list.length);
     if (bySide.length) await remove('matches', 'Match', `{ or: [${bySide.map(([field, list]) => `{ ${field}: { in: ${JSON.stringify(list)} } }`).join(', ')}] }`);
-    await remove('wishes', 'Wish', `{ name: { eq: ${JSON.stringify(probe.wish)} } }`);
-    await remove('listings', 'Listing', `{ name: { in: ${JSON.stringify(offers)} } }`);
-    await remove('sightings', 'Sighting', `{ name: { in: ${JSON.stringify(posts)} } }`);
     for (const p of [buyer, seller]) {
       await remove('people', 'Person', `{ name: { firstName: { eq: ${JSON.stringify(p.first)} }, lastName: { eq: ${JSON.stringify(p.last)} } } }`);
     }
@@ -148,7 +177,11 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // A buyer made on the board, in its first column, is a buyer at that stage.
       name: 'leads-buyers-board',
       async run({ page }) {
+        sampleBefore = await sampleMatches();
         await openPeopleView(page, 'المشترين');
+        // The board shows only buyers through its hidden no-stage column, not a filter chip that Twenty would
+        // draw in English ("مرحلة المشتري: NotEmpty").
+        if (await page.getByText(/NotEmpty/).filter({ visible: true }).count()) throw new Error("the buyers' board shows a NotEmpty filter chip");
         const xs = [];
         for (const stage of BUYER_STAGES.slice(0, 4)) xs.push((await page.getByText(stage, { exact: true }).filter({ visible: true }).first().boundingBox())?.x);
         if (xs.some((x) => x === undefined) || xs.some((x, i) => i && x <= xs[i - 1])) {
@@ -243,7 +276,9 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // A matching listing pops up on اليوم; later price edits add nothing, and a trashed match stays trashed.
+      // A matching listing pops up on اليوم; later price edits add nothing. A match put in the trash (Twenty's
+      // delete) is dismissed: the next run takes it out of the trash as اتشالت, so Twenty's purge cannot
+      // destroy it and the pair is never matched again; it does not show on اليوم.
       name: 'wish-auto-match',
       async run({ page }) {
         const listing = await createListing(probe.listing, { price: 1_900_000 });
@@ -261,10 +296,12 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await gql(`mutation { updateListing(id: "${listing}", data: { askingPrice: ${egp(1_950_000)} }) { id } }`);
         await runMatch();
         found = await matchesOf(listing);
-        if (found.length !== 1 || !found[0].deletedAt) throw new Error(`a trashed match came back: ${JSON.stringify(found)}`);
+        if (found.length !== 1 || found[0].deletedAt || found[0].status !== 'DISMISSED') {
+          throw new Error(`a trashed match is not kept as a dismissed one out of the trash: ${JSON.stringify(found)}`);
+        }
         await openToday(page, 'مطابقات جديدة');
         await page.locator('[data-testid^="row-id-"]').first().waitFor();
-        await expectNoText(page, [matchName(probe.listing)], 'اليوم (a trashed match)');
+        await expectNoText(page, [matchName(probe.listing)], 'اليوم (a dismissed match)');
       },
     },
     {
@@ -283,15 +320,52 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     },
     {
       // A post priced per m² on the flat (15,000 × 120 m² = 1.8M) matches with the sighting set and no listing;
-      // a post at 2.15M, within 10% over the budget, matches as فوق الميزانية.
+      // a post at 2.15M, within 10% over the budget, matches as فوق الميزانية; one at 2,625,000 a qirat
+      // (175 m²) is 1.8M for the 120 m² flat, في الميزانية; one in dollars matches as بعملة تانية.
       name: 'sighting-match',
       async run() {
         const perM2 = await createSighting(probe.perM2, { price: 15_000, unit: 'PER_M2' });
         const over = await createSighting(probe.overBudget, { price: 2_150_000, unit: 'TOTAL' });
+        const perQirat = await createSighting(probe.perQirat, { price: 2_625_000, unit: 'PER_QIRAT' });
+        const dollars = await createSighting(probe.dollars, { price: 40_000, unit: 'TOTAL', currency: 'USD' });
         await runMatch();
-        const [a, b] = [await matchesOf(perM2), await matchesOf(over)];
+        const [a, b, c, d] = [await matchesOf(perM2), await matchesOf(over), await matchesOf(perQirat), await matchesOf(dollars)];
         if (a.length !== 1 || a[0].sightingId !== perM2 || a[0].listingId !== null || a[0].fit !== 'EXACT') throw new Error(`per-m² post: ${JSON.stringify(a)}`);
         if (b.length !== 1 || b[0].fit !== 'OVER_BUDGET') throw new Error(`over-budget post: ${JSON.stringify(b)}`);
+        if (c.length !== 1 || c[0].fit !== 'EXACT') throw new Error(`per-qirat post: ${JSON.stringify(c)}`);
+        if (d.length !== 1 || d[0].fit !== 'OTHER_CURRENCY') throw new Error(`dollar post: ${JSON.stringify(d)}`);
+      },
+    },
+    {
+      // match-recent's window is the 15 minutes up to its clock, edge included: run with its clock set so a new
+      // listing is exactly 15 minutes old it sees the listing and matches it; a millisecond later it sees no
+      // change at all. The window is read from the run's own summary, so a cron run in between changes nothing.
+      name: 'match-lookback-edge',
+      async run() {
+        const edge = await createListing(probe.edge, { price: 1_700_000 });
+        const at = await updatedAt('listings', edge);
+        const outside = await runMatch(at + RECENT_MS + 1);
+        if (outside.read.changedOffers !== 0 || outside.read.changedWishes !== 0) {
+          throw new Error(`a run whose window ends a millisecond after the listing saw changes: ${JSON.stringify(outside.read)}`);
+        }
+        const inside = await runMatch(at + RECENT_MS);
+        if (inside.read.changedOffers !== 1) throw new Error(`a run whose window starts at the listing saw ${inside.read.changedOffers} changed offers, expected 1`);
+        if ((await matchesOf(edge)).length !== 1) throw new Error('the listing at the window edge has no match');
+      },
+    },
+    {
+      // A post seen 40 days ago is past the 30 days a sighting stays live: no run matches it today. The nightly
+      // run, every wish against every live offer, matches it once its clock is set to the day after the post.
+      name: 'match-nightly',
+      async run() {
+        const seenAt = Date.now() - 40 * DAY;
+        const old = await createSighting(probe.oldPost, { price: 1_800_000, unit: 'TOTAL', seenAt: new Date(seenAt).toISOString() });
+        await runJob('match-nightly');
+        if ((await matchesOf(old)).length) throw new Error('a post seen 40 days ago matched');
+        const summary = await runJob('match-nightly', { now: new Date(seenAt + DAY).toISOString() });
+        if (summary.created < 1 || summary.deferred !== 0) throw new Error(`the nightly run created ${summary.created} and deferred ${summary.deferred}`);
+        const found = await matchesOf(old);
+        if (found.length !== 1 || found[0].fit !== 'EXACT') throw new Error(`the nightly run's match for the old post: ${JSON.stringify(found)}`);
       },
     },
     {
@@ -312,6 +386,42 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // A buyer at ضاع gets no match. Back at مؤهل, the five-minute run sees the buyer change and matches the
+      // listing made while they were lost, even with the listing outside its window.
+      name: 'match-lost-buyer',
+      async run() {
+        const offer = await createListing(probe.lostBuyer, { price: 1_600_000 });
+        await runMatch();
+        if ((await matchesOf(offer)).length) throw new Error('a buyer at ضاع got a match');
+        await gql(`mutation { updatePerson(id: "${ids.buyer}", data: { buyerStage: QUALIFIED }) { id } }`);
+        const back = await updatedAt('people', ids.buyer);
+        if ((await updatedAt('listings', offer)) >= back) throw new Error('the listing was saved after the buyer came back');
+        const summary = await runMatch(back + RECENT_MS);
+        if (summary.read.changedOffers !== 0 || summary.read.changedPeople < 1) {
+          throw new Error(`expected a run that sees the buyer and not the listing: ${JSON.stringify(summary.read)}`);
+        }
+        if ((await matchesOf(offer)).length !== 1) throw new Error('a buyer back from ضاع did not get the listing');
+      },
+    },
+    {
+      // A listing on a property in شارع الجيش does not match the وسط البلد wish. Once the property moves to وسط
+      // البلد, the five-minute run sees the property change and matches the listing, which itself did not change.
+      name: 'match-property-moved',
+      async run() {
+        const property = (await gql(`mutation { createProperty(data: { name: ${JSON.stringify(probe.property)}, propertyType: APARTMENT,
+          areaId: "${SAMPLE.areaArmy}", sizeM2: 120 }) { id } }`)).createProperty.id;
+        const offer = await createListing(probe.moved, { property, price: 1_600_000 });
+        await runMatch();
+        if ((await matchesOf(offer)).length) throw new Error('a listing in شارع الجيش matched a وسط البلد wish');
+        await gql(`mutation { updateProperty(id: "${property}", data: { areaId: "${SAMPLE.areaCenter}" }) { id } }`);
+        const moved = await updatedAt('properties', property);
+        if ((await updatedAt('listings', offer)) >= moved) throw new Error('the listing was saved after its property moved');
+        const summary = await runMatch(moved + RECENT_MS);
+        if (summary.read.changedProperties < 1) throw new Error(`the run saw no changed property: ${JSON.stringify(summary.read)}`);
+        if ((await matchesOf(offer)).length !== 1) throw new Error('a listing whose property moved into the wish\'s area did not match');
+      },
+    },
+    {
       name: 'cleanup-leads',
       async run({ page }) {
         await removeProbes();
@@ -321,6 +431,9 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectNoText(page, [matchName(probe.control), `هالة (عينة) ← ${probe.control}`], 'اليوم after cleanup');
         const left = await gql(`{ wishes(filter: { name: { eq: ${JSON.stringify(probe.wish)} } }) { totalCount } }`);
         if (left.wishes.totalCount) throw new Error('the probe wish is still live after cleanup');
+        // A match job between the trash and this read must not bring a probe Match back.
+        await runMatch();
+        if (sampleBefore !== null && (await sampleMatches()) !== sampleBefore) throw new Error("the sample wish's matches changed: the handoff shows them");
         await shot(page, 'cleanup-leads');
       },
     },

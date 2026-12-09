@@ -102,6 +102,7 @@ export default defineObject({
         ['EXACT', 'في الميزانية', 'green'],
         ['OVER_BUDGET', 'فوق الميزانية', 'orange'],
         ['PRICE_UNKNOWN', 'السعر مش معروف', 'gray'],
+        ['OTHER_CURRENCY', 'بعملة تانية', 'red'],
       ]),
     },
     {

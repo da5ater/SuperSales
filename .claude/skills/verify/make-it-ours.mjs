@@ -50,23 +50,26 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       if (await page.getByText(text, { exact: true }).filter({ visible: true }).count()) throw new Error(`${where} shows "${text}"`);
     }
   };
-  // Waits until the calls-due table on اليوم shows as many rows as the server has calls due (open, due by
-  // the end of today, local time), so a row missing from the page is missing from the server's answer.
-  // اليوم has other sections (matches, follow-ups), so only rows of tasks count.
+  // Waits until the calls-due table on اليوم shows exactly the calls the server has due (open, due by the
+  // end of today, local time), so a row missing from the page is missing from the server's answer. اليوم has
+  // other sections (matches, follow-ups), so only rows of those tasks count.
   const callsDueLoaded = async (page) => {
     const endOfToday = new Date();
     endOfToday.setHours(24, 0, 0, 0);
-    const { tasks } = await graphql(OURS, `{ tasks(filter: { taskKind: { in: [OWNER_CALL, OWNER_ESCALATION] },
-      status: { in: [TODO, IN_PROGRESS] }, dueAt: { lt: "${endOfToday.toISOString()}" } }) { totalCount } }`);
-    const { tasks: all } = await graphql(OURS, '{ tasks(first: 200) { edges { node { id } } } }');
-    const taskIds = all.edges.map((e) => e.node.id);
+    const due = [];
+    for (let after = null, more = true; more; ) {
+      const { tasks } = await graphql(OURS, `query($after: String) { tasks(first: 200, after: $after, filter: { taskKind: { in: [OWNER_CALL, OWNER_ESCALATION] },
+        status: { in: [TODO, IN_PROGRESS] }, dueAt: { lt: "${endOfToday.toISOString()}" } }) { edges { node { id } } pageInfo { hasNextPage endCursor } } }`, { after });
+      due.push(...tasks.edges.map((e) => e.node.id));
+      [after, more] = [tasks.pageInfo.endCursor, tasks.pageInfo.hasNextPage];
+    }
     // Runs in the page, so it carries everything it needs.
     const taskRows = ([n, ids]) => {
       const shown = [...document.querySelectorAll('[data-testid^="row-id-"]')].filter((r) => ids.includes(r.dataset.testid.slice('row-id-'.length))).length;
       return n === null ? shown : shown === n;
     };
-    try { await page.waitForFunction(taskRows, [tasks.totalCount, taskIds], { timeout: 15000 }); }
-    catch { throw new Error(`اليوم shows ${await page.evaluate(taskRows, [null, taskIds])} call rows, the server has ${tasks.totalCount} calls due`); }
+    try { await page.waitForFunction(taskRows, [due.length, due], { timeout: 15000 }); }
+    catch { throw new Error(`اليوم shows ${await page.evaluate(taskRows, [null, due])} call rows, the server has ${due.length} calls due`); }
   };
   // The workspace menu items, top to bottom, as the sidebar draws them.
   const sidebar = (page) =>

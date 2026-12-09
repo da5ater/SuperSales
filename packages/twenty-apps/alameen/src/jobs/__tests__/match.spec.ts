@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { matchFit, matchId, type OfferRow, planMatches, sightingTotal, type WishRow } from 'src/jobs/match';
+import {
+  drainMatches,
+  FOREIGN,
+  indexOffers,
+  matchFit,
+  matchId,
+  type NewMatch,
+  type OfferRow,
+  planMatches,
+  roundRobin,
+  sightingTotal,
+  type WishRow,
+} from 'src/jobs/match';
 
 // An active cash-or-installments SALE wish for an apartment in area A, 1M to 2M.
 const wish = (over: Partial<WishRow> = {}): WishRow => ({
@@ -80,6 +92,17 @@ describe('matchFit', () => {
     ['too few installment years', wish({ paymentMode: 'INSTALLMENTS', installmentYearsMin: 7 }), listing({ downPaymentShare: 0.2, installmentYears: 5 }), null],
     ['installments against a sighting, which carries no terms', wish({ paymentMode: 'INSTALLMENTS' }), sighting(), 'EXACT'],
     ['a cash buyer against an installments listing', wish({ paymentMode: 'CASH' }), listing({ downPaymentShare: 0.2, installmentYears: 5 }), 'EXACT'],
+    ['a price in another currency, flagged', wish(), listing({ total: FOREIGN }), 'OTHER_CURRENCY'],
+    ['a top budget in another currency', wish({ budgetMax: FOREIGN }), listing(), null],
+    ['a bottom budget in another currency', wish({ budgetMin: FOREIGN, budgetMax: null }), listing(), null],
+    ['another currency on both sides', wish({ budgetMax: FOREIGN }), listing({ total: FOREIGN }), null],
+    [
+      "an installments buyer's down-payment cap in another currency",
+      wish({ paymentMode: 'INSTALLMENTS', downPaymentMax: FOREIGN }),
+      listing({ downPaymentShare: 0.2, installmentYears: 5 }),
+      null,
+    ],
+    ["a cash buyer's unused down-payment cap in another currency", wish({ paymentMode: 'CASH', downPaymentMax: FOREIGN }), listing(), 'EXACT'],
   ] as const)('%s', (_, w, offer, fit) => {
     expect(matchFit(w, offer)).toBe(fit);
   });
@@ -88,7 +111,13 @@ describe('matchFit', () => {
 describe('sightingTotal', () => {
   it('reads a total as is', () => expect(sightingTotal(1_750_000, 'TOTAL', null)).toBe(1_750_000));
   it('multiplies a per-m² price by the size', () => expect(sightingTotal(15_000, 'PER_M2', 120)).toBe(1_800_000));
-  it('turns a per-qirat price into the whole price', () => expect(sightingTotal(3_500_000, 'PER_QIRAT', 175)).toBe(3_500_000));
+  it('turns a per-qirat price into the whole price', () => {
+    expect(sightingTotal(3_500_000, 'PER_QIRAT', 175)).toBe(3_500_000);
+    // 2,625,000 a qirat on the sample flat's 120 m² is 1.8M, inside a 1M to 2M budget.
+    expect(sightingTotal(2_625_000, 'PER_QIRAT', 120)).toBe(1_800_000);
+    expect(matchFit(wish(), sighting({ total: sightingTotal(2_625_000, 'PER_QIRAT', 120) }))).toBe('EXACT');
+  });
+  it('keeps a price in another currency apart from an unknown one', () => expect(sightingTotal(FOREIGN, 'PER_M2', 120)).toBe(FOREIGN));
   it('has no total for a unit price without a size', () => {
     expect(sightingTotal(15_000, 'PER_M2', null)).toBeNull();
     expect(sightingTotal(3_500_000, 'PER_QIRAT', 0)).toBeNull();
@@ -96,23 +125,93 @@ describe('sightingTotal', () => {
   it('reads a zero price as unknown', () => expect(sightingTotal(0, 'TOTAL', 100)).toBeNull());
 });
 
+// Buyer b<i> with wish w<i> in area A; `n` listings in area A, all fitting.
+const wishes = (buyers: number) => Array.from({ length: buyers }, (_, i) => wish({ id: `w${i}`, buyerId: `b${i}`, buyerName: `b${i}` }));
+const listings = (n: number) => Array.from({ length: n }, (_, i) => listing({ id: `l${i}`, name: `l${i}` }));
+const against = (ws: WishRow[], offers: OfferRow[]) => {
+  const index = indexOffers(offers);
+  return ws.map((w) => [w, index] as const);
+};
+
 describe('planMatches', () => {
   it('plans one match per fitting pair, naming the buyer and the offer and setting one offer side', () => {
-    const planned = planMatches([
-      [wish(), listing()],
-      [wish(), sighting({ total: null })],
-      [wish(), listing({ id: 'l2', areaId: 'B' })],
-    ]);
+    const planned = [...planMatches(against([wish()], [listing(), sighting({ total: null }), listing({ id: 'l2', areaId: 'B' })]))];
     expect(planned).toEqual([
       { id: matchId('w1', 'l1'), name: 'هالة ← شقة', wishId: 'w1', buyerId: 'buyer', listingId: 'l1', sightingId: null, fit: 'EXACT' },
       { id: matchId('w1', 's1'), name: 'هالة ← شقة', wishId: 'w1', buyerId: 'buyer', listingId: null, sightingId: 's1', fit: 'PRICE_UNKNOWN' },
     ]);
   });
-  it('plans a pair seen twice once', () => {
-    expect(planMatches([[wish(), listing()], [wish(), listing()]])).toHaveLength(1);
+  it('plans a wish listed twice once', () => {
+    const index = indexOffers([listing()]);
+    expect([...planMatches([[wish(), index], [wish(), index]])]).toHaveLength(1);
+  });
+  it('looks in every area of a wish, once per area', () => {
+    const planned = [...planMatches(against([wish({ areaIds: ['A', 'B', 'A'] })], [listing(), listing({ id: 'l2', areaId: 'B' }), listing({ id: 'l3', areaId: 'C' })]))];
+    expect(planned.map((m) => m.listingId).sort()).toEqual(['l1', 'l2']);
+  });
+  it('leaves out pairs that already have a Match', () => {
+    const planned = [...planMatches(against([wish()], listings(3)), new Set([matchId('w1', 'l1')]))];
+    expect(planned.map((m) => m.listingId)).toEqual(['l0', 'l2']);
+  });
+  it('serves buyers in turn, and a buyer with two wishes no more often than one with one', () => {
+    const ws = [...wishes(2), wish({ id: 'w0b', buyerId: 'b0', buyerName: 'b0' })];
+    const buyers = [...planMatches(against(ws, listings(3)))].map((m) => m.buyerId);
+    expect(buyers.slice(0, 4)).toEqual(['b0', 'b1', 'b0', 'b1']);
+    expect(buyers).toHaveLength(9);
   });
   it('gives a pair the same id on every run and different pairs different ids', () => {
     expect(matchId('w1', 'l1')).toBe(matchId('w1', 'l1'));
     expect(matchId('w1', 'l1')).not.toBe(matchId('w2', 'l1'));
+  });
+});
+
+describe('roundRobin', () => {
+  it('takes one from each source in turn until all run dry', () => {
+    expect([...roundRobin([[1, 2, 3], [], [10], [20, 21]])]).toEqual([1, 10, 20, 2, 21, 3]);
+  });
+});
+
+describe('drainMatches', () => {
+  // A backlog of 3,500 pairs over 7 buyers; each create takes one tick of a fake clock.
+  const backlog = () => planMatches(against(wishes(7), listings(500)));
+  const drain = async (ticks: number, limit = 5000) => {
+    let clock = 0;
+    const batches: NewMatch[][] = [];
+    const result = await drainMatches(backlog(), {
+      batch: 1000,
+      limit,
+      create: async (rows) => {
+        batches.push(rows);
+        clock++;
+        return rows.length;
+      },
+      outOfTime: () => clock >= ticks,
+    });
+    return { result, batches };
+  };
+
+  it('creates the whole backlog in batches of 1,000 when time allows', async () => {
+    const { result, batches } = await drain(100);
+    expect(result).toEqual({ created: 3500, batches: 4, deferred: 0 });
+    expect(batches.map((b) => b.length)).toEqual([1000, 1000, 1000, 500]);
+    expect(new Set(batches.flat().map((m) => m.id)).size).toBe(3500);
+  });
+  it('stops at the time budget and reports the rest as deferred', async () => {
+    const { result } = await drain(2);
+    expect(result).toEqual({ created: 2000, batches: 2, deferred: 1500 });
+  });
+  it('stops at its limit, whatever the time allows', async () => {
+    const { result } = await drain(100, 1000);
+    expect(result).toEqual({ created: 1000, batches: 1, deferred: 2500 });
+  });
+  it('gives every buyer an even share of each batch', async () => {
+    const { batches } = await drain(1);
+    const perBuyer = batches[0].reduce((m, r) => m.set(r.buyerId, (m.get(r.buyerId) ?? 0) + 1), new Map<string, number>());
+    expect([...perBuyer.values()].sort()).toEqual([142, 143, 143, 143, 143, 143, 143]);
+  });
+  it('creates nothing and defers nothing when every pair has its Match', async () => {
+    const all = new Set([...backlog()].map((m) => m.id));
+    const result = await drainMatches(planMatches(against(wishes(7), listings(500)), all), { batch: 1000, limit: 5000, create: async () => 1, outOfTime: () => false });
+    expect(result).toEqual({ created: 0, batches: 0, deferred: 0 });
   });
 });

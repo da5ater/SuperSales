@@ -2,12 +2,15 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
-import { runMatch } from 'src/jobs/match-run';
+import { BUDGET_SHARE, NIGHTLY_LIMIT, runMatch } from 'src/jobs/match-run';
 
-// Nightly: every live offer against every active wish. It catches what the five-minute job cannot see, such
-// as a Property moved to another area, and backfills after an install.
-const handler = async () => {
-  const summary = await runMatch(createApi(), { now: new Date(), since: null });
+const TIMEOUT_SECONDS = 300;
+
+// Nightly: every live offer against every active wish. It backfills after an install and drains what the
+// five-minute job left over. `payload.now` (an ISO time) stands in for the clock, for the verify steps.
+const handler = async (payload?: { now?: string }) => {
+  const now = payload?.now ? new Date(payload.now) : new Date();
+  const summary = await runMatch(createApi(), { now, since: null, budgetMs: TIMEOUT_SECONDS * 1000 * BUDGET_SHARE, limit: NIGHTLY_LIMIT });
   console.log(JSON.stringify(summary));
   return summary;
 };
@@ -16,8 +19,9 @@ export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION.matchNightly,
   name: 'match-nightly',
   description: 'Nightly: match every live offer against every active wish',
-  timeoutSeconds: 300,
+  timeoutSeconds: TIMEOUT_SECONDS,
   handler,
-  // 03:45 worker local time, after the area roll-up.
-  cronTriggerSettings: { pattern: '45 3 * * *' },
+  // 03:47 worker local time, after the area roll-up. Off the five-minute job's ticks, so the two seldom
+  // start together; when they overlap anyway, a create that meets the other's ids counts them as done.
+  cronTriggerSettings: { pattern: '47 3 * * *' },
 });
