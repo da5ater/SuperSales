@@ -5,7 +5,7 @@
 // alameen/dev/.run/rtl-shots/<label>-<as>/NN-<page>.png at 1440x900, plus pages.json (each page's <html dir lang>
 // and what proved it loaded) and errors.txt (console errors, failed requests, GraphQL errors). Sign-in uses no
 // language-specific label, so the same script drives an English-only "before" build and the Arabic "after" one.
-// Reads only: it creates, changes and deletes nothing.
+// Reads only: it creates, changes and deletes nothing (seed.mjs --ids exits before its writes).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,7 +27,6 @@ const account = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).our
 // The English login asks for English before sign-in too; Mohamed gets whatever the build opens in.
 const entry = `${FRONT}/welcome?email=${encodeURIComponent(account.email)}${as === 'verify' ? '&locale=en' : ''}`;
 const ids = JSON.parse(execFileSync('node', [join(DEV, 'seed.mjs'), '--ids'], { encoding: 'utf8' }));
-const agent = 'a1a00000-0000-4000-8000-000006000002'; // سعيد (عينة), the sample agent (seed.mjs PERSON.agent)
 
 if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(readFileSync('/etc/os-release', 'utf8'))) {
   process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE = 'ubuntu24.04-x64';
@@ -94,7 +93,7 @@ try {
   await shoot(page, 4, 'offices', page.getByText('Delta Homes (عينة)', { exact: true }).first());
   await page.goto(`${FRONT}/objects/properties`);
   await shoot(page, 5, 'properties', rows);
-  await page.goto(`${FRONT}/object/person/${agent}`);
+  await page.goto(`${FRONT}/object/person/${ids.agent}`);
   await shoot(page, 6, 'person-record', page.getByText('سعيد', { exact: false }).first());
   // Settings > Experience (SettingsPath.Experience): the language picker shows the current language.
   await page.goto(`${FRONT}/settings/experience`);
