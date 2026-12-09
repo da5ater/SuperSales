@@ -107,10 +107,15 @@ try {
   const sample = page.getByText(/\(عينة\)/);
   const inTable = await sample.count();
   await page.keyboard.press('Control+k');
+  // Typed within milliseconds of Ctrl+K, the first letter can land with the caret at 0 (عينة becomes ينةع), in
+  // the before build too: wait for the search box, then let the panel settle as a person would.
+  await page.locator('input:focus').waitFor();
+  await page.waitForTimeout(600);
   await page.keyboard.type('عينة');
   await page.waitForFunction((n) => [...document.querySelectorAll('body *')].filter((e) => e.children.length === 0 && /\(عينة\)/.test(e.textContent)).length > n, inTable, { timeout: 15000 })
     .catch(() => errors.push('command menu: no search result for عينة within 15s'));
-  await shoot(page, 9, 'command-menu', page.locator('input').last());
+  // Ready: the command menu's search box has focus (the page also holds hidden file inputs).
+  await shoot(page, 9, 'command-menu', page.locator('input:focus'));
   await context.close();
 } finally {
   await browser.close();
