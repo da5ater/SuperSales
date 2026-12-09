@@ -80,14 +80,14 @@ describe('duplicateTask', () => {
   it('names the kept media, and nothing about listings when both are on the same one', () => {
     const task = duplicateTask(photo(), twin(), true);
     expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: مطبخ`);
-    expect(task.markdown).toContain('<bdi>مطبخ قديم</bdi>');
+    expect(task.markdown).toContain('مطبخ قديم');
     expect(task.markdown).not.toContain('عرض');
     expect(task.listingId).toBeNull();
   });
 
   it('says where the kept photo is when it is on another listing, or on none', () => {
     const other = duplicateTask(photo({ listingId: 'L2' }), twin(), true);
-    expect(other.markdown).toContain('الصورة دي موجودة على عرض <bdi>شقة وسط البلد</bdi>، غيّر العرض بتاعها لو عايزها هنا');
+    expect(other.markdown).toContain('الصورة دي موجودة على عرض شقة وسط البلد، غيّر العرض بتاعها لو عايزها هنا');
     expect(other.listingId).toBe('L2');
 
     const none = duplicateTask(photo({ listingId: 'L2' }), twin({ listingId: null, listing: null }), true);

@@ -58,7 +58,7 @@ export const SENT_DUPLICATE_TASK_TITLE = 'صورة مكررة فضلت عشان 
 export const duplicateTaskKey = (duplicateId: string) => `mediaDuplicate.${duplicateId}`;
 
 export const duplicateTask = (media: StoredMedia, twin: Twin, destroyed: boolean) => {
-  const kept = `<bdi>${twin.name ?? ''}</bdi>`;
+  const kept = twin.name ?? '';
   const onOtherListing = media.listingId !== null && twin.listingId !== media.listingId;
   const lines = [
     destroyed
@@ -68,7 +68,7 @@ export const duplicateTask = (media: StoredMedia, twin: Twin, destroyed: boolean
       ? [
           twin.listingId === null
             ? 'الصورة دي مش متحطة على أي عرض، حطّ لها العرض لو عايزها هنا'
-            : `الصورة دي موجودة على عرض <bdi>${twin.listing?.name ?? ''}</bdi>، غيّر العرض بتاعها لو عايزها هنا`,
+            : `الصورة دي موجودة على عرض ${twin.listing?.name ?? ''}، غيّر العرض بتاعها لو عايزها هنا`,
         ]
       : []),
   ];

@@ -165,7 +165,7 @@ describe('handleMedia', () => {
     expect(twenty.media('b')).toBeUndefined();
     const [task] = twenty.db.tasks;
     expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: مطبخ`);
-    expect((task.bodyV2 as { markdown: string }).markdown).toContain('الصورة دي موجودة على عرض <bdi>شقة وسط البلد</bdi>، غيّر العرض بتاعها لو عايزها هنا');
+    expect((task.bodyV2 as { markdown: string }).markdown).toContain('الصورة دي موجودة على عرض شقة وسط البلد، غيّر العرض بتاعها لو عايزها هنا');
     expect(twenty.db.taskTargets).toEqual([
       { id: uid(`${duplicateTaskKey('b')}.media`), taskId, targetMediaId: 'first' },
       { id: uid(`${duplicateTaskKey('b')}.listing`), taskId, targetListingId: 'L2' },
