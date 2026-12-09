@@ -59,11 +59,13 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // When the server last saved a record, in epoch ms.
   const updatedAt = async (plural, id) =>
     Date.parse((await gql(`{ ${plural}(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt } } } }`))[plural].edges[0].node.updatedAt);
-  // When the server last saved a listing, once the readiness function has saved its checklist (viviaMissing set).
+  // When the server last saved a listing, once the readiness function has saved its checklist. A new listing
+  // reads viviaReady false and viviaMissing [] (Twenty returns an empty multi-select as []), and readiness
+  // always writes ready, or at least one missing item, so either one means it has saved.
   const readinessSaved = async (id, timeoutMs = 30_000) => {
     for (const end = Date.now() + timeoutMs; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) {
-      const node = (await gql(`{ listings(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt viviaMissing } } } }`)).listings.edges[0].node;
-      if (node.viviaMissing !== null) return Date.parse(node.updatedAt);
+      const node = (await gql(`{ listings(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt viviaReady viviaMissing } } } }`)).listings.edges[0].node;
+      if (node.viviaReady || node.viviaMissing?.length) return Date.parse(node.updatedAt);
     }
     throw new Error(`readiness never saved listing ${id}'s checklist within ${timeoutMs} ms`);
   };
