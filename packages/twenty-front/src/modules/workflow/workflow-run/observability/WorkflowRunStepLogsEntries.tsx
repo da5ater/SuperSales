@@ -8,6 +8,7 @@ import {
   StyledSection,
   StyledSectionTitle,
 } from '@/workflow/workflow-run/observability/workflowRunStepLogsStyles';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const StyledEntriesList = styled.div`
   background: ${themeCssVariables.background.tertiary};
@@ -69,7 +70,7 @@ const formatTimestamp = (timestamp: string): string => {
     return timestamp;
   }
 
-  return date.toLocaleTimeString();
+  return date.toLocaleTimeString(getAppIntlLocale());
 };
 
 export const WorkflowRunStepLogsEntries = ({

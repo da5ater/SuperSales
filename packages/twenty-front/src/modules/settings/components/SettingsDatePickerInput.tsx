@@ -21,6 +21,7 @@ import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useLis
 import { isDefined } from 'twenty-shared/utils';
 import { IconCalendar } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const SETTINGS_DATE_PICKER_CLICK_OUTSIDE_ID = 'settings-date-picker-floating';
 
@@ -132,7 +133,7 @@ export const SettingsDatePickerInput = ({
       return placeholder ?? t`Select date & time`;
     }
 
-    return date.toLocaleString(undefined, {
+    return date.toLocaleString(getAppIntlLocale(), {
       year: 'numeric',
       month: 'short',
       day: 'numeric',

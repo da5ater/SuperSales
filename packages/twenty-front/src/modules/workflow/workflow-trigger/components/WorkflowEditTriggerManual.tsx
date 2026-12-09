@@ -18,6 +18,7 @@ import { TRIGGER_STEP_ID } from 'twenty-shared/workflow';
 import { useIcons } from 'twenty-ui/display';
 import { type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 type WorkflowEditTriggerManualProps = {
   trigger: WorkflowManualTrigger;
@@ -59,7 +60,8 @@ export const WorkflowEditTriggerManual = ({
   const { getIcon } = useIcons();
   const { getSelectIconPropsFromObjectMetadataItem } =
     useObjectMetadataSelectHelpers();
-  const maxRecordsFormatted = QUERY_MAX_RECORDS.toLocaleString();
+  const maxRecordsFormatted =
+    QUERY_MAX_RECORDS.toLocaleString(getAppIntlLocale());
 
   const { activeNonSystemObjectMetadataItems } =
     useFilteredObjectMetadataItems();

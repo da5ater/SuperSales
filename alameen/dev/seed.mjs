@@ -6,10 +6,13 @@
 // a fixed id and is created only when no row with that id exists, live or in the trash, so a rerun writes
 // nothing and a sample someone deleted stays deleted. The app's two jobs run once when a sample row was
 // created, so the stale listing gets its call task. Everything after the sign-ups goes through the
-// workspace's dev API key (workspace-key.sh), so a rerun signs nobody in.
-// Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs)
+// workspace's dev API key (workspace-key.sh), so a rerun signs nobody in. The English verify login
+// (accounts.json `verify`, an Admin) joins the same way once, so verify runs never touch Mohamed's or Dad's
+// language. Each member starts in its accounts.json locale; a workspace made before Arabic was the default is
+// moved to it once (marker .run/arabic-default-<workspaceId>), so a later English pick in the app stays.
+// Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs and writes nothing)
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,15 +67,77 @@ const key = execFileSync(join(DEV, 'workspace-key.sh'), [WORKSPACE], { encoding:
 const gql = (query, variables) => call('graphql', key, query, variables);
 const metadata = (query, variables) => call('metadata', key, query, variables);
 
-const memberEmails = async () => (await gql('{ workspaceMembers { edges { node { userEmail } } } }')).workspaceMembers.edges.map((e) => e.node.userEmail);
-if (!(await memberEmails()).includes(ours.dad.email)) {
-  const workspace = (await finishOnboarding(await signIn(ours.owner), ours.owner)).currentWorkspace;
+// The sample. Ids: a1a00000-0000-4000-8000-<object code><row>. Times are relative to the run that creates the row.
+const id = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
+const AREA = { center: id(1, 1), army: id(1, 2) };
+const OFFICE = { partner: id(5, 1), plain: id(5, 2), latin: id(5, 3) };
+const PERSON = { owner1: id(6, 1), agent: id(6, 2), owner2: id(6, 3), buyer: id(6, 4), seller: id(6, 5) };
+const PROPERTY = { flat: id(2, 1), house: id(2, 2), land: id(2, 3) };
+const LISTING = { flat: id(3, 1), house: id(3, 2), stale: id(3, 3) };
+const SIGHTING = { flat1: id(4, 1), flat2: id(4, 2), land: id(4, 3) };
+const WISH = { flat: id(7, 1) };
+const WISH_AREA = { center: id(8, 1), army: id(8, 2) };
+// --ids reads and prints, then exits before anything below writes.
+if (process.argv.includes('--ids')) {
+  const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
+  const { getPageLayouts: pageLayouts } = await metadata('{ getPageLayouts { id name } }');
+  const { getViews: views } = await metadata('{ getViews { id name } }');
+  console.log(JSON.stringify({
+    login: { email: ours.owner.email, password: ours.owner.password, url: `${FRONT}/welcome?email=${encodeURIComponent(ours.owner.email)}` },
+    workspace: WORKSPACE, today: pageLayouts.find((p) => p.name === 'اليوم')?.id ?? null, officesView: views.find((v) => v.name === 'المكاتب')?.id ?? null,
+    area: AREA.center, property: PROPERTY.flat, listing: LISTING.flat, staleListing: LISTING.stale, callTask: taskTargets.edges[0]?.node.task ?? null,
+    partnerOffice: OFFICE.partner, latinOffice: OFFICE.latin, person: PERSON.owner1, agent: PERSON.agent,
+    buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
+    leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
+  }, null, 2));
+  process.exit(0);
+}
+
+const members = async () => new Map((await gql('{ workspaceMembers { edges { node { id userEmail } } } }')).workspaceMembers.edges.map((e) => [e.node.userEmail, e.node.id]));
+// Joins through the workspace invite link, in its own language, and finishes its onboarding.
+const joinByInvite = async (workspace, person) => {
+  const { signUpInWorkspace } = await call('metadata', null, `mutation($e: String!, $p: String!, $h: String!, $w: UUID!, $l: String) {
+    signUpInWorkspace(email: $e, password: $p, workspaceInviteHash: $h, workspaceId: $w, locale: $l) { loginToken { token } } }`,
+    { e: person.email, p: person.password, h: workspace.inviteHash, w: workspace.id, l: person.locale });
+  await finishOnboarding(await tokensFrom(signUpInWorkspace.loginToken.token), person);
+};
+let present = await members();
+let ownerToken;
+if (!present.has(ours.dad.email) || !present.has(ours.verify.email)) {
+  ownerToken = await signIn(ours.owner);
+  const workspace = (await finishOnboarding(ownerToken, ours.owner)).currentWorkspace;
   if (workspace.id !== WORKSPACE) throw new Error(`${ours.owner.email} signs into "${workspace.displayName}" ${workspace.id}, expected ${ours.workspace} ${WORKSPACE}`);
-  const { signUpInWorkspace } = await call('metadata', null, `mutation($e: String!, $p: String!, $h: String!, $w: UUID!) {
-    signUpInWorkspace(email: $e, password: $p, workspaceInviteHash: $h, workspaceId: $w) { loginToken { token } } }`,
-    { e: ours.dad.email, p: ours.dad.password, h: workspace.inviteHash, w: workspace.id });
-  await finishOnboarding(await tokensFrom(signUpInWorkspace.loginToken.token), ours.dad);
-  said.push(`${ours.owner.email} finished onboarding, ${ours.dad.email} joined through the invite link`);
+  if (!present.has(ours.dad.email)) {
+    await joinByInvite(workspace, ours.dad);
+    said.push(`${ours.owner.email} finished onboarding, ${ours.dad.email} joined through the invite link`);
+  }
+  if (!present.has(ours.verify.email)) {
+    await joinByInvite(workspace, ours.verify);
+    said.push(`${ours.verify.email} joined, in ${ours.verify.locale}`);
+  }
+  present = await members();
+}
+
+// The verify login's role, checked apart from its join, so a grant that failed after the join is retried.
+const role = (await metadata('{ getRoles { id label workspaceMembers { id } } }')).getRoles.find((r) => r.label === ours.verify.role);
+if (!role) throw new Error(`no role "${ours.verify.role}" in ${ours.workspace}`);
+if (!role.workspaceMembers.some((m) => m.id === present.get(ours.verify.email))) {
+  // A role change needs a signed-in user other than the member (role.resolver.ts updateWorkspaceMemberRole).
+  await call('metadata', ownerToken ?? (await signIn(ours.owner)), 'mutation($m: UUID!, $r: UUID!) { updateWorkspaceMemberRole(workspaceMemberId: $m, roleId: $r) { id } }',
+    { m: present.get(ours.verify.email), r: role.id });
+  said.push(`${ours.verify.email} is now ${role.label}`);
+}
+
+// Once per workspace: Mohamed and Dad in their accounts.json language. Never again, so a later pick stays.
+const arabicMarker = join(DEV, '.run', `arabic-default-${WORKSPACE}`);
+if (!existsSync(arabicMarker)) {
+  for (const person of [ours.owner, ours.dad]) {
+    await metadata('mutation($i: UpdateWorkspaceMemberSettingsInput!) { updateWorkspaceMemberSettings(input: $i) }',
+      { i: { workspaceMemberId: present.get(person.email), update: { locale: person.locale } } });
+  }
+  mkdirSync(dirname(arabicMarker), { recursive: true });
+  writeFileSync(arabicMarker, `${new Date().toISOString()}\n`);
+  said.push(`${ours.owner.email} and ${ours.dad.email} set to ${ours.owner.locale} (once for this workspace)`);
 }
 
 const app = (await metadata('{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين');
@@ -85,16 +150,6 @@ if (!assignee) {
   said.push(`CALL_ASSIGNEE_EMAIL set to ${ours.dad.email}`);
 }
 
-// The sample. Ids: a1a00000-0000-4000-8000-<object code><row>. Times are relative to the run that creates the row.
-const id = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
-const AREA = { center: id(1, 1), army: id(1, 2) };
-const OFFICE = { partner: id(5, 1), plain: id(5, 2) };
-const PERSON = { owner1: id(6, 1), agent: id(6, 2), owner2: id(6, 3), buyer: id(6, 4), seller: id(6, 5) };
-const PROPERTY = { flat: id(2, 1), house: id(2, 2), land: id(2, 3) };
-const LISTING = { flat: id(3, 1), house: id(3, 2), stale: id(3, 3) };
-const SIGHTING = { flat1: id(4, 1), flat2: id(4, 2), land: id(4, 3) };
-const WISH = { flat: id(7, 1) };
-const WISH_AREA = { center: id(8, 1), army: id(8, 2) };
 const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
 const egp = (amount) => ({ amountMicros: amount * 1e6, currencyCode: 'EGP' });
 const phone = (n) => ({ primaryPhoneNumber: `10999900${n}`, primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' });
@@ -107,6 +162,8 @@ const SAMPLE = [
   ['companies', 'Company', [
     { id: OFFICE.partner, name: 'مكتب النور للعقارات (عينة)', officeType: 'OFFICE', relationship: 'PARTNER', areaId: AREA.center, phones: phone('01') },
     { id: OFFICE.plain, name: 'مكتب السلام (عينة)', officeType: 'OFFICE', relationship: 'NONE', areaId: AREA.army, phones: phone('02') },
+    // A Latin name on an Arabic page: the <bdi> case (it must read as one run, aligned right).
+    { id: OFFICE.latin, name: 'Delta Homes (عينة)', officeType: 'OFFICE', relationship: 'NONE', areaId: AREA.center, phones: phone('03') },
   ]],
   ['people', 'Person', [
     { id: PERSON.owner1, name: { firstName: 'أحمد', lastName: '(عينة)' }, phones: phone('11') },
@@ -156,21 +213,6 @@ const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'fi
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
-
-if (process.argv.includes('--ids')) {
-  const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
-  const { getPageLayouts: pageLayouts } = await metadata('{ getPageLayouts { id name } }');
-  const { getViews: views } = await metadata('{ getViews { id name } }');
-  console.log(JSON.stringify({
-    login: { email: ours.owner.email, password: ours.owner.password, url: `${FRONT}/welcome?email=${encodeURIComponent(ours.owner.email)}` },
-    workspace: WORKSPACE, today: pageLayouts.find((p) => p.name === 'اليوم')?.id ?? null, officesView: views.find((v) => v.name === 'المكاتب')?.id ?? null,
-    area: AREA.center, property: PROPERTY.flat, listing: LISTING.flat, staleListing: LISTING.stale, callTask: taskTargets.edges[0]?.node.task ?? null,
-    partnerOffice: OFFICE.partner, person: PERSON.owner1,
-    buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
-    leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
-  }, null, 2));
-  process.exit(0);
-}
 
 let created = 0;
 for (const [plural, singular, rows] of SAMPLE) {

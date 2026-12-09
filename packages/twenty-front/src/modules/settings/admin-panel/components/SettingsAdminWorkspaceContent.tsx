@@ -34,6 +34,7 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 import { REACT_APP_SERVER_BASE_URL } from '~/config';
 import { dateLocaleState } from '~/localization/states/dateLocaleState';
 import { formatDateTimeString } from '~/utils/string/formatDateTimeString';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 type SettingsAdminWorkspaceContentProps = {
   activeWorkspace: WorkspaceInfo | undefined;
@@ -132,7 +133,9 @@ export const SettingsAdminWorkspaceContent = ({
       Icon: IconCalendar,
       label: t`Created`,
       value: activeWorkspace?.createdAt
-        ? new Date(activeWorkspace.createdAt).toLocaleDateString()
+        ? new Date(activeWorkspace.createdAt).toLocaleDateString(
+            getAppIntlLocale(),
+          )
         : '',
     },
   ];

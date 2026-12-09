@@ -1,8 +1,10 @@
+import { i18n } from '@lingui/core';
 import { useCallback, useMemo } from 'react';
 
 import { ScrollWrapperComponentInstanceContext } from '@/ui/utilities/scroll/states/contexts/ScrollWrapperComponentInstanceContext';
 import { useComponentInstanceStateContext } from '@/ui/utilities/state/component-state/hooks/useComponentInstanceStateContext';
 import { isNonEmptyString } from '@sniptt/guards';
+import { getLocaleTextDirection } from 'twenty-shared/translations';
 import { isDefined } from 'twenty-shared/utils';
 import { AUTO_SCROLL_EDGE_THRESHOLD_PX } from '@/ui/utilities/drag-select/constants/AutoScrollEdgeThresholdPx';
 import { AUTO_SCROLL_MAX_SPEED_PX } from '@/ui/utilities/drag-select/constants/AutoScrollMaxSpeedPx';
@@ -71,10 +73,12 @@ export const useDragSelectWithAutoScroll = ({
       }
 
       if (nearLeft) {
-        const newScrollLeft = Math.max(
-          0,
-          currentScrollLeft - AUTO_SCROLL_MAX_SPEED_PX,
-        );
+        // Right to left, scrollLeft starts at 0 on the right and goes negative
+        // toward the left, so 0 is not the left-hand limit there.
+        const newScrollLeft =
+          getLocaleTextDirection(i18n.locale) === 'rtl'
+            ? currentScrollLeft - AUTO_SCROLL_MAX_SPEED_PX
+            : Math.max(0, currentScrollLeft - AUTO_SCROLL_MAX_SPEED_PX);
         scrollWrapperHTMLElement.scrollTo({
           left: newScrollLeft,
           behavior: 'auto',

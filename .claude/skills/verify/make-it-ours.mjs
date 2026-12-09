@@ -13,7 +13,7 @@ const MENU_GONE = ['Opportunities', 'Companies', 'People', 'Tasks', 'Notes', 'Wo
 // The offices table: our columns, and none of Twenty's sales fields.
 const OFFICE_COLUMNS = ['الاسم', 'النوع', 'المنطقة', 'العلاقة', 'التليفونات', 'صفحة الفيسبوك', 'ظهورات شفناها', 'السماسرة'];
 const OFFICE_GONE = ['Employees', 'Domain', 'ARR', 'Opportunities', 'Account Owner'];
-// The workspace's two members (alameen/dev/accounts.json): call tasks go to Dad, as in the dev workspace.
+// Two of the workspace's members (alameen/dev/accounts.json): call tasks go to Dad, as in the dev workspace.
 const { ours: ACCOUNTS } = JSON.parse(readFileSync(new URL('../../../alameen/dev/accounts.json', import.meta.url), 'utf8'));
 const ASSIGNEE = ACCOUNTS.dad.email;
 const OTHER_MEMBER = ACCOUNTS.owner.email;

@@ -32,7 +32,7 @@ const accounts = require('./accounts.json');
     for (const [i, { workspace: displayName, owner }] of [accounts.test, accounts.ours].entries()) {
       if (i > 0) config.get = (key) => (key === 'IS_MULTIWORKSPACE_ENABLED' ? true : get(key));
       const { user, workspace } = await auth.signInUp({
-        userData: { type: 'newUser', newUserPayload: { email: owner.email, firstName: owner.firstName, lastName: owner.lastName, locale: 'en' } },
+        userData: { type: 'newUser', newUserPayload: { email: owner.email, firstName: owner.firstName, lastName: owner.lastName, locale: owner.locale } },
         authParams: { provider: 'password', password: owner.password },
       });
       const t0 = Date.now();

@@ -59,7 +59,8 @@ export const RecordTableScrollAndZIndexEffect = () => {
         );
       }
 
-      const newIsScrolledHorizontally = target?.scrollLeft > 0;
+      // scrollLeft is negative when scrolled in a right-to-left table.
+      const newIsScrolledHorizontally = Math.abs(target?.scrollLeft) > 0;
 
       if (newIsScrolledHorizontally !== isRecordTableScrolledHorizontally) {
         setIsRecordTableScrolledHorizontally(newIsScrolledHorizontally);

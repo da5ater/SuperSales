@@ -41,6 +41,7 @@ import {
 } from '~/pages/settings/applications/hooks/useMyAppConnectedAccounts';
 import { useTriggerAppOAuth } from '~/pages/settings/applications/hooks/useTriggerAppOAuth';
 import { type FrontendApplicationConnectionProvider } from '~/pages/settings/applications/types/FrontendApplicationConnectionProvider';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const DETAIL_GRID_TEMPLATE = '220px 1fr';
 
@@ -77,7 +78,7 @@ const formatDateTime = (isoString?: string | null): string => {
     return isoString;
   }
 
-  return date.toLocaleString();
+  return date.toLocaleString(getAppIntlLocale());
 };
 
 export const SettingsApplicationConnectionDetail = () => {

@@ -34,6 +34,7 @@ import { WorkflowFindRecordsFiltersEffect } from '@/workflow/workflow-steps/work
 import { WorkflowFindRecordsSorts } from '@/workflow/workflow-steps/workflow-actions/find-records-action/components/WorkflowFindRecordsSorts';
 import { WorkflowObjectDropdownContent } from '@/workflow/workflow-steps/workflow-actions/find-records-action/components/WorkflowObjectDropdownContent';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const StyledLabel = styled.span`
   color: ${themeCssVariables.font.color.light};
@@ -85,7 +86,8 @@ export const WorkflowEditActionFindRecords = ({
   const { t } = useLingui();
   const { getSelectIconPropsFromObjectMetadataItem } =
     useObjectMetadataSelectHelpers();
-  const maxRecordsFormatted = QUERY_MAX_RECORDS.toLocaleString();
+  const maxRecordsFormatted =
+    QUERY_MAX_RECORDS.toLocaleString(getAppIntlLocale());
 
   const dropdownId = 'workflow-edit-action-record-find-records-object-name';
 

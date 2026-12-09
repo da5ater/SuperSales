@@ -10,6 +10,7 @@ import {
   AgentMessageRole,
   type GetAdminChatThreadMessagesQuery,
 } from '~/generated-admin/graphql';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 type ChatMessage = NonNullable<
   GetAdminChatThreadMessagesQuery['getAdminChatThreadMessages']
@@ -117,7 +118,7 @@ export const SettingsAdminChatThreadMessageList = ({
               </StyledMessageContent>
             ))}
             <StyledTimestamp>
-              {new Date(message.createdAt).toLocaleString()}
+              {new Date(message.createdAt).toLocaleString(getAppIntlLocale())}
             </StyledTimestamp>
           </StyledMessageBubble>
         );

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { leadsSteps } from './leads.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
+import { rtlSteps } from './rtl.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -20,10 +21,11 @@ function readEnv() {
 const env = readEnv();
 const FRONT = `http://localhost:${env?.FRONT_PORT}`;
 const SERVER = `http://localhost:${env?.SERVER_PORT}`;
-// Mohamed's dev login (alameen/dev/accounts.json). VERIFY_PASSWORD exists only so the sign-in step can be shown
-// to fail on a wrong password.
+// The English verify login (alameen/dev/accounts.json `verify`, an Admin of عقارات الأمين), so the steps read
+// Twenty's English labels and a run never changes Mohamed's or Dad's language. VERIFY_PASSWORD exists only so
+// the sign-in step can be shown to fail on a wrong password.
 const { ours: ACCOUNTS } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
-const LOGIN = { email: ACCOUNTS.owner.email, password: process.env.VERIFY_PASSWORD ?? ACCOUNTS.owner.password };
+const LOGIN = { email: ACCOUNTS.verify.email, password: process.env.VERIFY_PASSWORD ?? ACCOUNTS.verify.password };
 // A person of the sample alameen/dev/seed.mjs makes: its row proves the people table loaded from the server.
 const SAMPLE_PERSON = 'أحمد (عينة)';
 
@@ -58,11 +60,14 @@ const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), f
 const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
+const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const STEPS = [
   {
     name: 'sign-in',
     async run({ page, expect }) {
-      await page.goto(FRONT);
+      // The app opens in Arabic before sign-in; ?locale=en makes this browser English until the member's own
+      // locale (en for the verify login) takes over after sign-in.
+      await page.goto(`${FRONT}/welcome?locale=en`);
       const email = page.getByPlaceholder('Email');
       const viaEmail = page.getByRole('button', { name: 'Continue with Email' });
       await email.or(viaEmail).first().waitFor();
@@ -100,7 +105,11 @@ const STEPS = [
       await first.fill(person.first);
       await page.keyboard.press('Tab'); // the name is one composite field: Tab moves first name to last name
       await page.keyboard.type(person.last);
+      // The panel shows the name from the client store at once; the server has it only when this answers.
+      // person-in-table reloads, so without this wait a slow save loses the race to the reload's read.
+      const saved = page.waitForResponse((r) => r.request().postDataJSON()?.operationName === 'UpdateOnePerson');
       await page.keyboard.press('Enter');
+      if ((await (await saved).json()).data?.updatePerson?.name?.firstName !== person.first) throw new Error(`the server did not save ${fullName}`);
       await expect(page.getByText(fullName).first(), 'the new person panel shows the name');
       await shot(page, 'create-person');
     },
@@ -144,6 +153,7 @@ const STEPS = [
   ...listings,
   ...ours,
   ...leads,
+  ...rtl,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -256,10 +266,14 @@ async function main() {
   // A streaming response (subscription) never finishes its body; give the rest a few seconds, then move on.
   await Promise.race([Promise.all(pendingBodies), new Promise((res) => setTimeout(res, 5000))]);
   const unexpected = consoleErrors.filter((e) => !ALLOWED_CONSOLE_ERRORS.some((a) => a.pattern.test(e)));
+  const listed = [...new Set(unexpected)].map((e) => '  ' + e.slice(0, 300)).join('\n');
   if (!failed && unexpected.length) {
     failed = 'console-errors';
     await shot(page, 'FAIL-console-errors').catch(() => {});
-    console.log(`FAIL console-errors (${unexpected.length}):\n${[...new Set(unexpected)].map((e) => '  ' + e.slice(0, 300)).join('\n')}`);
+    console.log(`FAIL console-errors (${unexpected.length}):\n${listed}`);
+  } else if (unexpected.length) {
+    // A failed step's cause is often a server answer (a GraphQL error on a save): print what the run saw.
+    console.log(`     console errors seen before the failure (${unexpected.length}):\n${listed}`);
   }
   await browser.close();
 

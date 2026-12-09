@@ -1,8 +1,10 @@
+import { useLingui } from '@lingui/react';
 import { useUpdateRecordField } from '@/object-record/record-field/hooks/useUpdateRecordField';
 
 import { RECORD_TABLE_COLUMN_LAST_EMPTY_COLUMN_WIDTH_VARIABLE_NAME } from '@/object-record/record-table/constants/RecordTableColumnLastEmptyColumnWidthVariableName';
 import { RECORD_TABLE_COLUMN_MIN_WIDTH } from '@/object-record/record-table/constants/RecordTableColumnMinWidth';
 import { RECORD_TABLE_COLUMN_WITH_GROUP_LAST_EMPTY_COLUMN_WIDTH_VARIABLE_NAME } from '@/object-record/record-table/constants/RecordTableColumnWithGroupLastEmptyColumnWidthVariableName';
+import { getRecordColumnResizeOffset } from '@/object-record/record-index/utils/getRecordColumnResizeOffset';
 import { useRecordTableContextOrThrow } from '@/object-record/record-table/contexts/RecordTableContext';
 import { useResetTableRowSelection } from '@/object-record/record-table/hooks/internal/useResetTableRowSelection';
 import { recordTableWidthComponentState } from '@/object-record/record-table/states/recordTableWidthComponentState';
@@ -25,6 +27,7 @@ import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSe
 import { useSaveRecordFields } from '@/views/hooks/useSaveRecordFields';
 import { useStore } from 'jotai';
 import { useCallback, useState } from 'react';
+import { getLocaleTextDirection } from 'twenty-shared/translations';
 import {
   findById,
   findByProperty,
@@ -33,6 +36,8 @@ import {
 
 export const useResizeTableHeader = () => {
   const { recordTableId, visibleRecordFields } = useRecordTableContextOrThrow();
+  const { i18n } = useLingui();
+  const textDirection = getLocaleTextDirection(i18n.locale);
 
   const resizeFieldOffset = useAtomComponentStateCallbackState(
     resizeFieldOffsetComponentState,
@@ -95,7 +100,11 @@ export const useResizeTableHeader = () => {
 
       throwIfNotDefined(recordField, 'recordField');
 
-      const newResizeOffset = x - initialPointerPositionX;
+      const newResizeOffset = getRecordColumnResizeOffset({
+        pointerDeltaX: x - initialPointerPositionX,
+        uiZoom: 1,
+        textDirection,
+      });
 
       const newRecordFieldSizeWithOffset = recordField.size + newResizeOffset;
 
@@ -142,10 +151,11 @@ export const useResizeTableHeader = () => {
         `${newGroupSectionLastColumnWidth}px`,
       );
 
-      setResizeFieldOffset(x - initialPointerPositionX);
+      setResizeFieldOffset(newResizeOffset);
     },
     [
       initialPointerPositionX,
+      textDirection,
       recordField,
       recordTableId,
       visibleRecordFields,

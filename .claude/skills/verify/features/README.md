@@ -8,4 +8,6 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [listings.md](listings.md) - the Desouk market objects of the alameen app: Property, Sighting (price history), Listing, Area, the four-proofs view, the workspace boundary. Driven by `listings.mjs`.
 - [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and the اليوم sections مطابقات جديدة and متابعات النهارده. Driven by `leads.mjs`.
 
-Add a file here when a piece adds a feature (Arabic RTL), and add matching steps to `STEPS` in `verify.mjs`.
+- [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
+
+Add a file here when a piece adds a feature, and add matching steps to `STEPS` in `verify.mjs`.

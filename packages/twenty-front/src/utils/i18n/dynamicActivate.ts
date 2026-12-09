@@ -1,5 +1,10 @@
 import { i18n } from '@lingui/core';
-import { APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
+import {
+  APP_LOCALES,
+  getLocaleTextDirection,
+  SOURCE_LOCALE,
+} from 'twenty-shared/translations';
+import { withLatinDigits } from '~/utils/i18n/withLatinDigits';
 
 export const dynamicActivate = async (locale: keyof typeof APP_LOCALES) => {
   if (!Object.values(APP_LOCALES).includes(locale)) {
@@ -9,5 +14,8 @@ export const dynamicActivate = async (locale: keyof typeof APP_LOCALES) => {
   }
   const { messages } = await import(`../../locales/generated/${locale}.ts`);
   i18n.load(locale, messages);
-  i18n.activate(locale);
+  i18n.activate(locale, [withLatinDigits(locale)]);
+
+  document.documentElement.lang = locale;
+  document.documentElement.dir = getLocaleTextDirection(locale);
 };
