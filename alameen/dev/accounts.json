@@ -6,13 +6,23 @@
       "password": "mohamed@alameen.dev",
       "firstName": "محمد",
       "lastName": "الأمين",
-      "serverAdmin": true
+      "serverAdmin": true,
+      "locale": "ar-SA"
     },
     "dad": {
       "email": "dad@alameen.dev",
       "password": "dad@alameen.dev",
       "firstName": "الحاج",
-      "lastName": "الأمين"
+      "lastName": "الأمين",
+      "locale": "ar-SA"
+    },
+    "verify": {
+      "email": "verify@alameen.dev",
+      "password": "verify@alameen.dev",
+      "firstName": "حساب",
+      "lastName": "الاختبار",
+      "locale": "en",
+      "role": "Admin"
     }
   },
   "test": {
@@ -21,7 +31,8 @@
       "email": "boundary@alameen.dev",
       "password": "boundary@alameen.dev",
       "firstName": "Boundary",
-      "lastName": "Test"
+      "lastName": "Test",
+      "locale": "en"
     }
   }
 }

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
+import { rtlSteps } from './rtl.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -19,10 +20,11 @@ function readEnv() {
 const env = readEnv();
 const FRONT = `http://localhost:${env?.FRONT_PORT}`;
 const SERVER = `http://localhost:${env?.SERVER_PORT}`;
-// Mohamed's dev login (alameen/dev/accounts.json). VERIFY_PASSWORD exists only so the sign-in step can be shown
-// to fail on a wrong password.
+// The English verify login (alameen/dev/accounts.json `verify`, an Admin of عقارات الأمين), so the steps read
+// Twenty's English labels and a run never changes Mohamed's or Dad's language. VERIFY_PASSWORD exists only so
+// the sign-in step can be shown to fail on a wrong password.
 const { ours: ACCOUNTS } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
-const LOGIN = { email: ACCOUNTS.owner.email, password: process.env.VERIFY_PASSWORD ?? ACCOUNTS.owner.password };
+const LOGIN = { email: ACCOUNTS.verify.email, password: process.env.VERIFY_PASSWORD ?? ACCOUNTS.verify.password };
 // A person of the sample alameen/dev/seed.mjs makes: its row proves the people table loaded from the server.
 const SAMPLE_PERSON = 'أحمد (عينة)';
 
@@ -56,11 +58,14 @@ const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), f
 
 const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
+const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const STEPS = [
   {
     name: 'sign-in',
     async run({ page, expect }) {
-      await page.goto(FRONT);
+      // The app opens in Arabic before sign-in; ?locale=en makes this browser English until the member's own
+      // locale (en for the verify login) takes over after sign-in.
+      await page.goto(`${FRONT}/welcome?locale=en`);
       const email = page.getByPlaceholder('Email');
       const viaEmail = page.getByRole('button', { name: 'Continue with Email' });
       await email.or(viaEmail).first().waitFor();
@@ -138,6 +143,7 @@ const STEPS = [
   },
   ...listings,
   ...ours,
+  ...rtl,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.

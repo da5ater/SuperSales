@@ -52,10 +52,11 @@ browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const setup = await context.newPage();
 setup.setDefaultTimeout(30000);
-await setup.goto(FRONT);
-await setup.getByPlaceholder('Email').fill(ACCOUNTS.owner.email);
+// The English verify login, so the selectors below read Twenty's English labels (the app opens in Arabic).
+await setup.goto(`${FRONT}/welcome?locale=en`);
+await setup.getByPlaceholder('Email').fill(ACCOUNTS.verify.email);
 await setup.getByRole('button', { name: 'Continue', exact: true }).click();
-await setup.getByPlaceholder('Password').fill(ACCOUNTS.owner.password);
+await setup.getByPlaceholder('Password').fill(ACCOUNTS.verify.password);
 await setup.getByRole('button', { name: 'Sign in' }).click();
 await setup.getByPlaceholder('Password').waitFor({ state: 'hidden' });
 await setup.goto(`${FRONT}/objects/people`);
