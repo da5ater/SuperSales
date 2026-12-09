@@ -125,8 +125,8 @@ const say = (registry: Registry, row: Row): Row =>
       if (rule === 'SAYABLE') return [[key, row[key]]];
       if (typeof rule === 'object' && 'say' in rule) return [[key, project(row[key], parseSelection(rule.say))]];
       if (typeof rule === 'object' && 'pick' in rule) {
-        const linked = row[key] as Row | null;
-        return [[key, linked === null ? null : Object.fromEntries(rule.pick.map((field) => [field, linked[field] ?? null]))]];
+        const linked = row[key] as Row | null | undefined;
+        return [[key, linked == null ? null : Object.fromEntries(rule.pick.map((field) => [field, linked[field] ?? null]))]];
       }
       return [];
     }),
@@ -141,7 +141,7 @@ export const buildViviaContext = ({ listing, property, media, posts, questions }
   property: property === null ? null : say(PROPERTY_SAYABILITY, property),
   media: media
     .filter((m) => isViviaMedia(m, listing.id))
-    .slice().sort((a, b) => shotRank(a.shot) - shotRank(b.shot) || Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
+    .sort((a, b) => shotRank(a.shot) - shotRank(b.shot) || Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
     .map((m) => say(MEDIA_SAYABILITY, m)),
   posts: posts.map((p) => say(POST_SAYABILITY, p)),
   // Only approved answers: an open question has nothing for her to say.
