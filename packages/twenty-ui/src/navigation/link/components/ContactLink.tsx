@@ -38,6 +38,7 @@ export const ContactLink = ({
     <StyledClickableLink
       maxWidth={maxWidth}
       target="_blank"
+      dir="ltr"
       onClick={onClick}
       href={href}
     >

@@ -6,6 +6,7 @@ import { type MouseEvent } from 'react';
 type RoundedLinkProps = {
   href: string;
   label?: string;
+  dir?: 'ltr' | 'rtl' | 'auto';
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
   className?: string;
 };
@@ -43,6 +44,7 @@ const StyledLink = styled.a`
 export const RoundedLink = ({
   label,
   href,
+  dir,
   onClick,
   className,
 }: RoundedLinkProps) => {
@@ -60,6 +62,7 @@ export const RoundedLink = ({
       href={href}
       target="_blank"
       rel="noreferrer"
+      dir={dir}
       onClick={handleClick}
       className={className}
     >

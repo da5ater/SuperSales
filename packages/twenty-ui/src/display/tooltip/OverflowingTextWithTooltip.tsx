@@ -10,7 +10,10 @@ import { AppTooltip, TooltipDelay } from './AppTooltip';
 
 const spacing4 = themeCssVariables.spacing[4];
 
-const StyledOverflowingMultilineText = styled.div<{
+// Text a user typed (a name, a title) renders inside <bdi>, so a Latin name on an
+// Arabic page reads as one run. match-parent keeps the page's alignment instead
+// of the text's own direction.
+const StyledOverflowingMultilineText = styled.bdi<{
   isContentOverflowing: boolean;
   size: 'large' | 'small';
   displayedMaxRows: number;
@@ -23,6 +26,7 @@ const StyledOverflowingMultilineText = styled.div<{
   font-weight: inherit;
   max-width: 100%;
   overflow: hidden;
+  text-align: match-parent;
   text-decoration: inherit;
 
   text-overflow: ellipsis;
@@ -36,7 +40,7 @@ const StyledOverflowingMultilineText = styled.div<{
   overflow-wrap: break-word;
 `;
 
-const StyledOverflowingText = styled.div<{
+const StyledOverflowingText = styled.bdi<{
   isContentOverflowing: boolean;
   size: 'large' | 'small';
 }>`
@@ -45,8 +49,10 @@ const StyledOverflowingText = styled.div<{
   font-family: inherit;
   font-size: inherit;
 
+  display: block;
   font-weight: inherit;
   max-width: 100%;
+  text-align: match-parent;
   text-decoration: inherit;
 
   text-overflow: ellipsis;
@@ -89,7 +95,7 @@ export const OverflowingTextWithTooltip = ({
 }: OverflowingTextWithTooltipProps) => {
   const textElementId = `title-id-${+new Date()}`;
 
-  const textRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLElement>(null);
 
   const [isTitleOverflowing, setIsTitleOverflowing] = useState(false);
   const [shouldRenderTooltip, setShouldRenderTooltip] = useState(false);

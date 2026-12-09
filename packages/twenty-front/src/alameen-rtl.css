@@ -1,0 +1,63 @@
+/*
+ * Al-Amin runs right to left. Icons that point along the reading direction
+ * (back, forward, expand a nested menu, next page) turn around with it.
+ * `scale` is its own property, so it never fights a component's `transform`
+ * (a rotating chevron, an animated arrow). Icons that point at a place, not a
+ * reading direction, stay: arrow-up-right (opens elsewhere), arrow-back-up
+ * (undo).
+ */
+[dir='rtl'] .tabler-icon-chevron-left,
+[dir='rtl'] .tabler-icon-chevron-right,
+[dir='rtl'] .tabler-icon-chevrons-left,
+[dir='rtl'] .tabler-icon-chevrons-right,
+[dir='rtl'] .tabler-icon-chevron-left-pipe,
+[dir='rtl'] .tabler-icon-chevron-right-pipe,
+[dir='rtl'] .tabler-icon-chevron-compact-left,
+[dir='rtl'] .tabler-icon-chevron-compact-right,
+[dir='rtl'] .tabler-icon-arrow-left,
+[dir='rtl'] .tabler-icon-arrow-right,
+[dir='rtl'] .tabler-icon-arrow-narrow-left,
+[dir='rtl'] .tabler-icon-arrow-narrow-right,
+[dir='rtl'] .tabler-icon-caret-left,
+[dir='rtl'] .tabler-icon-caret-right {
+  scale: -1 1;
+}
+
+/*
+ * Arabic letters in Noto Sans Arabic, bundled here (no CDN). Twenty names
+ * Inter in many places (theme, index.css, inline styles), so instead of
+ * editing each font stack these faces join the Inter family for the Arabic
+ * blocks only: Latin keeps Inter, Arabic gets Noto Sans Arabic.
+ */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('./alameen-fonts/noto-sans-arabic-arabic-400-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('./alameen-fonts/noto-sans-arabic-arabic-500-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('./alameen-fonts/noto-sans-arabic-arabic-600-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
