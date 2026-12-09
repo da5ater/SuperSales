@@ -1,11 +1,27 @@
 {
   "ours": {
     "workspace": "عقارات الأمين",
-    "owner": { "email": "mohamed@alameen.dev", "password": "mohamed@alameen.dev", "firstName": "محمد", "lastName": "الأمين" },
-    "dad": { "email": "dad@alameen.dev", "password": "dad@alameen.dev", "firstName": "الحاج", "lastName": "الأمين" }
+    "owner": {
+      "email": "mohamed@alameen.dev",
+      "password": "mohamed@alameen.dev",
+      "firstName": "محمد",
+      "lastName": "الأمين",
+      "serverAdmin": true
+    },
+    "dad": {
+      "email": "dad@alameen.dev",
+      "password": "dad@alameen.dev",
+      "firstName": "الحاج",
+      "lastName": "الأمين"
+    }
   },
   "test": {
     "workspace": "مساحة اختبار",
-    "owner": { "email": "boundary@alameen.dev", "password": "boundary@alameen.dev", "firstName": "Boundary", "lastName": "Test" }
+    "owner": {
+      "email": "boundary@alameen.dev",
+      "password": "boundary@alameen.dev",
+      "firstName": "Boundary",
+      "lastName": "Test"
+    }
   }
 }

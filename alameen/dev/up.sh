@@ -161,6 +161,20 @@ fi
 seeded="$(node "$DEV_DIR/seed.mjs" 2>"$RUN_DIR/seed.log")" || { cat "$RUN_DIR/seed.log" >&2; die "seed.mjs failed (log: $RUN_DIR/seed.log)"; }
 log "sample data: $seeded"
 
+# Twenty's server admin (Settings > Admin Panel) is whoever signed up first, which is the hidden test login.
+# Move it to the owner flagged serverAdmin in accounts.json and off everyone else. Idempotent.
+ADMIN_EMAIL="$(node -p 'Object.values(require(process.argv[1])).flatMap(w => Object.values(w)).find(u => u && u.serverAdmin).email' "$DEV_DIR/accounts.json")"
+[[ "$ADMIN_EMAIL" =~ ^[a-z0-9.@_-]+$ ]] || die "accounts.json: no serverAdmin login (got '$ADMIN_EMAIL')"
+admin_shape() { psql_count "select string_agg(email, ',' order by email) from core.\"user\" where \"canAccessFullAdminPanel\" and \"canImpersonate\" and \"deletedAt\" is null"; }
+if [ "$(admin_shape)" != "$ADMIN_EMAIL" ]; then
+  psql_count "update core.\"user\" set \"canAccessFullAdminPanel\" = (email = '$ADMIN_EMAIL'), \"canImpersonate\" = (email = '$ADMIN_EMAIL')
+    where (\"canAccessFullAdminPanel\" or \"canImpersonate\") <> (email = '$ADMIN_EMAIL') or (\"canAccessFullAdminPanel\" <> \"canImpersonate\")" >/dev/null
+  [ "$(admin_shape)" = "$ADMIN_EMAIL" ] || die "could not make $ADMIN_EMAIL the server admin (admins now: $(admin_shape))"
+  log "server admin: $ADMIN_EMAIL"
+else
+  log "server admin already $ADMIN_EMAIL"
+fi
+
 LOGIN="$(node -p 'const a = require(process.argv[1]).ours; a.owner.email + " / " + a.owner.password + "   (workspace " + a.workspace + "; Dad: " + a.dad.email + " / " + a.dad.password + ")"' "$DEV_DIR/accounts.json")"
 SIGN_IN="$FRONT_URL/welcome?email=$(node -p 'encodeURIComponent(require(process.argv[1]).ours.owner.email)' "$DEV_DIR/accounts.json")"
 cat <<MSG
@@ -170,6 +184,7 @@ Al-Amin dev stack is up in $((SECONDS - START))s
   server  $SERVER_URL   (GraphQL $SERVER_URL/graphql)
   login   $LOGIN
   sign in $SIGN_IN   (email filled in)
+  admin   $ADMIN_EMAIL   (Settings > Admin Panel)
   logs    $RUN_DIR/*.log
   stop    alameen/dev/down.sh    (--wipe also deletes the database volume)
 MSG
