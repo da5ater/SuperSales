@@ -16,6 +16,9 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 
 import { createWywProfilingPlugin } from 'twenty-shared/vite';
 
+import { alameenLogicalDirectionInclude } from './alameen/alameenLogicalDirectionInclude';
+import { logicalDirectionPostcssPlugin } from './alameen/logicalDirectionPostcssPlugin';
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '');
 
@@ -239,6 +242,13 @@ export default defineConfig(({ mode }) => {
     css: {
       modules: {
         localsConvention: 'camelCaseOnly',
+      },
+      postcss: {
+        plugins: [
+          logicalDirectionPostcssPlugin({
+            include: alameenLogicalDirectionInclude,
+          }),
+        ],
       },
     },
     resolve: {
