@@ -112,7 +112,7 @@ export const SelectControl = ({
       <OverflowingTextWithTooltip
         text={
           selectedOption.contextualText
-            ? `${selectedOption.label} · ${selectedOption.contextualText}`
+            ? `${selectedOption.label} · ⁨${selectedOption.contextualText}⁩`
             : selectedOption.label
         }
       />
