@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { afterHash, beforeHash, type StoredMedia } from 'src/media/media-file';
+import { afterHash, beforeHash, DUPLICATE_TASK_TITLE, duplicateTask, SENT_DUPLICATE_TASK_TITLE, type StoredMedia, type Twin } from 'src/media/media-file';
 
 const photo = (overrides: Partial<StoredMedia> = {}): StoredMedia => ({
   id: 'self',
   name: 'مطبخ',
   kind: 'PHOTO',
   deletedAt: null,
+  listingId: 'L1',
   file: [{ fileId: 'f', url: 'http://x/file' }],
   checksum: null,
   thumbnail: null,
@@ -32,33 +33,73 @@ describe('beforeHash', () => {
 
 describe('afterHash', () => {
   it('keeps the first copy: writes its checksum and makes a photo thumbnail', () => {
-    expect(afterHash(photo(), 'h', null)).toEqual({ step: 'keep', writeChecksum: true, thumbnail: true });
-    expect(afterHash(photo({ kind: 'VIDEO' }), 'h', null)).toEqual({ step: 'keep', writeChecksum: true, thumbnail: false });
+    expect(afterHash(photo(), 'h', null, false)).toEqual({ step: 'keep', writeChecksum: true, thumbnail: true });
+    expect(afterHash(photo({ kind: 'VIDEO' }), 'h', null, false)).toEqual({ step: 'keep', writeChecksum: true, thumbnail: false });
   });
 
   it('writes nothing on a rerun', () => {
-    expect(afterHash(photo({ checksum: 'h', thumbnail: [{ fileId: 't' }] }), 'h', null)).toEqual({ step: 'unchanged' });
-    expect(afterHash(photo({ kind: 'DOCUMENT', checksum: 'h' }), 'h', null)).toEqual({ step: 'unchanged' });
+    expect(afterHash(photo({ checksum: 'h', thumbnail: [{ fileId: 't' }] }), 'h', null, false)).toEqual({ step: 'unchanged' });
+    expect(afterHash(photo({ kind: 'DOCUMENT', checksum: 'h' }), 'h', null, false)).toEqual({ step: 'unchanged' });
   });
 
   it('makes a missing thumbnail without rewriting the checksum', () => {
-    expect(afterHash(photo({ checksum: 'h' }), 'h', null)).toEqual({ step: 'keep', writeChecksum: false, thumbnail: true });
+    expect(afterHash(photo({ checksum: 'h' }), 'h', null, false)).toEqual({ step: 'keep', writeChecksum: false, thumbnail: true });
   });
 
-  it('rewrites the checksum when the file was replaced', () => {
-    expect(afterHash(photo({ checksum: 'old', thumbnail: [{ fileId: 't' }] }), 'new', null)).toEqual({
+  it('rewrites the checksum and remakes the thumbnail when a photo file was replaced', () => {
+    expect(afterHash(photo({ checksum: 'old', thumbnail: [{ fileId: 't' }] }), 'new', null, false)).toEqual({
       step: 'keep',
       writeChecksum: true,
-      thumbnail: false,
+      thumbnail: true,
     });
   });
 
   it('marks a later copy of the same bytes as the duplicate, restoring a trashed original', () => {
-    expect(afterHash(photo(), 'h', { id: 'first', deletedAt: null })).toEqual({ step: 'duplicate', twinId: 'first', restoreTwin: false });
-    expect(afterHash(photo(), 'h', { id: 'first', deletedAt: '2026-12-01T00:00:00Z' })).toEqual({
+    expect(afterHash(photo(), 'h', { id: 'first', deletedAt: null }, false)).toEqual({
+      step: 'duplicate',
+      twinId: 'first',
+      restoreTwin: false,
+      destroy: true,
+    });
+    expect(afterHash(photo(), 'h', { id: 'first', deletedAt: '2026-12-01T00:00:00Z' }, false)).toEqual({
       step: 'duplicate',
       twinId: 'first',
       restoreTwin: true,
+      destroy: true,
     });
+  });
+
+  it('never destroys a duplicate that was sent', () => {
+    expect(afterHash(photo(), 'h', { id: 'first', deletedAt: null }, true)).toEqual({ step: 'duplicate', twinId: 'first', restoreTwin: false, destroy: false });
+  });
+});
+
+describe('duplicateTask', () => {
+  const twin = (overrides: Partial<Twin> = {}): Twin => ({ id: 'first', deletedAt: null, name: 'مطبخ قديم', listingId: 'L1', listing: { name: 'شقة وسط البلد' }, ...overrides });
+
+  it('names the kept media, and nothing about listings when both are on the same one', () => {
+    const task = duplicateTask(photo(), twin(), true);
+    expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: مطبخ`);
+    expect(task.markdown).toContain('<bdi>مطبخ قديم</bdi>');
+    expect(task.markdown).not.toContain('عرض');
+    expect(task.listingId).toBeNull();
+  });
+
+  it('says where the kept photo is when it is on another listing, or on none', () => {
+    const other = duplicateTask(photo({ listingId: 'L2' }), twin(), true);
+    expect(other.markdown).toContain('الصورة دي موجودة على عرض <bdi>شقة وسط البلد</bdi>، غيّر العرض بتاعها لو عايزها هنا');
+    expect(other.listingId).toBe('L2');
+
+    const none = duplicateTask(photo({ listingId: 'L2' }), twin({ listingId: null, listing: null }), true);
+    expect(none.markdown).toContain('مش متحطة على أي عرض');
+    expect(none.listingId).toBe('L2');
+
+    expect(duplicateTask(photo({ listingId: null }), twin(), true).listingId).toBeNull();
+  });
+
+  it('says a sent duplicate stayed and that Vivia sends the kept one instead', () => {
+    const task = duplicateTask(photo(), twin(), false);
+    expect(task.title).toBe(`${SENT_DUPLICATE_TASK_TITLE}: مطبخ`);
+    expect(task.markdown).toContain('متشالش عشان اتبعت');
   });
 });
