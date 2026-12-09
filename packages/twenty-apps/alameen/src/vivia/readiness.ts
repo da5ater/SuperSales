@@ -46,6 +46,8 @@ const MIN_PHOTOS = 5;
 
 // Photos and videos count only when Vivia could send them (isViviaMedia: on this listing, public, hashed,
 // live, with a file, not a paper scan), so "ready" never promises a file she will not see.
+// The context counts the media viviaQuery read (the oldest VIVIA_LIST_LIMIT, 200, public, hashed and live
+// ones); the readiness job reads them all. They differ only past 200 such media on one listing.
 export const readiness = (
   listing: ReadinessListing,
   property: ReadinessProperty | null,

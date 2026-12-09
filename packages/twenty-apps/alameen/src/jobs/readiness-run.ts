@@ -24,7 +24,10 @@ const same = (stored: Listing, computed: Readiness) =>
   stored.viviaReady === computed.ready &&
   [...(stored.viviaMissing ?? [])].sort().join() === [...computed.missing].sort().join();
 
-export const runReadiness = async (api: Api, scope: 'all' | readonly string[], now: Date) => {
+// Passes at most: one, and a re-read after each pass that wrote.
+const MAX_PASSES = 3;
+
+const computeChanges = async (api: Api, scope: 'all' | readonly string[], now: Date) => {
   const listings =
     scope === 'all' ? await api.readAll<Listing>('listings', LISTING_FIELDS) : await readWhereIn<Listing>(api, 'listings', LISTING_FIELDS, 'id', scope);
   const properties = new Map(
@@ -37,9 +40,30 @@ export const runReadiness = async (api: Api, scope: 'all' | readonly string[], n
     const computed = readiness(listing, property, media.filter((m) => m.listingId === listing.id), now);
     return same(listing, computed) ? [] : [{ id: listing.id, value: computed }];
   });
-  const written = await api.updateByValue('Listing', 'Listings', changes, ({ ready, missing }) => ({ viviaReady: ready, viviaMissing: missing }));
+  return { changes, read: { listings: listings.length, properties: properties.size, media: media.length } };
+};
 
-  return { read: { listings: listings.length, properties: properties.size, media: media.length }, written };
+// Runs overlap (twenty photos dropped at once start dozens), and the last to write need not be the last to
+// read, so a run that wrote reads its listings again and writes until a read after its own write agrees: the
+// last writer always checks, so a stale result never stays. A guard filter cannot do it: Twenty has no
+// equality filter on a multi-select (viviaMissing). Runs that still disagree after MAX_PASSES are left to the
+// nightly run.
+export const runReadiness = async (api: Api, scope: 'all' | readonly string[], now: Date) => {
+  let ids = scope;
+  let read: Awaited<ReturnType<typeof computeChanges>>['read'] | null = null;
+  let written = 0;
+  let passes = 0;
+
+  while (passes < MAX_PASSES) {
+    passes++;
+    const pass = await computeChanges(api, ids, now);
+    read ??= pass.read;
+    if (pass.changes.length === 0) break;
+    written += await api.updateByValue('Listing', 'Listings', pass.changes, ({ ready, missing }) => ({ viviaReady: ready, viviaMissing: missing }));
+    ids = pass.changes.map((c) => c.id);
+  }
+
+  return { read: read!, written, passes };
 };
 
 // The listings of a property, for the property trigger.

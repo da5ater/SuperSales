@@ -88,4 +88,43 @@ describe('runReadiness', () => {
     expect(tables.listings[0].viviaMissing).toBeNull();
     expect(tables.listings[2].viviaMissing).toEqual(['FIVE_PHOTOS', 'SHOT_LIVING_ROOM', 'SHOT_VIEW', 'SHOT_BUILDING', 'EDITED_VIDEO']);
   });
+
+  it('leaves the newer result when a run that read earlier writes last', async () => {
+    const photo = (id: string, shot: string) => ({
+      id, listingId: 'L1', visibility: 'PUBLIC', kind: 'PHOTO', stage: 'EDITED', shot, checksum: id, deletedAt: null, file: [{ fileId: id }],
+    });
+    const tables = {
+      listings: listings(2),
+      properties: [{ id: 'P', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
+      medias: [photo('k', 'KITCHEN')],
+    };
+    const { api } = fakeApi(tables);
+    // Run A reads the media, then waits while a bath photo arrives and run B reads, computes and writes.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held = false;
+    const slowApi = {
+      ...api,
+      readAll: async <T>(plural: string, fields: string, filter?: string): Promise<T[]> => {
+        const rows = await api.readAll<T>(plural, fields, filter);
+        if (plural === 'medias' && !held) {
+          held = true;
+          await gate;
+        }
+        return rows;
+      },
+    };
+
+    const runA = runReadiness(slowApi, ['L1'], NOW);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    tables.medias.push(photo('b', 'BATH'));
+    await runReadiness(api, ['L1'], NOW);
+    const newer = [...(tables.listings[1].viviaMissing as string[])];
+    expect(newer).not.toContain('SHOT_BATH');
+    release();
+    await runA;
+
+    expect(tables.listings[1].viviaMissing).toEqual(newer);
+  });
 });
+
