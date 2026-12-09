@@ -96,16 +96,22 @@ try {
   await shoot(page, 5, 'properties', rows);
   await page.goto(`${FRONT}/object/person/${agent}`);
   await shoot(page, 6, 'person-record', page.getByText('سعيد', { exact: false }).first());
-  await page.goto(`${FRONT}/settings/profile/appearance`);
-  await shoot(page, 7, 'settings-appearance', page.locator('main, [data-testid="settings-page"], body').first());
+  // Settings > Experience (SettingsPath.Experience): the language picker shows the current language.
+  await page.goto(`${FRONT}/settings/experience`);
+  await shoot(page, 7, 'settings-experience', page.getByText(/^(English|Arabic|العربية)$/).first());
   // Listings for sale that are available: two filters from the URL (filterUrlQueryParamsSchema).
   await page.goto(`${FRONT}/objects/listings?filter[dealType][IS][]=SALE&filter[status][IS][]=AVAILABLE`);
   await shoot(page, 8, 'listings-filtered', rows);
   await page.goto(`${FRONT}/objects/people`);
   await rows.waitFor();
+  // Search results prove the menu answered: more sample names on screen than the table alone shows.
+  const sample = page.getByText(/\(عينة\)/);
+  const inTable = await sample.count();
   await page.keyboard.press('Control+k');
   await page.keyboard.type('عينة');
-  await shoot(page, 9, 'command-menu', page.getByText('أحمد', { exact: false }).last());
+  await page.waitForFunction((n) => [...document.querySelectorAll('body *')].filter((e) => e.children.length === 0 && /\(عينة\)/.test(e.textContent)).length > n, inTable, { timeout: 15000 })
+    .catch(() => errors.push('command menu: no search result for عينة within 15s'));
+  await shoot(page, 9, 'command-menu', page.locator('input').last());
   await context.close();
 } finally {
   await browser.close();
