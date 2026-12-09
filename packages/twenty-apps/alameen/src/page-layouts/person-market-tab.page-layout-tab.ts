@@ -7,7 +7,7 @@ const KEY = 'pageLayout.person.market';
 
 // Twenty's Person record page (twenty-shared STANDARD_PAGE_LAYOUT_UNIVERSAL_IDENTIFIERS
 // .personRecordPage, not exported by the npm twenty-sdk 2.9.0).
-const PERSON_RECORD_PAGE = '20202020-a102-4002-8002-ae0a1ea11002';
+export const PERSON_RECORD_PAGE = '20202020-a102-4002-8002-ae0a1ea11002';
 
 // A tab on Twenty's Person page: the sightings this person posted and the listings they own.
 export default definePageLayoutTab({

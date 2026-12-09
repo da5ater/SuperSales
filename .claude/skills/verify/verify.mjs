@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leadsSteps } from './leads.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
 import { rtlSteps } from './rtl.mjs';
@@ -58,6 +59,7 @@ const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), f
 
 const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
+const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const STEPS = [
   {
@@ -95,7 +97,10 @@ const STEPS = [
   {
     name: 'create-person',
     async run({ page, expect }) {
+      // A name typed while Twenty is still creating the row can be lost (the row stays nameless): wait for the create.
+      const created = page.waitForResponse((r) => r.url().endsWith('/graphql') && (r.request().postData() ?? '').includes('createPerson'));
       await page.getByRole('button', { name: PEOPLE.create }).click();
+      await created;
       const first = page.getByPlaceholder(zw('First name'));
       await first.fill(person.first);
       await page.keyboard.press('Tab'); // the name is one composite field: Tab moves first name to last name
@@ -147,6 +152,7 @@ const STEPS = [
   },
   ...listings,
   ...ours,
+  ...leads,
   ...rtl,
 ];
 
@@ -252,7 +258,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [listings, ours]) {
+    for (const steps of [listings, ours, leads]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }

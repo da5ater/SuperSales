@@ -71,10 +71,12 @@ const metadata = (query, variables) => call('metadata', key, query, variables);
 const id = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
 const AREA = { center: id(1, 1), army: id(1, 2) };
 const OFFICE = { partner: id(5, 1), plain: id(5, 2), latin: id(5, 3) };
-const PERSON = { owner1: id(6, 1), agent: id(6, 2), owner2: id(6, 3) };
+const PERSON = { owner1: id(6, 1), agent: id(6, 2), owner2: id(6, 3), buyer: id(6, 4), seller: id(6, 5) };
 const PROPERTY = { flat: id(2, 1), house: id(2, 2), land: id(2, 3) };
 const LISTING = { flat: id(3, 1), house: id(3, 2), stale: id(3, 3) };
 const SIGHTING = { flat1: id(4, 1), flat2: id(4, 2), land: id(4, 3) };
+const WISH = { flat: id(7, 1) };
+const WISH_AREA = { center: id(8, 1), army: id(8, 2) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
   const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
@@ -85,6 +87,8 @@ if (process.argv.includes('--ids')) {
     workspace: WORKSPACE, today: pageLayouts.find((p) => p.name === 'اليوم')?.id ?? null, officesView: views.find((v) => v.name === 'المكاتب')?.id ?? null,
     area: AREA.center, property: PROPERTY.flat, listing: LISTING.flat, staleListing: LISTING.stale, callTask: taskTargets.edges[0]?.node.task ?? null,
     partnerOffice: OFFICE.partner, latinOffice: OFFICE.latin, person: PERSON.owner1, agent: PERSON.agent,
+    buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
+    leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
   }, null, 2));
   process.exit(0);
 }
@@ -165,6 +169,11 @@ const SAMPLE = [
     { id: PERSON.owner1, name: { firstName: 'أحمد', lastName: '(عينة)' }, phones: phone('11') },
     { id: PERSON.agent, name: { firstName: 'سعيد', lastName: '(عينة)' }, phones: phone('12'), companyId: OFFICE.partner },
     { id: PERSON.owner2, name: { firstName: 'محمود', lastName: '(عينة)' }, phones: phone('13') },
+    // A buyer whose wish (below) the flat listing meets, and a seller not listed yet.
+    { id: PERSON.buyer, name: { firstName: 'هالة', lastName: '(عينة)' }, phones: phone('14'), buyerStage: 'QUALIFIED', temperature: 'HOT',
+      leadSource: 'GROUP', followUpAt: daysAgo(0) },
+    { id: PERSON.seller, name: { firstName: 'عادل', lastName: '(عينة)' }, phones: phone('15'), sellerStage: 'CALL', temperature: 'WARM',
+      leadSource: 'SIGN', priceWanted: egp(2_500_000) },
   ]],
   ['properties', 'Property', [
     { id: PROPERTY.flat, name: 'شقة ١٢٠ متر - وسط البلد (عينة)', propertyType: 'APARTMENT', areaId: AREA.center, sizeM2: 120, finishing: 'LUX', licenceStatus: 'LICENSED' },
@@ -188,10 +197,21 @@ const SAMPLE = [
     { id: SIGHTING.land, name: 'يافطة أرض شارع الجيش (عينة)', propertyId: PROPERTY.land, source: 'SIGN',
       dealType: 'SALE', priceUnit: 'TOTAL', price: egp(3_200_000), seenAt: daysAgo(6) },
   ]],
+  // An apartment in either area for 1.5M to 2M cash: the flat listing (1.8M, وسط البلد) and its two posts match.
+  ['wishes', 'Wish', [
+    { id: WISH.flat, name: 'شقة في وسط البلد أو شارع الجيش (عينة)', buyerId: PERSON.buyer, dealType: 'SALE', propertyTypes: ['APARTMENT'],
+      budgetMin: egp(1_500_000), budgetMax: egp(2_000_000), paymentMode: 'CASH' },
+  ]],
+  ['wishAreas', 'WishArea', [
+    { id: WISH_AREA.center, name: 'وسط البلد - دسوق (عينة)', wishId: WISH.flat, areaId: AREA.center },
+    { id: WISH_AREA.army, name: 'شارع الجيش - دسوق (عينة)', wishId: WISH.flat, areaId: AREA.army },
+  ]],
 ];
 const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
-const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit']);
-const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? v : literal(v)}`).join(', ')} }`;
+const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
+  'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes']);
+const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
+const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 
 let created = 0;
@@ -206,7 +226,7 @@ for (const [plural, singular, rows] of SAMPLE) {
 if (created) {
   said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
-  for (const name of ['listing-freshness', 'area-price-rollup']) {
+  for (const name of ['listing-freshness', 'area-price-rollup', 'match-nightly']) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',

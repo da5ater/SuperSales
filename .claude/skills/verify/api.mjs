@@ -21,14 +21,23 @@ export const workspaceApi = ({ SERVER, DEV }) => {
       body: JSON.stringify({ query, variables }),
     });
     const body = await res.json();
+    // A dev API key gets 100 requests a minute: wait the limit out rather than fail a step on it.
+    if (body.errors?.some((e) => e.message.startsWith('Limit reached'))) {
+      console.log('     (dev API key rate limit: waiting a minute)');
+      await new Promise((resolve) => setTimeout(resolve, 61_000));
+      return call(workspace, endpoint, query, variables);
+    }
     if (body.errors?.length) throw new Error(`${endpoint} as ${workspace}: ${body.errors.map((e) => e.message).join(' | ')}`);
     return body.data;
   };
   const graphql = (workspaceId, query, variables) => call(workspaceId, 'graphql', query, variables);
   const metadata = (workspaceId, query, variables) => call(workspaceId, 'metadata', query, variables);
   // Runs one of the app's logic functions now, in our workspace; returns the function's own summary.
+  // The functions' ids are read once per run: every request counts against the key's 100 a minute.
+  let functions = null;
   const runJob = async (name, payload = {}) => {
-    const fn = (await metadata(OURS, '{ findManyLogicFunctions { id name } }')).findManyLogicFunctions.find((f) => f.name === name);
+    functions ??= (await metadata(OURS, '{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
+    const fn = functions.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name} in our workspace: is the app installed?`);
     const { executeOneLogicFunction: result } = await metadata(
       OURS,

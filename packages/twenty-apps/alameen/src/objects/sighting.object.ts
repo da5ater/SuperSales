@@ -7,7 +7,7 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, options } from 'src/fields';
-import { PERSON, PROPERTY, SIGHTING } from 'src/ids';
+import { MATCH, PERSON, PROPERTY, SIGHTING } from 'src/ids';
 
 const F = SIGHTING.field;
 
@@ -161,6 +161,16 @@ export default defineObject({
       icon: 'IconNotes',
       isNullable: true,
       defaultValue: null,
+    },
+    {
+      universalIdentifier: F.matches,
+      name: 'matches',
+      type: FieldType.RELATION,
+      label: 'مطابقات',
+      icon: 'IconArrowsJoin',
+      relationTargetObjectMetadataUniversalIdentifier: MATCH.object,
+      relationTargetFieldMetadataUniversalIdentifier: MATCH.field.sighting,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
     },
     ...arabicDefaultFields(F),
   ],
