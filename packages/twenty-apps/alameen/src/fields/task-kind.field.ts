@@ -17,5 +17,6 @@ export default defineField({
   options: options(TASK.taskKind, [
     ['OWNER_CALL', 'تأكيد العرض مع المالك', 'orange'],
     ['OWNER_ESCALATION', 'تأكيد تاني مع المالك', 'red'],
+    ['DUPLICATE_MEDIA', 'صورة مكررة اتشالت', 'gray'],
   ]),
 });

@@ -242,6 +242,9 @@ export const MEDIA = objectIds('media', [
   'property',
   'listing',
   'sends',
+  'thumbnail',
+  'widthPx',
+  'heightPx',
 ]);
 
 export const POST = objectIds('post', [
@@ -313,4 +316,5 @@ export const LOGIC_FUNCTION_B9 = {
   listingReadiness: uid('logicFunction.listingReadiness'),
   propertyReadiness: uid('logicFunction.propertyReadiness'),
   mediaReadiness: uid('logicFunction.mediaReadiness'),
+  mediaFile: uid('logicFunction.mediaFile'),
 };

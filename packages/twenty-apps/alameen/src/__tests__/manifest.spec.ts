@@ -67,11 +67,13 @@ const HIDDEN_DEFAULT_FIELDS = new Set([
 ]);
 
 let manifest: Manifest;
+let outputDir: string;
 
 beforeAll(async () => {
   const result = await appBuild({ appPath: APP_PATH });
 
   if (!result.success) throw new Error(result.error.message);
+  outputDir = result.data.outputDir;
   manifest = JSON.parse(
     readFileSync(join(result.data.outputDir, 'manifest.json'), 'utf8'),
   );
@@ -236,6 +238,15 @@ describe('alameen manifest', () => {
     }
 
     expect(mismatched).toEqual([]);
+  });
+
+  // sharp's native binary cannot be bundled: the function must load it at run time from the deps layer
+  // (src/media/thumbnail.ts). Bundled, it builds fine and fails only when a photo arrives.
+  it('leaves sharp out of the media-file bundle', () => {
+    const bundle = readFileSync(join(outputDir, 'src/logic-functions/media-file.logic-function.mjs'), 'utf8');
+
+    expect(bundle).toContain('createRequire(import.meta.url)("sharp")');
+    expect(bundle.length).toBeLessThan(100_000);
   });
 });
 

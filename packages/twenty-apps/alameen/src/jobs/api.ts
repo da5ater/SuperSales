@@ -122,7 +122,43 @@ export const createApi = () => {
   // updateByValueIds, returning how many rows it wrote.
   const updateByValue = async <V>(...args: Parameters<typeof updateByValueIds<V>>): Promise<number> => (await updateByValueIds(...args)).length;
 
-  return { gql, metadata, readAll, readWhereIn, createMany, updateByValue, updateByValueIds, calls: () => calls };
+  // Uploads bytes as a temporary file for one FILES field (by its universalIdentifier), the way Twenty's own
+  // upload does; a record then links it with { fileId, label }. Needs the role's UPLOAD_FILE flag.
+  const uploadFile = async (bytes: Uint8Array, filename: string, contentType: string, fieldUniversalIdentifier: string): Promise<string> => {
+    calls++;
+    const form = new FormData();
+    form.append(
+      'operations',
+      JSON.stringify({
+        query: `mutation($file: Upload!, $field: String!) {
+          uploadFilesFieldFileByUniversalIdentifier(file: $file, fieldMetadataUniversalIdentifier: $field) { id } }`,
+        variables: { file: null, field: fieldUniversalIdentifier },
+      }),
+    );
+    form.append('map', JSON.stringify({ 0: ['variables.file'] }));
+    form.append('0', new Blob([bytes as BlobPart], { type: contentType }), filename);
+    const response = await fetch(`${process.env.TWENTY_API_URL}/metadata`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.TWENTY_APP_ACCESS_TOKEN}`, 'x-apollo-operation-name': 'upload' },
+      body: form,
+    });
+    const body = await response.json();
+
+    if (!response.ok || body.errors?.length) throw new Error(`upload ${response.status}: ${JSON.stringify(body.errors ?? body)}`);
+    return body.data.uploadFilesFieldFileByUniversalIdentifier.id;
+  };
+
+  // A file's bytes from its signed url. The url is built from Twenty's public SERVER_URL; the function reaches
+  // the server at TWENTY_API_URL, so only the path and the token are kept.
+  const download = async (signedUrl: string) => {
+    calls++;
+    const { pathname, search } = new URL(signedUrl);
+    const response = await fetch(`${process.env.TWENTY_API_URL}${pathname}${search}`);
+    if (!response.ok || !response.body) throw new Error(`download ${response.status}: ${pathname}`);
+    return response.body;
+  };
+
+  return { gql, metadata, readAll, readWhereIn, createMany, updateByValue, updateByValueIds, uploadFile, download, calls: () => calls };
 };
 
 const DUPLICATE = 'A duplicate entry was detected';
