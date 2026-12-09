@@ -9,7 +9,7 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, options } from 'src/fields';
-import { LISTING, PERSON, PROPERTY } from 'src/ids';
+import { LISTING, MATCH, PERSON, PROPERTY } from 'src/ids';
 
 const F = LISTING.field;
 
@@ -221,6 +221,16 @@ export default defineObject({
       icon: 'IconSignature',
       isNullable: true,
       defaultValue: null,
+    },
+    {
+      universalIdentifier: F.matches,
+      name: 'matches',
+      type: FieldType.RELATION,
+      label: 'مطابقات',
+      icon: 'IconArrowsJoin',
+      relationTargetObjectMetadataUniversalIdentifier: MATCH.object,
+      relationTargetFieldMetadataUniversalIdentifier: MATCH.field.listing,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
     },
     ...arabicDefaultFields(F),
   ],
