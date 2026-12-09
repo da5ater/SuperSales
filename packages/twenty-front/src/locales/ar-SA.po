@@ -12610,7 +12610,7 @@ msgstr "دعم ذو أولوية"
 #: src/modules/auth/sign-in-up/components/FooterNote.tsx
 #: src/modules/auth/sign-in-up/components/FooterNote.tsx
 msgid "Privacy Policy"
-msgstr "\\\\"
+msgstr "سياسة الخصوصية"
 
 #. js-lingui-id: zwBp5t
 #: src/pages/settings/applications/tabs/SettingsApplicationRegistrationDistributionTab.tsx
@@ -12640,7 +12640,7 @@ msgstr "جار المعالجة..."
 #: src/pages/settings/profile/SettingsProfile.tsx
 #: src/modules/settings/hooks/useSettingsNavigationItems.tsx
 msgid "Profile"
-msgstr "\\\\"
+msgstr "الملف الشخصي"
 
 #. js-lingui-id: 6Fs5Ks
 #: src/utils/title-utils.ts
@@ -12894,7 +12894,7 @@ msgstr "تلقي بريد إلكتروني يحتوي على رابط تعيين
 #. js-lingui-id: v3xM25
 #: src/modules/settings/profile/components/SetOrChangePassword.tsx
 msgid "Receive an email containing password update link"
-msgstr "\\\\"
+msgstr "تلقي بريد إلكتروني يحتوي على رابط تحديث كلمة المرور"
 
 #. js-lingui-id: ZVr1+K
 #: src/modules/settings/admin-panel/health-status/components/SettingsAdminWorkerMetricsGraph.tsx
@@ -13070,17 +13070,17 @@ msgstr ""
 #: src/pages/settings/developers/api-keys/SettingsDevelopersApiKeyDetail.tsx
 #: src/pages/settings/developers/api-keys/SettingsDevelopersApiKeyDetail.tsx
 msgid "Regenerate an API key"
-msgstr "\\\\"
+msgstr "إعادة إنشاء مفتاح API"
 
 #. js-lingui-id: Mwqo5m
 #: src/pages/settings/developers/api-keys/SettingsDevelopersApiKeyDetail.tsx
 msgid "Regenerate key"
-msgstr "\\\\"
+msgstr "إعادة إنشاء المفتاح"
 
 #. js-lingui-id: D+Mv78
 #: src/pages/settings/developers/api-keys/SettingsDevelopersApiKeyDetail.tsx
 msgid "Regenerate Key"
-msgstr "\\\\"
+msgstr "إعادة إنشاء المفتاح"
 
 #. js-lingui-id: uJ+Ve2
 #: src/pages/settings/admin-panel/SettingsAdminNewAiProvider.tsx
@@ -13133,7 +13133,7 @@ msgstr "نسبية"
 #. js-lingui-id: 5icoS1
 #: src/pages/settings/community/SettingsCommunity.tsx
 msgid "Releases"
-msgstr "\\\\"
+msgstr "الإصدارات"
 
 #. js-lingui-id: HpK/8d
 #: src/modules/settings/domains/components/SettingsCustomDomain.tsx
@@ -13160,7 +13160,7 @@ msgstr "جارٍ إعادة التحميل..."
 #: src/modules/spreadsheet-import/steps/components/ValidationStep/ValidationStep.tsx
 #: src/modules/object-record/record-group/components/RecordGroupReorderConfirmationModal.tsx
 msgid "Remove"
-msgstr "\\\\"
+msgstr "إزالة"
 
 #. js-lingui-id: XABoh4
 #. placeholder {0}: favoritesEdit.navigationMenuItemCount
@@ -13485,7 +13485,7 @@ msgstr "النتيجة"
 #: src/modules/side-panel/pages/search/components/SidePanelSearchRecordsPage.tsx
 #: src/modules/navigation-menu-item/edit/side-panel/components/SidePanelNewSidebarItemRecordSubPage.tsx
 msgid "Results"
-msgstr "\\\\"
+msgstr "النتائج"
 
 #. js-lingui-id: v39wLo
 #: src/modules/workflow/workflow-steps/workflow-actions/delay-actions/components/WorkflowEditActionDelay.tsx
@@ -13611,7 +13611,7 @@ msgstr ""
 #: src/modules/settings/roles/role-permissions/object-level-permissions/object-form/components/SettingsRolePermissionsObjectLevelObjectForm.tsx
 #: src/modules/settings/roles/role/components/SettingsRole.tsx
 msgid "Roles"
-msgstr "\\\\"
+msgstr "الأدوار"
 
 #. js-lingui-id: Qz0FZ3
 #: src/modules/settings/billing/components/SettingsBillingCreditsSection.tsx
@@ -13672,7 +13672,7 @@ msgstr ""
 #. js-lingui-id: UX0N2y
 #: src/modules/object-record/record-table/empty-state/utils/getEmptyStateSubTitle.ts
 msgid "Run a workflow and return here to view its executions"
-msgstr "\\\\"
+msgstr "شغّل سير عمل ثم عد هنا لعرض عمليات تنفيذه"
 
 #. js-lingui-id: rRyKdg
 #: src/modules/settings/roles/role-permissions/permission-flags/hooks/useActionRolePermissionFlagConfig.ts
@@ -13788,7 +13788,7 @@ msgstr "SDK"
 #: src/modules/command-menu-item/engine-command/constants/EngineComponentKeyHeadlessComponentMap.tsx
 #: src/modules/command-menu-item/engine-command/constants/EngineComponentKeyHeadlessComponentMap.tsx
 msgid "Search"
-msgstr "\\\\"
+msgstr "بحث"
 
 #. js-lingui-id: g2dQp/
 #: src/modules/settings/roles/role-permissions/object-level-permissions/record-level-permissions/components/SettingsRolePermissionsObjectLevelRecordLevelPermissionMeValueSelect.tsx
@@ -13962,7 +13962,7 @@ msgstr "بحث عن العملة"
 #: src/modules/object-record/object-options-dropdown/components/ObjectOptionsDropdownCalendarFieldsContent.tsx
 #: src/modules/object-record/advanced-filter/components/AdvancedFilterFieldSelectSearchInput.tsx
 msgid "Search fields"
-msgstr "\\\\"
+msgstr "حقول البحث"
 
 #. js-lingui-id: rXrG+N
 #: src/modules/settings/accounts/components/message-folders/SettingsAccountsMessageFoldersCard.tsx
@@ -14096,7 +14096,7 @@ msgstr "مفتاح الوصول السري"
 #: src/pages/settings/general/SettingsGeneral.tsx
 #: src/modules/settings/roles/role-permissions/permission-flags/hooks/useSettingsRolePermissionFlagConfig.ts
 msgid "Security"
-msgstr "\\\\"
+msgstr "الأمان"
 
 #. js-lingui-id: i0zibG
 #: src/modules/settings/roles/role-permissions/object-level-permissions/utils/objectPermissionKeyToHumanReadableText.ts
@@ -14336,7 +14336,7 @@ msgstr "اختر القيمة الافتراضية لهذا الحقل المن�
 #. js-lingui-id: xraglu
 #: src/modules/settings/developers/components/SettingsDevelopersWebhookForm.tsx
 msgid "Select the events you wish to send to this endpoint"
-msgstr "\\\\"
+msgstr "اختر الأحداث التي تريد إرسالها إلى نقطة النهاية هذه"
 
 #. js-lingui-id: +xn1pe
 #: src/modules/spreadsheet-import/steps/components/SelectSheetStep/SelectSheetStep.tsx
@@ -14361,7 +14361,7 @@ msgstr "حدد النماذج التي ستظهر كموصى بها في منت�
 #. js-lingui-id: AXTJAW
 #: src/pages/settings/profile/appearance/components/SettingsExperience.tsx
 msgid "Select your preferred language"
-msgstr "\\\\"
+msgstr "اختر لغتك المفضلة"
 
 #. js-lingui-id: JlFcis
 #: src/modules/side-panel/pages/compose-email/components/SidePanelComposeEmailPage.tsx
@@ -14373,7 +14373,7 @@ msgstr ""
 #. js-lingui-id: mjK8F3
 #: src/pages/settings/members/tabs/SettingsWorkspaceMembersInviteTab.tsx
 msgid "Send an invite email to your team"
-msgstr "\\\\"
+msgstr "أرسل دعوة عبر البريد الإلكتروني إلى فريقك"
 
 #. js-lingui-id: 65dxv8
 #: src/modules/workflow/workflow-run/observability/WorkflowRunStepLogsEmailDetail.tsx
@@ -14492,7 +14492,7 @@ msgstr "عيّن اسم النطاق العام لديك وقم بتكوين س�
 #. js-lingui-id: tn41zE
 #: src/modules/settings/domains/components/SettingsSubdomain.tsx
 msgid "Set the name of your subdomain"
-msgstr "\\\\"
+msgstr "عيّن اسم النطاق الفرعي الخاص بك"
 
 #. js-lingui-id: tG3Y2G
 #: src/modules/views/view-picker/components/ViewPickerContentCreateMode.tsx
@@ -14540,7 +14540,7 @@ msgstr "إعداد قاعدة البيانات الخاصة بك..."
 #: src/modules/object-record/record-merge/hooks/useMergeRecordsContainerTabs.ts
 #: src/modules/navigation/components/NavigationDrawerOtherSection.tsx
 msgid "Settings"
-msgstr "\\ا\\ل\\إ\\ع\\د\\ا\\د\\ا\\ت"
+msgstr "الإعدادات"
 
 #. js-lingui-id: uXW4pg
 #: src/modules/settings/roles/role-permissions/permission-flags/components/SettingsRolePermissionsSettingsSection.tsx
