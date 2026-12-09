@@ -59,6 +59,14 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // When the server last saved a record, in epoch ms.
   const updatedAt = async (plural, id) =>
     Date.parse((await gql(`{ ${plural}(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt } } } }`))[plural].edges[0].node.updatedAt);
+  // When the server last saved a listing, once the readiness function has saved its checklist (viviaMissing set).
+  const readinessSaved = async (id, timeoutMs = 30_000) => {
+    for (const end = Date.now() + timeoutMs; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) {
+      const node = (await gql(`{ listings(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt viviaMissing } } } }`)).listings.edges[0].node;
+      if (node.viviaMissing !== null) return Date.parse(node.updatedAt);
+    }
+    throw new Error(`readiness never saved listing ${id}'s checklist within ${timeoutMs} ms`);
+  };
   // The sample wish's live Matches, which the handoff shows: the steps must leave them as they found them.
   const sampleMatches = async () =>
     (await gql(`{ matches(filter: { wishId: { eq: "${SAMPLE.wish}" } }) { edges { node { id } } } }`)).matches.edges.map((e) => e.node.id).sort().join(',');
@@ -351,7 +359,9 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'match-lookback-edge',
       async run() {
         const edge = await createListing(probe.edge, { price: 1_700_000 });
-        const at = await updatedAt('listings', edge);
+        // The readiness function (B9) saves the new listing's checklist a moment after create, which moves updatedAt;
+        // read the edge only after that save, or the window edge moves under the step.
+        const at = await readinessSaved(edge);
         const outside = await runMatch(at + RECENT_MS + 1);
         if (outside.read.changedOffers !== 0 || outside.read.changedWishes !== 0) {
           throw new Error(`a run whose window ends a millisecond after the listing saw changes: ${JSON.stringify(outside.read)}`);
