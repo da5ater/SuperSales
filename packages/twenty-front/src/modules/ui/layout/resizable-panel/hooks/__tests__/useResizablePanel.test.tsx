@@ -10,13 +10,13 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <I18nProvider i18n={i18n}>{children}</I18nProvider>
 );
 
-// Drags the right-hand edge of a 200px panel 50px to the left.
-const dragRightEdgeLeft = () => {
+// Drags the edge of a 200px panel from x=500 to x=500+deltaX.
+const dragEdge = (side: 'left' | 'right', deltaX: number) => {
   const onWidthChange = jest.fn();
   const { result } = renderHook(
     () =>
       useResizablePanel({
-        side: 'right',
+        side,
         constraints: { min: 100, max: 400 },
         currentWidth: 200,
         onWidthChange,
@@ -32,14 +32,16 @@ const dragRightEdgeLeft = () => {
     } as React.MouseEvent);
   });
   act(() => {
-    fireEvent.mouseMove(document, { clientX: 450 });
+    fireEvent.mouseMove(document, { clientX: 500 + deltaX });
   });
   act(() => {
-    fireEvent.mouseUp(document, { clientX: 450 });
+    fireEvent.mouseUp(document, { clientX: 500 + deltaX });
   });
 
   return onWidthChange;
 };
+
+const dragRightEdgeLeft = () => dragEdge('right', -50);
 
 describe('useResizablePanel', () => {
   it('narrows the panel when its edge moves left, left to right', async () => {
@@ -53,5 +55,13 @@ describe('useResizablePanel', () => {
     await act(() => dynamicActivate('ar-SA'));
 
     expect(dragRightEdgeLeft()).toHaveBeenCalledWith(250);
+  });
+
+  // The side panel's edge is side="left": in Arabic it sits on the right of
+  // the panel, so dragging it right widens the panel.
+  it('widens the side panel when its mirrored edge moves right, right to left', async () => {
+    await act(() => dynamicActivate('ar-SA'));
+
+    expect(dragEdge('left', 50)).toHaveBeenCalledWith(250);
   });
 });
