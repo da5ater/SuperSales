@@ -17,7 +17,7 @@ const dragEdge = (side: 'left' | 'right', deltaX: number) => {
     () =>
       useResizablePanel({
         side,
-        constraints: { min: 100, max: 400 },
+        constraints: { min: 100, max: 400, default: 200 },
         currentWidth: 200,
         onWidthChange,
         onCollapse: jest.fn(),
