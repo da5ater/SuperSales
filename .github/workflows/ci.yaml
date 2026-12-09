@@ -1,6 +1,13 @@
 name: CI
+# Pull requests into develop and pushes to develop. A pull_request run can restore caches saved on its base
+# branch (develop); a push to a feature branch cannot, because develop is not the repo's default branch, so
+# feature-branch pushes reinstalled 740 MB of node_modules every time (573 s measured on b6a-leads).
 on:
+  pull_request:
+    branches: [develop]
   push:
+    branches: [develop]
+  workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/develop' }}
@@ -15,13 +22,12 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: ./.github/actions/yarn-install
       - name: Pick the diff base
         shell: bash
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$GITHUB_REF_NAME" = develop ]; then
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
             base=$(git rev-parse -q --verify "$BEFORE^{commit}" || true)
           else
             base=$(git merge-base origin/develop HEAD 2>/dev/null || true)
@@ -32,7 +38,26 @@ jobs:
           echo "NX_BASE=$base" >> "$GITHUB_ENV"
           echo "NX_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           git diff --stat "$base" HEAD | tail -1
+      # nx affected only sees the root yarn workspaces. A change that stays inside our own app (its own yarn
+      # project, checked by the alameen-app job), the dev lever, agent skills or Markdown cannot affect them,
+      # so such a change skips the root install and nx. Anything else, .github included, runs everything.
+      - name: Does the change reach the root workspaces?
+        id: scope
+        shell: bash
+        run: |
+          outside=$(git diff --name-only "$NX_BASE" HEAD \
+            | grep -Ev '^(packages/twenty-apps/alameen/|alameen/|\.claude/)|\.md$' || true)
+          if [ -n "$outside" ]; then
+            echo "root=true" >> "$GITHUB_OUTPUT"
+            echo "Root workspaces may be affected by:"; echo "$outside" | head -20
+          else
+            echo "root=false" >> "$GITHUB_OUTPUT"
+            echo "Only the alameen app, alameen/, .claude/ or Markdown changed: nx has nothing to check."
+          fi
+      - if: steps.scope.outputs.root == 'true'
+        uses: ./.github/actions/yarn-install
       - name: Lint and typecheck affected projects
+        if: steps.scope.outputs.root == 'true'
         run: npx nx affected -t lint,typecheck --parallel=2 --nxBail
   # The alameen Twenty app is its own yarn project outside the root workspaces, so nx affected never sees it.
   alameen-app:
