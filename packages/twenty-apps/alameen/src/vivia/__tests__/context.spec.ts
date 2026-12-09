@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildViviaContext, viviaFields, viviaQuery, type MediaRow, type Row } from 'src/vivia/context';
+import { buildViviaContext, parseSelection, viviaFields, viviaQuery, type MediaRow, type Row } from 'src/vivia/context';
 import {
   LISTING_QUESTION_SAYABILITY,
   LISTING_SAYABILITY,
@@ -38,6 +38,19 @@ const PRIVATE = {
 } as const;
 const isPrivate = (object: ObjectName, field: string) => (PRIVATE[object] as readonly string[]).includes(field);
 
+type Selection = ReturnType<typeof parseSelection>;
+
+// A composite value with a SAY sentinel in every key its selection names, at every depth, and a PRIVATE one in
+// a key it does not name; a list (FILES) holds one such item.
+const compositeSentinel = (path: string, selection: Selection): Row => ({
+  ...Object.fromEntries(
+    Object.entries(selection).map(([key, sub]) => [key, sub === true ? `«SAY:${path}.${key}»` : [compositeSentinel(`${path}.${key}`, sub)]]),
+  ),
+  secret: `«PRIVATE:${path}.other»`,
+});
+const compositeLeaves = (path: string, selection: Selection): string[] =>
+  Object.entries(selection).flatMap(([key, sub]) => (sub === true ? [`«SAY:${path}.${key}»`] : compositeLeaves(`${path}.${key}`, sub)));
+
 // A row where every field of the registry holds a sentinel naming its class (from PRIVATE above), object and
 // field, plus a key no registry knows. NESTED fields are filled by the case itself.
 const sentinelRow = (object: ObjectName, registry: Registry, overrides: Row = {}): Row => ({
@@ -47,7 +60,8 @@ const sentinelRow = (object: ObjectName, registry: Registry, overrides: Row = {}
       const sentinel = `«${isPrivate(object, field) ? 'PRIVATE' : 'SAY'}:${object}.${field}»`;
       if (typeof rule === 'object' && 'pick' in rule)
         return [[field, { ...Object.fromEntries(rule.pick.map((f) => [f, `«SAY:${object}.${field}.${f}»`])), secret: `«PRIVATE:${object}.${field}.other»` }]];
-      if (typeof rule === 'object' && 'say' in rule) return [[field, { value: sentinel }]];
+      if (typeof rule === 'object' && 'say' in rule && !isPrivate(object, field))
+        return [[field, [compositeSentinel(`${object}.${field}`, parseSelection(rule.say))]]];
       return [[field, sentinel]];
     }),
   ),
@@ -112,6 +126,7 @@ const sayable = (object: ObjectName, registry: Registry, skip: readonly string[]
   Object.entries(registry).flatMap(([field, rule]) => {
     if (rule === 'NESTED' || skip.includes(field) || isPrivate(object, field)) return [];
     if (typeof rule === 'object' && 'pick' in rule) return rule.pick.map((f) => `«SAY:${object}.${field}.${f}»`);
+    if (typeof rule === 'object' && 'say' in rule) return compositeLeaves(`${object}.${field}`, parseSelection(rule.say));
     return [`«SAY:${object}.${field}»`];
   });
 
@@ -161,17 +176,28 @@ describe('buildViviaContext', () => {
   });
 });
 
-describe('viviaFields', () => {
+describe('viviaQuery', () => {
+  // The private fields each selection may hold: only the gate columns, read to decide which rows she sees.
+  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: [], question: [] };
+
   it.each([
     ['listing', LISTING_SAYABILITY],
     ['property', PROPERTY_SAYABILITY],
     ['media', MEDIA_SAYABILITY],
     ['post', POST_SAYABILITY],
     ['question', LISTING_QUESTION_SAYABILITY],
-  ] as const)('selects no private %s field', (_, registry: Registry) => {
+  ] as const)('selects no private %s field but its gates, and no signed file url', (object, registry: Registry) => {
     const selected = new Set(viviaFields(registry).match(/[A-Za-z]+/g));
 
-    expect(Object.keys(registry).filter((field) => registry[field] === 'PRIVATE' && selected.has(field))).toEqual([]);
+    expect([...selected].filter((field) => isPrivate(object, field)).sort()).toEqual([...GATE_COLUMNS[object]]);
+    expect(viviaFields(registry)).not.toMatch(/(file|thumbnail) \{[^}]*\burl\b/);
     expect(viviaQuery).toContain(viviaFields(registry));
+  });
+
+  it('reads only public, hashed, live media of the listing, oldest first, on the server', () => {
+    expect(viviaQuery.replace(/\s+/g, ' ')).toContain(
+      'medias(first: 200, filter: { listingId: { eq: $id }, visibility: { eq: PUBLIC }, checksum: { is: NOT_NULL }, deletedAt: { is: NULL } }, ' +
+        'orderBy: [{ createdAt: AscNullsFirst }, { id: AscNullsFirst }])',
+    );
   });
 });

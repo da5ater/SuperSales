@@ -7,7 +7,7 @@ import { LISTING, LISTING_B9, LISTING_QUESTION, MEDIA, POST, PROPERTY, PROPERTY_
 // SAYABLE   copied into her context as is.
 // PRIVATE   never read for her and never copied.
 // NESTED    a relation whose rows have their own registry and rules in context.ts.
-// { say }   a composite field, copied whole; `say` is its GraphQL selection.
+// { say }   a composite field; `say` is its GraphQL selection, and only its keys are copied.
 // { pick }  a relation: only these fields of the linked record are copied.
 // { gate }  private, read (as the column `gate`) only to decide which rows she may see; never copied.
 export type Sayability =
@@ -20,7 +20,8 @@ export type Sayability =
 
 const MONEY = { say: '{ amountMicros currencyCode }' } as const;
 const LINKS = { say: '{ primaryLinkUrl primaryLinkLabel secondaryLinks { url label } }' } as const;
-const FILE = { say: '{ fileId label extension url }' } as const;
+// No url: a file's url carries a signed token that expires; whoever sends the file asks for a fresh link.
+const FILE = { say: '{ fileId label extension }' } as const;
 
 type Registry<Ids extends { field: object }> = Readonly<Record<keyof Ids['field'], Sayability>>;
 

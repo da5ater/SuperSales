@@ -30,7 +30,7 @@ describe.skipIf(!LISTING_ID)('viviaQuery on the dev stack', () => {
     });
     const body = await response.json();
     expect(body.errors).toBeUndefined();
-    const input = viviaInput(body.data.listing);
+    const input = viviaInput(body.data);
 
     expect(keysOf([input.listing]).filter((k) => privateKeys(LISTING_SAYABILITY).includes(k))).toEqual([]);
     expect(keysOf(input.property ? [input.property] : []).filter((k) => privateKeys(PROPERTY_SAYABILITY).includes(k))).toEqual([]);
