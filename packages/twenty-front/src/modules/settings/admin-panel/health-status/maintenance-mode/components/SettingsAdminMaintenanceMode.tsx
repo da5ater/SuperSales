@@ -22,6 +22,7 @@ import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUs
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const StyledFormContainer = styled.div`
   display: flex;
@@ -175,7 +176,7 @@ export const SettingsAdminMaintenanceMode = () => {
     : undefined;
 
   const formattedStartDate = isDefined(scheduledStartDate)
-    ? scheduledStartDate.toLocaleDateString(undefined, {
+    ? scheduledStartDate.toLocaleDateString(getAppIntlLocale(), {
         month: '2-digit',
         day: '2-digit',
         year: 'numeric',

@@ -11,6 +11,7 @@ import { type DataMessagePart } from 'twenty-shared/ai';
 import { type JsonValue } from 'type-fest';
 import { useUsageValueFormatter } from '@/settings/usage/hooks/useUsageValueFormatter';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const StyledContainer = styled.div`
   display: flex;
@@ -129,7 +130,7 @@ const formatBytes = (bytes: number) => {
   return `${Math.round((bytes / Math.pow(k, i)) * 100) / 100} ${sizes[i]}`;
 };
 
-const formatNumber = (num: number) => num.toLocaleString();
+const formatNumber = (num: number) => num.toLocaleString(getAppIntlLocale());
 
 const formatTokenBreakdown = (
   total: number,

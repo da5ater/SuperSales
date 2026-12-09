@@ -8,6 +8,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { t } from '@lingui/core/macro';
 import { getSafeUrl, isDefined } from 'twenty-shared/utils';
 import { IconExternalLink } from 'twenty-ui/display';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const formatMaintenanceDateTime = (
   isoString: string,
@@ -16,7 +17,7 @@ const formatMaintenanceDateTime = (
   const zonedDateTime =
     Temporal.Instant.from(isoString).toZonedDateTimeISO(timeZone);
 
-  return zonedDateTime.toLocaleString(undefined, {
+  return zonedDateTime.toLocaleString(getAppIntlLocale(), {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',

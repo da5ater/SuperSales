@@ -2,6 +2,7 @@ import { t } from '@lingui/core/macro';
 import { differenceInCalendarDays } from 'date-fns';
 
 import { type AgentChatThread } from '~/generated-metadata/graphql';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 export type AgentChatThreadDateGroup = {
   id: string;
@@ -16,7 +17,7 @@ const getMonthGroupId = (date: Date) =>
   `month:${date.getFullYear()}-${date.getMonth() + 1}`;
 
 const formatMonthGroupTitle = (date: Date) =>
-  new Intl.DateTimeFormat(undefined, {
+  new Intl.DateTimeFormat(getAppIntlLocale(), {
     month: 'long',
     year: 'numeric',
   }).format(date);

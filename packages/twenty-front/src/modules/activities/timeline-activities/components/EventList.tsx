@@ -10,6 +10,7 @@ import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadata
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 type EventListProps = {
   targetableObject: ActivityTargetableObject;
@@ -55,7 +56,7 @@ export const EventList = ({ events, targetableObject }: EventListProps) => {
             key={group.year.toString() + group.month}
             group={group}
             month={new Date(group.items[0].createdAt).toLocaleString(
-              'default',
+              getAppIntlLocale(),
               { month: 'long' },
             )}
             year={

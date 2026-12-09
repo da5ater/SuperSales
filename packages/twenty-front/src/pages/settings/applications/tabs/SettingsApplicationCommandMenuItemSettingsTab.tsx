@@ -9,6 +9,7 @@ import { type ReactNode } from 'react';
 import { H2Title } from 'twenty-ui/display';
 import { Section } from 'twenty-ui/layout';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 type SettingsApplicationCommandMenuItemSettingsTabProps = {
   label: string;
@@ -37,7 +38,7 @@ const formatDateTime = (isoString: string): string => {
   if (Number.isNaN(date.getTime())) {
     return isoString;
   }
-  return date.toLocaleString();
+  return date.toLocaleString(getAppIntlLocale());
 };
 
 const GRID_TEMPLATE = '220px 1fr';

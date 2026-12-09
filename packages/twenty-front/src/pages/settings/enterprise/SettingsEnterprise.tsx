@@ -36,6 +36,7 @@ import { Button } from 'twenty-ui/input';
 import { Section } from 'twenty-ui/layout';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 import { isGraphqlErrorOfType } from '~/utils/is-graphql-error-of-type.util';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 type SettingsEnterpriseProps = {
   isAdminPanelTab?: boolean;
@@ -169,7 +170,7 @@ export const SettingsEnterprise = ({
 
   const cancelAtDate =
     isCancelScheduled && isDefined(cancelAt)
-      ? cancelAt.toLocaleDateString()
+      ? cancelAt.toLocaleDateString(getAppIntlLocale())
       : '';
 
   const cancellationMessage =
@@ -406,7 +407,9 @@ export const SettingsEnterprise = ({
                 <SubscriptionInfoRowContainer
                   label={t`Valid until`}
                   Icon={IconCalendarRepeat}
-                  currentValue={new Date(expiresAt).toLocaleDateString()}
+                  currentValue={new Date(expiresAt).toLocaleDateString(
+                    getAppIntlLocale(),
+                  )}
                 />
               )}
             </SubscriptionInfoContainer>
@@ -467,7 +470,9 @@ export const SettingsEnterprise = ({
                 <SubscriptionInfoRowContainer
                   label={isCancelScheduled ? t`Cancels on` : t`Valid until`}
                   Icon={IconCalendarRepeat}
-                  currentValue={new Date(expiresAt).toLocaleDateString()}
+                  currentValue={new Date(expiresAt).toLocaleDateString(
+                    getAppIntlLocale(),
+                  )}
                 />
               )}
             </SubscriptionInfoContainer>

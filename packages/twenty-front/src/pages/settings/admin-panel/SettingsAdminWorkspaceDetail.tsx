@@ -52,6 +52,7 @@ import {
   GetUpgradeStatusDocument,
   UpdateWorkspaceFeatureFlagDocument,
 } from '~/generated-admin/graphql';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const WORKSPACE_DETAIL_TABS_ID = 'settings-admin-workspace-detail-tabs';
 
@@ -404,7 +405,9 @@ export const SettingsAdminWorkspaceDetail = () => {
                       {thread.conversationSize}
                     </TableCell>
                     <TableCell align="right">
-                      {new Date(thread.updatedAt).toLocaleDateString()}
+                      {new Date(thread.updatedAt).toLocaleDateString(
+                        getAppIntlLocale(),
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

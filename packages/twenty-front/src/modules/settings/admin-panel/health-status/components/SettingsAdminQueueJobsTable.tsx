@@ -27,6 +27,7 @@ import {
   GetQueueJobsDocument,
 } from '~/generated-admin/graphql';
 import { beautifyPastDateRelativeToNow } from '~/utils/date-utils';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 type SettingsAdminQueueJobsTableProps = {
   queueName: string;
@@ -200,7 +201,7 @@ export const SettingsAdminQueueJobsTable = ({
   const formatTimestampFull = (timestamp?: number | null) => {
     if (!timestamp) return '';
 
-    return new Date(timestamp).toLocaleString();
+    return new Date(timestamp).toLocaleString(getAppIntlLocale());
   };
 
   return (

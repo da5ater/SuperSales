@@ -41,6 +41,7 @@ import {
   type UserLookupAdminPanelQuery,
   UserLookupAdminPanelDocument,
 } from '~/generated-admin/graphql';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 const StyledButtonContainer = styled.div`
   margin-top: ${themeCssVariables.spacing[3]};
@@ -111,7 +112,7 @@ export const SettingsAdminUserDetail = () => {
       Icon: IconCalendar,
       label: t`Created`,
       value: user?.createdAt
-        ? new Date(user.createdAt).toLocaleDateString()
+        ? new Date(user.createdAt).toLocaleDateString(getAppIntlLocale())
         : '',
     },
   ];

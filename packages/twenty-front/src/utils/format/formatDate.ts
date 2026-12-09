@@ -1,4 +1,5 @@
 import { parseDate } from '~/utils/date-utils';
+import { getAppIntlLocale } from '~/utils/i18n/getAppIntlLocale';
 
 export const formatToHumanReadableMonth = (
   date: Date | string,
@@ -6,7 +7,7 @@ export const formatToHumanReadableMonth = (
 ) => {
   const parsedJSDate = parseDate(date);
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getAppIntlLocale(), {
     month: 'short',
     timeZone: timeZone,
   }).format(parsedJSDate);
@@ -18,7 +19,7 @@ export const formatToHumanReadableDay = (
 ) => {
   const parsedJSDate = parseDate(date);
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getAppIntlLocale(), {
     day: 'numeric',
     timeZone: timeZone,
   }).format(parsedJSDate);
@@ -30,7 +31,7 @@ export const formatToHumanReadableTime = (
 ) => {
   const parsedJSDate = parseDate(date);
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getAppIntlLocale(), {
     hour: 'numeric',
     minute: 'numeric',
     timeZone: timeZone,
