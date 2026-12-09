@@ -256,10 +256,14 @@ async function main() {
   // A streaming response (subscription) never finishes its body; give the rest a few seconds, then move on.
   await Promise.race([Promise.all(pendingBodies), new Promise((res) => setTimeout(res, 5000))]);
   const unexpected = consoleErrors.filter((e) => !ALLOWED_CONSOLE_ERRORS.some((a) => a.pattern.test(e)));
+  const listed = [...new Set(unexpected)].map((e) => '  ' + e.slice(0, 300)).join('\n');
   if (!failed && unexpected.length) {
     failed = 'console-errors';
     await shot(page, 'FAIL-console-errors').catch(() => {});
-    console.log(`FAIL console-errors (${unexpected.length}):\n${[...new Set(unexpected)].map((e) => '  ' + e.slice(0, 300)).join('\n')}`);
+    console.log(`FAIL console-errors (${unexpected.length}):\n${listed}`);
+  } else if (unexpected.length) {
+    // A failed step's cause is often a server answer (a GraphQL error on a save): print what the run saw.
+    console.log(`     console errors seen before the failure (${unexpected.length}):\n${listed}`);
   }
   await browser.close();
 
