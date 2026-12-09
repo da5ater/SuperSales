@@ -295,6 +295,8 @@ export const LISTING_B9 = {
   media: uid('listing.media'),
   posts: uid('listing.posts'),
   questions: uid('listing.questions'),
+  viviaReady: uid('listing.viviaReady'),
+  viviaMissing: uid('listing.viviaMissing'),
 };
 
 export const PROPERTY_B9 = {
@@ -304,4 +306,11 @@ export const PROPERTY_B9 = {
 export const PERSON_B9 = {
   mediaSends: uid('person.mediaSends'),
   questionsAsked: uid('person.questionsAsked'),
+};
+
+// B9's logic functions: readiness has one per trigger (a function takes one database trigger).
+export const LOGIC_FUNCTION_B9 = {
+  listingReadiness: uid('logicFunction.listingReadiness'),
+  propertyReadiness: uid('logicFunction.propertyReadiness'),
+  mediaReadiness: uid('logicFunction.mediaReadiness'),
 };

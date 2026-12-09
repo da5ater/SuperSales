@@ -57,6 +57,15 @@ export const relationCard = (key: string, fieldId: string, title: string, row: n
   } as never,
 });
 
+// One field's value on its own, by its field id.
+export const fieldValue = (key: string, fieldId: string, title: string, row: number) => ({
+  universalIdentifier: uid(`${key}.widget.${fieldId}`),
+  title,
+  type: 'FIELD',
+  gridPosition: { row, column: 0, rowSpan: 1, columnSpan: 12 },
+  configuration: { configurationType: 'FIELD', fieldMetadataId: fieldId, fieldDisplayMode: 'FIELD' } as never,
+});
+
 // A relation field shown as a table over a TABLE_WIDGET view (filtered to the current record). The widget id
 // comes from `name`, so two tables can show one relation through different views.
 export const relationTable = (key: string, name: string, fieldId: string, viewId: string, title: string, row: number) => ({

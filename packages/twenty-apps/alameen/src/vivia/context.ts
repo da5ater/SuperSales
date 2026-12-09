@@ -6,31 +6,21 @@ import {
   PROPERTY_SAYABILITY,
   type Sayability,
 } from 'src/vivia/sayable';
+import { isViviaMedia, type MediaRow, type Row } from 'src/vivia/media';
+import { readiness, type Readiness, type ReadinessListing, type ReadinessProperty } from 'src/vivia/readiness';
 
 // The one way anything reaches Vivia. Two layers, both allowlists over sayable.ts:
 // viviaQuery selects only sayable and gate columns, and only media that pass the gate, so private columns and
 // internal media never leave Postgres for her;
 // buildViviaContext copies only sayable fields of the rows it is given, whatever else they hold.
 
-export type Row = Readonly<Record<string, unknown>>;
 type Registry = Readonly<Record<string, Sayability>>;
 
-// The columns a media row needs for the gate: set by viviaQuery, required by the type.
-export type MediaRow = Row & {
-  id: string;
-  listingId: string | null;
-  visibility: string;
-  kind: string;
-  shot: string | null;
-  checksum: string | null;
-  deletedAt: string | null;
-  file: readonly unknown[] | null;
-};
 export type QuestionRow = Row & { id: string; answer: string | null };
 
 export type ViviaInput = {
-  listing: Row & { id: string };
-  property: Row | null;
+  listing: Row & ReadinessListing;
+  property: (Row & ReadinessProperty) | null;
   media: readonly MediaRow[];
   posts: readonly (Row & { id: string })[];
   questions: readonly QuestionRow[];
@@ -42,6 +32,7 @@ export type ViviaContext = {
   media: Row[];
   posts: Row[];
   questions: Row[];
+  readiness: Readiness;
 };
 
 // The GraphQL selection of a registry: sayable fields, picked relation fields, and gate columns.
@@ -86,7 +77,7 @@ type Edges<T> = { edges: { node: T }[] };
 
 // viviaQuery's answer as buildViviaContext's input.
 export const viviaInput = (data: {
-  listing: Row & { id: string; property: Row | null };
+  listing: Row & ReadinessListing & { property: (Row & ReadinessProperty) | null };
   medias: Edges<MediaRow>;
   posts: Edges<Row & { id: string }>;
   listingQuestions: Edges<QuestionRow>;
@@ -145,18 +136,7 @@ const say = (registry: Registry, row: Row): Row =>
 const SHOT_ORDER = ['LIVING_ROOM', 'BEDROOM', 'KITCHEN', 'BATH', 'VIEW', 'STREET', 'BUILDING'];
 const shotRank = (shot: string | null) => (shot !== null && SHOT_ORDER.includes(shot) ? SHOT_ORDER.indexOf(shot) : SHOT_ORDER.length);
 
-// A file Vivia may send: on this listing, public, hashed (so its duplicate check ran), live, with a file,
-// and never a paper scan, even one marked public by mistake.
-export const isViviaMedia = (media: MediaRow, listingId: string): boolean =>
-  media.listingId === listingId &&
-  media.visibility === 'PUBLIC' &&
-  media.checksum !== null &&
-  media.deletedAt === null &&
-  (media.file?.length ?? 0) > 0 &&
-  media.kind !== 'DOCUMENT' &&
-  media.shot !== 'PAPERS';
-
-export const buildViviaContext = ({ listing, property, media, posts, questions }: ViviaInput): ViviaContext => ({
+export const buildViviaContext = ({ listing, property, media, posts, questions }: ViviaInput, now: Date): ViviaContext => ({
   listing: say(LISTING_SAYABILITY, listing),
   property: property === null ? null : say(PROPERTY_SAYABILITY, property),
   media: media
@@ -166,4 +146,6 @@ export const buildViviaContext = ({ listing, property, media, posts, questions }
   posts: posts.map((p) => say(POST_SAYABILITY, p)),
   // Only approved answers: an open question has nothing for her to say.
   questions: questions.filter((q) => (q.answer ?? '').trim() !== '').map((q) => say(LISTING_QUESTION_SAYABILITY, q)),
+  // Computed now, not read from the stored viviaReady, so it is never a stale cache.
+  readiness: readiness(listing, property, media, now),
 });

@@ -58,6 +58,9 @@ export const LISTING_SAYABILITY = {
   media: 'NESTED',
   posts: 'NESTED',
   questions: 'NESTED',
+  // A cache of readiness(); the context computes its own.
+  viviaReady: 'SAYABLE',
+  viviaMissing: 'SAYABLE',
 } as const satisfies Registry<{ field: typeof LISTING.field & typeof LISTING_B9 }>;
 
 export const PROPERTY_SAYABILITY = {
