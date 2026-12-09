@@ -1,4 +1,6 @@
+import { useLingui } from '@lingui/react';
 import { useCallback, useState } from 'react';
+import { getLocaleTextDirection } from 'twenty-shared/translations';
 
 import { useTrackPointer } from '@/ui/utilities/pointer-event/hooks/useTrackPointer';
 import { type PointerEventListener } from '@/ui/utilities/pointer-event/types/PointerEventListener';
@@ -34,12 +36,17 @@ export const useResizablePanel = ({
   const [startX, setStartX] = useState<number | null>(null);
   const [startWidth, setStartWidth] = useState<number>(0);
   const [hasDragged, setHasDragged] = useState(false);
+  const { i18n } = useLingui();
+  // The edge mirrors in right-to-left, so the pointer delta that widens the
+  // panel does too: deltaX below is measured toward the inline end.
+  const inlineDirection =
+    getLocaleTextDirection(i18n.locale) === 'rtl' ? -1 : 1;
 
   const handleResizeMove = useCallback<PointerEventListener>(
     ({ x }) => {
       if (startX === null) return;
 
-      const deltaX = x - startX;
+      const deltaX = (x - startX) * inlineDirection;
 
       if (!hasDragged && Math.abs(deltaX) > RESIZE_DRAG_THRESHOLD_PX) {
         setHasDragged(true);
@@ -67,6 +74,7 @@ export const useResizablePanel = ({
       startWidth,
       hasDragged,
       side,
+      inlineDirection,
       constraints.min,
       constraints.max,
       cssVariableName,
@@ -81,7 +89,7 @@ export const useResizablePanel = ({
         return;
       }
 
-      const deltaX = x - startX;
+      const deltaX = (x - startX) * inlineDirection;
 
       if (!hasDragged) {
         onCollapse();
@@ -103,6 +111,7 @@ export const useResizablePanel = ({
       startWidth,
       hasDragged,
       side,
+      inlineDirection,
       constraints.min,
       constraints.max,
       onCollapse,
