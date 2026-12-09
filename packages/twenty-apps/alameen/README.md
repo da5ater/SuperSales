@@ -72,3 +72,4 @@ plan's limit was 600 MB. The trigger itself worked and lost no event.
 
 No indexes on the new Person fields: Twenty 2.9 refuses an index on a field another app owns. Measured at
 10,000 people, the board and follow-up filters take 0.9 ms and 2.4 ms in Postgres without one.
+
