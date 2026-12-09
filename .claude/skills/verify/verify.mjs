@@ -100,7 +100,11 @@ const STEPS = [
       await first.fill(person.first);
       await page.keyboard.press('Tab'); // the name is one composite field: Tab moves first name to last name
       await page.keyboard.type(person.last);
+      // The panel shows the name from the client store at once; the server has it only when this answers.
+      // person-in-table reloads, so without this wait a slow save loses the race to the reload's read.
+      const saved = page.waitForResponse((r) => r.request().postDataJSON()?.operationName === 'UpdateOnePerson');
       await page.keyboard.press('Enter');
+      if ((await (await saved).json()).data?.updatePerson?.name?.firstName !== person.first) throw new Error(`the server did not save ${fullName}`);
       await expect(page.getByText(fullName).first(), 'the new person panel shows the name');
       await shot(page, 'create-person');
     },
