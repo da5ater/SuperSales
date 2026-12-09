@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react';
 
 import { useComponentInstanceStateContext } from '@/ui/utilities/state/component-state/hooks/useComponentInstanceStateContext';
 import { useDragSelectWithAutoScroll } from '@/ui/utilities/drag-select/hooks/useDragSelectWithAutoScroll';
+import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 
 jest.mock(
   '@/ui/utilities/state/component-state/hooks/useComponentInstanceStateContext',
@@ -123,6 +124,8 @@ describe('useDragSelectWithAutoScroll', () => {
       document.getElementById = jest.fn().mockReturnValue(mockElement);
     });
 
+    afterEach(() => dynamicActivate('en'));
+
     it('should calculate correct scroll amounts for vertical scrolling', () => {
       const { result } = renderHook(() => useDragSelectWithAutoScroll({}));
 
@@ -175,6 +178,31 @@ describe('useDragSelectWithAutoScroll', () => {
 
       expect(mockElement.scrollTo).toHaveBeenCalledWith({
         left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    // Right to left, scrollLeft is 0 at the start (the right edge) and goes
+    // negative toward the left, so a drag near the left edge keeps scrolling left.
+    it('should keep scrolling left near the left edge, right to left', async () => {
+      await dynamicActivate('ar-SA');
+      mockElement.scrollLeft = -100;
+
+      const { result } = renderHook(() => useDragSelectWithAutoScroll({}));
+
+      result.current.handleAutoScroll(105, 250);
+
+      expect(mockElement.scrollTo).toHaveBeenCalledWith({
+        left: -115,
+        behavior: 'auto',
+      });
+
+      jest.clearAllMocks();
+
+      result.current.handleAutoScroll(595, 250);
+
+      expect(mockElement.scrollTo).toHaveBeenCalledWith({
+        left: -85,
         behavior: 'auto',
       });
     });
