@@ -1,5 +1,5 @@
 import { fromStorage, fromUrl } from '@lingui/detect-locale';
-import { APP_LOCALES } from 'twenty-shared/translations';
+import { type APP_LOCALES } from 'twenty-shared/translations';
 import { isDefined, isValidLocale, normalizeLocale } from 'twenty-shared/utils';
 import { ALAMEEN_DEFAULT_LOCALE } from '~/utils/i18n/alameenDefaultLocale';
 import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
