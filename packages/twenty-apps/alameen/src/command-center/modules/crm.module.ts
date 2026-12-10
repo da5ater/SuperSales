@@ -71,6 +71,7 @@ export const crm = defineModule({
       LOGIC_FUNCTION.areaPriceRollup,
       LOGIC_FUNCTION.brokerRecent,
       LOGIC_FUNCTION.brokerNightly,
+      LOGIC_FUNCTION.officeNightly,
     ],
   },
   // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
@@ -90,6 +91,7 @@ export const crm = defineModule({
     'person.postsSeen',
     'person.propertiesSeen',
     'person.groupsSeen',
+    'company.listingsSeen', // office-nightly
     'person.deletedAt', // make-it-ours: Twenty's sample records to the trash
     'company.deletedAt',
     'opportunity.deletedAt',
