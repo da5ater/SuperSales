@@ -224,6 +224,7 @@ else
     });' "$TARBALL" "http://localhost:$SERVER_PORT" "$TOKEN" >"$RUN_DIR/app-publish.log" 2>&1) \
     || { cat "$RUN_DIR/app-publish.log" >&2; die "publish failed (log: $RUN_DIR/app-publish.log)"; }
   echo "$MANIFEST_HASH" >"$RUN_DIR/app-$VERSION.manifest"
+  PUBLISHED_AT="$(date +%s)"
 fi
 
 # No API sets isPreInstalled. With it, Twenty installs the app on every workspace created from now on.
@@ -234,6 +235,15 @@ flagged="$(sql "update core.\"applicationRegistration\" set \"isPreInstalled\" =
 # Twenty's backfill logs an error for every workspace already at the version, so only pass the ones behind.
 ws="$(behind)"
 if [ -n "$ws" ]; then
+  # The install's post-install hook calls the running server with a token for the new application, and the
+  # server looks the application up in its workspace cache, which it memoizes per process for 10 s
+  # (MEMOIZER_TTL_MS, workspace-cache.service.ts) without seeing the install command's invalidation. Publishing
+  # just read the owner workspace through the server, so an install inside that window fails with "Application
+  # not found" there. Wait the window out.
+  if [ -n "${PUBLISHED_AT:-}" ]; then
+    left=$((PUBLISHED_AT + 11 - $(date +%s)))
+    [ "$left" -le 0 ] || sleep "$left"
+  fi
   log "installing $VERSION on $(echo "$ws" | wc -l) workspace(s)"
   args=(); for id in $ws; do args+=(-w "$id"); done
   (cd "$SERVER_CWD" && node dist/command/command.js install-pre-installed-apps "${args[@]}" >"$RUN_DIR/app-install.log" 2>&1) \
