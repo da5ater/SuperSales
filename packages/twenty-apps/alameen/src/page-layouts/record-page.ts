@@ -90,6 +90,31 @@ export const frontComponent = (key: string, name: string, frontComponentUniversa
   configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier } as never,
 });
 
+// A FIELDS widget showing one FIELDS_WIDGET view's fields in its order. Unlike FIELD, a FIELDS configuration
+// names its view by viewUniversalIdentifier: the server's universal-to-flat conversion drops a viewId here.
+// Placed first in its tab: the server gives a widget with no gridPosition row 0.
+const fieldsWidget = (key: string, name: string, viewUniversalIdentifier: string | null) => ({
+  universalIdentifier: uid(`${key}.widget.${name}`),
+  title: 'البيانات',
+  type: 'FIELDS',
+  configuration: { configurationType: 'FIELDS', viewUniversalIdentifier } as never,
+});
+
+// A tab of one fields view, then a card per relation under it.
+export const fieldsTab = (
+  key: string,
+  name: string,
+  title: string,
+  icon: string,
+  position: number,
+  viewUniversalIdentifier: string,
+  relations: readonly (readonly [fieldId: string, title: string])[] = [],
+): Tab =>
+  listTab(key, name, title, icon, position, [
+    fieldsWidget(key, `fields.${name}`, viewUniversalIdentifier),
+    ...relations.map(([fieldId, relationTitle], index) => relationCard(key, fieldId, relationTitle, index + 1)),
+  ]);
+
 // A tab of widgets one under the other.
 export const listTab = (key: string, name: string, title: string, icon: string, position: number, widgets: Tab['widgets']): Tab => ({
   universalIdentifier: uid(`${key}.tab.${name}`),
@@ -104,13 +129,13 @@ export const listTab = (key: string, name: string, title: string, icon: string, 
 // per relation under the fields (Twenty's fields widget hides relations), and any extra tabs.
 // Without a layout of its own an app object gets Twenty's English tab titles and no relation cards.
 // With fieldsViewId the fields widget shows that FIELDS_WIDGET view's fields in its order; without it,
-// every field in metadata order.
+// every field in metadata order. homeTitle renames the first tab (its id stays).
 export const recordPage = (
   key: string,
   name: string,
   objectUniversalIdentifier: string,
   relations: readonly (readonly [fieldId: string, title: string])[],
-  { extraTabs = [], fieldsViewId }: { extraTabs?: Tab[]; fieldsViewId?: string } = {},
+  { extraTabs = [], fieldsViewId, homeTitle = 'الرئيسية' }: { extraTabs?: Tab[]; fieldsViewId?: string; homeTitle?: string } = {},
 ) => ({
   universalIdentifier: uid(key),
   name,
@@ -119,19 +144,12 @@ export const recordPage = (
   tabs: [
     {
       universalIdentifier: uid(`${key}.tab.home`),
-      title: 'الرئيسية',
+      title: homeTitle,
       icon: 'IconHome',
       position: 100,
       layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
       widgets: [
-        {
-          universalIdentifier: uid(`${key}.widget.fields`),
-          title: 'البيانات',
-          type: 'FIELDS',
-          // Unlike FIELD, a FIELDS configuration names its view by viewUniversalIdentifier: the server's
-          // universal-to-flat conversion drops a viewId here.
-          configuration: { configurationType: 'FIELDS', viewUniversalIdentifier: fieldsViewId ?? null } as never,
-        },
+        fieldsWidget(key, 'fields', fieldsViewId ?? null),
         ...relations.map(([fieldId, title], index) => relationCard(key, fieldId, title, index + 1)),
       ],
     },

@@ -114,12 +114,19 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     try { await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
     catch { throw new Error(`expected: ${what}`); }
   };
-  // Opens a record of the list page in the side panel on its fields tab (the panel reopens on the tab last used).
-  const openInSidePanel = async (page, name) => {
+  // Opens a record page tab by its title, on the full page or in the side panel (the last one on the page is
+  // the side panel's). The Property page has its fields in several tabs (B16): العقار, الورق, السعر, كمان.
+  const openTab = async (page, title) => {
+    const tab = page.locator('[data-testid^="tab-"]').filter({ hasText: new RegExp(`^${title}$`) }).last();
+    await tab.click();
+    await page.waitForURL(new RegExp(`#${(await tab.getAttribute('data-testid')).slice('tab-'.length)}`));
+  };
+  // Opens a record of the list page in the side panel on its first tab (the panel reopens on the tab last used).
+  const openInSidePanel = async (page, name, firstTab = 'الرئيسية') => {
     await tableLoaded(page);
     await page.getByText(name, { exact: true }).first().click();
     await page.getByRole('button', { name: /^Open/ }).waitFor();
-    await page.getByText('الرئيسية', { exact: true }).last().click();
+    await openTab(page, firstTab);
   };
   let propertyUrl;
   const openFourProofsView = async (page) => {
@@ -179,20 +186,33 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await createFromIndex(page, 'عقار', probe.property);
         await expectText(page, probe.property, 'the new property in its side panel');
         await pickRelation(page, 'area', probe.area);
-        await choose(page, 'finishing', 'لوكس');
-        await choose(page, 'licenceStatus', 'خالصة التصالح');
-        await choose(page, 'lift', 'شغال');
-        for (const flag of ['hasElectricityMeter', 'hasWaterMeter', 'hasGasMeter', 'readyToMoveIn']) {
+        const setFlag = async (flag) => {
           await clickField(page, flag);
           await sidePanelField(page, flag).getByText('True').first().waitFor();
-        }
+        };
+        await choose(page, 'finishing', 'لوكس');
+        await choose(page, 'lift', 'شغال');
+        await setFlag('readyToMoveIn');
+        await openTab(page, 'الورق');
+        await choose(page, 'licenceStatus', 'خالصة التصالح');
+        await openTab(page, 'كمان');
+        for (const flag of ['hasElectricityMeter', 'hasWaterMeter', 'hasGasMeter']) await setFlag(flag);
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/property\/[0-9a-f-]{36}/);
-        propertyUrl = page.url();
+        propertyUrl = page.url().split('#')[0];
+        await page.goto(propertyUrl);
         await page.reload(); // every value below is read back from the server
+        await openTab(page, 'العقار');
         await expectText(page, probe.area, 'the property page shows its area after a reload');
-        const wanted = { finishing: 'لوكس', licenceStatus: 'خالصة التصالح', lift: 'شغال', hasElectricityMeter: 'True', hasWaterMeter: 'True', hasGasMeter: 'True', readyToMoveIn: 'True' };
-        for (const [field, value] of Object.entries(wanted)) await expectField(page, field, value);
+        const wanted = {
+          العقار: { finishing: 'لوكس', lift: 'شغال', readyToMoveIn: 'True' },
+          الورق: { licenceStatus: 'خالصة التصالح' },
+          كمان: { hasElectricityMeter: 'True', hasWaterMeter: 'True', hasGasMeter: 'True' },
+        };
+        for (const [tab, fields] of Object.entries(wanted)) {
+          await openTab(page, tab);
+          for (const [field, value] of Object.entries(fields)) await expectField(page, field, value);
+        }
         await shot(page, 'create-property');
       },
     },
@@ -200,6 +220,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // From the Property's سجل الأسعار tab: each Add New makes a Sighting of this Property.
       name: 'add-sightings',
       async run({ page }) {
+        await openTab(page, 'سجل الأسعار');
         for (const sighting of probe.sightings) {
           const add = page.getByText('Add New', { exact: true }).last();
           await add.waitFor({ state: 'visible' });
@@ -218,6 +239,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         await page.goto(propertyUrl);
         await page.reload();
+        await openTab(page, 'سجل الأسعار');
         for (const sighting of probe.sightings) {
           const row = page.locator('[data-testid^="row-id-"]', { hasText: sighting.name });
           try { await row.getByText(sighting.shown, { exact: true }).waitFor({ timeout: 15000 }); }
@@ -252,7 +274,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByRole('button', { name: 'Close side panel' }).click();
 
         await openMenu(page, 'العقارات', 'properties');
-        await openInSidePanel(page, probe.property);
+        await openInSidePanel(page, probe.property, 'الورق');
         await clickField(page, 'papersCheckedAt');
         // Picking a day saves and closes the picker; an Escape now would close the side panel.
         await page.locator('.react-datepicker__day--today').first().click();
@@ -266,7 +288,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // Read back from the server: the record pages after a reload, then the API.
         await page.goto(propertyUrl);
         await page.reload();
-        await expectText(page, probe.area, 'the property page after a reload');
+        await openTab(page, 'الورق');
+        await page.locator('[id^="fields-"][id$="-papersSeen"]').first().waitFor();
         const papers = await recordFieldText(page, 'papersSeen');
         for (const paper of ['عقد مسجل', 'رخصة']) if (!papers.includes(paper)) throw new Error(`after reload papersSeen shows "${papers}", missing ${paper}`);
         const checkedAt = await recordFieldText(page, 'papersCheckedAt');
@@ -359,10 +382,11 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (JSON.stringify(first) !== JSON.stringify(want)) throw new Error(`the API has ${JSON.stringify(first)}, expected ${JSON.stringify(want)}`);
 
         // What a user sees, each page reloaded from the server, in Twenty's short number format.
-        for (const [object, id, field, shown] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m'],
+        for (const [object, id, field, shown, tab] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m', 'السعر'],
           ['listing', listingIds.listing, 'askingGapPercent', '30'], ['listing', listingIds.near, 'askingGapPercent', '12.3']]) {
           await page.goto(`${FRONT}/object/${object}/${id}`);
           await page.reload();
+          if (tab) await openTab(page, tab);
           await expectField(page, field, shown);
           await shot(page, `area-price-rollup-${object}-${shown}`);
         }

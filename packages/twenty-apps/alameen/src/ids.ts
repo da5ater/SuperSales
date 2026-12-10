@@ -343,6 +343,16 @@ export const TODAY = {
   tab: uid('pageLayout.today.tab'),
 };
 
+// B16: the السوق page (src/page-layouts/market.page-layout.ts) and its menu.
+export const MARKET = {
+  page: uid('pageLayout.market'),
+  tab: uid('pageLayout.market.tab'),
+};
+
+// The id field Twenty adds to every object; charts count records over it.
+export const idField = (objectUniversalIdentifier: string): string =>
+  generateDefaultFieldUniversalIdentifier({ objectUniversalIdentifier, fieldName: 'id' });
+
 // B9: what Vivia answers from. The listing's photos and videos (Media), posts and their numbers (Post,
 // Post stat), approved answers (Listing Q&A) and every send of a file to a person (Media send).
 export const MEDIA = objectIds('media', [
