@@ -105,7 +105,8 @@ export const readBookings = async (api: Api, now: Date, only?: string): Promise<
   const people = await api.readAll<BookingPersonRow>(
     'people',
     `${PERSON_FIELDS} bookedAt lostReason`,
-    `{ bookedAt: { gte: "${start}", lt: "${end}" }${onlyId(only)} }`,
+    // Twenty takes one operator per field in a filter object, so the two bounds go through and.
+    `{ and: [{ bookedAt: { gte: "${start}" } }, { bookedAt: { lt: "${end}" } }]${onlyId(only)} }`,
   );
   return people.filter((p) => p.buyerStage !== 'LOST' && p.sellerStage !== 'LOST' && p.lostReason !== 'SPAM').map(bookingItem);
 };

@@ -292,7 +292,7 @@ describe('booking.today', () => {
     expect(items.map((i) => i.recordId)).toEqual(['buyer', 'seller']);
     expect(items[0]).toMatchObject({ line: 'مكالمة النهارده: ⁨محجوز (عينة)⁩', version: '2026-12-10T15:00:00.000Z', dueAt: '2026-12-10T15:00:00.000Z', open: { subject: 'person', id: 'buyer' } });
     expect(items[1].line).toBe('تصوير النهارده: ⁨محجوز (عينة)⁩');
-    expect(calls.readAll.mock.calls[0][2]).toMatch(/bookedAt: \{ gte: "[^"]+", lt: "[^"]+" \}/);
+    expect(calls.readAll.mock.calls[0][2]).toMatch(/and: \[\{ bookedAt: \{ gte: "[^"]+" \} \}, \{ bookedAt: \{ lt: "[^"]+" \} \}\]/);
     expect(CRM_DECISIONS['booking.today'].approve).toBeNull();
   });
 });
