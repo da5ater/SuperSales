@@ -74,6 +74,11 @@ export const options = (
     position,
   }));
 
+// The [KEY, label, color] rows of another select's options, so a field can offer the same list under ids
+// of its own.
+export const optionRows = (fieldOptions: readonly { value: string; label: string; color?: string }[] | null | undefined) =>
+  (fieldOptions ?? []).map(({ value, label, color }) => [value, label, (color ?? 'gray') as Color] as const);
+
 // Money in Egyptian pounds. With no format setting Twenty shows it short ("EGP 3M").
 export const egp = {
   type: FieldType.CURRENCY,

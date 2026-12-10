@@ -11,6 +11,16 @@ import { MATCH, PERSON, PROPERTY, SIGHTING } from 'src/ids';
 
 const F = SIGHTING.field;
 
+// Where a sighting came from; the Deal's العقار جه منين offers the same list.
+export const SIGHTING_SOURCES = [
+  ['OWNER', 'المالك', 'green'],
+  ['OTHER_OFFICE', 'مكتب تاني', 'orange'],
+  ['FACEBOOK_GROUP', 'جروب فيسبوك', 'blue'],
+  ['SIGN', 'يافطة', 'yellow'],
+  ['OUR_DEAL', 'صفقة لينا', 'purple'],
+  ['REFERRAL', 'ترشيح', 'turquoise'],
+] as const;
+
 // One time the market showed a Property: who posted it, where, when, at what price. Append-only:
 // a new price is a new Sighting, so a Property's sightings are its price history. Edits are for typos.
 export default defineObject({
@@ -55,14 +65,7 @@ export default defineObject({
       icon: 'IconSourceCode',
       isNullable: false,
       defaultValue: "'OWNER'",
-      options: options(F.source, [
-        ['OWNER', 'المالك', 'green'],
-        ['OTHER_OFFICE', 'مكتب تاني', 'orange'],
-        ['FACEBOOK_GROUP', 'جروب فيسبوك', 'blue'],
-        ['SIGN', 'يافطة', 'yellow'],
-        ['OUR_DEAL', 'صفقة لينا', 'purple'],
-        ['REFERRAL', 'ترشيح', 'turquoise'],
-      ]),
+      options: options(F.source, SIGHTING_SOURCES),
     },
     {
       universalIdentifier: F.postUrl,
