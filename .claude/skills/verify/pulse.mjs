@@ -35,6 +35,13 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
     return Date.now() - since;
   };
 
+  // A change made before the page's event streams are up is not live news (the page reads it on load instead), so
+  // a live step first waits for the feed's rows and gives the two streams a moment to connect.
+  const streamsUp = async (page) => {
+    await page.locator('[data-testid^="row-id-"]').first().waitFor({ state: 'visible', timeout: 30000 });
+    await page.waitForTimeout(2500);
+  };
+
   const createPerson = async (tag) => {
     const lastName = `نبض تجربة ${run}-${tag}-${++n}`;
     const id = (await gql(`mutation { createPerson(data: { name: { firstName: "عميل", lastName: ${JSON.stringify(lastName)} } }) { id } }`)).createPerson.id;
@@ -74,6 +81,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await openToday(page);
         await marker(page);
+        await streamsUp(page);
         const delays = [];
         let last = null;
         for (let attempt = 0; attempt < LIVE_TRIES; attempt++) {
@@ -100,6 +108,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await openToday(page);
         await marker(page);
+        await streamsUp(page);
         const stamp = (module) => `${module === 'vivia' ? 'خاص' : 'عام'} تجربة ${run}`;
         const post = async (module) => {
           const id = (await gql(`mutation { createOpsEvent(data: { name: ${JSON.stringify(stamp(module))}, eventType: "${module}.probe", module: "${module}", version: 1,
@@ -124,6 +133,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await openToday(page);
         await marker(page);
+        await streamsUp(page);
         const delays = [];
         for (let attempt = 0; attempt < LIVE_TRIES; attempt++) {
           const listing = await createListing('live');
