@@ -30,17 +30,21 @@ export type Answer =
 export type Outcome = { ok: true } | { ok: false; reason: string };
 
 // One row per key: the id comes from the key, so a second answer updates the first. A create that meets the
-// row (an earlier answer) updates it instead.
-const writeMark = async (api: Api, key: string, mark: Pick<Mark, 'action' | 'until' | 'version'>) => {
+// row (an earlier answer) restores it from the trash, in case the person deleted it to unskip, and updates it.
+// False when the update still touched no row.
+const writeMark = async (api: Api, key: string, mark: Pick<Mark, 'action' | 'until' | 'version'>): Promise<boolean> => {
   const id = uid(`decisionMark.${key}`);
   try {
     await api.createMany('DecisionMark', 'DecisionMarks', [{ id, name: key, ...mark }]);
+    return true;
   } catch (error) {
     if (!String(error).includes(DUPLICATE)) throw error;
-    // A trashed row is reached too: the update restores nothing, so it stays trashed and the item stays shown.
-    await api.updateByValueIds('DecisionMark', 'DecisionMarks', [{ id, value: mark }], (value) => value);
+    await api.gql('mutation($id: UUID!) { restoreDecisionMarks(filter: { id: { eq: $id } }) { id } }', { id });
+    return (await api.updateByValueIds('DecisionMark', 'DecisionMarks', [{ id, value: mark }], (value) => value)).length > 0;
   }
 };
+
+const NOT_SAVED: Outcome = { ok: false, reason: 'مقدرتش أحفظ الإجابة، جرّب تاني' };
 
 // Answers one item: re-reads it first, so a key that no longer names an open item (settled by someone else, or
 // never there) answers ok:false rather than failing.
@@ -55,11 +59,9 @@ export const act = async (api: Api, modules: readonly ModuleContract[], key: str
     return (await found.spec.approve.run(api, found.recordId, now)) ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
   }
   if (answer.action === 'skip') {
-    await writeMark(api, key, { action: 'SKIPPED', until: null, version: item.version });
-    return { ok: true };
+    return (await writeMark(api, key, { action: 'SKIPPED', until: null, version: item.version })) ? { ok: true } : NOT_SAVED;
   }
   const until = new Date(answer.until);
   if (Number.isNaN(until.getTime()) || until.getTime() <= now.getTime()) return { ok: false, reason: 'ميعاد التأجيل لازم يكون جاي' };
-  await writeMark(api, key, { action: 'SNOOZED', until: until.toISOString(), version: item.version });
-  return { ok: true };
+  return (await writeMark(api, key, { action: 'SNOOZED', until: until.toISOString(), version: item.version })) ? { ok: true } : NOT_SAVED;
 };

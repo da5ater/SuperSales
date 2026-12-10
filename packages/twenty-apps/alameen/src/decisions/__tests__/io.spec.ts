@@ -38,6 +38,7 @@ const fake = (approve = true) => {
       return changes.map((c) => c.id);
     }),
     readWhereIn: vi.fn(async () => []),
+    gql: vi.fn(async () => ({})),
   } as unknown as Api;
   return { module, api, created, updated };
 };
@@ -64,6 +65,20 @@ describe('act', () => {
 
     expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: '2026-12-11T09:00:00.000Z' }, NOW)).toEqual({ ok: true });
     expect(updated).toEqual([{ id: uid('decisionMark.fake.thing.open.r1'), value: { action: 'SNOOZED', until: '2026-12-11T09:00:00.000Z', version: 'v1' } }]);
+  });
+
+  it('restores a mark the person deleted before updating it, and says so when nothing was written', async () => {
+    const { module, api, updated } = fake();
+    vi.mocked(api.createMany).mockRejectedValue(new Error('A duplicate entry was detected'));
+
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toEqual({ ok: true });
+    const id = uid('decisionMark.fake.thing.open.r1');
+    expect(vi.mocked(api.gql).mock.calls[0]).toEqual([expect.stringContaining('restoreDecisionMarks'), { id }]);
+    expect(vi.mocked(api.gql).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(api.updateByValueIds).mock.invocationCallOrder[0]);
+    expect(updated).toHaveLength(1);
+
+    vi.mocked(api.updateByValueIds).mockResolvedValueOnce([]);
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toMatchObject({ ok: false });
   });
 
   it('refuses a snooze that is not in the future', async () => {
