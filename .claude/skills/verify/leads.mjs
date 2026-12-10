@@ -1,9 +1,10 @@
 // Steps for leads (features/leads.md): the buyers' and sellers' boards by stage, a stage moved on the Person
 // page, a Wish with an area, the match jobs (a match, no match, a sighting match, one match per pair ever, a
 // trashed match kept as dismissed, the five-minute window's edge, the nightly run, a buyer back from ضاع, a
-// property moved into the wish's area), and the اليوم sections مطابقات جديدة and متابعات النهارده. Probes use the sample's flat (an apartment of 120 m²
+// property moved into the wish's area), and the match and follow-up decisions of القرارات on اليوم. Probes use the sample's flat (an apartment of 120 m²
 // in وسط البلد) and land (شارع الجيش); every probe name is unique per run and the last step soft-deletes them.
 import { OURS, workspaceApi } from './api.mjs';
+import { expectDecision, expectNoDecision, expectNoDecisionText, followUpKey, matchKey, openToday } from './today.mjs';
 
 const BUYER_STAGES = ['اتواصل', 'مؤهل', 'مكالمة محجوزة', 'اتكلمنا', 'وافق على العمولة', 'معاينة', 'صفقة', 'ضاع'];
 const SAMPLE = {
@@ -44,8 +45,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     moved: `عرض عقار اتنقل تجربة ${run}`,
     property: `عقار اتنقل تجربة ${run}`,
   };
-  const matchName = (offer) => `${probe.buyer} ← ${offer}`;
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const ids = { buyer: null, seller: null, wish: null };
 
@@ -134,18 +134,6 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.mouse.click(box.x + 40, box.y + box.height / 2);
     await page.getByRole('listbox').getByText(option, { exact: true }).click();
     await page.getByRole('listbox').waitFor({ state: 'hidden' });
-  };
-  // A table row on اليوم by its record's id.
-  const row = (page, id) => page.locator(`[data-testid="row-id-${id}"]`);
-  const expectRow = async (page, id, what) => {
-    try { await row(page, id).first().waitFor({ state: 'visible', timeout: 15000 }); }
-    catch { throw new Error(`expected: ${what}`); }
-  };
-  const openToday = async (page, section) => {
-    await page.getByText('اليوم', { exact: true }).first().click();
-    await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
-    await page.reload();
-    await expectText(page, section, `the ${section} section on اليوم after a reload`);
   };
   // match-recent now, or with its clock at `now` (epoch ms): its window is then the 15 minutes before `now`.
   const runMatch = async (now) => {
@@ -308,8 +296,8 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await runMatch();
         let found = await matchesOf(listing);
         if (found.length !== 1 || found[0].fit !== 'EXACT' || found[0].sightingId) throw new Error(`expected one EXACT listing match, found ${JSON.stringify(found)}`);
-        await openToday(page, 'مطابقات جديدة');
-        await expectText(page, matchName(probe.listing), 'the new match on اليوم');
+        await openToday(page);
+        await expectDecision(page, matchKey(found[0].id), 'the new match in القرارات on اليوم');
         await shot(page, 'wish-auto-match');
         await gql(`mutation { updateListing(id: "${listing}", data: { askingPrice: ${egp(2_150_000)} }) { id } }`);
         await runMatch();
@@ -322,9 +310,8 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (found.length !== 1 || found[0].deletedAt || found[0].status !== 'DISMISSED') {
           throw new Error(`a trashed match is not kept as a dismissed one out of the trash: ${JSON.stringify(found)}`);
         }
-        await openToday(page, 'مطابقات جديدة');
-        await page.locator('[data-testid^="row-id-"]').first().waitFor();
-        await expectNoText(page, [matchName(probe.listing)], 'اليوم (a dismissed match)');
+        await openToday(page);
+        await expectNoDecision(page, matchKey(found[0].id), 'a dismissed match', queueKeys);
       },
     },
     {
@@ -394,20 +381,20 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // Due follow-ups head اليوم for buyers and sellers alike; a lost buyer leaves it. Rows are found by the
-      // person's id: their names also show in the matches section.
-      name: 'today-follow-ups',
+      // Due follow-ups are decisions on اليوم for buyers and sellers alike; a lost buyer leaves the queue. Rows are
+      // found by the person's id: their names also show in the match lines.
+      name: 'queue-follow-ups',
       async run({ page }) {
         const yesterday = new Date(Date.now() - 86400000).toISOString();
         for (const id of [ids.buyer, ids.seller]) await gql(`mutation { updatePerson(id: "${id}", data: { followUpAt: "${yesterday}" }) { id } }`);
-        await openToday(page, 'متابعات النهارده');
-        await expectRow(page, ids.buyer, 'the buyer under متابعات النهارده');
-        await expectRow(page, ids.seller, 'the seller (no buyer stage) under متابعات النهارده');
-        await shot(page, 'today-follow-ups');
+        await openToday(page);
+        await expectDecision(page, followUpKey(ids.buyer), 'the buyer\'s follow-up in القرارات');
+        await expectDecision(page, followUpKey(ids.seller), 'the seller\'s follow-up (no buyer stage) in القرارات');
+        await shot(page, 'queue-follow-ups');
         await gql(`mutation { updatePerson(id: "${ids.buyer}", data: { buyerStage: LOST }) { id } }`);
-        await openToday(page, 'متابعات النهارده');
-        await expectRow(page, ids.seller, 'the seller still under متابعات النهارده');
-        if (await row(page, ids.buyer).count()) throw new Error('a lost buyer is still under متابعات النهارده after a reload');
+        await openToday(page);
+        await expectDecision(page, followUpKey(ids.seller), 'the seller\'s follow-up still in القرارات');
+        await expectNoDecision(page, followUpKey(ids.buyer), 'a lost buyer', queueKeys);
       },
     },
     {
@@ -450,10 +437,10 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'cleanup-leads',
       async run({ page }) {
         await removeProbes();
-        await openToday(page, 'متابعات النهارده');
-        await expectRow(page, SAMPLE.buyer, 'the sample buyer still under متابعات النهارده');
-        if (await row(page, ids.seller).count()) throw new Error('the probe seller is still on اليوم after cleanup and a reload');
-        await expectNoText(page, [matchName(probe.control), `هالة (عينة) ← ${probe.control}`], 'اليوم after cleanup');
+        await openToday(page);
+        await expectDecision(page, followUpKey(SAMPLE.buyer), 'the sample buyer\'s follow-up still in القرارات');
+        await expectNoDecision(page, followUpKey(ids.seller), 'the probe seller after cleanup', queueKeys);
+        await expectNoDecisionText(page, [probe.control], 'القرارات after cleanup');
         const left = await gql(`{ wishes(filter: { name: { eq: ${JSON.stringify(probe.wish)} } }) { totalCount } }`);
         if (left.wishes.totalCount) throw new Error('the probe wish is still live after cleanup');
         // A match job between the trash and this read must not bring a probe Match back.

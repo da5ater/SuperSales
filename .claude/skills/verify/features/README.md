@@ -4,10 +4,11 @@ Maintained source of what to verify. One file per user-facing feature; each says
 
 - [people.md](people.md) - sign in, People table, create, open and delete a person. Driven by `verify.mjs` today.
 - [stack.md](stack.md) - the local stack itself: up, down, data survives a restart.
-- [make-it-ours.md](make-it-ours.md) - the workspace as Al-Amin's own: menu order, Opportunity off, Companies as المكاتب, the اليوم page with calls due, call tasks assigned per CALL_ASSIGNEE_EMAIL, sample records trashed on a new workspace. Driven by `make-it-ours.mjs`.
+- [make-it-ours.md](make-it-ours.md) - the workspace as Al-Amin's own: menu order, Opportunity off, Companies as المكاتب, the اليوم page with its owner calls due in القرارات, call tasks assigned per CALL_ASSIGNEE_EMAIL, sample records trashed on a new workspace. Driven by `make-it-ours.mjs`.
 - [listings.md](listings.md) - the Desouk market objects of the alameen app: Property, Sighting (price history), Listing, Area, the four-proofs view, the workspace boundary. Driven by `listings.mjs`.
 - [events.md](events.md) - الأحداث: the command center's event list, rows written by the CRM triggers and the match and freshness jobs, once each. Driven by `events.mjs`; load numbers from `events-load.mjs`.
-- [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and the اليوم sections مطابقات جديدة and متابعات النهارده. Driven by `leads.mjs`.
+- [decisions.md](decisions.md) - القرارات on اليوم: one ranked queue of every module's decisions (money x urgency) with approve, edit, skip and snooze. Driven by `decisions.mjs`.
+- [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and their match and follow-up decisions in القرارات. Driven by `leads.mjs`.
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
 - [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 
