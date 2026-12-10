@@ -3,6 +3,10 @@
 # with Caddy's own CA instead.
 {
 	auto_https disable_redirects
+	# UDP 443 is closed on the box, so no HTTP/3.
+	servers {
+		protocols h1 h2
+	}
 }
 
 (tls_acme) {

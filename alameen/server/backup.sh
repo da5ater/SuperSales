@@ -5,11 +5,15 @@
 # SFTP), keeping 14 daily and 8 weekly snapshots. With no off-box repository configured it keeps only the local
 # copy and exits 2, so the timer shows failed until one is set: a box-only backup dies with the box.
 #   backup.sh                local dump, then off box
-#   backup.sh --local-only   local dump only (deploy.sh's pre-upgrade copy)
+#   backup.sh --before-upgrade  a dated local copy in backups/before-upgrade-<time>, never overwritten (deploy.sh
+#                               runs it before a new image touches the database; the 5 newest are kept)
 #   backup.sh --test-restore restore the newest off-box snapshot into a scratch database and compare people counts
 set -euo pipefail
 cd /opt/alameen
 set -a; . ./.env; set +a
+# One backup or restore at a time: the nightly timer and a deploy's pre-upgrade copy would share files.
+exec 9>/opt/alameen/backups/.lock
+flock -w 3600 9 || { echo "FAIL: another backup or restore holds backups/.lock" >&2; exit 1; }
 log() { printf '[backup %s] %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 dc() { docker compose -f /opt/alameen/compose.yml "$@"; }
@@ -45,12 +49,20 @@ OUT=/opt/alameen/backups/latest
 rm -rf "$OUT.new"; mkdir -p "$OUT.new"
 dc exec -T db pg_dump -U postgres -d default -Fc >"$OUT.new/db.dump" || die "pg_dump failed"
 dc exec -T db pg_restore -l <"$OUT.new/db.dump" >/dev/null || die "the dump does not read back"
-dc exec -T server tar -C /app/packages/twenty-server/.local-storage -czf - . >"$OUT.new/storage.tgz" || die "could not archive uploaded files"
+# A fresh container on the same volume, so a crash-looping server does not stop the nightly copy of the files.
+dc run --rm --no-deps -T --entrypoint tar server -C /app/packages/twenty-server/.local-storage -czf - . >"$OUT.new/storage.tgz" 2>/dev/null \
+  || die "could not archive uploaded files"
 date -u +%Y-%m-%dT%H:%M:%SZ >"$OUT.new/taken-at"
 rm -rf "$OUT.old"; [ -d "$OUT" ] && mv "$OUT" "$OUT.old"; mv "$OUT.new" "$OUT"; rm -rf "$OUT.old"
 log "local copy: db $(du -h "$OUT/db.dump" | cut -f1), files $(du -h "$OUT/storage.tgz" | cut -f1)"
 
-[ "$MODE" = --local-only ] && exit 0
+if [ "$MODE" = --before-upgrade ]; then
+  KEEP="/opt/alameen/backups/before-upgrade-$(date -u +%Y%m%dT%H%M%SZ)"
+  cp -a "$OUT" "$KEEP"
+  ls -1d /opt/alameen/backups/before-upgrade-* | head -n -5 | xargs -r rm -rf
+  log "kept as $KEEP"
+  exit 0
+fi
 if ! offbox; then
   log "NOT OFF THE BOX: set RESTIC_REPOSITORY (alameen/server/README.md, 'Backups off the box') and rerun deploy.sh"
   exit 2

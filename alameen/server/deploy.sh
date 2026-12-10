@@ -68,7 +68,8 @@ sql_box() { printf '%s' "$1" | box "docker compose -f /opt/alameen/compose.yml e
 
 log "box $TARGET, https://$DOMAIN, image $IMAGE, tls $TLS_MODE"
 box true || die "cannot ssh to $TARGET as root with your key"
-box 'bash -s' <"$HERE/box-setup.sh" || die "box setup failed"
+box 'cat > /tmp/alameen-box-setup.sh && bash /tmp/alameen-box-setup.sh </dev/null; rc=$?; rm -f /tmp/alameen-box-setup.sh; exit $rc' <"$HERE/box-setup.sh" \
+  || die "box setup failed"
 
 # The image is built here (the repo is private, so the box cannot pull it) and streamed over SSH.
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
@@ -95,13 +96,20 @@ for f in compose.yml Caddyfile backup.sh restore.sh; do
 done
 box 'chmod 0700 /opt/alameen/backup.sh /opt/alameen/restore.sh'
 
-# .env: secrets are made on the box, once, and never leave it except APP_SECRET and PG_PASSWORD, which the
-# tunnel steps below need (kept 0600 in $STATE). The rest is set on every deploy.
+# .env: secrets are made on the box once and copied to $STATE/box-secrets.env (0600) on this laptop, because a
+# box that dies takes them along: RESTIC_PASSWORD opens the off-box backups, APP_SECRET decrypts what Twenty
+# encrypted. A new box with no .env gets the saved ones back. The rest is set on every deploy.
+SECRET_KEYS='^(APP_SECRET|PG_PASSWORD|REDIS_PASSWORD|RESTIC_PASSWORD)='
+if ! box "test -s /opt/alameen/.env" && [ -s "$STATE/box-secrets.env" ]; then
+  box "umask 077; cat > /opt/alameen/.env" <"$STATE/box-secrets.env"
+  log "new box: its .env starts from this laptop's saved secrets (same backups password and APP_SECRET)"
+fi
+prev_image="$(box "grep '^ALAMEEN_IMAGE=' /opt/alameen/.env 2>/dev/null | cut -d= -f2" || true)"
 box "bash -s" <<EOF || die "could not write /opt/alameen/.env"
 set -euo pipefail
 cd /opt/alameen; umask 077; touch .env
 setkey() { if grep -q "^\$1=" .env; then sed -i "s|^\$1=.*|\$1=\$2|" .env; else echo "\$1=\$2" >>.env; fi; }
-for k in APP_SECRET PG_PASSWORD RESTIC_PASSWORD; do grep -q "^\$k=." .env || setkey "\$k" "\$(openssl rand -hex 32)"; done
+for k in APP_SECRET PG_PASSWORD REDIS_PASSWORD RESTIC_PASSWORD; do grep -q "^\$k=." .env || setkey "\$k" "\$(openssl rand -hex 32)"; done
 setkey ALAMEEN_IMAGE '$IMAGE'
 setkey DOMAIN '$DOMAIN'
 setkey TLS_MODE '$TLS_MODE'
@@ -118,12 +126,13 @@ if [ -n '${ALAMEEN_BACKUP_SSH:-}' ]; then
   fi
 fi
 EOF
+(umask 077; box "grep -E '$SECRET_KEYS' /opt/alameen/.env" >"$STATE/box-secrets.env.new") && mv "$STATE/box-secrets.env.new" "$STATE/box-secrets.env" \
+  || die "could not save the box's secrets on this laptop"
 
-running_image="$(box "docker inspect alameen-server-1 --format '{{.Config.Image}}' 2>/dev/null" || true)"
-has_db="$(box "docker volume inspect alameen_db >/dev/null 2>&1 && echo yes" || true)"
-if [ -n "$running_image" ] && [ "$running_image" != "$IMAGE" ] && [ "$has_db" = yes ]; then
-  log "upgrade $running_image -> $IMAGE: local backup first"
-  box /opt/alameen/backup.sh --local-only || die "pre-upgrade backup failed: nothing changed"
+# Before a new image touches the database: a dated copy that nothing overwrites (backups/before-upgrade-*).
+if [ -n "$prev_image" ] && [ "$prev_image" != "$IMAGE" ] && box "docker volume inspect alameen_db >/dev/null 2>&1"; then
+  log "upgrade $prev_image -> $IMAGE: dated local backup first"
+  box "/opt/alameen/backup.sh --before-upgrade" || die "pre-upgrade backup failed: nothing changed"
 fi
 
 if [ "$TLS_MODE" = internal ]; then
@@ -150,6 +159,10 @@ fi
 
 # Logins: the dev accounts' shape with this box's own random passwords, made once and kept here.
 ACCOUNTS="$STATE/accounts.json"
+workspaces="$(sql_box 'select count(*) from core.workspace')"
+if [ ! -f "$ACCOUNTS" ] && [ "$workspaces" != 0 ]; then
+  die "the box has workspaces but $ACCOUNTS is gone: new passwords would not match. Restore that file (or reset the passwords in the app and write them there), then rerun"
+fi
 if [ ! -f "$ACCOUNTS" ]; then
   (umask 077; node -e '
     const a = require(process.argv[1]); const { randomBytes } = require("node:crypto");
@@ -157,19 +170,18 @@ if [ ! -f "$ACCOUNTS" ]; then
     process.stdout.write(JSON.stringify(a, null, 2) + "\n");' "$DEV_DIR/accounts.json" >"$ACCOUNTS")
   log "made this box's logins: $ACCOUNTS"
 fi
-workspaces="$(sql_box 'select count(*) from core.workspace')"
 ours_name="$(node -p 'require(process.argv[1]).ours.workspace' "$ACCOUNTS")"
 if [ "$workspaces" != 0 ] && [ -z "$(sql_box "select id from core.workspace where \"displayName\" = '$ours_name'")" ]; then
   die "the box has $workspaces workspace(s) but not $ours_name: a first run stopped half-way. On a box with no real data yet: ssh $TARGET docker compose -f /opt/alameen/compose.yml down -v, then rerun"
 fi
 if [ "$workspaces" = 0 ]; then
   log "first run: making the workspaces through Twenty's sign-up"
-  box "cat > /tmp/alameen-accounts.json && chmod 644 /tmp/alameen-accounts.json" <"$ACCOUNTS"
-  box "cat > /tmp/alameen-create-workspaces.cjs" <"$DEV_DIR/create-workspaces.cjs"
-  dc_box "cp /tmp/alameen-accounts.json server:/tmp/accounts.json && docker compose -f /opt/alameen/compose.yml cp /tmp/alameen-create-workspaces.cjs server:/tmp/create-workspaces.cjs" >/dev/null
-  dc_box "exec -T -e ALAMEEN_ACCOUNTS=/tmp/accounts.json -e TWENTY_SERVER_DIST=/app/packages/twenty-server/dist server node /tmp/create-workspaces.cjs" >"$STATE/create-workspaces.log" 2>&1 \
-    || { cat "$STATE/create-workspaces.log" >&2; die "workspace sign-up failed"; }
-  box "rm -f /tmp/alameen-accounts.json /tmp/alameen-create-workspaces.cjs"; dc_box "exec -T -u root server rm -f /tmp/accounts.json /tmp/create-workspaces.cjs"
+  # Straight into the server container's /tmp, readable by its user only, and removed whatever happens.
+  dc_box "exec -T server sh -c 'umask 077; cat > /tmp/accounts.json'" <"$ACCOUNTS"
+  dc_box "exec -T server sh -c 'cat > /tmp/create-workspaces.cjs'" <"$DEV_DIR/create-workspaces.cjs"
+  rc=0; dc_box "exec -T -e ALAMEEN_ACCOUNTS=/tmp/accounts.json -e TWENTY_SERVER_DIST=/app/packages/twenty-server/dist server node /tmp/create-workspaces.cjs" >"$STATE/create-workspaces.log" 2>&1 || rc=$?
+  dc_box "exec -T server rm -f /tmp/accounts.json /tmp/create-workspaces.cjs"
+  [ "$rc" = 0 ] || { cat "$STATE/create-workspaces.log" >&2; die "workspace sign-up failed"; }
   cat "$STATE/create-workspaces.log"
 fi
 
@@ -181,7 +193,7 @@ cat >"$STATE/twenty-command" <<EOF
 exec ssh ${SSH_OPTS[*]@Q} ${TARGET@Q} docker compose -f /opt/alameen/compose.yml exec -T server node dist/command/command "\$@"
 EOF
 chmod 0700 "$STATE/twenty-command"
-secrets="$(box "grep -E '^(APP_SECRET|PG_PASSWORD)=' /opt/alameen/.env")"
+secrets="$(grep -E '^(APP_SECRET|PG_PASSWORD)=' "$STATE/box-secrets.env"; grep '^REDIS_PASSWORD=' "$STATE/box-secrets.env" | sed 's/^REDIS_PASSWORD=/REDISCLI_AUTH=/')"
 REDIS_CLI="$(command -v redis-cli || command -v valkey-cli)" || die "redis-cli or valkey-cli is needed on this laptop"
 (umask 077; cat >"$STATE/alameen.env" <<EOF
 $secrets
@@ -209,6 +221,9 @@ if [ "$(admins)" != "$ADMIN_EMAIL" ]; then
   [ "$(admins)" = "$ADMIN_EMAIL" ] || die "could not make $ADMIN_EMAIL the server admin"
   log "server admin: $ADMIN_EMAIL"
 fi
+
+# Old images: keep this one and the one it replaced (a rollback is a rerun with --image <previous>).
+box "docker images alameen-twenty --format '{{.Repository}}:{{.Tag}}' | grep -vxF -e '$IMAGE' -e '${prev_image:-none}' | xargs -r docker rmi -f >/dev/null; docker image prune -f >/dev/null" || true
 
 # The public side: Caddy on 443 with a certificate for $DOMAIN (asked from the box itself, so DNS is not needed here).
 insecure=""; [ "$TLS_MODE" = internal ] && insecure="-k"

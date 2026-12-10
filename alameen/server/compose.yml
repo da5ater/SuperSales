@@ -6,7 +6,7 @@ name: alameen
 
 x-twenty-env: &twenty-env
   PG_DATABASE_URL: postgres://postgres:${PG_PASSWORD:?}@db:5432/default
-  REDIS_URL: redis://redis:6379
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
   SERVER_URL: https://${DOMAIN:?}
   APP_SECRET: ${APP_SECRET:?}
   STORAGE_TYPE: local
@@ -89,7 +89,10 @@ services:
     image: redis:7
     restart: unless-stopped
     # Bounded and never evicts queue data; appendonly keeps queued jobs across a restart.
-    command: ["--maxmemory", "${REDIS_MAXMEMORY_MB:-128}mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    command: ["--maxmemory", "${REDIS_MAXMEMORY_MB:-128}mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?}"]
+    environment:
+      # redis-cli inside this container (healthcheck, deploy.sh, restore.sh) authenticates with it.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
     volumes:
       - redis:/data
     ports:

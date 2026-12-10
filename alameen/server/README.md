@@ -58,10 +58,10 @@ git pull   # develop or main
 alameen/server/deploy.sh root@49.12.34.56
 ```
 
-It takes a local backup first when the server image changes, starts the new image (Twenty migrates the
-database on start), then publishes and installs a newer alameen app version if there is one. A change
-only to `packages/twenty-apps/alameen` keeps the image, so no rebuild. A rerun with nothing new changes
-nothing.
+It first keeps a dated local copy (`backups/before-upgrade-<time>`, the 5 newest kept) when the server
+image changes, starts the new image (Twenty migrates the database on start), then publishes and installs
+a newer alameen app version if there is one. A change only to `packages/twenty-apps/alameen` keeps the
+image, so no rebuild. A rerun with nothing new changes nothing.
 
 ## Restore
 
@@ -71,10 +71,16 @@ cd /opt/alameen && restic snapshots          # pick one; restic reads .env (set 
 ./restore.sh latest                            # or a snapshot id, or latest-local
 ```
 
-restore.sh saves the current database to `backups/before-restore` first. On a brand-new box after a loss:
-run deploy.sh with the same backup variables, copy the old `.env`'s `RESTIC_PASSWORD` into the new box's
-`/opt/alameen/.env` (it is in your password manager: deploy.sh does not copy it off the box, so **save it
-now**: `ssh root@<ip> grep RESTIC_PASSWORD /opt/alameen/.env`), then `./restore.sh latest`.
+restore.sh first saves the current database and files to `backups/before-restore-<time>`; to undo a
+wrong restore, `./restore.sh dir:backups/before-restore-<time>`.
+
+The box's secrets (APP_SECRET, the Postgres and Redis passwords, and RESTIC_PASSWORD, which opens the
+off-box backups) are also kept on your laptop in `~/.config/alameen-server/root@<ip>/box-secrets.env`.
+Copy that file into your password manager too: a lost laptop and a lost box together lose the backups.
+On a brand-new box after a loss, copy the folder to the new address
+(`cp -r ~/.config/alameen-server/root@<old-ip> ~/.config/alameen-server/root@<new-ip>`), run deploy.sh
+with the same backup variables (the new box starts from those secrets), then on the box
+`./restore.sh latest`.
 
 ## Day to day
 

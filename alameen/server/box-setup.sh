@@ -52,13 +52,17 @@ if ! ufw status | grep -q '^Status: active' || [ "$have_rules" != "$want_rules" 
   log "firewall: only 443 and SSH (rate-limited) inbound"
 fi
 
-SSHD=/etc/ssh/sshd_config.d/90-alameen.conf
+# sshd keeps the first value it reads and reads the drop-ins in name order: 00- beats a provider's 50-cloud-init.
+rm -f /etc/ssh/sshd_config.d/90-alameen.conf
+SSHD=/etc/ssh/sshd_config.d/00-alameen.conf
 WANT_SSHD=$'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password'
 if [ "$(cat "$SSHD" 2>/dev/null)" != "$WANT_SSHD" ]; then
   echo "$WANT_SSHD" >"$SSHD"
-  sshd -t && systemctl reload ssh
+  sshd -t || { rm -f "$SSHD"; echo "FAIL: sshd refused the keys-only config" >&2; exit 1; }
+  systemctl reload ssh
   log "ssh: keys only"
 fi
+[ "$(sshd -T | awk '$1 == "passwordauthentication" {print $2}')" = no ] || { echo "FAIL: sshd still allows passwords" >&2; exit 1; }
 
 install -d -m 0700 /opt/alameen /opt/alameen/backups
 
@@ -72,6 +76,7 @@ Requires=docker.service
 Type=oneshot
 WorkingDirectory=/opt/alameen
 ExecStart=/opt/alameen/backup.sh
+TimeoutStartSec=2h
 UNIT
 cat >/etc/systemd/system/alameen-backup.timer.new <<'UNIT'
 [Unit]
