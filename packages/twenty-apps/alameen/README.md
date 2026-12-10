@@ -171,3 +171,36 @@ the counts bumps the Person's updatedAt, so match-recent re-reads those people; 
 The view السماسرة on الناس lists people marked سمسار and the undecided ones at عالي. Vivia will call
 `onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then
 عالي.
+
+## Deals and viewings
+
+A Viewing (معاينة) is a buyer seeing a property, in person or by video, with one realtor; anyone else who
+went is free text. A Deal (صفقة) is a sale or rent we brokered. Its two sides are fields on the Deal itself,
+not rows: the buyer's and the seller's commission, each a percent of the sold price (1 by default) or an
+agreed amount, which wins when set. A side at 0% with no agreed amount is a side we take nothing from. A rent
+puts the tenant on the buyer side and the landlord on the seller side, and its sold price is per month.
+
+Money paid is a DealPayment (دفعة) on the deal, added from the deal's الدفعات tab. Its purpose says what it
+counts for: عمولة من المشتري, عمولة من البايع or عربون. It has no default, so a payment nobody labelled
+counts nowhere and shows in الدفعات الناقصة until someone does. Proof goes on the Files tab.
+
+Everything in the Deal page's محسوب group, and expected, collected and still owed per side, is written only
+by `deal-money` (`src/jobs/deal-money.ts`, tested in `deal-money.spec.ts`), a cron job every 5 minutes. It
+reads every live deal and every live payment and writes only the deals whose values changed, so a second run
+writes nothing. A full pass rather than a window: deals are tens a year, and a full pass cannot miss a payment
+trashed, restored, moved to another deal or switched to the other side. A payment shows on its deal up to 5
+minutes after it is saved. An edit of a derived field by hand is put back on the next run. All derived money
+is EGP; a side priced or paid in another currency reads بعملة تانية and its expected stays empty. A fallen
+through deal expects nothing, so money already taken on it shows as دفع زيادة.
+
+عمولة لسه ما اتحصلتش lists the deals that still owe commission, with the total in the footer. A closed sale
+also counts in its area's median price per m² (nightly roll-up); the صفقة لينا sighting of the same property
+is then dropped, so the sale counts once.
+
+Decision for Mohamed: the realtor's share is taken from what stays with us after the partner office's share,
+(buyer expected + seller expected - partner share) x realtor %. The partner share needs a partner office on
+the deal; without one it is ignored.
+
+Twenty 2.9 failed the whole install when the Deal page had a relation card for its payments (one-to-many to
+an object created in the same install); the payments are a table tab instead, like the Property's price
+history.

@@ -85,6 +85,9 @@ const WISH_AREA = { center: id(8, 1), army: id(8, 2) };
 const MEDIA = { living: id(10, 1), bedroom: id(10, 2), kitchen: id(10, 3), bath: id(10, 4), view: id(10, 5), building: id(10, 6), papers: id(10, 7) };
 const POST = { flat: id(11, 1) };
 const QUESTION = { answered: id(12, 1), open: id(12, 2) };
+const VIEWING = { flat: id(9, 1), landVideo: id(9, 2) };
+const DEAL = { land: id(13, 1), flatSellerOnly: id(13, 2), houseRent: id(13, 3) };
+const PAYMENT = { landBuyerPart: id(14, 1), landSellerFull: id(14, 2), landDeposit: id(14, 3), houseBuyerFull: id(14, 4) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
   const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
@@ -97,6 +100,7 @@ if (process.argv.includes('--ids')) {
     partnerOffice: OFFICE.partner, latinOffice: OFFICE.latin, person: PERSON.owner1, agent: PERSON.agent,
     media: MEDIA, post: POST.flat, questions: QUESTION,
     buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
+    deals: DEAL, viewings: VIEWING,
     leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
   }, null, 2));
   process.exit(0);
@@ -267,6 +271,31 @@ const SAMPLE = [
     { id: QUESTION.answered, listingId: LISTING.flat, question: 'الشقة فيها عداد غاز؟ (عينة)', answer: 'أيوه، عداد غاز متركب', askedAt: daysAgo(1) },
     { id: QUESTION.open, listingId: LISTING.flat, question: 'ينفع تقسيط على ٥ سنين؟ (عينة)', askedAt: daysAgo(1) },
   ]],
+  // One in person, done; one by video, booked for tomorrow.
+  ['viewings', 'Viewing', [
+    { id: VIEWING.flat, name: 'هالة تعاين شقة وسط البلد (عينة)', startsAt: daysAgo(3), status: 'DONE', mode: 'IN_PERSON', outcome: 'INTERESTED',
+      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat },
+    { id: VIEWING.landVideo, name: 'هالة تشوف الأرض فيديو (عينة)', startsAt: daysAgo(-1), status: 'BOOKED', mode: 'VIDEO',
+      buyerId: PERSON.buyer, propertyId: PROPERTY.land, listingId: LISTING.stale },
+  ]],
+  // A closed sale at 1% each side (buyer paid part, seller all, plus a deposit), a sale where only the seller
+  // pays us (the buyer came through the partner office), and a rent with agreed amounts, the tenant paid in full.
+  ['deals', 'Deal', [
+    { id: DEAL.land, name: 'بيع الأرض لهالة (عينة)', stage: 'CLOSED', dealType: 'SALE', propertyId: PROPERTY.land, listingId: LISTING.stale,
+      buyerId: PERSON.buyer, sellerId: PERSON.owner2, soldPrice: egp(3_000_000), askingPrice: egp(3_000_000), agreedAt: daysAgo(2),
+      buyerFoundVia: 'GROUP', propertyFoundVia: 'SIGN' },
+    { id: DEAL.flatSellerOnly, name: 'بيع الشقة لمشتري مكتب النور (عينة)', stage: 'CONTRACT_SIGNED', dealType: 'SALE', propertyId: PROPERTY.flat,
+      listingId: LISTING.flat, sellerId: PERSON.owner1, partnerOfficeId: OFFICE.partner, soldPrice: egp(1_750_000), agreedAt: daysAgo(1),
+      buyerPercent: 0, sellerPercent: 2 },
+    { id: DEAL.houseRent, name: 'إيجار البيت (عينة)', stage: 'AGREED', dealType: 'RENT', propertyId: PROPERTY.house, listingId: LISTING.house,
+      sellerId: PERSON.owner2, soldPrice: egp(6_000), buyerAgreedAmount: egp(6_000), sellerAgreedAmount: egp(3_000), agreedAt: daysAgo(1) },
+  ]],
+  ['dealPayments', 'DealPayment', [
+    { id: PAYMENT.landBuyerPart, name: 'جزء عمولة هالة (عينة)', dealId: DEAL.land, purpose: 'BUYER_COMMISSION', amount: egp(10_000), paidAt: daysAgo(2), method: 'CASH' },
+    { id: PAYMENT.landSellerFull, name: 'عمولة محمود (عينة)', dealId: DEAL.land, purpose: 'SELLER_COMMISSION', amount: egp(30_000), paidAt: daysAgo(1), method: 'INSTAPAY' },
+    { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
+    { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
+  ]],
 ];
 
 // Uploads a sample file the way Twenty's own upload does; the record then links it with { fileId, label }.
@@ -286,7 +315,7 @@ const upload = async ({ bytes, label }) => {
 const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
 const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
   'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
-  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType']);
+  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -303,7 +332,7 @@ for (const [plural, singular, rows] of SAMPLE) {
 if (created) {
   said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
-  for (const name of ['listing-freshness', 'area-price-rollup', 'match-nightly']) {
+  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly']) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',
