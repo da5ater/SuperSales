@@ -28,7 +28,7 @@ rm -rf /opt/alameen/backups/before-restore; mkdir -p /opt/alameen/backups/before
 dc exec -T db pg_dump -U postgres -d default -Fc >/opt/alameen/backups/before-restore/db.dump || die "could not save the current database first"
 log "current state saved in backups/before-restore"
 
-dc stop caddy worker server >/dev/null
+dc stop caddy worker server >/dev/null 2>&1
 dc exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qc 'DROP DATABASE "default" WITH (FORCE)' -c 'CREATE DATABASE "default"' \
   || die "could not recreate the database"
 dc exec -T db pg_restore -U postgres -d default --no-owner <"$SRC/db.dump" >"$WORK/pg_restore.log" 2>&1 || log "pg_restore reported messages ($(wc -l <"$WORK/pg_restore.log") lines)"
@@ -36,6 +36,6 @@ dc run --rm --no-deps -T --entrypoint sh server -c 'find /app/packages/twenty-se
   <"$SRC/storage.tgz" || die "could not restore uploaded files"
 # Redis holds the old database's cached metadata; flushing also drops the cron trigger, scheduled again below.
 dc exec -T redis redis-cli FLUSHALL >/dev/null
-dc up -d --wait >/dev/null || die "the stack did not come back up"
+dc up -d --wait >/dev/null 2>&1 || die "the stack did not come back up"
 dc exec -T server node dist/command/command cron:trigger:start-cron-trigger >/dev/null || die "could not schedule the cron trigger"
 log "restored and running"
