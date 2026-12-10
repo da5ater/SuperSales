@@ -11,7 +11,9 @@ import { OURS, workspaceApi } from './api.mjs';
 // The seed's fixed ids: the flat listing and its media, post and questions.
 const sample = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
 export const SAMPLE_LISTING = sample(3, 1);
-const PHOTOS = ['ريسبشن (عينة)', 'أوضة نوم (عينة)', 'مطبخ (عينة)', 'حمام (عينة)', 'فيو (عينة)', 'العمارة من برة (عينة)'];
+// The seed's public photos in shot order, then الترتيب: six 16x16 ones, one per shot, and three 1600x1200 ones
+// (the second ريسبشن and أوضة نوم, and الشارع).
+const PHOTOS = ['ريسبشن (عينة)', 'ريسبشن ٢ (عينة)', 'أوضة نوم (عينة)', 'أوضة نوم ٢ (عينة)', 'مطبخ (عينة)', 'حمام (عينة)', 'فيو (عينة)', 'الشارع (عينة)', 'العمارة من برة (عينة)'];
 const PAPER = 'عقد الشقة (عينة)';
 const POST = 'ريل شقة وسط البلد (عينة)';
 const QUESTIONS = ['الشقة فيها عداد غاز؟ (عينة)', 'ينفع تقسيط على ٥ سنين؟ (عينة)'];
@@ -132,7 +134,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
   const steps = [
     {
-      // The tab lists the six photos in shot order, never the paper scan, the post with its link and both
+      // The tab lists the sample's photos in shot order, never the paper scan, the post with its link and both
       // questions, one with no answer. A reload first, so every row comes from the server.
       name: 'listing-vivia-tab',
       async run({ page }) {
@@ -150,7 +152,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
     },
     {
       // The gallery widget renders in the page itself (like the decisions widget), so its tiles are found by
-      // data-testid. The seed's photos are 16x16 PNGs, one per shot, already in shot order.
+      // data-testid. PHOTOS is the seed's photos in gallery order.
       name: 'listing-gallery',
       async run({ page }) {
         // The first sample photo's own file and thumbnail, once media-file has made the thumbnail (so the tile
@@ -169,7 +171,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const image of await tiles.locator('img').all()) await image.evaluate((element) => element.decode().catch(() => {}));
         if (await tiles.count() !== PHOTOS.length) throw new Error(`expected ${PHOTOS.length} tiles, saw ${await tiles.count()}`);
         const alts = await tiles.locator('img').evaluateAll((images) => images.map((image) => image.alt));
-        // Equal to the six names, so the internal paper scan is absent too.
+        // Equal to the sample's names, so the internal paper scan is absent too.
         if (alts.join('|') !== PHOTOS.join('|')) throw new Error(`gallery order is ${alts.join(', ')}, expected ${PHOTOS.join(', ')}`);
         for (const [index, image] of (await tiles.locator('img').all()).entries()) {
           if (!await loaded(image)) throw new Error(`gallery tile ${index + 1} (${alts[index]}) did not load`);
@@ -198,9 +200,15 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.waitForFunction(([name]) => document.querySelector('[data-testid="gallery-full"]')?.alt === name, [PHOTOS[1]], { timeout: 15000 });
           await viewer.getByText(`2 / ${PHOTOS.length}`, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
         } catch { throw new Error(`التالية did not move the viewer to ${PHOTOS[1]} (2 / ${PHOTOS.length}); its image is "${await full.getAttribute('alt')}"`); }
+        // The second is a 1600x1200 photo: the viewer loads it whole and shows it large, scaled to the widget.
+        await full.evaluate((element) => element.decode().catch(() => {}));
+        const [natural, shown] = [await full.evaluate((element) => element.naturalWidth), (await full.boundingBox()).width];
+        if (natural !== 1600) throw new Error(`the full ${PHOTOS[1]} is ${natural}px wide, expected 1600`);
+        if (shown < 400) throw new Error(`the viewer shows ${PHOTOS[1]} ${Math.round(shown)}px wide, expected it large (at least 400)`);
+        await shot(page, 'listing-gallery-viewer-large');
         await page.getByRole('button', { name: 'رجوع للصور' }).click();
         await tiles.first().waitFor({ state: 'visible', timeout: 15000 });
-        if (await tiles.count() !== PHOTOS.length) throw new Error('رجوع للصور did not bring back the six photos');
+        if (await tiles.count() !== PHOTOS.length) throw new Error(`رجوع للصور did not bring back the ${PHOTOS.length} photos`);
       },
     },
     {
