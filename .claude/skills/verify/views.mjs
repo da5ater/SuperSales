@@ -8,11 +8,6 @@ import { openTab, recordTabs } from './tabs.mjs';
 const SAMPLE = { flat: 'a1a00000-0000-4000-8000-000002000001' };
 const STATUSES = ['متاح', 'محتاج تأكيد', 'محجوز', 'اتباع', 'اتسحب'];
 const PROPERTY_TABS = ['العقار', 'الورق', 'السعر', 'الصور', 'سجل الأسعار', 'كمان', 'النشاط', 'المهام', 'الملاحظات', 'الملفات'];
-// The saved views of each list page: the picker button shows whichever one was open last.
-const VIEW_NAMES = {
-  listings: /^(كل العروض|لوحة الحالة|عروض محتاجة تأكيد|أعلى من السوق|عروض من غير عقار|جاهزية فيفيا)$/,
-  people: /^(All الناس|المشترين|البايعين|السماسرة|مشترين سخنين)$/,
-};
 const MARKET_WIDGETS = ['عروض متاحة', 'عروض محتاجة تأكيد', 'كل الظهورات', 'وسيط سعر المتر بالمنطقة (بيع)', 'ظهورات جديدة كل أسبوع', 'الظهورات حسب المصدر', 'العروض حسب الحالة'];
 
 export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -42,7 +37,9 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const openView = async (page, plural, view) => {
     await page.goto(`${FRONT}/objects/${plural}`);
     await page.locator('[data-testid="top-bar-title"]').waitFor();
-    await page.getByText(VIEW_NAMES[plural]).filter({ visible: true }).first().click();
+    // The view picker is the dropdown left of the view bar (Twenty's dropdown id view-picker); its label is
+    // whichever view this object last showed, which an earlier step may have left on any view.
+    await page.locator('[aria-controls*="view-picker"]').filter({ visible: true }).first().click();
     await page.getByText(view, { exact: true }).filter({ visible: true }).last().click();
     await page.waitForURL(/viewId=/);
     await page.reload();
