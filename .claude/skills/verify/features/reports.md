@@ -10,7 +10,7 @@ Steps live in `reports.mjs`.
   line of commission payments per month. Fell-through deals are excluded from every Deal widget.
 - `funnel` القمع: people per buyer stage and per seller stage (a bar each, in the select's order, empty
   stages left out), calls by outcome, all calls, viewings by status, viewings done, wishes per area and
-  properties per area.
+  properties per area (bars biggest first, labelled by the area's name).
 
 ## How to get to it (user POV)
 
@@ -24,8 +24,9 @@ Steps live in `reports.mjs`.
   aggregate over the same filter returns; the page is RTL with no console errors.
 - **Money moves.** `reports-money-moves`: a probe deal and a payment of it, a deal-money run, a reload: the
   widget moved by the payment.
-- **Funnel.** `reports-funnel`: open القمع; كل المكالمات and معاينات اتعملت show the API's counts, and the buyer
-  and seller bars show a stage's count from the API.
+- **Money moves.** also: a fell-through deal with a 50k deposit leaves العربون where it was.
+- **Funnel.** `reports-funnel`: open القمع; كل المكالمات and معاينات اتعملت show the API's counts, every chart is
+  there, and the per-area bars are labelled by the area's name (cut short by Twenty to a few letters), never its id.
 - `cleanup-reports` trashes the probes.
 
 ## Next slice
