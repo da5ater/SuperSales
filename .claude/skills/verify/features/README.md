@@ -8,7 +8,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [listings.md](listings.md) - the Desouk market objects of the alameen app: Property, Sighting (price history), Listing, Area, the four-proofs view, the workspace boundary. Driven by `listings.mjs`.
 - [events.md](events.md) - الأحداث: the command center's event list, rows written by the CRM triggers and the match and freshness jobs, once each. Driven by `events.mjs`; load numbers from `events-load.mjs`.
 - [decisions.md](decisions.md) - القرارات on اليوم: one ranked queue of every module's decisions (money x urgency) with approve, edit, skip and snooze. Driven by `decisions.mjs`.
-- [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and their match and follow-up decisions in القرارات. Driven by `leads.mjs`.
+- [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and their match and follow-up decisions in القرارات; the lead lifecycle: booked time, the reminder chain of a quiet lead, objections and lost reasons counted, first-reply time. Driven by `leads.mjs` and `lead-lifecycle.mjs`.
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
 - [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 

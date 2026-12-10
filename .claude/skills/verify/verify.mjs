@@ -7,6 +7,7 @@ import { OURS, workspaceApi } from './api.mjs';
 import { decisionsSteps } from './decisions.mjs';
 import { eventsSteps } from './events.mjs';
 import { brokersSteps } from './brokers.mjs';
+import { leadLifecycleSteps } from './lead-lifecycle.mjs';
 import { leadsSteps } from './leads.mjs';
 import { listingMediaSteps } from './listing-media.mjs';
 import { listingsSteps } from './listings.mjs';
@@ -73,6 +74,7 @@ const brokers = brokersSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const events = eventsSteps({ FRONT, SERVER, DEV, shot });
 const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
+const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 // The base steps' probe person (create-person): a failed run before delete-person would leave it behind. Trashing
@@ -185,6 +187,7 @@ const STEPS = [
   ...events,
   ...decisions,
   ...brokers,
+  ...leadLifecycle,
   ...rtl,
   ...listingMedia,
 ];
@@ -291,7 +294,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers]) {
+    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers, leadLifecycle]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
