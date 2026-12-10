@@ -1,5 +1,7 @@
 import { defineLogicFunction, type DatabaseEventPayload } from 'twenty-sdk/define';
 
+import { reactionSettings } from 'src/command-center/contract';
+import { vivia } from 'src/command-center/modules/vivia.module';
 import { LOGIC_FUNCTION_B9 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { runReadiness } from 'src/jobs/readiness-run';
@@ -27,8 +29,5 @@ export default defineLogicFunction({
   description: 'Recompute the Vivia readiness of the listings a media is on and was on',
   timeoutSeconds: 60,
   handler,
-  databaseEventTriggerSettings: {
-    eventName: 'media.*',
-    updatedFields: ['listing', 'kind', 'stage', 'shot', 'visibility', 'file', 'checksum'],
-  },
+  databaseEventTriggerSettings: reactionSettings(vivia.reactions.mediaReadiness),
 });

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { appBuild } from 'twenty-sdk/cli';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { type Reaction } from 'src/command-center/contract';
 import { MODULES } from 'src/command-center/registry';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
@@ -246,25 +247,33 @@ describe('command center events', () => {
   );
   const declaredTriggers = declared.flatMap(({ type, source }) => ('trigger' in source ? [{ type, trigger: source.trigger }] : []));
   const writes: readonly string[] = MODULES.flatMap((module) => module.writes);
+  const reactions = MODULES.flatMap((module) =>
+    Object.entries(module.reactions).map(([key, reaction]): { type: string } & Reaction => ({ type: `${module.id}.${key}`, ...reaction })),
+  );
+  const reactionOf = (f: { universalIdentifier: string }) => reactions.find((r) => r.function === f.universalIdentifier);
+  const sameTrigger = (trigger: { eventName: string; updatedFields?: readonly string[] }, eventName: string, updatedFields: readonly string[]) =>
+    trigger.eventName === eventName && JSON.stringify(trigger.updatedFields ?? []) === JSON.stringify(updatedFields);
 
-  it('runs a trigger function only for a declared event, and each declared trigger exactly once', () => {
-    const label = ({ type, trigger }: (typeof declaredTriggers)[number]) => `${type} <- ${JSON.stringify(trigger)}`;
+  it('runs a trigger function only for a declared event or reaction, and each declared trigger exactly once', () => {
+    const label = ({ type, trigger }: { type: string; trigger: object }) => `${type} <- ${JSON.stringify(trigger)}`;
     const got = triggers().map((f) => {
       const { eventName, updatedFields = [] } = f.databaseEventTriggerSettings!;
-      const match = declaredTriggers.find(
-        ({ trigger }) => trigger.eventName === eventName && JSON.stringify(trigger.updatedFields ?? []) === JSON.stringify(updatedFields),
-      );
+      const reaction = reactionOf(f);
+      const match = reaction
+        ? sameTrigger(reaction.trigger, eventName, updatedFields) && reaction
+        : declaredTriggers.find(({ trigger }) => sameTrigger(trigger, eventName, updatedFields));
       return match ? label(match) : `undeclared ${f.name}`;
     });
-    const wanted = declaredTriggers.map(label);
+    const wanted = [...declaredTriggers, ...reactions].map(label);
 
     expect(got.sort()).toEqual(wanted.sort());
   });
 
+  // A reaction may say `object.*`: it keeps state that a trash, restore or destroy changes too.
   it('names one object and one operation in every trigger, never opsEvent itself', () => {
     for (const f of triggers()) {
       const { eventName } = f.databaseEventTriggerSettings!;
-      expect(eventName, f.name).toMatch(/^[a-z][a-zA-Z]*\.(created|updated)$/);
+      expect(eventName, f.name).toMatch(reactionOf(f) ? /^[a-z][a-zA-Z]*\.(created|updated|\*)$/ : /^[a-z][a-zA-Z]*\.(created|updated)$/);
       expect(eventName.startsWith('opsEvent.'), f.name).toBe(false);
     }
   });
@@ -300,21 +309,32 @@ describe('command center events', () => {
   });
 
   // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for
-  // 200 rows). Jobs emit their own events instead.
-  it('never listens to an object or field the jobs write', () => {
+  // 200 rows). Jobs emit their own events instead. A reaction may follow a write it declares, with the reason
+  // one write starts at most one run.
+  it('never listens to an object or field the jobs write, unless a reaction declares it follows it', () => {
     const clashes = triggers().flatMap((f) => {
+      const follows: Readonly<Record<string, string | undefined>> = reactionOf(f)?.follows ?? {};
       const { eventName, updatedFields } = f.databaseEventTriggerSettings!;
       const [object, operation] = eventName.split('.');
       const listens = (write: string) => {
         const [writeObject, writeField] = write.split('.');
         if (writeObject !== object) return false;
         if (operation === 'created') return writeField === '*';
+        // Twenty filters on updatedFields only for updates: `object.*` also runs on every trash, restore and
+        // destroy, which a job writes as deletedAt or `object.*`.
+        if (operation === '*' && writeField === 'deletedAt') return true;
         return !updatedFields?.length || writeField === '*' || updatedFields.includes(writeField);
       };
-      return writes.filter(listens).map((w) => `${f.name} listens to ${w}`);
+      return writes.filter((w) => listens(w) && !follows[w]).map((w) => `${f.name} listens to ${w}`);
     });
 
-    expect(clashes).toEqual([]);
+    const stale = reactions.flatMap((r) =>
+      Object.keys(r.follows ?? {})
+        .filter((w) => !writes.includes(w))
+        .map((w) => `${r.type} follows ${w}, which no module writes`),
+    );
+
+    expect([...clashes, ...stale]).toEqual([]);
   });
 
   // The writes list is kept by hand; this finds every object the app's code creates or updates and checks it is

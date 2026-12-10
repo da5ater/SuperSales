@@ -1,5 +1,7 @@
 import { defineLogicFunction, type DatabaseEventPayload } from 'twenty-sdk/define';
 
+import { reactionSettings } from 'src/command-center/contract';
+import { vivia } from 'src/command-center/modules/vivia.module';
 import { LOGIC_FUNCTION_B9 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { runReadiness } from 'src/jobs/readiness-run';
@@ -22,7 +24,7 @@ export default defineLogicFunction({
   description: 'Recompute a listing\'s Vivia readiness when its price, property or confirmation changes, and every listing nightly',
   timeoutSeconds: 120,
   handler,
-  databaseEventTriggerSettings: { eventName: 'listing.*', updatedFields: ['property', 'askingPrice', 'lastConfirmedAt'] },
+  databaseEventTriggerSettings: reactionSettings(vivia.reactions.listingReadiness),
   // 06:10 worker local time, after listing-freshness.
   cronTriggerSettings: { pattern: '10 6 * * *' },
 });

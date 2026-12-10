@@ -29,6 +29,15 @@ export type EventSpec<P extends Payload> = {
 // Pins an event's payload type: event<{ v: 1; name: string }>({ version: 1, ... }).
 export const event = <P extends Payload>(spec: EventSpec<P>): EventSpec<P> => spec;
 
+// A trigger function that keeps derived state current (a readiness checklist, a file's fingerprint) and reports
+// no event. `object.*` also runs it when a row is created, trashed, restored or destroyed.
+export type Reaction = {
+  function: string;
+  trigger: { eventName: `${string}.${'created' | 'updated' | '*'}`; updatedFields?: readonly string[] };
+  // Writes of the app's jobs it listens to on purpose, each with why one write starts at most one run.
+  follows?: Readonly<Partial<Record<Write, string>>>;
+};
+
 export type ModuleContract = {
   id: string;
   label: string;
@@ -36,6 +45,7 @@ export type ModuleContract = {
   events: Record<string, EventSpec<any>>;
   commands: Record<string, never>;
   decisions: Record<string, never>;
+  reactions: Record<string, Reaction>;
   // The scheduled logic functions whose last run says the module is alive (slice 4 reads them).
   health: { functions: readonly string[] };
   // Every object field the module's jobs write. No event trigger may listen to one (manifest.spec).
@@ -55,3 +65,9 @@ export const triggerSettings = ({ source }: { source: Source }) => {
   const { eventName, updatedFields } = source.trigger;
   return { eventName, ...(updatedFields ? { updatedFields: [...updatedFields] } : {}) };
 };
+
+// The databaseEventTriggerSettings of a reaction's function, from the contract like triggerSettings.
+export const reactionSettings = ({ trigger: { eventName, updatedFields } }: Reaction) => ({
+  eventName,
+  ...(updatedFields ? { updatedFields: [...updatedFields] } : {}),
+});

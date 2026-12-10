@@ -50,9 +50,6 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const ids = { buyer: null, seller: null, wish: null };
 
   const egp = (amount, currency = 'EGP') => `{ amountMicros: ${amount * 1e6}, currencyCode: "${currency}" }`;
-  const createListing = async (name, { property = SAMPLE.flat, dealType = 'SALE', price }) =>
-    (await gql(`mutation { createListing(data: { name: ${JSON.stringify(name)}, propertyId: "${property}", dealType: ${dealType},
-      status: AVAILABLE, askingPrice: ${egp(price)} }) { id } }`)).createListing.id;
   const createSighting = async (name, { price, unit, currency = 'EGP', seenAt = new Date().toISOString() }) =>
     (await gql(`mutation { createSighting(data: { name: ${JSON.stringify(name)}, propertyId: "${SAMPLE.flat}", source: FACEBOOK_GROUP,
       dealType: SALE, priceUnit: ${unit}, price: ${egp(price, currency)}, seenAt: "${seenAt}" }) { id } }`)).createSighting.id;
@@ -68,6 +65,14 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       if (node.viviaReady || node.viviaMissing?.length) return Date.parse(node.updatedAt);
     }
     throw new Error(`readiness never saved listing ${id}'s checklist within ${timeoutMs} ms`);
+  };
+  // A listing made here, returned once readiness has saved it: that save bumps updatedAt, and a step that
+  // reads updatedAt to tell what changed must not see it land later.
+  const createListing = async (name, { property = SAMPLE.flat, dealType = 'SALE', price }) => {
+    const { id } = (await gql(`mutation { createListing(data: { name: ${JSON.stringify(name)}, propertyId: "${property}", dealType: ${dealType},
+      status: AVAILABLE, askingPrice: ${egp(price)} }) { id } }`)).createListing;
+    await readinessSaved(id);
+    return id;
   };
   // The sample wish's live Matches, which the handoff shows: the steps must leave them as they found them.
   const sampleMatches = async () =>

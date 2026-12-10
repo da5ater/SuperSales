@@ -1,5 +1,7 @@
 import { defineLogicFunction, type DatabaseEventPayload } from 'twenty-sdk/define';
 
+import { reactionSettings } from 'src/command-center/contract';
+import { vivia } from 'src/command-center/modules/vivia.module';
 import { LOGIC_FUNCTION_B9 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { listingsOfProperty, runReadiness } from 'src/jobs/readiness-run';
@@ -21,8 +23,5 @@ export default defineLogicFunction({
   description: 'Recompute the Vivia readiness of a property\'s listings when a checklist fact changes',
   timeoutSeconds: 60,
   handler,
-  databaseEventTriggerSettings: {
-    eventName: 'property.*',
-    updatedFields: ['area', 'sizeM2', 'rooms', 'floor', 'finishing', 'licenceStatus'],
-  },
+  databaseEventTriggerSettings: reactionSettings(vivia.reactions.propertyReadiness),
 });
