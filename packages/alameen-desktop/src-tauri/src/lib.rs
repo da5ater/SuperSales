@@ -113,6 +113,8 @@ fn stack_def(cfg: &DesktopConfig, paths: &DataPaths) -> Result<StackDef, String>
         leftovers: Some(Leftovers {
             instance,
             data_dir: paths.root.canonicalize().map_err(|e| format!("{}: {e}", paths.root.display()))?,
+            sidecar_exes: [&bins.postgres, &bins.redis, &bins.node].map(|b| orphans::canonical_exe(b)).to_vec(),
+            postgres: orphans::canonical_exe(&bins.postgres),
             pg_ctl: bins.pg_ctl.clone(),
             pg_dir: paths.pg.clone(),
         }),

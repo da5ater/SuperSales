@@ -108,8 +108,11 @@ function cwdOf(pid) {
   }
 }
 
+export const SIDECAR_EXES = ['postgres', 'redis-server', 'valkey-server', 'node'];
+
 // Every live process of our uid that belongs to this data dir's stack, by the shell's own rule (orphans.rs):
-// it carries exactly the instance marker, or it works inside the data dir (Valkey rewrites its environ).
+// it carries exactly the instance marker, or it is a sidecar binary working inside the data dir (postgres
+// backends rewrite their environ). A terminal or pager the user left in <data>/logs is neither.
 export function markedPids(dataDir) {
   if (!existsSync(join(dataDir, 'instance-id'))) return [];
   const entry = `ALAMEEN_DESKTOP_INSTANCE=${instanceId(dataDir)}`;
@@ -118,7 +121,8 @@ export function markedPids(dataDir) {
     const cwd = cwdOf(p);
     return cwd === root || cwd.startsWith(`${root}/`);
   };
-  return pids().filter((p) => p !== process.pid && ownedBy(p) && alive(p) && (environHas(p, entry) || inside(p)));
+  const unmarkedSidecar = (p) => inside(p) && SIDECAR_EXES.includes(exeName(p));
+  return pids().filter((p) => p !== process.pid && ownedBy(p) && alive(p) && (environHas(p, entry) || unmarkedSidecar(p)));
 }
 
 export function descendants(root) {

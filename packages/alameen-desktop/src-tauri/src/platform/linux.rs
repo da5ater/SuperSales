@@ -104,6 +104,14 @@ pub fn port_owner(port: u16) -> Option<(u32, String)> {
     None
 }
 
+/// The executable's path. The kernel appends " (deleted)" once the file was replaced (a package upgrade);
+/// that suffix is dropped so the path still names the binary.
+pub fn exe(pid: u32) -> Option<std::path::PathBuf> {
+    let link = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    let text = link.to_str()?;
+    Some(text.strip_suffix(" (deleted)").unwrap_or(text).into())
+}
+
 pub fn cwd(pid: u32) -> Option<std::path::PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }

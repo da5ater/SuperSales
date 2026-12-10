@@ -118,8 +118,13 @@ they only match verify's own window classes).
 - **Splash polls.** The splash polls the `stack_state` command twice a second instead of listening to a
   `stack` event: no race with events sent before the page loaded, and no event permissions.
 - **Leftover identity.** A leftover is a process of our uid that carries the exact instance marker, or that
-  is not this shell's descendant and has its cwd inside the data dir. The marker alone missed Valkey: its
-  proc-title rewrite clobbers `/proc/<pid>/environ` (Valkey also runs with `--set-proc-title no` now).
+  runs one of the sidecar binaries (the resolved postgres, redis-server and node, compared by
+  `/proc/<pid>/exe`), has its cwd inside the data dir and is not this shell's descendant. The marker alone
+  misses programs that rewrite their environ for a process title (postgres backends; Valkey did too and now
+  runs with `--set-proc-title no`). The binary test keeps the user's own shell, pager or `psql` in
+  `<data>/logs` out of it. A leftover Postgres is stopped with `pg_ctl` only when `postmaster.pid` names a
+  live process of our uid whose exe is our postgres and whose cwd is our `pg/`; otherwise the pid file is
+  stale (after a crash or reboot its pid may belong to anything), the shell removes it and signals nothing.
 - **`<data>/run/dist`.** Twenty's TypeORM entity globs are relative to the cwd (`dist/engine/...`), so the
   shell links `<data>/run/dist` to the server's dist. Windows needs a junction (gap).
 - **WebKit on Wayland.** On this NVIDIA + Hyprland laptop the DMA-BUF renderer kills the shell with

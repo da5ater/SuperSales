@@ -608,12 +608,7 @@ mod tests {
                 specs,
                 plan,
                 steps: Arc::new(NoSteps),
-                leftovers: Some(Leftovers {
-                    instance: self.instance.clone(),
-                    data_dir: self.dir.canonicalize().unwrap(),
-                    pg_ctl: "pg_ctl".into(),
-                    pg_dir: self.dir.join("no-pg"),
-                }),
+                leftovers: Some(self.leftovers()),
                 front_url: "http://localhost:1/".into(),
                 stack_file: Some(self.dir.join("stack.json")),
             })
@@ -635,14 +630,19 @@ mod tests {
             v["sidecars"].as_array()?.iter().find(|s| s["id"] == id.name_variant())?["pid"].as_u64().map(|p| p as u32)
         }
 
-        fn marked(&self) -> usize {
-            orphans::scan(&Leftovers {
+        fn leftovers(&self) -> Leftovers {
+            Leftovers {
                 instance: self.instance.clone(),
                 data_dir: self.dir.canonicalize().unwrap(),
+                sidecar_exes: vec![],
+                postgres: "/nonexistent/postgres".into(),
                 pg_ctl: "pg_ctl".into(),
                 pg_dir: self.dir.join("no-pg"),
-            })
-            .len()
+            }
+        }
+
+        fn marked(&self) -> usize {
+            orphans::scan(&self.leftovers()).len()
         }
     }
 
