@@ -2,7 +2,9 @@
 // five-minute one over what changed in its window, the nightly one over everything. A Match id comes from the
 // pair, and existing ids (trashed ones included) are never created again, so overlapping windows, a rerun,
 // or the two jobs at once end with one Match per pair.
-import { amount, chunks, type createApi, type Money, WITH_DELETED } from 'src/jobs/api';
+import { matchesCreated } from 'src/command-center/crm/events';
+import { emit } from 'src/command-center/emit';
+import { amount, chunks, createOnce, type createApi, type Money, WITH_DELETED } from 'src/jobs/api';
 import { type DealType, type PriceUnit } from 'src/jobs/market';
 import {
   drainMatches,
@@ -121,25 +123,11 @@ export const BUDGET_SHARE = 0.8;
 export const NIGHTLY_LIMIT = 5000;
 export const RECENT_LIMIT = 1000;
 
-const DUPLICATE = 'A duplicate entry was detected';
-
-// Creates the rows, MAX_ROWS per mutation. A create that hits an id another run made in between (the two
-// jobs overlap) fails whole: the ids already there count as done and the rest is created again.
+// Creates the Matches, each pair once ever (createOnce), and reports each new one as a crm.match.created
+// event in the same run.
 export const createMatches = async (api: Api, rows: readonly NewMatch[]): Promise<number> => {
-  let created = 0;
-  for (const chunk of chunks(rows)) {
-    let left = chunk;
-    for (let attempt = 1; left.length; attempt++) {
-      try {
-        created += await api.createMany('Match', 'Matches', left);
-        left = [];
-      } catch (error) {
-        if (attempt === 3 || !String(error).includes(DUPLICATE)) throw error;
-        const taken = new Set((await api.readWhereIn<{ id: string }>('matches', 'id', 'id', left.map((m) => m.id), WITH_DELETED)).map((m) => m.id));
-        left = left.filter((m) => !taken.has(m.id));
-      }
-    }
-  }
+  const created = await createOnce(api, 'Match', 'Matches', rows);
+  await emit(api, matchesCreated(rows, new Date()));
   return created;
 };
 
