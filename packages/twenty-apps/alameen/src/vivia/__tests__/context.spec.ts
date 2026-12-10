@@ -17,7 +17,7 @@ type ObjectName = keyof typeof PRIVATE;
 // may say. The test's own copy, not read from sayable.ts, so a field flipped there fails here. A change to
 // this list is a product decision.
 const PRIVATE = {
-  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'owner', 'priceDropPlan', 'updatedBy'],
+  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'updatedBy'],
   property: [
     'coOwners',
     'createdBy',
@@ -26,6 +26,7 @@ const PRIVATE = {
     'marketStatus',
     'media',
     'notes',
+    'opsEvents',
     'ourEstimate',
     'ourEstimateAt',
     'sightings',

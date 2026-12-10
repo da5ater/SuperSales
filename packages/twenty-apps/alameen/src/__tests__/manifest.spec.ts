@@ -200,9 +200,7 @@ describe('alameen manifest', () => {
 
     expect(bad).toEqual([]);
   });
-  // The type checks the registry against ids.ts; this checks it against the fields the app really declares,
-  // so a field added to Listing, Property or another object Vivia reads, in any file and under any id,
-  // fails here until someone decides whether she may say it.
+
   // Twenty refuses the whole manifest otherwise (validate-label-identifier-field-metadata-id-flat-view-field.util.ts).
   it("puts an app object's label field first and visible in every view that shows it", () => {
     const labelField = new Map(manifest.objects.map((o) => [o.universalIdentifier, o.labelIdentifierFieldMetadataUniversalIdentifier]));
@@ -211,12 +209,15 @@ describe('alameen manifest', () => {
       const fields = view.fields ?? [];
       const own = fields.find((f) => f.fieldMetadataUniversalIdentifier === label);
       if (!own) return [];
-      const lowest = Math.min(...fields.map((f) => f.position));
-      return own.position === lowest && own.isVisible ? [] : [view.name];
+      // Strictly first: Twenty refuses a tie too.
+      return own.isVisible && fields.every((f) => f === own || f.position > own.position) ? [] : [view.name];
     });
     expect(wrong).toEqual([]);
   });
 
+  // The type checks the registry against ids.ts; this checks it against the fields the app really declares,
+  // so a field added to Listing, Property or another object Vivia reads, in any file and under any id,
+  // fails here until someone decides whether she may say it.
   it('classifies every field of every object Vivia reads as sayable or private', () => {
     const mismatched: string[] = [];
 

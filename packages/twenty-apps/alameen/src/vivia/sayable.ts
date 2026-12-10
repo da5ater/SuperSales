@@ -53,6 +53,8 @@ export const LISTING_SAYABILITY = {
   askingGapPercent: 'PRIVATE',
   // Buyers' wishes this listing matched (B6a): who wants what, at which budget.
   matches: 'PRIVATE',
+  // The command center's log of who changed what (B17): ours, not something to tell a buyer.
+  opsEvents: 'PRIVATE',
   media: 'NESTED',
   posts: 'NESTED',
   questions: 'NESTED',
@@ -104,6 +106,7 @@ export const PROPERTY_SAYABILITY = {
   marketEstimate: 'PRIVATE',
   sightings: 'PRIVATE',
   listings: 'PRIVATE',
+  opsEvents: 'PRIVATE',
   // The flat's library (papers, raw clips): Vivia sends only what is on the listing.
   media: 'PRIVATE',
 } as const satisfies Registry<{ field: typeof PROPERTY.field & typeof PROPERTY_B9 }>;
