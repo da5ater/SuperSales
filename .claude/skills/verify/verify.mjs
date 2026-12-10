@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { eventsSteps } from './events.mjs';
 import { leadsSteps } from './leads.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
@@ -61,6 +62,7 @@ const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
+const events = eventsSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
   {
     name: 'sign-in',
@@ -153,6 +155,7 @@ const STEPS = [
   ...listings,
   ...ours,
   ...leads,
+  ...events,
   ...rtl,
 ];
 
@@ -258,7 +261,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [listings, ours, leads]) {
+    for (const steps of [listings, ours, leads, events]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
