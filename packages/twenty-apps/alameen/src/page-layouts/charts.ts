@@ -57,7 +57,15 @@ export const countBar = (pageKey: string, name: string, title: string, object: s
     color,
   });
 
-export const countPie = (pageKey: string, name: string, title: string, object: string, groupBy: string, grid: Grid) =>
+export const countPie = (
+  pageKey: string,
+  name: string,
+  title: string,
+  object: string,
+  groupBy: string,
+  grid: Grid,
+  filter?: ReturnType<typeof selectFilter>,
+) =>
   chart(pageKey, name, title, object, grid, {
     configurationType: 'PIE_CHART',
     aggregateFieldMetadataUniversalIdentifier: idField(object),
@@ -66,4 +74,5 @@ export const countPie = (pageKey: string, name: string, title: string, object: s
     orderBy: 'VALUE_DESC',
     displayLegend: true,
     showCenterMetric: true,
+    ...(filter ? { filter } : {}),
   });

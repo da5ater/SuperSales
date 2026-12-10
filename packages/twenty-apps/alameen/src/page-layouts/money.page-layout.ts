@@ -51,7 +51,7 @@ export default definePageLayout({
           color: 'orange',
           filter: LIVE_DEALS,
         }),
-        countPie(KEY, 'dealsByCollection', 'الصفقات حسب التحصيل', DEAL.object, DEAL.field.commissionCollection, { row: 4, column: 6, rowSpan: 6, columnSpan: 6 }),
+        countPie(KEY, 'dealsByCollection', 'الصفقات حسب التحصيل', DEAL.object, DEAL.field.commissionCollection, { row: 4, column: 6, rowSpan: 6, columnSpan: 6 }, LIVE_DEALS),
         chart(KEY, 'paidPerMonth', 'الفلوس اللي دخلت كل شهر', DEAL_PAYMENT.object, { row: 10, column: 0, rowSpan: 6, columnSpan: 12 }, {
           configurationType: 'LINE_CHART',
           aggregateFieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.amount,
