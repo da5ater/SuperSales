@@ -15,7 +15,7 @@ export default defineView({
   objectUniversalIdentifier: LISTING.object,
   type: ViewType.KANBAN,
   icon: 'IconLayoutKanban',
-  position: 3,
+  position: 5,
   mainGroupByFieldMetadataUniversalIdentifier: F.status,
   fields: columns(KEY, [F.name, F.askingPrice, F.dealType, F.lastConfirmedAt, F.askingGapPercent]),
   groups: kanbanGroups(KEY, ['AVAILABLE', 'UNCONFIRMED', 'RESERVED', 'SOLD', 'WITHDRAWN']),

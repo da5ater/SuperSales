@@ -23,5 +23,5 @@ The screens a non-technical salesperson works from, built only from Twenty's own
 - **Reconfirm.** `listings-to-reconfirm`: the unconfirmed probe is listed, the available one is not.
 - **Hot buyers.** `hot-buyers`: three probe people; only the hot QUALIFIED one is listed, not the hot LOST or the warm one.
 - **Tabs.** `property-tabs`: the sample flat's tab strip in the order above from الورق on; the pinned العقار panel shows sizeM2, الورق shows licenceStatus, السعر shows marketEstimate and عروضنا, الصور its media table, كمان hasGasMeter.
-- **Market.** `market-page`: every widget title shows, the عروض متاحة tile equals the API's count of available listings, and no widget shows an error.
+- **Market.** `market-page`: every widget title shows, the عروض متاحة tile equals the API's count of available listings, each of the four charts draws, and the page holds exactly seven widgets.
 - `cleanup-views` soft-deletes the probes and their events.
