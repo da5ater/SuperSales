@@ -48,10 +48,10 @@ export default defineObject({
       defaultValue: null,
     },
     {
-      // `module.event`, such as crm.lead.stage_changed. Text, not a select: a new event needs no metadata change;
+      // `module.event`, such as crm.lead.stage_changed ('type' is a name Twenty reserves). Text, not a select: a new event needs no metadata change;
       // the module contract is the list.
-      universalIdentifier: F.type,
-      name: 'type',
+      universalIdentifier: F.eventType,
+      name: 'eventType',
       type: FieldType.TEXT,
       label: 'النوع',
       icon: 'IconTag',

@@ -21,7 +21,7 @@ export type EventInput<P> = {
 export type OpsEventRow = {
   id: string;
   name: string;
-  type: string;
+  eventType: string;
   module: string;
   version: number;
   occurredAt: string;
@@ -50,7 +50,7 @@ export const eventsOf =
     return {
       id: uid(`opsEvent.${type}.${input.subjectId}.${dedupeKey}`),
       name: spec.line(payload),
-      type,
+      eventType: type,
       module: module.id,
       version: spec.version,
       occurredAt: input.occurredAt.toISOString(),

@@ -14,6 +14,6 @@ export default defineView({
   type: ViewType.TABLE,
   icon: 'IconBolt',
   position: 0,
-  fields: columns('view.opsEvents', [F.name, F.type, F.occurredAt, F.person, F.listing, F.property, F.subjectObject]),
+  fields: columns('view.opsEvents', [F.name, F.eventType, F.occurredAt, F.person, F.listing, F.property, F.subjectObject]),
   sorts: [{ universalIdentifier: uid('view.opsEvents.sort.occurredAt'), fieldMetadataUniversalIdentifier: F.occurredAt, direction: ViewSortDirection.DESC }],
 });

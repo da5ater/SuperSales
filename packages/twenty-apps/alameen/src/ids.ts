@@ -161,7 +161,7 @@ export const MATCH = objectIds('match', [...DEFAULT, 'wish', 'buyer', 'listing',
 // One thing that happened (الأحداث), written by the command center's emit() only (src/command-center).
 export const OPS_EVENT = objectIds('opsEvent', [
   ...DEFAULT,
-  'type',
+  'eventType',
   'module',
   'version',
   'occurredAt',

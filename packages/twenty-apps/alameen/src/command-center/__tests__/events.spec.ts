@@ -113,7 +113,7 @@ describe('CRM events from triggers', () => {
     await emit(api, leadStageChanged(edit));
     expect([...rows.values()]).toMatchObject([
       {
-        type: 'crm.lead.stage_changed',
+        eventType: 'crm.lead.stage_changed',
         module: 'crm',
         version: 1,
         subjectObject: 'person',
@@ -146,7 +146,7 @@ describe('CRM events from triggers', () => {
     const changed = listingPriceChanged({ recordId: LISTING_ID, properties: { before: listing(1_500_000), after: listing(1_400_000) } });
     expect(changed).toMatchObject([
       {
-        type: 'crm.listing.price_changed',
+        eventType: 'crm.listing.price_changed',
         listingId: LISTING_ID,
         propertyId: 'a1a00000-0000-4000-8000-000002000001',
         personId: PERSON_ID,
@@ -160,12 +160,12 @@ describe('CRM events from triggers', () => {
 
   it('dates a new record by its createdAt, so a replay keeps its id', () => {
     const created = { recordId: LISTING_ID, properties: { after: listing(1_500_000) } };
-    expect(listingCreated(created)[0]).toMatchObject({ type: 'crm.listing.created', occurredAt: '2026-12-01T10:00:00.000Z' });
+    expect(listingCreated(created)[0]).toMatchObject({ eventType: 'crm.listing.created', occurredAt: '2026-12-01T10:00:00.000Z' });
     expect(listingCreated(created)[0].id).toBe(listingCreated(created)[0].id);
-    expect(personCreated({ recordId: PERSON_ID, properties: { after: person() } })[0]).toMatchObject({ type: 'crm.person.created', personId: PERSON_ID });
+    expect(personCreated({ recordId: PERSON_ID, properties: { after: person() } })[0]).toMatchObject({ eventType: 'crm.person.created', personId: PERSON_ID });
     expect(
       wishCreated({ recordId: 'w1', properties: { after: { name: 'طلب', buyerId: PERSON_ID, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' } } })[0],
-    ).toMatchObject({ type: 'crm.wish.created', subjectObject: 'wish', subjectId: 'w1', personId: PERSON_ID });
+    ).toMatchObject({ eventType: 'crm.wish.created', subjectObject: 'wish', subjectId: 'w1', personId: PERSON_ID });
   });
 });
 
@@ -188,6 +188,6 @@ describe('CRM events from jobs', () => {
     const [nextPeriod] = listingsAged('unconfirmed', [{ ...stale, lastConfirmedAt: '2026-11-01T00:00:00.000Z' }], new Date('2026-12-11T06:00:00Z'));
     expect(tomorrow.id).toBe(today.id);
     expect(nextPeriod.id).not.toBe(today.id);
-    expect(today).toMatchObject({ type: 'crm.listing.unconfirmed', listingId: LISTING_ID, name: 'عرض محتاج تأكيد من المالك: ⁨شقة (عينة)⁩' });
+    expect(today).toMatchObject({ eventType: 'crm.listing.unconfirmed', listingId: LISTING_ID, name: 'عرض محتاج تأكيد من المالك: ⁨شقة (عينة)⁩' });
   });
 });
