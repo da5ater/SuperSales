@@ -36,8 +36,14 @@ pub fn uid_of(pid: u32) -> Option<u32> {
     status.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|l| l.split_whitespace().next()?.parse().ok())
 }
 
+/// The executable's name. Not /proc/<pid>/comm: node 24 renames its main thread to "MainThread".
 pub fn comm(pid: u32) -> String {
-    std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|s| s.trim().to_string()).unwrap_or_default()
+    std::fs::read_link(format!("/proc/{pid}/exe"))
+        .ok()
+        .and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|s| s.trim().to_string()).unwrap_or_default()
+        })
 }
 
 /// True when the environment of `pid` holds exactly the entry `entry` ("KEY=value"), not a prefix of it.
