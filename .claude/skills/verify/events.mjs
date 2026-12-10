@@ -159,6 +159,9 @@ export const eventsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           budgetMin: { amountMicros: 1000000000000, currencyCode: "EGP" }, budgetMax: { amountMicros: 2000000000000, currencyCode: "EGP" } }) { id } }`)).createWish.id;
         await gql(`mutation { createWishArea(data: { wishId: "${ids.wish}", areaId: "${SAMPLE.areaCenter}" }) { id } }`);
         await waitForEvents(ofType('crm.wish.created', `, subjectId: { eq: "${ids.wish}" }`), 1, 'the new wish');
+        // The probe listing is the probe buyer's own (its owner, for the created event's person link), and a buyer
+        // never matches their own offer (match.ts): give it no owner before matching. The owner is no watched field.
+        await gql(`mutation { updateListing(id: "${ids.listing}", data: { ownerId: null }) { id } }`);
         await runJob('match-recent');
         const { matches } = await gql(`{ matches(filter: { wishId: { eq: "${ids.wish}" }, listingId: { eq: "${ids.listing}" } }) { edges { node { id name } } } }`);
         if (matches.edges.length !== 1) throw new Error(`match-recent made ${matches.edges.length} Matches of the probe wish and listing`);

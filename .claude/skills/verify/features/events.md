@@ -28,3 +28,16 @@ The command center's event list (#85, slice 1). Each row is one thing that happe
 ## Load (`events-load.mjs`)
 
 `node .claude/skills/verify/events-load.mjs` prints (a) p50 and p95 of event createdAt minus the person's updatedAt over 30 single stage edits 2 s apart, (b) the worker's peak RSS over idle while 200 listings created in one request get their 200 events, the time to the last one and how many listings got more than one, (c) Redis used memory before and after. It destroys its probes at the end; `remove` alone cleans up an interrupted run.
+
+`node .claude/skills/verify/events-load.mjs control` is the baseline for (b): the same 200-row create on Property, which has no event trigger, sampled the same way for 10 s. The difference between the two is what the trigger processes cost.
+
+Measured 2026-12-10 on the 23 GB laptop (stack alameen-b17, app 0.15.1), three runs of the load and two of the control:
+
+| Number | Result | Baseline |
+|---|---|---|
+| Stage edit to event row, 30 edits | p50 104–107 ms, p95 160–1127 ms (max 1815 ms, with other threads building) | #85 asks for a CRM change in Pulse within 5 s |
+| 200 listings in one request, worker peak over idle | +871, +993, +577 MiB; the 200th event 4.6–5.5 s after the create; 200 events, none twice | control (200 properties, no trigger): +177, +9 MiB |
+| Redis during the burst | +2.0 to +8.3 MiB | 128 MB cap |
+| Idle stack total (`status.sh`) | 1466–1530 MiB | #41 target under 2 GB; triggers keep nothing resident |
+
+So a bulk create costs about 600–1000 MiB for about 5 s: 20 short node processes at a time (Twenty's LOCAL driver, `DATABASE_EVENT_JOBS_CHUNK_SIZE`), however many rows. Human edits one at a time don't notice it, and the jobs never pay it because they write their own events in one batch.

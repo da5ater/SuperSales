@@ -28,7 +28,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
     futureTask: `مكالمة بكرة تجربة ${run}`,
   };
   const callTitle = `اتصل بالمالك وأكد العرض: ${probe.listing}`;
-  const { graphql, metadata, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 
   const ids = async (plural, field, value) =>
     (await graphql(OURS, `{ ${plural}(filter: { ${field}: { eq: ${JSON.stringify(value)} } }) { edges { node { id } } } }`))[plural].edges.map(
@@ -102,7 +102,10 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
     for (const title of [callTitle, probe.futureTask]) {
       for (const id of await ids('tasks', 'title', title)) await graphql(OURS, `mutation { deleteTask(id: "${id}") { id } }`);
     }
-    for (const id of await ids('listings', 'name', probe.listing)) await graphql(OURS, `mutation { deleteListing(id: "${id}") { id } }`);
+    const listings = await ids('listings', 'name', probe.listing);
+    for (const id of listings) await graphql(OURS, `mutation { deleteListing(id: "${id}") { id } }`);
+    // The probe listing's created and unconfirmed events (B17) leave الأحداث with it.
+    await removeEventsAbout(listings);
     for (const id of await ids('companies', 'name', probe.office)) await graphql(OURS, `mutation { deleteCompany(id: "${id}") { id } }`);
   };
 
