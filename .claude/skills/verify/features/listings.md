@@ -6,7 +6,7 @@ The `alameen` Twenty app (`packages/twenty-apps/alameen`) gives every workspace 
 
 - `menu` side menu items العروض، العقارات، الظهورات، المناطق above Twenty's own.
 - `property` a Property with its area, finishing and papers; the four proofs are its licence status, three meter flags, lift and ready-to-move-in.
-- `price-history` the سجل الأسعار tab on a Property page: its sightings newest first with price, unit and source. Add New there creates a Sighting of that Property.
+- `price-history` the سجل الأسعار tab on a Property page (its fields sit in the tabs العقار, الورق, السعر and كمان since B16): its sightings newest first with price, unit and source. Add New there creates a Sighting of that Property.
 - `listing` status متاح by default, last confirmed and listed-since shown relative; asking price changes appear in the النشاط tab with the old and new price. البيع ولا الإيجار (بيع by default) decides whether the prices are the total or per month; صافي للمالك and ورقة العمولة اتمضت يوم sit with the prices.
 - `papers-and-estimate` on a Property: the papers we checked (when, who, which) right under الترخيص; a GPS pin as خط العرض and خط الطول; حالته في السوق and our free price check (تقديرنا, اتقدر يوم) with the market fields. The record pages order their fields through the بيانات العقار and بيانات العرض views.
 - `four-proofs-view` saved view الضمانات الأربعة on العقارات: licence رخصة, خالصة التصالح or حيز عمراني; all three meters; lift شغال; ready to move in.

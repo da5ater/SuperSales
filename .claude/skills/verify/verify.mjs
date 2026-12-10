@@ -14,6 +14,7 @@ import { listingMediaSteps } from './listing-media.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
 import { rtlSteps } from './rtl.mjs';
+import { viewsSteps } from './views.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -79,6 +80,7 @@ const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
 const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
+const views = viewsSteps({ FRONT, SERVER, DEV, shot });
 // The base steps' probe person (create-person): a failed run before delete-person would leave it behind. Trashing
 // a person that delete-person already trashed is fine: the read sees trashed rows too and the delete repeats.
 const baseProbe = {
@@ -191,6 +193,7 @@ const STEPS = [
   ...brokers,
   ...leadLifecycle,
   ...deals,
+  ...views,
   ...rtl,
   ...listingMedia,
 ];
@@ -297,7 +300,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers, deals, leadLifecycle]) {
+    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers, deals, leadLifecycle, views]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
