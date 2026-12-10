@@ -140,6 +140,12 @@ impl Provisioner {
             .map_err(|e| StackError::new(format!("{}: {e}", self.paths.first_run_pending.display())))
     }
 
+    fn clear_first_run_pending(&self) -> Result<(), StackError> {
+        std::fs::remove_file(&self.paths.first_run_pending)
+            .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+            .map_err(|e| StackError::new(format!("{}: {e}", self.paths.first_run_pending.display())))
+    }
+
     fn secrets(&self) -> Result<Secrets, StackError> {
         let text =
             std::fs::read_to_string(&self.paths.secrets).map_err(|e| StackError::new(format!("secrets.json: {e}")))?;
@@ -291,7 +297,9 @@ impl Provisioner {
         let found = self.database_found(cancel).await?;
         let pending = self.paths.first_run_pending.exists();
         match database_action(state.first_run_complete, pending, found) {
-            DatabaseAction::Keep => Ok(()),
+            // A marker left by a shell that died between saving first_run_complete and removing it would
+            // later turn a lost state.json into a drop of real data: clear it whenever the database is kept.
+            DatabaseAction::Keep => self.clear_first_run_pending(),
             DatabaseAction::Fail(message) => Err(StackError::new(message)),
             DatabaseAction::Create => {
                 self.mark_first_run_pending()?;
@@ -370,9 +378,7 @@ impl Provisioner {
                     ..State::default()
                 })?;
                 // After the save: a crash between the two leaves a stale marker that first_run_complete outranks.
-                std::fs::remove_file(&self.paths.first_run_pending)
-                    .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
-                    .map_err(|e| StackError::new(format!("{}: {e}", self.paths.first_run_pending.display())))
+                self.clear_first_run_pending()
             }
             ProvisionStep::Migrations if state.first_run_complete => {
                 let stamp = self.server_stamp()?;

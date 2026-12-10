@@ -370,7 +370,19 @@ await check('6', async () => {
   try {
     const first = start({ dataDir: fresh });
     await waitPhase(fresh, first.pid, (p) => p?.phase === 'Provisioning' && p.detail === 'Workspaces', READY_MS);
-    await sleep(3000); // inside create-workspaces.cjs: the first workspace exists, the second may not
+    // Kill only once create-workspaces.cjs has made a workspace: the case the old Adopt path failed forever.
+    const freshPgPassword = JSON.parse(readFileSync(join(fresh, 'secrets.json'), 'utf8')).pg_password;
+    const workspacesNow = () => {
+      try {
+        return Number(execFileSync('psql', ['-h', '127.0.0.1', '-p', String(ports.pg), '-U', 'postgres', '-d', 'default', '-qtAc', 'select count(*) from core.workspace'], {
+          encoding: 'utf8', env: { ...process.env, PGPASSWORD: freshPgPassword }, timeout: 5000,
+        }).trim());
+      } catch { return 0; }
+    };
+    const until = Date.now() + 120_000;
+    let atKill = 0;
+    while (Date.now() < until && (atKill = workspacesNow()) < 1) await sleep(200);
+    if (atKill < 1) throw new Error('create-workspaces made no workspace within 120 s');
     const pending = existsSync(join(fresh, 'first-run.pending'));
     first.kill('SIGKILL');
     const killedAt = existsSync(join(fresh, 'logs/shell.log')) ? statSync(join(fresh, 'logs/shell.log')).size : 0;
@@ -380,8 +392,8 @@ await check('6', async () => {
     const state = JSON.parse(readFileSync(join(fresh, 'state.json'), 'utf8'));
     const markerGone = !existsSync(join(fresh, 'first-run.pending'));
     const res = await stopShell(again, fresh, 60_000);
-    record('6', pending && isReady(stack.phase) && /recreating the database/.test(log) && state.first_run_complete === true && markerGone && res.leftovers.length === 0,
-      `marker present at the kill ${pending}; relaunch ${stack.phase.phase}${isFailed(stack.phase) ? ` (${stack.phase.detail?.message})` : ''}, recreated the database ${/recreating the database/.test(log)}, first_run_complete ${state.first_run_complete}, marker cleared ${markerGone}, marked left ${res.leftovers.length}`);
+    record('6', atKill >= 1 && pending && isReady(stack.phase) && /recreating the database/.test(log) && state.first_run_complete === true && markerGone && res.leftovers.length === 0,
+      `workspaces at the kill ${atKill}, marker present ${pending}; relaunch ${stack.phase.phase}${isFailed(stack.phase) ? ` (${stack.phase.detail?.message})` : ''}, recreated the database ${/recreating the database/.test(log)}, first_run_complete ${state.first_run_complete}, marker cleared ${markerGone}, marked left ${res.leftovers.length}`);
   } finally {
     for (const p of markedPids(fresh)) process.kill(p, 'SIGKILL');
     rmSync(fresh, { recursive: true, force: true });
