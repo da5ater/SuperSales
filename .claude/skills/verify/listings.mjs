@@ -116,8 +116,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   // Opens a record page tab by its title, on the full page or in the side panel (the last one on the page is
   // the side panel's). The Property page has its fields in several tabs (B16): العقار, الورق, السعر, كمان.
+  // On the full page Twenty pins the first tab as the left panel, so العقار is a tab only in the side panel.
   const openTab = async (page, title) => {
-    const tab = page.locator('[data-testid^="tab-"]').filter({ hasText: new RegExp(`^${title}$`) }).last();
+    const tab = page.locator('[data-testid^="tab-"]:not([data-testid="tab-tab-more-button"])').filter({ hasText: new RegExp(`^${title}$`) }).last();
     await tab.click();
     await page.waitForURL(new RegExp(`#${(await tab.getAttribute('data-testid')).slice('tab-'.length)}`));
   };
@@ -202,7 +203,6 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         propertyUrl = page.url().split('#')[0];
         await page.goto(propertyUrl);
         await page.reload(); // every value below is read back from the server
-        await openTab(page, 'العقار');
         await expectText(page, probe.area, 'the property page shows its area after a reload');
         const wanted = {
           العقار: { finishing: 'لوكس', lift: 'شغال', readyToMoveIn: 'True' },
@@ -210,7 +210,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           كمان: { hasElectricityMeter: 'True', hasWaterMeter: 'True', hasGasMeter: 'True' },
         };
         for (const [tab, fields] of Object.entries(wanted)) {
-          await openTab(page, tab);
+          if (tab !== 'العقار') await openTab(page, tab);
           for (const [field, value] of Object.entries(fields)) await expectField(page, field, value);
         }
         await shot(page, 'create-property');

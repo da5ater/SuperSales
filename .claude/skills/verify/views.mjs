@@ -47,7 +47,8 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.reload();
     await expectText(page, view, `the ${view} view is open after a reload`);
   };
-  const tabs = (page) => page.locator('[data-testid^="tab-"]');
+  // Twenty's overflow menu button shares the tab test id prefix.
+  const tabs = (page) => page.locator('[data-testid^="tab-"]:not([data-testid="tab-tab-more-button"])');
   const openTab = async (page, title) => {
     const tab = tabs(page).filter({ hasText: new RegExp(`^${title}$`) }).last();
     await tab.click();
@@ -122,19 +123,24 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // The tabs come in call order, and each holds its own fields: licenceStatus moved off العقار to الورق.
+      // The tabs come in call order, and each holds its own fields: licenceStatus moved off العقار to الورق. On
+      // the full page Twenty pins the first tab (العقار) as the left panel, so the tab strip starts at الورق.
       name: 'property-tabs',
       async run({ page }) {
         await page.goto(`${FRONT}/object/property/${SAMPLE.flat}`);
         await page.reload();
         await tabs(page).first().waitFor();
         const titles = (await tabs(page).allInnerTexts()).map((t) => t.trim());
-        if (titles.join('|') !== PROPERTY_TABS.join('|')) throw new Error(`the Property tabs are ${titles.join(', ')}, expected ${PROPERTY_TABS.join(', ')}`);
+        const strip = PROPERTY_TABS.slice(1);
+        if (titles.join('|') !== strip.join('|')) throw new Error(`the Property tabs are ${titles.join(', ')}, expected ${strip.join(', ')}`);
+        for (const name of ['sizeM2', 'finishing']) {
+          try { await field(page, name).waitFor({ state: 'visible', timeout: 15000 }); }
+          catch { throw new Error(`the pinned العقار panel does not show the ${name} field`); }
+        }
         const want = {
-          العقار: { shown: ['sizeM2', 'finishing'], hidden: ['licenceStatus', 'marketEstimate'] },
-          الورق: { shown: ['licenceStatus', 'papersSeen'], hidden: ['sizeM2'] },
-          السعر: { shown: ['marketEstimate', 'ourEstimate'], hidden: ['licenceStatus'] },
-          كمان: { shown: ['hasGasMeter', 'purpose'], hidden: ['sizeM2'] },
+          الورق: { shown: ['licenceStatus', 'papersSeen'], hidden: ['marketEstimate', 'hasGasMeter'] },
+          السعر: { shown: ['marketEstimate', 'ourEstimate'], hidden: ['licenceStatus', 'hasGasMeter'] },
+          كمان: { shown: ['hasGasMeter', 'purpose'], hidden: ['licenceStatus', 'marketEstimate'] },
         };
         for (const [tab, { shown, hidden }] of Object.entries(want)) {
           await openTab(page, tab);
