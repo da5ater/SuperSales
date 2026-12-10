@@ -21,6 +21,7 @@ export default definePageLayout(
     [
       [LISTING.field.property, 'العقار'],
       [LISTING.field.owner, 'المالك'],
+      [LISTING.field.sourcedBy, 'جابه'],
     ],
     {
       fieldsViewId: LISTING_FIELDS_VIEW,

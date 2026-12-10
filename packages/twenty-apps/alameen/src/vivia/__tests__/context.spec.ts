@@ -19,6 +19,8 @@ type ObjectName = keyof typeof PRIVATE;
 // this list is a product decision.
 const PRIVATE = {
   listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'updatedBy',
+    // B6b (full send, a decision to check): who brought us the listing is a person, like owner.
+    'sourcedBy',
     // Not private: the stored copy of the readiness the context computes itself.
     'viviaMissing', 'viviaReady'],
   property: [
