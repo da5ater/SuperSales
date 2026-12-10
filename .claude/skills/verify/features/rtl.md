@@ -8,5 +8,5 @@ Layout: a PostCSS plugin (`packages/twenty-front/alameen/logicalDirectionPostcss
 
 Proof:
 
-- `arabic-rtl` step (`rtl.mjs`): a fresh English-language browser gets `<html dir="rtl" lang="ar-SA">` on `/welcome`; Mohamed signs in through the Arabic page and `<html>` then follows his member locale (`rtl` for Arabic), whichever language he picked; المكاتب shows `Delta Homes (عينة)` inside `<bdi>`; his member locale is the same before and after; the English verify session stays `ltr`/`en`.
+- `arabic-rtl` step (`rtl.mjs`): a fresh English-language browser gets `<html dir="rtl" lang="ar-SA">` on `/welcome`; Mohamed signs in through the Arabic page and `<html>` then follows his member locale (`rtl` for Arabic), whichever language he picked; المكاتب shows `Delta Homes (عينة)` inside `<bdi>`; his member locale is the same before and after; the English verify session stays `ltr`/`en`. Then الفلوس, a grid page: every widget lies inside the page (Twenty's grid placed widgets past column 0 off the page right to left; `alameen-rtl.css` keeps the grid itself left to right).
 - Screenshots: `node .claude/skills/verify/rtl-shots.mjs --label before|after --as owner|verify` writes the nine main pages to `alameen/dev/.run/rtl-shots/<label>-<as>/`.
