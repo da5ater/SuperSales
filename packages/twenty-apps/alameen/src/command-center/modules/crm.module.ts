@@ -7,6 +7,7 @@ import { LOGIC_FUNCTION } from 'src/ids';
 // per event; the match and freshness jobs emit their own events in the run that made the change.
 export const crm = defineModule({
   id: 'crm',
+  pulse: 'shown',
   label: 'العملاء والعروض',
   events: {
     'person.created': event<{ v: 1; name: string }>({
@@ -96,5 +97,6 @@ export const crm = defineModule({
     'dashboard.deletedAt',
     'opsEvent.*', // emit()
     'decisionMark.*', // decisions: skip and snooze
+    'listingSeen.*', // new-listings routes: a user opened a listing
   ],
 });

@@ -79,6 +79,9 @@ export type DecisionSpec = {
 export type ModuleContract = {
   id: string;
   label: string;
+  // Whether the module's events show in النبض. A private module's events (Vivia's listings and properties) never
+  // do: the Pulse view's filter lists the shown modules, so a new module is hidden until it says otherwise.
+  pulse: 'shown' | 'private';
   // Each event has its own payload type.
   events: Record<string, EventSpec<any>>;
   commands: Record<string, never>;

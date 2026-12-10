@@ -86,6 +86,24 @@ button is then not drawn); list every `object.field` it writes in the module's `
 `viviaMissing`), never Vivia's events, and has no approve. Shadow replies are still a hook: a module of their
 own in `MODULES` when they merge.
 
+## Pulse (النبض) and جديد
+
+Under القرارات on اليوم, النبض is a RECORD_TABLE widget over `views/pulse.view.ts`: opsEvent, newest first. A module
+declares `pulse: 'shown' | 'private'` in its contract and the view's filter is made from the shown modules, so a
+private module's events (Vivia's listings and properties) and those of a module that has not said `shown` never
+show; `manifest.spec.ts` checks it. Twenty's own table is live through its event stream, so a CRM change shows
+within seconds with no code of ours.
+
+جديد, above القرارات, is the front component `new-listings.front-component.tsx`: the listings made or listed in
+the last 48 h that this user has not opened, newest first (`POST /s/new-listings`, rules in `src/pulse/new-listings.ts`).
+It hears Twenty's event stream for listings (`src/pulse/live.ts`) and reloads on each event. A card or the شافه
+widget on the listing's page posts `POST /s/new-listings/seen`, which writes one `listingSeen` row per (listing,
+user), the user taken from the route's own access token. The Listings index sorts newest first. The 48 h "new"
+badge on the board is not built (it needs a field a job flips).
+
+Hooks, not built: a desktop notification for a listing from the realtor line (#90, B18) reads the same
+`listing.created` events and plugs in next to the strip; the morning brief (slice 7) reads the strip's route.
+
 ## Leads and matches
 
 Person gets buyer and seller stages, source, seriousness, follow-up date, lost reason and a seller's asking

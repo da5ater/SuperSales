@@ -94,14 +94,14 @@ export const listTab = (key: string, name: string, title: string, icon: string, 
 // Twenty's default record page (fields, timeline, tasks, notes, files) with Arabic tab titles, a card
 // per relation under the fields (Twenty's fields widget hides relations), and any extra tabs.
 // Without a layout of its own an app object gets Twenty's English tab titles and no relation cards.
-// With fieldsViewId the fields widget shows that FIELDS_WIDGET view's fields in its order; without it,
+// `homeWidgets` go last on the first tab. With fieldsViewId the fields widget shows that FIELDS_WIDGET view's fields in its order; without it,
 // every field in metadata order.
 export const recordPage = (
   key: string,
   name: string,
   objectUniversalIdentifier: string,
   relations: readonly (readonly [fieldId: string, title: string])[],
-  { extraTabs = [], fieldsViewId }: { extraTabs?: Tab[]; fieldsViewId?: string } = {},
+  { extraTabs = [], fieldsViewId, homeWidgets = [] }: { extraTabs?: Tab[]; fieldsViewId?: string; homeWidgets?: Tab['widgets'] } = {},
 ) => ({
   universalIdentifier: uid(key),
   name,
@@ -124,6 +124,7 @@ export const recordPage = (
           configuration: { configurationType: 'FIELDS', viewUniversalIdentifier: fieldsViewId ?? null } as never,
         },
         ...relations.map(([fieldId, title], index) => relationCard(key, fieldId, title, index + 1)),
+        ...homeWidgets,
       ],
     },
     ...extraTabs,

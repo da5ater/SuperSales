@@ -1,6 +1,6 @@
 import { definePageLayout } from 'twenty-sdk/define';
 
-import { LISTING, LISTING_B9 } from 'src/ids';
+import { LISTING, LISTING_B9, SEEN_BY_FRONT_COMPONENT, uid } from 'src/ids';
 import { fieldValue, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
 import { LISTING_FIELDS_VIEW } from 'src/views/listing-fields.view';
 import { LISTING_PHOTOS_VIEW } from 'src/views/listing-photos.view';
@@ -25,6 +25,16 @@ export default definePageLayout(
     ],
     {
       fieldsViewId: LISTING_FIELDS_VIEW,
+      // شافه: who has opened the listing. Opening the page is what marks the user as having seen it, so a
+      // listing opened from a table or a search leaves جديد as well as one opened from its card.
+      homeWidgets: [
+        {
+          universalIdentifier: uid(`${KEY}.widget.seenBy`),
+          title: 'شافه',
+          type: 'FRONT_COMPONENT',
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: SEEN_BY_FRONT_COMPONENT } as never,
+        },
+      ],
       extraTabs: [
         listTab(KEY, 'vivia', 'فيفيا', 'IconRobot', 150, [
           fieldValue(KEY, LISTING_B9.viviaReady, 'جاهز لفيفيا', 0),

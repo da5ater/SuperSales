@@ -18,6 +18,7 @@ const item: DecisionItem = {
 const fake = (approve = true) => {
   const module = defineModule({
     id: 'fake',
+    pulse: 'shown',
     label: 'قسم',
     events: {},
     commands: {},

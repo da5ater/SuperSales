@@ -11,6 +11,7 @@ import { leadsSteps } from './leads.mjs';
 import { listingMediaSteps } from './listing-media.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
+import { pulseSteps } from './pulse.mjs';
 import { rtlSteps } from './rtl.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -73,6 +74,7 @@ const brokers = brokersSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const events = eventsSteps({ FRONT, SERVER, DEV, shot });
 const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
+const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 // The base steps' probe person (create-person): a failed run before delete-person would leave it behind. Trashing
@@ -187,6 +189,7 @@ const STEPS = [
   ...brokers,
   ...rtl,
   ...listingMedia,
+  ...pulse,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -291,7 +294,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers]) {
+    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers, pulse]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
