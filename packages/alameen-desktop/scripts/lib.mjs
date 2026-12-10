@@ -1,0 +1,152 @@
+// Shared by verify.mjs and measure-ram.mjs: launch the shell, read its stack.json, find our processes.
+import { spawn } from 'node:child_process';
+import { existsSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const REPO_ROOT = resolve(PACKAGE_DIR, '../..');
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function defaultBinary() {
+  const release = join(PACKAGE_DIR, 'src-tauri/target/release/alameen-desktop');
+  return existsSync(release) ? release : join(PACKAGE_DIR, 'src-tauri/target/debug/alameen-desktop');
+}
+
+export const portsOf = (base) => ({ server: base, front: base + 1, pg: base + 32, redis: base + 79 });
+
+// One shell process with its own data dir and port block. `args` is ['--backend-only'] for a headless stack.
+export function launch({ binary, dataDir, portBase, args = ['--backend-only'], env = {}, logName = 'launch' }) {
+  const out = openSync(join(dataDir, `${logName}.out`), 'a');
+  const child = spawn(binary, args, {
+    env: {
+      ...process.env,
+      ALAMEEN_DESKTOP_DATA_DIR: dataDir,
+      ALAMEEN_DESKTOP_PORT_BASE: String(portBase),
+      ALAMEEN_REPO: REPO_ROOT,
+      ...env,
+    },
+    stdio: ['ignore', out, out],
+  });
+  child.exited = new Promise((r) => child.on('exit', (code, signal) => r({ code, signal })));
+  return child;
+}
+
+export function readStack(dataDir) {
+  try {
+    return JSON.parse(readFileSync(join(dataDir, 'stack.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// Waits until stack.json, written by the shell `pid`, shows a phase `pred` accepts.
+export async function waitPhase(dataDir, pid, pred, timeoutMs) {
+  const until = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < until) {
+    const s = readStack(dataDir);
+    if (s && s.shell_pid === pid) {
+      last = s;
+      if (pred(s.phase)) return s;
+    }
+    await sleep(250);
+  }
+  throw new Error(`timed out waiting for a phase; last: ${JSON.stringify(last?.phase)}`);
+}
+
+export const isReady = (p) => p?.phase === 'Ready';
+export const isFailed = (p) => p?.phase === 'Failed';
+
+export const sidecarPid = (stack, id) => stack.sidecars.find((s) => s.id === id)?.pid ?? null;
+
+export function procStat(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return { state: rest[0], ppid: Number(rest[1]), startTime: rest[19] };
+  } catch {
+    return null;
+  }
+}
+
+export function alive(pid) {
+  const s = procStat(pid);
+  return s !== null && s.state !== 'Z' && s.state !== 'X';
+}
+
+export const pids = () => readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number);
+
+const uid = process.getuid();
+function ownedBy(pid) {
+  try {
+    return Number(/^Uid:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))[1]) === uid;
+  } catch {
+    return false;
+  }
+}
+
+function environHas(pid, entry) {
+  try {
+    return readFileSync(`/proc/${pid}/environ`).toString('utf8').split('\0').includes(entry);
+  } catch {
+    return false;
+  }
+}
+
+export const instanceId = (dataDir) => readFileSync(join(dataDir, 'instance-id'), 'utf8').trim();
+
+// Every live process of our uid carrying exactly this data dir's instance marker.
+export function markedPids(dataDir) {
+  if (!existsSync(join(dataDir, 'instance-id'))) return [];
+  const entry = `ALAMEEN_DESKTOP_INSTANCE=${instanceId(dataDir)}`;
+  return pids().filter((p) => ownedBy(p) && alive(p) && environHas(p, entry));
+}
+
+export function descendants(root) {
+  const children = new Map();
+  for (const p of pids()) {
+    const s = procStat(p);
+    if (s) children.set(s.ppid, [...(children.get(s.ppid) ?? []), p]);
+  }
+  const out = [];
+  const walk = (p) => {
+    out.push(p);
+    for (const c of children.get(p) ?? []) walk(c);
+  };
+  walk(root);
+  return out.filter(alive);
+}
+
+export function comm(pid) {
+  try {
+    return readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function cmdline(pid) {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ');
+  } catch {
+    return '';
+  }
+}
+
+export async function waitGone(pidList, timeoutMs) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    if (pidList.every((p) => !alive(p))) return true;
+    await sleep(200);
+  }
+  return pidList.every((p) => !alive(p));
+}
+
+// Stops a shell through its quit path and waits for it and every marked process to be gone.
+export async function stopShell(child, dataDir, timeoutMs = 70_000) {
+  if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+  const result = await Promise.race([child.exited, sleep(timeoutMs).then(() => null)]);
+  return { result, leftovers: markedPids(dataDir) };
+}
