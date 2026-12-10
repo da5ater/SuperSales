@@ -8,7 +8,7 @@
 // Every name carries "(حمل)" so the rows are easy to find and trash. Runs through the API key of our workspace.
 // Usage: ALAMEEN_BACKEND=native ALAMEEN_ENV_FILE=<env> [ALAMEEN_ACCOUNTS=<file>] load-day.mjs [--minutes N]
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,9 +22,14 @@ const MINUTES = minutesArg > 0 ? Number(process.argv[minutesArg + 1]) : 10;
 const sh = (script) => execFileSync('bash', ['-c', `. "${DEV}/lib.sh"; load_env; ${script}`], { encoding: 'utf8' }).trim();
 const workspace = sh('dev_workspace_id ours');
 const key = sh(`"${DEV}/workspace-key.sh" ${workspace}`);
+// The Media.file field's id, derived the way seed.mjs derives it (uuid v5 of "media.file" in the app's namespace).
 const MEDIA_FILE_FIELD = (() => {
-  const seed = readFileSync(join(DEV, 'seed.mjs'), 'utf8');
-  return seed.match(/uuidV5\('media\.file', '([0-9a-f-]{36})'\)/)[1];
+  const namespace = readFileSync(join(DEV, 'seed.mjs'), 'utf8').match(/uuidV5\('media\.file', '([0-9a-f-]{36})'\)/)[1];
+  const h = createHash('sha1').update(Buffer.from(namespace.replace(/-/g, ''), 'hex')).update('media.file').digest();
+  h[6] = (h[6] & 0x0f) | 0x50;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  const x = h.subarray(0, 16).toString('hex');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 })();
 
 const timings = [];
@@ -104,7 +109,7 @@ const mohamed = async function* () {
       if (!people.length) return list('people');
       await create('Call', { name: `مكالمة ${n(i)}`, personId: pick(people), channel: pick(['PHONE', 'WHATSAPP']), outcome: pick(['NO_ANSWER', 'CALL_BACK', 'INTERESTED']), calledAt: new Date().toISOString() });
     };
-    if (i % 12 < 5) yield async () => people.length && update('Person', pick(people), { temperature: pick(['HOT', 'WARM', 'COLD']), followUpAt: new Date(Date.now() + 86_400_000).toISOString() });
+    if (i % 12 < 5) yield async () => people.length && update('Person', pick(people), { temperature: pick(['HOT', 'WARM', 'RESEARCHING']), followUpAt: new Date(Date.now() + 86_400_000).toISOString() });
     yield async () => { const { listings: l } = await list('listings'); if (l.edges.length) await open('listing', pick(l.edges).node.id); };
     yield () => list(pick(['people', 'calls', 'matches', 'properties']));
   }
