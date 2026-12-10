@@ -9,7 +9,7 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, options } from 'src/fields';
-import { LISTING, MATCH, OPS_EVENT, PERSON, PROPERTY } from 'src/ids';
+import { DEAL, LISTING, MATCH, OPS_EVENT, PERSON, PROPERTY, VIEWING } from 'src/ids';
 
 const F = LISTING.field;
 
@@ -257,6 +257,26 @@ export default defineObject({
         onDelete: OnDeleteAction.SET_NULL,
         joinColumnName: 'sourcedById',
       },
+    },
+    {
+      universalIdentifier: F.deals,
+      name: 'deals',
+      type: FieldType.RELATION,
+      label: 'الصفقات',
+      icon: 'IconHomeDollar',
+      relationTargetObjectMetadataUniversalIdentifier: DEAL.object,
+      relationTargetFieldMetadataUniversalIdentifier: DEAL.field.listing,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
+    },
+    {
+      universalIdentifier: F.viewings,
+      name: 'viewings',
+      type: FieldType.RELATION,
+      label: 'المعاينات',
+      icon: 'IconEye',
+      relationTargetObjectMetadataUniversalIdentifier: VIEWING.object,
+      relationTargetFieldMetadataUniversalIdentifier: VIEWING.field.listing,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
     },
     ...arabicDefaultFields(F),
   ],
