@@ -38,8 +38,19 @@ const tenths = (value: number | null) => (value === null ? null : Math.round(val
 // Prices arrive already in EGP or as null: a price in another currency is read as null.
 export type SightingRow = {
   dealType: DealType;
+  source: string;
+  propertyId: string | null;
   price: number | null;
   unit: PriceUnit;
+  areaId: string | null;
+  sizeM2: number | null;
+};
+// A deal agreed in the window; its sold price is a TOTAL. The job passes every one, fallen through or not.
+export type DealSaleRow = {
+  dealType: DealType;
+  fellThrough: boolean;
+  propertyId: string | null;
+  price: number | null;
   areaId: string | null;
   sizeM2: number | null;
 };
@@ -50,30 +61,45 @@ export type ListingRow = { id: string; dealType: DealType; propertyId: string | 
 export type Change = { id: string; value: number | null };
 export type RollupPlan = { areas: Change[]; properties: Change[]; listings: Change[]; skippedSightings: number };
 
-// Sightings must be the window's (seenAt within WINDOW_DAYS); rent never counts.
+// A price of 0 or less is a placeholder, not a price.
+const perM2Of = (row: { price: number | null; unit: PriceUnit; sizeM2: number | null }) =>
+  row.price === null || row.price <= 0 ? null : normalizePerM2(row.price, row.unit, row.sizeM2);
+
+// Sightings and deals must be the window's (seenAt, agreedAt within WINDOW_DAYS); rent never counts. A sale
+// we closed counts once: through its deal, so the OUR_DEAL sighting someone logged for it is dropped.
 export const planRollup = ({
   sightings,
+  deals = [],
   areas,
   properties,
   listings,
 }: {
   sightings: readonly SightingRow[];
+  deals?: readonly DealSaleRow[];
   areas: readonly AreaRow[];
   properties: readonly PropertyRow[];
   listings: readonly ListingRow[];
 }): RollupPlan => {
   const perArea = new Map<string, number[]>();
+  const add = (areaId: string, perM2: number) => perArea.set(areaId, [...(perArea.get(areaId) ?? []), perM2]);
+  const soldByDeal = new Set<string>();
   let skippedSightings = 0;
 
+  for (const d of deals) {
+    const perM2 = d.dealType === 'SALE' && !d.fellThrough ? perM2Of({ ...d, unit: 'TOTAL' }) : null;
+    if (perM2 === null || d.areaId === null) continue;
+    add(d.areaId, perM2);
+    if (d.propertyId !== null) soldByDeal.add(d.propertyId);
+  }
   for (const s of sightings) {
     if (s.dealType !== 'SALE') continue;
-    // A price of 0 or less is a placeholder, not a price.
-    const perM2 = s.price === null || s.price <= 0 ? null : normalizePerM2(s.price, s.unit, s.sizeM2);
+    if (s.source === 'OUR_DEAL' && s.propertyId !== null && soldByDeal.has(s.propertyId)) continue;
+    const perM2 = perM2Of(s);
     if (perM2 === null || s.areaId === null) {
       skippedSightings++;
       continue;
     }
-    perArea.set(s.areaId, [...(perArea.get(s.areaId) ?? []), perM2]);
+    add(s.areaId, perM2);
   }
 
   const medianByArea = new Map(areas.map((a) => [a.id, pounds(median(perArea.get(a.id) ?? []))]));
