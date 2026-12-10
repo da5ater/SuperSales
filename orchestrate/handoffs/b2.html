@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B2 local Twenty</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1c; --muted:#6b6b6b; --line:#e4e4e0; --accent:#1f4e79; --ok:#1e7a3c; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#141414; --card:#1e1e1e; --ink:#eee; --muted:#a0a0a0; --line:#333; --accent:#7fb1e0; --ok:#6fcf8f; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; }
+  header { flex:none; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px; }
+  .top { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .top strong { margin-right:8px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  #status.ok { color:var(--ok); }
+  nav button { font:inherit; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  nav button[aria-current="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .look { margin-top:8px; color:var(--muted); }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <strong>B2 · Twenty runs locally + verify skill</strong>
+    <nav id="steps"></nav>
+    <span id="status">Checking the stack…</span>
+  </div>
+  <div class="look" id="look"></div>
+</header>
+<iframe id="view" title="App"></iframe>
+<template id="proof">
+<style>
+  body { font:14px/1.5 system-ui, sans-serif; margin:0; padding:20px 16px 40px; color:#1c1c1c; background:#fff; max-width:980px; }
+  h2 { font-size:16px; margin:24px 0 6px; }
+  pre { background:#f3f3f0; padding:10px 12px; border-radius:8px; overflow-x:auto; font-size:12.5px; }
+  table { border-collapse:collapse; margin:6px 0; }
+  td, th { border:1px solid #e4e4e0; padding:4px 10px; text-align:left; }
+  .rerun { color:#6b6b6b; font-size:13px; }
+  @media (prefers-color-scheme: dark) { body { background:#1e1e1e; color:#eee; } pre { background:#2a2a2a; } td, th { border-color:#333; } .rerun { color:#a0a0a0; } }
+</style>
+<p><b>Branch</b> <code>b2-local-run-verify</code> at <code>825e183</code>, 8 commits, 17 files, all under <code>alameen/dev/</code> and <code>.claude/skills/verify/</code>, plus one line in Twenty's <code>.gitignore</code> so the skill can be committed. No PR yet; it opens on your OK.</p>
+
+<h2>Daily commands</h2>
+<pre>alameen/dev/up.sh        # start or update everything (rebuilds only what changed)
+alameen/dev/down.sh      # stop, keep data      (--wipe deletes the database)
+alameen/dev/status.sh    # what runs + measured memory
+node .claude/skills/verify/verify.mjs          # the 6-step journey, ~24 s
+node .claude/skills/verify/verify.mjs --doctor # is the stack worth driving?
+alameen/dev/baseline.sh  # the numbers later PRs compare against
+alameen/dev/backup.sh --test-restore</pre>
+
+<h2>Baseline (measured, after config trims)</h2>
+<table>
+<tr><th>Number</th><th>Builder</th><th>Verifier rerun</th><th>How</th></tr>
+<tr><td>Cold start (builds current)</td><td>28.7 s</td><td>22.0 s</td><td>up.sh from down until server, front and worker answer</td></tr>
+<tr><td>Idle RAM, whole stack</td><td>1569 MiB</td><td>1573 MiB</td><td>process RSS + docker stats, 60 s after start</td></tr>
+<tr><td>People list p95</td><td>3094 ms</td><td>3618 ms</td><td>25 headless loads, until the 20th row shows</td></tr>
+<tr><td>Person record p95</td><td>2636 ms</td><td>2401 ms</td><td>25 headless loads, until email and job title show</td></tr>
+</table>
+<p class="rerun">The People p95 moved +17% on the rerun while the machine was busy (load 1.73 after ~10 verify runs and 2 rebuilds); RAM matched to 4 MiB. First build from nothing takes 12.5 min (front build 8.5 min, peaks at 5.3 GB). Rerun: <code>alameen/dev/baseline.sh</code></p>
+
+<h2>Verify, five clean runs in a row</h2>
+<pre>PASS sign-in · open-people · create-person · person-in-table · open-record · delete-person
+25.7 s · 24.4 s · 22.5 s · 22.9 s · 24.3 s   (all exit 0)</pre>
+
+<h2>Checks that it fails when it should</h2>
+<table>
+<tr><th>Broken on purpose</th><th>Result</th></tr>
+<tr><td>Wrong password</td><td>FAIL sign-in: the password field is still shown, exit 1</td></tr>
+<tr><td>Server killed mid-run</td><td>FAIL with a screenshot, exit 1</td></tr>
+<tr><td>A GraphQL response rewritten to carry an error</td><td>FAIL console-errors: GRAPHQL ERRORS AggregatePeople, exit 1</td></tr>
+<tr><td>Server source edited while running</td><td>--doctor: STALE server build; up.sh rebuilt and restarted server + worker</td></tr>
+<tr><td>Another program's pid written into a pid file</td><td>up.sh and down.sh left it alone (pid, start time and command line must all match)</td></tr>
+<tr><td>Typo in --only</td><td>exit 2 with the step names</td></tr>
+<tr><td>Apple workspace renamed (half seed)</td><td>up.sh: seed incomplete, exit 1</td></tr>
+</table>
+
+<h2>Backup and restore</h2>
+<pre>restore check PASSED: Apple people live 1216, restored 1216; scratch database dropped</pre>
+<p class="rerun">Dumps Postgres and Twenty's local file storage to alameen/dev/.run/backups/&lt;time&gt;/; restores into a scratch database only. Rerun: <code>alameen/dev/backup.sh --test-restore</code></p>
+
+<h2>Trimmed for the desktop (#41, #43)</h2>
+<p>Gmail, Microsoft, Google calendar, IMAP/CalDAV, billing and multi-workspace are off (the live server's client-config reports all 7 false). Postgres has pg_stat_statements and 128 MB shared buffers; Redis is noeviction with 128 MB; server and worker heaps are capped at 1024 and 768 MB.</p>
+
+<h2>Gates</h2>
+<p>Reviewer (Opus) found 2 blocking bugs and 7 smaller ones; the live verifier found 1 more (sign-in passed with a wrong password). All fixed in one round and proven by a second fresh verifier: 7 of 7 pass. Agents used: 5 of 6.</p>
+
+<h2>Left as follow-ups (not bugs a user hits)</h2>
+<ul>
+<li>A bare <code>--only</code> with no name runs every step.</li>
+<li>When a UI step fails, the console errors gathered so far are not printed.</li>
+<li><code>--doctor</code> deletes a stale pid file inside <code>.run</code> (harmless, not strictly read-only).</li>
+</ul>
+
+<h2>Decisions I made while you were away</h2>
+<ul>
+<li>The front is a production build served by a 40-line static server, not the Vite dev server: one 5.3 GB build instead of a dev server sitting on top of server and worker on a 7 GB laptop.</li>
+<li>Twenty's <code>.gitignore</code> ignores all of <code>.claude/</code>; one line now lets <code>.claude/skills/</code> be committed. It is the only Twenty file touched.</li>
+<li>Installing Playwright's browser removed an unused Chromium (rev 1243) from the shared cache; another project that needs it re-downloads it on its next install.</li>
+</ul>
+</template>
+<script>
+const FRONT = "http://localhost:3301";
+const steps = [
+  { label: "1. Sign in", url: FRONT + "/", look: "Email and password are prefilled (tim@apple.dev). Click Continue, then Sign in. You land in the Apple workspace." },
+  { label: "2. People", url: FRONT + "/objects/people", look: "1,200 seeded people in the table. Open any one: the record page loads with email and job title. Make a person of your own and delete it." },
+  { label: "3. Proof and numbers", proof: true, look: "Commands, measured numbers, what fails when it should, the gates, and the calls I made. Each section has a rerun line." },
+];
+const nav = document.getElementById("steps"), look = document.getElementById("look"), view = document.getElementById("view");
+function show(i) {
+  const s = steps[i];
+  nav.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", String(i === j)));
+  look.textContent = s.look;
+  if (s.proof) { view.removeAttribute("src"); view.srcdoc = document.getElementById("proof").innerHTML; }
+  else { view.removeAttribute("srcdoc"); view.src = s.url; }
+  try { localStorage.setItem("b2-step", String(i)); } catch {}
+}
+steps.forEach((s, i) => nav.append(Object.assign(document.createElement("button"), { textContent: s.label, onclick: () => show(i) })));
+(async () => {
+  const st = document.getElementById("status");
+  try { await fetch(FRONT + "/", { mode: "no-cors" }); st.textContent = "Twenty is up on :3301"; st.className = "ok"; }
+  catch { st.textContent = "Twenty is not running: run alameen/dev/up.sh"; }
+  let saved = 0; try { saved = Number(localStorage.getItem("b2-step")) || 0; } catch {}
+  show(Math.min(saved, steps.length - 1));
+})();
+</script>
+</body>
+</html>

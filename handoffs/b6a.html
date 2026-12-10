@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B6a Leads</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1c; --muted:#6b6b6b; --line:#e4e4e0; --accent:#1f4e79; --ok:#1e7a3c; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#141414; --card:#1e1e1e; --ink:#eee; --muted:#a0a0a0; --line:#333; --accent:#7fb1e0; --ok:#6fcf8f; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; }
+  header { flex:none; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px; }
+  .top { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .top strong { margin-right:8px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  #status.ok { color:var(--ok); }
+  nav button { font:inherit; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  nav button[aria-current="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .look { margin-top:8px; color:var(--muted); }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <strong>B6a · leads, wishes and auto-match</strong>
+    <nav id="steps"></nav>
+    <span id="status">Checking the stack…</span>
+  </div>
+  <div class="look" id="look"></div>
+</header>
+<iframe id="view" title="App"></iframe>
+<template id="proof">
+<style>
+  body { font:14px/1.5 system-ui, sans-serif; margin:0; padding:20px 16px 40px; color:#1c1c1c; background:#fff; max-width:980px; }
+  h2 { font-size:16px; margin:24px 0 6px; }
+  pre { background:#f3f3f0; padding:10px 12px; border-radius:8px; overflow-x:auto; font-size:12.5px; }
+  table { border-collapse:collapse; margin:6px 0; }
+  td, th { border:1px solid #e4e4e0; padding:4px 10px; text-align:left; }
+  @media (prefers-color-scheme: dark) { body { background:#1e1e1e; color:#eee; } pre { background:#2a2a2a; } td, th { border-color:#333; } }
+</style>
+<p><b>Branch</b> <code>b6a-leads</code> at <code>157042f</code>, app 0.14.12, 2 commits, 70 files (+2,899 / −61). Everything is inside the alameen app, <code>alameen/dev/</code> and the verify skill; no Twenty core file changed. No PR yet; it opens on your OK. First of three B6 PRs (#36).</p>
+
+<h2>What you get</h2>
+<ul>
+<li><b>Two stages per person</b>: buyer (اتواصل → مؤهل → … → ضاع) and seller, each with its own board. Drag a card to change the stage.</li>
+<li><b>طلب</b> (Wish): budget, cash or installments, types, move-in date, and any number of areas.</li>
+<li><b>Auto-match</b>: a new sale listing or post that fits a طلب shows within 5 minutes under <b>مطابقات جديدة</b> on اليوم and on the buyer's page (tab العميل). Up to 10% over budget is marked فوق الميزانية; a post with no price is marked; another currency is marked بعملة تانية. Rent never matches sale. A buyer in ضاع, or matching their own flat, is skipped. A match you delete never comes back (kept as dismissed, off اليوم).</li>
+<li>اليوم also shows <b>متابعات النهارده</b> (follow-ups due) next to calls due.</li>
+<li>New person fields on the العميل tab: source, follow-up date, seller's asking price before a listing exists, broker / asks-a-lot flags, and more from the call template.</li>
+</ul>
+
+<h2>Numbers (measured)</h2>
+<table>
+<tr><th>Case</th><th>Result</th></tr>
+<tr><td>New listing → match on اليوم</td><td>31 s (fresh verifier; at most ~5 min)</td></tr>
+<tr><td>Backlog of 3,750 pairs, 15 buyers</td><td>drained in one nightly run, 1.8 s, 250 per buyer</td></tr>
+<tr><td>251 buyers × 250 listings</td><td>nightly creates 5,000 in 3.1 s, fair across buyers; rest next night</td></tr>
+<tr><td>Planning memory, 1,000 wishes × 2,000 offers</td><td>160 MB (was 448 MB)</td></tr>
+<tr><td>200 listings at once with instant matching</td><td>+718 MB worker memory → so matching runs every 5 min instead</td></tr>
+<tr><td>Stage filter, 10,000 people, no index (Twenty refuses app indexes on people)</td><td>0.9 ms</td></tr>
+</table>
+
+<h2>Checks that it fails when it should</h2>
+<p>13 new verify steps, each broken once on purpose and seen to fail: boards, stage move, wish areas, a match 25% over budget, rent vs sale, posts over the margin, follow-ups, the 15-minute edge, the nightly run, a buyer back from ضاع, a flat moved to another area, cleanup. Full verify passes (154 s on a machine shared with two other builds).</p>
+
+<h2>Gates</h2>
+<p>Two architects (Opus, Sonnet) planned it; your four answers settled price margin, several areas, where matches show, and how brokers are counted. Builder (Opus) proved the trigger and measured the burst first. Reviewer (Sonnet): rules hold, no blocker, six scale issues. Fresh verifier (Sonnet): every check passed in the real UI. One fix round closed all six and the nits, each proven. Agents used: 6 of 6, so no second fresh verifier ran after the fix round; I re-checked each handoff step myself headless.</p>
+
+<h2>Left for later</h2>
+<ul>
+<li><b>B6b</b>: Calls and the broker flag (counting different flats per phone). <b>B6c</b>: reminders before lost, one person per phone, offered log, buyers waiting on a listing, nurture.</li>
+<li>A match permanently destroyed from the trash before the next 5-minute run can come back.</li>
+<li>A very large backlog (tens of thousands) drains over several nights: the dev job store is small.</li>
+</ul>
+
+<h2>Decisions I made</h2>
+<ul>
+<li>Matching runs every 5 minutes plus nightly, not instantly, because instant matching cost too much memory in a burst.</li>
+<li>No database indexes on people: Twenty refuses them for app fields; measured cost is under 1 ms at 10,000 people.</li>
+<li>A deleted match is restored as "dismissed" so it never reappears on اليوم but stays visible on the buyer's page.</li>
+<li>Sightings count for 30 days; a buyer's lead fields live on a new العميل tab because Twenty's own card hides app fields.</li>
+</ul>
+</template>
+<script>
+const FRONT = "http://localhost:3301";
+const steps = [
+  { label: "1. Sign in", url: FRONT + "/welcome?email=mohamed%40alameen.dev", look: "mohamed@alameen.dev / mohamed@alameen.dev." },
+  { label: "2. المشترين", url: FRONT + "/objects/people?viewId=0e3cd5e3-ca66-4f2f-bea6-59f91b47be25", look: "Buyer board by stage, اتواصل → ضاع. هالة (عينة) is in مؤهل. Drag a card to another column; it stays after reload." },
+  { label: "3. البايعين", url: FRONT + "/objects/people?viewId=52dc7a53-64ca-494a-8c71-d86d0fbdc31b", look: "Seller board. عادل (عينة) is in اتكلمنا." },
+  { label: "4. هالة", url: FRONT + "/object/person/a1a00000-0000-4000-8000-000006000004", look: "Open the العميل tab: her lead fields and مطابقاته, 3 matches including بيع شقة وسط البلد (عينة)." },
+  { label: "5. Her طلب", url: FRONT + "/object/wish/a1a00000-0000-4000-8000-000007000001", look: "Budget 1.5M–2M, two areas: وسط البلد and شارع الجيش." },
+  { label: "6. اليوم", url: FRONT + "/page/aa671c1b-897d-458a-842a-41c9c6768719", look: "مطابقات جديدة (هالة's matches, each في الميزانية) and متابعات النهارده, plus calls due." },
+  { label: "7. Try a match", url: FRONT + "/objects/listings", look: "Add a sale listing on شقة وسط البلد priced 2.1M (5% over). Within 5 minutes it appears on اليوم marked فوق الميزانية. A rent one never matches." },
+  { label: "8. Proof", proof: true, look: "What it does, measured numbers, what fails when it should, the gates, what's left and my calls." },
+];
+const nav = document.getElementById("steps"), look = document.getElementById("look"), view = document.getElementById("view");
+function show(i) {
+  const s = steps[i];
+  nav.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", String(i === j)));
+  look.textContent = s.look;
+  if (s.proof) { view.removeAttribute("src"); view.srcdoc = document.getElementById("proof").innerHTML; }
+  else { view.removeAttribute("srcdoc"); view.src = s.url; }
+  try { localStorage.setItem("b6a-step", String(i)); } catch {}
+}
+steps.forEach((s, i) => nav.append(Object.assign(document.createElement("button"), { textContent: s.label, onclick: () => show(i) })));
+(async () => {
+  const st = document.getElementById("status");
+  try { await fetch(FRONT + "/", { mode: "no-cors" }); st.textContent = "Twenty is up on :3301"; st.className = "ok"; }
+  catch { st.textContent = "Twenty is not running: run alameen/dev/up.sh"; }
+  let saved = 0; try { saved = Number(localStorage.getItem("b6a-step")) || 0; } catch {}
+  show(Math.min(saved, steps.length - 1));
+})();
+</script>
+</body>
+</html>

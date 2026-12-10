@@ -1,0 +1,11 @@
+date	piece	step	model	note
+2026-12-09	B6	brief	main	B6a fields+Wish+Call+stages+broker likelihood+auto-match+views; B6b #57 #64 #65 #66 #68
+2026-12-09	B6	panel	opus,sonnet	agents 1-2 of 6
+2026-12-09	B6	synthesis	main	base opus cut; sonnet burst test in spike; 4 answers in B6.md
+2026-12-09	B6	builder	opus	agent 3 of 6, branch b6a-leads
+2026-12-09	B6	builder done	opus	3ac780f6fc app 0.14.6, verify 85s, event burst +718MB -> cron */5 fallback, no Person index (platform refuses), cap 1000/run
+2026-12-09	B6	review+verify	sonnet x2	agents 4-5 of 6
+2026-12-09	B6	review	sonnet	no blocker; should-fix: nightly backlog cap, in-memory cross product, 03:45 collision, destroyed match recreated, nightly-only changes, big id literal
+2026-12-09	B6	verify	sonnet	all PASS; match 31s after listing; rent no match; verify 83s
+2026-12-09	B6	fix round	opus	agent 6 of 6
+2026-12-09	B6	B6a merged	main	PR 86 squash e97a211eff; Mohamed skipped the handoff ("just open the PR and merge"); fix round 157042f9c9 not re-verified by a fresh agent (budget 6/6)

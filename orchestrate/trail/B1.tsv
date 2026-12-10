@@ -1,0 +1,13 @@
+2026-12-06T06:36:35-08:00	chart	7 Core issues #31-#37 from vault System decisions + map #1; tenant = Twenty workspace
+2026-12-06T06:36:35-08:00	slots	1 slot: free -g shows 7 GB total, 2 free; Mohamed said issue by issue
+2026-12-06T06:36:35-08:00	import	fetched upstream tag v2.9.0 (8m42s, .git 1.3G); merged --allow-unrelated-histories; README conflict kept ours
+2026-12-06T06:36:35-08:00	ci	deleted 38 upstream workflows (8-core runners, minutes on private repo); one ci.yaml nx affected lint,typecheck; base fallback .github/upstream-base
+2026-12-06T06:36:35-08:00	skip	architect: design settled by map rulings #7 #9; not core code. arena: no number to win on
+2026-12-06T06:39:01-08:00	install-fail	yarn: node-ical 0.20.1 removed from npm (npm view lists 0.20.0, 0.21.0 only); upstream main uses ^0.21.0; bumped same
+2026-12-06T07:04:44-08:00	install	4th try ok (7m08s) with TMPDIR on disk + YARN_NETWORK_CONCURRENCY=8; lockfile diff only node-ical deps
+2026-12-06T07:04:44-08:00	pr	opened da5ater/alameen#40 into develop; nx shows all 14 projects affected (lockfile change)
+2026-12-06T07:04:44-08:00	review	thermo-nuclear reviewer on sonnet (builder opus), agent 1 of 6
+2026-12-06T07:07:28-08:00	typecheck	twenty-server typecheck local pass, 2:45 wall, max RSS 4.34 GB (/usr/bin/time -v)
+2026-12-06T07:10:05-08:00	review	reviewer clean, 3 nits; fixed tag^{commit} doc bug, develop runs no longer cancel, conflict notes
+2026-12-06T07:28:26-08:00	ci	run 47665236114 success 14m0s at head after review fixes; fresh verifier (sonnet, agent 2 of 6) started
+2026-12-06T07:30:51-08:00	merge	verifier 5/5 PASS at 7e5a881; merged #40 --merge → develop 91c1a69; issue #31 closed

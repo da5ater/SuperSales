@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B5 Listings app</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1c; --muted:#6b6b6b; --line:#e4e4e0; --accent:#1f4e79; --ok:#1e7a3c; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#141414; --card:#1e1e1e; --ink:#eee; --muted:#a0a0a0; --line:#333; --accent:#7fb1e0; --ok:#6fcf8f; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; }
+  header { flex:none; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px; }
+  .top { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .top strong { margin-right:8px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  #status.ok { color:var(--ok); }
+  nav button { font:inherit; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  nav button[aria-current="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .look { margin-top:8px; color:var(--muted); }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <strong>B5 · Property, Sighting, Listing, Area</strong>
+    <nav id="steps"></nav>
+    <span id="status">Checking the stack…</span>
+  </div>
+  <div class="look" id="look"></div>
+</header>
+<iframe id="view" title="App"></iframe>
+<template id="proof">
+<style>
+  body { font:14px/1.5 system-ui, sans-serif; margin:0; padding:20px 16px 40px; color:#1c1c1c; background:#fff; max-width:980px; }
+  h2 { font-size:16px; margin:24px 0 6px; }
+  pre { background:#f3f3f0; padding:10px 12px; border-radius:8px; overflow-x:auto; font-size:12.5px; }
+  table { border-collapse:collapse; margin:6px 0; }
+  td, th { border:1px solid #e4e4e0; padding:4px 10px; text-align:left; }
+  .rerun { color:#6b6b6b; font-size:13px; }
+  @media (prefers-color-scheme: dark) { body { background:#1e1e1e; color:#eee; } pre { background:#2a2a2a; } td, th { border-color:#333; } .rerun { color:#a0a0a0; } }
+</style>
+<p><b>Branch</b> <code>b5-listings-app</code> at <code>4b3dc0f</code>, app version 0.10.2. All new code is in <code>packages/twenty-apps/alameen/</code> (the app), <code>alameen/dev/</code> (the <code>app.sh</code> lever) and the verify skill. Twenty's own code: zero lines. No PR yet; it opens on your OK.</p>
+
+<h2>What you get</h2>
+<ul>
+<li>Four new objects in every workspace, labels in Arabic: العقارات (Property), الظهورات (Sighting: one price seen in one post), العروض (Listing: our offer on a Property), المناطق (Area).</li>
+<li>On a Property page, the <b>سجل الأسعار</b> tab lists every price seen for it, oldest to newest.</li>
+<li>The <b>الضمانات الأربعة</b> view on Properties shows only the ones that pass all four proofs. Your rule: a licence counts only if it is رخصة, خالصة التصالح or حيز عمراني. داخل الرخصة does not count.</li>
+<li><b>New from the vault pass (#54):</b> a Listing is بيع or إيجار (rent prices are monthly; sightings carry it too, so rents never mix into price history), net price to the seller, the day the seller signed the fee paper. A Property has papers checked (day, who, which papers), a GPS pin (latitude, longitude), market status (معروض للبيع, يافطة بس, تحت الإنشاء) and our estimate.</li>
+<li>Indexes on every relation and every filter field (area, price, finishing, status, last confirmed, the four proofs). A post can't be imported twice (unique on post link + hash).</li>
+</ul>
+
+<h2>Sample data to click (Apple workspace)</h2>
+<table>
+<tr><th>Record</th><th>What it shows</th></tr>
+<tr><td><bdi>شقة عينة تسليم - الدور الثالث</bdi></td><td>Licence خالصة التصالح, all meters, ready to move in: passes all four. Two sightings, 3,000,000 then 3,500,000, in سجل الأسعار</td></tr>
+<tr><td><bdi>شقة عينة داخل الرخصة (مش في الضمانات)</bdi></td><td>Same as the first, but licence داخل الرخصة, so it is left out of الضمانات الأربعة</td></tr>
+<tr><td><bdi>شقة عينة على الطوب</bdi></td><td>No licence and unfinished; also left out</td></tr>
+<tr><td><bdi>عرض عينة تسليم</bdi></td><td>Listing at 3,600,000 on the first Property; owner Sample Owner (handoff) +201099990001</td></tr>
+</table>
+
+<h2>Daily commands</h2>
+<pre>alameen/dev/up.sh              # now also publishes and installs the app (about 1 s when nothing changed)
+alameen/dev/app.sh             # publish + install the app on every workspace (rerunnable)
+alameen/dev/app.sh --check     # every workspace has the app at the current version, or exit 1
+node .claude/skills/verify/verify.mjs   # 15 steps now (6 from B2 + 9 for listings), ~81 s</pre>
+
+<h2>Numbers against B2</h2>
+<table>
+<tr><th>Number</th><th>B2</th><th>B5</th></tr>
+<tr><td>Idle RAM, whole stack</td><td>1569 MiB</td><td>1563 MiB</td></tr>
+<tr><td>Cold start</td><td>28.7 s</td><td>36.5 s (app.sh 1 s; the rest is migrations and server boot)</td></tr>
+<tr><td>People list p95</td><td>3094 ms</td><td>3479 to 5491 ms</td></tr>
+<tr><td>Listings list p95 (new)</td><td>–</td><td>3030 to 3774 ms</td></tr>
+<tr><td>Fresh wipe to working app</td><td>–</td><td>134 s (down.sh --wipe, up.sh, verify)</td></tr>
+</table>
+<p class="rerun">People got slower, so the verifier ran an A/B on the same machine with and without the app: median 2674/2825 ms without it, 2738/2669 ms with it. The app is not the cause; the machine was busy (WSL had not been restarted yet). Rerun: <code>alameen/dev/baseline.sh</code></p>
+
+<h2>Checks that it fails when it should</h2>
+<table>
+<tr><th>Broken on purpose</th><th>Result</th></tr>
+<tr><td>App uninstalled from a workspace</td><td><code>app.sh --check</code> exit 1; <code>app.sh</code> puts it back</td></tr>
+<tr><td>App source edited, not republished</td><td><code>--check</code>: stale source, exit 1</td></tr>
+<tr><td>A view deleted by hand in the UI</td><td>up.sh warns and carries on (it used to abort)</td></tr>
+<tr><td>A view that lets داخل الرخصة through (scratch copy)</td><td>Step <code>four-proofs-inside-licence</code> fails: "the four-proofs view lists a property whose licence is داخل الرخصة"</td></tr>
+<tr><td>Rent written, old value read back; date not picked; a paper toggled back off</td><td>Step <code>listing-rent-and-papers</code> fails each time; probes removed</td></tr>
+<tr><td>Latitude typed as 999</td><td>Saved: no range check yet (noted on #54)</td></tr>
+<tr><td>A step fails mid-run</td><td>The probe records it created are still removed</td></tr>
+</table>
+
+<h2>Gates</h2>
+<p>Panel plan (Opus + Sonnet) merged into one. Reviewer: no blocking bugs, 5 real fixes. Live verifier: 13 of 13 three times, no bugs, one gap (the licence rule had no step). One fix round closed all 6, proven by run. Final fresh verifier at 677160e: 14 of 14 twice (67 s each), the licence step proven to fail both ways, all 6 fixes rechecked, no bugs. Agents used: 7 of 7 (you raised it from 6). The vault fields had their own 3: builder, reviewer (nothing blocking; rent prices could mix with sale, fixed), fresh verifier (15 of 15 twice, the new step fails three new ways). I made the review fixes myself.</p>
+
+<h2>Left for later pieces</h2>
+<ul>
+<li>B4 (desktop): <code>app.sh</code> assumes the Apple dev workspace owns the app and guards only on a dev key prefix. The desktop needs its own key and owner.</li>
+<li>B7 (Facebook import): Sighting and Listing names may be empty; a soft-deleted sighting still blocks re-importing the same post.</li>
+<li>Pin range check, and who checked the papers as a workspace member instead of fixed names (#54).</li>
+<li>Asking vs estimate gap and comparables: the jobs PR (#55), sales only.</li>
+<li>Right to left page layout: labels are Arabic, but Twenty's layout is still left to right until B3.</li>
+<li>CI: the app job has no yarn cache yet (about 1 min per run).</li>
+<li>Second B5 PR: the Area price job and the freshness job (warn at 7 days, stale at 14, your numbers).</li>
+</ul>
+
+<h2>Decisions I made while you were away</h2>
+<ul>
+<li>The objects are a Twenty <i>app</i>, not core code: no merge conflicts with Twenty updates; a schema change is "bump the version, rerun app.sh".</li>
+<li>The pin is two numbers, not Twenty's address field: that field only gets coordinates from Google Places, which needs a Google key and is off.</li>
+<li>Verify has its own browser folder (<code>~/.cache/alameen-playwright</code>): installing into the shared one deleted browsers other projects use.</li>
+<li>Listed date is a timestamp (when we listed it), not a date only.</li>
+<li>Property and Listing get their own record page layouts (the سجل الأسعار tab needs one).</li>
+<li>One PR, not split: the diff is 7,090 lines, but 4,315 are the app's yarn.lock and 370 a test snapshot. About 2,400 are hand-written.</li>
+</ul>
+</template>
+<script>
+const FRONT = "http://localhost:3301";
+const steps = [
+  { label: "1. Sign in", url: FRONT + "/", look: "Prefilled tim@apple.dev. Continue, then Sign in. The side menu now has العقارات, الظهورات, العروض, المناطق." },
+  { label: "2. Properties", url: FRONT + "/objects/properties", look: "The three sample flats (names start شقة عينة). Arabic column names, right to left." },
+  { label: "3. سجل الأسعار", url: FRONT + "/object/property/560f64a9-d21d-4156-81e1-edaf2d952890", look: "Open the سجل الأسعار tab: two sightings, 3,000,000 then 3,500,000." },
+  { label: "4. Listing", url: FRONT + "/object/listing/0771ad44-8d73-416f-9dda-0f3e5ddec5af", look: "Our offer at 3,600,000, linked to the Property and to Sample Owner (handoff)." },
+  { label: "5. الضمانات الأربعة", url: FRONT + "/objects/properties?viewId=de4df439-ca0f-424b-bb9a-578403d8b344", look: "Only the flat that passes all four proofs. The other two are filtered out." },
+  { label: "6. New: Property fields", url: FRONT + "/object/property/560f64a9-d21d-4156-81e1-edaf2d952890", look: "Under الترخيص: papers checked today by محمد (رخصة, التصالح). Pin 31.13, 30.645. معروض للبيع, our estimate 3.3m (Twenty shortens 3,300,000)." },
+  { label: "7. New: Listing fields", url: FRONT + "/object/listing/0771ad44-8d73-416f-9dda-0f3e5ddec5af", look: "البيع ولا الإيجار first: بيع. Net to the seller 3.4m, under the 3.6m asking price. Try إيجار and reload: it stays." },
+  { label: "8. Proof and numbers", proof: true, look: "What was built, numbers against B2, what fails when it should, the gates, and the calls I made." },
+];
+const nav = document.getElementById("steps"), look = document.getElementById("look"), view = document.getElementById("view");
+function show(i) {
+  const s = steps[i];
+  nav.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", String(i === j)));
+  look.textContent = s.look;
+  if (s.proof) { view.removeAttribute("src"); view.srcdoc = document.getElementById("proof").innerHTML; }
+  else { view.removeAttribute("srcdoc"); view.src = s.url; }
+  try { localStorage.setItem("b5-step", String(i)); } catch {}
+}
+steps.forEach((s, i) => nav.append(Object.assign(document.createElement("button"), { textContent: s.label, onclick: () => show(i) })));
+(async () => {
+  const st = document.getElementById("status");
+  try { await fetch(FRONT + "/", { mode: "no-cors" }); st.textContent = "Twenty is up on :3301"; st.className = "ok"; }
+  catch { st.textContent = "Twenty is not running: run alameen/dev/up.sh"; }
+  let saved = 0; try { saved = Number(localStorage.getItem("b5-step")) || 0; } catch {}
+  show(Math.min(saved, steps.length - 1));
+})();
+</script>
+</body>
+</html>

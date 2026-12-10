@@ -1,0 +1,10 @@
+# B5 fix round 1 (brief for a fresh sonnet fix agent; then one fresh verifier, budget 7 approved by Mohamed 2026-12-07)
+Head before fixes: 384e8e1 on b5-listings-app, worktree /home/mohamed/Personal/alameen-b5.
+1. A user-deleted shipped view (e.g. الضمانات الأربعة) makes app.sh fail and up.sh abort (up.sh:141 `app.sh || die`, app.sh:37-48 --check requires every view id live). Fix: --check fails on missing objects/fields/indexes, warns on a deleted view; up.sh never aborts a running stack over a view.
+2. --check reads the last built manifest (app.sh:21); after an app edit without a build it reports ok. Fix: compare the source stamp to the built one and report stale; doctor fails on stale.
+3. app.sh:67 APP_SRC sha1sum over `git ls-files -c` dies silently (pipefail + set -e) when a tracked file was rm'd. Fix with ls-files that skips missing files, or a clear die message.
+4. loads.mjs:35 fixture cleanup (destroyListings/destroyProperties on like 'قياس%') not in finally; verify.mjs skips cleanup-listings after a failed step. Fix: cleanup in finally for both.
+5. Prove a fresh install: down.sh --wipe, up.sh publishes and installs the app on a fresh registration, --check green, verify 13/13. (Then re-create the handoff sample data from handoffs/b5/README or the verifier's list below.)
+6. Verify gap: add a step (or extend four-proofs-view) proving a property with licence INSIDE_LICENCE (داخل الرخصة) and the other three proofs holding is NOT in the four-proofs view, after reload.
+Handoff sample data to recreate after the wipe (Apple workspace): Area حي المحطة (عينة تسليم); Property شقة عينة تسليم - الدور الثالث (RECONCILED, other 3 proofs hold) with sightings 3,000,000 and 3,500,000; Property شقة عينة داخل الرخصة (مش في الضمانات); Property شقة عينة على الطوب; Listing عرض عينة تسليم asking 3,600,000; people Sample Owner (handoff) +201099990001 and Sample Poster (handoff) +201099990002.
+Not in this round (later pieces): B4 guard/owner workspace id in app.sh; B7 nullable names and soft-deleted unique; CI yarn cache for the app job.

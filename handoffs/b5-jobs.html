@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B5 jobs</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1c; --muted:#6b6b6b; --line:#e4e4e0; --accent:#1f4e79; --ok:#1e7a3c; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#141414; --card:#1e1e1e; --ink:#eee; --muted:#a0a0a0; --line:#333; --accent:#7fb1e0; --ok:#6fcf8f; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; }
+  header { flex:none; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px; }
+  .top { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .top strong { margin-right:8px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  #status.ok { color:var(--ok); }
+  nav button { font:inherit; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  nav button[aria-current="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .look { margin-top:8px; color:var(--muted); }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <strong>B5 jobs · area prices and listing freshness</strong>
+    <nav id="steps"></nav>
+    <span id="status">Checking the stack…</span>
+  </div>
+  <div class="look" id="look"></div>
+</header>
+<iframe id="view" title="App"></iframe>
+<template id="proof">
+<style>
+  body { font:14px/1.5 system-ui, sans-serif; margin:0; padding:20px 16px 40px; color:#1c1c1c; background:#fff; max-width:980px; }
+  h2 { font-size:16px; margin:24px 0 6px; }
+  pre { background:#f3f3f0; padding:10px 12px; border-radius:8px; overflow-x:auto; font-size:12.5px; }
+  table { border-collapse:collapse; margin:6px 0; }
+  td, th { border:1px solid #e4e4e0; padding:4px 10px; text-align:left; }
+  .rerun { color:#6b6b6b; font-size:13px; }
+  @media (prefers-color-scheme: dark) { body { background:#1e1e1e; color:#eee; } pre { background:#2a2a2a; } td, th { border-color:#333; } .rerun { color:#a0a0a0; } }
+</style>
+<p><b>Branch</b> <code>b5-jobs</code> at <code>7714fd5</code>, app 0.12.2, 5 commits, 25 files (+1,253). Everything is inside the alameen app, <code>alameen/dev/</code> and the verify skill. No PR yet; it opens on your OK. Closes the rest of #35 and #55.</p>
+
+<h2>What you get</h2>
+<ul>
+<li><b>Area price, every night at 01:00</b> (the machine's own clock): the median sale price per m² of each Area over the last 180 days, from sightings. Rent never counts; per-qirat prices are divided by 175; a price of 0 is ignored.</li>
+<li>From it, each Property gets <b>سعر السوق التقديري</b> (median × size), next to your own تقديرنا, and each sale Listing gets <b>فرق عن السوق %</b>.</li>
+<li>A Listings view <b>أعلى من السوق</b>: available sale listings priced more than 20% over the market.</li>
+<li><b>Freshness, every morning at 06:00</b>, your numbers: 30 days without confirmation → محتاج تأكيد + a call task; 7 days later an escalation task; 14 days after unconfirmed → withdrawn. Rent listings too. Confirming again (or withdrawing) closes the open tasks.</li>
+<li>Computed fields say so in their description; nobody types into them.</li>
+</ul>
+
+<h2>Sample data to click (Apple workspace)</h2>
+<table>
+<tr><th>Record</th><th>What it shows</th></tr>
+<tr><td><bdi>حي المحطة (عينة تسليم)</bdi></td><td>متوسط سعر المتر 21.7k (21,667): the two sightings, 3,000,000 and 3,500,000, over 150 m²</td></tr>
+<tr><td><bdi>شقة عينة تسليم - الدور الثالث</bdi></td><td>سعر السوق التقديري 3,250,050 next to تقديرنا 3,300,000 (Twenty shows both as 3.3m)</td></tr>
+<tr><td><bdi>عرض عينة تسليم</bdi></td><td>Asking 3,600,000: فرق عن السوق 10.8%, so not in أعلى من السوق</td></tr>
+<tr><td><bdi>عرض عينة قديم</bdi></td><td>Last confirmed 31 days ago: محتاج تأكيد with one call task in المهام</td></tr>
+</table>
+
+<h2>Commands</h2>
+<pre>alameen/dev/up.sh            # now also starts Twenty's job timer (only that one)
+alameen/dev/app.sh --check   # also fails if the job timer is missing
+node .claude/skills/verify/verify.mjs          # 17 steps, ~95 s
+node .claude/skills/verify/jobs-at-scale.mjs   # 250 stale listings, run a job, check, remove</pre>
+
+<h2>Numbers</h2>
+<table>
+<tr><th>Run</th><th>Calls</th><th>Time</th></tr>
+<tr><td>Freshness, 250 stale listings, first run</td><td>17</td><td>0.78–0.88 s (all 250 unconfirmed, one task each)</td></tr>
+<tr><td>Freshness, same, second run</td><td>9</td><td>0.26–0.31 s, writes nothing</td></tr>
+<tr><td>Area roll-up, 500 changed rows</td><td>318</td><td>2.5–7.3 s (was 8.3 s one row at a time)</td></tr>
+<tr><td>Either job on the sample data, nothing to change</td><td>2–4</td><td>0.1–0.3 s</td></tr>
+</table>
+<p class="rerun">Twenty 2.9 can't write different values to many rows in one call, so the roll-up writes 8 at a time; the server takes about 10 ms per row. At that rate one night covers roughly 10,000–90,000 changed rows (inferred), and anything left finishes the next night. Before the fix, a backlog over 200 listings failed every night ("Maximum number of records … is 200"). Rerun: <code>node .claude/skills/verify/jobs-at-scale.mjs</code></p>
+
+<h2>Checks that it fails when it should</h2>
+<table>
+<tr><th>Broken on purpose</th><th>Result</th></tr>
+<tr><td>Rent counted as a sale</td><td>FAIL: median 25,000, expected 20,000</td></tr>
+<tr><td>A +30% probe treated as the control</td><td>FAIL: the view lists a listing it must leave out</td></tr>
+<tr><td>Gap expected 12.29</td><td>FAIL: the API has 12.3</td></tr>
+<tr><td>Call tasks not backdated (clock not moved)</td><td>FAIL: second-run state differs</td></tr>
+<tr><td>Cleanup skipping tasks</td><td>FAIL: 6 live tasks after cleanup</td></tr>
+<tr><td>A computed field removed from its page</td><td>Unit test FAIL: صفحة العقار: marketEstimate</td></tr>
+<tr><td>Job timer missing in Redis</td><td><code>app.sh --check</code> exit 1</td></tr>
+</table>
+
+<h2>Gates</h2>
+<p>Builder (Opus) proved first that the scheduled jobs can run on this stack. Reviewer (Sonnet): invariants hold, one blocker (writes over 200 rows) and six should-fix items. First verifier: 17 of 17 twice, and the timer fired the jobs by itself. One fix round closed all 11 items, each proven. Final fresh verifier at 7714fd5: 17 of 17 twice (~95–100 s), 250-listing runs reproduced (second runs write 0), a rent listing went stale and closed its task on re-confirm, no console or server errors. Agents used: 5 of 6.</p>
+
+<h2>Left for later</h2>
+<ul>
+<li>Tasks have no one assigned yet; they go to Dad in B10 (#75).</li>
+<li>A task deleted for good from the trash gets recreated by the next run (rare).</li>
+<li>Setting a listing back to متاح by hand without updating آخر تأكيد makes the next run unconfirm it again.</li>
+<li>The dev timer check reads the job queue's key name in Redis; a queue library upgrade would need that line changed.</li>
+</ul>
+
+<h2>Decisions I made</h2>
+<ul>
+<li>Jobs run on the machine's own clock (01:00 and 06:00), right for a desktop app; Twenty's server time is not changed.</li>
+<li>Escalation and withdrawal count from the day the listing went unconfirmed (the call task's date), so a listing found 60 days stale still gets its full 14 days.</li>
+<li>Rent listings go stale too: freshness is about the owner still being there, not the price.</li>
+<li>No list of comparable flats on the property page: Twenty's views can't filter by the record you're on. The estimate, the gap and أعلى من السوق cover the price check.</li>
+<li>The gap is stored as plain percent (10.8), and "more than 20" is the filter ≥ 20.1, since gaps keep one decimal.</li>
+</ul>
+</template>
+<script>
+const FRONT = "http://localhost:3301";
+const steps = [
+  { label: "1. Sign in", url: FRONT + "/", look: "Prefilled tim@apple.dev. Continue, then Sign in." },
+  { label: "2. Area price", url: FRONT + "/object/area/285a6479-cd4e-4316-9211-94a84ec3eace", look: "متوسط سعر المتر 21.7k: the median of the two sale sightings over 150 m²." },
+  { label: "3. Market estimate", url: FRONT + "/object/property/560f64a9-d21d-4156-81e1-edaf2d952890", look: "سعر السوق التقديري 3.3m (3,250,050) right before تقديرنا 3.3m (3,300,000)." },
+  { label: "4. Gap", url: FRONT + "/object/listing/0771ad44-8d73-416f-9dda-0f3e5ddec5af", look: "فرق عن السوق % 10.8: asking 3,600,000 against the estimate." },
+  { label: "5. أعلى من السوق", url: FRONT + "/objects/listings?viewId=3f118c2b-9953-4c60-86f7-232580696a21", look: "Empty: the sample is only 10.8% over. A listing more than 20% over would show here." },
+  { label: "6. Freshness", url: FRONT + "/object/listing/36aec806-116f-4ad6-b3d2-5a1d3c5186de", look: "محتاج تأكيد. Open المهام: one call task, اتصل بالمالك وأكد العرض." },
+  { label: "7. Proof and numbers", proof: true, look: "What the jobs do, the measured numbers, what fails when it should, the gates and my calls." },
+];
+const nav = document.getElementById("steps"), look = document.getElementById("look"), view = document.getElementById("view");
+function show(i) {
+  const s = steps[i];
+  nav.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", String(i === j)));
+  look.textContent = s.look;
+  if (s.proof) { view.removeAttribute("src"); view.srcdoc = document.getElementById("proof").innerHTML; }
+  else { view.removeAttribute("srcdoc"); view.src = s.url; }
+  try { localStorage.setItem("b5j-step", String(i)); } catch {}
+}
+steps.forEach((s, i) => nav.append(Object.assign(document.createElement("button"), { textContent: s.label, onclick: () => show(i) })));
+(async () => {
+  const st = document.getElementById("status");
+  try { await fetch(FRONT + "/", { mode: "no-cors" }); st.textContent = "Twenty is up on :3301"; st.className = "ok"; }
+  catch { st.textContent = "Twenty is not running: run alameen/dev/up.sh"; }
+  let saved = 0; try { saved = Number(localStorage.getItem("b5j-step")) || 0; } catch {}
+  show(Math.min(saved, steps.length - 1));
+})();
+</script>
+</body>
+</html>

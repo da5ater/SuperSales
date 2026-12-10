@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B10 Make it ours</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1c; --muted:#6b6b6b; --line:#e4e4e0; --accent:#1f4e79; --ok:#1e7a3c; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#141414; --card:#1e1e1e; --ink:#eee; --muted:#a0a0a0; --line:#333; --accent:#7fb1e0; --ok:#6fcf8f; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; }
+  header { flex:none; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px; }
+  .top { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .top strong { margin-right:8px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  #status.ok { color:var(--ok); }
+  nav button { font:inherit; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  nav button[aria-current="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .look { margin-top:8px; color:var(--muted); }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <strong>B10 · make it ours (menu, offices, اليوم)</strong>
+    <nav id="steps"></nav>
+    <span id="status">Checking the stack…</span>
+  </div>
+  <div class="look" id="look"></div>
+</header>
+<iframe id="view" title="App"></iframe>
+<template id="proof">
+<style>
+  body { font:14px/1.5 system-ui, sans-serif; margin:0; padding:20px 16px 40px; color:#1c1c1c; background:#fff; max-width:980px; }
+  h2 { font-size:16px; margin:24px 0 6px; }
+  pre { background:#f3f3f0; padding:10px 12px; border-radius:8px; overflow-x:auto; font-size:12.5px; }
+  table { border-collapse:collapse; margin:6px 0; }
+  td, th { border:1px solid #e4e4e0; padding:4px 10px; text-align:left; }
+  @media (prefers-color-scheme: dark) { body { background:#1e1e1e; color:#eee; } pre { background:#2a2a2a; } td, th { border-color:#333; } }
+</style>
+<p><b>Branch</b> <code>b10-make-it-ours</code> at <code>dabc404</code>, app 0.13.15, 12 commits. Everything is inside the alameen app, <code>alameen/dev/</code> and the verify skill; no Twenty core file changed. No PR yet; it opens on your OK. Closes #48, #74, #75.</p>
+
+<h2>What you get</h2>
+<ul>
+<li>A step that runs on every app install or upgrade and makes Twenty ours. It reads the workspace first and writes only what differs, so a second run writes nothing.</li>
+<li>Opportunities are switched off and their records kept; the card is gone from the office and person pages.</li>
+<li>Companies show as <b>المكاتب</b>, with <b>العلاقة</b>: عادي / شريك / محظور, plus النوع, المنطقة, التليفونات, صفحة الفيسبوك.</li>
+<li>The menu in your order, اليوم first; Notes and Workflows leave the menu, Dashboards stays. المعاينات, الطلبات and الصفقات join when B6/B8 make them.</li>
+<li><b>اليوم</b> page with مكالمات مستحقة (calls due today or earlier). B4's desktop shell will open it: route <code>/page/&lt;id&gt;</code> (this dev workspace: aa671c1b-897d-458a-842a-41c9c6768719; it changes on every wipe).</li>
+<li>Call tasks carry a kind (نوع المهمة) instead of being matched by title; old tasks were backfilled.</li>
+<li>Call tasks go to the person in the app setting <code>CALL_ASSIGNEE_EMAIL</code> (set to Dad here). Unset: the only member, if there's just one. It only fills an empty assignee and never replaces one; a cleared assignee comes back at the next 06:00 run.</li>
+<li>On a new workspace, Twenty's sample companies, people, opportunities, My First Dashboard and the workflow "Create company when adding a new person" go to the trash (restorable). Only records with Twenty's own fixed ids, made and last edited by the system, under an hour old. Your own records are never touched.</li>
+</ul>
+
+<h2>Clean workspace (your ask after the first click-through)</h2>
+<p>The dev stack no longer uses Twenty's demo data. It creates one workspace, <b>عقارات الأمين</b>, the same way a real one is made, then adds our own small Arabic sample (every name ends in عينة, phones +2010999900xx).</p>
+<table>
+<tr><th></th><th>Before (Twenty demo "Apple")</th><th>Now (عقارات الأمين)</th></tr>
+<tr><td>Workspaces</td><td>4</td><td>1 you see + 1 hidden test one</td></tr>
+<tr><td>People</td><td>1,202</td><td>3</td></tr>
+<tr><td>Offices</td><td>599</td><td>2</td></tr>
+<tr><td>Opportunities</td><td>50</td><td>0 (Twenty's 6 samples in trash)</td></tr>
+<tr><td>Tasks / Notes</td><td>1,801 / 1,800</td><td>1 / 0</td></tr>
+<tr><td>Members</td><td>1,004</td><td>2 (you and Dad)</td></tr>
+<tr><td>Dashboards</td><td>3</td><td>0</td></tr>
+<tr><td>Extra objects</td><td>Pets, Survey results, Star History…</td><td>only ours</td></tr>
+</table>
+<p>Wipe + first start: ~3 min. Starting again or re-running the sample adds nothing.</p>
+
+<h2>Commands</h2>
+<pre>alameen/dev/app.sh            # installs, fixes drift, trashes the sample workflow once
+alameen/dev/app.sh --check    # read-only now: drift fails; leftover samples or a missing key only warn
+node .claude/skills/verify/verify.mjs   # 24 steps, ~99 s
+alameen/dev/seed.mjs --ids               # our sample ids for clicking</pre>
+
+<h2>Checks that it fails when it should</h2>
+<table>
+<tr><th>Broken on purpose</th><th>Result</th></tr>
+<tr><td>Two menu items swapped</td><td>FAIL sidebar-order</td></tr>
+<tr><td>Opportunity left on</td><td>FAIL "Opportunity is still active"</td></tr>
+<tr><td>A partner office expected to read محظور</td><td>FAIL offices-fields</td></tr>
+<tr><td>Tomorrow's call made due yesterday</td><td>FAIL: it shows on اليوم</td></tr>
+<tr><td>CALL_ASSIGNEE_EMAIL empty</td><td>FAIL "assigned to nobody"</td></tr>
+<tr><td>Cleared assignee, job not run</td><td>FAIL "a cleared assignee reads nobody"</td></tr>
+<tr><td>Setting not restored after verify</td><td>FAIL</td></tr>
+<tr><td>Company label changed between two runs</td><td>FAIL "second run wrote {object:1}"</td></tr>
+<tr><td>A field turned back on by hand</td><td><code>--check</code> DRIFT, exit 1; <code>app.sh</code> fixed it in 3.4 s</td></tr>
+</table>
+<p>Sample removal was proven on a throwaway workspace made through Twenty's own sign-up (all samples trashed, a rerun removed nothing, a restored sample was left alone), then deleted. Unit tests check each sample id against Twenty's source.</p>
+
+<h2>Gates</h2>
+<p>Builder (Opus) proved first that an app can switch off Opportunity and relabel Company without core changes. Reviewer (Sonnet): no blocker, every way to delete the wrong records ruled out, four should-fix items. Fresh verifier (Sonnet): every claim passed in the real UI, full verify 116 s. One fix round closed the four: removal retries in a workspace's first hour, the broad Workflows permission dropped (app.sh trashes the sample workflow instead), <code>--check</code> no longer creates keys, the dev-seed case written down; verify 24/24 in 104.5 s. Agents used: 6 of 6, plus one builder for the clean workspace (verify 24/24 in 98.6 s, wiped and rebuilt twice).</p>
+
+<h2>Left for later</h2>
+<ul>
+<li>"ظهورات شفناها" on an office is not filled by the market job yet (slipped, allowed by the plan).</li>
+<li>Twenty's own "All المكاتب" view (from the view picker or <code>/objects/companies</code>) still shows Created by, Account Owner, Creation date; apps can't edit Twenty's views.</li>
+<li>The menu item reads "المكاتب · مكتب": that's how Twenty labels an item that opens a view.</li>
+<li>Typing the Opportunities address still opens it (Twenty serves switched-off objects read-only).</li>
+<li>Removing the app doesn't undo the labels and menu.</li>
+<li>Twenty's other sample workflow, Quick Lead, is still active (hidden from the menu).</li>
+<li>Dev Redis is capped at 128 MB and filled once with finished jobs; it may fill again.</li>
+</ul>
+
+<h2>Decisions I made</h2>
+<ul>
+<li>The app role has only data-model and layout permission, plus soft delete (never permanent delete) on companies, people, opportunities and dashboards for the samples.</li>
+<li>The sample workflow is trashed by app.sh with the workspace key, not by the app, so the app can't touch workflows.</li>
+<li>Samples older than an hour are kept, so a sample you restored never goes back to the trash. A workspace that had the app before this version keeps its samples; <code>--check</code> warns about them.</li>
+<li>Quick Lead (Twenty's other sample workflow) stays.</li>
+</ul>
+</template>
+<script>
+const FRONT = "http://localhost:3301";
+const steps = [
+  { label: "1. Sign in", url: FRONT + "/welcome?email=mohamed%40alameen.dev", look: "mohamed@alameen.dev / mohamed@alameen.dev. Workspace عقارات الأمين. You are also the server admin: Settings > Admin Panel. (Dad: dad@alameen.dev / dad@alameen.dev)" },
+  { label: "2. Menu + اليوم", url: FRONT + "/page/aa671c1b-897d-458a-842a-41c9c6768719", look: "Sidebar: اليوم · العقارات · العروض · الناس · المكاتب · المهام · المناطق · الظهورات · Dashboards, nothing else. مكالمات مستحقة: one call, assigned to Dad." },
+  { label: "3. المكاتب", url: FRONT + "/objects/companies?viewId=7d73b10e-ba94-48e1-8149-6aced4a0b6d4", look: "Two sample offices, one شريك and one عادي. No Twenty sample companies." },
+  { label: "4. Partner office", url: FRONT + "/object/company/a1a00000-0000-4000-8000-000005000001", look: "العلاقة شريك; no Opportunities card." },
+  { label: "5. A person", url: FRONT + "/object/person/a1a00000-0000-4000-8000-000006000001", look: "A sample person (عينة); no Opportunities card. الناس holds only our 3." },
+  { label: "6. A listing", url: FRONT + "/object/listing/a1a00000-0000-4000-8000-000003000001", look: "Sample listing with its property, area and market gap." },
+  { label: "7. Stale listing", url: FRONT + "/object/listing/a1a00000-0000-4000-8000-000003000003", look: "محتاج تأكيد, with one call task assigned to Dad (نوع المهمة تأكيد العرض مع المالك)." },
+  { label: "8. Opportunities off", url: FRONT + "/settings/objects", look: "Opportunities switched off. Custom objects: only ours (area, listing, property, sighting); no Pets or Survey results." },
+  { label: "9. Proof", proof: true, look: "What it does, the clean data, what fails when it should, the gates, what's left and my calls." },
+];
+const nav = document.getElementById("steps"), look = document.getElementById("look"), view = document.getElementById("view");
+function show(i) {
+  const s = steps[i];
+  nav.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", String(i === j)));
+  look.textContent = s.look;
+  if (s.proof) { view.removeAttribute("src"); view.srcdoc = document.getElementById("proof").innerHTML; }
+  else { view.removeAttribute("srcdoc"); view.src = s.url; }
+  try { localStorage.setItem("b10-step", String(i)); } catch {}
+}
+steps.forEach((s, i) => nav.append(Object.assign(document.createElement("button"), { textContent: s.label, onclick: () => show(i) })));
+(async () => {
+  const st = document.getElementById("status");
+  try { await fetch(FRONT + "/", { mode: "no-cors" }); st.textContent = "Twenty is up on :3301"; st.className = "ok"; }
+  catch { st.textContent = "Twenty is not running: run alameen/dev/up.sh"; }
+  let saved = 0; try { saved = Number(localStorage.getItem("b10-step")) || 0; } catch {}
+  show(Math.min(saved, steps.length - 1));
+})();
+</script>
+</body>
+</html>

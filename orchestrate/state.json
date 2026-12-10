@@ -1,0 +1,126 @@
+{
+  "sources": {
+    "github": {
+      "milestone": "Core",
+      "label": "build"
+    }
+  },
+  "pieces": {
+    "B1": {
+      "issue": 31,
+      "status": "accepted",
+      "branch": "b1-import-twenty",
+      "pr": 40,
+      "worktree": null,
+      "merged": "91c1a69"
+    },
+    "B2": {
+      "issue": 32,
+      "status": "accepted",
+      "branch": "b2-local-run-verify",
+      "worktree": null,
+      "ports": "3300-3399",
+      "compose": "alameen-b2",
+      "head": "825e183",
+      "handoff": "/home/mohamed/Personal/SuperSales/handoffs/b2.html",
+      "port": "3301",
+      "pr": 46,
+      "merged": "8686fdb"
+    },
+    "B3": {
+      "issue": 33,
+      "status": "accepted",
+      "branch": "b3-arabic-rtl",
+      "worktree": null,
+      "port": 3400,
+      "budget": 6,
+      "pr": 91,
+      "handoff": null,
+      "verified_head": "e5fb2a7b7d",
+      "merged": "04972dc1da"
+    },
+    "B4": {
+      "issue": 34,
+      "status": "queued"
+    },
+    "B5": {
+      "issue": 35,
+      "status": "accepted",
+      "branch": "b5-jobs",
+      "worktree": "/home/mohamed/Personal/alameen-b5",
+      "ports": "3300-3399",
+      "compose": "alameen-dev",
+      "head": "7714fd5",
+      "next": null,
+      "budget": 7,
+      "handoff": "http://localhost:3350/b5-jobs.html",
+      "agents_used": 7,
+      "addition_budget": 3,
+      "closes": [
+        35,
+        54
+      ],
+      "addition_agents_used": 3,
+      "pr": 78,
+      "merge": "6b73bcfef3",
+      "agents_used_jobs": 5,
+      "prs": [
+        78,
+        79
+      ]
+    },
+    "B6": {
+      "issue": 36,
+      "status": "building",
+      "budget": 6,
+      "plan": "plans/B6-brief.md",
+      "note": "B6a merged #86 e97a211eff; B6b, B6c next",
+      "head": "e97a211eff"
+    },
+    "B7": {
+      "issue": 37,
+      "status": "queued"
+    },
+    "B11": {
+      "issue": 50,
+      "status": "queued"
+    },
+    "B12": {
+      "issue": 51,
+      "status": "queued"
+    },
+    "B13": {
+      "issue": 52,
+      "status": "queued"
+    },
+    "B14": {
+      "issue": 53,
+      "status": "queued"
+    },
+    "B10": {
+      "issue": 48,
+      "status": "accepted",
+      "branch": "b10-make-it-ours",
+      "budget": 6,
+      "head": "9366f187fe",
+      "agents": 7,
+      "handoff": "handoffs/b10.html",
+      "pr": 83,
+      "merge": "e0bb60e2a9"
+    },
+    "B9": {
+      "issue": 45,
+      "status": "ready",
+      "branch": "b9-listing-media,b9b-readiness,b9c-media-file",
+      "worktree": "/home/mohamed/Personal/alameen-b9",
+      "budget": 6,
+      "prs": [
+        92,
+        93,
+        94
+      ],
+      "handoff": "http://localhost:3350/b9.html",
+      "note": "moved to other laptop; resume from #45 comment; follow-ups #95 #96"
+    }
+  }
+}

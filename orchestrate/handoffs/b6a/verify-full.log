@@ -1,0 +1,79 @@
+ok   server http://localhost:3300/healthz
+ok   front http://localhost:3301
+ok   process server 801 MiB
+ok   process worker 589 MiB
+ok   process front 62 MiB
+ok   alameen app 0.14.6 with all its objects, fields and indexes, and Twenty's own metadata as make-it-ours wants it, on all 2 workspaces that hold records
+PASS sign-in (3026 ms)
+PASS open-people (387 ms)
+PASS create-person (554 ms)
+PASS person-in-table (863 ms)
+PASS open-record (398 ms)
+PASS delete-person (1656 ms)
+PASS open-listings (962 ms)
+PASS create-property (5178 ms)
+PASS add-sightings (3304 ms)
+PASS create-listing (1679 ms)
+PASS listing-rent-and-papers (5265 ms)
+PASS four-proofs-view (3924 ms)
+PASS four-proofs-inside-licence (1633 ms)
+     area-price-rollup: {"read":{"sightings":9,"areas":4,"properties":7,"listings":7},"written":{"areas":1,"properties":1,"listings":3},"skippedSightings":2,"apiCalls":8,"ms":143}
+     area-price-rollup: {"read":{"sightings":9,"areas":4,"properties":7,"listings":7},"written":{"areas":0,"properties":0,"listings":0},"skippedSightings":2,"apiCalls":4,"ms":56}
+PASS area-price-rollup (7788 ms)
+     listing-freshness: {"read":{"members":2,"assigned":true,"staleListings":6,"openFreshnessTasks":6},"written":{"tasks":5,"taskTargets":5,"unconfirmed":5,"withdrawn":0,"tasksDone":0,"kindsBackfilled":0,"tasksAssigned":0},"apiCalls":10,"ms":201}
+     listing-freshness: {"read":{"members":2,"assigned":true,"staleListings":5,"openFreshnessTasks":7},"written":{"tasks":1,"taskTargets":1,"unconfirmed":0,"withdrawn":1,"tasksDone":2,"kindsBackfilled":0,"tasksAssigned":0},"apiCalls":11,"ms":168}
+     listing-freshness: {"read":{"members":2,"assigned":true,"staleListings":4,"openFreshnessTasks":5},"written":{"tasks":0,"taskTargets":0,"unconfirmed":0,"withdrawn":0,"tasksDone":0,"kindsBackfilled":0,"tasksAssigned":0},"apiCalls":6,"ms":104}
+PASS listing-freshness (2766 ms)
+     our workspace has the probe property; the test workspace has the objects (sightings 0, properties 0, areas 0, listings 0) and not the probe
+PASS workspace-boundary (427 ms)
+PASS cleanup-listings (8813 ms)
+     menu: اليوم · العقارات · العروض · الطلبات · الناس · المكاتب · المهام · المناطق · الظهورات · Dashboards
+PASS sidebar-order (1346 ms)
+     Opportunity inactive, 0 live and 6 in the trash, kept
+PASS no-opportunities (1792 ms)
+PASS offices-fields (2372 ms)
+     listing-freshness: {"read":{"members":2,"assigned":true,"staleListings":2,"openFreshnessTasks":2},"written":{"tasks":1,"taskTargets":1,"unconfirmed":1,"withdrawn":0,"tasksDone":0,"kindsBackfilled":0,"tasksAssigned":0},"apiCalls":10,"ms":166}
+     اليوم is /page/aa671c1b-897d-458a-842a-41c9c6768719
+PASS today-calls-due (1715 ms)
+     listing-freshness: {"read":{"members":2,"assigned":true,"staleListings":2,"openFreshnessTasks":2},"written":{"tasks":0,"taskTargets":0,"unconfirmed":0,"withdrawn":0,"tasksDone":0,"kindsBackfilled":0,"tasksAssigned":1},"apiCalls":7,"ms":122}
+     listing-freshness: {"read":{"members":2,"assigned":true,"staleListings":2,"openFreshnessTasks":2},"written":{"tasks":0,"taskTargets":0,"unconfirmed":0,"withdrawn":0,"tasksDone":0,"kindsBackfilled":0,"tasksAssigned":0},"apiCalls":6,"ms":103}
+     assigned to dad@alameen.dev; cleared, the job refilled it; reassigned to mohamed@alameen.dev, the job left it there; CALL_ASSIGNEE_EMAIL back to "dad@alameen.dev"
+PASS call-assignee (557 ms)
+     make-it-ours: {"payload":{"previousVersion":"0.14.6","newVersion":"0.14.6"},"read":{"objects":31,"widgets":22,"menuItems":10},"written":{},"prefillRemoved":{},"apiCalls":8,"ms":143}
+     make-it-ours: {"payload":{"previousVersion":"0.14.6","newVersion":"0.14.6"},"read":{"objects":31,"widgets":22,"menuItems":10},"written":{},"prefillRemoved":{},"apiCalls":8,"ms":147}
+PASS hook-second-run (426 ms)
+PASS cleanup-make-it-ours (2075 ms)
+PASS leads-buyers-board (3409 ms)
+PASS leads-stage-move (3668 ms)
+PASS leads-sellers-board (3066 ms)
+     match-recent: {"read":{"changedOffers":0,"changedWishes":1,"wishes":0,"offers":5},"pairs":5,"fits":3,"created":3,"deferred":0,"areasNamed":1,"apiCalls":11,"ms":178}
+PASS wish-with-areas (2325 ms)
+     match-recent: {"read":{"changedOffers":1,"changedWishes":1,"wishes":2,"offers":6},"pairs":8,"fits":5,"created":2,"deferred":0,"areasNamed":0,"apiCalls":11,"ms":183}
+     match-recent: {"read":{"changedOffers":1,"changedWishes":1,"wishes":2,"offers":6},"pairs":8,"fits":5,"created":0,"deferred":0,"areasNamed":0,"apiCalls":10,"ms":133}
+     match-recent: {"read":{"changedOffers":1,"changedWishes":1,"wishes":2,"offers":6},"pairs":8,"fits":5,"created":0,"deferred":0,"areasNamed":0,"apiCalls":10,"ms":123}
+PASS wish-auto-match (2703 ms)
+     match-recent: {"read":{"changedOffers":4,"changedWishes":1,"wishes":2,"offers":9},"pairs":17,"fits":7,"created":2,"deferred":0,"areasNamed":0,"apiCalls":11,"ms":164}
+PASS wish-no-match (318 ms)
+     match-recent: {"read":{"changedOffers":6,"changedWishes":1,"wishes":2,"offers":11},"pairs":23,"fits":11,"created":4,"deferred":0,"areasNamed":0,"apiCalls":11,"ms":163}
+PASS sighting-match (278 ms)
+PASS today-follow-ups (2273 ms)
+PASS cleanup-leads (1453 ms)
+
+verify PASSED in 83.4s, evidence: /home/mohamed/Personal/alameen-b5/alameen/dev/.run/verify/2026-12-09T12-51-17-511Z
+Project alameen-dev  (ports server 3300, front 3301, pg 3332, redis 3379)
+PROCESS    STATE RSS (MiB, whole process tree)
+server     up    794
+worker     up    604
+front      up    64
+
+CONTAINERS (docker stats --no-stream)
+NAME                  MEM USAGE / LIMIT     CPU %
+alameen-dev-db-1      229.8MiB / 7.605GiB   3.88%
+alameen-dev-redis-1   72.88MiB / 7.605GiB   2.44%
+
+TOTAL: 1765 MiB (host process RSS + container usage)
+
+
+real	1m31.786s
+user	0m14.562s
+sys	0m7.935s

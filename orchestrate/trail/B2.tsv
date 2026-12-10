@@ -1,0 +1,22 @@
+2026-12-06T07:31:06-08:00	start	claimed #32; worktree alameen-b2 off develop 91c1a69; ports 3300-3399, compose project alameen-b2; non-core → sonnet builder, opus reviewer+verifier
+2026-12-06T07:38:17-08:00	builder	sonnet builder spawned (agent 1 of 6); stuck-after 90 min (no push or trail row)
+2026-12-06T07:38:42-08:00	data-shape	Config in alameen/dev/.env(.example) with SERVER_PORT/FRONT_PORT/PG_PORT/REDIS_PORT/COMPOSE_PROJECT_NAME/APP_SECRET; our code under alameen/dev + .claude/skills/verify; Twenty files untouched except .gitignore if needed (.claude/ ignored upstream). Server runs from dist (node), not nest --watch, to save RAM; front choice pending measurement
+2026-12-06T07:49:10-08:00	front	Prod front build measured; see report. Serving build via tiny node static server (alameen/dev/serve-front.mjs) with window._env_ injected, not vite dev: dev server + transform memory is far higher than static 40MB node
+2026-12-06T07:49:10-08:00	playwright	npx playwright install chromium deleted unused chromium-1243 from shared ~/.cache/ms-playwright (repo pins rev 1223) and needs PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 on ubuntu 26.04; installed 1223; 1243 not restorable from known versions - flag in report
+2026-12-06T07:53:42-08:00	unit1	pushed dev stack; fixed NODE_PORT (not PORT) and pid capture bug found on first run; server on port 3000 was killed
+2026-12-06T07:58:12-08:00	base	develop CI 47667299932 success 15m0s after B1 merge
+2026-12-06T08:02:32-08:00	mode	Mohamed back: human-in-the-loop, stop at handoff, no merge
+2026-12-06T08:04:11-08:00	unit2	verify skill pushed; .gitignore edited (.claude/ -> .claude/* + !.claude/skills/) because upstream ignores all of .claude; console allowlist: twenty-icons.com 404 only; ERR_ABORTED ignored
+2026-12-06T08:19:18-08:00	proof	from-scratch up 12m35s (server build 1m44, front build 8m36, seed ~2m), up again 32s with data intact, verify 21.6s/28.6s wall, peak 2096 MiB; all stopped; head d23e0f4183
+2026-12-06T08:20:09-08:00	built	builder done at d23e0f4: first up 12m35s, second 32s, verify 21.6-27.9s, peak 2096 MiB; reviewer (opus thermo-nuclear) + live verifier (opus) spawned, agents 2-3 of 6
+2026-12-06T08:22:27-08:00	review	reviewer: 2 blocking (up.sh skips rebuild on running stack → stale verify; pid reuse → down.sh kills foreign process) + 7 real issues (delete check client-cache only, --only typo passes, seed failure silent, --doctor ENOENT, worker stale, empty APP_SECRET, untracked stamp). Fix round 1 after live verifier finishes
+2026-12-06T08:33:50-08:00	verify	live verifier: pid-reuse bug reproduced; NEW sign-in false green (wrong password passes sign-in; 1/7 flaky); rest PASS, 1834 MiB. Fix round 1 (sonnet, agent 4 of 6) with 10 items
+2026-12-06T09:03:13-08:00	scope	research session added to #32: baseline (idle RAM, cold start, p95 list/record), backup+test-restore, provider trims, pg_stat_statements, redis noeviction, capped heaps; sent to fix agent same round
+2026-12-06T17:16:43Z	fix1-3	stale build restarts server+worker, pid identity (pid+starttime+cmdline), sign-in waits for password field gone
+2026-12-06T17:16:43Z	fix4-10	delete reload, graphql errors fail, --only exits 2, seed check, doctor exit 3 w/o .env, APP_SECRET guard, untracked contents in stamp; per-app stamps
+2026-12-06T17:16:43Z	scope43	config trims, pg_stat_statements, redis 128mb noeviction, node heap caps, restart on config change
+2026-12-06T17:16:43Z	scope41-42	baseline.sh + stack.md numbers, backup.sh --test-restore
+2026-12-06T17:16:43Z	proof	5 clean verify runs, wrong-password fails at sign-in, foreign sleep survives up/down, fresh wipe seed ok with multiworkspace off
+2026-12-06T11:28:44-08:00	fixed	fix round 1 done at 825e183: 10 fixes + #41-43 scope proven; baseline cold 28.7s, idle 1569 MiB, People p95 3094ms, record p95 2636ms; GraphQL-errors failure path untested. Fresh verifier (opus, agent 5 of 6)
+2026-12-06T11:46:41-08:00	handoff	verifier 2 PASS 7/7 at 825e183 (3 non-blocking follow-ups listed); handoff b2.html checked headless (steps 1,2,3,1; 0 page errors); stack left running on 3300/3301; waiting for OK
+2026-12-07T01:32:24-08:00	merge	PR #46 squash-merged → develop 8686fdb; #32 closed; worktree moved to alameen-b5

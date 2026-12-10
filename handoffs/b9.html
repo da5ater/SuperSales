@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B9 Listing media</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1c; --muted:#6b6b6b; --line:#e4e4e0; --accent:#1f4e79; --ok:#1e7a3c; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#141414; --card:#1e1e1e; --ink:#eee; --muted:#a0a0a0; --line:#333; --accent:#7fb1e0; --ok:#6fcf8f; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; }
+  header { flex:none; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px; }
+  .top { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .top strong { margin-right:8px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  #status.ok { color:var(--ok); }
+  nav { display:flex; flex-wrap:wrap; gap:6px; }
+  nav button { font:inherit; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  nav button[aria-current="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .look { margin-top:8px; color:var(--muted); }
+  .look a { color:var(--accent); }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <strong>B9 · listing media, posts and the Vivia card</strong>
+    <nav id="steps"></nav>
+    <span id="status">Checking the stack…</span>
+  </div>
+  <div class="look" id="look"></div>
+</header>
+<iframe id="view" title="App"></iframe>
+<template id="proof">
+<style>
+  body { font:14px/1.5 system-ui, sans-serif; margin:0; padding:20px 16px 40px; color:#1c1c1c; background:#fff; max-width:980px; }
+  h2 { font-size:16px; margin:24px 0 6px; }
+  pre { background:#f3f3f0; padding:10px 12px; border-radius:8px; overflow-x:auto; font-size:12.5px; }
+  table { border-collapse:collapse; margin:6px 0; }
+  td, th { border:1px solid #e4e4e0; padding:4px 10px; text-align:left; vertical-align:top; }
+  @media (prefers-color-scheme: dark) { body { background:#1e1e1e; color:#eee; } pre { background:#2a2a2a; } td, th { border-color:#333; } }
+</style>
+<p><b>B9 lands as three stacked PRs</b>, merged in order: <a href="https://github.com/da5ater/alameen/pull/92" target="_blank">#92 B9a</a> (into develop, 0.14.13) → <a href="https://github.com/da5ater/alameen/pull/93" target="_blank">#93 B9b</a> (into B9a's branch, 0.14.14) → <a href="https://github.com/da5ater/alameen/pull/94" target="_blank">#94 B9c</a> (into B9b's branch, 0.14.17, <code>Closes #45</code>). All three are open, none merged. Only #92 runs CI, since CI runs on PRs into develop. After you merge #92, GitHub retargets #93 to develop, and the same for #94 after #93.</p>
+<p><b>B6a is already in develop:</b> <a href="https://github.com/da5ater/alameen/pull/86" target="_blank">#86</a> merged, and B9 sits on top of it, along with B3's right-to-left (#91, merged tonight). The stack was rebased onto that develop; the rebase conflicts in <code>seed.mjs</code> and <code>verify.mjs</code> kept both sides. This stack runs B9c, which holds all three. Everything is in the alameen app, <code>alameen/dev/</code> and the verify skill; no Twenty core file changed.</p>
+<p><b>Why it isn't merged:</b> full send merges only with an independent review clean at the PR's head. The agent budget (6 of 6) was spent before my own fixes (view order, the lookback wait, the verify edits, the rebase), so no second reviewer has read them. Either merge after a look of your own, or raise B9's budget by one for a fresh reviewer.</p>
+
+<h2>What you get</h2>
+<ul>
+<li><b>B9a:</b> five new objects with Arabic labels: وسائط (photo, video, design, document, voice note; stage raw / edited / published; shot; visibility, default <b>داخلي</b>), منشور (channel, type, link, CTA keyword), إحصائية (append-only stats for the nightly pull later), سؤال وجواب, إرسال. A new <b>فيفيا</b> tab on every listing: الصور sorted by shot, الفيديوهات, البوستات, الأسئلة.</li>
+<li><b>B9a, the Vivia boundary:</b> every field of Listing, Property, Media, Post and Q&amp;A is marked "Vivia may say it" or "private" in one typed list. Vivia's read asks the database only for sayable fields and only for public, processed, live media on that listing; a pure function then copies only sayable fields. Private, per your answer: bottom price, net to seller and fee paper (commission), price-drop plan, owner, title holder and co-owners, other offices' sightings, our estimates and market gap, property notes, and matches (buyers' wishes). Everything else she may say, street and map pin included.</li>
+<li><b>B9b:</b> جاهز لفيفيا and الناقص on every listing, worked out by one rule: area, price, size, rooms, floor, finishing, licence status, 5 public photos covering living room, kitchen, bath, view and building, 1 public edited video, confirmed within 30 days. It updates seconds after a listing, its flat or a photo changes, and every night at 06:10. View <b>جاهزية فيفيا</b>.</li>
+<li><b>B9c:</b> each upload is fingerprinted (sha256). The same file twice: the new copy is deleted for good and a task says which photo was kept (and on which listing, if it's another one). If the original was in the trash, it comes back. A copy that was already sent to a client is kept but never sent again. Photos get a 480 px WebP thumbnail and their size.</li>
+</ul>
+
+<h2>Proof</h2>
+<table>
+<tr><th>#45 done-when</th><th>Evidence</th></tr>
+<tr><td>A Listing shows photos by shot, edited videos, posts with links, Q&amp;A, readiness</td><td>Steps 2–6 here. Verify steps <code>listing-vivia-tab</code> and <code>listing-checklist</code> pass.</td></tr>
+<tr><td>A Vivia context has no private field and no internal media</td><td><code>src/vivia/__tests__/context.spec.ts</code>: every field holds a marker, the test keeps its own copy of the private list and demands every private marker absent and every sayable one present (so an empty context fails). Flipping bottom price to sayable fails it; deleting a field's mark fails typecheck. Live step <code>vivia-context-boundary</code> reads the sample listing through Vivia's real query.</td></tr>
+<tr><td>Same photo twice keeps one file</td><td>Step 7 here. Live: one Media and one stored file for that sha256; trash the original and re-upload → restored, still one file. Verify step <code>media-dedupe</code>.</td></tr>
+</table>
+<p id="runs"><b>Runs, 2026-12-09:</b> full verify on 0.14.17 passed all 43 steps twice in a row before the rebase (126 s and 147 s; <code>match-lookback-edge</code> 956 and 949 ms), and all 44 after the rebase onto develop with B3 (160 s, B3's <code>arabic-rtl</code> step included). <code>yarn test</code> 170 pass, typecheck and lint clean. Evidence: <code>alameen/dev/.run/verify/2026-12-09T22-09-48-761Z</code>.</p>
+<h2>The lookback-edge failure (fixed)</h2>
+<p>The B6a verify step <code>match-lookback-edge</code> failed twice on 0.14.17. Cause, measured on the live stack: a new listing reads <code>viviaMissing</code> as <code>[]</code>, not <code>null</code>, because Twenty returns an empty multi-select as <code>[]</code>. The step's wait for readiness checked <code>!== null</code>, so it returned right away with the create time. Readiness then saved once, 190 ms later, which put the listing past the window edge. The wait now holds until <code>viviaReady</code> is true or <code>viviaMissing</code> has an item, which is true only after readiness saves. The window and the step's checks are unchanged.</p>
+<p>Readiness itself was fine. A new listing is saved exactly twice (the create, then one readiness save). Four more readiness runs (two on the listing, two nightly) wrote 0 rows and left <code>updatedAt</code> as it was, so B6a's 5-minute match run doesn't see the listing as changed again and again.</p>
+
+<h2>Gates</h2>
+<p>Architect panel (Opus, Sonnet) agreed on the shape and the 3-PR cut. Builder (Opus) wrote all three branches. Reviewer (Sonnet): the boundary holds; one blocker (develop's B6a changed the API helpers B9c used) and five real bugs (old thumbnail kept on replace, duplicate on another listing unexplained, one bad file stopping the nightly repair, Vivia's query reading internal media before filtering, a readiness race). A fix round (Opus) rebased and fixed all of them, each test failing first. A fresh verifier (Sonnet) ran it live: the trigger, sharp, the destroy that frees the file, 20 photos at once (worker 772 → 877 MiB), all six B9 steps, three reruns. It found that the app didn't install (a view had the photo's name second) and that B9's readiness save raced a B6a verify step. I fixed both myself (the agent budget was spent) and added a manifest test that fails on that view order. The first fix to the readiness race was wrong (see above); a second session found the real cause, fixed it and re-ran the full verify. Agents: 6 of 6.</p>
+
+<h2>Left for later / not in this build</h2>
+<ul>
+<li>The stack now includes B3, so pages are right-to-left in Arabic. B9's screens weren't restyled for it beyond what B3 does.</li>
+<li>A checkbox that is off shows «خاطئ» (Twenty's word for False), as on جاهز لفيفيا.</li>
+<li>Tables show files as chips, not pictures. A photo gallery with the thumbnails is an optional follow-up (~450 lines).</li>
+<li>Replacing a photo's file leaves the old file and old thumbnail in storage (Twenty never deletes a file taken off a field; only deleting the record does).</li>
+<li>A file whose download keeps failing is retried each night (it no longer blocks the others).</li>
+<li>Which media a post used, and Vivia actually sending media, the Page API stats pull: later pieces.</li>
+<li>A readiness save bumps the listing's "last edit" once per real change in readiness, so the match job checks it that one time. Readiness writes nothing when its result is unchanged (measured).</li>
+</ul>
+
+<h2>Decisions I made (check these)</h2>
+<ul>
+<li>Photos count for Vivia only when they're on the listing; the flat keeps its library (papers, raw clips). A relisted flat moves its photos to the new listing.</li>
+<li>Property notes are private (free text may name the owner). bumpFrequency (how often the owner reposts) and who checked the papers are sayable, under "everything else".</li>
+<li>Added a bedroom shot (أوضة نوم); it isn't required for readiness.</li>
+<li>Kind and stage are separate: an edited video is kind video, stage edited or published. No Q&amp;A status: a question is open while its answer is empty.</li>
+<li>The app's role gains file upload, plus soft delete and permanent delete on وسائط only (permanent delete is the only thing that frees the stored file).</li>
+</ul>
+
+<h2>Commands</h2>
+<pre>flock -o ~/.cache/alameen-tmp/heavy.lock alameen/dev/up.sh   # ports 3500/3501 in this worktree (alameen-b9)
+alameen/dev/app.sh --check
+node .claude/skills/verify/verify.mjs
+cd packages/twenty-apps/alameen &amp;&amp; yarn test</pre>
+</template>
+<script>
+const FRONT = "http://localhost:3501";
+const L = FRONT + "/object/listing/a1a00000-0000-4000-8000-000003000001";
+const steps = [
+  { label: "1. Sign in", url: FRONT + "/welcome?email=mohamed%40alameen.dev", look: "mohamed@alameen.dev / mohamed@alameen.dev. Workspace عقارات الأمين." },
+  { label: "2. فيفيا tab", url: L, look: "Open the فيفيا tab. الصور: six public sample photos sorted by shot (living room, bedroom, kitchen, bath, view, building). The internal paper scan isn't there." },
+  { label: "3. Checklist", url: L, look: "On فيفيا: جاهز لفيفيا is off; الناقص shows ناقص عدد الأوض, ناقص الدور, ناقص فيديو متعدل. The sample flat has no rooms or floor and no edited video yet." },
+  { label: "4. Posts + Q&A", url: L, look: "Scroll the فيفيا tab: البوستات has one post whose link opens; الأسئلة has two, one answered and one with an empty answer." },
+  { label: "5. A photo", url: FRONT + "/object/media/a1a00000-0000-4000-8000-000010000003", look: "The kitchen photo: kind صورة, shot المطبخ, visibility عام, a thumbnail file, width and height." },
+  { label: "6. A post", url: FRONT + "/object/post/a1a00000-0000-4000-8000-000011000001", look: "Channel, type, link, posted at, caption, CTA keyword, and a stats table (empty until the nightly pull)." },
+  { label: "7. Same photo twice", url: L, look: "Download kitchen.png (link at the end of this line). On فيفيا > الصور, Add New, name it anything, upload that file. Reload after ~10 s: the new row is gone, the kitchen photo is still there, and المهام has «صورة مكررة اتشالت». Download: ", file: "b9-kitchen.png" },
+  { label: "8. Make it ready", url: L, look: "Set the flat's rooms and floor (open العقار), add a video on الفيديوهات with stage متعدل and visibility عام, then reload: جاهز لفيفيا turns on and الناقص empties. Set the video to داخلي: it comes back." },
+  { label: "9. Proof", proof: true, look: "What each PR does, the done-when evidence, the gates, what's left and my calls." },
+];
+const nav = document.getElementById("steps"), look = document.getElementById("look"), view = document.getElementById("view");
+function show(i) {
+  const s = steps[i];
+  nav.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", String(i === j)));
+  look.textContent = s.look;
+  if (s.file) look.append(Object.assign(document.createElement("a"), { href: s.file, download: s.file, textContent: s.file }));
+  if (s.proof) { view.removeAttribute("src"); view.srcdoc = document.getElementById("proof").innerHTML; }
+  else { view.removeAttribute("srcdoc"); view.src = s.url; }
+  try { localStorage.setItem("b9-step", String(i)); } catch {}
+}
+steps.forEach((s, i) => nav.append(Object.assign(document.createElement("button"), { textContent: s.label, onclick: () => show(i) })));
+(async () => {
+  const st = document.getElementById("status");
+  try { await fetch(FRONT + "/", { mode: "no-cors" }); st.textContent = "Twenty is up on :3501"; st.className = "ok"; }
+  catch { st.textContent = "Twenty is not running. In alameen-b9: flock -o ~/.cache/alameen-tmp/heavy.lock alameen/dev/up.sh (needs 4.5 GB free)"; }
+  let saved = 0; try { saved = Number(localStorage.getItem("b9-step")) || 0; } catch {}
+  show(Math.min(saved, steps.length - 1));
+})();
+</script>
+</body>
+</html>

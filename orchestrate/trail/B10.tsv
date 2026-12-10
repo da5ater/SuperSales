@@ -1,0 +1,13 @@
+2026-12-08T04:08:56-08:00	start	B10 Make it ours (#48, #74, #75) on b10-make-it-ours from develop 6b73bcf (same worktree, tree identical). Core (standard objects + workspace setup) -> architect panel opus + sonnet (agents 1-2 of 6), brief plans/B10-brief.md
+2026-12-08T04:21:35-08:00	panel	opus + sonnet agree: post-install hook via metadata API (manifest cannot deactivate/relabel standard objects); open-on-Today needs core or shell. Mohamed (2026-12-08): shell opens Today, Areas+Sightings after المهام, one relationship select, workflow off + prefill samples soft-deleted (hard rule: only Twenty prefill ids, never dev seed). Synthesis plans/B10.md. Builder opus = agent 3 of 6
+2026-12-08	B10	builder done	opus	8 commits, app 0.13.14, verify pass x2 (92s/96s), WORKFLOWS flag added, U7 slipped
+2026-12-08	B10	review+verify	sonnet x2	agents 4-5 of 6 spawned
+2026-12-08	B10	review	sonnet	no blocker; should-fix: silent one-shot sample removal, WORKFLOWS flag broad, --check mints keys, dev-seed workflow trashed
+2026-12-08	B10	verify	sonnet	all claims PASS, full verify 116s, seed counts intact, test task trashed, 7 screenshots in handoffs/b10
+2026-12-08	B10	fix round	opus	agent 6 of 6: retryable removal, drop WORKFLOWS (app.sh trashes workflow), read-only --check, dev-seed note, verify gaps
+2026-12-08	B10	fix round done	opus	0.13.15, verify 24/24 104.5s, WORKFLOWS dropped
+2026-12-08	B10	handoff	main	handoffs/b10.html checked headless, #48 commented, ready
+2026-12-08	B10	clean workspace	opus	Mohamed: remove all boilerplate data; dev stack drops Twenty dev seed for a clean عقارات الأمين workspace; extra budget beyond 6 (agent 7)
+2026-12-08	B10	clean workspace done	opus	dabc4048dd: 2 workspaces (ours+test), 3 people/2 offices/1 task, verify 24/24 98.6s; handoff rebuilt and checked headless
+2026-12-09	B10	server admin	main	9366f187fe up.sh moves admin flags to mohamed@alameen.dev; one verify run failed while overlapping a manual headless sign-in, two clean reruns PASSED 65s
+2026-12-09	B10	merged	main	PR 83 squash e0bb60e2a9; closed 48, 75; 74 reopened (rest waits on B6/B8)

@@ -1,0 +1,23 @@
+2026-12-09T05:50:27-08:00	start	B9 #45 worktree alameen-b9 from origin/develop; free 3 GB avail, so plan+code first
+2026-12-09T05:51:59-08:00	panel	brief plans/B9-brief.md; architect runners opus+sonnet launched (agents 2/6)
+2026-12-09T06:01:27-08:00	panel	opus plan done: B9-opus.md, ~2220 lines, cut B9a/B9b/B9c(+B9d)
+2026-12-09T06:01:53-08:00	panel	sonnet plan done: B9-sonnet.md ~2650 lines; both cut into B9a/b/c, agree photos on Listing, stored readiness, sentinel test, destroy for dedupe
+2026-12-09T06:07:18-08:00	decide	Mohamed answered 4 calls; synthesis plans/B9.md (base B9-opus + sonnet amendments)
+2026-12-09T06:07:50-08:00	checkpoint	blocking: U1 spike (live) gates B9c fallbacks; streams: B9b,B9c need only B9a but one builder (budget 6, stacked); shared state: listing.object.ts/sections.ts with B6a -> untouched, defineField files; decomposition: one opus builder, 3 stacked branches
+2026-12-09T06:07:50-08:00	build	opus builder launched (agents 3/6), brief plans/B9-builder-brief.md; live checks wait for >=4.5GB free
+2026-12-09T06:41:06-08:00	build	builder done: B9a fad4e72995, B9b 1ee2e06aa9, B9c a96a34eb86; 97 tests pass; no live work (memory); U1 spike pending
+2026-12-09T06:41:19-08:00	review	sonnet thermo-nuclear reviewer launched (agents 4/6); live verify waits for memory (3 GB avail, B3+B6 stacks up)
+2026-12-09T06:41:35-08:00	note	develop moved: B6a merged (e97a211eff) + CI #87; rebase B9 after review; reviewer told base e0bb60e2a9
+2026-12-09T06:46:06-08:00	review	reviewer done: B9-review.md; 1 high (rebase breaks B9c on develop api.ts change), 5 medium, nits
+2026-12-09T06:46:36-08:00	fix	fix round 1 (opus) launched: rebase onto develop + F2-F8 (agents 5/6); verifier (6/6) after
+2026-12-09T07:08:27-08:00	fix	fix1 done: B9a 4c119ac5ad 0.14.13, B9b 2c89c167ca 0.14.14, B9c d0e6cc0de7 0.14.15; 169 tests; live pending
+2026-12-09T07:50:23-08:00	wait	Mohamed: wait for memory; background watcher until >=4.6GB avail and lock free
+2026-12-09T09:26:05-08:00	wait	coordinator (B6 session): one stack slot, B3 now, B9 next; stop stack after live checks and message "B9 stack down"
+2026-12-09T09:32:52-08:00	verify	B9 got the stack slot; sonnet verifier launched (agents 6/6), brief plans/B9-verify.md
+2026-12-09T10:10:51-08:00	verify	verifier done: install FAILS (listing-photos view label field not first); B6a match-lookback-edge flaky (readiness bumps updatedAt); orphan thumb blob on replace; all 6 B9 steps pass with local patch; stack down
+2026-12-09T10:14:40-08:00	fix	self-fixes (budget 6/6 spent): B9a 9c369c342e view label-first + manifest test (red then green); B9b 93c9557115 lookback step waits for readiness; B9c 01f71b5d24 no bdi in markdown, verify script edits, 0.14.17; 170 tests
+2026-12-09T11:17	verify	orchestrator (B6 session)	B9 session gone; final install 0.14.17 ok; full verify FAILS at match-lookback-edge twice (31 PASS before), consistent -> real bug; new session chip spawned to fix + handoff
+2026-12-09T13:56:16-08:00	fix	root cause measured: new listing reads viviaMissing [] not null, readinessSaved returned at create, readiness single save +190ms; 4 reruns wrote 0 (idempotent); fix 5933d44dc4 on b9b, b9c rebased ea31e953f9
+2026-12-09T14:03:00-08:00	verify	full verify PASS twice at ea31e953f9 (43 steps, lookback-edge 956/949 ms); 170 unit tests; develop moved (B3 #91) -> rebased stack, seed/verify conflicts resolved; stack down for front rebuild
+2026-12-09T14:15:46-08:00	ship	PRs #92 (->develop) #93 (->B9a) #94 (->B9b, Closes #45) opened; verify 44/44 on rebased stack; handoff b9.html checked headless; stack down; not merged: BLOCKED independent review (budget 6/6)
+2026-12-10T01:22:56-08:00	handover	resume note on #45; follow-ups #95 (orphan files) #96 (gallery)
