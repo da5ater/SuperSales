@@ -1,4 +1,4 @@
-import { FieldType, type defineObject } from 'twenty-sdk/define';
+import { FieldType, NumberDataType, OnDeleteAction, RelationType, type defineObject } from 'twenty-sdk/define';
 import { v5 } from 'uuid';
 
 export type ObjectField = Parameters<typeof defineObject>[0]['fields'][number];
@@ -80,3 +80,75 @@ export const egp = {
   isNullable: true,
   defaultValue: { amountMicros: null, currencyCode: "'EGP'" },
 } as const;
+
+// A link to one record of `target`, stored in `<name>Id`, and its inverse list on the target.
+export const manyToOne = (
+  universalIdentifier: string,
+  name: string,
+  label: string,
+  icon: string,
+  target: { object: string; field: string },
+  onDelete: OnDeleteAction = OnDeleteAction.SET_NULL,
+): ObjectField => ({
+  universalIdentifier,
+  name,
+  type: FieldType.RELATION,
+  label,
+  icon,
+  relationTargetObjectMetadataUniversalIdentifier: target.object,
+  relationTargetFieldMetadataUniversalIdentifier: target.field,
+  universalSettings: { relationType: RelationType.MANY_TO_ONE, onDelete, joinColumnName: `${name}Id` },
+});
+
+export const oneToMany = (
+  universalIdentifier: string,
+  name: string,
+  label: string,
+  icon: string,
+  target: { object: string; field: string },
+): ObjectField => ({
+  universalIdentifier,
+  name,
+  type: FieldType.RELATION,
+  label,
+  icon,
+  relationTargetObjectMetadataUniversalIdentifier: target.object,
+  relationTargetFieldMetadataUniversalIdentifier: target.field,
+  universalSettings: { relationType: RelationType.ONE_TO_MANY },
+});
+
+export const nullable = (
+  universalIdentifier: string,
+  name: string,
+  type: FieldType.TEXT | FieldType.DATE_TIME,
+  label: string,
+  icon: string,
+  description?: string,
+): ObjectField => ({
+  universalIdentifier,
+  name,
+  type,
+  label,
+  icon,
+  isNullable: true,
+  defaultValue: null,
+  ...(description ? { description } : {}),
+});
+
+export const integer = (
+  universalIdentifier: string,
+  name: string,
+  label: string,
+  icon: string,
+  description?: string,
+): ObjectField => ({
+  universalIdentifier,
+  name,
+  type: FieldType.NUMBER,
+  label,
+  icon,
+  isNullable: true,
+  defaultValue: null,
+  universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
+  ...(description ? { description } : {}),
+});

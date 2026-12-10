@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { OURS, workspaceApi } from './api.mjs';
 import { eventsSteps } from './events.mjs';
 import { leadsSteps } from './leads.mjs';
+import { listingMediaSteps } from './listing-media.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
 import { rtlSteps } from './rtl.mjs';
@@ -65,6 +66,7 @@ const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const events = eventsSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
   {
     name: 'sign-in',
@@ -162,6 +164,7 @@ const STEPS = [
   ...leads,
   ...events,
   ...rtl,
+  ...listingMedia,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.

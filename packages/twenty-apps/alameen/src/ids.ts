@@ -223,3 +223,85 @@ export const TODAY = {
   page: uid('pageLayout.today'),
   tab: uid('pageLayout.today.tab'),
 };
+
+// B9: what Vivia answers from. The listing's photos and videos (Media), posts and their numbers (Post,
+// Post stat), approved answers (Listing Q&A) and every send of a file to a person (Media send).
+export const MEDIA = objectIds('media', [
+  ...DEFAULT,
+  'file',
+  'kind',
+  'stage',
+  'shot',
+  'sortOrder',
+  'durationSeconds',
+  'visibility',
+  'descriptionAr',
+  'checksum',
+  'whatsappMediaId',
+  'whatsappMediaExpiresAt',
+  'property',
+  'listing',
+  'sends',
+]);
+
+export const POST = objectIds('post', [
+  ...DEFAULT,
+  'listing',
+  'channel',
+  'postType',
+  'url',
+  'externalPostId',
+  'postedAt',
+  'caption',
+  'ctaKeyword',
+  'stats',
+]);
+
+export const POST_STAT = objectIds('postStat', [
+  ...DEFAULT,
+  'post',
+  'capturedAt',
+  'source',
+  'reach',
+  'plays',
+  'watchTimeSeconds',
+  'comments',
+  'shares',
+  'dms',
+]);
+
+export const LISTING_QUESTION = objectIds('listingQuestion', [
+  ...DEFAULT,
+  'listing',
+  'question',
+  'answer',
+  'askedAt',
+  'askedBy',
+]);
+
+export const MEDIA_SEND = objectIds('mediaSend', [
+  ...DEFAULT,
+  'media',
+  'person',
+  'channel',
+  'sentAt',
+  'externalMessageId',
+  'repliedWithin24h',
+]);
+
+// Fields B9 adds to Listing, Property and Person from src/fields, so the shared object files stay as
+// they are. Each id is the one LISTING.field etc. would give the key.
+export const LISTING_B9 = {
+  media: uid('listing.media'),
+  posts: uid('listing.posts'),
+  questions: uid('listing.questions'),
+};
+
+export const PROPERTY_B9 = {
+  media: uid('property.media'),
+};
+
+export const PERSON_B9 = {
+  mediaSends: uid('person.mediaSends'),
+  questionsAsked: uid('person.questionsAsked'),
+};

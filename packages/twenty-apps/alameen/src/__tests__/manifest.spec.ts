@@ -5,6 +5,7 @@ import { appBuild } from 'twenty-sdk/cli';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { MODULES } from 'src/command-center/registry';
+import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
 const APP_PATH = join(__dirname, '../..');
 const ARABIC = /\p{Script=Arabic}/u;
@@ -198,6 +199,42 @@ describe('alameen manifest', () => {
     }
 
     expect(bad).toEqual([]);
+  });
+
+  // Twenty refuses the whole manifest otherwise (validate-label-identifier-field-metadata-id-flat-view-field.util.ts).
+  it("puts an app object's label field first and visible in every view that shows it", () => {
+    const labelField = new Map(manifest.objects.map((o) => [o.universalIdentifier, o.labelIdentifierFieldMetadataUniversalIdentifier]));
+    const wrong = (manifest.views ?? []).flatMap((view) => {
+      const label = labelField.get(view.objectUniversalIdentifier);
+      const fields = view.fields ?? [];
+      const own = fields.find((f) => f.fieldMetadataUniversalIdentifier === label);
+      if (!own) return [];
+      // Strictly first: Twenty refuses a tie too.
+      return own.isVisible && fields.every((f) => f === own || f.position > own.position) ? [] : [view.name];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  // The type checks the registry against ids.ts; this checks it against the fields the app really declares,
+  // so a field added to Listing, Property or another object Vivia reads, in any file and under any id,
+  // fails here until someone decides whether she may say it.
+  it('classifies every field of every object Vivia reads as sayable or private', () => {
+    const mismatched: string[] = [];
+
+    for (const [objectId, registry] of Object.entries(SAYABILITY_BY_OBJECT)) {
+      const object = manifest.objects.find((o) => o.universalIdentifier === objectId);
+      const declared = [
+        ...(object?.fields ?? []),
+        ...manifest.fields.filter((f) => f.objectUniversalIdentifier === objectId),
+      ]
+        .map((f) => f.name)
+        .filter((name) => !HIDDEN_DEFAULT_FIELDS.has(name));
+
+      for (const name of declared) if (!(name in registry)) mismatched.push(`${object?.nameSingular}.${name}: not classified`);
+      for (const name of Object.keys(registry)) if (!declared.includes(name)) mismatched.push(`${object?.nameSingular}.${name}: no such field`);
+    }
+
+    expect(mismatched).toEqual([]);
   });
 });
 

@@ -12,9 +12,11 @@
 // moved to it once (marker .run/arabic-default-<workspaceId>), so a later English pick in the app stays.
 // Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs and writes nothing)
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
 
 const DEV = dirname(fileURLToPath(import.meta.url));
 const env = Object.fromEntries(readFileSync(join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s)));
@@ -77,6 +79,9 @@ const LISTING = { flat: id(3, 1), house: id(3, 2), stale: id(3, 3) };
 const SIGHTING = { flat1: id(4, 1), flat2: id(4, 2), land: id(4, 3) };
 const WISH = { flat: id(7, 1) };
 const WISH_AREA = { center: id(8, 1), army: id(8, 2) };
+const MEDIA = { living: id(10, 1), bedroom: id(10, 2), kitchen: id(10, 3), bath: id(10, 4), view: id(10, 5), building: id(10, 6), papers: id(10, 7) };
+const POST = { flat: id(11, 1) };
+const QUESTION = { answered: id(12, 1), open: id(12, 2) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
   const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
@@ -87,6 +92,7 @@ if (process.argv.includes('--ids')) {
     workspace: WORKSPACE, today: pageLayouts.find((p) => p.name === 'اليوم')?.id ?? null, officesView: views.find((v) => v.name === 'المكاتب')?.id ?? null,
     area: AREA.center, property: PROPERTY.flat, listing: LISTING.flat, staleListing: LISTING.stale, callTask: taskTargets.edges[0]?.node.task ?? null,
     partnerOffice: OFFICE.partner, latinOffice: OFFICE.latin, person: PERSON.owner1, agent: PERSON.agent,
+    media: MEDIA, post: POST.flat, questions: QUESTION,
     buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
     leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
   }, null, 2));
@@ -154,6 +160,36 @@ const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
 const egp = (amount) => ({ amountMicros: amount * 1e6, currencyCode: 'EGP' });
 const phone = (n) => ({ primaryPhoneNumber: `10999900${n}`, primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' });
 
+// A 16x16 PNG of one colour: each sample photo a different colour, so no two files have the same bytes.
+const png = ([r, g, b]) => {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(16, 0);
+  header.writeUInt32BE(16, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.concat(Array.from({ length: 16 }, () => Buffer.from([0, ...Array.from({ length: 16 }, () => [r, g, b]).flat()])));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+};
+// The app's universalIdentifier of Media.file: uid('media.file') in src/ids.ts, a UUID v5 under the app's id.
+const uuidV5 = (name, namespace) => {
+  const h = createHash('sha1').update(Buffer.from(namespace.replace(/-/g, ''), 'hex')).update(name).digest();
+  h[6] = (h[6] & 0x0f) | 0x50;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  const x = h.subarray(0, 16).toString('hex');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+};
+const MEDIA_FILE_FIELD = uuidV5('media.file', '723f1765-8d4f-4f03-b568-12cbc34d2d2c');
+const photo = (key, name, shot, rgb, sortOrder = 1) => ({
+  id: MEDIA[key], name, kind: 'PHOTO', stage: 'EDITED', shot, sortOrder, visibility: 'PUBLIC', listingId: LISTING.flat, png: { bytes: png(rgb), label: `${key}.png` },
+});
+
 const SAMPLE = [
   ['areas', 'Area', [
     { id: AREA.center, name: 'وسط البلد - دسوق (عينة)', ring: 'DESOUK_CITY' },
@@ -206,10 +242,46 @@ const SAMPLE = [
     { id: WISH_AREA.center, name: 'وسط البلد - دسوق (عينة)', wishId: WISH.flat, areaId: AREA.center },
     { id: WISH_AREA.army, name: 'شارع الجيش - دسوق (عينة)', wishId: WISH.flat, areaId: AREA.army },
   ]],
+  // The flat listing's فيفيا tab: six public photos, one per shot, and an internal paper scan the photos table
+  // and Vivia never show; one post with a link; one answered and one open question.
+  ['medias', 'Media', [
+    photo('living', 'ريسبشن (عينة)', 'LIVING_ROOM', [200, 180, 150]),
+    photo('bedroom', 'أوضة نوم (عينة)', 'BEDROOM', [150, 170, 210]),
+    photo('kitchen', 'مطبخ (عينة)', 'KITCHEN', [230, 230, 220]),
+    photo('bath', 'حمام (عينة)', 'BATH', [120, 200, 210]),
+    photo('view', 'فيو (عينة)', 'VIEW', [90, 160, 230]),
+    photo('building', 'العمارة من برة (عينة)', 'BUILDING', [170, 120, 90]),
+    { id: MEDIA.papers, name: 'عقد الشقة (عينة)', kind: 'DOCUMENT', stage: 'RAW', shot: 'PAPERS', visibility: 'INTERNAL',
+      listingId: LISTING.flat, propertyId: PROPERTY.flat, png: { bytes: png([250, 250, 250]), label: 'papers.png' } },
+  ]],
+  ['posts', 'Post', [
+    { id: POST.flat, name: 'ريل شقة وسط البلد (عينة)', listingId: LISTING.flat, channel: 'FB_PAGE', postType: 'REEL',
+      url: { primaryLinkUrl: 'https://example.com/alameen/posts/flat-sample', primaryLinkLabel: '' }, postedAt: daysAgo(2), ctaKeyword: 'شقة١٢٠' },
+  ]],
+  ['listingQuestions', 'ListingQuestion', [
+    { id: QUESTION.answered, listingId: LISTING.flat, question: 'الشقة فيها عداد غاز؟ (عينة)', answer: 'أيوه، عداد غاز متركب', askedAt: daysAgo(1) },
+    { id: QUESTION.open, listingId: LISTING.flat, question: 'ينفع تقسيط على ٥ سنين؟ (عينة)', askedAt: daysAgo(1) },
+  ]],
 ];
+
+// Uploads a sample file the way Twenty's own upload does; the record then links it with { fileId, label }.
+const upload = async ({ bytes, label }) => {
+  const form = new FormData();
+  form.append('operations', JSON.stringify({
+    query: 'mutation($file: Upload!, $field: String!) { uploadFilesFieldFileByUniversalIdentifier(file: $file, fieldMetadataUniversalIdentifier: $field) { id } }',
+    variables: { file: null, field: MEDIA_FILE_FIELD },
+  }));
+  form.append('map', JSON.stringify({ 0: ['variables.file'] }));
+  form.append('0', new Blob([bytes], { type: 'image/png' }), label);
+  const res = await fetch(`${SERVER}/metadata`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'x-apollo-operation-name': 'upload' }, body: form });
+  const body = await res.json();
+  if (body.errors?.length) throw new Error(`upload ${label}: ${body.errors.map((e) => e.message).join(' | ')}`);
+  return [{ fileId: body.data.uploadFilesFieldFileByUniversalIdentifier.id, label }];
+};
 const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
 const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
-  'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes']);
+  'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
+  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -218,8 +290,8 @@ let created = 0;
 for (const [plural, singular, rows] of SAMPLE) {
   const ids = rows.map((r) => r.id);
   const found = new Set((await gql(`{ ${plural}(filter: { id: { in: ${JSON.stringify(ids)} }, ${anyState} }) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id));
-  for (const row of rows.filter((r) => !found.has(r.id))) {
-    await gql(`mutation { create${singular}(data: ${input(row)}) { id } }`);
+  for (const { png: file, ...row } of rows.filter((r) => !found.has(r.id))) {
+    await gql(`mutation { create${singular}(data: ${input(file ? { ...row, file: await upload(file) } : row)}) { id } }`);
     created++;
   }
 }
