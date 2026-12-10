@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar, useRecordId } from 'twenty-sdk/front-component';
 
@@ -28,12 +28,12 @@ const styles = {
   chip: { fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#eef2ff', color: '#3730a3', whiteSpace: 'nowrap', alignSelf: 'flex-start' },
   muted: { fontSize: 12, color: '#6b7280' },
   viewer: { display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' },
-  full: { maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 8, alignSelf: 'center' },
+  full: { maxWidth: '100%', width: 'auto', height: 'auto', maxHeight: '70vh', objectFit: 'contain', borderRadius: 8, alignSelf: 'center' },
   bar: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' },
   button: { padding: '4px 10px', borderRadius: 6, border: '1px solid #d4d4d8', background: '#fff', cursor: 'pointer', fontSize: 13 },
 } as const;
 
-const Viewer = ({ photos, index, onIndex, onClose }: { photos: GalleryPhoto[]; index: number; onIndex: (index: number) => void; onClose: () => void }) => {
+const Viewer = ({ photos, index, onIndex, onClose, onImageError }: { photos: GalleryPhoto[]; index: number; onIndex: (index: number) => void; onClose: () => void; onImageError: () => void }) => {
   const photo = photos[index];
   return (
     <div style={styles.viewer} data-testid="gallery-viewer">
@@ -43,7 +43,13 @@ const Viewer = ({ photos, index, onIndex, onClose }: { photos: GalleryPhoto[]; i
         <button type="button" style={styles.button} disabled={index === photos.length - 1} onClick={() => onIndex(index + 1)}>التالية</button>
         <span style={styles.muted}>{`${index + 1} / ${photos.length}`}</span>
       </div>
-      <img data-testid="gallery-full" src={photo.fullUrl} alt={photo.name} style={styles.full} />
+      <img
+        data-testid="gallery-full"
+        src={photo.fullUrl}
+        alt={photo.name}
+        style={photo.widthPx && photo.heightPx ? { ...styles.full, aspectRatio: `${photo.widthPx} / ${photo.heightPx}` } : styles.full}
+        onError={onImageError}
+      />
       <div style={styles.bar}>
         <bdi>{photo.name}</bdi>
         {photo.shotLabel ? <span style={styles.chip}>{photo.shotLabel}</span> : null}
@@ -58,23 +64,42 @@ const Gallery = () => {
   const [photos, setPhotos] = useState<GalleryPhoto[] | null>(null);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
-  useEffect(() => {
+  // Bumped per load so a slow answer for a previous listing is dropped.
+  const loadId = useRef(0);
+  const reloaded = useRef(false);
+
+  const load = useCallback(() => {
     if (!recordId) return;
-    let current = true;
+    const id = ++loadId.current;
     callRoute<{ photos: GalleryPhoto[] }>('/listing-gallery', { listingId: recordId })
-      .then((result) => current && setPhotos(result.photos))
+      .then((result) => id === loadId.current && setPhotos(result.photos))
       .catch((error) => {
-        if (!current) return;
+        if (id !== loadId.current) return;
         setPhotos([]);
         enqueueSnackbar({ message: `مقدرتش أحمل الصور: ${errorText(error)}`, variant: 'error' });
       });
-    return () => {
-      current = false;
-    };
   }, [recordId]);
 
+  useEffect(() => {
+    setPhotos(null);
+    setOpenIndex(null);
+    reloaded.current = false;
+    load();
+    return () => {
+      loadId.current++;
+    };
+  }, [load]);
+
+  // Signed urls expire after a day and a replaced file is deleted, so the first broken image asks for fresh
+  // urls once; after that a failing tile just shows its caption.
+  const onImageError = () => {
+    if (reloaded.current) return;
+    reloaded.current = true;
+    load();
+  };
+
   return (
-    <div style={styles.root} dir="rtl">
+    <div style={styles.root}>
       {photos === null ? <span style={styles.muted}>بحمّل الصور...</span> : null}
       {photos?.length === 0 ? (
         <>
@@ -83,13 +108,18 @@ const Gallery = () => {
         </>
       ) : null}
       {photos && photos.length > 0 && openIndex !== null && photos[openIndex] ? (
-        <Viewer photos={photos} index={openIndex} onIndex={setOpenIndex} onClose={() => setOpenIndex(null)} />
+        <Viewer photos={photos} index={openIndex} onIndex={setOpenIndex} onClose={() => setOpenIndex(null)} onImageError={onImageError} />
       ) : null}
       {photos && photos.length > 0 && openIndex === null ? (
         <div style={styles.grid}>
           {photos.map((photo, index) => (
-            <div key={photo.id} role="button" style={styles.tile} data-testid={`gallery-photo-${photo.id}`} onClick={() => setOpenIndex(index)}>
-              <img src={photo.thumbnailUrl} alt={photo.name} style={styles.thumbnail} />
+            <div key={photo.id} role="button" style={styles.tile} data-testid={`gallery-photo-${photo.id}`} tabIndex={0} onClick={() => setOpenIndex(index)} onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setOpenIndex(index);
+                }
+              }}>
+              <img src={photo.thumbnailUrl} alt={photo.name} style={styles.thumbnail} onError={onImageError} />
               <div style={styles.caption}>
                 {photo.shotLabel ? <span style={styles.chip}>{photo.shotLabel}</span> : null}
                 <bdi>{photo.name}</bdi>

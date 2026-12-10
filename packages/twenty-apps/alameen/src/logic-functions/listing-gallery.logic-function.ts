@@ -8,13 +8,14 @@ import { type GalleryPhoto, type GalleryRow, galleryPhotos } from 'src/media/gal
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // POST /s/listing-gallery with `{ listingId }`: the listing's public photos in shot order, `{ photos }`.
+// Only hashed photos (the gate Vivia uses): a duplicate is destroyed right after upload and a sent duplicate keeps no checksum.
 // The id goes into a query literal, so anything that is not a UUID is refused before a query is built.
 export const readGallery = async (api: ReturnType<typeof createApi>, listingId: unknown): Promise<{ photos: GalleryPhoto[]; error?: string }> => {
   if (typeof listingId !== 'string' || !UUID.test(listingId)) return { photos: [], error: 'listingId' };
   const rows = await api.readAll<GalleryRow>(
     'medias',
     'id name shot sortOrder createdAt file { url label } thumbnail { url } widthPx heightPx',
-    `{ listingId: { eq: "${listingId}" }, kind: { eq: PHOTO }, visibility: { eq: PUBLIC } }`,
+    `{ listingId: { eq: "${listingId}" }, kind: { eq: PHOTO }, visibility: { eq: PUBLIC }, checksum: { is: NOT_NULL } }`,
   );
   return { photos: galleryPhotos(rows) };
 };

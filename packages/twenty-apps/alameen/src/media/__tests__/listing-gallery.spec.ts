@@ -13,6 +13,7 @@ describe('readGallery', () => {
     expect(filter).toContain(`listingId: { eq: "${LISTING}" }`);
     expect(filter).toContain('kind: { eq: PHOTO }');
     expect(filter).toContain('visibility: { eq: PUBLIC }');
+    expect(filter).toContain('checksum: { is: NOT_NULL }');
   });
 
   it.each([undefined, 7, '', 'x" }) { id } #'])('should send no request for the listingId %j', async (listingId) => {

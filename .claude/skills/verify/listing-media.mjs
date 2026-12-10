@@ -153,6 +153,13 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // data-testid. The seed's photos are 16x16 PNGs, one per shot, already in shot order.
       name: 'listing-gallery',
       async run({ page }) {
+        // The first sample photo's own file and thumbnail, once media-file has made the thumbnail (so the tile
+        // below shows the thumbnail and the comparison with the viewer is real).
+        const pathOf = (url) => new URL(url, 'http://x').pathname;
+        const firstPhoto = await until('the first sample photo to have a thumbnail', async () =>
+          (await graphql(OURS, `{ medias(filter: { listingId: { eq: "${SAMPLE_LISTING}" }, name: { eq: ${JSON.stringify(PHOTOS[0])} } }) {
+            edges { node { file { url } thumbnail { url } } } } }`)).medias.edges[0]?.node ?? null,
+        (row) => row?.file?.[0]?.url && row?.thumbnail?.[0]?.url);
         await openViviaTab(page, SAMPLE_LISTING);
         const tiles = page.locator('[data-testid^="gallery-photo-"]');
         try { await tiles.first().waitFor({ state: 'visible', timeout: 30000 }); }
@@ -173,6 +180,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'listing-gallery-grid');
 
         const thumbnailSource = await tiles.nth(0).locator('img').getAttribute('src');
+        if (pathOf(thumbnailSource) !== pathOf(firstPhoto.thumbnail[0].url)) throw new Error(`the first tile shows ${pathOf(thumbnailSource)}, not the thumbnail ${pathOf(firstPhoto.thumbnail[0].url)}`);
         await tiles.nth(0).click();
         const full = page.locator('[data-testid="gallery-full"]');
         await page.locator('[data-testid="gallery-viewer"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -180,11 +188,16 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await full.evaluate((element) => element.decode().catch(() => {}));
         const width = await full.evaluate((element) => element.naturalWidth);
         if (width !== 16) throw new Error(`the full photo is ${width}px wide, expected the seed's 16`);
-        const fullSource = await full.getAttribute('src');
-        if (fullSource === thumbnailSource) console.log('     (no thumbnail yet: the viewer shows the same file as the tile)');
+        const fullPath = pathOf(await full.getAttribute('src'));
+        if (fullPath !== pathOf(firstPhoto.file[0].url)) throw new Error(`the viewer shows ${fullPath}, not the media's file ${pathOf(firstPhoto.file[0].url)}`);
+        if (fullPath === pathOf(thumbnailSource)) throw new Error('the viewer shows the thumbnail, not the full photo');
         await shot(page, 'listing-gallery-viewer');
         await page.getByRole('button', { name: 'التالية' }).click();
-        await visible(page, PHOTOS[1], 'التالية shows the second photo');
+        const viewer = page.locator('[data-testid="gallery-viewer"]');
+        try {
+          await page.waitForFunction(([name]) => document.querySelector('[data-testid="gallery-full"]')?.alt === name, [PHOTOS[1]], { timeout: 15000 });
+          await viewer.getByText(`2 / ${PHOTOS.length}`, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+        } catch { throw new Error(`التالية did not move the viewer to ${PHOTOS[1]} (2 / ${PHOTOS.length}); its image is "${await full.getAttribute('alt')}"`); }
         await page.getByRole('button', { name: 'رجوع للصور' }).click();
         await tiles.first().waitFor({ state: 'visible', timeout: 15000 });
         if (await tiles.count() !== PHOTOS.length) throw new Error('رجوع للصور did not bring back the six photos');

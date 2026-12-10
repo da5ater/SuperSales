@@ -21,7 +21,7 @@ the root workspaces.
 - Photo gallery: the فيفيا tab of a Listing has a معرض الصور widget (`src/front-components/listing-gallery.front-component.tsx`)
   showing the listing's public photos as thumbnails by shot, right to left; a click opens the full photo.
   It calls `POST /s/listing-gallery` with `{ listingId }` (`src/logic-functions/listing-gallery.logic-function.ts`),
-  which reads the listing's PHOTO media with visibility عام and returns them through `galleryPhotos`
+  which reads the listing's PHOTO media with visibility عام and a checksum (a photo shows once media-file has hashed it, a few seconds after upload) and returns them through `galleryPhotos`
   (`src/media/gallery.ts`: no paper scans, shot order from `src/media/shots.ts`, the full photo stands in
   until media-file has made a thumbnail). A listingId that is not a UUID gets `{ photos: [], error }`.
 
