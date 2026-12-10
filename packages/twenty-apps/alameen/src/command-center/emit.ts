@@ -69,6 +69,20 @@ export const eventsOf =
 export const emit = (api: Pick<ReturnType<typeof createApi>, 'createMany' | 'readWhereIn'>, rows: readonly OpsEventRow[]) =>
   createOnce(api, 'OpsEvent', 'OpsEvents', rows);
 
+// emit() for a job: its own writes never wait on or fail with its events. A failure is logged and counted in
+// the run's summary, and the run goes on.
+export const emitFromJob = async (
+  api: Parameters<typeof emit>[0],
+  rows: readonly OpsEventRow[],
+): Promise<{ emitted: number; failed: number }> => {
+  try {
+    return { emitted: await emit(api, rows), failed: 0 };
+  } catch (error) {
+    console.error(`could not write ${rows.length} events: ${error instanceof Error ? error.message : String(error)}`);
+    return { emitted: 0, failed: rows.length };
+  }
+};
+
 // A name as one unit inside an Arabic line (U+2068 … U+2069, the plain-text <bdi>), so a Latin name or its
 // brackets keep their order.
 export const isolate = (text: string) => `⁨${text}⁩`;
