@@ -65,15 +65,18 @@ enum DatabaseAction {
     Fail(String),
 }
 
-fn database_action(first_run_complete: bool, found: DatabaseFound) -> DatabaseAction {
-    match (first_run_complete, found) {
-        (true, DatabaseFound::Missing) => {
+/// `pending`: the first-run marker is present, so a first run started on this database and never finished.
+/// Nobody can sign in before Ready, which comes after first_run_complete, so such a database holds only
+/// what that first run made (perhaps a workspace half-made by create-workspaces) and is recreated.
+fn database_action(first_run_complete: bool, pending: bool, found: DatabaseFound) -> DatabaseAction {
+    match (first_run_complete, pending, found) {
+        (true, _, DatabaseFound::Missing) => {
             DatabaseAction::Fail("the database `default` is missing although the first run completed".into())
         }
-        (true, _) => DatabaseAction::Keep,
-        (false, DatabaseFound::Missing) => DatabaseAction::Create,
-        (false, DatabaseFound::NoWorkspaces) => DatabaseAction::Recreate,
-        (false, DatabaseFound::Workspaces(n)) => DatabaseAction::Adopt(n),
+        (true, _, _) => DatabaseAction::Keep,
+        (false, _, DatabaseFound::Missing) => DatabaseAction::Create,
+        (false, true, _) | (false, false, DatabaseFound::NoWorkspaces) => DatabaseAction::Recreate,
+        (false, false, DatabaseFound::Workspaces(n)) => DatabaseAction::Adopt(n),
     }
 }
 
@@ -130,6 +133,11 @@ impl Provisioner {
     fn save_state(&self, state: &State) -> Result<(), StackError> {
         crate::write_atomic(&self.paths.state, serde_json::to_string_pretty(state).unwrap().as_bytes())
             .map_err(|e| StackError::new(format!("state.json: {e}")))
+    }
+
+    fn mark_first_run_pending(&self) -> Result<(), StackError> {
+        crate::write_atomic(&self.paths.first_run_pending, b"")
+            .map_err(|e| StackError::new(format!("{}: {e}", self.paths.first_run_pending.display())))
     }
 
     fn secrets(&self) -> Result<Secrets, StackError> {
@@ -281,12 +289,17 @@ impl Provisioner {
     async fn create_database(&self, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
         let state = self.state()?;
         let found = self.database_found(cancel).await?;
-        match database_action(state.first_run_complete, found) {
+        let pending = self.paths.first_run_pending.exists();
+        match database_action(state.first_run_complete, pending, found) {
             DatabaseAction::Keep => Ok(()),
             DatabaseAction::Fail(message) => Err(StackError::new(message)),
-            DatabaseAction::Create => self.psql("postgres", "create database \"default\"", cancel).await.map(|_| ()),
+            DatabaseAction::Create => {
+                self.mark_first_run_pending()?;
+                self.psql("postgres", "create database \"default\"", cancel).await.map(|_| ())
+            }
             DatabaseAction::Recreate => {
-                crate::shell_log("first run unfinished: recreating the database `default` (it has no workspace)");
+                crate::shell_log("first run unfinished: recreating the database `default` (only that first run wrote to it)");
+                self.mark_first_run_pending()?;
                 self.psql("postgres", "drop database \"default\" with (force)", cancel).await?;
                 self.psql("postgres", "create database \"default\"", cancel).await.map(|_| ())
             }
@@ -355,7 +368,11 @@ impl Provisioner {
                     first_run_complete: true,
                     server_stamp: Some(self.server_stamp()?),
                     ..State::default()
-                })
+                })?;
+                // After the save: a crash between the two leaves a stale marker that first_run_complete outranks.
+                std::fs::remove_file(&self.paths.first_run_pending)
+                    .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+                    .map_err(|e| StackError::new(format!("{}: {e}", self.paths.first_run_pending.display())))
             }
             ProvisionStep::Migrations if state.first_run_complete => {
                 let stamp = self.server_stamp()?;
@@ -586,18 +603,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_database_without_workspaces_is_ever_dropped() {
+    fn only_a_database_the_unfinished_first_run_wrote_is_ever_dropped() {
         use DatabaseAction::*;
         use DatabaseFound::*;
-        // state.json lost, restored without the database, or a first run killed after Workspaces: keep.
-        assert_eq!(database_action(false, Workspaces(2)), Adopt(2));
-        assert_eq!(database_action(false, Workspaces(1)), Adopt(1));
-        // A first run killed before its workspaces existed: nothing anyone made is in it.
-        assert_eq!(database_action(false, NoWorkspaces), Recreate);
-        assert_eq!(database_action(false, Missing), Create);
-        assert_eq!(database_action(true, Workspaces(3)), Keep);
-        assert_eq!(database_action(true, NoWorkspaces), Keep);
-        assert!(matches!(database_action(true, Missing), Fail(_)));
+        // state.json lost (or restored without the database), no first run in flight: keep the workspaces.
+        assert_eq!(database_action(false, false, Workspaces(2)), Adopt(2));
+        assert_eq!(database_action(false, false, Workspaces(1)), Adopt(1));
+        // A first run killed while it made the workspaces (one, or two with one not yet active): recreate.
+        assert_eq!(database_action(false, true, Workspaces(1)), Recreate);
+        assert_eq!(database_action(false, true, Workspaces(2)), Recreate);
+        // A first run killed before its workspaces existed.
+        assert_eq!(database_action(false, true, NoWorkspaces), Recreate);
+        assert_eq!(database_action(false, false, NoWorkspaces), Recreate);
+        assert_eq!(database_action(false, false, Missing), Create);
+        assert_eq!(database_action(false, true, Missing), Create);
+        // After the first run completed nothing is ever dropped, a stale marker included.
+        assert_eq!(database_action(true, false, Workspaces(3)), Keep);
+        assert_eq!(database_action(true, true, Workspaces(2)), Keep);
+        assert_eq!(database_action(true, false, NoWorkspaces), Keep);
+        assert!(matches!(database_action(true, false, Missing), Fail(_)));
     }
 
     /// A provisioner whose psql is a script that records its pid and hangs, as a psql talking to a stalled

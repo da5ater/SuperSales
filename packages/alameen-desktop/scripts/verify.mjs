@@ -363,6 +363,31 @@ await check('window', async () => {
   await checkWindow();
 });
 
+await check('6', async () => {
+  step('6: a first run killed while it makes the workspaces converges on relaunch (own fresh data dir)');
+  const fresh = `${dataDir}-firstrun`;
+  rmSync(fresh, { recursive: true, force: true });
+  try {
+    const first = start({ dataDir: fresh });
+    await waitPhase(fresh, first.pid, (p) => p?.phase === 'Provisioning' && p.detail === 'Workspaces', READY_MS);
+    await sleep(3000); // inside create-workspaces.cjs: the first workspace exists, the second may not
+    const pending = existsSync(join(fresh, 'first-run.pending'));
+    first.kill('SIGKILL');
+    const killedAt = existsSync(join(fresh, 'logs/shell.log')) ? statSync(join(fresh, 'logs/shell.log')).size : 0;
+    const again = start({ dataDir: fresh });
+    const stack = await waitPhase(fresh, again.pid, (p) => isReady(p) || isFailed(p), READY_MS);
+    const log = readFileSync(join(fresh, 'logs/shell.log'), 'utf8').slice(killedAt);
+    const state = JSON.parse(readFileSync(join(fresh, 'state.json'), 'utf8'));
+    const markerGone = !existsSync(join(fresh, 'first-run.pending'));
+    const res = await stopShell(again, fresh, 60_000);
+    record('6', pending && isReady(stack.phase) && /recreating the database/.test(log) && state.first_run_complete === true && markerGone && res.leftovers.length === 0,
+      `marker present at the kill ${pending}; relaunch ${stack.phase.phase}${isFailed(stack.phase) ? ` (${stack.phase.detail?.message})` : ''}, recreated the database ${/recreating the database/.test(log)}, first_run_complete ${state.first_run_complete}, marker cleared ${markerGone}, marked left ${res.leftovers.length}`);
+  } finally {
+    for (const p of markedPids(fresh)) process.kill(p, 'SIGKILL');
+    rmSync(fresh, { recursive: true, force: true });
+  }
+});
+
 step('1: only our exact marker or our own sidecar binaries are ever signalled');
 const decoysAlive = decoys.map((d) => alive(d.pid));
 const bystandersAlive = bystanders.map((b) => alive(b.pid));
@@ -390,7 +415,7 @@ if (leftovers.length) {
 }
 
 console.log('\ninvariant | result | evidence');
-const ALL = ['1', '2', '3', '4', '5', '8', '9', '10', '13', '14', 'ours', 'state', 'W'];
+const ALL = ['1', '2', '3', '4', '5', '6', '8', '9', '10', '13', '14', 'ours', 'state', 'W'];
 for (const inv of ALL) {
   const r = results.get(inv);
   console.log(`${inv.padEnd(9)} | ${r ? (r.ok ? 'PASS' : 'FAIL') : 'FAIL (not reached)'} | ${r?.detail ?? ''}`);

@@ -88,6 +88,8 @@ pub struct DataPaths {
     pub instance_id: PathBuf,
     pub secrets: PathBuf,
     pub state: PathBuf,
+    /// Present from the moment the first run creates the database until it saves first_run_complete.
+    pub first_run_pending: PathBuf,
     pub stack: PathBuf,
     pub pg: PathBuf,
     pub pg_tmp: PathBuf,
@@ -112,6 +114,7 @@ impl DataPaths {
             instance_id: p("instance-id"),
             secrets: p("secrets.json"),
             state: p("state.json"),
+            first_run_pending: p("first-run.pending"),
             stack: p("stack.json"),
             pg: p("pg"),
             pg_tmp: p("pg.tmp"),
