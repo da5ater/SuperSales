@@ -43,12 +43,12 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
     return ids[key];
   };
   const person = async (key, fields) => (await gql(`{ person(filter: { id: { eq: "${ids[key]}" } }) { ${fields} } }`)).person;
-  // A probe's lead tasks, trashed ones included, oldest first.
+  // A probe's lead tasks, trashed ones included, in step order then oldest first (the steps move createdAt back).
   const tasksOf = async (key) =>
     (await gql(`{ taskTargets(filter: { targetPersonId: { eq: "${ids[key]}" }, ${ANY_STATE} }) { edges { node { task { id title taskKind status createdAt deletedAt assigneeId } } } } }`))
       .taskTargets.edges.map((e) => e.node.task)
       .filter((t) => t && LEAD_KINDS.includes(t.taskKind))
-      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+      .sort((a, b) => LEAD_KINDS.indexOf(a.taskKind) - LEAD_KINDS.indexOf(b.taskKind) || Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const expectKinds = async (key, want, what) => {
     const got = (await tasksOf(key)).map((t) => `${t.taskKind}:${t.status}`);
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: probe ${key} has lead tasks ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
@@ -351,8 +351,7 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.press('Escape');
         await page.waitForTimeout(1000);
         await page.reload();
-        const shown = await recordField(page, 'objections').innerText();
-        if (!shown.includes('مش عايز وسيط') || !shown.includes('رفض العمولة')) throw new Error(`the call shows objections "${shown}" after a reload`);
+        for (const option of ['مش عايز وسيط', 'رفض العمولة']) await expectText(page, option, `${option} on the call after a reload`);
         const { objections } = (await gql(`{ call(filter: { id: { eq: "${callId}" } }) { objections } }`)).call;
         if (JSON.stringify([...(objections ?? [])].sort()) !== JSON.stringify(['NO_MIDDLEMAN', 'REFUSED_FEE'])) throw new Error(`the server holds objections ${JSON.stringify(objections)}`);
         await openView(page, 'calls', 'اعتراضات');
