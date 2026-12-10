@@ -74,6 +74,9 @@ pub struct Binaries {
     pub pg_isready: PathBuf,
     pub psql: PathBuf,
     pub redis: PathBuf,
+    /// redis-cli, or valkey-cli where Valkey ships only that: alameen/dev's scripts purge cache keys and
+    /// check the cron trigger with it.
+    pub redis_cli: PathBuf,
 }
 
 /// Every path under the data dir, in one place.
@@ -243,6 +246,9 @@ impl Binaries {
             pg_isready: find("pg_isready")?,
             psql: find("psql")?,
             redis: find("redis-server")?,
+            redis_cli: find("redis-cli")
+                .or_else(|_| find("valkey-cli"))
+                .map_err(|_| "redis-cli (or valkey-cli) not found on PATH".to_string())?,
         })
     }
 
@@ -334,6 +340,25 @@ mod tests {
         assert_eq!(cfg.ports(), Ports { server: 3400, front: 3401, pg: 3432, redis: 3479 });
         std::fs::write(dir.join("desktop.toml"), "prot_base = 1\n").unwrap();
         assert!(DesktopConfig::load(&env_of(&[("ALAMEEN_DESKTOP_DATA_DIR", d), ("ALAMEEN_REPO", "/")])).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn redis_cli_is_resolved_like_the_other_binaries() {
+        let dir = std::env::temp_dir().join(format!("alameen-bins-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["node", "postgres", "pg_ctl", "initdb", "pg_isready", "psql", "redis-server", "valkey-cli"] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let path = dir.to_str().unwrap();
+        let bins = Binaries::resolve(&env_of(&[("PATH", path)])).unwrap();
+        assert_eq!(bins.redis_cli, dir.join("valkey-cli"), "Valkey's own name when redis-cli is absent");
+        std::fs::write(dir.join("redis-cli"), "").unwrap();
+        assert_eq!(Binaries::resolve(&env_of(&[("PATH", path)])).unwrap().redis_cli, dir.join("redis-cli"));
+        std::fs::remove_file(dir.join("redis-cli")).unwrap();
+        std::fs::remove_file(dir.join("valkey-cli")).unwrap();
+        let err = Binaries::resolve(&env_of(&[("PATH", path)])).unwrap_err();
+        assert!(err.contains("redis-cli"), "{err}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

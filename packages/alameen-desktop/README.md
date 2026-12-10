@@ -24,8 +24,8 @@ everything; logs are in `~/.local/share/com.alameen.desktop/logs/` (`shell.log` 
 
 ## Run
 
-Needs node ^24.5 (PATH or `ALAMEEN_DESKTOP_NODE`), `postgres`/`pg_ctl`/`initdb`/`pg_isready`/`psql` and
-`redis-server` (Valkey) on PATH, and built Twenty (`npx nx build twenty-server`, `npx nx build twenty-front`).
+Needs node ^24.5 (PATH or `ALAMEEN_DESKTOP_NODE`), `postgres`/`pg_ctl`/`initdb`/`pg_isready`/`psql`,
+`redis-server` (Valkey) and `redis-cli` or `valkey-cli` on PATH, and built Twenty (`npx nx build twenty-server`, `npx nx build twenty-front`).
 The shell never builds; a missing build shows on the splash.
 
 ```bash

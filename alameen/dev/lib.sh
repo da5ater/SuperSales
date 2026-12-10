@@ -26,14 +26,15 @@ create_env() {
 
 # ALAMEEN_BACKEND=native: the desktop shell's own Postgres and Valkey instead of docker (packages/alameen-desktop).
 # ALAMEEN_ENV_FILE then names the shell's env file: the four ports, APP_SECRET, PG_PASSWORD, RUN_DIR (this
-# script family's state, per data dir) and SERVER_CWD. Unset, everything below runs exactly as with docker.
+# script family's state, per data dir), SERVER_CWD and REDIS_CLI (redis-cli or valkey-cli). Unset, everything
+# below runs exactly as with docker.
 native() { [ "${ALAMEEN_BACKEND:-docker}" = native ]; }
 
 load_env() {
   if native; then
     [ -f "${ALAMEEN_ENV_FILE:-}" ] || die "ALAMEEN_BACKEND=native needs ALAMEEN_ENV_FILE (got '${ALAMEEN_ENV_FILE:-}')"
     set -a; . "$ALAMEEN_ENV_FILE"; set +a
-    [ -n "${PG_PASSWORD:-}" ] && [ -n "${RUN_DIR:-}" ] && [ -n "${SERVER_CWD:-}" ] || die "$ALAMEEN_ENV_FILE lacks PG_PASSWORD, RUN_DIR or SERVER_CWD"
+    [ -n "${PG_PASSWORD:-}" ] && [ -n "${RUN_DIR:-}" ] && [ -n "${SERVER_CWD:-}" ] && [ -x "${REDIS_CLI:-}" ] || die "$ALAMEEN_ENV_FILE lacks PG_PASSWORD, RUN_DIR, SERVER_CWD or an executable REDIS_CLI"
     case "${APP_SECRET:-}" in "") die "APP_SECRET in $ALAMEEN_ENV_FILE is empty";; esac
     return 0
   fi
@@ -56,7 +57,7 @@ dev_sql() {
   fi
 }
 dev_redis() {
-  if native; then redis-cli -h 127.0.0.1 -p "$REDIS_PORT" "$@" </dev/null; else dc exec -T redis redis-cli "$@"; fi
+  if native; then "$REDIS_CLI" -h 127.0.0.1 -p "$REDIS_PORT" "$@" </dev/null; else dc exec -T redis redis-cli "$@"; fi
 }
 
 # The id of a dev workspace, "ours" (عقارات الأمين) or "test" (the hidden one verify's boundary step reads),

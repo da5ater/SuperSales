@@ -168,6 +168,7 @@ impl Provisioner {
             ("PG_PASSWORD", secrets.pg_password.clone()),
             ("RUN_DIR", path(&self.paths.app_run)),
             ("SERVER_CWD", path(&self.paths.run)),
+            ("REDIS_CLI", path(&self.bins.redis_cli)),
         ];
         let mut text = String::new();
         for (key, value) in values {
