@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { isolate } from 'src/command-center/emit';
 import { afterHash, beforeHash, DUPLICATE_TASK_TITLE, duplicateTask, SENT_DUPLICATE_TASK_TITLE, type StoredMedia, type Twin } from 'src/media/media-file';
 
 const photo = (overrides: Partial<StoredMedia> = {}): StoredMedia => ({
@@ -79,7 +80,7 @@ describe('duplicateTask', () => {
 
   it('names the kept media, and nothing about listings when both are on the same one', () => {
     const task = duplicateTask(photo(), twin(), true);
-    expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: مطبخ`);
+    expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: ${isolate('مطبخ')}`);
     expect(task.markdown).toContain('مطبخ قديم');
     expect(task.markdown).not.toContain('عرض');
     expect(task.listingId).toBeNull();
@@ -87,7 +88,7 @@ describe('duplicateTask', () => {
 
   it('says where the kept photo is when it is on another listing, or on none', () => {
     const other = duplicateTask(photo({ listingId: 'L2' }), twin(), true);
-    expect(other.markdown).toContain('الصورة دي موجودة على عرض شقة وسط البلد، غيّر العرض بتاعها لو عايزها هنا');
+    expect(other.markdown).toContain(`الصورة دي موجودة على عرض ${isolate('شقة وسط البلد')}، غيّر العرض بتاعها لو عايزها هنا`);
     expect(other.listingId).toBe('L2');
 
     const none = duplicateTask(photo({ listingId: 'L2' }), twin({ listingId: null, listing: null }), true);
@@ -99,7 +100,14 @@ describe('duplicateTask', () => {
 
   it('says a sent duplicate stayed and that Vivia sends the kept one instead', () => {
     const task = duplicateTask(photo(), twin(), false);
-    expect(task.title).toBe(`${SENT_DUPLICATE_TASK_TITLE}: مطبخ`);
+    expect(task.title).toBe(`${SENT_DUPLICATE_TASK_TITLE}: ${isolate('مطبخ')}`);
     expect(task.markdown).toContain('متشالش عشان اتبعت');
+  });
+
+  // A Latin name keeps its own direction inside the Arabic line, and Markdown in a name stays text.
+  it('isolates names and escapes Markdown in them', () => {
+    const task = duplicateTask(photo({ name: 'Kitchen *new*' }), twin({ name: '[old](x)' }), true);
+    expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: ${isolate('Kitchen *new*')}`);
+    expect(task.markdown).toContain(isolate(String.raw`\[old\]\(x\)`));
   });
 });

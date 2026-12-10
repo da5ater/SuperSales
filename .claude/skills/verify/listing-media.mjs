@@ -57,7 +57,7 @@ const MEDIA_FILE_FIELD = uuidV5('media.file', APP_ID);
 
 export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const APP = join(DEV, '../../packages/twenty-apps/alameen');
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const run = Date.now();
   const probe = { property: `عقار فيفيا تجربة ${run}`, listing: `عرض فيفيا تجربة ${run}`, media: `ملف تجربة ${run}` };
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
@@ -112,7 +112,25 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
     catch { throw new Error(`expected: ${what}`); }
   };
 
-  return [
+  // Removes the probes: media destroyed (so their files go too), their tasks, any Match the match jobs made
+  // of the probe listing, the listing and property soft-deleted, and their events in الأحداث. Also run after a
+  // failed step (verify.mjs), so it reads every id it needs before deleting anything.
+  const ids = async (plural, filter) =>
+    (await graphql(OURS, `{ ${plural}(filter: ${filter}) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
+  const removeProbes = async () => {
+    const listings = await ids('listings', `{ name: { eq: ${JSON.stringify(probe.listing)} } }`);
+    const properties = await ids('properties', `{ name: { eq: ${JSON.stringify(probe.property)} } }`);
+    const matches = listings.length ? await ids('matches', `{ listingId: { in: ${JSON.stringify(listings)} } }`) : [];
+    await graphql(OURS, `mutation { deleteTasks(filter: { title: { like: ${JSON.stringify(`%${probe.media}%`)} } }) { id } }`);
+    await graphql(OURS, `mutation { destroyMedias(filter: { name: { eq: ${JSON.stringify(probe.media)} },
+      and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { id } }`);
+    if (matches.length) await graphql(OURS, `mutation { deleteMatches(filter: { id: { in: ${JSON.stringify(matches)} } }) { id } }`);
+    await graphql(OURS, `mutation { deleteListings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { id } }`);
+    await graphql(OURS, `mutation { deleteProperties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { id } }`);
+    await removeEventsAbout([...listings, ...properties, ...matches]);
+  };
+
+  const steps = [
     {
       // The tab lists the six photos in shot order, never the paper scan, the post with its link and both
       // questions, one with no answer. A reload first, so every row comes from the server.
@@ -171,7 +189,10 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await graphql(OURS, `mutation { updateMedia(id: "${video}", data: { visibility: PUBLIC }) { id } }`);
         await until('the probe to be ready', () => readinessOf(listing.id), (r) => r.viviaReady === true && missing([])(r));
         await openViviaTab(page, listing.id);
-        await page.getByText('الصور', { exact: true }).first().waitFor();
+        // The record's name and the الناقص card first: both come from the record the chip would come from, so
+        // once they show, an absent chip is absent, not unrendered yet.
+        await visible(page, probe.listing, 'the probe listing\'s name');
+        await visible(page, 'الناقص', 'the الناقص card');
         if (await page.getByText('ناقص فيديو متعدل', { exact: true }).count()) throw new Error('the page still shows ناقص فيديو متعدل on a ready listing');
         await shot(page, 'listing-checklist-ready');
 
@@ -200,9 +221,10 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         const second = await createMedia({ kind: 'PHOTO' }, bytes);
         const secondUrl = (await mediaRow(second))?.file?.[0]?.url;
+        if (!secondUrl) throw new Error('the second upload was gone before its file url could be read');
         await until('the second upload to be destroyed', () => mediaRow(second), (m) => m === null);
         if (JSON.stringify(await liveWithChecksum(hash)) !== JSON.stringify([first])) throw new Error('the first upload is not the one media left with these bytes');
-        if (secondUrl && (await fetch(secondUrl)).status !== 404) throw new Error('the destroyed duplicate\'s file is still served');
+        if ((await fetch(secondUrl)).status !== 404) throw new Error('the destroyed duplicate\'s file is still served');
         const taskId = uuidV5(`mediaDuplicate.${second}`, APP_ID);
         const { tasks } = await graphql(OURS, `{ tasks(filter: { id: { eq: "${taskId}" } }) { edges { node { title taskKind
           taskTargets { edges { node { targetMediaId } } } } } } }`);
@@ -243,16 +265,13 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // Removes the probes: media destroyed (so their files go too), the listing and property soft-deleted.
       name: 'cleanup-listing-media',
       async run() {
-        await graphql(OURS, `mutation { deleteTasks(filter: { title: { like: ${JSON.stringify(`%${probe.media}%`)} } }) { id } }`);
-        await graphql(OURS, `mutation { destroyMedias(filter: { name: { eq: ${JSON.stringify(probe.media)} },
-          and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { id } }`);
-        await graphql(OURS, `mutation { deleteListings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { id } }`);
-        await graphql(OURS, `mutation { deleteProperties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { id } }`);
+        await removeProbes();
         if (await probeListingId()) throw new Error('the probe listing is still live after cleanup');
       },
     },
   ];
+  steps.cleanup = removeProbes;
+  return steps;
 };

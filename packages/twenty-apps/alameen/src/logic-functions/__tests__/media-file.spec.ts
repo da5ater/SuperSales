@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import Sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
+import { isolate } from 'src/command-center/emit';
 import { uid } from 'src/ids';
 import { type Api, handleMedia, runNightly } from 'src/logic-functions/media-file.logic-function';
 import { DUPLICATE_TASK_TITLE, duplicateTaskKey, SENT_DUPLICATE_TASK_TITLE } from 'src/media/media-file';
@@ -164,8 +165,8 @@ describe('handleMedia', () => {
     expect(twenty.writes).toEqual([`createTask ${taskId}`, `createTaskTarget ${uid(`${duplicateTaskKey('b')}.media`)}`, `createTaskTarget ${uid(`${duplicateTaskKey('b')}.listing`)}`, 'destroyMedia b']);
     expect(twenty.media('b')).toBeUndefined();
     const [task] = twenty.db.tasks;
-    expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: مطبخ`);
-    expect((task.bodyV2 as { markdown: string }).markdown).toContain('الصورة دي موجودة على عرض شقة وسط البلد، غيّر العرض بتاعها لو عايزها هنا');
+    expect(task.title).toBe(`${DUPLICATE_TASK_TITLE}: ${isolate('مطبخ')}`);
+    expect((task.bodyV2 as { markdown: string }).markdown).toContain(`الصورة دي موجودة على عرض ${isolate('شقة وسط البلد')}، غيّر العرض بتاعها لو عايزها هنا`);
     expect(twenty.db.taskTargets).toEqual([
       { id: uid(`${duplicateTaskKey('b')}.media`), taskId, targetMediaId: 'first' },
       { id: uid(`${duplicateTaskKey('b')}.listing`), taskId, targetListingId: 'L2' },
@@ -218,7 +219,7 @@ describe('handleMedia', () => {
     expect(twenty.writes).not.toContain('destroyMedia b');
     expect(twenty.media('b')).toMatchObject({ checksum: null, thumbnail: [] });
     expect(twenty.db.mediaSends).toHaveLength(1);
-    expect(twenty.db.tasks[0].title).toBe(`${SENT_DUPLICATE_TASK_TITLE}: مطبخ`);
+    expect(twenty.db.tasks[0].title).toBe(`${SENT_DUPLICATE_TASK_TITLE}: ${isolate('مطبخ')}`);
     const live = { ...twenty.media('b')!, shot: 'KITCHEN', stage: 'EDITED', visibility: 'PUBLIC' };
     expect(isViviaMedia(live, 'L1')).toBe(false);
 

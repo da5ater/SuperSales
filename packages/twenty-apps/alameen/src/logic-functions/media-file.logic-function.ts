@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 import { defineLogicFunction, type DatabaseEventPayload } from 'twenty-sdk/define';
 
+import { reactionSettings } from 'src/command-center/contract';
+import { vivia } from 'src/command-center/modules/vivia.module';
 import { LOGIC_FUNCTION_B9, MEDIA, uid } from 'src/ids';
 import { createApi, WITH_DELETED } from 'src/jobs/api';
 import { afterHash, beforeHash, duplicateTask, duplicateTaskKey, type StoredMedia, type Twin } from 'src/media/media-file';
@@ -169,7 +171,7 @@ export default defineLogicFunction({
   description: 'Fingerprint each media file, keep one copy of the same bytes, and make photo thumbnails',
   timeoutSeconds: 300,
   handler,
-  databaseEventTriggerSettings: { eventName: 'media.*', updatedFields: ['file'] },
+  databaseEventTriggerSettings: reactionSettings(vivia.reactions.mediaFile),
   // 03:30 worker local time.
   cronTriggerSettings: { pattern: '30 3 * * *' },
 });

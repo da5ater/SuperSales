@@ -269,7 +269,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [listings, ours, leads, events]) {
+    for (const steps of [listings, ours, leads, events, listingMedia]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }

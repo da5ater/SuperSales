@@ -366,9 +366,16 @@ describe('command center events', () => {
         const created = call.startsWith('create');
         if (created ? !writes.includes(`${object}.*`) : !writes.some((w) => w.startsWith(`${object}.`))) missing.add(`${object}${created ? '.*' : ''} (${file.slice(src.length + 1)})`);
       }
-      for (const [, verb, plural] of code.matchAll(/mutation[^`]*?\b(update|restore|delete|destroy)(\w+?)\(filter/g)) {
-        const object = MODULE_OBJECT[lower(plural)] ?? lower(plural);
-        if (!writes.some((w) => w.startsWith(`${object}.`))) missing.add(`${object} (${verb}, ${file.slice(src.length + 1)})`);
+      // By filter (plural) or by id (singular), in a string not sent to the metadata API (menus, widgets: no
+      // record rows). A trash or restore writes deletedAt; a destroy, the whole row.
+      const records = /(?<!metadata\()([`'])mutation(?:(?!\1)[\s\S])*?\b(update|restore|delete|destroy)(\w+?)\((?:filter|id)\b/g;
+      for (const [, , verb, name] of code.matchAll(records)) {
+        const object = MODULE_OBJECT[lower(name)] ?? lower(name);
+        const listed =
+          verb === 'update'
+            ? writes.some((w) => w.startsWith(`${object}.`))
+            : writes.includes(`${object}.*`) || (verb !== 'destroy' && writes.includes(`${object}.deletedAt`));
+        if (!listed) missing.add(`${object} (${verb}, ${file.slice(src.length + 1)})`);
       }
     }
 

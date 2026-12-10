@@ -2,6 +2,8 @@
 // its file, and the other Media holding that hash, if any (src/logic-functions/media-file.logic-function.ts
 // does the I/O). Only checksum, thumbnail, widthPx and heightPx are ever written, never what a person typed.
 
+import { isolate } from 'src/command-center/emit';
+
 export type StoredMedia = {
   id: string;
   name: string | null;
@@ -57,8 +59,14 @@ export const DUPLICATE_TASK_TITLE = 'صورة مكررة اتشالت';
 export const SENT_DUPLICATE_TASK_TITLE = 'صورة مكررة فضلت عشان اتبعتت';
 export const duplicateTaskKey = (duplicateId: string) => `mediaDuplicate.${duplicateId}`;
 
+// A person-typed name inside Arabic text, kept as one run (Markdown drops <bdi>, not Unicode isolates); in the
+// body with Markdown's characters escaped, so `*` or `[x](y)` stay text.
+const inMarkdown = (name: string) => isolate(name.replace(/[\\`*_[\]()#|<>~!]/g, '\\$&'));
+
 export const duplicateTask = (media: StoredMedia, twin: Twin, destroyed: boolean) => {
-  const kept = twin.name ?? '';
+  const heading = destroyed ? DUPLICATE_TASK_TITLE : SENT_DUPLICATE_TASK_TITLE;
+  const name = (media.name ?? media.file?.[0]?.label ?? '').trim();
+  const kept = inMarkdown(twin.name ?? '');
   const onOtherListing = media.listingId !== null && twin.listingId !== media.listingId;
   const lines = [
     destroyed
@@ -68,12 +76,12 @@ export const duplicateTask = (media: StoredMedia, twin: Twin, destroyed: boolean
       ? [
           twin.listingId === null
             ? 'الصورة دي مش متحطة على أي عرض، حطّ لها العرض لو عايزها هنا'
-            : `الصورة دي موجودة على عرض ${twin.listing?.name ?? ''}، غيّر العرض بتاعها لو عايزها هنا`,
+            : `الصورة دي موجودة على عرض ${inMarkdown(twin.listing?.name ?? '')}، غيّر العرض بتاعها لو عايزها هنا`,
         ]
       : []),
   ];
   return {
-    title: `${destroyed ? DUPLICATE_TASK_TITLE : SENT_DUPLICATE_TASK_TITLE}: ${media.name ?? media.file?.[0]?.label ?? ''}`.trim(),
+    title: name ? `${heading}: ${isolate(name)}` : heading,
     markdown: lines.join('\n\n'),
     // The listing the duplicate was on, which the task also targets so "هنا" is where it shows.
     listingId: onOtherListing ? media.listingId : null,
