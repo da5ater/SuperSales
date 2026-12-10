@@ -5,16 +5,18 @@
 //
 //   flock ~/.cache/alameen-tmp/heavy.lock node scripts/verify.mjs [--binary <path>]
 //
-// Env: ALAMEEN_VERIFY_DATA_DIR (default ~/.cache/alameen-desktop-verify), ALAMEEN_VERIFY_PORT_BASE (3410).
+// Env: ALAMEEN_VERIFY_DATA_DIR (default ~/.cache/alameen-desktop-verify), ALAMEEN_VERIFY_PORT_BASE (3410),
+// ALAMEEN_VERIFY_PROBE_BINARY (the `probe` build, default src-tauri/target/probe/release/alameen-desktop), which
+// check W (the window tracks its size) runs on a headless Hyprland output, so nothing shows on the screen.
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  REPO_ROOT, alive, cmdline, exeName, defaultBinary, isFailed, isReady, launch, markedPids, pids, portsOf,
-  readStack, sidecarPid, sleep, stopShell, waitGone, waitPhase,
+  PACKAGE_DIR, REPO_ROOT, alive, clientsOf, cmdline, exeName, defaultBinary, headlessOutput, hyprEval, isFailed, isReady,
+  launch, linkAs, markedPids, pids, portsOf, readStack, sidecarPid, sleep, stopShell, waitGone, waitPhase,
 } from './lib.mjs';
 
 const argBinary = process.argv.indexOf('--binary');
@@ -66,6 +68,91 @@ async function readyShell(opts) {
   return { child, stack };
 }
 
+const secrets = () => JSON.parse(readFileSync(join(dataDir, 'secrets.json'), 'utf8'));
+function sql(query) {
+  return execFileSync('psql', ['-h', '127.0.0.1', '-p', String(ports.pg), '-U', 'postgres', '-d', 'default', '-v', 'ON_ERROR_STOP=1', '-qtAc', query], {
+    encoding: 'utf8', env: { ...process.env, PGPASSWORD: secrets().pg_password },
+  }).trim();
+}
+const shellLogSize = () => (existsSync(join(dataDir, 'logs/shell.log')) ? statSync(join(dataDir, 'logs/shell.log')).size : 0);
+const appVersion = JSON.parse(readFileSync(join(REPO_ROOT, 'packages/twenty-apps/alameen/package.json'), 'utf8')).version;
+
+// "Ours": the workspace the shell opens is عقارات الأمين as up.sh makes it. app.sh --check (read-only) proves the
+// app at this version, every object, field and index, and Twenty's metadata (menu, labels) as make-it-ours
+// wants it; then Twenty's sample people are gone and our Arabic sample is there.
+function checkOurs() {
+  const scriptEnv = { ...process.env, ALAMEEN_BACKEND: 'native', ALAMEEN_ENV_FILE: join(dataDir, 'run/alameen.env'), ALAMEEN_TMPDIR: join(dataDir, 'tmp') };
+  let appCheck;
+  try {
+    appCheck = { ok: true, out: execFileSync('bash', [join(REPO_ROOT, 'alameen/dev/app.sh'), '--check'], { encoding: 'utf8', env: scriptEnv, stdio: ['ignore', 'pipe', 'pipe'] }) };
+  } catch (e) {
+    appCheck = { ok: false, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
+  }
+  const prefill = readFileSync(join(REPO_ROOT, 'packages/twenty-apps/alameen/src/make-it-ours/prefill.ts'), 'utf8');
+  const twentyPeople = prefill.match(/people: \[([^\]]*)\]/)[1].match(/[0-9a-f-]{36}/g);
+  const email = JSON.parse(readFileSync(join(REPO_ROOT, 'alameen/dev/accounts.json'), 'utf8')).ours.owner.email;
+  const schema = sql(`select w."databaseSchema" from core.workspace w join core."userWorkspace" uw on uw."workspaceId" = w.id
+    join core."user" u on u.id = uw."userId" where u.email = '${email}' and uw."deletedAt" is null order by uw."createdAt" limit 1`);
+  const [demo, sample, total] = sql(`select count(*) filter (where id = any(array[${twentyPeople.map((i) => `'${i}'`).join(',')}]::uuid[])) || ' ' ||
+    count(*) filter (where "nameFirstName" || ' ' || "nameLastName" like '%(عينة)%') || ' ' || count(*) from "${schema}".person where "deletedAt" is null`).split(' ').map(Number);
+  const state = JSON.parse(readFileSync(join(dataDir, 'state.json'), 'utf8'));
+  const okLine = appCheck.out.split('\n').find((l) => l.startsWith('ok ')) ?? appCheck.out.trim().split('\n').slice(-3).join(' | ');
+  record('ours', appCheck.ok && demo === 0 && sample > 0 && state.app === appVersion && state.seed === appVersion,
+    `app.sh --check: ${appCheck.ok ? 'exit 0' : 'FAILED'} "${okLine.slice(0, 160)}"; live people ${total}: Twenty's demo ${demo}, our sample ${sample}; state.json app ${state.app}, seed ${state.seed} (want ${appVersion})`);
+}
+
+// W: the page fills the window whatever size the compositor gives it. On a headless Hyprland output (window
+// rules by class send our windows there), with the probe build reporting window.innerWidth/innerHeight.
+async function checkWindow() {
+  const probeBinary = process.env.ALAMEEN_VERIFY_PROBE_BINARY ?? join(PACKAGE_DIR, 'src-tauri/target/probe/release/alameen-desktop');
+  if (!process.env.HYPRLAND_INSTANCE_SIGNATURE) return record('W', true, 'SKIPPED: not a Hyprland session');
+  if (!existsSync(probeBinary)) return record('W', false, `no probe build at ${probeBinary}`);
+  const cls = 'alameen-desktop-verify';
+  const fillerCls = 'alameen-verify-filler';
+  const output = await headlessOutput('ALAMEEN-VERIFY', [{ cls }, { cls: fillerCls }]);
+  const bin = linkAs(probeBinary, join(dataDir, 'tmp'), cls);
+  const probeFile = join(dataDir, 'tmp', 'size-probe.js');
+  writeFileSync(probeFile, `(() => { const r = (event) => { document.title = 'alameen-probe:' + JSON.stringify({ event, at: Date.now(), w: innerWidth, h: innerHeight }); };
+    r('loaded'); addEventListener('resize', () => r('resize')); setInterval(() => r('tick'), 1000); })();`);
+  const probeLog = join(dataDir, 'logs/probe.jsonl');
+  rmSync(probeLog, { force: true });
+  const child = launch({ binary: bin, dataDir, portBase, args: [], env: { ALAMEEN_DESKTOP_PROBE: probeFile }, logName: 'verify-window' });
+  let filler;
+  try {
+    await waitPhase(dataDir, child.pid, isReady, READY_MS);
+    const until = Date.now() + 60_000;
+    while (!existsSync(probeLog) && Date.now() < until) await sleep(500);
+    const lastProbe = () => JSON.parse(readFileSync(probeLog, 'utf8').trim().split('\n').at(-1));
+    const shot = join(dataDir, 'tmp', 'window.png');
+    const measure = async (label) => {
+      await sleep(3000);
+      const [win] = clientsOf(cls);
+      const page = lastProbe();
+      execFileSync('grim', ['-g', `${win.at[0]},${win.at[1]} ${win.size[0]}x${win.size[1]}`, shot]);
+      // A band the page does not paint is pure black (0); Twenty's darkest paint is above that.
+      const bottom = Number(execFileSync('magick', [shot, '-gravity', 'south', '-crop', `${win.size[0]}x4+0+0`, '-format', '%[fx:maxima*255]', 'info:'], { encoding: 'utf8' }));
+      const ok = page.w === win.size[0] && page.h === win.size[1] && bottom > 0;
+      record('W', ok, `${label}: window ${win.size.join('x')}${win.floating ? ' floating' : ' tiled'}, page ${page.w}x${page.h}, bottom rows max ${bottom}`);
+      return win;
+    };
+    let win = await measure('alone');
+    filler = spawn('foot', ['--app-id', fillerCls, 'sleep', '600'], { stdio: 'ignore' });
+    await sleep(2000);
+    win = await measure('tiled beside another window');
+    filler.kill('SIGTERM');
+    await sleep(1000);
+    hyprEval(`hl.dispatch(hl.dsp.window.float({ action = 'on', window = 'address:${win.address}' }))`);
+    hyprEval(`hl.dispatch(hl.dsp.window.resize({ x = 1500, y = 900, window = 'address:${win.address}' }))`);
+    await measure('floating, resized to 1500x900');
+    hyprEval(`hl.dispatch(hl.dsp.window.resize({ x = 820, y = 620, window = 'address:${win.address}' }))`);
+    await measure('floating, resized to 820x620');
+  } finally {
+    filler?.kill('SIGTERM');
+    await stopShell(child, dataDir);
+    output.remove();
+  }
+}
+
 const failures = [];
 async function check(name, fn) {
   try {
@@ -102,6 +189,10 @@ await check('main', async () => {
   step('launch (backend only) to Ready');
   let { child, stack } = await readyShell();
   console.log(`  ready in shell pid ${child.pid}`);
+  const logAfterFirstReady = shellLogSize();
+
+  step('ours: the workspace is عقارات الأمين as up.sh makes it (app.sh, make-it-ours, seed)');
+  checkOurs();
 
   step('10: every sidecar listens on 127.0.0.1 only');
   const marked = markedPids(dataDir);
@@ -196,6 +287,16 @@ await check('main', async () => {
   const secs = (Date.now() - t0) / 1000;
   record('14', res.result?.code === 0 && secs < 60 && res.leftovers.length === 0 && !alive(stoppedServer),
     `shutdown took ${secs.toFixed(1)} s (budget 60 s), marked left ${res.leftovers.length}`);
+
+  step('ours: the relaunches above ran neither app.sh nor seed.mjs (keyed on the app version)');
+  const later = readFileSync(join(dataDir, 'logs/shell.log'), 'utf8').slice(logAfterFirstReady);
+  const reran = later.split('\n').filter((l) => /step: .*(app\.sh|seed\.mjs)/.test(l));
+  record('ours', reran.length === 0, `relaunches after the first Ready: ${(later.match(/"phase":"Ready"/g) ?? []).length}, app.sh or seed.mjs runs among them: ${reran.length}`);
+});
+
+await check('window', async () => {
+  step('W: the page fills the window at every size (headless Hyprland output, probe build)');
+  await checkWindow();
 });
 
 step('1: only our exact marker is ever signalled');
@@ -215,11 +316,12 @@ if (leftovers.length) {
 }
 
 console.log('\ninvariant | result | evidence');
-for (const inv of ['1', '2', '3', '4', '5', '8', '9', '10', '13', '14']) {
+const ALL = ['1', '2', '3', '4', '5', '8', '9', '10', '13', '14', 'ours', 'W'];
+for (const inv of ALL) {
   const r = results.get(inv);
   console.log(`${inv.padEnd(9)} | ${r ? (r.ok ? 'PASS' : 'FAIL') : 'FAIL (not reached)'} | ${r?.detail ?? ''}`);
 }
 for (const f of failures) console.log(`error: ${f}`);
-const ok = failures.length === 0 && ['1', '2', '3', '4', '5', '8', '9', '10', '13', '14'].every((i) => results.get(i)?.ok);
+const ok = failures.length === 0 && ALL.every((i) => results.get(i)?.ok);
 console.log(ok ? '\nALL PASS' : '\nFAILED');
 process.exit(ok ? 0 : 1);

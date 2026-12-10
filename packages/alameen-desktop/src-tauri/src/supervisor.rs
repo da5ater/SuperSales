@@ -33,6 +33,10 @@ pub enum ProvisionStep {
     Workspaces,
     Migrations,
     CronTrigger,
+    /// alameen/dev/app.sh: the alameen app, make-it-ours (Twenty's sample records, our menu and labels).
+    AppInstall,
+    /// alameen/dev/seed.mjs: onboarding done, Dad and the verify login joined, the Arabic sample.
+    Seed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

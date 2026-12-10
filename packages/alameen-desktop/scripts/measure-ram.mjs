@@ -18,8 +18,8 @@ import { homedir, freemem, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import {
-  PACKAGE_DIR, REPO_ROOT, cmdline, exeName, descendants, isFailed, isReady, launch, markedPids, pids, sleep, stopShell,
-  waitPhase,
+  PACKAGE_DIR, REPO_ROOT, cmdline, exeName, descendants, headlessOutput, isFailed, isReady, launch, linkAs, markedPids, pids,
+  sleep, stopShell, waitPhase,
 } from './lib.mjs';
 
 const arg = (name, fallback) => {
@@ -100,7 +100,7 @@ async function shellRun() {
   rmSync(join(dataDir, 'webview'), { recursive: true, force: true }); // fresh profile, like the browser arm
   const probeLog = join(dataDir, 'logs/probe.jsonl');
   rmSync(probeLog, { force: true });
-  const shell = launch({ binary, dataDir, portBase, args: [], env: { ALAMEEN_DESKTOP_PROBE: scenarioFile }, logName: 'measure' });
+  const shell = launch({ binary: shellBinary, dataDir, portBase, args: [], env: { ALAMEEN_DESKTOP_PROBE: scenarioFile }, logName: 'measure' });
   const events = () => (existsSync(probeLog) ? readFileSync(probeLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   try {
     await waitPhase(dataDir, shell.pid, (p) => isReady(p) || isFailed(p), 15 * 60_000);
@@ -119,7 +119,10 @@ async function chromiumRun() {
   let context;
   try {
     await waitPhase(dataDir, backend.pid, (p) => isReady(p) || isFailed(p), 15 * 60_000);
-    context = await chromium.launchPersistentContext(profile, { headless: false, viewport: { width: 1280, height: 800 } });
+    // Same display and window as the shell arm: Wayland, our class's window rule (headless output, 1280x800).
+    context = await chromium.launchPersistentContext(profile, {
+      headless: false, viewport: { width: 1280, height: 800 }, args: ['--ozone-platform=wayland', `--class=${CHROMIUM_CLASS}`],
+    });
     const events = [];
     await context.exposeBinding('__alameenReport', (_, payload) => events.push(payload));
     await context.addInitScript({ content: `addEventListener('load', () => { ${scenario} });` });
@@ -185,12 +188,27 @@ if (!existsSync(binary)) {
   console.error(`no probe build at ${binary}: build it with --features probe (see README)`);
   process.exit(2);
 }
+if (!process.env.HYPRLAND_INSTANCE_SIGNATURE || !process.env.WAYLAND_DISPLAY) {
+  console.error('measure-ram draws both arms on a headless Hyprland output: run it inside a Hyprland session');
+  process.exit(2);
+}
+// Both arms' windows go to a headless output, floating at 1280x800, so nothing shows on the user's screen
+// and both clients render the same size. The shell's window class comes from a link named after it.
+const SHELL_CLASS = 'alameen-desktop-measure';
+const CHROMIUM_CLASS = 'alameen-measure-chromium';
+const SIZE = ', float = true, size = { 1280, 800 }';
+const output = await headlessOutput('ALAMEEN-MEASURE', [{ cls: SHELL_CLASS, extra: SIZE }, { cls: CHROMIUM_CLASS, extra: SIZE }]);
+mkdirSync(join(dataDir, 'tmp'), { recursive: true });
+const shellBinary = linkAs(binary, join(dataDir, 'tmp'), SHELL_CLASS);
+process.on('exit', () => output.remove());
 const out = {
   measuredAt: new Date().toISOString(),
   unit: 'PSS from /proc/<pid>/smaps_rollup, kB; RSS beside it',
   heaps: { serverMb: 1024, workerMb: 768, pgSharedBuffersMb: 128, valkeyMaxmemoryMb: 128 },
   scenario: { idleMs: IDLE_MS, samples: SAMPLES, sampleGapMs: SAMPLE_GAP_MS, dwellMs: DWELL_MS, settleMs: SETTLE_MS },
   versions: versions(),
+  // Both clients draw on the same headless output; the compositor's own memory is in neither arm.
+  display: `wayland ${process.env.WAYLAND_DISPLAY}, headless Hyprland output ALAMEEN-MEASURE, windows floating at 1280x800`,
   machineBefore: machine(),
   arms: {},
 };
@@ -239,6 +257,7 @@ const md = [
   '',
   `Heaps: server ${out.heaps.serverMb} MB, worker ${out.heaps.workerMb} MB, shared_buffers ${out.heaps.pgSharedBuffersMb} MB, Valkey maxmemory ${out.heaps.valkeyMaxmemoryMb} MB.`,
   `Versions: ${Object.entries(out.versions).map(([k, v]) => `${k} ${v}`).join('; ')}.`,
+  `Display: ${out.display}. Invariant 7 probe in the shell: ${out.arms.shell?.[0]?.ipc ?? 'n/a'}.`,
   `Machine before: ${JSON.stringify(out.machineBefore)}. Other node and postgres processes share library pages and lower PSS.`,
   'Stack = every process with the instance marker (postgres, its backends, Valkey, server, worker, front server).',
   'Client = the shell and its WebKit processes, or Chromium\'s process tree. Idle = 60 s after a proven sign-in;',

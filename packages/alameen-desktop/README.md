@@ -44,8 +44,16 @@ src-tauri/target/release/alameen-desktop --backend-only
 ```
 
 The first launch on an empty data dir runs `initdb`, the schema, instance commands and the two dev
-workspaces from `alameen/dev/accounts.json` (owner mohamed@alameen.dev, locale ar-SA). Later launches only
-run instance commands when `dist/main.js` changed, then schedule Twenty's cron trigger if missing.
+workspaces from `alameen/dev/accounts.json` (owner mohamed@alameen.dev, locale ar-SA), schedules Twenty's
+cron trigger, then makes the workspace ours the way `up.sh` does: `alameen/dev/app.sh` (builds and installs
+the alameen app; make-it-ours trashes Twenty's sample records and sets our menu and labels) and
+`alameen/dev/seed.mjs` (onboarding, Dad and the verify login, the Arabic sample), both with
+`ALAMEEN_BACKEND=native`. Later launches run instance commands only when `dist/main.js` changed, and
+app.sh and seed.mjs only when the app's version (its `package.json`) changed (`state.json` keys `app`,
+`seed`). The app needs its own dependencies once: `cd packages/twenty-apps/alameen && yarn install`.
+
+A data dir made before the shell ran app.sh keeps Twenty's sample records: make-it-ours only trashes them
+in a workspace's first hour. Delete such a data dir to start over.
 
 ## Config
 
@@ -66,17 +74,25 @@ port would sign the user out. A taken port fails on the splash with the port and
 The data dir holds `desktop.lock` (one shell per data dir), `instance-id` (the marker every sidecar carries
 as `ALAMEEN_DESKTOP_INSTANCE`), `secrets.json` (0600, made once), `state.json`, `stack.json` (phase and live
 sidecars), `pg/`, `redis/`, `run/.env` (Twenty's env, rewritten every launch; every node sidecar runs with
-cwd `run/` so Twenty's `.env` loader reads this file, not the repo's), `storage/`, `tmp/`, `logs/`, `webview/`.
+cwd `run/` so Twenty's `.env` loader reads this file, not the repo's), `run/alameen.env` (ports and secrets
+for alameen/dev's scripts, 0600), `app/` (those scripts' own state and logs), `storage/`, `tmp/`, `logs/`,
+`webview/`.
 
 ## Checks
 
 ```bash
 cd src-tauri && cargo test                                       # supervisor, restart policy, leftovers, config
-flock ~/.cache/alameen-tmp/heavy.lock node scripts/verify.mjs    # invariants 1-5, 8-10, 13, 14 on the built binary
+flock ~/.cache/alameen-tmp/heavy.lock node scripts/verify.mjs    # invariants 1-5, 8-10, 13, 14, ours, W
 # RAM, shell vs Chromium (needs the probe build and Playwright's Chromium in PLAYWRIGHT_BROWSERS_PATH)
 CARGO_TARGET_DIR=$PWD/src-tauri/target/probe npx tauri build --no-bundle --features probe
 flock ~/.cache/alameen-tmp/heavy.lock node scripts/measure-ram.mjs
 ```
+
+verify's `ours` check runs `app.sh --check` against the stack and counts Twenty's sample people (want 0)
+and ours; `W` needs a Hyprland session and the probe build: it makes a headless output, sends its windows
+there by window rule, and compares the page's `innerWidth`/`innerHeight` with the window's size, tiled alone,
+tiled beside another window, and floating at 1500x900 and 820x620 (the rules stay until Hyprland reloads;
+they only match verify's own window classes).
 
 ## Differences from the design (B4 design, opus runner)
 
@@ -106,6 +122,14 @@ flock ~/.cache/alameen-tmp/heavy.lock node scripts/measure-ram.mjs
   `WEBKIT_DISABLE_DMABUF_RENDERER=1` on Linux unless it is already set.
 - **stack.json.** The design's `sidecars.json` is `stack.json` and also carries the stack phase, which
   verify reads to follow a headless stack.
+- **AppInstall and Seed in this PR** (the design put them in PR 2). Mohamed's bar is "opens our
+  workspace". The seam is the design's: `alameen/dev/lib.sh` gains `ALAMEEN_BACKEND=native`, under which
+  `dev_sql`/`dev_redis` talk to the shell's Postgres and Valkey with native `psql`/`redis-cli` and the
+  ports, secrets, state dir and server cwd come from `ALAMEEN_ENV_FILE`; without it they run exactly the
+  docker commands as before. app.sh, workspace-key.sh, api-key.mjs and seed.mjs use it.
+- **Minimum window size 800x600**, not 1024x700. Hyprland tiles a window to half of a 1920 screen (941 px)
+  whatever its minimum, and GTK then lays the page out at the minimum width and clips its right side,
+  which in Arabic is the sidebar.
 
 ## Windows gaps (unproven; the slice is Linux only)
 
@@ -120,15 +144,13 @@ flock ~/.cache/alameen-tmp/heavy.lock node scripts/measure-ram.mjs
   trouble; keep the data dir at `%LOCALAPPDATA%\com.alameen.desktop`.
 - The single-instance socket is Unix only; Windows needs a named pipe.
 - WebView2: bootstrapper in the installer, its own user-data folder for `data_directory`.
-- `app.sh` and `seed.mjs` (bash, docker compose exec) need node ports.
+- `app.sh` (bash) needs a node port or Git Bash; `seed.mjs` and `api-key.mjs` are node already.
 - Installer (NSIS/MSI), signing, auto-update.
 
 ## Follow-ups
 
-1. PR 2: `app.sh` + `seed.mjs` seam for the native backend (`ALAMEEN_BACKEND=native`), `AppInstall` and
-   `Seed` steps; rerun measure-ram with the Property object installed.
-2. Staged one-origin server tree (drops the front process).
-3. Windows bundle (the gap list above).
-4. Product provisioning without dev accounts before any office install.
-5. Installer and signing, auto-update, tray, external links to the system browser, heap tuning from the
+1. Staged one-origin server tree (drops the front process).
+2. Windows bundle (the gap list above).
+3. Product provisioning without dev accounts before any office install.
+4. Installer and signing, auto-update, tray, external links to the system browser, heap tuning from the
    measured numbers.

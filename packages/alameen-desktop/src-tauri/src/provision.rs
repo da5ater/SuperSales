@@ -26,6 +26,11 @@ pub struct Secrets {
 pub struct State {
     pub first_run_complete: bool,
     pub server_stamp: Option<String>,
+    /// The alameen app version app.sh last completed with, and the one seed.mjs last completed with.
+    #[serde(default)]
+    pub app: Option<String>,
+    #[serde(default)]
+    pub seed: Option<String>,
 }
 
 pub struct Provisioner {
@@ -35,7 +40,8 @@ pub struct Provisioner {
     env: BTreeMap<String, String>,
 }
 
-/// The stack's plan: init, Postgres and Valkey, first run or migrations, Server and Worker, Front, cron.
+/// The stack's plan: init, Postgres and Valkey, first run or migrations, Server and Worker, Front, cron, then
+/// the alameen app and seed (they talk to the running server, and app.sh checks the cron trigger).
 pub fn plan() -> Vec<PlanStep> {
     use crate::sidecar::SidecarId::*;
     vec![
@@ -51,6 +57,8 @@ pub fn plan() -> Vec<PlanStep> {
         PlanStep::Start(vec![Server, Worker]),
         PlanStep::Start(vec![Front]),
         PlanStep::Provision(ProvisionStep::CronTrigger),
+        PlanStep::Provision(ProvisionStep::AppInstall),
+        PlanStep::Provision(ProvisionStep::Seed),
     ]
 }
 
@@ -142,7 +150,54 @@ impl Provisioner {
         }
         set("STORAGE_TYPE", "local".into());
         set("STORAGE_LOCAL_PATH", self.paths.storage.to_string_lossy().into_owned());
-        write_private(&self.paths.env_file, render_env(&example, &o).as_bytes())
+        write_private(&self.paths.env_file, render_env(&example, &o).as_bytes())?;
+        self.write_app_env(&secrets)
+    }
+
+    /// The env file alameen/dev's scripts read with ALAMEEN_BACKEND=native (lib.sh): bash sources it and
+    /// seed.mjs splits it on `=`, so values stay unquoted and must hold no shell-special characters.
+    fn write_app_env(&self, secrets: &Secrets) -> Result<(), StackError> {
+        let ports = self.cfg.ports();
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        let values = [
+            ("SERVER_PORT", ports.server.to_string()),
+            ("FRONT_PORT", ports.front.to_string()),
+            ("PG_PORT", ports.pg.to_string()),
+            ("REDIS_PORT", ports.redis.to_string()),
+            ("APP_SECRET", secrets.app_secret.clone()),
+            ("PG_PASSWORD", secrets.pg_password.clone()),
+            ("RUN_DIR", path(&self.paths.app_run)),
+            ("SERVER_CWD", path(&self.paths.run)),
+        ];
+        let mut text = String::new();
+        for (key, value) in values {
+            if !value.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)) {
+                return Err(StackError::new(format!(
+                    "{key} ({value}) has a character alameen/dev's scripts cannot take: move the data dir to a plain path"
+                )));
+            }
+            text.push_str(&format!("{key}={value}\n"));
+        }
+        write_private(&self.paths.app_env, text.as_bytes())
+    }
+
+    /// The alameen app's version from its package.json, the key of AppInstall and Seed.
+    fn app_version(&self) -> Result<String, StackError> {
+        let path = self.cfg.runtime.app_dir().join("package.json");
+        std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .and_then(|v| v["version"].as_str().map(str::to_string))
+            .ok_or_else(|| StackError::new(format!("{} has no version", path.display())))
+    }
+
+    /// Env for alameen/dev's scripts: the native backend and the shell's own tmp dir.
+    fn script_env(&self) -> BTreeMap<String, String> {
+        BTreeMap::from([
+            ("ALAMEEN_BACKEND".to_string(), "native".to_string()),
+            ("ALAMEEN_ENV_FILE".to_string(), self.paths.app_env.to_string_lossy().into_owned()),
+            ("ALAMEEN_TMPDIR".to_string(), self.paths.tmp.to_string_lossy().into_owned()),
+        ])
     }
 
     async fn init_db(&self, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
@@ -225,7 +280,11 @@ impl Provisioner {
                 let env = BTreeMap::from([("TWENTY_SERVER_DIST".to_string(), dist.to_string_lossy().into_owned())]);
                 self.node(&[script.into()], &env, &init_log, cancel).await?;
                 self.check_shape(&init_log).await?;
-                self.save_state(&State { first_run_complete: true, server_stamp: Some(self.server_stamp()?) })
+                self.save_state(&State {
+                    first_run_complete: true,
+                    server_stamp: Some(self.server_stamp()?),
+                    ..State::default()
+                })
             }
             ProvisionStep::Migrations if state.first_run_complete => {
                 let stamp = self.server_stamp()?;
@@ -234,7 +293,7 @@ impl Provisioner {
                     let _ = std::fs::write(&log, "");
                     let args = [command_js, "run-instance-commands".into(), "--force".into()];
                     self.node(&args, &none, &log, cancel).await?;
-                    self.save_state(&State { first_run_complete: true, server_stamp: Some(stamp) })?;
+                    self.save_state(&State { server_stamp: Some(stamp), ..self.state()? })?;
                 }
                 self.check_shape(&init_log).await
             }
@@ -248,6 +307,27 @@ impl Provisioner {
                 }
                 let log = self.paths.logs.join("cron.log");
                 self.node(&[command_js, "cron:trigger:start-cron-trigger".into()], &none, &log, cancel).await
+            }
+            // app.sh and seed.mjs are idempotent but slow (an app build, sign-ins): run each once per app version.
+            ProvisionStep::AppInstall => {
+                let version = self.app_version()?;
+                if state.app.as_deref() == Some(&version) {
+                    return Ok(());
+                }
+                let log = self.paths.logs.join("app.log");
+                let script = self.cfg.runtime.dev_dir().join("app.sh");
+                self.command(Path::new("bash"), &[script.into()], &self.script_env(), &log, true, cancel).await?;
+                self.save_state(&State { app: Some(version), ..self.state()? })
+            }
+            ProvisionStep::Seed => {
+                let version = self.app_version()?;
+                if state.seed.as_deref() == Some(&version) {
+                    return Ok(());
+                }
+                let log = self.paths.logs.join("seed.log");
+                let script = self.cfg.runtime.dev_dir().join("seed.mjs");
+                self.command(&self.bins.node, &[script.into()], &self.script_env(), &log, true, cancel).await?;
+                self.save_state(&State { seed: Some(version), ..self.state()? })
             }
             _ => Ok(()),
         }

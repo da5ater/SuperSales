@@ -296,7 +296,10 @@ mod window {
                     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("splash.html".into()))
                         .title("الأمين")
                         .inner_size(1280.0, 800.0)
-                        .min_inner_size(1024.0, 700.0)
+                        // A tiling compositor ignores the minimum (Hyprland tiles a window to half of a
+                        // 1920 screen, 941 px) and GTK then lays the page out at the minimum and clips
+                        // it. 800 x 600 keeps half-screen tiling above it; Twenty's own breakpoint is 768.
+                        .min_inner_size(800.0, 600.0)
                         .data_directory(paths.webview.clone())
                         .on_navigation(move |url| {
                             let ok = allowed(url);

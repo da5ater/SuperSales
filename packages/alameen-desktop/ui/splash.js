@@ -9,6 +9,8 @@ const STEPS = [
   ['Starting:Server', 'تشغيل الخادم'],
   ['Starting:Worker', 'تشغيل المهام الخلفية'],
   ['Starting:Front', 'تشغيل الواجهة'],
+  ['Provisioning:AppInstall', 'تثبيت تطبيق الأمين'],
+  ['Provisioning:Seed', 'تجهيز بيانات البداية'],
   ['Ready', 'جاهز'],
 ];
 
@@ -17,7 +19,10 @@ const $ = (id) => document.getElementById(id);
 let reached = -1;
 
 function key({ phase, detail }) {
-  return phase === 'Starting' ? `Starting:${detail}` : phase;
+  if (phase === 'Starting') return `Starting:${detail}`;
+  // AppInstall and Seed have their own lines; every other provisioning step is "إعداد مساحة العمل".
+  if (phase === 'Provisioning' && STEPS.some(([k]) => k === `Provisioning:${detail}`)) return `Provisioning:${detail}`;
+  return phase;
 }
 
 function render(state) {

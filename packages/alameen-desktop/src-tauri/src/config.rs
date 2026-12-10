@@ -41,6 +41,9 @@ impl Runtime {
     pub fn dev_dir(&self) -> PathBuf {
         self.repo_root().join("alameen/dev")
     }
+    pub fn app_dir(&self) -> PathBuf {
+        self.repo_root().join("packages/twenty-apps/alameen")
+    }
 }
 
 /// Fixed per data dir, never shifted: the front origin is the webview's storage key, so a moved port signs
@@ -88,6 +91,8 @@ pub struct DataPaths {
     pub redis: PathBuf,
     pub run: PathBuf,
     pub env_file: PathBuf,
+    pub app_env: PathBuf,
+    pub app_run: PathBuf,
     pub storage: PathBuf,
     pub tmp: PathBuf,
     pub logs: PathBuf,
@@ -110,6 +115,8 @@ impl DataPaths {
             redis: p("redis"),
             run: p("run"),
             env_file: p("run/.env"),
+            app_env: p("run/alameen.env"),
+            app_run: p("app"),
             storage: p("storage"),
             tmp: p("tmp"),
             logs: p("logs"),

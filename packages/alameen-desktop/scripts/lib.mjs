@@ -1,6 +1,6 @@
 // Shared by verify.mjs and measure-ram.mjs: launch the shell, read its stack.json, find our processes.
-import { spawn } from 'node:child_process';
-import { existsSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -164,4 +164,35 @@ export async function stopShell(child, dataDir, timeoutMs = 70_000) {
   if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
   const result = await Promise.race([child.exited, sleep(timeoutMs).then(() => null)]);
   return { result, leftovers: markedPids(dataDir) };
+}
+
+// Hyprland: a headless output whose workspace takes the windows of the given classes (window rules), so test
+// windows never show on the user's screen. GTK takes the Wayland app id from the executable's name, so a
+// link named after the class gives the shell its own app id. The rules stay until Hyprland reloads its
+// config; they only match these test classes.
+export const hypr = (...args) => execFileSync('hyprctl', args, { encoding: 'utf8' });
+export function hyprEval(lua) {
+  const out = hypr('eval', lua).trim();
+  if (out !== 'ok') throw new Error(`hyprctl eval ${lua}: ${out}`);
+}
+export const clientsOf = (cls) => JSON.parse(hypr('clients', '-j')).filter((c) => c.class === cls);
+export async function headlessOutput(name, rules) {
+  if (!JSON.parse(hypr('monitors', '-j')).some((m) => m.name === name)) hypr('output', 'create', 'headless', name);
+  await sleep(1000);
+  const ws = JSON.parse(hypr('monitors', '-j')).find((m) => m.name === name).activeWorkspace.id;
+  for (const { cls, extra = '' } of rules) hyprEval(`hl.window_rule({ match = { class = "^${cls}$" }, workspace = "${ws} silent"${extra} })`);
+  return {
+    ws,
+    remove() {
+      try {
+        hypr('output', 'remove', name);
+      } catch {}
+    },
+  };
+}
+export function linkAs(binary, dir, name) {
+  const link = join(dir, name);
+  rmSync(link, { force: true });
+  symlinkSync(binary, link);
+  return link;
 }

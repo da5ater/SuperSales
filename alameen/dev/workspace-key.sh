@@ -6,7 +6,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
 WS="${1:?usage: workspace-key.sh <workspaceId>}"
-sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null; }
+sql() { dev_sql "$1"; }
 
 key="$(workspace_key_id "$WS")"
 if [ -z "$key" ]; then
@@ -18,8 +18,8 @@ if [ -z "$key" ]; then
               where w.id = '$WS' returning \"apiKeyId\"")"
   [ -n "$key" ] || die "could not create a dev key for workspace $WS (no such workspace, or no Admin role)"
   # The server caches each workspace's keys and their roles in Redis: drop those entries so it reloads them.
-  stale="$(dc exec -T redis redis-cli --scan --pattern "engine:workspace:*:$WS:*" | grep -E 'api-key|role' || true)"
-  [ -z "$stale" ] || dc exec -T redis redis-cli DEL $stale >/dev/null
+  stale="$(dev_redis --scan --pattern "engine:workspace:*:$WS:*" | grep -E 'api-key|role' || true)"
+  [ -z "$stale" ] || dev_redis DEL $stale >/dev/null
   # The server memoizes cache reads for up to 10 s, so wait until it accepts the new key.
   token="$(node "$DEV_DIR/api-key.mjs" "$WS" "$key")"
   for _ in $(seq 1 30); do
