@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isNew, type ListingRow, newestAt, NEW_WINDOW_MS, selectNew, toCard, userIdOfToken } from 'src/pulse/new-listings';
+import { isNew, type ListingRow, msUntilNextExpiry, newestAt, NEW_WINDOW_MS, selectNew, toCard, userIdOfToken } from 'src/pulse/new-listings';
 
 const NOW = new Date('2026-12-10T12:00:00.000Z');
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
@@ -112,5 +112,20 @@ describe('userIdOfToken', () => {
     expect(userIdOfToken(token({ userId: 5 }))).toBeNull();
     expect(userIdOfToken('nonsense')).toBeNull();
     expect(userIdOfToken(undefined)).toBeNull();
+  });
+});
+
+describe('msUntilNextExpiry', () => {
+  it('waits for the card that passes 48 h first, one second after the edge', () => {
+    const at = (hoursAgo: number) => ({ at: new Date(NOW.getTime() - hoursAgo * 3_600_000).toISOString() });
+    expect(msUntilNextExpiry([at(1), at(47), at(10)], NOW)).toBe(3_600_000 + 1000);
+  });
+
+  it('has nothing to wait for with no cards', () => {
+    expect(msUntilNextExpiry([], NOW)).toBeNull();
+  });
+
+  it('ignores a card already past 48 h', () => {
+    expect(msUntilNextExpiry([{ at: new Date(NOW.getTime() - NEW_WINDOW_MS - 5000).toISOString() }], NOW)).toBeNull();
   });
 });

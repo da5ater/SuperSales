@@ -65,6 +65,13 @@ export const selectNew = (rows: readonly ListingRow[], seen: ReadonlySet<string>
     .sort((a, b) => newestAt(b, now)! - newestAt(a, now)! || a.id.localeCompare(b.id))
     .slice(0, limit);
 
+// Milliseconds until the first of these cards stops being new (a card is new through exactly 48 h, so it goes one
+// second after), or null when there are none. The strip reloads then, since nothing else would tell it.
+export const msUntilNextExpiry = (cards: readonly Pick<Card, 'at'>[], now: Date): number | null => {
+  const left = cards.map((card) => Date.parse(card.at) + NEW_WINDOW_MS + 1000 - now.getTime()).filter((ms) => ms > 0);
+  return left.length ? Math.min(...left) : null;
+};
+
 const DEAL: Record<string, string> = { SALE: 'بيع', RENT: 'إيجار' };
 
 // createdBy.source: how the record got here. Twenty's own values, in Arabic; one with no label shows nothing.

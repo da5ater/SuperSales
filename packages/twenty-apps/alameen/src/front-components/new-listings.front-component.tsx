@@ -2,23 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
+import { accessToken, apiUrl, callRoute, refreshAccessToken } from 'src/front-components/app-route';
 import { NEW_LISTINGS_FRONT_COMPONENT } from 'src/ids';
 import { listenToObject } from 'src/pulse/live';
-import { type Card } from 'src/pulse/new-listings';
+import { type Card, msUntilNextExpiry } from 'src/pulse/new-listings';
 
 // جديد on اليوم: the listings made or listed in the last 48 hours that this user has not opened, newest first.
 // Live: it hears Twenty's event stream for listings and reloads on each event, so a listing made through the API
 // shows without a refresh. Opening a card marks the listing seen for this user and opens it.
-
-const route = async <T,>(path: string, body: Record<string, unknown>): Promise<T> => {
-  const response = await fetch(`${process.env.TWENTY_API_URL ?? ''}/s${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.TWENTY_APP_ACCESS_TOKEN}` },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`${response.status}`);
-  return response.json() as Promise<T>;
-};
 
 const styles = {
   root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', gap: 10, overflowX: 'auto', boxSizing: 'border-box', width: '100%', alignItems: 'stretch' },
@@ -34,11 +25,13 @@ const styles = {
 
 const NewListings = () => {
   const [cards, setCards] = useState<Card[] | null>(null);
+  // The stream is up and listening: verify waits for this instead of a sleep.
+  const [live, setLive] = useState(false);
   const reload = useRef<() => void>(() => {});
 
   const load = useCallback(async () => {
     try {
-      setCards((await route<{ cards: Card[] }>('/new-listings', {})).cards);
+      setCards((await callRoute<{ cards: Card[] }>('/new-listings', {})).cards);
     } catch (error) {
       enqueueSnackbar({ message: `مقدرتش أحمل العروض الجديدة: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
     }
@@ -53,12 +46,17 @@ const NewListings = () => {
       timer = setTimeout(() => reload.current(), 250);
     };
     const stop = listenToObject({
-      url: `${process.env.TWENTY_API_URL ?? ''}/metadata`,
-      authorization: () => `Bearer ${process.env.TWENTY_APP_ACCESS_TOKEN}`,
-      objectNameSingular: 'listing',
+      url: `${apiUrl()}/metadata`,
+      authorization: accessToken,
+      refresh: refreshAccessToken,
+      // listingSeen too: a listing opened in another tab, on another device or through شافه leaves this strip.
+      objectNames: ['listing', 'listingSeen'],
       onEvent: soon,
       // Also what happened while the stream was down.
-      onConnected: soon,
+      onConnected: () => {
+        setLive(true);
+        soon();
+      },
     });
     reload.current();
     return () => {
@@ -67,12 +65,21 @@ const NewListings = () => {
     };
   }, []);
 
+  // A card passes 48 h with no event at all: reload when the next one does.
+  useEffect(() => {
+    const wait = msUntilNextExpiry(cards ?? [], new Date());
+    if (wait === null) return;
+    const timer = setTimeout(() => reload.current(), Math.max(wait, 1000));
+    return () => clearTimeout(timer);
+  }, [cards]);
+
   const open = async (card: Card) => {
     // The card leaves at once; the route writes the seen row, and the page opens only after it is saved so the
     // strip is already right when the user comes back.
     setCards((current) => current?.filter((item) => item.id !== card.id) ?? current);
     try {
-      await route('/new-listings/seen', { listingId: card.id });
+      const marked = await callRoute<{ ok: boolean; reason?: string }>('/new-listings/seen', { listingId: card.id });
+      if (!marked.ok) throw new Error(marked.reason ?? 'ماتسجلش');
     } catch (error) {
       enqueueSnackbar({ message: `مقدرتش أسجل إنك شفت العرض: ${error instanceof Error ? error.message : String(error)}`, variant: 'warning' });
     }
@@ -80,7 +87,7 @@ const NewListings = () => {
   };
 
   return (
-    <div style={styles.root} dir="rtl" data-testid="new-listings">
+    <div style={styles.root} dir="rtl" data-testid={live ? 'new-listings-live' : 'new-listings'}>
       {cards === null ? <span style={styles.muted}>بحمّل...</span> : null}
       {cards?.length === 0 ? <span style={styles.muted} data-testid="new-listings-empty">مفيش عروض جديدة</span> : null}
       {cards?.map((card) => (
