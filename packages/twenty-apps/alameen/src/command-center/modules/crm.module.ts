@@ -16,6 +16,11 @@ const stage = (side: Side, key: string | null) => (key === null ? 'من غير �
 const price = (p: Price) =>
   p.amount === null ? 'من غير سعر' : `${p.amount.toLocaleString('en-US')} ${p.currency === 'EGP' || p.currency === null ? 'ج' : p.currency}`;
 
+// "<what happened>: <name>", or the line alone when the record had no name yet: a record made with New in
+// Twenty's UI is saved empty and named afterwards, so its created event carries ''. The row's الشخص / العرض
+// link shows the record's current name either way.
+const about = (line: string, name: string) => (name.trim() ? `${line}: ${isolate(name)}` : line);
+
 // The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
 // per event; the match and freshness jobs emit their own events in the run that made the change.
 export const crm = defineModule({
@@ -26,50 +31,50 @@ export const crm = defineModule({
       version: 1,
       subject: 'person',
       source: { trigger: { eventName: 'person.created' } },
-      line: (p) => `عميل جديد: ${isolate(p.name)}`,
+      line: (p) => about(`عميل جديد`, p.name),
     }),
     'lead.stage_changed': event<{ v: 1; name: string; side: Side; from: string | null; to: string | null }>({
       version: 1,
       subject: 'person',
       source: { trigger: { eventName: 'person.updated', updatedFields: ['buyerStage', 'sellerStage'] } },
       line: (p) =>
-        `${p.side === 'buyer' ? 'مشتري' : 'بايع'} اتنقل من ${stage(p.side, p.from)} لـ ${stage(p.side, p.to)}: ${isolate(p.name)}`,
+        about(`${p.side === 'buyer' ? 'مشتري' : 'بايع'} اتنقل من ${stage(p.side, p.from)} لـ ${stage(p.side, p.to)}`, p.name),
     }),
     'listing.created': event<{ v: 1; name: string; askingPrice: Price }>({
       version: 1,
       subject: 'listing',
       source: { trigger: { eventName: 'listing.created' } },
-      line: (p) => `عرض جديد: ${isolate(p.name)}`,
+      line: (p) => about(`عرض جديد`, p.name),
     }),
     'listing.price_changed': event<{ v: 1; name: string; from: Price; to: Price }>({
       version: 1,
       subject: 'listing',
       source: { trigger: { eventName: 'listing.updated', updatedFields: ['askingPrice'] } },
-      line: (p) => `سعر العرض اتغير من ${price(p.from)} لـ ${price(p.to)}: ${isolate(p.name)}`,
+      line: (p) => about(`سعر العرض اتغير من ${price(p.from)} لـ ${price(p.to)}`, p.name),
     }),
     'wish.created': event<{ v: 1; name: string }>({
       version: 1,
       subject: 'wish',
       source: { trigger: { eventName: 'wish.created' } },
-      line: (p) => `طلب جديد: ${isolate(p.name)}`,
+      line: (p) => about(`طلب جديد`, p.name),
     }),
     'match.created': event<{ v: 1; name: string; fit: string }>({
       version: 1,
       subject: 'match',
       source: { jobs: [LOGIC_FUNCTION.matchRecent, LOGIC_FUNCTION.matchNightly] },
-      line: (p) => `مطابقة جديدة: ${isolate(p.name)}`,
+      line: (p) => about(`مطابقة جديدة`, p.name),
     }),
     'listing.unconfirmed': event<{ v: 1; name: string }>({
       version: 1,
       subject: 'listing',
       source: { jobs: [LOGIC_FUNCTION.listingFreshness] },
-      line: (p) => `عرض محتاج تأكيد من المالك: ${isolate(p.name)}`,
+      line: (p) => about(`عرض محتاج تأكيد من المالك`, p.name),
     }),
     'listing.withdrawn': event<{ v: 1; name: string }>({
       version: 1,
       subject: 'listing',
       source: { jobs: [LOGIC_FUNCTION.listingFreshness] },
-      line: (p) => `عرض اتسحب لأن محدش أكده: ${isolate(p.name)}`,
+      line: (p) => about(`عرض اتسحب لأن محدش أكده`, p.name),
     }),
   },
   commands: {},

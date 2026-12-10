@@ -87,6 +87,16 @@ describe('the module contract', () => {
     `);
   });
 
+  it('leaves the name out of a line when the record had none yet (made with New in the UI, named after)', () => {
+    for (const [key, payload] of Object.entries(SAMPLES)) {
+      const line = crm.events[key as EventKey<typeof crm>].line({ ...payload, name: '' } as never);
+      expect(line, key).toMatch(ARABIC);
+      expect(line, key).not.toMatch(/[:⁨⁩]\s*$|⁨⁩/);
+    }
+    expect(crm.events['person.created'].line({ v: 1, name: '' })).toBe('عميل جديد');
+    expect(crm.events['person.created'].line({ v: 1, name: '  ' })).toBe('عميل جديد');
+  });
+
   it('renders every event as an Arabic line with the name kept whole', () => {
     for (const [key, payload] of Object.entries(SAMPLES)) {
       const line = crm.events[key as EventKey<typeof crm>].line(payload as never);
