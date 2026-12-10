@@ -1,8 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { appBuild } from 'twenty-sdk/cli';
 import { beforeAll, describe, expect, it } from 'vitest';
+
+import { type Reaction } from 'src/command-center/contract';
+import { MODULES } from 'src/command-center/registry';
+import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
 const APP_PATH = join(__dirname, '../..');
 const ARABIC = /\p{Script=Arabic}/u;
@@ -32,9 +36,16 @@ type Manifest = {
     name: string;
     type?: string;
     objectUniversalIdentifier: string;
-    fields?: { fieldMetadataUniversalIdentifier: string; isVisible: boolean }[];
+    fields?: { fieldMetadataUniversalIdentifier: string; isVisible: boolean; position: number }[];
+    sorts?: { fieldMetadataUniversalIdentifier: string; direction: string }[];
   }[];
   navigationMenuItems?: { name?: string }[];
+  logicFunctions: {
+    universalIdentifier: string;
+    name: string;
+    databaseEventTriggerSettings?: { eventName: string; updatedFields?: string[] };
+    cronTriggerSettings?: { pattern: string };
+  }[];
   pageLayouts?: { name: string; type: string; objectUniversalIdentifier: string; tabs?: Tab[] }[];
   pageLayoutTabs?: Tab[];
 };
@@ -56,11 +67,13 @@ const HIDDEN_DEFAULT_FIELDS = new Set([
 ]);
 
 let manifest: Manifest;
+let outputDir: string;
 
 beforeAll(async () => {
   const result = await appBuild({ appPath: APP_PATH });
 
   if (!result.success) throw new Error(result.error.message);
+  outputDir = result.data.outputDir;
   manifest = JSON.parse(
     readFileSync(join(result.data.outputDir, 'manifest.json'), 'utf8'),
   );
@@ -190,4 +203,186 @@ describe('alameen manifest', () => {
 
     expect(bad).toEqual([]);
   });
+
+  // Twenty refuses the whole manifest otherwise (validate-label-identifier-field-metadata-id-flat-view-field.util.ts).
+  it("puts an app object's label field first and visible in every view that shows it", () => {
+    const labelField = new Map(manifest.objects.map((o) => [o.universalIdentifier, o.labelIdentifierFieldMetadataUniversalIdentifier]));
+    const wrong = (manifest.views ?? []).flatMap((view) => {
+      const label = labelField.get(view.objectUniversalIdentifier);
+      const fields = view.fields ?? [];
+      const own = fields.find((f) => f.fieldMetadataUniversalIdentifier === label);
+      if (!own) return [];
+      // Strictly first: Twenty refuses a tie too.
+      return own.isVisible && fields.every((f) => f === own || f.position > own.position) ? [] : [view.name];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  // The type checks the registry against ids.ts; this checks it against the fields the app really declares,
+  // so a field added to Listing, Property or another object Vivia reads, in any file and under any id,
+  // fails here until someone decides whether she may say it.
+  it('classifies every field of every object Vivia reads as sayable or private', () => {
+    const mismatched: string[] = [];
+
+    for (const [objectId, registry] of Object.entries(SAYABILITY_BY_OBJECT)) {
+      const object = manifest.objects.find((o) => o.universalIdentifier === objectId);
+      const declared = [
+        ...(object?.fields ?? []),
+        ...manifest.fields.filter((f) => f.objectUniversalIdentifier === objectId),
+      ]
+        .map((f) => f.name)
+        .filter((name) => !HIDDEN_DEFAULT_FIELDS.has(name));
+
+      for (const name of declared) if (!(name in registry)) mismatched.push(`${object?.nameSingular}.${name}: not classified`);
+      for (const name of Object.keys(registry)) if (!declared.includes(name)) mismatched.push(`${object?.nameSingular}.${name}: no such field`);
+    }
+
+    expect(mismatched).toEqual([]);
+  });
+
+  // sharp's native binary cannot be bundled: the function must load it at run time from the deps layer
+  // (src/media/thumbnail.ts). Bundled, it builds fine and fails only when a photo arrives.
+  it('leaves sharp out of the media-file bundle', () => {
+    const bundle = readFileSync(join(outputDir, 'src/logic-functions/media-file.logic-function.mjs'), 'utf8');
+
+    expect(bundle).toContain('createRequire(import.meta.url)("sharp")');
+    expect(bundle.length).toBeLessThan(100_000);
+  });
 });
+
+// The command center's rules for where events come from (#85, src/command-center/contract.ts).
+describe('command center events', () => {
+  const triggers = () => manifest.logicFunctions.filter((f) => f.databaseEventTriggerSettings);
+  const declared = MODULES.flatMap((module) =>
+    Object.entries(module.events).map(([key, spec]) => ({ type: `${module.id}.${key}`, source: spec.source })),
+  );
+  const declaredTriggers = declared.flatMap(({ type, source }) => ('trigger' in source ? [{ type, trigger: source.trigger }] : []));
+  const writes: readonly string[] = MODULES.flatMap((module) => module.writes);
+  const reactions = MODULES.flatMap((module) =>
+    Object.entries(module.reactions).map(([key, reaction]): { type: string } & Reaction => ({ type: `${module.id}.${key}`, ...reaction })),
+  );
+  const reactionOf = (f: { universalIdentifier: string }) => reactions.find((r) => r.function === f.universalIdentifier);
+  const sameTrigger = (trigger: { eventName: string; updatedFields?: readonly string[] }, eventName: string, updatedFields: readonly string[]) =>
+    trigger.eventName === eventName && JSON.stringify(trigger.updatedFields ?? []) === JSON.stringify(updatedFields);
+
+  it('runs a trigger function only for a declared event or reaction, and each declared trigger exactly once', () => {
+    const label = ({ type, trigger }: { type: string; trigger: object }) => `${type} <- ${JSON.stringify(trigger)}`;
+    const got = triggers().map((f) => {
+      const { eventName, updatedFields = [] } = f.databaseEventTriggerSettings!;
+      const reaction = reactionOf(f);
+      const match = reaction
+        ? sameTrigger(reaction.trigger, eventName, updatedFields) && reaction
+        : declaredTriggers.find(({ trigger }) => sameTrigger(trigger, eventName, updatedFields));
+      return match ? label(match) : `undeclared ${f.name}`;
+    });
+    const wanted = [...declaredTriggers, ...reactions].map(label);
+
+    expect(got.sort()).toEqual(wanted.sort());
+  });
+
+  // A reaction may say `object.*`: it keeps state that a trash, restore or destroy changes too.
+  it('names one object and one operation in every trigger, never opsEvent itself', () => {
+    for (const f of triggers()) {
+      const { eventName } = f.databaseEventTriggerSettings!;
+      expect(eventName, f.name).toMatch(reactionOf(f) ? /^[a-z][a-zA-Z]*\.(created|updated|\*)$/ : /^[a-z][a-zA-Z]*\.(created|updated)$/);
+      expect(eventName.startsWith('opsEvent.'), f.name).toBe(false);
+    }
+  });
+
+  it('opens the event list on the Arabic line, newest first', () => {
+    const object = manifest.objects.find((o) => o.nameSingular === 'opsEvent')!;
+    const views = (manifest.views ?? []).filter((v) => v.objectUniversalIdentifier === object.universalIdentifier && v.type === 'TABLE');
+    expect(views.length).toBeGreaterThan(0);
+    for (const view of views) {
+      const [first] = [...(view.fields ?? [])].sort((a, b) => a.position - b.position);
+      expect(first.fieldMetadataUniversalIdentifier, view.name).toBe(object.labelIdentifierFieldMetadataUniversalIdentifier);
+      expect(first.isVisible, view.name).toBe(true);
+      const occurredAt = object.fields.find((f) => f.name === 'occurredAt')!.universalIdentifier;
+      expect(view.sorts?.[0], view.name).toMatchObject({ fieldMetadataUniversalIdentifier: occurredAt, direction: 'DESC' });
+    }
+  });
+
+  it('runs every job event source as one of the app\'s functions', () => {
+    const functions = new Set(manifest.logicFunctions.map((f) => f.universalIdentifier));
+    const missing = declared.flatMap(({ type, source }) => ('jobs' in source ? source.jobs.filter((id) => !functions.has(id)).map((id) => `${type}: ${id}`) : []));
+
+    expect(missing).toEqual([]);
+  });
+
+  // Slice 4 reads a module as dead when a health function has not run lately, so only functions on a schedule
+  // belong there, and every one of them belongs to some module.
+  it('checks the health of exactly the app\'s scheduled functions', () => {
+    const scheduled = manifest.logicFunctions.filter((f) => f.cronTriggerSettings).map((f) => f.universalIdentifier);
+    const health = MODULES.flatMap((module) => module.health.functions);
+
+    expect(scheduled.length).toBeGreaterThan(0);
+    expect([...health].sort()).toEqual([...scheduled].sort());
+  });
+
+  // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for
+  // 200 rows). Jobs emit their own events instead. A reaction may follow a write it declares, with the reason
+  // one write starts at most one run.
+  it('never listens to an object or field the jobs write, unless a reaction declares it follows it', () => {
+    const clashes = triggers().flatMap((f) => {
+      const follows: Readonly<Record<string, string | undefined>> = reactionOf(f)?.follows ?? {};
+      const { eventName, updatedFields } = f.databaseEventTriggerSettings!;
+      const [object, operation] = eventName.split('.');
+      const listens = (write: string) => {
+        const [writeObject, writeField] = write.split('.');
+        if (writeObject !== object) return false;
+        if (operation === 'created') return writeField === '*';
+        // Twenty filters on updatedFields only for updates: `object.*` also runs on every trash, restore and
+        // destroy, which a job writes as deletedAt or `object.*`.
+        if (operation === '*' && writeField === 'deletedAt') return true;
+        return !updatedFields?.length || writeField === '*' || updatedFields.includes(writeField);
+      };
+      return writes.filter((w) => listens(w) && !follows[w]).map((w) => `${f.name} listens to ${w}`);
+    });
+
+    const stale = reactions.flatMap((r) =>
+      Object.keys(r.follows ?? {})
+        .filter((w) => !writes.includes(w))
+        .map((w) => `${r.type} follows ${w}, which no module writes`),
+    );
+
+    expect([...clashes, ...stale]).toEqual([]);
+  });
+
+  // The writes list is kept by hand; this finds every object the app's code creates or updates and checks it is
+  // listed (`object.*` for a create).
+  it('lists every object the code writes in a module\'s writes', () => {
+    const src = join(APP_PATH, 'src');
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? (e.name === '__tests__' ? [] : files(join(dir, e.name))) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
+      );
+    const lower = (name: string) => name[0].toLowerCase() + name.slice(1);
+    const missing = new Set<string>();
+
+    for (const file of files(src)) {
+      const code = readFileSync(file, 'utf8');
+      for (const [, call, singular] of code.matchAll(/\b(createMany|createOnce|updateByValue|updateByValueIds)\((?:api, )?'(\w+)'/g)) {
+        const object = lower(singular);
+        const created = call.startsWith('create');
+        if (created ? !writes.includes(`${object}.*`) : !writes.some((w) => w.startsWith(`${object}.`))) missing.add(`${object}${created ? '.*' : ''} (${file.slice(src.length + 1)})`);
+      }
+      // By filter (plural) or by id (singular), in a string not sent to the metadata API (menus, widgets: no
+      // record rows). A trash or restore writes deletedAt; a destroy, the whole row.
+      const records = /(?<!metadata\()([`'])mutation(?:(?!\1)[\s\S])*?\b(update|restore|delete|destroy)(\w+?)\((?:filter|id)\b/g;
+      for (const [, , verb, name] of code.matchAll(records)) {
+        const object = MODULE_OBJECT[lower(name)] ?? lower(name);
+        const listed =
+          verb === 'update'
+            ? writes.some((w) => w.startsWith(`${object}.`))
+            : writes.includes(`${object}.*`) || (verb !== 'destroy' && writes.includes(`${object}.deletedAt`));
+        if (!listed) missing.add(`${object} (${verb}, ${file.slice(src.length + 1)})`);
+      }
+    }
+
+    expect([...missing]).toEqual([]);
+  });
+});
+
+// Plural object names in mutations, back to the singular the writes list uses.
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard' };
+

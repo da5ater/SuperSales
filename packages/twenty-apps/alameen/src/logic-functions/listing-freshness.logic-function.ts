@@ -1,5 +1,7 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
+import { listingsAged } from 'src/command-center/crm/events';
+import { emitFromJob } from 'src/command-center/emit';
 import { LOGIC_FUNCTION, uid } from 'src/ids';
 import { createApi, WITH_DELETED } from 'src/jobs/api';
 import {
@@ -95,8 +97,12 @@ const handler = async () => {
   // listing a user changed or confirmed since the read is left alone.
   const ids = (step: FreshnessStep) => steps.filter((s) => s.step === step).map((s) => ({ id: s.listing.id, value: true }));
   const stale = `lastConfirmedAt: { lt: "${cutoff}" }`;
-  const unconfirmed = await api.updateByValue('Listing', 'Listings', ids('unconfirm'), () => ({ status: 'UNCONFIRMED' }), `status: { eq: AVAILABLE }, ${stale}`);
-  const withdrawn = await api.updateByValue('Listing', 'Listings', ids('withdraw'), () => ({ status: 'WITHDRAWN' }), `status: { eq: UNCONFIRMED }, ${stale}`);
+  const moved = (written: string[]) => {
+    const done = new Set(written);
+    return listings.filter((l) => done.has(l.id));
+  };
+  const unconfirmed = moved(await api.updateByValueIds('Listing', 'Listings', ids('unconfirm'), () => ({ status: 'UNCONFIRMED' }), `status: { eq: AVAILABLE }, ${stale}`));
+  const withdrawn = moved(await api.updateByValueIds('Listing', 'Listings', ids('withdraw'), () => ({ status: 'WITHDRAWN' }), `status: { eq: UNCONFIRMED }, ${stale}`));
 
   // Freshness tasks made before Task.taskKind existed are found once by their title and given their kind.
   const kindOfTitle = (title: string) =>
@@ -154,9 +160,13 @@ const handler = async () => {
     'assigneeId: { is: NULL }',
   );
 
+  // Each listing moved is reported as an event in this run (crm.listing.unconfirmed / withdrawn), last, so no
+  // task write waits on the events; events that cannot be written are counted in the summary.
+  const events = await emitFromJob(api, [...listingsAged('unconfirmed', unconfirmed, now), ...listingsAged('withdrawn', withdrawn, now)]);
+
   const summary = {
     read: { members: members.length, assigned: assigneeId !== null, staleListings: listings.length, openFreshnessTasks: open.length },
-    written: { tasks: tasksCreated, taskTargets: targetsCreated, unconfirmed, withdrawn, tasksDone, kindsBackfilled, tasksAssigned },
+    written: { tasks: tasksCreated, taskTargets: targetsCreated, unconfirmed: unconfirmed.length, withdrawn: withdrawn.length, events: events.emitted, eventsFailed: events.failed, tasksDone, kindsBackfilled, tasksAssigned },
     apiCalls: api.calls(),
     ms: Date.now() - started,
   };

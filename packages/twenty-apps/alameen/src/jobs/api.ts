@@ -96,14 +96,15 @@ export const createApi = () => {
   };
 
   // Sets each row's value, rows with the same value sharing an update of up to MAX_ROWS ids. `guard` (a
-  // GraphQL filter literal) is ANDed in, so a row that changed since it was read is left alone. Returns rows written.
-  const updateByValue = async <V>(
+  // GraphQL filter literal) is ANDed in, so a row that changed since it was read is left alone. Returns the ids
+  // written.
+  const updateByValueIds = async <V>(
     singular: string,
     plural: string,
     changes: readonly { id: string; value: V }[],
     data: (value: V) => Record<string, unknown>,
     guard = '',
-  ): Promise<number> => {
+  ): Promise<string[]> => {
     const byValue = new Map<string, string[]>();
     for (const { id, value } of changes) byValue.set(JSON.stringify(value), [...(byValue.get(JSON.stringify(value)) ?? []), id]);
     const writes = [...byValue].flatMap(([value, ids]) => chunks(ids).map((chunk) => ({ value: JSON.parse(value) as V, ids: chunk })));
@@ -114,12 +115,79 @@ export const createApi = () => {
           update${plural}(filter: { id: { in: $ids } ${guard} }, data: $data) { id } }`,
         { ids, data: data(value) },
       );
-      return result[`update${plural}`].length;
+      return result[`update${plural}`].map((r) => r.id);
     });
-    return written.reduce((sum, n) => sum + n, 0);
+    return written.flat();
+  };
+  // updateByValueIds, returning how many rows it wrote.
+  const updateByValue = async <V>(...args: Parameters<typeof updateByValueIds<V>>): Promise<number> => (await updateByValueIds(...args)).length;
+
+  // Uploads bytes as a temporary file for one FILES field (by its universalIdentifier), the way Twenty's own
+  // upload does; a record then links it with { fileId, label }. Needs the role's UPLOAD_FILE flag.
+  const uploadFile = async (bytes: Uint8Array, filename: string, contentType: string, fieldUniversalIdentifier: string): Promise<string> => {
+    calls++;
+    const form = new FormData();
+    form.append(
+      'operations',
+      JSON.stringify({
+        query: `mutation($file: Upload!, $field: String!) {
+          uploadFilesFieldFileByUniversalIdentifier(file: $file, fieldMetadataUniversalIdentifier: $field) { id } }`,
+        variables: { file: null, field: fieldUniversalIdentifier },
+      }),
+    );
+    form.append('map', JSON.stringify({ 0: ['variables.file'] }));
+    form.append('0', new Blob([bytes as BlobPart], { type: contentType }), filename);
+    const response = await fetch(`${process.env.TWENTY_API_URL}/metadata`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.TWENTY_APP_ACCESS_TOKEN}`, 'x-apollo-operation-name': 'upload' },
+      body: form,
+    });
+    const body = await response.json();
+
+    if (!response.ok || body.errors?.length) throw new Error(`upload ${response.status}: ${JSON.stringify(body.errors ?? body)}`);
+    return body.data.uploadFilesFieldFileByUniversalIdentifier.id;
   };
 
-  return { gql, metadata, readAll, readWhereIn, createMany, updateByValue, calls: () => calls };
+  // A file's bytes from its signed url. The url is built from Twenty's public SERVER_URL; the function reaches
+  // the server at TWENTY_API_URL, so only the path and the token are kept.
+  const download = async (signedUrl: string) => {
+    calls++;
+    const { pathname, search } = new URL(signedUrl);
+    const response = await fetch(`${process.env.TWENTY_API_URL}${pathname}${search}`);
+    if (!response.ok || !response.body) throw new Error(`download ${response.status}: ${pathname}`);
+    return response.body;
+  };
+
+  return { gql, metadata, readAll, readWhereIn, createMany, updateByValue, updateByValueIds, uploadFile, download, calls: () => calls };
+};
+
+const DUPLICATE = 'A duplicate entry was detected';
+
+// Creates rows whose ids say what they are (a Match of a pair, an event), MAX_ROWS per mutation, each id once
+// ever. A create that hits an id another run made in between fails whole: the ids already there, trashed ones
+// included, count as done and the rest is created again. Returns rows created.
+export const createOnce = async (
+  api: Pick<ReturnType<typeof createApi>, 'createMany' | 'readWhereIn'>,
+  singular: string,
+  plural: string,
+  rows: readonly ({ id: string } & object)[],
+): Promise<number> => {
+  const readPlural = plural[0].toLowerCase() + plural.slice(1);
+  let created = 0;
+  for (const chunk of chunks(rows)) {
+    let left = chunk;
+    for (let attempt = 1; left.length; attempt++) {
+      try {
+        created += await api.createMany(singular, plural, left as readonly Record<string, unknown>[]);
+        left = [];
+      } catch (error) {
+        if (attempt === 3 || !String(error).includes(DUPLICATE)) throw error;
+        const taken = new Set((await api.readWhereIn<{ id: string }>(readPlural, 'id', 'id', left.map((r) => r.id), WITH_DELETED)).map((r) => r.id));
+        left = left.filter((r) => !taken.has(r.id));
+      }
+    }
+  }
+  return created;
 };
 
 // An amount in EGP, FOREIGN when entered in another currency, or null when empty.

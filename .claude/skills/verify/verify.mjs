@@ -3,7 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OURS, workspaceApi } from './api.mjs';
+import { eventsSteps } from './events.mjs';
 import { leadsSteps } from './leads.mjs';
+import { listingMediaSteps } from './listing-media.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
 import { rtlSteps } from './rtl.mjs';
@@ -61,6 +64,9 @@ const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
+const events = eventsSteps({ FRONT, SERVER, DEV, shot });
+const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
   {
     name: 'sign-in',
@@ -135,7 +141,7 @@ const STEPS = [
     },
   },
   {
-    // Soft-deletes the person (Twenty's own delete), so reruns do not pile up visible test people.
+    // Soft-deletes the person (Twenty's own delete) and its events, so reruns do not pile up visible test people.
     name: 'delete-person',
     async run({ page, expect }) {
       await page.getByText('Ctrl K', { exact: false }).last().click();
@@ -147,13 +153,18 @@ const STEPS = [
       await expect(page.getByRole('button', { name: PEOPLE.create }), `${PEOPLE.menu} after reload`);
       await expect(page.getByText(SAMPLE_PERSON).first(), 'table loaded from the server');
       if (await page.getByText(fullName).count()) throw new Error(`${fullName} is still listed after delete and reload`);
+      const { people } = await graphql(OURS, `{ people(filter: { name: { lastName: { eq: ${JSON.stringify(person.last)} } },
+        and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { edges { node { id } } } }`);
+      await removeEventsAbout(people.edges.map((e) => e.node.id));
       await shot(page, 'delete-person');
     },
   },
   ...listings,
   ...ours,
   ...leads,
+  ...events,
   ...rtl,
+  ...listingMedia,
 ];
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -258,7 +269,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [listings, ours, leads]) {
+    for (const steps of [listings, ours, leads, events, listingMedia]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }

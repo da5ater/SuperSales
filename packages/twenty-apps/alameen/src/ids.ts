@@ -93,6 +93,7 @@ export const PROPERTY = objectIds('property', [
   'marketEstimate',
   'sightings',
   'listings',
+  'opsEvents',
 ]);
 
 export const SIGHTING = objectIds('sighting', [
@@ -130,6 +131,7 @@ export const LISTING = objectIds('listing', [
   'feePaperSignedAt',
   'askingGapPercent',
   'matches',
+  'opsEvents',
 ]);
 
 // A buyer's wish (طلب): what they want and can pay. Matching reads only the Wish, never the Person.
@@ -156,12 +158,33 @@ export const WISH_AREA = objectIds('wishArea', [...DEFAULT, 'wish', 'area']);
 // A Wish met by a Listing or a Sighting, written only by the match jobs.
 export const MATCH = objectIds('match', [...DEFAULT, 'wish', 'buyer', 'listing', 'sighting', 'fit', 'status']);
 
-// The jobs: cron logic functions.
+// One thing that happened (الأحداث), written by the command center's emit() only (src/command-center).
+export const OPS_EVENT = objectIds('opsEvent', [
+  ...DEFAULT,
+  'eventType',
+  'module',
+  'version',
+  'occurredAt',
+  'subjectObject',
+  'subjectId',
+  'person',
+  'property',
+  'listing',
+  'actorId',
+  'payload',
+]);
+
+// The jobs: cron logic functions, and the CRM event triggers.
 export const LOGIC_FUNCTION = {
   areaPriceRollup: uid('logicFunction.areaPriceRollup'),
   listingFreshness: uid('logicFunction.listingFreshness'),
   matchRecent: uid('logicFunction.matchRecent'),
   matchNightly: uid('logicFunction.matchNightly'),
+  crmPersonCreated: uid('logicFunction.crmPersonCreated'),
+  crmLeadStageChanged: uid('logicFunction.crmLeadStageChanged'),
+  crmListingCreated: uid('logicFunction.crmListingCreated'),
+  crmListingPriceChanged: uid('logicFunction.crmListingPriceChanged'),
+  crmWishCreated: uid('logicFunction.crmWishCreated'),
 };
 
 // Fields we add to Twenty's own Person object.
@@ -177,6 +200,7 @@ export const PERSON = {
   priceWanted: uid('person.priceWanted'),
   wishes: uid('person.wishes'),
   matches: uid('person.matches'),
+  opsEvents: uid('person.opsEvents'),
 };
 
 // Fields we add to Twenty's own Company object, shown as Offices (المكاتب).
@@ -198,4 +222,99 @@ export const TASK = {
 export const TODAY = {
   page: uid('pageLayout.today'),
   tab: uid('pageLayout.today.tab'),
+};
+
+// B9: what Vivia answers from. The listing's photos and videos (Media), posts and their numbers (Post,
+// Post stat), approved answers (Listing Q&A) and every send of a file to a person (Media send).
+export const MEDIA = objectIds('media', [
+  ...DEFAULT,
+  'file',
+  'kind',
+  'stage',
+  'shot',
+  'sortOrder',
+  'durationSeconds',
+  'visibility',
+  'descriptionAr',
+  'checksum',
+  'whatsappMediaId',
+  'whatsappMediaExpiresAt',
+  'property',
+  'listing',
+  'sends',
+  'thumbnail',
+  'widthPx',
+  'heightPx',
+]);
+
+export const POST = objectIds('post', [
+  ...DEFAULT,
+  'listing',
+  'channel',
+  'postType',
+  'url',
+  'externalPostId',
+  'postedAt',
+  'caption',
+  'ctaKeyword',
+  'stats',
+]);
+
+export const POST_STAT = objectIds('postStat', [
+  ...DEFAULT,
+  'post',
+  'capturedAt',
+  'source',
+  'reach',
+  'plays',
+  'watchTimeSeconds',
+  'comments',
+  'shares',
+  'dms',
+]);
+
+export const LISTING_QUESTION = objectIds('listingQuestion', [
+  ...DEFAULT,
+  'listing',
+  'question',
+  'answer',
+  'askedAt',
+  'askedBy',
+]);
+
+export const MEDIA_SEND = objectIds('mediaSend', [
+  ...DEFAULT,
+  'media',
+  'person',
+  'channel',
+  'sentAt',
+  'externalMessageId',
+  'repliedWithin24h',
+]);
+
+// Fields B9 adds to Listing, Property and Person from src/fields, so the shared object files stay as
+// they are. Each id is the one LISTING.field etc. would give the key.
+export const LISTING_B9 = {
+  media: uid('listing.media'),
+  posts: uid('listing.posts'),
+  questions: uid('listing.questions'),
+  viviaReady: uid('listing.viviaReady'),
+  viviaMissing: uid('listing.viviaMissing'),
+};
+
+export const PROPERTY_B9 = {
+  media: uid('property.media'),
+};
+
+export const PERSON_B9 = {
+  mediaSends: uid('person.mediaSends'),
+  questionsAsked: uid('person.questionsAsked'),
+};
+
+// B9's logic functions: readiness has one per trigger (a function takes one database trigger).
+export const LOGIC_FUNCTION_B9 = {
+  listingReadiness: uid('logicFunction.listingReadiness'),
+  propertyReadiness: uid('logicFunction.propertyReadiness'),
+  mediaReadiness: uid('logicFunction.mediaReadiness'),
+  mediaFile: uid('logicFunction.mediaFile'),
 };

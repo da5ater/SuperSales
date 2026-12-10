@@ -45,20 +45,35 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     property: `عقار اتنقل تجربة ${run}`,
   };
   const matchName = (offer) => `${probe.buyer} ← ${offer}`;
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const ids = { buyer: null, seller: null, wish: null };
 
   const egp = (amount, currency = 'EGP') => `{ amountMicros: ${amount * 1e6}, currencyCode: "${currency}" }`;
-  const createListing = async (name, { property = SAMPLE.flat, dealType = 'SALE', price }) =>
-    (await gql(`mutation { createListing(data: { name: ${JSON.stringify(name)}, propertyId: "${property}", dealType: ${dealType},
-      status: AVAILABLE, askingPrice: ${egp(price)} }) { id } }`)).createListing.id;
   const createSighting = async (name, { price, unit, currency = 'EGP', seenAt = new Date().toISOString() }) =>
     (await gql(`mutation { createSighting(data: { name: ${JSON.stringify(name)}, propertyId: "${SAMPLE.flat}", source: FACEBOOK_GROUP,
       dealType: SALE, priceUnit: ${unit}, price: ${egp(price, currency)}, seenAt: "${seenAt}" }) { id } }`)).createSighting.id;
   // When the server last saved a record, in epoch ms.
   const updatedAt = async (plural, id) =>
     Date.parse((await gql(`{ ${plural}(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt } } } }`))[plural].edges[0].node.updatedAt);
+  // When the server last saved a listing, once the readiness function has saved its checklist. A new listing
+  // reads viviaReady false and viviaMissing [] (Twenty returns an empty multi-select as []), and readiness
+  // always writes ready, or at least one missing item, so either one means it has saved.
+  const readinessSaved = async (id, timeoutMs = 30_000) => {
+    for (const end = Date.now() + timeoutMs; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) {
+      const node = (await gql(`{ listings(filter: { id: { eq: "${id}" } }) { edges { node { updatedAt viviaReady viviaMissing } } } }`)).listings.edges[0].node;
+      if (node.viviaReady || node.viviaMissing?.length) return Date.parse(node.updatedAt);
+    }
+    throw new Error(`readiness never saved listing ${id}'s checklist within ${timeoutMs} ms`);
+  };
+  // A listing made here, returned once readiness has saved it: that save bumps updatedAt, and a step that
+  // reads updatedAt to tell what changed must not see it land later.
+  const createListing = async (name, { property = SAMPLE.flat, dealType = 'SALE', price }) => {
+    const { id } = (await gql(`mutation { createListing(data: { name: ${JSON.stringify(name)}, propertyId: "${property}", dealType: ${dealType},
+      status: AVAILABLE, askingPrice: ${egp(price)} }) { id } }`)).createListing;
+    await readinessSaved(id);
+    return id;
+  };
   // The sample wish's live Matches, which the handoff shows: the steps must leave them as they found them.
   const sampleMatches = async () =>
     (await gql(`{ matches(filter: { wishId: { eq: "${SAMPLE.wish}" } }) { edges { node { id } } } }`)).matches.edges.map((e) => e.node.id).sort().join(',');
@@ -153,6 +168,8 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const offerIds = async (plural) =>
       (await gql(`{ ${plural}(filter: { name: { in: ${JSON.stringify(plural === 'listings' ? offers : posts)} }, ${ANY_STATE} }) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
     const [listingIds, sightingIds] = [await offerIds('listings'), await offerIds('sightings')];
+    const peopleIds = (await gql(`{ people(filter: { or: [${[buyer, seller].map((p) => `{ name: { firstName: { eq: ${JSON.stringify(p.first)} }, lastName: { eq: ${JSON.stringify(p.last)} } } }`).join(', ')}], ${ANY_STATE} }) { edges { node { id } } } }`)).people.edges.map((e) => e.node.id);
+    const propertyIds = (await gql(`{ properties(filter: { name: { eq: ${JSON.stringify(probe.property)} }, ${ANY_STATE} }) { edges { node { id } } } }`)).properties.edges.map((e) => e.node.id);
     // Wish and offers first: a match job restores a trashed Match whose wish and offer are live (as dismissed),
     // so its Matches go to the trash only once they are.
     await remove('wishes', 'Wish', `{ name: { eq: ${JSON.stringify(probe.wish)} } }`);
@@ -170,6 +187,12 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     for (const p of [buyer, seller]) {
       await remove('people', 'Person', `{ name: { firstName: { eq: ${JSON.stringify(p.first)} }, lastName: { eq: ${JSON.stringify(p.last)} } } }`);
     }
+    // The probes' events, trashed Matches' included: a Match of a probe sighting names only the sample buyer.
+    const anySide = [['wishId', wishes], ...bySide].filter(([, list]) => list.length);
+    const matchIds = anySide.length
+      ? (await gql(`{ matches(filter: { or: [${anySide.map(([field, list]) => `{ ${field}: { in: ${JSON.stringify(list)} } }`).join(', ')}], ${ANY_STATE} }, first: 200) { edges { node { id } } } }`)).matches.edges.map((e) => e.node.id)
+      : [];
+    await removeEventsAbout([...peopleIds, ...propertyIds, ...wishes, ...listingIds, ...sightingIds, ...matchIds]);
   };
 
   const steps = [
@@ -343,7 +366,9 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'match-lookback-edge',
       async run() {
         const edge = await createListing(probe.edge, { price: 1_700_000 });
-        const at = await updatedAt('listings', edge);
+        // The readiness function (B9) saves the new listing's checklist a moment after create, which moves updatedAt;
+        // read the edge only after that save, or the window edge moves under the step.
+        const at = await readinessSaved(edge);
         const outside = await runMatch(at + RECENT_MS + 1);
         if (outside.read.changedOffers !== 0 || outside.read.changedWishes !== 0) {
           throw new Error(`a run whose window ends a millisecond after the listing saw changes: ${JSON.stringify(outside.read)}`);

@@ -39,7 +39,8 @@ const gql = async (query) => {
 const FIXTURES = 25;
 const removeFixtures = () =>
   gql(`mutation { destroyListings(filter: { name: { like: "قياس%" } }) { id } destroyProperties(filter: { name: { like: "قياس%" } }) { id }
-    destroyPeople(filter: { name: { firstName: { like: "قياس%" } } }) { id } }`);
+    destroyPeople(filter: { name: { firstName: { like: "قياس%" } } }) { id }
+    destroyOpsEvents(filter: { name: { like: "%قياس%" } }) { id } }`);
 await removeFixtures();
 let browser;
 try {

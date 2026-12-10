@@ -30,6 +30,6 @@ A Person carries a buyer stage and a seller stage (either, both or none), where 
 - **Lost buyer.** `match-lost-buyer`: a listing made while the buyer is ضاع gets no Match; back at مؤهل, match-recent with a window that starts after the listing sees the buyer change and matches it.
 - **Property moved.** `match-property-moved`: a listing on a شارع الجيش property does not match; once the property moves to وسط البلد, match-recent with a window that starts after the listing sees the property change and matches it.
 - **Follow-ups.** `today-follow-ups`: the probe buyer and seller, due yesterday, show under متابعات النهارده; the buyer, once ضاع, is gone after a reload.
-- **Cleanup.** `cleanup-leads`: probes (wish and offers first, then their areas and matches) trashed; the sample buyer still shows on اليوم, the probe seller and probe matches do not; after one more match run the sample wish has the same live Matches it had before the steps.
+- **Cleanup.** `cleanup-leads`: probes (wish and offers first, then their areas and matches) trashed, and their events and their Matches' events with them; the sample buyer still shows on اليوم, the probe seller and probe matches do not; after one more match run the sample wish has the same live Matches it had before the steps.
 
 Every step runs match-recent with `executeOneLogicFunction` rather than waiting for its cron.

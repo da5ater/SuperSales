@@ -2,7 +2,9 @@
 // five-minute one over what changed in its window, the nightly one over everything. A Match id comes from the
 // pair, and existing ids (trashed ones included) are never created again, so overlapping windows, a rerun,
 // or the two jobs at once end with one Match per pair.
-import { amount, chunks, type createApi, type Money, WITH_DELETED } from 'src/jobs/api';
+import { matchesCreated } from 'src/command-center/crm/events';
+import { emitFromJob } from 'src/command-center/emit';
+import { amount, chunks, createOnce, type createApi, type Money, WITH_DELETED } from 'src/jobs/api';
 import { type DealType, type PriceUnit } from 'src/jobs/market';
 import {
   drainMatches,
@@ -121,26 +123,12 @@ export const BUDGET_SHARE = 0.8;
 export const NIGHTLY_LIMIT = 5000;
 export const RECENT_LIMIT = 1000;
 
-const DUPLICATE = 'A duplicate entry was detected';
-
-// Creates the rows, MAX_ROWS per mutation. A create that hits an id another run made in between (the two
-// jobs overlap) fails whole: the ids already there count as done and the rest is created again.
-export const createMatches = async (api: Api, rows: readonly NewMatch[]): Promise<number> => {
-  let created = 0;
-  for (const chunk of chunks(rows)) {
-    let left = chunk;
-    for (let attempt = 1; left.length; attempt++) {
-      try {
-        created += await api.createMany('Match', 'Matches', left);
-        left = [];
-      } catch (error) {
-        if (attempt === 3 || !String(error).includes(DUPLICATE)) throw error;
-        const taken = new Set((await api.readWhereIn<{ id: string }>('matches', 'id', 'id', left.map((m) => m.id), WITH_DELETED)).map((m) => m.id));
-        left = left.filter((m) => !taken.has(m.id));
-      }
-    }
-  }
-  return created;
+// Creates the Matches, each pair once ever (createOnce), and reports each as a crm.match.created event in the
+// same run. The events go first: a run that stops before the Matches plans them again next time, and their
+// event ids are already there. Events that cannot be written are counted, and the Matches are still made.
+export const createMatches = async (api: Api, rows: readonly NewMatch[]): Promise<{ created: number; eventsFailed: number }> => {
+  const { failed } = await emitFromJob(api, matchesCreated(rows, new Date()));
+  return { created: await createOnce(api, 'Match', 'Matches', rows), eventsFailed: failed };
 };
 
 // A Match put in the trash (Twenty's delete) is a dismissed one. It comes back out as DISMISSED (اتشالت):
@@ -261,11 +249,16 @@ export const runMatch = async (
     };
   }
 
+  let eventsFailed = 0;
   const { created, batches, deferred } = await drainMatches(planMatches(groups, new Set(existing)), {
     batch: MATCH_BATCH,
     limit,
-    create: (rows) => createMatches(api, rows),
+    create: async (rows) => {
+      const batch = await createMatches(api, rows);
+      eventsFailed += batch.eventsFailed;
+      return batch.created;
+    },
     outOfTime: () => Date.now() - started > budgetMs,
   });
-  return { read, created, batches, deferred, dismissed, areasNamed, apiCalls: api.calls(), ms: Date.now() - started };
+  return { read, created, batches, deferred, eventsFailed, dismissed, areasNamed, apiCalls: api.calls(), ms: Date.now() - started };
 };
