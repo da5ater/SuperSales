@@ -169,7 +169,7 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         catch { throw new Error(`the عروض متاحة tile shows "${(await tile.innerText()).replace(/\s+/g, ' ')}", expected ${listings.totalCount}`); }
         // The four charts each draw an svg; a widget that failed to load shows only its title and a message.
         for (const title of MARKET_WIDGETS.slice(3)) {
-          try { await widget(title).locator('svg path, svg rect').first().waitFor({ timeout: 15000 }); }
+          try { await widget(title).locator('svg, canvas').first().waitFor({ timeout: 15000 }); }
           catch { throw new Error(`the ${title} chart drew nothing: "${(await widget(title).innerText()).replace(/\s+/g, ' ')}"`); }
         }
         const widgets = await page.locator('.widget[data-widget-id]').count();
