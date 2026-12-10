@@ -18,6 +18,12 @@ the root workspaces.
   app role can destroy Media and nothing else, since only a destroy deletes a stored file) and makes photo
   thumbnails with `sharp`. sharp is a production dependency loaded at run time (`src/media/thumbnail.ts`),
   never bundled; `yarn test` fails if the bundle inlines it.
+- Photo gallery: the فيفيا tab of a Listing has a معرض الصور widget (`src/front-components/listing-gallery.front-component.tsx`)
+  showing the listing's public photos as thumbnails by shot, right to left; a click opens the full photo.
+  It calls `POST /s/listing-gallery` with `{ listingId }` (`src/logic-functions/listing-gallery.logic-function.ts`),
+  which reads the listing's PHOTO media with visibility عام and a checksum (a photo shows once media-file has hashed it, a few seconds after upload) and returns them through `galleryPhotos`
+  (`src/media/gallery.ts`: no paper scans, shot order from `src/media/shots.ts`, the full photo stands in
+  until media-file has made a thumbnail). A listingId that is not a UUID gets `{ photos: [], error }`.
 
 ## Make it ours
 
@@ -167,6 +173,12 @@ jobs write only those four fields and never سمسار؟, so a person's decision
 minutes, trashed ones included; broker-nightly (03:17) recounts everyone, which also clears people whose posts
 left the window. A cron and not a database-event trigger for the reason under Leads and matches. Writing
 the counts bumps the Person's updatedAt, so match-recent re-reads those people; it only re-plans their wishes.
+
+office-nightly (03:27) writes ظهورات شفناها on each Company: the posts, by the same rules, of the people whose
+company it is, counted from the Sightings and not from the people's counts, so it never waits for broker-nightly.
+An office with no counted post gets an empty value, never 0, and one whose posts left the window is reset. The
+field is job-only: a hand edit is overwritten by the next night. Writing it bumps the Company's updatedAt; nothing
+reads that today.
 
 The view السماسرة on الناس lists people marked سمسار and the undecided ones at عالي. Vivia will call
 `onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then

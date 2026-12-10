@@ -285,10 +285,15 @@ export const LOGIC_FUNCTION = {
   brokerRecent: uid('logicFunction.brokerRecent'),
   brokerNightly: uid('logicFunction.brokerNightly'),
   dealMoney: uid('logicFunction.dealMoney'),
+  listingGallery: uid('logicFunction.listingGallery'),
+  officeNightly: uid('logicFunction.officeNightly'),
 };
 
 // The القرارات front component on اليوم.
 export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
+
+// The photo gallery on a Listing's فيفيا tab.
+export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGallery');
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {

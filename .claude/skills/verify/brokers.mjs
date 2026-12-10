@@ -1,12 +1,12 @@
 // Steps for calls and brokers (features/brokers.md): broker likelihood from different properties per poster,
 // the السماسرة view, a person's broker decision that no job overwrites, a trashed sighting and deals of ours
-// left out, a second nightly run writing nothing, the Person role fields, a Call logged on a Person, the
+// left out, a second nightly run writing nothing, the office count (office-nightly), the Person role fields, a Call logged on a Person, the
 // المكالمات menu, and جابه on a Listing. Probe people use phones +20109999005x; every probe name is unique per
 // run and the last step soft-deletes them.
 import { OURS, workspaceApi } from './api.mjs';
 
 const SAMPLE = { flat: 'a1a00000-0000-4000-8000-000002000001' };
-const PLURAL = { Person: 'People', Property: 'Properties', Sighting: 'Sightings', Call: 'Calls', Listing: 'Listings' };
+const PLURAL = { Person: 'People', Property: 'Properties', Sighting: 'Sightings', Call: 'Calls', Listing: 'Listings', Company: 'Companies' };
 const COUNTS = 'id brokerStatus brokerLikelihood postsSeen propertiesSeen groupsSeen';
 
 export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -18,6 +18,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const fullName = (key) => `سمسار تجربة ${key} ${run}`;
   const call = `مكالمة تجربة ${run}`;
   const listing = `عرض جابه تجربة ${run}`;
+  const office = `مكتب تجربة ${run}`;
   const ids = {};
   const sightingsOf = {};
 
@@ -119,6 +120,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await remove('sightings', 'Sighting', `{ name: { like: ${tag} } }`);
     await remove('properties', 'Property', `{ name: { like: ${tag} } }`);
     await remove('people', 'Person', `{ name: { lastName: { like: ${tag} } } }`);
+    await remove('companies', 'Company', `{ name: { like: ${tag} } }`);
   };
 
   const steps = [
@@ -215,6 +217,41 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await runJob('broker-nightly');
         const second = await runJob('broker-nightly');
         if (second.written.people !== 0) throw new Error(`a second broker-nightly in a row wrote ${second.written.people} people`);
+      },
+    },
+    {
+      // Needs broker-three-properties, broker-medium, broker-trashed-sighting and broker-our-deal first (probes A, C, D).
+      // An office's ظهورات شفناها is the posts of its people by the broker rules: A (2 live posts) and C (2) make 4,
+      // D's deals of ours add nothing, a second run writes nothing, and C leaving makes it 2.
+      name: 'office-listings-seen',
+      async run({ page }) {
+        ids.office = (await gql(`mutation { createCompany(data: { name: ${JSON.stringify(office)} }) { id } }`)).createCompany.id;
+        const setOffice = (key, companyId) =>
+          gql(`mutation($id: UUID!, $data: PersonUpdateInput!) { updatePerson(id: $id, data: $data) { id } }`, { id: ids[key], data: { companyId } });
+        const listingsSeen = async () =>
+          (await gql(`{ companies(filter: { id: { eq: "${ids.office}" } }) { edges { node { listingsSeen } } } }`)).companies.edges[0].node.listingsSeen;
+        const nightly = async () => {
+          const summary = await runJob('office-nightly', { now: new Date().toISOString() });
+          if (summary?.written?.companies === undefined) throw new Error(`office-nightly returned ${JSON.stringify(summary)}`);
+          return summary;
+        };
+        for (const key of ['A', 'C', 'D']) await setOffice(key, ids.office);
+
+        await nightly();
+        if ((await listingsSeen()) !== 4) throw new Error(`the office holds ${await listingsSeen()}, expected 4 (A 2 + C 2, D's deals left out)`);
+        await page.goto(`${FRONT}/object/company/${ids.office}`);
+        await page.reload();
+        // The field box renders with its label first and its value a moment later.
+        try { await recordField(page, 'listingsSeen').filter({ hasText: /\b4\b/ }).waitFor({ timeout: 15000 }); }
+        catch { await expectRecordField(page, 'listingsSeen', '4'); }
+        await shot(page, 'office-listings-seen');
+
+        const second = await nightly();
+        if (second.written.companies !== 0) throw new Error(`a second office-nightly in a row wrote ${second.written.companies} companies`);
+
+        await setOffice('C', null);
+        await nightly();
+        if ((await listingsSeen()) !== 2) throw new Error(`the office holds ${await listingsSeen()} after C left, expected 2`);
       },
     },
     {
@@ -321,8 +358,8 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/objects/people`);
         await page.reload();
         await removeProbes();
-        const left = await gql(`{ people(filter: { name: { lastName: { like: ${JSON.stringify(`%${run}`)} } } }) { totalCount } calls(filter: { name: { eq: ${JSON.stringify(call)} } }) { totalCount } }`);
-        if (left.people.totalCount || left.calls.totalCount) throw new Error(`probes still live after cleanup: ${JSON.stringify(left)}`);
+        const left = await gql(`{ people(filter: { name: { lastName: { like: ${JSON.stringify(`%${run}`)} } } }) { totalCount } calls(filter: { name: { eq: ${JSON.stringify(call)} } }) { totalCount } companies(filter: { name: { eq: ${JSON.stringify(office)} } }) { totalCount } }`);
+        if (left.people.totalCount || left.calls.totalCount || left.companies.totalCount) throw new Error(`probes still live after cleanup: ${JSON.stringify(left)}`);
         await openBrokers(page);
         for (const key of ['A', 'B']) await expectListed(page, key, false);
         await shot(page, 'cleanup-brokers');
