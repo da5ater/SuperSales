@@ -236,7 +236,7 @@ backup_note="off the box: $(box "grep -q '^RESTIC_REPOSITORY=.' /opt/alameen/.en
 cat <<MSG
 
 Al-Amin server is up at https://$DOMAIN in $((SECONDS - START))s (image $IMAGE)
-  desktop app   point it at https://$DOMAIN (packages/alameen-desktop: server mode)
+  open          https://$DOMAIN in a browser (the desktop app connects to it once slice 2 of #98 lands)
   logins        $ACCOUNTS  (keep this file; only copy, never commit)
   backups       nightly 00:30 UTC on the box, $backup_note
   upgrade       git pull, then run this same command again

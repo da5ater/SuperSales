@@ -1,7 +1,8 @@
 # The shared server (issue #98)
 
 One rented box in Germany holds all the data and the API: Twenty's server and worker, Postgres, Redis, and
-Caddy for HTTPS. Mohamed, his brother and Dad all use the same box from the desktop app. There is no sync
+Caddy for HTTPS. Mohamed, his brother and Dad all use the same box (in a browser now; from the desktop app once
+slice 2 of #98 points it at the box). There is no sync
 between machines: the box is the only leader (#42).
 
 | file | runs on | what it does |
