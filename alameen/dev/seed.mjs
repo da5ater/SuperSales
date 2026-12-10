@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Brings the dev workspace عقارات الأمين (accounts.json) to a known state through Twenty's own API: while Dad
 // is not a member yet, Mohamed signs in and finishes Twenty's onboarding with the calls its own pages make,
-// then Dad joins through the workspace invite link; CALL_ASSIGNEE_EMAIL is set to Dad when it is empty; and our
-// small Arabic sample (every name ends in "(عينة)", phones +2010999900xx, no real people). Each sample row has
+// then Dad joins through the workspace invite link; CALL_ASSIGNEE_EMAIL is set to Dad and LEAD_ASSIGNEE_EMAIL to
+// Mohamed when empty; and our small Arabic sample (every name ends in "(عينة)", phones +2010999900xx, no real people). Each sample row has
 // a fixed id and is created only when no row with that id exists, live or in the trash, so a rerun writes
 // nothing and a sample someone deleted stays deleted. The app's two jobs run once when a sample row was
 // created, so the stale listing gets its call task. Everything after the sign-ups goes through the
@@ -151,12 +151,14 @@ if (!existsSync(arabicMarker)) {
 
 const app = (await metadata('{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين');
 if (!app) throw new Error('the alameen app is not installed on عقارات الأمين: run alameen/dev/app.sh');
-const assignee = (await metadata(`{ findOneApplication(id: "${app.id}") { applicationVariables { key value } } }`))
-  .findOneApplication.applicationVariables.find((v) => v.key === 'CALL_ASSIGNEE_EMAIL')?.value;
-if (!assignee) {
+// Owner calls go to Dad, lead reminders to Mohamed; each is set only while empty, so a value set in Settings stays.
+const variables = (await metadata(`{ findOneApplication(id: "${app.id}") { applicationVariables { key value } } }`))
+  .findOneApplication.applicationVariables;
+for (const [key, email] of [['CALL_ASSIGNEE_EMAIL', ours.dad.email], ['LEAD_ASSIGNEE_EMAIL', ours.owner.email]]) {
+  if (variables.find((v) => v.key === key)?.value) continue;
   await metadata('mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }',
-    { k: 'CALL_ASSIGNEE_EMAIL', v: ours.dad.email, a: app.id });
-  said.push(`CALL_ASSIGNEE_EMAIL set to ${ours.dad.email}`);
+    { k: key, v: email, a: app.id });
+  said.push(`${key} set to ${email}`);
 }
 
 const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
@@ -310,4 +312,4 @@ if (created) {
     said.push(`ran ${name}`);
   }
 }
-console.log(said.length ? said.join('; ') : 'the sample, Dad and CALL_ASSIGNEE_EMAIL are already in place');
+console.log(said.length ? said.join('; ') : 'the sample, Dad and the assignee emails are already in place');

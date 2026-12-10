@@ -3,7 +3,8 @@ import { defineField, FieldType, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 't
 import { options } from 'src/fields';
 import { PERSON } from 'src/ids';
 
-// Why a lead was lost (#58), for either stage list.
+// Why a lead was lost (#58), for either stage list. SPAM stops every reminder and follow-up of the person,
+// whatever the stages say (#109).
 export default defineField({
   universalIdentifier: PERSON.lostReason,
   objectUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
@@ -22,5 +23,7 @@ export default defineField({
     ['NOT_SERIOUS', 'مش جاد', 'yellow'],
     ['WENT_SILENT', 'اختفى', 'sky'],
     ['OTHER', 'سبب تاني', 'pink'],
+    ['LOW_BUDGET', 'الميزانية قليلة', 'orange'],
+    ['SPAM', 'سبام', 'red'],
   ]),
 });
