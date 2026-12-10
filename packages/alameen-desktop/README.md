@@ -7,6 +7,21 @@ in its own window. Quitting stops everything it started.
 This package is standalone: its own `package.json` and `yarn.lock`, not a root workspace, so the root install
 and CI cache are untouched (same precedent as `packages/twenty-apps/alameen`).
 
+## Launch by hand (Mohamed)
+
+The built shell with no env uses its own app data dir (`~/.local/share/com.alameen.desktop`) and port base
+3700, so it never shares a data dir or ports with the tests (verify: `~/.cache/alameen-desktop-verify`, 3410;
+measure-ram: `~/.cache/alameen-desktop-measure`, 3420; the B4 dev dir `~/.cache/alameen-desktop-dev`, 3400).
+Your default node is 26, so point the shell at node 24:
+
+```bash
+ALAMEEN_DESKTOP_NODE=~/.local/share/mise/installs/node/24.24.0/bin/node \
+  /home/mohamed/Personal/alameen/.claude/worktrees/b4-tauri-fc3586/packages/alameen-desktop/src-tauri/target/release/alameen-desktop
+```
+
+Sign in as mohamed@alameen.dev (password in `alameen/dev/accounts.json`). Close the window to stop
+everything; logs are in `~/.local/share/com.alameen.desktop/logs/` (`shell.log` first).
+
 ## Run
 
 Needs node ^24.5 (PATH or `ALAMEEN_DESKTOP_NODE`), `postgres`/`pg_ctl`/`initdb`/`pg_isready`/`psql` and
@@ -81,6 +96,14 @@ flock ~/.cache/alameen-tmp/heavy.lock node scripts/measure-ram.mjs
   second launch asks the first to show its window over `<data>/desktop.sock`, then exits.
 - **Splash polls.** The splash polls the `stack_state` command twice a second instead of listening to a
   `stack` event: no race with events sent before the page loaded, and no event permissions.
+- **Leftover identity.** A leftover is a process of our uid that carries the exact instance marker, or that
+  is not this shell's descendant and has its cwd inside the data dir. The marker alone missed Valkey: its
+  proc-title rewrite clobbers `/proc/<pid>/environ` (Valkey also runs with `--set-proc-title no` now).
+- **`<data>/run/dist`.** Twenty's TypeORM entity globs are relative to the cwd (`dist/engine/...`), so the
+  shell links `<data>/run/dist` to the server's dist. Windows needs a junction (gap).
+- **WebKit on Wayland.** On this NVIDIA + Hyprland laptop the DMA-BUF renderer kills the shell with
+  "Error 71 (Protocol error) dispatching to Wayland display"; the shell sets
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1` on Linux unless it is already set.
 - **stack.json.** The design's `sidecars.json` is `stack.json` and also carries the stack phase, which
   verify reads to follow a headless stack.
 

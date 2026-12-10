@@ -18,7 +18,7 @@ import { homedir, freemem, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import {
-  PACKAGE_DIR, REPO_ROOT, cmdline, comm, descendants, isFailed, isReady, launch, markedPids, pids, sleep, stopShell,
+  PACKAGE_DIR, REPO_ROOT, cmdline, exeName, descendants, isFailed, isReady, launch, markedPids, pids, sleep, stopShell,
   waitPhase,
 } from './lib.mjs';
 
@@ -171,7 +171,7 @@ function versions() {
 
 function machine() {
   const ours = new Set(markedPids(dataDir));
-  const other = (c) => pids().filter((p) => comm(p) === c && !ours.has(p)).length;
+  const other = (c) => pids().filter((p) => exeName(p) === c && !ours.has(p)).length;
   return {
     otherNodeProcs: other('node'),
     otherPostgresProcs: other('postgres'),

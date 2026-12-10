@@ -1,11 +1,24 @@
-//! Leftovers of a previous run (shell SIGKILLed, power loss): every process of our uid whose environment
-//! holds exactly our instance marker. Nothing else is ever signalled. Runs only while the data-dir lock is held.
+//! Leftovers of a previous run (shell SIGKILLed, crashed, power loss). A process is ours when it has our uid
+//! and either carries exactly our instance marker in its environment, or is not a child of this shell and
+//! works inside our data dir (cwd under `<data>`). The second test covers programs that rewrite their
+//! environ area for a process title (Valkey, postgres backends). Nothing else is ever signalled. Runs only
+//! while the data-dir lock is held.
 
-use std::path::Path;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::platform;
 use crate::sidecar::{ProcIdentity, MARKER_KEY};
+
+/// Where leftovers of this instance are found and how Postgres among them is stopped.
+#[derive(Debug, Clone)]
+pub struct Leftovers {
+    pub instance: String,
+    /// Canonical data dir.
+    pub data_dir: PathBuf,
+    pub pg_ctl: PathBuf,
+    pub pg_dir: PathBuf,
+}
 
 #[derive(Debug, Clone)]
 pub struct Leftover {
@@ -34,13 +47,17 @@ pub fn marker_entry(instance: &str) -> String {
     format!("{MARKER_KEY}={instance}")
 }
 
-pub fn scan(instance: &str) -> Vec<Leftover> {
-    let entry = marker_entry(instance);
+pub fn scan(l: &Leftovers) -> Vec<Leftover> {
+    let entry = marker_entry(&l.instance);
     let uid = platform::current_uid();
     let me = std::process::id();
     platform::pids()
         .into_iter()
-        .filter(|&pid| pid != me && platform::uid_of(pid) == Some(uid) && platform::has_env_entry(pid, &entry))
+        .filter(|&pid| pid != me && platform::uid_of(pid) == Some(uid))
+        .filter(|&pid| {
+            platform::has_env_entry(pid, &entry)
+                || (platform::cwd(pid).is_some_and(|c| c.starts_with(&l.data_dir)) && !platform::descends_from(pid, me))
+        })
         .filter_map(|pid| {
             let proc = platform::identity(pid)?;
             platform::alive(&proc).then(|| Leftover { proc, comm: platform::comm(pid) })
@@ -50,8 +67,9 @@ pub fn scan(instance: &str) -> Vec<Leftover> {
 
 /// Stops leftovers in the stack's stop order: node processes, then Valkey, then Postgres through pg_ctl
 /// (which also clears a stale postmaster.pid). Returns what is still running afterwards.
-pub async fn stop_leftovers(instance: &str, pg_ctl: &Path, pg_dir: &Path) -> Vec<Leftover> {
-    let found = scan(instance);
+pub async fn stop_leftovers(l: &Leftovers) -> Vec<Leftover> {
+    let (instance, pg_ctl, pg_dir) = (&l.instance, &l.pg_ctl, &l.pg_dir);
+    let found = scan(l);
     if found.is_empty() {
         return found;
     }
@@ -88,7 +106,7 @@ pub async fn stop_leftovers(instance: &str, pg_ctl: &Path, pg_dir: &Path) -> Vec
             }
         }
     }
-    scan(instance)
+    scan(l)
 }
 
 async fn wait_gone(procs: &[ProcIdentity], within: Duration) -> bool {
@@ -107,37 +125,63 @@ async fn wait_gone(procs: &[ProcIdentity], within: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use std::process::{Child, Command};
 
-    fn marked_sleep(marker: &str) -> Child {
-        Command::new("sleep").arg("300").env(MARKER_KEY, marker).spawn().unwrap()
+    fn leftovers(dir: &Path) -> Leftovers {
+        Leftovers {
+            instance: uuid::Uuid::new_v4().to_string(),
+            data_dir: dir.canonicalize().unwrap(),
+            pg_ctl: "pg_ctl".into(),
+            pg_dir: dir.join("no-pg"),
+        }
+    }
+
+    fn sleep_with(marker: &str, cwd: &Path) -> Child {
+        Command::new("sleep").arg("300").env(MARKER_KEY, marker).current_dir(cwd).spawn().unwrap()
     }
 
     #[tokio::test]
-    async fn stops_only_exact_marker_matches() {
-        let ours = uuid::Uuid::new_v4().to_string();
-        let mut a = marked_sleep(&ours);
-        let mut b = marked_sleep(&ours);
-        let mut other = marked_sleep(&uuid::Uuid::new_v4().to_string());
-        let mut prefix = marked_sleep(&format!("{ours}x"));
-        let mut unmarked = Command::new("sleep").arg("300").spawn().unwrap();
+    async fn stops_exact_marker_or_data_dir_cwd_and_nothing_else() {
+        let data = std::env::temp_dir().join(format!("alameen-orphans-{}", uuid::Uuid::new_v4()));
+        let elsewhere = data.with_extension("elsewhere");
+        std::fs::create_dir_all(data.join("redis")).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let l = leftovers(&data);
+        let mut a = sleep_with(&l.instance, &elsewhere);
+        // No marker (as when a program rewrites its environ), but working inside the data dir.
+        let mut b = sleep_with("", &data.join("redis"));
+        let mut other = sleep_with(&uuid::Uuid::new_v4().to_string(), &elsewhere);
+        let mut prefix = sleep_with(&format!("{}x", l.instance), &elsewhere);
+        let mut unmarked = Command::new("sleep").arg("300").current_dir(&elsewhere).spawn().unwrap();
         // /proc/<pid>/environ is readable once exec has happened.
         tokio::time::sleep(Duration::from_millis(200)).await;
 
-        let mut pids: Vec<u32> = scan(&ours).iter().map(|l| l.proc.pid).collect();
-        pids.sort();
-        let mut want = vec![a.id(), b.id()];
-        want.sort();
-        assert_eq!(pids, want);
+        // b is this test process's child, so it only counts through the marker test: not found yet.
+        let found: Vec<u32> = scan(&l).iter().map(|x| x.proc.pid).collect();
+        assert_eq!(found, vec![a.id()]);
+        // Seen from a process that is not its parent, b counts: emulate by reparenting through `setsid sh -c`.
+        let mut c = Command::new("setsid")
+            .args(["sh", "-c", "sleep 300 & exit 0"])
+            .current_dir(data.join("redis"))
+            .spawn()
+            .unwrap();
+        c.wait().unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let found = scan(&l);
+        assert_eq!(found.len(), 2, "{found:?}");
+        let orphan = found.iter().find(|x| x.proc.pid != a.id()).unwrap().proc;
 
-        let left = stop_leftovers(&ours, Path::new("pg_ctl"), Path::new("/nonexistent")).await;
+        let left = stop_leftovers(&l).await;
         assert!(left.is_empty());
         assert!(a.wait().unwrap().code().is_none(), "a was signalled");
-        assert!(b.wait().unwrap().code().is_none(), "b was signalled");
-        for c in [&mut other, &mut prefix, &mut unmarked] {
-            assert!(c.try_wait().unwrap().is_none(), "a foreign process was touched");
+        assert!(!platform::alive(&orphan), "the reparented data-dir process was stopped");
+        for c in [&mut b, &mut other, &mut prefix, &mut unmarked] {
+            assert!(c.try_wait().unwrap().is_none(), "a process that is not a leftover was touched");
             c.kill().unwrap();
             c.wait().unwrap();
         }
+        std::fs::remove_dir_all(&data).unwrap();
+        std::fs::remove_dir_all(&elsewhere).unwrap();
     }
 }

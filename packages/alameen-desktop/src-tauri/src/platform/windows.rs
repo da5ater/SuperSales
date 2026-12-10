@@ -39,3 +39,9 @@ pub fn signal(_proc: &ProcIdentity, _sig: i32) -> bool {
 pub fn port_owner(_port: u16) -> Option<(u32, String)> {
     None
 }
+pub fn cwd(_pid: u32) -> Option<std::path::PathBuf> {
+    None
+}
+pub fn descends_from(_pid: u32, _ancestor: u32) -> bool {
+    false
+}

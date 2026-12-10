@@ -14,7 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use config::{Binaries, DataPaths, DesktopConfig};
-use supervisor::{Leftovers, StackDef, StackPhase, Supervisor, SupervisorHandle};
+use orphans::Leftovers;
+use supervisor::{StackDef, StackPhase, Supervisor, SupervisorHandle};
 
 static SHELL_LOG: OnceLock<Mutex<std::fs::File>> = OnceLock::new();
 
@@ -38,6 +39,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 pub fn run() -> i32 {
+    // WebKitGTK's DMA-BUF renderer dies with "Error 71 (Protocol error) dispatching to Wayland display" on
+    // this NVIDIA + Hyprland laptop, taking the shell with it. Set before any thread exists.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     let backend_only = std::env::args().any(|a| a == "--backend-only");
     let env = |k: &str| std::env::var(k).ok();
     let cfg = match DesktopConfig::load(&env) {
@@ -103,7 +110,12 @@ fn stack_def(cfg: &DesktopConfig, paths: &DataPaths) -> Result<StackDef, String>
         specs: sidecar::stack_specs(cfg, &bins, &instance),
         plan: provision::plan(),
         steps: Arc::new(provisioner),
-        leftovers: Some(Leftovers { instance, pg_ctl: bins.pg_ctl.clone(), pg_dir: paths.pg.clone() }),
+        leftovers: Some(Leftovers {
+            instance,
+            data_dir: paths.root.canonicalize().map_err(|e| format!("{}: {e}", paths.root.display()))?,
+            pg_ctl: bins.pg_ctl.clone(),
+            pg_dir: paths.pg.clone(),
+        }),
         front_url: cfg.front_url(),
         stack_file: Some(paths.stack.clone()),
     })

@@ -46,6 +46,15 @@
     report('loaded', { ipc: await ipc() });
     const until = Date.now() + 120_000;
     while (!signedIn() && Date.now() < until) {
+      // First sign-in onboarding (e.g. "sync your emails"): take the skip link.
+      const skip = [...document.querySelectorAll('button, a, [role="button"], div')].find(
+        (el) => el.children.length === 0 && /^(المتابعة بدون مزامنة|Continue without sync|Skip|تخطي|تخطى)$/.test(el.textContent.trim()),
+      );
+      if (skip && location.pathname !== '/' && !location.pathname.startsWith('/welcome')) {
+        skip.click();
+        await sleep(1500);
+        continue;
+      }
       const password = $('input[type="password"]');
       const email = $('form input:not([type="password"])');
       const submit = $('form button[type="submit"]') ?? [...document.querySelectorAll('button')].find((b) => /email|البريد/i.test(b.textContent));

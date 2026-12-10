@@ -108,6 +108,7 @@ impl Provisioner {
             }
         }
         self.bins.check_node().map_err(StackError::new)?;
+        link_dist(&self.paths.run.join("dist"), &rt.server_dist())?;
         if !self.paths.secrets.exists() {
             let token = || uuid::Uuid::new_v4().simple().to_string();
             let s = Secrets { app_secret: format!("{}{}", token(), token()), pg_password: token() };
@@ -365,7 +366,7 @@ impl Provisioner {
                     Err(StackError::new(format!("{what} failed ({status})")).with_log(log.to_path_buf()))
                 }
             }
-            _ = cancel.wait_for(|c| *c) => {
+            _ = async { let _ = cancel.wait_for(|c| *c).await; } => {
                 if let Some(p) = proc {
                     platform::signal_group(&p, platform::SIGTERM);
                     if tokio::time::timeout(Duration::from_secs(10), child.wait()).await.is_err() {
@@ -377,6 +378,24 @@ impl Provisioner {
             }
         }
     }
+}
+
+/// Twenty's TypeORM entity and migration globs are relative to the working directory (`dist/engine/...` in
+/// core.datasource.ts), and node sidecars run with cwd `<data>/run` so the shell's own `.env` is the one
+/// Twenty reads. `<data>/run/dist` points at the server's dist so both hold. Node resolves the real path,
+/// so entities load as the same modules main.js uses.
+fn link_dist(link: &Path, dist: &Path) -> Result<(), StackError> {
+    if std::fs::read_link(link).is_ok_and(|t| t == dist) {
+        return Ok(());
+    }
+    let err = |e: std::io::Error| StackError::new(format!("{}: {e}", link.display()));
+    if std::fs::symlink_metadata(link).is_ok() {
+        std::fs::remove_file(link).map_err(err)?;
+    }
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(dist, link).map_err(err);
+    #[cfg(not(unix))]
+    return Err(StackError::new("the dist link is not implemented off unix (Windows gap)"));
 }
 
 /// tmp + rename, mode 0600 on unix.

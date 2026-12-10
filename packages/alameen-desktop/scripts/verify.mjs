@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  REPO_ROOT, alive, cmdline, comm, defaultBinary, isFailed, isReady, launch, markedPids, pids, portsOf,
+  REPO_ROOT, alive, cmdline, exeName, defaultBinary, isFailed, isReady, launch, markedPids, pids, portsOf,
   readStack, sidecarPid, sleep, stopShell, waitGone, waitPhase,
 } from './lib.mjs';
 
@@ -92,7 +92,7 @@ const ourId = existsSync(join(dataDir, 'instance-id')) ? readFileSync(join(dataD
 const decoys = [randomUUID(), `${ourId ?? randomUUID()}x`].map((marker) =>
   spawn('sleep', ['3600'], { env: { ...process.env, ALAMEEN_DESKTOP_INSTANCE: marker }, stdio: 'ignore' }),
 );
-const foreign = pids().filter((p) => ['postgres', 'node', 'redis-server', 'valkey-server'].includes(comm(p)));
+const foreign = pids().filter((p) => ['postgres', 'node', 'redis-server', 'valkey-server'].includes(exeName(p)));
 const foreignStart = new Map(foreign.map((p) => [p, cmdline(p)]));
 const gitBefore = gitStatus();
 const envPath = join(REPO_ROOT, 'packages/twenty-server/.env');
@@ -109,7 +109,7 @@ await check('main', async () => {
   const ours = Object.values(ports).map(String);
   const bad = listeners.filter((l) => !l.addr.startsWith('127.0.0.1:'));
   record('10', bad.length === 0 && ours.every((p) => listeners.some((l) => l.addr === `127.0.0.1:${p}`)),
-    `${listeners.map((l) => `${comm(l.pid)}@${l.addr}`).join(' ')}${bad.length ? ` NOT LOOPBACK: ${JSON.stringify(bad)}` : ''}`);
+    `${listeners.map((l) => `${exeName(l.pid)}@${l.addr}`).join(' ')}${bad.length ? ` NOT LOOPBACK: ${JSON.stringify(bad)}` : ''}`);
 
   step('4: a second launch on the same data dir starts nothing');
   const before = markedPids(dataDir).sort().join(',');
@@ -176,16 +176,17 @@ await check('main', async () => {
     } else rmSync(envPath, { force: true });
   }
 
-  step('3: SIGKILL the shell, relaunch');
+  step('3: SIGKILL the shell, relaunch (Valkey included: its proc title hides the env marker)');
   const oldSidecars = stack.sidecars.map((s) => s.pid).filter(Boolean);
+  const oldRedis = sidecarPid(stack, 'Redis');
   process.kill(child.pid, 'SIGKILL');
   await child.exited;
   const orphaned = oldSidecars.filter(alive);
   ({ child, stack } = await readyShell());
   const newPids = stack.sidecars.map((s) => s.pid);
-  const one = ['postgres', 'redis-server', 'valkey-server', 'node'].map((c) => [c, markedPids(dataDir).filter((p) => comm(p) === c).length]);
-  record('3', orphaned.length === 5 && orphaned.every((p) => !alive(p)) && newPids.every(alive) && newPids.every((p) => !oldSidecars.includes(p)),
-    `${orphaned.length} sidecars outlived the SIGKILL and were stopped; new sidecars ${newPids.join(',')}; marked by comm ${JSON.stringify(one)}`);
+  const one = ['postgres', 'redis-server', 'valkey-server', 'node'].map((c) => [c, markedPids(dataDir).filter((p) => exeName(p) === c).length]);
+  record('3', orphaned.includes(oldRedis) && !alive(oldRedis) && orphaned.length === 5 && orphaned.every((p) => !alive(p)) && newPids.every(alive) && newPids.every((p) => !oldSidecars.includes(p)),
+    `${orphaned.length} sidecars outlived the SIGKILL (valkey ${oldRedis} among them) and were stopped; new sidecars ${newPids.join(',')}; marked by exeName ${JSON.stringify(one)}`);
 
   step('14: shutdown within budget with a SIGSTOPped server');
   const stoppedServer = sidecarPid(stack, 'Server');

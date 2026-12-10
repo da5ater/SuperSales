@@ -1,7 +1,7 @@
 // Shared by verify.mjs and measure-ram.mjs: launch the shell, read its stack.json, find our processes.
 import { spawn } from 'node:child_process';
-import { existsSync, openSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -97,11 +97,25 @@ function environHas(pid, entry) {
 
 export const instanceId = (dataDir) => readFileSync(join(dataDir, 'instance-id'), 'utf8').trim();
 
-// Every live process of our uid carrying exactly this data dir's instance marker.
+function cwdOf(pid) {
+  try {
+    return readlinkSync(`/proc/${pid}/cwd`);
+  } catch {
+    return '';
+  }
+}
+
+// Every live process of our uid that belongs to this data dir's stack, by the shell's own rule (orphans.rs):
+// it carries exactly the instance marker, or it works inside the data dir (Valkey rewrites its environ).
 export function markedPids(dataDir) {
   if (!existsSync(join(dataDir, 'instance-id'))) return [];
   const entry = `ALAMEEN_DESKTOP_INSTANCE=${instanceId(dataDir)}`;
-  return pids().filter((p) => ownedBy(p) && alive(p) && environHas(p, entry));
+  const root = realpathSync(dataDir);
+  const inside = (p) => {
+    const cwd = cwdOf(p);
+    return cwd === root || cwd.startsWith(`${root}/`);
+  };
+  return pids().filter((p) => p !== process.pid && ownedBy(p) && alive(p) && (environHas(p, entry) || inside(p)));
 }
 
 export function descendants(root) {
@@ -119,9 +133,10 @@ export function descendants(root) {
   return out.filter(alive);
 }
 
-export function comm(pid) {
+// The executable's name (node 24 renames its main thread, so /proc/<pid>/comm says "MainThread").
+export function exeName(pid) {
   try {
-    return readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
+    return basename(readlinkSync(`/proc/${pid}/exe`));
   } catch {
     return '';
   }

@@ -14,7 +14,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 
-use crate::orphans;
+use crate::orphans::{self, Leftovers};
 use crate::platform;
 use crate::sidecar::{FailReason, HealthCheck, ProcIdentity, SidecarId, SidecarSpec, SidecarState, StopMethod};
 
@@ -92,14 +92,6 @@ impl Steps for NoSteps {
     fn run<'a>(&'a self, _: &'a PlanStep, _: &'a watch::Receiver<bool>) -> StepFuture<'a> {
         Box::pin(async { Ok(()) })
     }
-}
-
-/// Where leftovers of this instance are found and how Postgres among them is stopped.
-#[derive(Debug, Clone)]
-pub struct Leftovers {
-    pub instance: String,
-    pub pg_ctl: PathBuf,
-    pub pg_dir: PathBuf,
 }
 
 pub struct StackDef {
@@ -450,7 +442,7 @@ impl Supervisor {
 
     async fn stop_leftovers(&self) -> Vec<orphans::Leftover> {
         match &self.def.leftovers {
-            Some(l) => orphans::stop_leftovers(&l.instance, &l.pg_ctl, &l.pg_dir).await,
+            Some(l) => orphans::stop_leftovers(l).await,
             None => vec![],
         }
     }
@@ -614,6 +606,7 @@ mod tests {
                 steps: Arc::new(NoSteps),
                 leftovers: Some(Leftovers {
                     instance: self.instance.clone(),
+                    data_dir: self.dir.canonicalize().unwrap(),
                     pg_ctl: "pg_ctl".into(),
                     pg_dir: self.dir.join("no-pg"),
                 }),
@@ -639,7 +632,13 @@ mod tests {
         }
 
         fn marked(&self) -> usize {
-            orphans::scan(&self.instance).len()
+            orphans::scan(&Leftovers {
+                instance: self.instance.clone(),
+                data_dir: self.dir.canonicalize().unwrap(),
+                pg_ctl: "pg_ctl".into(),
+                pg_dir: self.dir.join("no-pg"),
+            })
+            .len()
         }
     }
 
@@ -657,11 +656,12 @@ mod tests {
 
     async fn wait_phase(h: &SupervisorHandle, pred: impl Fn(&StackPhase) -> bool) -> StackPhase {
         let mut rx = h.phase();
-        tokio::time::timeout(Duration::from_secs(20), rx.wait_for(|p| pred(p)))
+        let phase = tokio::time::timeout(Duration::from_secs(20), rx.wait_for(|p| pred(p)))
             .await
             .expect("phase timeout")
             .unwrap()
-            .clone()
+            .clone();
+        phase
     }
 
     fn is_ready(p: &StackPhase) -> bool {

@@ -219,6 +219,10 @@ pub fn stack_specs(cfg: &DesktopConfig, bins: &Binaries, instance: &str) -> Vec<
                 "noeviction",
                 "--daemonize",
                 "no",
+                // Valkey's proc title rewrite clobbers /proc/<pid>/environ, which hides the instance marker
+                // from the leftover scan.
+                "--set-proc-title",
+                "no",
             ]
             .iter()
             .map(|s| os(s))
