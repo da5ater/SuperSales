@@ -1,4 +1,4 @@
-import { LISTING, LISTING_B9, LISTING_QUESTION, MEDIA, POST, PROPERTY, PROPERTY_B9 } from 'src/ids';
+import { LISTING, LISTING_B9, LISTING_B99, LISTING_QUESTION, MEDIA, MEDIA_B99, POST, POST_B99, PROPERTY, PROPERTY_B9 } from 'src/ids';
 
 // What Vivia may say, field by field, for every object her context reads. Each registry is keyed by every
 // field of its object (the type fails on a key added to ids.ts without a class; the manifest test fails on a
@@ -66,7 +66,9 @@ export const LISTING_SAYABILITY = {
   // holds two answers that can disagree.
   viviaReady: 'PRIVATE',
   viviaMissing: 'PRIVATE',
-} as const satisfies Registry<{ field: typeof LISTING.field & typeof LISTING_B9 }>;
+  // The brother's drop zone (#99): files on their way to becoming media, emptied within seconds.
+  postUpload: 'PRIVATE',
+} as const satisfies Registry<{ field: typeof LISTING.field & typeof LISTING_B9 & typeof LISTING_B99 }>;
 
 export const PROPERTY_SAYABILITY = {
   name: 'SAYABLE',
@@ -145,7 +147,10 @@ export const MEDIA_SAYABILITY = {
   thumbnail: FILE,
   widthPx: 'SAYABLE',
   heightPx: 'SAYABLE',
-} as const satisfies Registry<typeof MEDIA>;
+  // Which of our posts used it, and the brother's export problems (#99): ours.
+  post: 'PRIVATE',
+  specIssues: 'PRIVATE',
+} as const satisfies Registry<{ field: typeof MEDIA.field & typeof MEDIA_B99 }>;
 
 export const POST_SAYABILITY = {
   name: 'SAYABLE',
@@ -164,7 +169,12 @@ export const POST_SAYABILITY = {
   ctaKeyword: 'SAYABLE',
   // Our reach and reply numbers.
   stats: 'PRIVATE',
-} as const satisfies Registry<typeof POST>;
+  // A draft is not a post yet (#99): she sees only published ones, and never why a publish failed.
+  status: { gate: 'status' },
+  publishError: 'PRIVATE',
+  publishStartedAt: 'PRIVATE',
+  media: 'PRIVATE',
+} as const satisfies Registry<{ field: typeof POST.field & typeof POST_B99 }>;
 
 export const LISTING_QUESTION_SAYABILITY = {
   name: 'SAYABLE',

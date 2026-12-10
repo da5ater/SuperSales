@@ -471,3 +471,26 @@ export const REPORTS = {
   money: { page: uid('pageLayout.money'), tab: uid('pageLayout.money.tab') },
   funnel: { page: uid('pageLayout.funnel'), tab: uid('pageLayout.funnel.tab') },
 };
+
+// B99, the post helper (#99): the listing's upload field, each media's Facebook check and the post it went in,
+// and a post's draft state. In their own field files, so the shared object files stay as they are.
+export const LISTING_B99 = {
+  postUpload: uid('listing.postUpload'),
+};
+
+export const MEDIA_B99 = {
+  post: uid('media.post'),
+  specIssues: uid('media.specIssues'),
+};
+
+export const POST_B99 = {
+  status: uid('post.status'),
+  publishError: uid('post.publishError'),
+  publishStartedAt: uid('post.publishStartedAt'),
+  media: uid('post.media'),
+};
+
+export const LOGIC_FUNCTION_B99 = {
+  postUpload: uid('logicFunction.postUpload'),
+  postPublish: uid('logicFunction.postPublish'),
+};

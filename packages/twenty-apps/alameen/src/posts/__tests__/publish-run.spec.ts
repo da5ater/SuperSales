@@ -1,0 +1,156 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { type Api } from 'src/command-center/contract';
+import { NOT_CONNECTED } from 'src/posts/facebook';
+import { handlePublish, isPublishStart, openSized, PUBLISH_TIMEOUT_SECONDS, STALE_PUBLISHING_MS } from 'src/posts/publish-run';
+
+const ENV = { FB_PAGE_ID: '42', FB_PAGE_TOKEN: 'tok', FB_GRAPH_URL: 'http://graph.test' };
+
+// A post and its files as Twenty holds them, and every write the run makes.
+const fakeApi = (post: { status: string; postType: string; caption?: string }, media: { id: string; kind: string }[], claimed = true) => {
+  const writes: { query: string; data: unknown }[] = [];
+  const mediaWrites: unknown[] = [];
+  const api = {
+    readWhereIn: vi.fn(async () => [{ id: 'post-1', caption: 'كلام', ...post }]),
+    readAll: vi.fn(async () =>
+      media.map((m, index) => ({ ...m, createdAt: `2026-12-10T10:0${index}:00Z`, file: [{ label: `${m.id}.${m.kind === 'VIDEO' ? 'mp4' : 'jpg'}`, url: `http://server.test/file/${m.id}?token=t` }] })),
+    ),
+    gql: vi.fn(async (query: string, variables: { data: unknown }) => {
+      // The run's claim on the post, then its settling write.
+      if (query.includes('publishStartedAt: { is: NULL }')) return { updatePosts: claimed ? [{ id: 'post-1' }] : [] };
+      writes.push({ query, data: variables.data });
+      return { updatePosts: [{ id: 'post-1' }] };
+    }),
+    updateByValue: vi.fn(async (_s: string, _p: string, changes: { id: string }[], data: () => unknown) => {
+      mediaWrites.push(...changes.map((c) => ({ id: c.id, ...(data() as object) })));
+      return changes.length;
+    }),
+  } as unknown as Api;
+  return { api, writes, mediaWrites };
+};
+
+// Twenty's file downloads (openFile uses the global fetch) and the Graph API on one fake.
+const fakeNetwork = (graph: (url: string) => object | [number, object]) => {
+  vi.stubEnv('TWENTY_API_URL', 'http://server.test');
+  const graphCalls: string[] = [];
+  const graphFetch = (async (input: string | URL, init: RequestInit = {}) => {
+    if (init.body instanceof ReadableStream) await new Response(init.body).text();
+    graphCalls.push(String(input).split('?')[0]);
+    const answer = graph(String(input));
+    const [status, json] = Array.isArray(answer) ? answer : [200, answer];
+    return new Response(JSON.stringify(json), { status });
+  }) as typeof fetch;
+  vi.stubGlobal('fetch', async (input: string | URL) => new Response(`bytes of ${String(input)}`, { headers: { 'content-length': '20' } }));
+  return { graphFetch, graphCalls };
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('handlePublish', () => {
+  it('posts the photos, records the link and makes the files published and public', async () => {
+    const { api, writes, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'CAROUSEL' }, [{ id: 'p1', kind: 'PHOTO' }, { id: 'p2', kind: 'PHOTO' }]);
+    const { graphFetch, graphCalls } = fakeNetwork((url) => (url.includes('/feed') ? { id: '42_1' } : url.includes('/photos') ? { id: 'ph' } : { permalink_url: 'https://www.facebook.com/42/posts/1' }));
+
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'published', url: 'https://www.facebook.com/42/posts/1' });
+    expect(graphCalls.filter((url) => url.endsWith('/photos'))).toHaveLength(2);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].query).toContain('status: { eq: PUBLISHING }');
+    expect(writes[0].data).toMatchObject({ status: 'PUBLISHED', publishError: null, externalPostId: '42_1', url: { primaryLinkUrl: 'https://www.facebook.com/42/posts/1' } });
+    expect(mediaWrites).toEqual([
+      { id: 'p1', stage: 'PUBLISHED', visibility: 'PUBLIC' },
+      { id: 'p2', stage: 'PUBLISHED', visibility: 'PUBLIC' },
+    ]);
+  });
+
+  it('sends a reel with its size', async () => {
+    const { api } = fakeApi({ status: 'PUBLISHING', postType: 'REEL' }, [{ id: 'v1', kind: 'VIDEO' }]);
+    const sizes: string[] = [];
+    const { graphFetch } = fakeNetwork((url) => (url.includes('upload') ? { success: true } : { video_id: 'v', upload_url: 'http://graph.test/upload/v', permalink_url: '/reel/v' }));
+    const spy = vi.fn(graphFetch);
+    await handlePublish(api, 'post-1', ENV, (async (input: string | URL, init?: RequestInit) => {
+      sizes.push(new Headers(init?.headers).get('file_size') ?? '');
+      return spy(input, init);
+    }) as typeof fetch);
+    expect(sizes).toContain('20');
+  });
+
+  it('puts the post back to a draft with the reason when Facebook refuses, and touches no file', async () => {
+    const { api, writes, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    const { graphFetch } = fakeNetwork(() => [400, { error: { message: 'Session has expired' } }]);
+
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed' });
+    expect(writes[0].data).toEqual({ status: 'DRAFT', publishError: 'فيسبوك: Session has expired', publishStartedAt: null });
+    expect(mediaWrites).toEqual([]);
+  });
+
+  it('says the page is not connected, and skips a post that is not being published', async () => {
+    const notConnected = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    expect(await handlePublish(notConnected.api, 'post-1', {})).toMatchObject({ outcome: 'failed', reason: NOT_CONNECTED });
+
+    const draft = fakeApi({ status: 'DRAFT', postType: 'PHOTO' }, []);
+    expect(await handlePublish(draft.api, 'post-1', ENV)).toMatchObject({ outcome: 'skip' });
+    expect(draft.writes).toEqual([]);
+  });
+
+  it('records a post that went live even when flipping its files fails', async () => {
+    const { api, writes } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    (api.updateByValue as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('db down'));
+    const { graphFetch } = fakeNetwork((url) => (url.includes('/feed') ? { id: '42_1' } : { id: 'ph', permalink_url: 'https://www.facebook.com/42/posts/1' }));
+
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'published', flipError: 'Error: db down' });
+    expect(writes[0].data).toMatchObject({ status: 'PUBLISHED', externalPostId: '42_1', publishStartedAt: null });
+  });
+
+  it('gives the claim back when it fails before sending anything, so a retry runs', async () => {
+    const { api, writes } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, []);
+    (api.readAll as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('timeout'));
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+
+    await expect(handlePublish(api, 'post-1', ENV, graphFetch)).rejects.toThrow('timeout');
+    expect(writes).toEqual([expect.objectContaining({ data: { publishStartedAt: null } })]);
+    expect(graphCalls).toEqual([]);
+  });
+
+  it('sends nothing when another run of the same publish claimed the post', async () => {
+    const { api, writes, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }], false);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({ id: 'x' }));
+
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'skip', reason: 'claimed by another run' });
+    expect(graphCalls).toEqual([]);
+    expect(writes).toEqual([]);
+    expect(mediaWrites).toEqual([]);
+  });
+});
+
+describe('isPublishStart', () => {
+  it('starts only on a move from draft to publishing', () => {
+    expect(isPublishStart('DRAFT', 'PUBLISHING')).toBe(true);
+    // The run's own writes, a replay, or a hand edit of a published post.
+    expect(isPublishStart('PUBLISHING', 'PUBLISHING')).toBe(false);
+    expect(isPublishStart('PUBLISHING', 'DRAFT')).toBe(false);
+    expect(isPublishStart('PUBLISHED', 'PUBLISHING')).toBe(false);
+    expect(isPublishStart(undefined, 'PUBLISHING')).toBe(false);
+  });
+
+  it('calls a publish stale only once no run can still be sending it', () => {
+    expect(STALE_PUBLISHING_MS).toBeGreaterThan(PUBLISH_TIMEOUT_SECONDS * 1000);
+  });
+});
+
+describe('openSized', () => {
+  it('counts the bytes of a file served without a length, then opens it again to send', async () => {
+    vi.stubEnv('TWENTY_API_URL', 'http://server.test');
+    let opens = 0;
+    vi.stubGlobal('fetch', async () => {
+      opens++;
+      return new Response(new Response('twelve bytes').body);
+    });
+    const { stream, size } = await openSized('http://server.test/file/v?token=t');
+    expect(size).toBe(12);
+    expect(await new Response(stream).text()).toBe('twelve bytes');
+    expect(opens).toBe(2);
+  });
+});

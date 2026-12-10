@@ -55,7 +55,9 @@ export const act = async (api: Api, modules: readonly ModuleContract[], key: str
 
   if (answer.action === 'approve') {
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
-    return (await found.spec.approve.run(api, found.recordId, now)) ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
+    const approved = await found.spec.approve.run(api, found.recordId, now);
+    if (typeof approved === 'string') return { ok: false, reason: approved };
+    return approved ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
   }
   if (answer.action === 'skip') {
     return (await writeMark(api, key, { action: 'SKIPPED', until: null, version: item.version })) ? { ok: true } : NOT_SAVED;
