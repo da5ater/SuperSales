@@ -55,6 +55,8 @@ export const LISTING_SAYABILITY = {
   matches: 'PRIVATE',
   // The command center's log of who changed what (B17): ours, not something to tell a buyer.
   opsEvents: 'PRIVATE',
+  // Who brought us the listing (B6b): a realtor or a contact of ours, never something to tell a buyer.
+  sourcedBy: 'PRIVATE',
   media: 'NESTED',
   posts: 'NESTED',
   questions: 'NESTED',
