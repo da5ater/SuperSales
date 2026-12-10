@@ -1,0 +1,31 @@
+import { defineLogicFunction } from 'twenty-sdk/define';
+import { type RoutePayload } from 'twenty-sdk/logic-function';
+
+import { LOGIC_FUNCTION } from 'src/ids';
+import { createApi } from 'src/jobs/api';
+import { type GalleryPhoto, type GalleryRow, galleryPhotos } from 'src/media/gallery';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// POST /s/listing-gallery with `{ listingId }`: the listing's public photos in shot order, `{ photos }`.
+// The id goes into a query literal, so anything that is not a UUID is refused before a query is built.
+export const readGallery = async (api: ReturnType<typeof createApi>, listingId: unknown): Promise<{ photos: GalleryPhoto[]; error?: string }> => {
+  if (typeof listingId !== 'string' || !UUID.test(listingId)) return { photos: [], error: 'listingId' };
+  const rows = await api.readAll<GalleryRow>(
+    'medias',
+    'id name shot sortOrder createdAt file { url label } thumbnail { url } widthPx heightPx',
+    `{ listingId: { eq: "${listingId}" }, kind: { eq: PHOTO }, visibility: { eq: PUBLIC } }`,
+  );
+  return { photos: galleryPhotos(rows) };
+};
+
+const handler = async (event: RoutePayload<{ listingId?: unknown }>) => readGallery(createApi(), event.body?.listingId);
+
+export default defineLogicFunction({
+  universalIdentifier: LOGIC_FUNCTION.listingGallery,
+  name: 'listing-gallery',
+  description: 'The public photos of one listing, in shot order, for the gallery on its فيفيا tab',
+  timeoutSeconds: 30,
+  handler,
+  httpRouteTriggerSettings: { path: '/listing-gallery', httpMethod: 'POST', isAuthRequired: true },
+});

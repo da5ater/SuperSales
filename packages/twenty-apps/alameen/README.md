@@ -18,6 +18,12 @@ the root workspaces.
   app role can destroy Media and nothing else, since only a destroy deletes a stored file) and makes photo
   thumbnails with `sharp`. sharp is a production dependency loaded at run time (`src/media/thumbnail.ts`),
   never bundled; `yarn test` fails if the bundle inlines it.
+- Photo gallery: the فيفيا tab of a Listing has a معرض الصور widget (`src/front-components/listing-gallery.front-component.tsx`)
+  showing the listing's public photos as thumbnails by shot, right to left; a click opens the full photo.
+  It calls `POST /s/listing-gallery` with `{ listingId }` (`src/logic-functions/listing-gallery.logic-function.ts`),
+  which reads the listing's PHOTO media with visibility عام and returns them through `galleryPhotos`
+  (`src/media/gallery.ts`: no paper scans, shot order from `src/media/shots.ts`, the full photo stands in
+  until media-file has made a thumbnail). A listingId that is not a UUID gets `{ photos: [], error }`.
 
 ## Make it ours
 

@@ -81,6 +81,15 @@ export const relationTable = (key: string, name: string, fieldId: string, viewId
   } as never,
 });
 
+// A front component (a widget of our own) full width in a list tab.
+export const frontComponent = (key: string, name: string, frontComponentUniversalIdentifier: string, title: string, row: number) => ({
+  universalIdentifier: uid(`${key}.widget.${name}`),
+  title,
+  type: 'FRONT_COMPONENT',
+  gridPosition: { row, column: 0, rowSpan: 1, columnSpan: 12 },
+  configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier } as never,
+});
+
 // A tab of widgets one under the other.
 export const listTab = (key: string, name: string, title: string, icon: string, position: number, widgets: Tab['widgets']): Tab => ({
   universalIdentifier: uid(`${key}.tab.${name}`),

@@ -149,6 +149,48 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // The gallery widget renders in the page itself (like the decisions widget), so its tiles are found by
+      // data-testid. The seed's photos are 16x16 PNGs, one per shot, already in shot order.
+      name: 'listing-gallery',
+      async run({ page }) {
+        await openViviaTab(page, SAMPLE_LISTING);
+        const tiles = page.locator('[data-testid^="gallery-photo-"]');
+        try { await tiles.first().waitFor({ state: 'visible', timeout: 30000 }); }
+        catch { throw new Error('expected: the gallery shows the sample listing\'s photos'); }
+        const loaded = (image) => image.evaluate((element) => element.complete && element.naturalWidth > 0);
+        // Waits for each image to finish loading (or fail) before its naturalWidth is read.
+        for (const image of await tiles.locator('img').all()) await image.evaluate((element) => element.decode().catch(() => {}));
+        if (await tiles.count() !== PHOTOS.length) throw new Error(`expected ${PHOTOS.length} tiles, saw ${await tiles.count()}`);
+        const alts = await tiles.locator('img').evaluateAll((images) => images.map((image) => image.alt));
+        // Equal to the six names, so the internal paper scan is absent too.
+        if (alts.join('|') !== PHOTOS.join('|')) throw new Error(`gallery order is ${alts.join(', ')}, expected ${PHOTOS.join(', ')}`);
+        for (const [index, image] of (await tiles.locator('img').all()).entries()) {
+          if (!await loaded(image)) throw new Error(`gallery tile ${index + 1} (${alts[index]}) did not load`);
+          if (!(await image.getAttribute('src')).includes('/file/')) throw new Error(`gallery tile ${index + 1} is not a stored file`);
+        }
+        const [first, second] = [await tiles.nth(0).boundingBox(), await tiles.nth(1).boundingBox()];
+        if (!(first.x > second.x)) throw new Error(`the first tile is not right of the second (x ${first.x} vs ${second.x}); the gallery is not right to left`);
+        await shot(page, 'listing-gallery-grid');
+
+        const thumbnailSource = await tiles.nth(0).locator('img').getAttribute('src');
+        await tiles.nth(0).click();
+        const full = page.locator('[data-testid="gallery-full"]');
+        await page.locator('[data-testid="gallery-viewer"]').waitFor({ state: 'visible', timeout: 15000 });
+        await full.waitFor({ state: 'visible', timeout: 15000 });
+        await full.evaluate((element) => element.decode().catch(() => {}));
+        const width = await full.evaluate((element) => element.naturalWidth);
+        if (width !== 16) throw new Error(`the full photo is ${width}px wide, expected the seed's 16`);
+        const fullSource = await full.getAttribute('src');
+        if (fullSource === thumbnailSource) console.log('     (no thumbnail yet: the viewer shows the same file as the tile)');
+        await shot(page, 'listing-gallery-viewer');
+        await page.getByRole('button', { name: 'التالية' }).click();
+        await visible(page, PHOTOS[1], 'التالية shows the second photo');
+        await page.getByRole('button', { name: 'رجوع للصور' }).click();
+        await tiles.first().waitFor({ state: 'visible', timeout: 15000 });
+        if (await tiles.count() !== PHOTOS.length) throw new Error('رجوع للصور did not bring back the six photos');
+      },
+    },
+    {
       // The unit test of the boundary (every private sentinel kept out, every sayable one in), then the same
       // query Vivia will use, run against the sample listing: no private column comes back.
       name: 'vivia-context-boundary',
