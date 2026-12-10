@@ -86,7 +86,8 @@ try {
 
   const rows = page.locator('[data-testid^="row-id-"]').first();
   await page.goto(`${FRONT}/page/${ids.today}`);
-  await shoot(page, 2, 'today', page.getByText('مكالمات مستحقة', { exact: true }).first());
+  // The القرارات queue has answered: a row's button or the empty line.
+  await shoot(page, 2, 'today', page.getByText(/^(مفيش قرارات دلوقتي|تخطي)$/).first());
   await page.goto(`${FRONT}/objects/people`);
   await shoot(page, 3, 'people', rows);
   await page.goto(`${FRONT}/objects/companies`);

@@ -1,0 +1,320 @@
+// Steps for the القرارات queue on اليوم (features/decisions.md): three probe decisions, one of each CRM type,
+// ranked as src/decisions/rank.ts says, then approved, skipped, snoozed and edited from the page. Every step
+// makes its own probes (names carry the run's stamp) and removes them; a state is proved by the server's answer
+// after a reload (GraphQL, and the queue route), never by what the row showed.
+import { OURS, workspaceApi } from './api.mjs';
+import { brokerKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, matchKey, notReadyKey, openToday } from './today.mjs';
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const BASE_URGENCY = { call: 2, match: 1.5, followUp: 2, notReady: 1, broker: 1 };
+// The ranking formula of src/decisions/rank.ts, written out again so a change to one shows as a failure here.
+const weight = (amount) => 1 + Math.log10(1 + amount / 100_000);
+const score = ({ amount, base, dueAt }, now) => weight(amount) * base * (1 + Math.min(Math.max(0, now - Date.parse(dueAt)) / DAY, 14) / 7);
+const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`;
+
+export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
+  const run = Date.now();
+  const { graphql, route, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
+  const gql = (query) => graphql(OURS, query);
+  // Everything the steps made, so cleanup finds it even when a step failed halfway.
+  const made = { tasks: [], listings: [], people: [], matches: [], keys: [] };
+  let n = 0;
+
+  // One call, one match and one follow-up, each about a different amount and overdue by a different time:
+  //   call      listing 4,000,000, due 2 days ago  -> 2   x 1 + 2/7 x weight(4M)  = 6.72
+  //   match     listing 1,000,000, made 3 days ago -> 1.5 x 1 + 3/7 x weight(1M)  = 4.38
+  //   followUp  seller wants 2,000,000, due 5 days ago -> 2 x 1 + 5/7 x weight(2M) = 7.96
+  //   notReady  Vivia: the match's listing is not ready, 1,000,000, no due date -> 1 x weight(1M) = 2.04
+  //   broker    a person rated HIGH, nobody decided, no money, no due date -> 1 x 1 = 1.00
+  // so the order (follow-up, call, match, notReady, broker) is neither the order of the money nor of the types. The
+  // not-ready listing is the second module (vivia) in the same list.
+  const makeProbes = async () => {
+    const tag = `${run}-${++n}`;
+    const at = (days) => new Date(Date.now() - days * DAY).toISOString();
+    const listing = (await gql(`mutation { createListing(data: { name: ${JSON.stringify(`عرض قرار تجربة ${tag}`)}, dealType: SALE, status: UNCONFIRMED,
+      lastConfirmedAt: "${at(31)}", askingPrice: ${egp(4_000_000)} }) { id } }`)).createListing.id;
+    const matchListing = (await gql(`mutation { createListing(data: { name: ${JSON.stringify(`عرض مطابقة قرار تجربة ${tag}`)}, dealType: SALE, status: AVAILABLE,
+      askingPrice: ${egp(1_000_000)} }) { id } }`)).createListing.id;
+    const task = (await gql(`mutation { createTask(data: { title: ${JSON.stringify(`اتصل بالمالك وأكد العرض: عرض قرار تجربة ${tag}`)}, taskKind: OWNER_CALL,
+      status: TODO, dueAt: "${at(2)}" }) { id } }`)).createTask.id;
+    await gql(`mutation { createTaskTarget(data: { taskId: "${task}", targetListingId: "${listing}" }) { id } }`);
+    const seller = (await gql(`mutation { createPerson(data: { name: { firstName: "بايع", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} },
+      sellerStage: CALL, priceWanted: ${egp(2_000_000)}, followUpAt: "${at(5)}" }) { id } }`)).createPerson.id;
+    const buyer = (await gql(`mutation { createPerson(data: { name: { firstName: "مشتري", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} } }) { id } }`)).createPerson.id;
+    const match = (await gql(`mutation { createMatch(data: { name: ${JSON.stringify(`مشتري قرار تجربة ${tag} ← عرض مطابقة قرار تجربة ${tag}`)}, buyerId: "${buyer}",
+      listingId: "${matchListing}", fit: EXACT, status: NEW, createdAt: "${at(3)}" }) { id } }`)).createMatch.id;
+    // brokerLikelihood is a job's field but not read-only: set it directly (broker-recent would recompute it from
+    // sightings, and this person has none, so the steps must finish before its next five-minute run).
+    const broker = (await gql(`mutation { createPerson(data: { name: { firstName: "سمسار", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} },
+      brokerLikelihood: HIGH, propertiesSeen: 3, groupsSeen: 2 }) { id } }`)).createPerson.id;
+    made.people.push(broker);
+    made.listings.push(listing, matchListing);
+    made.tasks.push(task);
+    made.people.push(seller, buyer);
+    made.matches.push(match);
+    const keys = { call: callKey(task), match: matchKey(match), followUp: followUpKey(seller), broker: brokerKey(broker) };
+    // The match's listing has no property, photos or papers, so Vivia's checklist lists it as not ready.
+    const notReady = notReadyKey(matchListing);
+    made.keys.push(...Object.values(keys), notReady);
+    return { tag, listing, matchListing, task, seller, buyer, broker, match, keys, notReady };
+  };
+
+  const removeProbes = async () => {
+    const remove = async (plural, ids) => {
+      if (ids.length) await gql(`mutation { delete${plural}(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
+    };
+    await remove('Matches', made.matches);
+    await remove('Tasks', made.tasks);
+    await remove('People', made.people);
+    await remove('Listings', made.listings);
+    if (made.keys.length) await gql(`mutation { deleteDecisionMarks(filter: { name: { in: ${JSON.stringify(made.keys)} } }) { id } }`);
+    // The probes' created events (B17) leave الأحداث with them.
+    await removeEventsAbout([...made.listings, ...made.people, ...made.matches]);
+  };
+
+  // The queue as the server answers it now (all of it, not the top 50), restricted to the probes' keys, in order.
+  const probeQueue = async (keys) => {
+    const { items } = await route('/decisions', { limit: 100_000 });
+    return items.filter((item) => keys.includes(item.key));
+  };
+  const markOf = async (key) =>
+    (await gql(`{ decisionMarks(filter: { name: { eq: ${JSON.stringify(key)} } }) { edges { node { id action until version } } } }`)).decisionMarks.edges.map((e) => e.node);
+  const rowButton = (page, key, name) => decisionRow(page, key).getByRole('button', { name, exact: true });
+  const goneFromServer = async (keys, what) => {
+    const left = await probeQueue(keys);
+    if (left.length) throw new Error(`${what}: the queue route still has ${left.map((i) => i.key).join(', ')}`);
+  };
+
+  const steps = [
+    {
+      // The three decisions are in one list, in the order the formula gives, on the server and on the page.
+      name: 'decisions-ranking',
+      async run({ page }) {
+        const probes = await makeProbes();
+        const { keys } = probes;
+        const now = Date.now();
+        const dueOf = async () => ({
+          call: (await gql(`{ task(filter: { id: { eq: "${probes.task}" } }) { dueAt } }`)).task.dueAt,
+          match: (await gql(`{ match(filter: { id: { eq: "${probes.match}" } }) { createdAt } }`)).match.createdAt,
+          followUp: (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person.followUpAt,
+        });
+        const due = await dueOf();
+        const wanted = [
+          ['followUp', { amount: 2_000_000, base: BASE_URGENCY.followUp, dueAt: due.followUp }],
+          ['call', { amount: 4_000_000, base: BASE_URGENCY.call, dueAt: due.call }],
+          ['match', { amount: 1_000_000, base: BASE_URGENCY.match, dueAt: due.match }],
+        ].map(([kind, input]) => ({ kind, key: keys[kind], score: score(input, now) }));
+        wanted.push({ kind: 'notReady', key: probes.notReady, score: score({ amount: 1_000_000, base: BASE_URGENCY.notReady, dueAt: new Date(now).toISOString() }, now) });
+        wanted.push({ kind: 'broker', key: keys.broker, score: score({ amount: 0, base: BASE_URGENCY.broker, dueAt: new Date(now).toISOString() }, now) });
+        const expectedOrder = [...wanted].sort((a, b) => b.score - a.score).map((w) => w.key);
+        if (JSON.stringify(expectedOrder) !== JSON.stringify([keys.followUp, keys.call, keys.match, probes.notReady, keys.broker])) {
+          throw new Error(`the probes do not rank as designed: ${JSON.stringify(wanted)}`);
+        }
+
+        const served = await probeQueue([...Object.values(keys), probes.notReady]);
+        if (JSON.stringify(served.map((i) => i.key)) !== JSON.stringify(expectedOrder)) {
+          throw new Error(`the queue route orders the probes ${served.map((i) => i.key).join(', ')}, the formula says ${expectedOrder.join(', ')}`);
+        }
+        for (const item of served) {
+          const want = wanted.find((w) => w.key === item.key).score;
+          if (Math.abs(item.score - want) / want > 0.02) throw new Error(`${item.key} scores ${item.score}, the formula says ${want.toFixed(3)}`);
+        }
+        const modules = [...new Set(served.map((i) => i.module))].sort();
+        const types = served.map((i) => i.type).sort();
+        if (JSON.stringify(modules) !== JSON.stringify(['crm', 'vivia']) || JSON.stringify(types) !== JSON.stringify(['broker.suspected', 'call.due', 'followUp.due', 'listing.notReady', 'match.new'])) {
+          throw new Error(`expected one of each type from crm and vivia, got ${JSON.stringify(served.map((i) => [i.module, i.type]))}`);
+        }
+        const vivia = served.find((i) => i.module === 'vivia');
+        if (vivia.approveLabel !== null || !vivia.detail) throw new Error(`the vivia item reads ${JSON.stringify(vivia)}, expected no approve label and a detail (the missing items, or not yet checked)`);
+        console.log(`     route order: ${served.map((i) => `${i.type} ${i.score.toFixed(2)}`).join(' > ')}`);
+
+        await openToday(page);
+        const ys = [];
+        for (const key of expectedOrder) {
+          await expectDecision(page, key, `the ${key} row in القرارات`);
+          ys.push((await decisionRow(page, key).first().boundingBox()).y);
+        }
+        if (!(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3] && ys[3] < ys[4])) throw new Error(`the page lists the probes at heights ${ys.join(', ')}, expected the formula's order top to bottom`);
+        for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه'], [probes.notReady, 'عرض مش جاهز لفيفيا', null], [keys.broker, 'شكله سمسار', 'أيوه سمسار']]) {
+          const row = decisionRow(page, key);
+          if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
+          if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
+        }
+        // A type with no approve shows edit, skip and snooze only: three buttons.
+        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 3) throw new Error('the Vivia row should have exactly three buttons (no approve)');
+        await shot(page, 'decisions-ranking');
+      },
+    },
+    {
+      // Approve writes what the type says, and the row is gone from the server's answer after a reload.
+      name: 'decisions-approve',
+      async run({ page }) {
+        const probes = await makeProbes();
+        const { keys } = probes;
+        await openToday(page);
+        for (const [key, label] of [[keys.followUp, 'اتابعت'], [keys.call, 'المالك أكد'], [keys.match, 'اتعرضت عليه'], [keys.broker, 'أيوه سمسار']]) {
+          await expectDecision(page, key, `${key} in القرارات`);
+          await rowButton(page, key, label).click();
+          await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
+        }
+        const task = (await gql(`{ task(filter: { id: { eq: "${probes.task}" } }) { status } }`)).task;
+        if (task.status !== 'DONE') throw new Error(`the call task is ${task.status} after المالك أكد, expected DONE`);
+        const listing = (await gql(`{ listing(filter: { id: { eq: "${probes.listing}" } }) { status lastConfirmedAt } }`)).listing;
+        if (listing.status !== 'AVAILABLE' || Math.abs(Date.now() - Date.parse(listing.lastConfirmedAt)) > 10 * 60_000) {
+          throw new Error(`the listing reads ${JSON.stringify(listing)} after المالك أكد, expected AVAILABLE and confirmed just now`);
+        }
+        const match = (await gql(`{ match(filter: { id: { eq: "${probes.match}" } }) { status } }`)).match;
+        if (match.status !== 'OFFERED') throw new Error(`the match is ${match.status} after اتعرضت عليه, expected OFFERED`);
+        const person = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person;
+        if (person.followUpAt !== null) throw new Error(`the follow-up date is ${person.followUpAt} after اتابعت, expected none`);
+        const broker = (await gql(`{ person(filter: { id: { eq: "${probes.broker}" } }) { brokerStatus } }`)).person;
+        if (broker.brokerStatus !== 'BROKER') throw new Error(`the person's brokerStatus is ${broker.brokerStatus} after أيوه سمسار, expected BROKER`);
+        await goneFromServer(Object.values(keys), 'after approving all four');
+        await openToday(page);
+        for (const key of Object.values(keys)) await expectNoDecision(page, key, 'an approved decision', queueKeys);
+        // Approving again says it is already settled, and writes nothing.
+        const noApprove = await route('/decisions/act', { key: probes.notReady, action: 'approve', version: 'x' });
+        if (noApprove.ok !== false) throw new Error(`approving a type with no approve answered ${JSON.stringify(noApprove)}`);
+        const again = await route('/decisions/act', { key: keys.call, action: 'approve', version: 'x' });
+        if (again.ok !== false || !again.reason) throw new Error(`a second approve answered ${JSON.stringify(again)}`);
+        const unknown = await route('/decisions/act', { key: 'crm.nothing.here', action: 'approve', version: 'x' });
+        if (unknown.ok !== false) throw new Error(`an unknown key answered ${JSON.stringify(unknown)}`);
+        // Bad input answers ok:false with a reason, never a 500: an unknown action, no key, no version.
+        for (const body of [{ key: keys.match, action: 'explode', version: 'x' }, { action: 'skip', version: 'x' }, { key: keys.match, action: 'skip' }]) {
+          const bad = await route('/decisions/act', body);
+          if (bad.ok !== false || !bad.reason) throw new Error(`${JSON.stringify(body)} answered ${JSON.stringify(bad)}, expected ok:false with a reason`);
+        }
+        await shot(page, 'decisions-approve');
+      },
+    },
+    {
+      // A skipped decision stays out while it is the version that was skipped; a change to it brings it back.
+      name: 'decisions-skip',
+      async run({ page }) {
+        const probes = await makeProbes();
+        const key = probes.keys.followUp;
+        await openToday(page);
+        await expectDecision(page, key, 'the follow-up in القرارات');
+        await rowButton(page, key, 'تخطي').click();
+        await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
+        const [mark] = await markOf(key);
+        if (!mark || mark.action !== 'SKIPPED' || mark.until !== null) throw new Error(`the skip left the mark ${JSON.stringify(mark)}`);
+        await goneFromServer([key], 'after تخطي');
+        await openToday(page);
+        await expectNoDecision(page, key, 'a skipped decision', queueKeys);
+        // Skipping again keeps the one row.
+        await route('/decisions/act', { key, action: 'skip', version: mark.version });
+        if ((await markOf(key)).length !== 1) throw new Error('a second skip made a second mark');
+        // Deleting the mark (كل القرارات المؤجلة) unskips; skipping again must restore the deleted row, not
+        // stay silently trashed.
+        await gql(`mutation { deleteDecisionMarks(filter: { name: { eq: ${JSON.stringify(key)} } }) { id } }`);
+        await openToday(page);
+        await expectDecision(page, key, 'the follow-up back in القرارات after its mark was deleted');
+        await rowButton(page, key, 'تخطي').click();
+        await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
+        await goneFromServer([key], 'after skipping again over a deleted mark');
+        const [again] = await markOf(key);
+        if (!again || again.action !== 'SKIPPED') throw new Error(`skipping over a deleted mark left ${JSON.stringify(again)}`);
+        await openToday(page);
+        await expectNoDecision(page, key, 'a decision skipped again over a deleted mark', queueKeys);
+        // The item changes (its date moves): the skip held for the version it saw.
+        await gql(`mutation { updatePerson(id: "${probes.seller}", data: { followUpAt: "${new Date(Date.now() - 6 * DAY).toISOString()}" }) { id } }`);
+        await openToday(page);
+        await expectDecision(page, key, 'the follow-up back in القرارات after its date changed');
+        await shot(page, 'decisions-skip');
+      },
+    },
+    {
+      // A snoozed decision stays out until its time; a mark whose time has passed shows it again.
+      name: 'decisions-snooze',
+      async run({ page }) {
+        const probes = await makeProbes();
+        const key = probes.keys.match;
+        await openToday(page);
+        await expectDecision(page, key, 'the match in القرارات');
+        await rowButton(page, key, 'أجّل').click();
+        for (const choice of ['ساعة', 'بكرة الصبح', 'الأسبوع الجاي']) await rowButton(page, key, choice).waitFor({ state: 'visible' });
+        await rowButton(page, key, 'ساعة').click();
+        await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
+        const [mark] = await markOf(key);
+        const wait = mark ? Date.parse(mark.until) - Date.now() : NaN;
+        if (!mark || mark.action !== 'SNOOZED' || !(wait > 0.9 * HOUR && wait <= HOUR)) throw new Error(`the snooze left the mark ${JSON.stringify(mark)}, expected SNOOZED for about an hour`);
+        await goneFromServer([key], 'after أجّل ساعة');
+        await openToday(page);
+        await expectNoDecision(page, key, 'a snoozed decision', queueKeys);
+        // A snooze that is not in the future is refused.
+        const past = await route('/decisions/act', { key, action: 'snooze', until: new Date(Date.now() - HOUR).toISOString(), version: mark.version });
+        if (past.ok !== false) throw new Error(`a snooze to the past answered ${JSON.stringify(past)}`);
+        // Its time passes: the mark's until moves into the past.
+        await gql(`mutation { updateDecisionMark(id: "${mark.id}", data: { until: "${new Date(Date.now() - HOUR).toISOString()}" }) { id } }`);
+        await openToday(page);
+        await expectDecision(page, key, 'the match back in القرارات once its snooze passed');
+        await shot(page, 'decisions-snooze');
+      },
+    },
+    {
+      // An answer to an item that changed between the page load and the click does nothing: the row comes
+      // back with its new version and no mark or write was made for the old one.
+      name: 'decisions-stale',
+      async run({ page }) {
+        const probes = await makeProbes();
+        const key = probes.keys.followUp;
+        await openToday(page);
+        await expectDecision(page, key, 'the follow-up in القرارات');
+        const [seen] = await probeQueue([key]);
+        const moved = new Date(Date.now() - 6 * DAY).toISOString();
+        await gql(`mutation { updatePerson(id: "${probes.seller}", data: { followUpAt: "${moved}" }) { id } }`);
+        // The page still shows the old row: approve it. The server refuses, the list reloads.
+        await rowButton(page, key, 'اتابعت').click();
+        await decisionRow(page, key).first().waitFor({ state: 'visible', timeout: 15000 });
+        const person = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person;
+        if (Date.parse(person.followUpAt) !== Date.parse(moved)) throw new Error(`a stale approve wrote: the follow-up date reads ${person.followUpAt}, expected ${moved}`);
+        const [fresh] = await probeQueue([key]);
+        if (!fresh || fresh.version === seen.version) throw new Error(`the reloaded row still has the old version ${seen.version}`);
+        // The old version is refused for each answer, and no mark is written.
+        for (const body of [{ action: 'approve' }, { action: 'skip' }, { action: 'snooze', until: new Date(Date.now() + HOUR).toISOString() }]) {
+          const stale = await route('/decisions/act', { key, version: seen.version, ...body });
+          if (stale.ok !== false || !stale.reason) throw new Error(`a stale ${body.action} answered ${JSON.stringify(stale)}`);
+        }
+        if ((await markOf(key)).length) throw new Error('a stale answer left a decision mark');
+        // The fresh version is taken.
+        const taken = await route('/decisions/act', { key, action: 'skip', version: fresh.version });
+        if (taken.ok !== true) throw new Error(`the fresh version answered ${JSON.stringify(taken)}`);
+      },
+    },
+    {
+      // Edit opens the record the decision is about: the listing of a call, the match, the person.
+      name: 'decisions-edit',
+      async run({ page }) {
+        const probes = await makeProbes();
+        for (const [key, path, record] of [
+          [probes.keys.call, 'listing', probes.listing],
+          [probes.keys.match, 'match', probes.match],
+          [probes.keys.followUp, 'person', probes.seller],
+        ]) {
+          await openToday(page);
+          await expectDecision(page, key, `${key} in القرارات`);
+          await rowButton(page, key, 'تعديل').click();
+          await page.waitForURL(new RegExp(`/object/${path}/${record}`), { timeout: 15000 });
+          await page.reload();
+          if (!page.url().includes(`/object/${path}/${record}`)) throw new Error(`تعديل on ${key} ended at ${page.url()}`);
+        }
+        // Off the probe's page before cleanup deletes it: an open record page asks for its record again.
+        await openToday(page);
+      },
+    },
+    {
+      name: 'cleanup-decisions',
+      async run({ page }) {
+        await removeProbes();
+        await goneFromServer(made.keys, 'after cleanup');
+        await openToday(page);
+        for (const key of made.keys) await expectNoDecision(page, key, 'a probe decision after cleanup', queueKeys);
+        await shot(page, 'cleanup-decisions');
+      },
+    },
+  ];
+  steps.cleanup = removeProbes;
+  return steps;
+};

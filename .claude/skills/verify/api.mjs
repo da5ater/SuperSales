@@ -10,14 +10,17 @@ export const TEST = 'test';
 
 export const workspaceApi = ({ SERVER, DEV }) => {
   const tokens = {};
-  const call = async (workspace, endpoint, query, variables) => {
+  const tokenOf = (workspace) => {
     if (!tokens[workspace]) {
       const id = execFileSync(join(DEV, 'workspace-id.sh'), [workspace], { encoding: 'utf8' }).trim();
       tokens[workspace] = execFileSync(join(DEV, 'workspace-key.sh'), [id], { encoding: 'utf8' }).trim();
     }
+    return tokens[workspace];
+  };
+  const call = async (workspace, endpoint, query, variables) => {
     const res = await fetch(`${SERVER}/${endpoint}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${tokens[workspace]}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${tokenOf(workspace)}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, variables }),
     });
     const body = await res.json();
@@ -62,5 +65,17 @@ export const workspaceApi = ({ SERVER, DEV }) => {
       if (found.length < 200) return;
     }
   };
-  return { graphql, metadata, runJob, removeEventsAbout };
+  // POSTs to one of the app's HTTP routes (/s/<path>) in our workspace, as the key; returns the JSON answer.
+  const route = async (path, body = {}) => {
+    const res = await fetch(`${SERVER}/s${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenOf(OURS)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`POST /s${path} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    return res.json();
+  };
+  // Every key in the queue, not only the top 50 the page shows: absent here is absent.
+  const queueKeys = async () => (await route('/decisions', { limit: 100_000 })).items.map((item) => item.key);
+  return { graphql, metadata, runJob, removeEventsAbout, route, queueKeys };
 };

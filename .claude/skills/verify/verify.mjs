@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OURS, workspaceApi } from './api.mjs';
+import { decisionsSteps } from './decisions.mjs';
 import { eventsSteps } from './events.mjs';
 import { brokersSteps } from './brokers.mjs';
 import { leadsSteps } from './leads.mjs';
@@ -71,8 +72,21 @@ const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
 const brokers = brokersSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const events = eventsSteps({ FRONT, SERVER, DEV, shot });
+const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
+// The base steps' probe person (create-person): a failed run before delete-person would leave it behind. Trashing
+// a person that delete-person already trashed is fine: the read sees trashed rows too and the delete repeats.
+const baseProbe = {
+  async cleanup() {
+    const found = await graphql(OURS, `{ people(filter: { name: { lastName: { eq: ${JSON.stringify(person.last)} } },
+      and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { edges { node { id deletedAt } } } }`);
+    const ids = found.people.edges.map((e) => e.node.id);
+    const live = found.people.edges.filter((e) => e.node.deletedAt === null).map((e) => e.node.id);
+    if (live.length) await graphql(OURS, `mutation { deletePeople(filter: { id: { in: ${JSON.stringify(live)} } }) { id } }`);
+    await removeEventsAbout(ids);
+  },
+};
 const STEPS = [
   {
     name: 'sign-in',
@@ -169,6 +183,7 @@ const STEPS = [
   ...ours,
   ...leads,
   ...events,
+  ...decisions,
   ...brokers,
   ...rtl,
   ...listingMedia,
@@ -276,7 +291,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [listings, ours, leads, events, listingMedia, brokers]) {
+    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
