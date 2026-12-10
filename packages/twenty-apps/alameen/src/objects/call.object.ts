@@ -12,8 +12,9 @@ import { CALL, PERSON } from 'src/ids';
 const F = CALL.field;
 
 // One call, chat or meeting with a Person (#36): how it went, how they felt, and which script, offer and
-// funnel we used, so the versions can be compared later. Only a person logs a call; no job reads or writes one,
-// and a call moves no stage (the stages stay a person's decision on the board).
+// funnel we used, so the versions can be compared later. A person logs a call, by hand or through اتابعت and كلمته
+// in القرارات; the lead-lifecycle job reads calls as contact and never writes one. A call moves no stage (the
+// stages stay a person's decision on the board).
 export default defineObject({
   universalIdentifier: CALL.object,
   nameSingular: 'call',

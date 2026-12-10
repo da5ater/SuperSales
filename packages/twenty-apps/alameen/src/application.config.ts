@@ -14,5 +14,12 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
+    // Read by lead-lifecycle: who gets the lead reminders (owner calls stay with CALL_ASSIGNEE_EMAIL).
+    LEAD_ASSIGNEE_EMAIL: {
+      universalIdentifier: uid('applicationVariable.leadAssigneeEmail'),
+      description: 'إيميل الشخص اللي بتروحله تذكيرات العملاء. فاضي: لو فيه عضو واحد بس بتروحله، غير كده من غير مسؤول',
+      isSecret: false,
+      value: '',
+    },
   },
 });

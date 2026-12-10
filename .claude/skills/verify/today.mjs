@@ -7,6 +7,9 @@ export const matchKey = (matchId) => `crm.match.new.${matchId}`;
 export const notReadyKey = (listingId) => `vivia.listing.notReady.${listingId}`;
 export const brokerKey = (personId) => `crm.broker.suspected.${personId}`;
 export const followUpKey = (personId) => `crm.followUp.due.${personId}`;
+// step: nudge | escalation | close
+export const leadKey = (step, taskId) => `crm.lead.${step}.${taskId}`;
+export const bookingKey = (personId) => `crm.booking.today.${personId}`;
 
 export const decisionRow = (page, key) => page.locator(`[data-testid="decision-${key}"]`);
 

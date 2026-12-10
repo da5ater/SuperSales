@@ -45,7 +45,8 @@ way production gets one, and `alameen/dev/seed.mjs` adds our small Arabic sample
   one widget, القرارات (see Decisions below); a new kind of item on it is a decision, not a widget.
 - `CALL_ASSIGNEE_EMAIL` (app variable, set per workspace in Settings, Applications) names who gets the
   freshness call tasks; an upgrade keeps the value set there. A call task whose assignee someone cleared
-  gets it again on the job's next daily run (06:00).
+  gets it again on the job's next daily run (06:00). `LEAD_ASSIGNEE_EMAIL` does the same for the lead
+  reminders (06:15); the dev seed sets it to Mohamed.
 - The app role (`src/roles/default.role.ts`) has DATA_MODEL (object and field updates) and LAYOUTS
   (record-page cards and workspace menu items), plus soft delete on Company, Person, Opportunity and
   Dashboard for the sample records. No WORKFLOWS, no destroy, and not canUpdateAllSettings.
@@ -83,7 +84,29 @@ snooze are one `decisionMark` row per key, by an id from the key; a mark the per
 next skip or snooze. The CRM's call approve confirms the listing in one write (UNCONFIRMED to AVAILABLE with
 the new lastConfirmedAt, or only the date), then closes the task. The row's lateness counts local calendar days. The widget is
 `src/front-components/decisions.front-component.tsx`. The CRM's five types (owner call, second owner call, new
-match, due follow-up, suspected broker: أيوه سمسار writes brokerStatus BROKER, a person's click) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone.
+match, due follow-up, suspected broker: أيوه سمسار writes brokerStatus BROKER, a person's click) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone. اتابعت also logs the
+follow-up as a Call (see Lead lifecycle). The lead lifecycle adds four (`src/command-center/crm/lead-decisions.ts`):
+عميل ساكت and لسه ساكت (approve كلمته: a Call, then the task DONE), نقفله ضاع؟ and معاد النهارده (no approve).
+
+## Lead lifecycle
+
+B6c (#56, #57, #58, #61). A Person gets المعاد المحجوز (bookedAt: the buyer's booked call or the seller's booked
+shoot, the stage says which), كلمنا إمتى (firstMessageAt), أول رد مننا (firstReplyAt) and سرعة أول رد (replySpeed,
+derived). The job lead-lifecycle (daily 06:15, `src/jobs/lead-lifecycle.ts` pure, the logic function the I/O)
+keeps no chain state of its own. Contact is a Call at or before now whose outcome is not مردش or رقم غلط, or a
+question the lead asked; a past follow-up or booked time counts as the start of a period too, and one in the
+future pauses the chain. A stage move starts a new period (the stage is in the task ids). Per stage
+(`CHAIN`), a quiet lead gets a عميل ساكت task (LEAD_NUDGE) 1 to 3 days after the period starts, لسه ساكت 2 to 4
+days after that, and نقفله ضاع؟ 7 to 14 days after that; each task's createdAt is the clock of the next. The
+job never writes a stage: Mohamed sets ضاع himself, and the next run marks the open tasks of an ended period
+DONE. A task someone trashed stays trashed and counts as its step. SPAM (a lost reason) stops every reminder and
+follow-up. Inbound leads (not احنا كلمناه) created since 2026-12-10, or with كلمنا إمتى filled, get a reply
+speed: في ٥ دقايق when our first call (any outcome) came within 5:00, متأخر after that, مفيش رد when there is
+none 5 minutes on; أول رد مننا is filled from that call only while empty. Views: تذكيرات العملاء (Tasks),
+المواعيد, سرعة الرد (kanban) and ضاعوا ليه (kanban, counts in the column headers) on الناس, اعتراضات on
+المكالمات. The objections chart is made once in Twenty's Dashboards (a bar chart on Calls grouped by
+اعتراضات سمعناها, whose group-by splits a multi-select). Events: crm.lead.reminded (one per step per period)
+and crm.lead.first_reply (once per person). A second run on the same data writes nothing.
 
 Adding a source is one entry in a module's `decisions` (or a new module in `MODULES`): `read` returns the open
 items and `approve` is `{ label, run }`, the guarded write, or `null` for a type with nothing to approve (the
@@ -133,8 +156,9 @@ No indexes on the new Person fields: Twenty 2.9 refuses an index on a field anot
 
 A Call (مكالمة, menu المكالمات) belongs to a Person and records the channel, the outcome, how they felt, the
 script, offer and funnel versions (free text, so a new script needs no release) and a recording link. It shows
-on the Person's العميل tab under مكالماته. Only a person logs a call: no job reads or writes one, and a call
-moves no stage.
+on the Person's العميل tab under مكالماته, and اعتراضات سمعناها (objections heard, #58) lists what the lead
+objected to. A person logs a call, or answers اتابعت or كلمته in القرارات, which log one named متابعة من اليوم.
+The lead-lifecycle job reads calls as contact and never writes one; a call moves no stage.
 
 Person also gets بيسأل كتير, ساكن فين (here or abroad), يعرفنا؟ (warm or cold), محتاج الفلوس قبل (a
 seller's date) and سمسار؟, a person's decision: سمسار, مش سمسار or وسيط معانا (our realtor, #89). A Listing gets

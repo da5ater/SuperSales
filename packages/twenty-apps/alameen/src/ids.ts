@@ -437,3 +437,21 @@ export const LOGIC_FUNCTION_B9 = {
   mediaReadiness: uid('logicFunction.mediaReadiness'),
   mediaFile: uid('logicFunction.mediaFile'),
 };
+
+// B6c: the lead lifecycle (booked time, the reminder chain, objections, first-reply time). Fields added to
+// Person and Call from src/fields, so the shared object files stay as they are; each id is the one PERSON or
+// CALL.field would give the key.
+export const PERSON_B6C = {
+  bookedAt: uid('person.bookedAt'),
+  firstMessageAt: uid('person.firstMessageAt'),
+  firstReplyAt: uid('person.firstReplyAt'),
+  replySpeed: uid('person.replySpeed'),
+};
+
+export const CALL_B6C = {
+  objections: uid('call.objections'),
+};
+
+export const LOGIC_FUNCTION_B6C = {
+  leadLifecycle: uid('logicFunction.leadLifecycle'),
+};
