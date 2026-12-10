@@ -465,3 +465,9 @@ export const CALL_B6C = {
 export const LOGIC_FUNCTION_B6C = {
   leadLifecycle: uid('logicFunction.leadLifecycle'),
 };
+
+// B11: the report pages, الفلوس and القمع, each one standalone page with one tab of chart widgets.
+export const REPORTS = {
+  money: { page: uid('pageLayout.money'), tab: uid('pageLayout.money.tab') },
+  funnel: { page: uid('pageLayout.funnel'), tab: uid('pageLayout.funnel.tab') },
+};
