@@ -8,18 +8,25 @@
 // proves it, idles 60 s, samples 5 times 5 s apart (median = idle), browses People, Companies,
 // Opportunities, Tasks and one person record, settles 30 s, samples again (browsing).
 //
-//   flock ~/.cache/alameen-tmp/heavy.lock node scripts/measure-ram.mjs [--runs 3] [--arms shell,chromium]
+//   node scripts/measure-ram.mjs [--runs 3] [--arms shell,chromium]     the series (never under flock itself)
+//   node scripts/measure-ram.mjs --one --arm shell|chromium               one run, appended to ram-runs.jsonl
+//   node scripts/measure-ram.mjs --summarize                              ram.json and ram.md from ram-runs.jsonl
+//
+// The series holds the shared heavy lock for one run at a time (flock ~/.cache/alameen-tmp/heavy.lock per
+// run), so other threads' short jobs run between runs, and starts a run only with 6 GB available. Each run
+// records its start and end, and the other threads' heavy processes (verify, builds, stacks) alive when it
+// took the lock, flagging the ones that started after the previous run ended.
 //
 // The shell arm needs a binary built with `--features probe` (ALAMEEN_MEASURE_BINARY, default
 // src-tauri/target/probe/release/alameen-desktop). Chromium is Playwright's, from PLAYWRIGHT_BROWSERS_PATH.
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, freemem, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import {
-  PACKAGE_DIR, REPO_ROOT, cmdline, exeName, descendants, headlessOutput, isFailed, isReady, launch, linkAs, markedPids, pids,
-  sleep, stopShell, waitPhase,
+  PACKAGE_DIR, REPO_ROOT, cmdline, exeName, descendants, headlessOutput, isReady, launch, linkAs, markedPids, pids,
+  procStat, sleep, stopShell, waitPhase,
 } from './lib.mjs';
 
 const arg = (name, fallback) => {
@@ -184,46 +191,115 @@ function machine() {
   };
 }
 
-if (!existsSync(binary)) {
-  console.error(`no probe build at ${binary}: build it with --features probe (see README)`);
-  process.exit(2);
+const RUNS_FILE = join(outDir, 'ram-runs.jsonl');
+const HEAVY_LOCK = join(homedir(), '.cache/alameen-tmp/heavy.lock');
+const MIN_AVAILABLE_MB = 6 * 1024;
+const availableMb = () => Number(/^MemAvailable:\s+(\d+)/m.exec(readFileSync('/proc/meminfo', 'utf8'))[1]) >> 10;
+const readRuns = () => (existsSync(RUNS_FILE) ? readFileSync(RUNS_FILE, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+// Other threads' heavy work alive now: verify and test runs, builds, and Twenty stacks (not ours), with the
+// worktree each runs in. Start times are wall clock, so a reader can tell what started between two runs.
+const BOOT_MS = Number(/^btime (\d+)/m.exec(readFileSync('/proc/stat', 'utf8'))[1]) * 1000;
+const HEAVY = /verify\.mjs|measure-ram|nx(\.js)? (run|build|test|lint|typecheck)|\bcargo\b|\brustc\b|\bvite\b|\btsc\b|jest|playwright|dist\/main\.js|queue-worker|serve-front|postgres -D|redis-server|valkey-server/;
+function otherHeavy() {
+  const ours = new Set([...markedPids(dataDir), process.pid, process.ppid]);
+  return pids().flatMap((p) => {
+    const cmd = cmdline(p);
+    if (ours.has(p) || !HEAVY.test(cmd)) return [];
+    let cwd = '';
+    try {
+      cwd = readlinkSync(`/proc/${p}/cwd`);
+    } catch {}
+    const startedAt = new Date(BOOT_MS + Number(procStat(p)?.startTime ?? 0) * 10).toISOString();
+    return [{ pid: p, startedAt, cwd: cwd.replace(homedir(), '~'), cmd: cmd.slice(0, 140) }];
+  });
 }
-if (!process.env.HYPRLAND_INSTANCE_SIGNATURE || !process.env.WAYLAND_DISPLAY) {
-  console.error('measure-ram draws both arms on a headless Hyprland output: run it inside a Hyprland session');
-  process.exit(2);
+
+function checkEnvironment() {
+  if (!existsSync(binary)) {
+    console.error(`no probe build at ${binary}: build it with --features probe (see README)`);
+    process.exit(2);
+  }
+  if (!process.env.HYPRLAND_INSTANCE_SIGNATURE || !process.env.WAYLAND_DISPLAY) {
+    console.error('measure-ram draws both arms on a headless Hyprland output: run it inside a Hyprland session');
+    process.exit(2);
+  }
 }
+
 // Both arms' windows go to a headless output, floating at 1280x800, so nothing shows on the user's screen
 // and both clients render the same size. The shell's window class comes from a link named after it.
 const SHELL_CLASS = 'alameen-desktop-measure';
 const CHROMIUM_CLASS = 'alameen-measure-chromium';
 const SIZE = ', float = true, size = { 1280, 800 }';
-const output = await headlessOutput('ALAMEEN-MEASURE', [{ cls: SHELL_CLASS, extra: SIZE }, { cls: CHROMIUM_CLASS, extra: SIZE }]);
-mkdirSync(join(dataDir, 'tmp'), { recursive: true });
-const shellBinary = linkAs(binary, join(dataDir, 'tmp'), SHELL_CLASS);
-process.on('exit', () => output.remove());
+let shellBinary;
+
+// One run of one arm, under the heavy lock the series took for it. Appends its record to ram-runs.jsonl.
+async function oneRun(arm) {
+  checkEnvironment();
+  const previous = readRuns().at(-1);
+  const startedAt = new Date().toISOString();
+  const others = otherHeavy().map((o) => ({ ...o, startedSincePreviousRun: !!previous && o.startedAt > previous.endedAt }));
+  const before = machine();
+  const output = await headlessOutput('ALAMEEN-MEASURE', [{ cls: SHELL_CLASS, extra: SIZE }, { cls: CHROMIUM_CLASS, extra: SIZE }]);
+  mkdirSync(join(dataDir, 'tmp'), { recursive: true });
+  shellBinary = linkAs(binary, join(dataDir, 'tmp'), SHELL_CLASS);
+  let result;
+  try {
+    result = arm === 'shell' ? await shellRun() : await chromiumRun();
+  } finally {
+    output.remove();
+  }
+  const record = {
+    arm, run: readRuns().filter((r) => r.arm === arm).length + 1, startedAt, endedAt: new Date().toISOString(),
+    versions: versions(), machineBefore: before, machineAfter: machine(), otherHeavyAtLock: others, ...result,
+  };
+  appendFileSync(RUNS_FILE, `${JSON.stringify(record)}\n`);
+  console.log(`  ${arm} run ${record.run}: idle total ${mb(result.idle.totalPssKb)} MB (stack ${mb(result.idle.stackPssKb)}, client ${mb(result.idle.clientPssKb)}); browsing total ${mb(result.browsing.totalPssKb)} MB; ${others.length} other heavy processes at lock time`);
+}
+
+// The series: a fresh ram-runs.jsonl, then each run under its own flock, then the summary.
+async function series() {
+  checkEnvironment();
+  rmSync(RUNS_FILE, { force: true });
+  for (const arm of ARMS) {
+    for (let i = 1; i <= RUNS; i++) {
+      for (const until = Date.now() + 30 * 60_000; availableMb() < MIN_AVAILABLE_MB; ) {
+        if (Date.now() > until) throw new Error(`less than ${MIN_AVAILABLE_MB} MB available for 30 min`);
+        await sleep(10_000);
+      }
+      console.log(`${arm} run ${i}/${RUNS}: waiting for the heavy lock (available ${availableMb()} MB)`);
+      const r = spawnSync('flock', [HEAVY_LOCK, process.execPath, process.argv[1], '--one', '--arm', arm, ...passThrough()], { stdio: 'inherit' });
+      if (r.status !== 0) throw new Error(`${arm} run ${i} failed (exit ${r.status})`);
+    }
+  }
+  summarize();
+}
+const passThrough = () => ['idle-ms', 'out'].flatMap((k) => (arg(k, null) === null ? [] : [`--${k}`, arg(k)]));
+
+if (process.argv.includes('--one')) {
+  await oneRun(arg('arm'));
+  process.exit(0);
+}
+if (process.argv.includes('--summarize')) {
+  summarize();
+  process.exit(0);
+}
+await series();
+
+function summarize() {
+const runs = readRuns();
 const out = {
-  measuredAt: new Date().toISOString(),
+  measuredFrom: runs[0]?.startedAt,
+  measuredTo: runs.at(-1)?.endedAt,
   unit: 'PSS from /proc/<pid>/smaps_rollup, kB; RSS beside it',
   heaps: { serverMb: 1024, workerMb: 768, pgSharedBuffersMb: 128, valkeyMaxmemoryMb: 128 },
   scenario: { idleMs: IDLE_MS, samples: SAMPLES, sampleGapMs: SAMPLE_GAP_MS, dwellMs: DWELL_MS, settleMs: SETTLE_MS },
-  versions: versions(),
+  versions: runs[0]?.versions,
   // Both clients draw on the same headless output; the compositor's own memory is in neither arm.
   display: `wayland ${process.env.WAYLAND_DISPLAY}, headless Hyprland output ALAMEEN-MEASURE, windows floating at 1280x800`,
-  machineBefore: machine(),
-  arms: {},
+  lock: 'each run held the shared heavy lock alone; other threads ran their own jobs between runs (otherHeavyAtLock per run)',
+  arms: Object.groupBy(runs, (r) => r.arm),
 };
-for (const arm of ARMS) {
-  out.arms[arm] = [];
-  for (let i = 0; i < RUNS; i++) {
-    console.log(`${arm} run ${i + 1}/${RUNS}`);
-    const r = arm === 'shell' ? await shellRun() : await chromiumRun();
-    r.machine = machine();
-    out.arms[arm].push(r);
-    console.log(`  idle total ${mb(r.idle.totalPssKb)} MB (stack ${mb(r.idle.stackPssKb)}, client ${mb(r.idle.clientPssKb)}); browsing total ${mb(r.browsing.totalPssKb)} MB`);
-  }
-}
-out.machineAfter = machine();
-
 // Summary: median and min-max of 3 runs per arm and phase. The stack subtotal must agree across arms within
 // 10%, else the run measured something other than the client and is void.
 const rows = [];
@@ -248,7 +324,7 @@ writeFileSync(join(outDir, 'ram.json'), JSON.stringify(out, null, 2));
 const md = [
   '# Al-Amin desktop: RAM of the whole stack, shell vs browser (measured)',
   '',
-  `PSS in MB, median of ${RUNS} runs (min-max). Measured ${out.measuredAt} at ${out.versions.gitSha?.slice(0, 8)}.`,
+  `PSS in MB, median of ${Math.max(...Object.values(out.arms).map((r) => r.length))} runs per arm (min-max). Measured ${out.measuredFrom} to ${out.measuredTo} at ${out.versions?.gitSha?.slice(0, 8)}.`,
   `${out.validity}.`,
   '',
   '| arm | phase | stack | client | total |',
@@ -258,12 +334,27 @@ const md = [
   `Heaps: server ${out.heaps.serverMb} MB, worker ${out.heaps.workerMb} MB, shared_buffers ${out.heaps.pgSharedBuffersMb} MB, Valkey maxmemory ${out.heaps.valkeyMaxmemoryMb} MB.`,
   `Versions: ${Object.entries(out.versions).map(([k, v]) => `${k} ${v}`).join('; ')}.`,
   `Display: ${out.display}. Invariant 7 probe in the shell: ${out.arms.shell?.[0]?.ipc ?? 'n/a'}.`,
-  `Machine before: ${JSON.stringify(out.machineBefore)}. Other node and postgres processes share library pages and lower PSS.`,
+  'Other node and postgres processes share library pages and lower PSS.',
   'Stack = every process with the instance marker (postgres, its backends, Valkey, server, worker, front server).',
   'Client = the shell and its WebKit processes, or Chromium\'s process tree. Idle = 60 s after a proven sign-in;',
   'browsing = after People, Companies, Opportunities, Tasks and one person record (10 s each), settled 30 s.',
-  'The Property list is not in this stack: the alameen app install (app.sh) is PR 2.',
+  'The stack is the workspace as the shell opens it: the alameen app installed (Property, Listing, ... objects),',
+  'make-it-ours applied, the Arabic sample seeded.',
+  '',
+  '## Runs',
+  '',
+  'Each run held the shared heavy lock (~/.cache/alameen-tmp/heavy.lock) alone, from start to end, and the lock',
+  'was released between runs so other threads\' short jobs could run. The gaps between runs are those jobs, not',
+  'part of any sample. "Other heavy" lists other threads\' verify runs, builds and stacks alive when the run took',
+  'the lock; "new" ones started after the previous run ended.',
+  '',
+  '| arm | run | start | end | idle total | browsing total | available MB at start | other heavy at lock (new) |',
+  '|---|---|---|---|---|---|---|---|',
+  ...runs.map((r) => `| ${r.arm} | ${r.run} | ${r.startedAt.slice(11, 19)} | ${r.endedAt.slice(11, 19)} | ${mb(r.idle.totalPssKb)} | ${mb(r.browsing.totalPssKb)} | ${r.machineBefore.availableMemMb} | ${r.otherHeavyAtLock.length} (${r.otherHeavyAtLock.filter((o) => o.startedSincePreviousRun).map((o) => `${o.cmd.split(' ').find((w) => /verify|nx|cargo|vite|main\.js|postgres|redis|valkey|playwright|jest|tsc/.test(w)) ?? o.cmd.slice(0, 30)} in ${o.cwd.split('/').slice(-3).join('/')}`).join('; ') || 'none'}) |`),
+  '',
+  'Times are UTC. Full process lists per run: ram.json (`arms.<arm>[].otherHeavyAtLock`).',
   '',
 ].join('\n');
 writeFileSync(join(outDir, 'ram.md'), md);
 console.log(md);
+}
