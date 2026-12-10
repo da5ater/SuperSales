@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { OURS, workspaceApi } from './api.mjs';
-import { openToday } from './today.mjs';
+import { openToday, queueLoaded } from './today.mjs';
 
 const HOUR = 3_600_000;
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -35,11 +35,22 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
     return Date.now() - since;
   };
 
-  // A change made before the page's event streams are up is not live news (the page reads it on load instead), so
-  // a live step first waits for the feed's rows and gives the two streams a moment to connect.
-  const streamsUp = async (page) => {
-    await page.locator('[data-testid^="row-id-"]').first().waitFor({ state: 'visible', timeout: 30000 });
-    await page.waitForTimeout(2500);
+  // Opens اليوم fresh (a reload, so what shows is the server's) and waits for the two live streams with their real
+  // signals, not a sleep: the table's addQueryToEventStream for opsEvent answers true, and the strip's root turns
+  // `new-listings-live` when its own stream has registered its queries. A change made before these is not live
+  // news (the page reads it on load instead). Sets the no-reload marker last.
+  const tableStream = (response) =>
+    response.request().method() === 'POST' && (response.request().postData() ?? '').includes('addQueryToEventStream') && (response.request().postData() ?? '').includes('opsEvent');
+  const openLive = async (page) => {
+    await page.getByText('اليوم', { exact: true }).first().click();
+    await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
+    const tableUp = page.waitForResponse(tableStream, { timeout: 30000 });
+    await page.reload();
+    await queueLoaded(page);
+    const answer = await (await tableUp).json();
+    if (answer?.data?.addQueryToEventStream !== true) throw new Error(`the table's event stream was refused: ${JSON.stringify(answer)}`);
+    await page.locator('[data-testid="new-listings-live"]').waitFor({ state: 'visible', timeout: 30000 });
+    await marker(page);
   };
 
   const createPerson = async (tag) => {
@@ -79,9 +90,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // the line links to the person.
       name: 'pulse-live',
       async run({ page }) {
-        await openToday(page);
-        await marker(page);
-        await streamsUp(page);
+        await openLive(page);
         const delays = [];
         let last = null;
         for (let attempt = 0; attempt < LIVE_TRIES; attempt++) {
@@ -106,9 +115,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // A private module's event never shows in النبض; a shown module's does (so the feed is working, not empty).
       name: 'pulse-private',
       async run({ page }) {
-        await openToday(page);
-        await marker(page);
-        await streamsUp(page);
+        await openLive(page);
         const stamp = (module) => `${module === 'vivia' ? 'خاص' : 'عام'} تجربة ${run}`;
         const post = async (module) => {
           const id = (await gql(`mutation { createOpsEvent(data: { name: ${JSON.stringify(stamp(module))}, eventType: "${module}.probe", module: "${module}", version: 1,
@@ -131,9 +138,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // A listing made through the API shows as a card in جديد with no reload, ten times over.
       name: 'new-listing-live',
       async run({ page }) {
-        await openToday(page);
-        await marker(page);
-        await streamsUp(page);
+        await openLive(page);
         const delays = [];
         for (let attempt = 0; attempt < LIVE_TRIES; attempt++) {
           const listing = await createListing('live');
