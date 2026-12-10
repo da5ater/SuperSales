@@ -4,18 +4,24 @@ import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi, egpAmount, egpMoney, type Money } from 'src/jobs/api';
 import { planRollup, WINDOW_DAYS, type DealType, type PriceUnit } from 'src/jobs/market';
 
-// Nightly: each Area's median sale price per m² over the last 180 days, then each Property's market
+// Nightly: each Area's median sale price per m² over the last 180 days (sightings and our own sales), then each Property's market
 // estimate (median × size) and each sale Listing's gap to it. Writes only values that changed.
 const handler = async () => {
   const started = Date.now();
   const api = createApi();
   const since = new Date(started - WINDOW_DAYS * 86_400_000).toISOString();
 
-  const [sightings, areas, properties, listings] = await Promise.all([
-    api.readAll<{ dealType: DealType; priceUnit: PriceUnit; price: Money; property: { areaId: string | null; sizeM2: number | null } | null }>(
+  type OnProperty = { propertyId: string | null; property: { areaId: string | null; sizeM2: number | null } | null };
+  const [sightings, deals, areas, properties, listings] = await Promise.all([
+    api.readAll<{ dealType: DealType; source: string; priceUnit: PriceUnit; price: Money } & OnProperty>(
       'sightings',
-      'dealType priceUnit price { amountMicros currencyCode } property { areaId sizeM2 }',
+      'dealType source propertyId priceUnit price { amountMicros currencyCode } property { areaId sizeM2 }',
       `{ seenAt: { gte: "${since}" } }`,
+    ),
+    api.readAll<{ dealType: DealType; stage: string; soldPrice: Money } & OnProperty>(
+      'deals',
+      'dealType stage propertyId soldPrice { amountMicros currencyCode } property { areaId sizeM2 }',
+      `{ agreedAt: { gte: "${since}" } }`,
     ),
     api.readAll<{ id: string; medianPricePerM2: Money }>('areas', 'id medianPricePerM2 { amountMicros currencyCode }'),
     api.readAll<{ id: string; areaId: string | null; sizeM2: number | null; marketEstimate: Money }>(
@@ -31,10 +37,20 @@ const handler = async () => {
   const plan = planRollup({
     sightings: sightings.map((s) => ({
       dealType: s.dealType,
+      source: s.source,
+      propertyId: s.propertyId,
       price: egpAmount(s.price),
       unit: s.priceUnit,
       areaId: s.property?.areaId ?? null,
       sizeM2: s.property?.sizeM2 ?? null,
+    })),
+    deals: deals.map((d) => ({
+      dealType: d.dealType,
+      fellThrough: d.stage === 'FELL_THROUGH',
+      propertyId: d.propertyId,
+      price: egpAmount(d.soldPrice),
+      areaId: d.property?.areaId ?? null,
+      sizeM2: d.property?.sizeM2 ?? null,
     })),
     areas: areas.map((a) => ({ id: a.id, median: egpAmount(a.medianPricePerM2) })),
     properties: properties.map((p) => ({ id: p.id, areaId: p.areaId, sizeM2: p.sizeM2, estimate: egpAmount(p.marketEstimate) })),
@@ -53,7 +69,7 @@ const handler = async () => {
     listings: await api.updateByValue('Listing', 'Listings', plan.listings, (v) => ({ askingGapPercent: v })),
   };
   const summary = {
-    read: { sightings: sightings.length, areas: areas.length, properties: properties.length, listings: listings.length },
+    read: { sightings: sightings.length, deals: deals.length, areas: areas.length, properties: properties.length, listings: listings.length },
     written,
     skippedSightings: plan.skippedSightings,
     apiCalls: api.calls(),
