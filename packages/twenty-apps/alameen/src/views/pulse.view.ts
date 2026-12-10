@@ -7,6 +7,9 @@ import { columns } from 'src/views/columns';
 const F = OPS_EVENT.field;
 const KEY = 'view.pulse';
 export const PULSE_VIEW = uid(KEY);
+const SHOWN_MODULES = MODULES.filter((module) => module.pulse === 'shown');
+// With none shown the OR group would be empty and Twenty would show every event, private ones too: fail the build.
+if (SHOWN_MODULES.length === 0) throw new Error("views/pulse.view.ts: no module declares pulse: 'shown', so the feed would show everything");
 const SHOWN = uid(`${KEY}.group.shown`);
 
 // النبض on اليوم: the event feed, newest first. Its filter is made from the modules that declare `pulse: 'shown'`
@@ -20,7 +23,7 @@ export default defineView({
   icon: 'IconActivityHeartbeat',
   fields: columns(KEY, [F.name, F.occurredAt, F.person, F.listing, F.property]),
   filterGroups: [{ universalIdentifier: SHOWN, logicalOperator: ViewFilterGroupLogicalOperator.OR }],
-  filters: MODULES.filter((module) => module.pulse === 'shown').map((module) => ({
+  filters: SHOWN_MODULES.map((module) => ({
     universalIdentifier: uid(`${KEY}.filter.module.${module.id}`),
     fieldMetadataUniversalIdentifier: F.module,
     operand: ViewFilterOperand.CONTAINS,

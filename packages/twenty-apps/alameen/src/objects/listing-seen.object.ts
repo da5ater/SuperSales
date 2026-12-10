@@ -7,8 +7,8 @@ const F = LISTING_SEEN.field;
 
 // A user opened a listing: it leaves that user's جديد strip on اليوم and shows in شافه on the listing. One row
 // per (listing, user), by an id from the pair, so opening twice keeps one row. Written only by the new-listings
-// routes (src/pulse); not in the menu. The user is the workspace member the route's caller signed in as
-// (userWorkspaceId), not a relation: a member is not a record the app can point at.
+// routes (src/pulse); not in the menu. The user is the signed-in user's id (the token's userId,
+// not the workspace member's), kept as a plain UUID, not a relation: a user is not a record the app can point at.
 export default defineObject({
   universalIdentifier: LISTING_SEEN.object,
   nameSingular: 'listingSeen',

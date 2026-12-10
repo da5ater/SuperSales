@@ -397,6 +397,13 @@ describe('pulse audience', () => {
     for (const module of MODULES) expect(['shown', 'private'], module.id).toContain(module.pulse);
   });
 
+  // An empty OR group shows every event, private ones too, so a feed with no shown module must not build.
+  it('has at least one shown module, with a filter on it in a group', () => {
+    const { view, moduleField } = pulse();
+    expect(MODULES.some((module) => module.pulse === 'shown')).toBe(true);
+    expect((view.filters ?? []).filter((f) => f.fieldMetadataUniversalIdentifier === moduleField).length).toBeGreaterThan(0);
+  });
+
   it('filters the feed on exactly the shown modules, so a private or new module is out by default', () => {
     const { view, moduleField } = pulse();
     const filtered = (view.filters ?? []).map((f) => (f.fieldMetadataUniversalIdentifier === moduleField ? f.value : `other: ${f.fieldMetadataUniversalIdentifier}`));
