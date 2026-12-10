@@ -15,6 +15,9 @@ export const vivia = defineModule({
     listingReadiness: {
       function: LOGIC_FUNCTION_B9.listingReadiness,
       trigger: { eventName: 'listing.*', updatedFields: ['property', 'askingPrice', 'lastConfirmedAt'] },
+      follows: {
+        'listing.lastConfirmedAt': 'the القرارات approve المالك أكد writes it for one listing per click, which is the CONFIRMED item turning true',
+      },
     },
     propertyReadiness: {
       function: LOGIC_FUNCTION_B9.propertyReadiness,
