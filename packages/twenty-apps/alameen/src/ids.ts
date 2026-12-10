@@ -285,6 +285,7 @@ export const LOGIC_FUNCTION = {
   brokerRecent: uid('logicFunction.brokerRecent'),
   brokerNightly: uid('logicFunction.brokerNightly'),
   dealMoney: uid('logicFunction.dealMoney'),
+  officeNightly: uid('logicFunction.officeNightly'),
 };
 
 // The القرارات front component on اليوم.

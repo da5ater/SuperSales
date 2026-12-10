@@ -1,6 +1,6 @@
 # Calls and brokers
 
-A Call (مكالمة) belongs to a Person: channel, outcome, how they felt, script, offer and funnel versions and a recording link. A Person carries بيسأل كتير, ساكن فين, يعرفنا؟, محتاج الفلوس قبل and سمسار؟ (a person's decision: سمسار, مش سمسار, وسيط معانا). From each poster's Sightings of the last 365 days (صفقة لينا and ترشيح left out) the jobs broker-recent (every 5 minutes, posters of sightings changed in the last 15 minutes, trashed ones included) and broker-nightly (03:17, everyone) write بوستات شفناها, عقارات مختلفة, جروبات and احتمال سمسار (3 different properties or more عالي, 2 متوسط, 1 ضعيف). A Listing gets جابه, the Person who brought it. Steps live in `brokers.mjs`.
+A Call (مكالمة) belongs to a Person: channel, outcome, how they felt, script, offer and funnel versions and a recording link. A Person carries بيسأل كتير, ساكن فين, يعرفنا؟, محتاج الفلوس قبل and سمسار؟ (a person's decision: سمسار, مش سمسار, وسيط معانا). From each poster's Sightings of the last 365 days (صفقة لينا and ترشيح left out) the jobs broker-recent (every 5 minutes, posters of sightings changed in the last 15 minutes, trashed ones included) and broker-nightly (03:17, everyone) write بوستات شفناها, عقارات مختلفة, جروبات and احتمال سمسار (3 different properties or more عالي, 2 متوسط, 1 ضعيف). office-nightly (03:27) writes ظهورات شفناها on each Company, the posts of its people by the same rules. A Listing gets جابه, the Person who brought it. Steps live in `brokers.mjs`.
 
 ## Sub-features
 
@@ -25,10 +25,11 @@ A Call (مكالمة) belongs to a Person: channel, outcome, how they felt, scri
 - **Trash.** `broker-trashed-sighting`: one of A's sightings trashed, broker-nightly makes A متوسط with 2 properties and 2 posts.
 - **Our deals.** `broker-our-deal`: probe D with three صفقة لينا sightings of three flats has no likelihood and no counts.
 - **Idempotent.** `broker-idempotent`: broker-nightly twice in a row; the second writes 0 people.
+- **Office count.** `office-listings-seen`: probe company with A (2 live posts), C (2) and D (deals of ours only) as members; office-nightly (03:27) makes ظهورات شفناها 4 (API and the record page after a reload); a second run writes 0 companies; C moved out makes it 2.
 - **Role fields.** `person-role-fields`: on probe E's العميل tab بيسأل كتير on, مسافر برا, يعرفنا, وسيط معانا and محتاج الفلوس قبل 2027-03-15; after a reload the page shows them and the API reads ABROAD, WARM, OUR_REALTOR, true, 2027-03-15.
 - **Call.** `call-on-person`: on A's مكالماته card Add New makes a call with A as its person; واتساب and حجز معاد chosen on the call page; A's page lists the call after a reload; the API reads WHATSAPP and BOOKED.
 - **Menu.** `calls-menu`: المكالمات sits between الناس and المكاتب; كل المكالمات lists the call after a reload with Arabic headers.
 - **Sourced by.** `listing-sourced-by`: جابه picked on a probe listing shows probe E after a reload; the API reads sourcedById.
-- **Cleanup.** `cleanup-brokers`: probes (calls, listing, sightings, properties, people) trashed; none live; السماسرة no longer lists them after a reload.
+- **Cleanup.** `cleanup-brokers`: probes (calls, listing, sightings, properties, people, the probe office) trashed; none live; السماسرة no longer lists them after a reload.
 
 Scale: `jobs-at-scale.mjs broker-create 250`, `run broker-nightly` twice (the first writes 250 in two updates, the second 0), `broker-remove`.

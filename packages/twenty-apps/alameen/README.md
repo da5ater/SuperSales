@@ -144,6 +144,12 @@ minutes, trashed ones included; broker-nightly (03:17) recounts everyone, which 
 left the window. A cron and not a database-event trigger for the reason under Leads and matches. Writing
 the counts bumps the Person's updatedAt, so match-recent re-reads those people; it only re-plans their wishes.
 
+office-nightly (03:27) writes ظهورات شفناها on each Company: the posts, by the same rules, of the people whose
+company it is, counted from the Sightings and not from the people's counts, so it never waits for broker-nightly.
+An office with no counted post gets an empty value, never 0, and one whose posts left the window is reset. The
+field is job-only: a hand edit is overwritten by the next night. Writing it bumps the Company's updatedAt; nothing
+reads that today.
+
 The view السماسرة on الناس lists people marked سمسار and the undecided ones at عالي. Vivia will call
 `onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then
 عالي.
