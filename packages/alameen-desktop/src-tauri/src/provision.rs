@@ -1,0 +1,394 @@
+//! First-run and per-launch steps. Each is a probe plus an action, so a run killed at any point converges
+//! on the next launch: while `first_run_complete` is false the database holds no user data and is recreated;
+//! once it is true nothing is ever dropped.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
+
+use crate::config::{render_env, Binaries, DataPaths, DesktopConfig};
+use crate::platform;
+use crate::sidecar::base_env;
+use crate::supervisor::{resp, InitStep, PlanStep, ProvisionStep, StackError, StepFuture, Steps};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Secrets {
+    pub app_secret: String,
+    pub pg_password: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct State {
+    pub first_run_complete: bool,
+    pub server_stamp: Option<String>,
+}
+
+pub struct Provisioner {
+    cfg: DesktopConfig,
+    bins: Binaries,
+    paths: DataPaths,
+    env: BTreeMap<String, String>,
+}
+
+/// The stack's plan: init, Postgres and Valkey, first run or migrations, Server and Worker, Front, cron.
+pub fn plan() -> Vec<PlanStep> {
+    use crate::sidecar::SidecarId::*;
+    vec![
+        PlanStep::Init(InitStep::Secrets),
+        PlanStep::Init(InitStep::InitDb),
+        PlanStep::Start(vec![Postgres, Redis]),
+        PlanStep::Init(InitStep::CreateDatabase),
+        PlanStep::Provision(ProvisionStep::Schema),
+        PlanStep::Provision(ProvisionStep::InstanceCommands),
+        PlanStep::Provision(ProvisionStep::CacheFlush),
+        PlanStep::Provision(ProvisionStep::Workspaces),
+        PlanStep::Provision(ProvisionStep::Migrations),
+        PlanStep::Start(vec![Server, Worker]),
+        PlanStep::Start(vec![Front]),
+        PlanStep::Provision(ProvisionStep::CronTrigger),
+    ]
+}
+
+impl Steps for Provisioner {
+    fn run<'a>(&'a self, step: &'a PlanStep, cancel: &'a watch::Receiver<bool>) -> StepFuture<'a> {
+        Box::pin(async move {
+            match step {
+                PlanStep::Init(InitStep::Secrets) => self.secrets_and_env(),
+                PlanStep::Init(InitStep::InitDb) => self.init_db(cancel).await,
+                PlanStep::Init(InitStep::CreateDatabase) => self.create_database().await,
+                PlanStep::Provision(p) => self.provision(*p, cancel).await,
+                PlanStep::Start(_) => Ok(()),
+            }
+        })
+    }
+}
+
+impl Provisioner {
+    pub fn new(cfg: DesktopConfig, bins: Binaries, instance: &str) -> Provisioner {
+        let env = base_env(&cfg, &bins, instance);
+        Provisioner { paths: cfg.paths(), cfg, bins, env }
+    }
+
+    fn state(&self) -> Result<State, StackError> {
+        match std::fs::read_to_string(&self.paths.state) {
+            Ok(s) => serde_json::from_str(&s).map_err(|e| StackError::new(format!("state.json: {e}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
+            Err(e) => Err(StackError::new(format!("state.json: {e}"))),
+        }
+    }
+
+    fn save_state(&self, state: &State) -> Result<(), StackError> {
+        crate::write_atomic(&self.paths.state, serde_json::to_string_pretty(state).unwrap().as_bytes())
+            .map_err(|e| StackError::new(format!("state.json: {e}")))
+    }
+
+    fn secrets(&self) -> Result<Secrets, StackError> {
+        let text =
+            std::fs::read_to_string(&self.paths.secrets).map_err(|e| StackError::new(format!("secrets.json: {e}")))?;
+        serde_json::from_str(&text).map_err(|e| StackError::new(format!("secrets.json: {e}")))
+    }
+
+    /// Secrets are made once and never regenerated (a new APP_SECRET signs every user out, a new password
+    /// locks us out of our own database). The server env is rewritten every launch from config.
+    fn secrets_and_env(&self) -> Result<(), StackError> {
+        let rt = &self.cfg.runtime;
+        for (path, what) in
+            [(rt.server_dist().join("main.js"), "the server"), (rt.front_build().join("index.html"), "the front")]
+        {
+            if !path.is_file() {
+                return Err(StackError::new(format!(
+                    "{what} is not built ({} is missing): run `npx nx build twenty-server` and `npx nx build twenty-front`",
+                    path.display()
+                )));
+            }
+        }
+        self.bins.check_node().map_err(StackError::new)?;
+        if !self.paths.secrets.exists() {
+            let token = || uuid::Uuid::new_v4().simple().to_string();
+            let s = Secrets { app_secret: format!("{}{}", token(), token()), pg_password: token() };
+            write_private(&self.paths.secrets, serde_json::to_string_pretty(&s).unwrap().as_bytes())?;
+        }
+        let secrets = self.secrets()?;
+        let example = std::fs::read_to_string(rt.server_dir().join(".env.example"))
+            .map_err(|e| StackError::new(format!("twenty-server/.env.example: {e}")))?;
+        let ports = self.cfg.ports();
+        let mut o: BTreeMap<String, String> = BTreeMap::new();
+        let mut set = |k: &str, v: String| {
+            o.insert(k.to_string(), v);
+        };
+        set("PG_DATABASE_URL", format!("postgres://postgres:{}@127.0.0.1:{}/default", secrets.pg_password, ports.pg));
+        set("REDIS_URL", format!("redis://127.0.0.1:{}", ports.redis));
+        set("APP_SECRET", secrets.app_secret.clone());
+        set("NODE_PORT", ports.server.to_string());
+        set("SERVER_URL", self.cfg.server_url());
+        set("FRONTEND_URL", format!("http://localhost:{}", ports.front));
+        for flag in [
+            "MESSAGING_PROVIDER_GMAIL_ENABLED",
+            "MESSAGING_PROVIDER_MICROSOFT_ENABLED",
+            "CALENDAR_PROVIDER_GOOGLE_ENABLED",
+            "CALENDAR_PROVIDER_MICROSOFT_ENABLED",
+            "IS_IMAP_SMTP_CALDAV_ENABLED",
+            "IS_BILLING_ENABLED",
+            "IS_MULTIWORKSPACE_ENABLED",
+            "SIGN_IN_PREFILLED",
+        ] {
+            set(flag, "false".into());
+        }
+        set("STORAGE_TYPE", "local".into());
+        set("STORAGE_LOCAL_PATH", self.paths.storage.to_string_lossy().into_owned());
+        write_private(&self.paths.env_file, render_env(&example, &o).as_bytes())
+    }
+
+    async fn init_db(&self, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
+        let binary_major = self.bins.postgres_major().map_err(StackError::new)?;
+        let version_file = self.paths.pg.join("PG_VERSION");
+        if version_file.exists() {
+            let data_major: u32 = std::fs::read_to_string(&version_file)
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .ok_or_else(|| StackError::new(format!("{} is unreadable", version_file.display())))?;
+            if data_major != binary_major {
+                return Err(StackError::new(format!(
+                    "the database in {} is PostgreSQL {data_major} but {} is PostgreSQL {binary_major}: it was not started or changed",
+                    self.paths.pg.display(),
+                    self.bins.postgres.display()
+                )));
+            }
+            return Ok(());
+        }
+        if self.paths.pg_tmp.exists() {
+            std::fs::remove_dir_all(&self.paths.pg_tmp).map_err(|e| StackError::new(format!("pg.tmp: {e}")))?;
+        }
+        let pwfile = self.paths.tmp.join("initdb-pw");
+        write_private(&pwfile, self.secrets()?.pg_password.as_bytes())?;
+        let log = self.paths.logs.join("initdb.log");
+        let args: Vec<OsString> = vec![
+            "-D".into(),
+            self.paths.pg_tmp.clone().into(),
+            "-U".into(),
+            "postgres".into(),
+            format!("--pwfile={}", pwfile.display()).into(),
+            "--auth-host=scram-sha-256".into(),
+            "--auth-local=scram-sha-256".into(),
+            "--encoding=UTF8".into(),
+            "--locale=C".into(),
+        ];
+        let result = self.command(&self.bins.initdb, &args, &BTreeMap::new(), &log, true, cancel).await;
+        let _ = std::fs::remove_file(&pwfile);
+        result?;
+        std::fs::rename(&self.paths.pg_tmp, &self.paths.pg).map_err(|e| StackError::new(format!("pg.tmp -> pg: {e}")))
+    }
+
+    async fn create_database(&self) -> Result<(), StackError> {
+        let state = self.state()?;
+        let exists = self.psql("postgres", "select 1 from pg_database where datname = 'default'").await? == "1";
+        if state.first_run_complete {
+            return if exists {
+                Ok(())
+            } else {
+                Err(StackError::new("the database `default` is missing although the first run completed"))
+            };
+        }
+        if exists {
+            crate::shell_log("first run did not complete last time: recreating the empty database `default`");
+            self.psql("postgres", "drop database \"default\" with (force)").await?;
+        }
+        self.psql("postgres", "create database \"default\"").await.map(|_| ())
+    }
+
+    async fn provision(&self, step: ProvisionStep, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
+        let state = self.state()?;
+        let dist = self.cfg.runtime.server_dist();
+        let command_js: OsString = dist.join("command/command.js").into();
+        let init_log = self.paths.logs.join("db-init.log");
+        let none = BTreeMap::new();
+        match step {
+            ProvisionStep::Schema if !state.first_run_complete => {
+                let _ = std::fs::write(&init_log, "");
+                self.node(&[dist.join("database/scripts/setup-db.js").into()], &none, &init_log, cancel).await
+            }
+            ProvisionStep::InstanceCommands if !state.first_run_complete => {
+                let args = [command_js, "run-instance-commands".into(), "--force".into(), "--include-slow".into()];
+                self.node(&args, &none, &init_log, cancel).await
+            }
+            ProvisionStep::CacheFlush if !state.first_run_complete => {
+                self.node(&[command_js, "cache:flush".into()], &none, &init_log, cancel).await
+            }
+            ProvisionStep::Workspaces if !state.first_run_complete => {
+                let script = self.cfg.runtime.dev_dir().join("create-workspaces.cjs");
+                let env = BTreeMap::from([("TWENTY_SERVER_DIST".to_string(), dist.to_string_lossy().into_owned())]);
+                self.node(&[script.into()], &env, &init_log, cancel).await?;
+                self.check_shape(&init_log).await?;
+                self.save_state(&State { first_run_complete: true, server_stamp: Some(self.server_stamp()?) })
+            }
+            ProvisionStep::Migrations if state.first_run_complete => {
+                let stamp = self.server_stamp()?;
+                if state.server_stamp.as_deref() != Some(&stamp) {
+                    let log = self.paths.logs.join("db-migrate.log");
+                    let _ = std::fs::write(&log, "");
+                    let args = [command_js, "run-instance-commands".into(), "--force".into()];
+                    self.node(&args, &none, &log, cancel).await?;
+                    self.save_state(&State { first_run_complete: true, server_stamp: Some(stamp) })?;
+                }
+                self.check_shape(&init_log).await
+            }
+            ProvisionStep::CronTrigger => {
+                // Cron-triggered logic functions only fire once Twenty's per-minute CronTriggerCronJob is in Redis.
+                let exists = resp(self.cfg.ports().redis, "EXISTS bull:cron-queue:repeat:CronTriggerCronJob")
+                    .await
+                    .map_err(|e| StackError::new(format!("redis: {e}")))?;
+                if exists.starts_with(":1") {
+                    return Ok(());
+                }
+                let log = self.paths.logs.join("cron.log");
+                self.node(&[command_js, "cron:trigger:start-cron-trigger".into()], &none, &log, cancel).await
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Exactly the two dev workspaces, both active, ours the newest (single-workspace Twenty signs everyone
+    /// into the newest). Same check as up.sh.
+    async fn check_shape(&self, log: &Path) -> Result<(), StackError> {
+        let path = self.cfg.runtime.dev_dir().join("accounts.json");
+        let accounts: serde_json::Value = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .ok_or_else(|| StackError::new(format!("{} is unreadable", path.display())))?;
+        let email = accounts["ours"]["owner"]["email"].as_str().unwrap_or_default();
+        if email.is_empty() || !email.chars().all(|c| c.is_ascii_alphanumeric() || "@._-".contains(c)) {
+            return Err(StackError::new(format!("accounts.json: bad owner email {email:?}")));
+        }
+        let sql = format!(
+            "select count(*) || ' ' || count(*) filter (where \"activationStatus\" = 'ACTIVE') || ' ' || \
+             coalesce((select id from core.workspace order by \"createdAt\" desc limit 1) = \
+             (select uw.\"workspaceId\" from core.\"userWorkspace\" uw join core.\"user\" u on u.id = uw.\"userId\" \
+             where u.email = '{email}' and uw.\"deletedAt\" is null order by uw.\"createdAt\" limit 1), false) \
+             from core.workspace"
+        );
+        let shape = self.psql("default", &sql).await?;
+        if shape != "2 2 true" {
+            return Err(StackError::new(format!(
+                "the database does not have the expected workspaces (workspaces, active, ours newest: {shape}; want 2 2 true)"
+            ))
+            .with_log(log.to_path_buf()));
+        }
+        Ok(())
+    }
+
+    /// Size and mtime of dist/main.js: a new server build runs the instance commands once.
+    fn server_stamp(&self) -> Result<String, StackError> {
+        let meta = std::fs::metadata(self.cfg.runtime.server_dist().join("main.js"))
+            .map_err(|e| StackError::new(format!("dist/main.js: {e}")))?;
+        let mtime =
+            meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).unwrap_or_default();
+        Ok(format!("{}-{}", meta.len(), mtime.as_secs()))
+    }
+
+    async fn psql(&self, db: &str, sql: &str) -> Result<String, StackError> {
+        let out = tokio::process::Command::new(&self.bins.psql)
+            .args(["-h", "127.0.0.1", "-p", &self.cfg.ports().pg.to_string(), "-U", "postgres", "-d", db])
+            .args(["-v", "ON_ERROR_STOP=1", "-qtAc", sql])
+            .env_clear()
+            .envs(&self.env)
+            .env("PGPASSWORD", self.secrets()?.pg_password)
+            .stdin(Stdio::null())
+            .output()
+            .await
+            .map_err(|e| StackError::new(format!("psql: {e}")))?;
+        if !out.status.success() {
+            return Err(StackError::new(format!("psql: {}", String::from_utf8_lossy(&out.stderr).trim())));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    async fn node(
+        &self,
+        args: &[OsString],
+        extra_env: &BTreeMap<String, String>,
+        log: &Path,
+        cancel: &watch::Receiver<bool>,
+    ) -> Result<(), StackError> {
+        self.command(&self.bins.node, args, extra_env, log, false, cancel).await
+    }
+
+    /// Runs one step command with the sidecar env (instance marker included, so a crash leaves it findable),
+    /// cwd `<data>/run`, output into `log`. Cancel stops its process group.
+    async fn command(
+        &self,
+        program: &Path,
+        args: &[OsString],
+        extra_env: &BTreeMap<String, String>,
+        log: &Path,
+        truncate: bool,
+        cancel: &watch::Receiver<bool>,
+    ) -> Result<(), StackError> {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(!truncate)
+            .write(true)
+            .truncate(truncate)
+            .open(log)
+            .map_err(|e| StackError::new(format!("{}: {e}", log.display())))?;
+        let err_file = file.try_clone().map_err(|e| StackError::new(e.to_string()))?;
+        let what = args
+            .iter()
+            .find_map(|a| Path::new(a).file_name().filter(|_| !a.to_string_lossy().starts_with('-')))
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        crate::shell_log(&format!("step: {} {what} (log {})", program.display(), log.display()));
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.args(args)
+            .current_dir(&self.paths.run)
+            .env_clear()
+            .envs(&self.env)
+            .envs(extra_env)
+            .stdin(Stdio::null())
+            .stdout(file)
+            .stderr(err_file);
+        #[cfg(unix)]
+        cmd.process_group(0);
+        let mut child = cmd.spawn().map_err(|e| StackError::new(format!("{}: {e}", program.display())))?;
+        let proc = platform::identity(child.id().unwrap_or(0));
+        let mut cancel = cancel.clone();
+        tokio::select! {
+            status = child.wait() => {
+                let status = status.map_err(|e| StackError::new(e.to_string()))?;
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err(StackError::new(format!("{what} failed ({status})")).with_log(log.to_path_buf()))
+                }
+            }
+            _ = cancel.wait_for(|c| *c) => {
+                if let Some(p) = proc {
+                    platform::signal_group(&p, platform::SIGTERM);
+                    if tokio::time::timeout(Duration::from_secs(10), child.wait()).await.is_err() {
+                        platform::signal_group(&p, platform::SIGKILL);
+                        let _ = child.wait().await;
+                    }
+                }
+                Err(StackError::new("cancelled: the shell is stopping"))
+            }
+        }
+    }
+}
+
+/// tmp + rename, mode 0600 on unix.
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), StackError> {
+    let tmp: PathBuf = path.with_extension("tmp");
+    let write = || -> std::io::Result<()> {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.create(true).write(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+        std::io::Write::write_all(&mut opts.open(&tmp)?, bytes)?;
+        std::fs::rename(&tmp, path)
+    };
+    write().map_err(|e| StackError::new(format!("{}: {e}", path.display())))
+}

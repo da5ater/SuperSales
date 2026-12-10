@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>الأمين</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, "Noto Sans Arabic", sans-serif; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f6f3ec; color: #1d2b26; }
+      main { width: min(32rem, 90vw); }
+      h1 { font-size: 1.6rem; margin: 0 0 1.5rem; }
+      ol { list-style: none; padding: 0; margin: 0 0 1.5rem; }
+      li { padding: 0.35rem 0; color: #8a948f; }
+      li.done { color: #1f5f4a; }
+      li.done::before { content: "✓ "; }
+      li.now { color: #1d2b26; font-weight: 600; }
+      li.now::before { content: "… "; }
+      #error { display: none; background: #fff; border: 1px solid #c8553d; border-radius: 0.5rem; padding: 1rem; }
+      #error.shown { display: block; }
+      #detail { direction: ltr; text-align: left; font-family: ui-monospace, monospace; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+      button { font: inherit; padding: 0.5rem 1.25rem; border: 0; border-radius: 0.4rem; background: #1f5f4a; color: #fff; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>عقارات الأمين</h1>
+      <ol id="steps"></ol>
+      <section id="error" role="alert">
+        <p><strong>تعذّر تشغيل النظام.</strong></p>
+        <p id="detail"></p>
+        <p>السجلات في: <bdi id="logs"></bdi></p>
+        <button id="retry" type="button">إعادة المحاولة</button>
+      </section>
+    </main>
+    <script src="splash.js"></script>
+  </body>
+</html>
