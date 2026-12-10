@@ -1,3 +1,5 @@
+import { needsNewToken } from 'src/front-components/app-route';
+
 // A live feed of one object's record events for a front component, over Twenty's own event stream (the one its
 // record tables use): a `graphql-sse` subscription on /metadata, then addQueryToEventStream to say which object
 // to hear. It is a small fetch-based client because the component runs in a worker and `graphql-sse` would be one
@@ -31,7 +33,7 @@ const post = async (url: string, authorization: Authorization, refresh: RefreshA
     fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: accept, Authorization: authorization() }, body: JSON.stringify(body), signal });
   const response = await send();
   // An expired app token: get a new one once and send again (authorization() reads the new one).
-  if (response.status !== 401 || !(await refresh())) return response;
+  if (!(await needsNewToken(response)) || !(await refresh())) return response;
   return send();
 };
 
