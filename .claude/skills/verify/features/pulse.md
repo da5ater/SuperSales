@@ -22,7 +22,7 @@ The rest of the اليوم page (#85, slice 3): a **جديد** strip at the top,
 - `pulse-private`: an opsEvent of module `vivia` and one of `crm`, written through GraphQL; the crm one shows live, the vivia one never, also after a reload.
 - `new-listing-live`: a listing made through the API ten times: each card shows in جديد within 5 s with no reload; the card reads 1,200,000 ج, بيع and API, its name inside `<bdi>`.
 - `new-listing-seen`: the card is clicked; the listing opens and شافه names the verify user; one `listingSeen` row with the user's id; after a reload the card is gone for the verify user, and still there for Dad (a second signed-in browser context).
-- `new-listing-window`: a listing made 49 h ago does not show; made 49 h ago and listed 47 h ago does; made 47 h ago does.
+- `new-listing-window` (each probe sets createdAt and listedAt, since listedAt is stamped at creation when absent): a listing made 49 h ago does not show; made 49 h ago and listed 47 h ago does; made 47 h ago does.
 - `cleanup-pulse`: soft-deletes the probes, their seen rows and events; no probe card is left. A failed run removes them too.
 
 `--only sign-in,pulse-live,pulse-private,new-listing-live,new-listing-seen,new-listing-window,cleanup-pulse`.

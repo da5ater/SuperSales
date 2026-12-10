@@ -84,10 +84,12 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         await markerKept(page, 'النبض');
         console.log(`     pulse delay over ${LIVE_TRIES} tries: p50 ${median(delays)} ms, max ${Math.max(...delays)} ms (${delays.join(', ')})`);
-        // The line's link: the person's chip in the row opens the person.
+        // The line's link: the person's chip in the row opens the person in Twenty's side panel (its Open button
+        // goes to the full page).
         const row = page.locator('[data-testid^="row-id-"]').filter({ hasText: last.name }).first();
         await row.waitFor({ state: 'visible' });
         await row.locator(`a[href*="/object/person/${last.id}"]`).first().click();
+        await page.getByRole('button', { name: /^Open/ }).first().click();
         await page.waitForURL(new RegExp(`/object/person/${last.id}`));
         await shot(page, 'pulse-live');
       },
@@ -179,13 +181,14 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // Twenty's listing logic stamps listedAt with the creation time when it is not given, so each probe sets both.
       // A listing made 49 h ago does not show; one made 49 h ago and listed 47 h ago does; one made 47 h ago does.
       name: 'new-listing-window',
       async run({ page }) {
         const ago = (hours) => new Date(Date.now() - hours * HOUR).toISOString();
-        const old = await createListing('old', `, createdAt: "${ago(49)}"`);
+        const old = await createListing('old', `, createdAt: "${ago(49)}", listedAt: "${ago(49)}"`);
         const relisted = await createListing('relisted', `, createdAt: "${ago(49)}", listedAt: "${ago(47)}"`);
-        const recent = await createListing('recent', `, createdAt: "${ago(47)}"`);
+        const recent = await createListing('recent', `, createdAt: "${ago(47)}", listedAt: "${ago(47)}"`);
         await openToday(page);
         await card(page, relisted.id).waitFor({ state: 'visible' });
         await card(page, recent.id).waitFor({ state: 'visible' });
