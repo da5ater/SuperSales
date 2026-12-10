@@ -38,9 +38,9 @@ describe.skipIf(!LISTING_ID)('viviaQuery on the dev stack', () => {
     expect(keysOf(input.posts).filter((k) => privateKeys(POST_SAYABILITY).includes(k))).toEqual([]);
     expect(keysOf(input.questions).filter((k) => privateKeys(LISTING_QUESTION_SAYABILITY).includes(k))).toEqual([]);
 
-    const context = buildViviaContext(input);
-    console.log(JSON.stringify({ media: context.media.map((m) => m.name), posts: context.posts.length, questions: context.questions.map((q) => q.question) }));
+    const context = buildViviaContext(input, new Date());
+    console.log(JSON.stringify({ media: context.media.map((m) => m.name), posts: context.posts.length, questions: context.questions.map((q) => q.question), readiness: context.readiness }));
     expect(context.questions.every((q) => typeof q.answer === 'string' && q.answer.trim() !== '')).toBe(true);
-    expect(JSON.stringify(context)).not.toContain('PAPERS');
+    expect(context.media.filter((m) => m.shot === 'PAPERS' || m.kind === 'DOCUMENT')).toEqual([]);
   });
 });

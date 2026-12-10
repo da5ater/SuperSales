@@ -58,6 +58,10 @@ export const LISTING_SAYABILITY = {
   media: 'NESTED',
   posts: 'NESTED',
   questions: 'NESTED',
+  // Not secret, but a stored copy of readiness(): the context carries the one it computes, so she never
+  // holds two answers that can disagree.
+  viviaReady: 'PRIVATE',
+  viviaMissing: 'PRIVATE',
 } as const satisfies Registry<{ field: typeof LISTING.field & typeof LISTING_B9 }>;
 
 export const PROPERTY_SAYABILITY = {

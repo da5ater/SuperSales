@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildViviaContext, parseSelection, viviaFields, viviaQuery, type MediaRow, type Row } from 'src/vivia/context';
+import { buildViviaContext, parseSelection, viviaFields, viviaQuery } from 'src/vivia/context';
+import { type MediaRow, type Row } from 'src/vivia/media';
 import {
   LISTING_QUESTION_SAYABILITY,
   LISTING_SAYABILITY,
@@ -17,7 +18,9 @@ type ObjectName = keyof typeof PRIVATE;
 // may say. The test's own copy, not read from sayable.ts, so a field flipped there fails here. A change to
 // this list is a product decision.
 const PRIVATE = {
-  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'updatedBy'],
+  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'updatedBy',
+    // Not private: the stored copy of the readiness the context computes itself.
+    'viviaMissing', 'viviaReady'],
   property: [
     'coOwners',
     'createdBy',
@@ -119,7 +122,8 @@ const input = {
   ],
 } as unknown as Parameters<typeof buildViviaContext>[0];
 
-const json = JSON.stringify(buildViviaContext(input));
+const NOW = new Date('2026-12-09T09:00:00Z');
+const json = JSON.stringify(buildViviaContext(input, NOW));
 const found = (pattern: RegExp) => [...new Set(json.match(pattern) ?? [])].sort();
 
 // Every SAY sentinel the input holds, except the media gate fields the cases set to real values.
@@ -171,7 +175,7 @@ describe('buildViviaContext', () => {
         shot,
         sortOrder: index === 3 ? 2 : 1,
       })),
-    }).media.map((m) => m.id);
+    }, NOW).media.map((m) => m.id);
 
     expect(photos).toEqual(['m2', 'm4', 'm3', 'm0', 'm1']);
   });
