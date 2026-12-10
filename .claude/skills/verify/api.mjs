@@ -75,5 +75,7 @@ export const workspaceApi = ({ SERVER, DEV }) => {
     if (!res.ok) throw new Error(`POST /s${path} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return res.json();
   };
-  return { graphql, metadata, runJob, removeEventsAbout, route };
+  // Every key in the queue, not only the top 50 the page shows: absent here is absent.
+  const queueKeys = async () => (await route('/decisions', { limit: 100_000 })).items.map((item) => item.key);
+  return { graphql, metadata, runJob, removeEventsAbout, route, queueKeys };
 };

@@ -45,7 +45,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     moved: `عرض عقار اتنقل تجربة ${run}`,
     property: `عقار اتنقل تجربة ${run}`,
   };
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const ids = { buyer: null, seller: null, wish: null };
 
@@ -311,7 +311,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           throw new Error(`a trashed match is not kept as a dismissed one out of the trash: ${JSON.stringify(found)}`);
         }
         await openToday(page);
-        await expectNoDecision(page, matchKey(found[0].id), 'a dismissed match');
+        await expectNoDecision(page, matchKey(found[0].id), 'a dismissed match', queueKeys);
       },
     },
     {
@@ -394,7 +394,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await gql(`mutation { updatePerson(id: "${ids.buyer}", data: { buyerStage: LOST }) { id } }`);
         await openToday(page);
         await expectDecision(page, followUpKey(ids.seller), 'the seller\'s follow-up still in القرارات');
-        await expectNoDecision(page, followUpKey(ids.buyer), 'a lost buyer');
+        await expectNoDecision(page, followUpKey(ids.buyer), 'a lost buyer', queueKeys);
       },
     },
     {
@@ -439,7 +439,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await removeProbes();
         await openToday(page);
         await expectDecision(page, followUpKey(SAMPLE.buyer), 'the sample buyer\'s follow-up still in القرارات');
-        await expectNoDecision(page, followUpKey(ids.seller), 'the probe seller after cleanup');
+        await expectNoDecision(page, followUpKey(ids.seller), 'the probe seller after cleanup', queueKeys);
         await expectNoDecisionText(page, [probe.control], 'القرارات after cleanup');
         const left = await gql(`{ wishes(filter: { name: { eq: ${JSON.stringify(probe.wish)} } }) { totalCount } }`);
         if (left.wishes.totalCount) throw new Error('the probe wish is still live after cleanup');

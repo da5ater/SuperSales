@@ -15,7 +15,7 @@ const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`
 
 export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
-  const { graphql, route, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, route, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   // Everything the steps made, so cleanup finds it even when a step failed halfway.
   const made = { tasks: [], listings: [], people: [], matches: [], keys: [] };
@@ -67,9 +67,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await removeEventsAbout([...made.listings, ...made.people, ...made.matches]);
   };
 
-  // The queue as the server answers it now, restricted to the probes' keys, in order.
+  // The queue as the server answers it now (all of it, not the top 50), restricted to the probes' keys, in order.
   const probeQueue = async (keys) => {
-    const { items } = await route('/decisions');
+    const { items } = await route('/decisions', { limit: 100_000 });
     return items.filter((item) => keys.includes(item.key));
   };
   const markOf = async (key) =>
@@ -163,14 +163,19 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (person.followUpAt !== null) throw new Error(`the follow-up date is ${person.followUpAt} after اتابعت, expected none`);
         await goneFromServer(Object.values(keys), 'after approving all three');
         await openToday(page);
-        for (const key of Object.values(keys)) await expectNoDecision(page, key, 'an approved decision');
+        for (const key of Object.values(keys)) await expectNoDecision(page, key, 'an approved decision', queueKeys);
         // Approving again says it is already settled, and writes nothing.
-        const noApprove = await route('/decisions/act', { key: probes.notReady, action: 'approve' });
+        const noApprove = await route('/decisions/act', { key: probes.notReady, action: 'approve', version: 'x' });
         if (noApprove.ok !== false) throw new Error(`approving a type with no approve answered ${JSON.stringify(noApprove)}`);
-        const again = await route('/decisions/act', { key: keys.call, action: 'approve' });
+        const again = await route('/decisions/act', { key: keys.call, action: 'approve', version: 'x' });
         if (again.ok !== false || !again.reason) throw new Error(`a second approve answered ${JSON.stringify(again)}`);
-        const unknown = await route('/decisions/act', { key: 'crm.nothing.here', action: 'approve' });
+        const unknown = await route('/decisions/act', { key: 'crm.nothing.here', action: 'approve', version: 'x' });
         if (unknown.ok !== false) throw new Error(`an unknown key answered ${JSON.stringify(unknown)}`);
+        // Bad input answers ok:false with a reason, never a 500: an unknown action, no key, no version.
+        for (const body of [{ key: keys.match, action: 'explode', version: 'x' }, { action: 'skip', version: 'x' }, { key: keys.match, action: 'skip' }]) {
+          const bad = await route('/decisions/act', body);
+          if (bad.ok !== false || !bad.reason) throw new Error(`${JSON.stringify(body)} answered ${JSON.stringify(bad)}, expected ok:false with a reason`);
+        }
         await shot(page, 'decisions-approve');
       },
     },
@@ -188,10 +193,22 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (!mark || mark.action !== 'SKIPPED' || mark.until !== null) throw new Error(`the skip left the mark ${JSON.stringify(mark)}`);
         await goneFromServer([key], 'after تخطي');
         await openToday(page);
-        await expectNoDecision(page, key, 'a skipped decision');
+        await expectNoDecision(page, key, 'a skipped decision', queueKeys);
         // Skipping again keeps the one row.
-        await route('/decisions/act', { key, action: 'skip' });
+        await route('/decisions/act', { key, action: 'skip', version: mark.version });
         if ((await markOf(key)).length !== 1) throw new Error('a second skip made a second mark');
+        // Deleting the mark (كل القرارات المؤجلة) unskips; skipping again must restore the deleted row, not
+        // stay silently trashed.
+        await gql(`mutation { deleteDecisionMarks(filter: { name: { eq: ${JSON.stringify(key)} } }) { id } }`);
+        await openToday(page);
+        await expectDecision(page, key, 'the follow-up back in القرارات after its mark was deleted');
+        await rowButton(page, key, 'تخطي').click();
+        await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
+        await goneFromServer([key], 'after skipping again over a deleted mark');
+        const [again] = await markOf(key);
+        if (!again || again.action !== 'SKIPPED') throw new Error(`skipping over a deleted mark left ${JSON.stringify(again)}`);
+        await openToday(page);
+        await expectNoDecision(page, key, 'a decision skipped again over a deleted mark', queueKeys);
         // The item changes (its date moves): the skip held for the version it saw.
         await gql(`mutation { updatePerson(id: "${probes.seller}", data: { followUpAt: "${new Date(Date.now() - 6 * DAY).toISOString()}" }) { id } }`);
         await openToday(page);
@@ -216,15 +233,45 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (!mark || mark.action !== 'SNOOZED' || !(wait > 0.9 * HOUR && wait <= HOUR)) throw new Error(`the snooze left the mark ${JSON.stringify(mark)}, expected SNOOZED for about an hour`);
         await goneFromServer([key], 'after أجّل ساعة');
         await openToday(page);
-        await expectNoDecision(page, key, 'a snoozed decision');
+        await expectNoDecision(page, key, 'a snoozed decision', queueKeys);
         // A snooze that is not in the future is refused.
-        const past = await route('/decisions/act', { key, action: 'snooze', until: new Date(Date.now() - HOUR).toISOString() });
+        const past = await route('/decisions/act', { key, action: 'snooze', until: new Date(Date.now() - HOUR).toISOString(), version: mark.version });
         if (past.ok !== false) throw new Error(`a snooze to the past answered ${JSON.stringify(past)}`);
         // Its time passes: the mark's until moves into the past.
         await gql(`mutation { updateDecisionMark(id: "${mark.id}", data: { until: "${new Date(Date.now() - HOUR).toISOString()}" }) { id } }`);
         await openToday(page);
         await expectDecision(page, key, 'the match back in القرارات once its snooze passed');
         await shot(page, 'decisions-snooze');
+      },
+    },
+    {
+      // An answer to an item that changed between the page load and the click does nothing: the row comes
+      // back with its new version and no mark or write was made for the old one.
+      name: 'decisions-stale',
+      async run({ page }) {
+        const probes = await makeProbes();
+        const key = probes.keys.followUp;
+        await openToday(page);
+        await expectDecision(page, key, 'the follow-up in القرارات');
+        const [seen] = await probeQueue([key]);
+        const moved = new Date(Date.now() - 6 * DAY).toISOString();
+        await gql(`mutation { updatePerson(id: "${probes.seller}", data: { followUpAt: "${moved}" }) { id } }`);
+        // The page still shows the old row: approve it. The server refuses, the list reloads.
+        await rowButton(page, key, 'اتابعت').click();
+        await decisionRow(page, key).first().waitFor({ state: 'visible', timeout: 15000 });
+        const person = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person;
+        if (Date.parse(person.followUpAt) !== Date.parse(moved)) throw new Error(`a stale approve wrote: the follow-up date reads ${person.followUpAt}, expected ${moved}`);
+        const [fresh] = await probeQueue([key]);
+        if (!fresh || fresh.version === seen.version) throw new Error(`the reloaded row still has the old version ${seen.version}`);
+        // The old version is refused for each answer, and no mark is written.
+        for (const body of [{ action: 'approve' }, { action: 'skip' }, { action: 'snooze', until: new Date(Date.now() + HOUR).toISOString() }]) {
+          const stale = await route('/decisions/act', { key, version: seen.version, ...body });
+          if (stale.ok !== false || !stale.reason) throw new Error(`a stale ${body.action} answered ${JSON.stringify(stale)}`);
+        }
+        if ((await markOf(key)).length) throw new Error('a stale answer left a decision mark');
+        // The fresh version is taken.
+        const taken = await route('/decisions/act', { key, action: 'skip', version: fresh.version });
+        if (taken.ok !== true) throw new Error(`the fresh version answered ${JSON.stringify(taken)}`);
       },
     },
     {
@@ -254,7 +301,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await removeProbes();
         await goneFromServer(made.keys, 'after cleanup');
         await openToday(page);
-        for (const key of made.keys) await expectNoDecision(page, key, 'a probe decision after cleanup');
+        for (const key of made.keys) await expectNoDecision(page, key, 'a probe decision after cleanup', queueKeys);
         await shot(page, 'cleanup-decisions');
       },
     },

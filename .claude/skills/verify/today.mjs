@@ -25,9 +25,11 @@ export const expectDecision = async (page, key, what) => {
   catch { throw new Error(`expected: ${what}`); }
 };
 
-// The queue is loaded (openToday), so an absent row is absent.
-export const expectNoDecision = async (page, key, what) => {
+// The queue is loaded (openToday), so an absent row is absent from the page; the page shows only the top 50,
+// so the server's whole answer (`queueKeys` from workspaceApi) must not hold the key either.
+export const expectNoDecision = async (page, key, what, queueKeys) => {
   if (await decisionRow(page, key).count()) throw new Error(`${what}: the row is still on اليوم after a reload`);
+  if ((await queueKeys()).includes(key)) throw new Error(`${what}: ${key} is still in the server's whole queue`);
 };
 
 // Text of a probe that must not be anywhere in the queue (its line holds the name inside a <bdi>).

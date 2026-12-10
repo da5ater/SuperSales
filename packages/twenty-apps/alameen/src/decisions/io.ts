@@ -8,7 +8,7 @@ import { uid } from 'src/ids';
 const MARK_FIELDS = 'id name action until version';
 const DUPLICATE = 'A duplicate entry was detected';
 
-export const readQueue = async (api: Api, modules: readonly ModuleContract[], now: Date): Promise<Queue> => {
+export const readQueue = async (api: Api, modules: readonly ModuleContract[], now: Date, limit?: number): Promise<Queue> => {
   const sources: Source[] = (
     await Promise.all(
       modules.flatMap((module) =>
@@ -19,7 +19,7 @@ export const readQueue = async (api: Api, modules: readonly ModuleContract[], no
   const keys = sources.flatMap(({ module, type, items }) => items.map((item) => `${module.id}.${type}.${item.recordId}`));
   // Marks of items that are no longer open are left alone: they cost nothing and a returning item meets its own.
   const marks = await api.readWhereIn<Mark>('decisionMarks', MARK_FIELDS, 'name', keys);
-  return buildQueue(sources, marks, now);
+  return buildQueue(sources, marks, now, limit);
 };
 
 // `version` is the one the person saw on the row: an answer to an item that has changed since is refused.

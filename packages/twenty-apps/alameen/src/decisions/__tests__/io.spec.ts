@@ -118,6 +118,18 @@ describe('readQueue', () => {
   });
 });
 
+describe('readQueue limit', () => {
+  it('returns every item when asked for more than the top 50', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ ...item, recordId: `r${i}`, open: { subject: 'person' as const, id: `r${i}` } }));
+    const { module, api } = fake();
+    const wide = defineModule({ ...module, decisions: { 'thing.open': { ...module.decisions['thing.open'], read: async () => many } } });
+
+    expect((await readQueue(api, [wide], NOW)).items).toHaveLength(50);
+    expect(await readQueue(api, [wide], NOW, 1000)).toMatchObject({ total: 60, items: expect.arrayContaining([expect.anything()]) });
+    expect((await readQueue(api, [wide], NOW, 1000)).items).toHaveLength(60);
+  });
+});
+
 describe('a type with no approve', () => {
   it('answers ok:false to an approve and still takes a skip', async () => {
     const { module, api, created } = fake();

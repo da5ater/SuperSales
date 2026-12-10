@@ -29,7 +29,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
     futureTask: `مكالمة بكرة تجربة ${run}`,
   };
   const callTitle = `اتصل بالمالك وأكد العرض: ${probe.listing}`;
-  const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
 
   const ids = async (plural, field, value) =>
     (await graphql(OURS, `{ ${plural}(filter: { ${field}: { eq: ${JSON.stringify(value)} } }) { edges { node { id } } } }`))[plural].edges.map(
@@ -163,7 +163,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openToday(page);
         await expectDecision(page, callKey((await callTask()).id), 'the probe listing call task in القرارات on اليوم');
         // The queue has loaded (the line above), so an absent row is absent.
-        await expectNoDecision(page, callKey((await ids('tasks', 'title', probe.futureTask))[0]), 'a call due tomorrow');
+        await expectNoDecision(page, callKey((await ids('tasks', 'title', probe.futureTask))[0]), 'a call due tomorrow', queueKeys);
         console.log(`     اليوم is ${new URL(page.url()).pathname}`);
         await shot(page, 'queue-calls-due');
       },
