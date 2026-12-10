@@ -1,0 +1,15 @@
+{
+  "extraKnownMarketplaces": {
+    "pstack-claude": { "source": { "source": "github", "repo": "michael-denyer/pstack-claude" } },
+    "byox": { "source": { "source": "github", "repo": "da5ater/byox" } }
+  },
+  "enabledPlugins": {
+    "pstack@pstack-claude": true,
+    "byox@byox": true
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/cloud/setup.sh" } ] }
+    ]
+  }
+}

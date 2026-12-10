@@ -4,6 +4,8 @@
 # Al-Amin: project skills under .claude/skills are tracked; everything else in .claude stays local
 .claude/*
 !.claude/skills/
+!.claude/settings.json
+!.claude/cloud/
 .cursor/debug-*.log
 **/**/node_modules/
 .cache
