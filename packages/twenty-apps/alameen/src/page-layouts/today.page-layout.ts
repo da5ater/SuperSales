@@ -1,6 +1,6 @@
 import { definePageLayout, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { DECISIONS_FRONT_COMPONENT, NEW_LISTINGS_FRONT_COMPONENT, TODAY, uid } from 'src/ids';
+import { DECISIONS_FRONT_COMPONENT, NEW_LISTINGS_FRONT_COMPONENT, OPS_EVENT, TODAY, uid } from 'src/ids';
 import { PULSE_VIEW } from 'src/views/pulse.view';
 
 // اليوم: a standalone page (/page/<id>), first in the menu, opened by the desktop shell (B4) at start. Three
@@ -37,6 +37,7 @@ export default definePageLayout({
           universalIdentifier: uid('pageLayout.today.widget.pulse'),
           title: 'النبض',
           type: 'RECORD_TABLE',
+          objectUniversalIdentifier: OPS_EVENT.object,
           gridPosition: { row: 24, column: 0, rowSpan: 16, columnSpan: 12 },
           // A RECORD_TABLE names its view by viewId (a universal id), like a FIELD widget.
           configuration: { configurationType: 'RECORD_TABLE', viewId: PULSE_VIEW } as never,
