@@ -94,6 +94,8 @@ export const PROPERTY = objectIds('property', [
   'sightings',
   'listings',
   'opsEvents',
+  'deals',
+  'viewings',
 ]);
 
 export const SIGHTING = objectIds('sighting', [
@@ -133,6 +135,8 @@ export const LISTING = objectIds('listing', [
   'matches',
   'opsEvents',
   'sourcedBy',
+  'deals',
+  'viewings',
 ]);
 
 // A buyer's wish (طلب): what they want and can pay. Matching reads only the Wish, never the Person.
@@ -191,6 +195,80 @@ export const CALL = objectIds('call', [
   'recording',
 ]);
 
+// A buyer seeing a property (معاينة), booked by one of our realtors.
+export const VIEWING = objectIds('viewing', [
+  ...DEFAULT,
+  'startsAt',
+  'status',
+  'mode',
+  'outcome',
+  'buyer',
+  'property',
+  'listing',
+  'realtor',
+  'alsoWent',
+  'feePercent',
+  'feeAgreedAt',
+  'viewingFee',
+  'notes',
+]);
+
+// A sale or rent we brokered (صفقة): its terms per side, and the money the deal-money job derives from them.
+export const DEAL = objectIds('deal', [
+  ...DEFAULT,
+  'stage',
+  'dealType',
+  'property',
+  'listing',
+  'buyer',
+  'seller',
+  'realtor',
+  'partnerOffice',
+  'askingPrice',
+  'soldPrice',
+  'agreedAt',
+  'buyerFoundVia',
+  'propertyFoundVia',
+  'buyerPercent',
+  'buyerAgreedAmount',
+  'sellerPercent',
+  'sellerAgreedAmount',
+  'partnerSharePercent',
+  'realtorSharePercent',
+  'notes',
+  'buyerExpected',
+  'buyerCollected',
+  'buyerUncollected',
+  'buyerCollection',
+  'sellerExpected',
+  'sellerCollected',
+  'sellerUncollected',
+  'sellerCollection',
+  'commissionUncollected',
+  'commissionCollection',
+  'depositAmount',
+  'depositAt',
+  'pricePerM2',
+  'monthsToSell',
+  'partnerShareAmount',
+  'realtorShareAmount',
+  'payments',
+]);
+
+// Money paid on a Deal (دفعة): one row per payment, never edited by a job.
+export const DEAL_PAYMENT = objectIds('dealPayment', [...DEFAULT, 'deal', 'purpose', 'amount', 'paidAt', 'method', 'notes']);
+
+// The reverse sides of B8's relations on Twenty's own Person and Company. Their own constant, not inside
+// PERSON or OFFICE: only the uid keys must stay stable.
+export const B8_REVERSE = {
+  personViewingsAsBuyer: uid('person.viewingsAsBuyer'),
+  personViewingsLed: uid('person.viewingsLed'),
+  personDealsAsBuyer: uid('person.dealsAsBuyer'),
+  personDealsAsSeller: uid('person.dealsAsSeller'),
+  personDealsLed: uid('person.dealsLed'),
+  companyPartnerDeals: uid('company.partnerDeals'),
+};
+
 // The jobs: cron logic functions, and the CRM event triggers.
 export const LOGIC_FUNCTION = {
   areaPriceRollup: uid('logicFunction.areaPriceRollup'),
@@ -206,6 +284,7 @@ export const LOGIC_FUNCTION = {
   decisionsAct: uid('logicFunction.decisionsAct'),
   brokerRecent: uid('logicFunction.brokerRecent'),
   brokerNightly: uid('logicFunction.brokerNightly'),
+  dealMoney: uid('logicFunction.dealMoney'),
   listingGallery: uid('logicFunction.listingGallery'),
 };
 

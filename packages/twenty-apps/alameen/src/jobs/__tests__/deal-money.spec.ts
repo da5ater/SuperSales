@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+
+import { type DealInput, type DealMoney, dealMoney, type PaymentRow, planDealMoney, type StoredMoney } from 'src/jobs/deal-money';
+import { FOREIGN } from 'src/jobs/match';
+
+const deal = (over: Partial<DealInput> = {}): DealInput => ({
+  id: 'd',
+  stage: 'CLOSED',
+  dealType: 'SALE',
+  soldPrice: 2_000_000,
+  terms: { buyer: { percent: 1, agreed: null }, seller: { percent: 1, agreed: null } },
+  partnerSharePercent: null,
+  hasPartnerOffice: false,
+  realtorSharePercent: null,
+  agreedAt: '2026-12-01T00:00:00.000Z',
+  listedAt: null,
+  sizeM2: null,
+  ...over,
+});
+const pay = (purpose: PaymentRow['purpose'], amount: PaymentRow['amount'], over: Partial<PaymentRow> = {}): PaymentRow => ({
+  dealId: 'd',
+  purpose,
+  amount,
+  paidAt: '2026-12-02T10:00:00.000Z',
+  ...over,
+});
+// What a deal created empty in the UI holds: column defaults only.
+const EMPTY: StoredMoney = {
+  buyer: { expected: null, collected: null, uncollected: null, status: 'UNPRICED' },
+  seller: { expected: null, collected: null, uncollected: null, status: 'UNPRICED' },
+  uncollected: null,
+  status: 'UNPRICED',
+  depositAmount: null,
+  depositAt: null,
+  pricePerM2: null,
+  monthsToSell: null,
+  partnerShare: null,
+  realtorShare: null,
+};
+// A deal storing exactly what the job would write.
+const stored = (money: DealMoney): StoredMoney => money;
+// Runs the planner, then stores what it wrote, the way two job runs in a row would.
+const twoRuns = (input: DealInput, payments: PaymentRow[], before: StoredMoney = EMPTY) => {
+  const first = planDealMoney([{ ...input, stored: before }], payments);
+  const after = first.changes[0]?.value ?? before;
+  const second = planDealMoney([{ ...input, stored: after as StoredMoney }], payments);
+  return { first, second, after };
+};
+
+describe('dealMoney per side', () => {
+  it('expects the percent of the sold price from each side, collects commission rows by purpose', () => {
+    const money = dealMoney(deal(), [pay('BUYER_COMMISSION', 5_000), pay('SELLER_COMMISSION', 20_000)]);
+
+    expect(money.buyer).toEqual({ expected: 20_000, collected: 5_000, uncollected: 15_000, status: 'PARTIAL' });
+    expect(money.seller).toEqual({ expected: 20_000, collected: 20_000, uncollected: 0, status: 'PAID' });
+    expect(money.uncollected).toBe(15_000);
+    expect(money.status).toBe('PARTIAL');
+  });
+
+  it('takes nothing from a side at 0% with no agreed amount, and an agreed amount beats the percent', () => {
+    const money = dealMoney(
+      deal({ terms: { buyer: { percent: 0, agreed: null }, seller: { percent: 2.5, agreed: 15_000 } } }),
+      [],
+    );
+
+    expect(money.buyer).toEqual({ expected: 0, collected: 0, uncollected: 0, status: 'NOT_DUE' });
+    expect(money.seller).toEqual({ expected: 15_000, collected: 0, uncollected: 15_000, status: 'UNPAID' });
+    expect(money.status).toBe('UNPAID');
+  });
+
+  it('expects nothing from a deal that fell through, and shows money already taken as overpaid', () => {
+    const money = dealMoney(deal({ stage: 'FELL_THROUGH' }), [pay('BUYER_COMMISSION', 1_000)]);
+
+    expect(money.buyer).toEqual({ expected: 0, collected: 1_000, uncollected: 0, status: 'OVERPAID' });
+    expect(money.seller.status).toBe('NOT_DUE');
+    expect(money.status).toBe('OVERPAID');
+  });
+
+  it('never goes below zero uncollected: overpaid is shown, not hidden', () => {
+    const money = dealMoney(deal(), [pay('BUYER_COMMISSION', 25_000)]);
+
+    expect(money.buyer).toEqual({ expected: 20_000, collected: 25_000, uncollected: 0, status: 'OVERPAID' });
+  });
+
+  it('is unpriced until a sold price or an agreed amount arrives', () => {
+    const money = dealMoney(deal({ soldPrice: null }), []);
+
+    expect(money.buyer.status).toBe('UNPRICED');
+    expect(money.buyer.expected).toBeNull();
+    expect(money.uncollected).toBeNull();
+    expect(money.status).toBe('UNPRICED');
+  });
+
+  it('marks a side priced or paid in another currency, without guessing an EGP value', () => {
+    const money = dealMoney(deal({ soldPrice: FOREIGN }), [pay('SELLER_COMMISSION', FOREIGN)]);
+
+    expect(money.buyer).toEqual({ expected: null, collected: 0, uncollected: null, status: 'OTHER_CURRENCY' });
+    expect(money.seller.status).toBe('OTHER_CURRENCY');
+    expect(money.status).toBe('OTHER_CURRENCY');
+  });
+
+  it('reads an unpaid side next to one that paid all or part as partly paid', () => {
+    expect(dealMoney(deal(), [pay('SELLER_COMMISSION', 20_000)]).status).toBe('PARTIAL');
+    expect(dealMoney(deal(), [pay('BUYER_COMMISSION', 5_000)]).status).toBe('PARTIAL');
+    expect(dealMoney(deal(), []).status).toBe('UNPAID');
+  });
+});
+
+describe('dealMoney, the rest of the deal', () => {
+  it('never counts a deposit as commission: it fills the deposit amount and its earliest date', () => {
+    const money = dealMoney(deal(), [
+      pay('DEPOSIT', 50_000, { paidAt: '2026-12-03T09:00:00.000Z' }),
+      pay('DEPOSIT', 10_000, { paidAt: '2026-12-01T09:00:00.000Z' }),
+    ]);
+
+    expect(money.buyer.collected).toBe(0);
+    expect(money.seller.collected).toBe(0);
+    expect(money.depositAmount).toBe(60_000);
+    expect(money.depositAt).toBe('2026-12-01T09:00:00.000Z');
+  });
+
+  it('derives price per m² for a sale and months to sell from the listing date', () => {
+    const money = dealMoney(deal({ sizeM2: 120, listedAt: '2026-09-02T00:00:00.000Z' }), []);
+
+    expect(money.pricePerM2).toBe(16_667);
+    expect(money.monthsToSell).toBe(3);
+    expect(dealMoney(deal({ sizeM2: 120, dealType: 'RENT' }), []).pricePerM2).toBeNull();
+  });
+
+  it('gives the partner its share of both sides only with a partner office, and the realtor a share of the rest', () => {
+    const shares = { partnerSharePercent: 50, realtorSharePercent: 10 };
+
+    expect(dealMoney(deal({ ...shares, hasPartnerOffice: true }), [])).toMatchObject({ partnerShare: 20_000, realtorShare: 2_000 });
+    expect(dealMoney(deal(shares), [])).toMatchObject({ partnerShare: null, realtorShare: 4_000 });
+  });
+});
+
+describe('planDealMoney', () => {
+  it('writes a deal once, then nothing on the next run', () => {
+    const { first, second } = twoRuns(deal(), [pay('BUYER_COMMISSION', 5_000)]);
+
+    expect(first.changes).toHaveLength(1);
+    expect(second.changes).toEqual([]);
+  });
+
+  it('leaves a deal alone when it already holds what it would write', () => {
+    const value = dealMoney(deal(), []);
+
+    expect(planDealMoney([{ ...deal(), stored: stored(value) }], []).changes).toEqual([]);
+  });
+
+  it('fills a deal created empty (1% each side) once its sold price arrives', () => {
+    const empty = deal({ stage: 'AGREED', soldPrice: null });
+    const before = twoRuns(empty, []);
+    expect(before.after).toMatchObject({ status: 'UNPRICED', buyer: { status: 'UNPRICED' } });
+
+    const priced = twoRuns({ ...empty, soldPrice: 1_500_000 }, [], before.after as StoredMoney);
+    expect(priced.first.changes[0].value.buyer).toEqual({ expected: 15_000, collected: 0, uncollected: 15_000, status: 'UNPAID' });
+    expect(priced.second.changes).toEqual([]);
+  });
+
+  it('drops a payment from collected once it leaves the live rows (trashed), and brings it back on restore', () => {
+    const paid = twoRuns(deal(), [pay('BUYER_COMMISSION', 5_000)]);
+    const trashed = planDealMoney([{ ...deal(), stored: paid.after as StoredMoney }], []);
+    expect(trashed.changes[0].value.buyer.collected).toBe(0);
+
+    const restored = planDealMoney([{ ...deal(), stored: trashed.changes[0].value }], [pay('BUYER_COMMISSION', 5_000)]);
+    expect(restored.changes[0].value.buyer.collected).toBe(5_000);
+  });
+
+  it('moves the amount with a payment moved to another deal or switched to the other side', () => {
+    const deals = [deal({ id: 'a' }), deal({ id: 'b' })].map((d) => ({ ...d, stored: EMPTY }));
+    const moved = planDealMoney(deals, [pay('SELLER_COMMISSION', 5_000, { dealId: 'b' })]);
+    const byId = Object.fromEntries(moved.changes.map((c) => [c.id, c.value]));
+
+    expect(byId.a.seller.collected).toBe(0);
+    expect(byId.b.seller.collected).toBe(5_000);
+    expect(byId.b.buyer.collected).toBe(0);
+  });
+
+  it('counts nowhere a payment with no purpose, no live deal, nothing positive or another currency, and says so', () => {
+    const { changes, skipped } = planDealMoney(
+      [{ ...deal(), stored: EMPTY }],
+      [
+        pay(null, 5_000),
+        pay('BUYER_COMMISSION', 5_000, { dealId: null }),
+        pay('BUYER_COMMISSION', 5_000, { dealId: 'trashed-deal' }),
+        pay('BUYER_COMMISSION', 0),
+        pay('BUYER_COMMISSION', null),
+        pay('DEPOSIT', FOREIGN),
+      ],
+    );
+
+    expect(skipped).toEqual({ noPurpose: 1, notPositive: 2, foreign: 1, noDeal: 2 });
+    expect(changes[0].value.buyer.collected).toBe(0);
+    expect(changes[0].value.depositAmount).toBeNull();
+  });
+
+  it('puts back a derived amount someone changed to another currency', () => {
+    const value = dealMoney(deal(), []);
+    const edited: StoredMoney = { ...value, buyer: { ...value.buyer, expected: FOREIGN } };
+
+    expect(planDealMoney([{ ...deal(), stored: edited }], []).changes).toHaveLength(1);
+  });
+
+  it('compares a deposit date in any ISO spelling as the same instant', () => {
+    const payments = [pay('DEPOSIT', 1_000)];
+    const value = dealMoney(deal(), payments);
+
+    expect(planDealMoney([{ ...deal(), stored: { ...value, depositAt: '2026-12-02T10:00:00Z' } }], payments).changes).toEqual([]);
+  });
+});
