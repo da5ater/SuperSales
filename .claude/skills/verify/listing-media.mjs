@@ -291,6 +291,10 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const id = await createMedia({ kind: 'PHOTO' });
         const before = await until('the photo\'s first thumbnail', () => mediaRow(id), (m) => (m?.thumbnail?.length ?? 0) > 0);
         const old = { file: before.file[0], thumbnail: before.thumbnail[0] };
+        // The count below only proves deletion if the old file and thumbnail were on disk to begin with.
+        if (storedFiles([old.file.fileId, old.thumbnail.fileId]).length !== 2) {
+          throw new Error(`before the replace, storage holds ${JSON.stringify(storedFiles([old.file.fileId, old.thumbnail.fileId]))}`);
+        }
 
         const bytes = randomPng();
         const file = await upload(bytes, `${probe.media}.png`);

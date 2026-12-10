@@ -22,9 +22,10 @@ import { WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/wo
 
 // Al-Amin (issue #95): an update that takes a file off a FILES field (a replaced photo, a removed
 // attachment) only soft-deletes the file's row; its bytes stayed in storage until the record was destroyed,
-// and a destroy no longer sees a file the record dropped. This deletes those files once the update is
-// committed, through the same job FilesFieldDeletionListener uses on destroy. A file taken off a field can
-// never be put back (only temporary uploads can be added), so deleting it loses nothing a record still holds.
+// and a destroy no longer sees a file the record dropped. This queues those files for deletion through the
+// same job FilesFieldDeletionListener uses on destroy, with the same timing (the event is emitted as the
+// update runs). A file taken off a field can never be put back (only temporary uploads can be added), so
+// deleting it loses nothing a record still holds.
 @Injectable()
 export class FilesFieldReplacementListener {
   constructor(
