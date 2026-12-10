@@ -41,7 +41,8 @@ export function readStack(dataDir) {
   }
 }
 
-// Waits until stack.json, written by the shell `pid`, shows a phase `pred` accepts.
+// Waits until stack.json, written by the shell `pid`, shows a phase `pred` accepts. Throws at once when the
+// shell is gone (e.g. a second launch that handed over to a running shell and exited), so no wait outlives it.
 export async function waitPhase(dataDir, pid, pred, timeoutMs) {
   const until = Date.now() + timeoutMs;
   let last;
@@ -50,7 +51,9 @@ export async function waitPhase(dataDir, pid, pred, timeoutMs) {
     if (s && s.shell_pid === pid) {
       last = s;
       if (pred(s.phase)) return s;
+      if (isFailed(s.phase)) throw new Error(`stack Failed: ${JSON.stringify(s.phase.detail)}`);
     }
+    if (!alive(pid)) throw new Error(`shell ${pid} exited; last phase: ${JSON.stringify(last?.phase)}`);
     await sleep(250);
   }
   throw new Error(`timed out waiting for a phase; last: ${JSON.stringify(last?.phase)}`);

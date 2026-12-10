@@ -24,7 +24,7 @@ const binary = argBinary > 0 ? process.argv[argBinary + 1] : defaultBinary();
 const dataDir = process.env.ALAMEEN_VERIFY_DATA_DIR ?? join(homedir(), '.cache/alameen-desktop-verify');
 const portBase = Number(process.env.ALAMEEN_VERIFY_PORT_BASE ?? 3410);
 const ports = portsOf(portBase);
-const READY_MS = 15 * 60_000; // the first run creates the schema and the workspaces
+const READY_MS = 10 * 60_000; // the first run: schema, workspaces, the app build and install, the seed
 mkdirSync(dataDir, { recursive: true });
 
 const results = new Map();
@@ -34,7 +34,13 @@ const record = (inv, ok, detail) => {
   console.log(`  [${ok ? 'ok' : 'FAIL'}] ${inv}: ${detail}`);
 };
 const step = (s) => console.log(`\n== ${s}`);
-const start = (opts = {}) => launch({ binary, dataDir, portBase, logName: 'verify', ...opts });
+// Every shell verify launched: finish() stops any a failure left running.
+const launched = [];
+const start = (opts = {}) => {
+  const child = launch({ binary, dataDir, portBase, logName: 'verify', ...opts });
+  launched.push(child);
+  return child;
+};
 const gitStatus = () => execFileSync('git', ['-C', REPO_ROOT, 'status', '--porcelain', '--ignored=no'], { encoding: 'utf8' });
 const portFree = (port) =>
   new Promise((res) => {
@@ -61,10 +67,21 @@ function pgLogTail() {
   }
 }
 
+// A launch that does not reach Ready is stopped before the error goes up, so a failure never leaves a
+// shell holding the data dir (a later launch would hand over to it and exit).
 async function readyShell(opts) {
   const child = start(opts);
-  const stack = await waitPhase(dataDir, child.pid, (p) => isReady(p) || isFailed(p), READY_MS);
-  if (!isReady(stack.phase)) throw new Error(`not Ready: ${JSON.stringify(stack.phase)}`);
+  let stack;
+  try {
+    stack = await waitPhase(dataDir, child.pid, (p) => isReady(p) || isFailed(p), READY_MS);
+  } catch (e) {
+    await stopShell(child, dataDir);
+    throw e;
+  }
+  if (!isReady(stack.phase)) {
+    await stopShell(child, dataDir);
+    throw new Error(`not Ready: ${JSON.stringify(stack.phase)}`);
+  }
   return { child, stack };
 }
 
@@ -119,7 +136,8 @@ async function checkWindow() {
   const child = launch({ binary: bin, dataDir, portBase, args: [], env: { ALAMEEN_DESKTOP_PROBE: probeFile }, logName: 'verify-window' });
   let filler;
   try {
-    await waitPhase(dataDir, child.pid, isReady, READY_MS);
+    const stack = await waitPhase(dataDir, child.pid, (p) => isReady(p) || isFailed(p), READY_MS);
+    if (!isReady(stack.phase)) throw new Error(`not Ready: ${JSON.stringify(stack.phase)}`);
     const until = Date.now() + 60_000;
     while (!existsSync(probeLog) && Date.now() < until) await sleep(500);
     const lastProbe = () => JSON.parse(readFileSync(probeLog, 'utf8').trim().split('\n').at(-1));
@@ -177,8 +195,9 @@ if (markedPids(dataDir).length) {
 // snapshotted too; they belong to someone else and must outlive every launch, quit and crash below.
 const ourId = existsSync(join(dataDir, 'instance-id')) ? readFileSync(join(dataDir, 'instance-id'), 'utf8').trim() : null;
 const decoys = [randomUUID(), `${ourId ?? randomUUID()}x`].map((marker) =>
-  spawn('sleep', ['3600'], { env: { ...process.env, ALAMEEN_DESKTOP_INSTANCE: marker }, stdio: 'ignore' }),
+  spawn('sleep', ['1800'], { env: { ...process.env, ALAMEEN_DESKTOP_INSTANCE: marker }, stdio: 'ignore' }),
 );
+process.on('exit', () => decoys.forEach((d) => d.kill('SIGKILL')));
 const foreign = pids().filter((p) => ['postgres', 'node', 'redis-server', 'valkey-server'].includes(exeName(p)));
 const foreignStart = new Map(foreign.map((p) => [p, cmdline(p)]));
 const gitBefore = gitStatus();
@@ -294,6 +313,9 @@ await check('main', async () => {
   record('ours', reran.length === 0, `relaunches after the first Ready: ${(later.match(/"phase":"Ready"/g) ?? []).length}, app.sh or seed.mjs runs among them: ${reran.length}`);
 });
 
+// A failed main sequence ends the run: the rest would only wait on a broken stack.
+if (failures.length) await finish();
+
 await check('window', async () => {
   step('W: the page fills the window at every size (headless Hyprland output, probe build)');
   await checkWindow();
@@ -309,6 +331,10 @@ step('9: the shell writes nothing into the repo');
 const gitAfter = gitStatus();
 record('9', gitAfter === gitBefore, gitAfter === gitBefore ? 'git status unchanged' : `changed:\n${gitAfter}`);
 
+await finish();
+
+async function finish() {
+for (const child of launched) if (child.exitCode === null && child.signalCode === null) await stopShell(child, dataDir);
 const leftovers = markedPids(dataDir);
 if (leftovers.length) {
   failures.push(`left running: ${leftovers}`);
@@ -325,3 +351,4 @@ for (const f of failures) console.log(`error: ${f}`);
 const ok = failures.length === 0 && ALL.every((i) => results.get(i)?.ok);
 console.log(ok ? '\nALL PASS' : '\nFAILED');
 process.exit(ok ? 0 : 1);
+}

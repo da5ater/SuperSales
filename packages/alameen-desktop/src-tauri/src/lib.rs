@@ -229,7 +229,7 @@ mod single_instance {
             Ok(listener) => {
                 tokio::spawn(async move {
                     while let Ok((_conn, _)) = listener.accept().await {
-                        shell_log("second launch: showing the window");
+                        shell_log("second launch on this data dir: it exits, this shell keeps running");
                         tx.send_modify(|n| *n += 1);
                     }
                 });
@@ -337,6 +337,7 @@ mod window {
                     let w = window.clone();
                     tauri::async_runtime::spawn(async move {
                         while focus.changed().await.is_ok() {
+                            shell_log("showing the window for the second launch");
                             let _ = w.unminimize();
                             let _ = w.show();
                             let _ = w.set_focus();

@@ -103,7 +103,7 @@ async function shellRun() {
   const shell = launch({ binary: shellBinary, dataDir, portBase, args: [], env: { ALAMEEN_DESKTOP_PROBE: scenarioFile }, logName: 'measure' });
   const events = () => (existsSync(probeLog) ? readFileSync(probeLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   try {
-    await waitPhase(dataDir, shell.pid, (p) => isReady(p) || isFailed(p), 15 * 60_000);
+    await waitPhase(dataDir, shell.pid, isReady, 15 * 60_000);
     return await scenarioRun(events, () => descendants(shell.pid));
   } finally {
     await stopShell(shell, dataDir);
@@ -118,7 +118,7 @@ async function chromiumRun() {
   rmSync(profile, { recursive: true, force: true });
   let context;
   try {
-    await waitPhase(dataDir, backend.pid, (p) => isReady(p) || isFailed(p), 15 * 60_000);
+    await waitPhase(dataDir, backend.pid, isReady, 15 * 60_000);
     // Same display and window as the shell arm: Wayland, our class's window rule (headless output, 1280x800).
     context = await chromium.launchPersistentContext(profile, {
       headless: false, viewport: { width: 1280, height: 800 }, args: ['--ozone-platform=wayland', `--class=${CHROMIUM_CLASS}`],
