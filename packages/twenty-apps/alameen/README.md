@@ -69,9 +69,13 @@ settle one (`approve`, a write guarded on the state it was read in; false means 
 Arabic labels and a base urgency. `src/decisions/queue.ts` merges every module in `registry.ts`, hides what a
 `decisionMark` says to hide, and ranks with `src/decisions/rank.ts`: score = money weight x urgency, money
 weight 1 + log10(1 + EGP / 100,000) (1 when unknown or another currency), urgency the type's base x (1 + days
-overdue, at most 14, / 7). The top 50 and the total come back from `POST /s/decisions`; `POST /s/decisions/act`
-approves, skips (until the item's version changes) or snoozes one by its key `module.type.recordId`. Skip and
-snooze are one `decisionMark` row per key, by an id from the key. The widget is
+overdue, at most 14, / 7). The top 50 and the total come back from `POST /s/decisions` (a body `limit` returns
+more, for verify); `POST /s/decisions/act` approves, skips (until the item's version changes) or snoozes one by
+its key `module.type.recordId`, with the `version` the row showed: if the item changed since, it answers
+`ok: false` and the front reloads. An item's version is never empty (Twenty stores '' as null). Skip and
+snooze are one `decisionMark` row per key, by an id from the key; a mark the person deleted is restored by the
+next skip or snooze. The CRM's call approve confirms the listing in one write (UNCONFIRMED to AVAILABLE with
+the new lastConfirmedAt, or only the date), then closes the task. The row's lateness counts local calendar days. The widget is
 `src/front-components/decisions.front-component.tsx`. The CRM's four types (owner call, second owner call, new
 match, due follow-up) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone.
 
