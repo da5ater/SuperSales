@@ -222,7 +222,8 @@ describe('alameen manifest', () => {
       if (Array.isArray(node)) node.forEach((child) => referenced(child, out));
       else if (node !== null && typeof node === 'object') {
         for (const [key, value] of Object.entries(node)) {
-          if (key.endsWith('FieldMetadataUniversalIdentifier') && typeof value === 'string') out.push(value);
+          // Chart settings say ...FieldMetadataUniversalIdentifier, a filter says fieldMetadataUniversalIdentifier.
+          if (/fieldMetadataUniversalIdentifier$/i.test(key) && typeof value === 'string') out.push(value);
           else referenced(value, out);
         }
       }
@@ -245,6 +246,22 @@ describe('alameen manifest', () => {
     }
 
     expect(charts).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
+  });
+
+  // FIELD_ASC sorts a select's bars by their Arabic labels; a funnel reads in the select's own option order.
+  it('orders select bars by option position', () => {
+    const selectFields = new Set([
+      ...manifest.objects.flatMap((o) => o.fields).filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+      ...manifest.fields.filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+    ]);
+    const wrong = (manifest.pageLayouts ?? [])
+      .flatMap((layout) => (layout.tabs ?? []).flatMap((tab) => tab.widgets ?? []))
+      .map((widget) => ({ title: widget.title, configuration: widget.configuration as Record<string, unknown> | undefined }))
+      .filter(({ configuration }) => selectFields.has(String(configuration?.primaryAxisGroupByFieldMetadataUniversalIdentifier)))
+      .filter(({ configuration }) => configuration?.primaryAxisOrderBy !== 'FIELD_POSITION_ASC')
+      .map(({ title }) => title);
+
     expect(wrong).toEqual([]);
   });
 

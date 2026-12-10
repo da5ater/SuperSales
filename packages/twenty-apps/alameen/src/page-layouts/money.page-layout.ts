@@ -44,7 +44,7 @@ export default definePageLayout({
           aggregateFieldMetadataUniversalIdentifier: DEAL.field.commissionUncollected,
           aggregateOperation: 'SUM',
           primaryAxisGroupByFieldMetadataUniversalIdentifier: DEAL.field.stage,
-          primaryAxisOrderBy: 'FIELD_ASC',
+          primaryAxisOrderBy: 'FIELD_POSITION_ASC',
           omitNullValues: true,
           layout: 'HORIZONTAL',
           displayDataLabel: true,
@@ -59,7 +59,8 @@ export default definePageLayout({
           primaryAxisGroupByFieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.paidAt,
           primaryAxisDateGranularity: 'MONTH',
           primaryAxisOrderBy: 'FIELD_ASC',
-          omitNullValues: true,
+          // A month with no payment shows as 0 rather than being skipped.
+          omitNullValues: false,
           color: 'green',
           filter: selectFilter(DEAL_PAYMENT.field.purpose, 'IS', ['BUYER_COMMISSION', 'SELLER_COMMISSION']),
         }),

@@ -43,7 +43,8 @@ export const count = (object: string, title: string, name: string, pageKey: stri
     ...(filter ? { filter } : {}),
   });
 
-// Counts per value of one field, as a bar. A select keeps its own option order (the funnel's order). A relation
+// Counts per value of one field, as a bar. A select keeps its own option order (the funnel's order: FIELD_ASC
+// would sort the Arabic labels alphabetically). A relation
 // is labelled by the related record's name, biggest first: Twenty cannot order a chart by a relation's id.
 export const countBar = (
   pageKey: string,
@@ -59,7 +60,7 @@ export const countBar = (
     aggregateFieldMetadataUniversalIdentifier: idField(object),
     aggregateOperation: 'COUNT',
     ...(typeof groupBy === 'string'
-      ? { primaryAxisGroupByFieldMetadataUniversalIdentifier: groupBy, primaryAxisOrderBy: 'FIELD_ASC' }
+      ? { primaryAxisGroupByFieldMetadataUniversalIdentifier: groupBy, primaryAxisOrderBy: 'FIELD_POSITION_ASC' }
       : {
           primaryAxisGroupByFieldMetadataUniversalIdentifier: groupBy.relation,
           primaryAxisGroupBySubFieldName: 'name',

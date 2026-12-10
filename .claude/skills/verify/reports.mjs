@@ -6,8 +6,13 @@ import { OURS, workspaceApi } from './api.mjs';
 
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 const LIVE = '{ stage: { neq: FELL_THROUGH } }';
-// Twenty's short amount format on a number widget: 58000 reads 58k, 1250000 reads 1.3m, nothing reads -.
-const short = (n) => (n === null ? '-' : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}m` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : String(n));
+// Twenty's short number format on a number widget: 58000 reads 58k, 1250000 reads 1.3m, 999950 reads 1m, 3
+// reads 3, nothing reads -.
+const short = (n) => {
+  if (n === null) return '-';
+  if (n >= 1e6 || +(n / 1e3).toFixed(1) >= 1000) return `${+(n / 1e6).toFixed(1)}m`;
+  return n >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : String(n);
+};
 const egp = (pounds) => `{ amountMicros: ${pounds * 1e6}, currencyCode: "EGP" }`;
 // The money sums on الفلوس: widget title and the Deal field it adds up.
 const SUMS = {
@@ -139,10 +144,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'reports-funnel',
       async run({ page }) {
         await openReport(page, 'القمع', 'كل المكالمات');
-        const want = { 'كل المكالمات': await count('calls'), 'معاينات اتعملت': await count('viewings', '{ status: { eq: DONE } }') };
-        const got = await widgetValues(page, Object.keys(want));
-        const wrong = Object.entries(want).filter(([title, value]) => got[title] !== String(value));
-        if (wrong.length) throw new Error(wrong.map(([title, value]) => `${title} shows ${got[title]}, the API counts ${value}`).join('; '));
+        await expectWidgets(page, { 'كل المكالمات': await count('calls'), 'معاينات اتعملت': await count('viewings', '{ status: { eq: DONE } }') }, 'on opening القمع');
         for (const title of ['المشترين حسب المرحلة', 'البايعين حسب المرحلة', 'المكالمات حسب النتيجة', 'المعاينات حسب الحالة', 'الطلب حسب المنطقة', 'العقارات حسب المنطقة']) {
           await page.getByText(title, { exact: true }).first().waitFor();
         }
