@@ -6,6 +6,8 @@
 //       until the 200th event is written, 200 rows and no listing with two;
 //   (c) Redis used memory before and after.
 //   node .claude/skills/verify/events-load.mjs           measure, then destroy the probes and their events
+//   node .claude/skills/verify/events-load.mjs control   the baseline for (b): 200 properties in one request
+//                                                        (Property has no event trigger), same sampling
 //   node .claude/skills/verify/events-load.mjs remove    only destroy what an interrupted run left
 // Probes are named "حمل أحداث تجربة …" (SOLD listings, so no match job picks them up) and are destroyed, not
 // soft-deleted, so no load data stays behind.
@@ -88,11 +90,13 @@ const percentile = (values, p) => {
 const remove = async () => {
   const people = await readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} } } }`);
   const listings = await readAll('listings', 'id', `{ name: { startsWith: ${JSON.stringify(PREFIX)} } }`);
+  const properties = await readAll('properties', 'id', `{ name: { startsWith: ${JSON.stringify(PREFIX)} } }`);
   const events = await readAll('opsEvents', 'id', `{ name: { like: ${JSON.stringify(`%${PREFIX}%`)} } }`);
   await destroy('OpsEvents', events.map((e) => e.id));
   await destroy('Listings', listings.map((l) => l.id));
+  await destroy('Properties', properties.map((p) => p.id));
   await destroy('People', people.map((p) => p.id));
-  console.log(`destroyed ${events.length} events, ${listings.length} listings, ${people.length} people`);
+  console.log(`destroyed ${events.length} events, ${listings.length} listings, ${properties.length} properties, ${people.length} people`);
 };
 
 const measure = async () => {
@@ -148,8 +152,25 @@ const measure = async () => {
   console.log(`(c) Redis ${redisBefore.toFixed(1)} -> ${redisAfter.toFixed(1)} MiB (+${(redisAfter - redisBefore).toFixed(1)}); worker now ${workerMiB(pid)} MiB`);
 };
 
+// The same 200-row write on an object with no event trigger, sampled the same way for the same 10 s: what Twenty's
+// own work for a 200-row create costs the worker (timeline, audit, webhooks), without our trigger processes.
+const control = async () => {
+  const pid = workerPid();
+  const idle = workerMiB(pid);
+  const peak = { worker: idle };
+  const sampler = setInterval(() => (peak.worker = Math.max(peak.worker, workerMiB(pid))), 250);
+  const rows = Array.from({ length: 200 }, (_, i) => ({ name: `${PREFIX} عقار ${i}` }));
+  const started = Date.now();
+  const created = (await gql('mutation($data: [PropertyCreateInput!]!) { createProperties(data: $data) { id } }', { data: rows })).createProperties;
+  const createdMs = Date.now() - started;
+  await sleep(10_000);
+  clearInterval(sampler);
+  console.log(`(control) ${created.length} properties created in ${createdMs} ms; worker peak ${peak.worker} MiB (+${peak.worker - idle} MiB over ${idle}) in the 10 s after`);
+};
+
 try {
-  if (process.argv[2] !== 'remove') await measure();
+  if (process.argv[2] === 'control') await control();
+  else if (process.argv[2] !== 'remove') await measure();
 } finally {
   await remove();
 }
