@@ -6,12 +6,13 @@ import { act, type Answer, type Outcome } from 'src/decisions/io';
 import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 
-type Body = { key?: unknown; action?: unknown; until?: unknown };
+type Body = { key?: unknown; action?: unknown; until?: unknown; version?: unknown };
 
 // The body is the front's, so it is checked here: anything else answers ok:false.
-const answerOf = ({ action, until }: Body): Answer | null => {
-  if (action === 'approve' || action === 'skip') return { action };
-  if (action === 'snooze' && typeof until === 'string') return { action, until };
+const answerOf = ({ action, until, version }: Body): Answer | null => {
+  if (typeof version !== 'string') return null;
+  if (action === 'approve' || action === 'skip') return { action, version };
+  if (action === 'snooze' && typeof until === 'string') return { action, until, version };
   return null;
 };
 

@@ -94,7 +94,7 @@ const Decisions = () => {
   const onAct = async (entry: QueueEntry, action: 'approve' | 'skip' | 'snooze', until?: Date) => {
     setBusyKey(entry.key);
     try {
-      const outcome = await callRoute<{ ok: boolean; reason?: string }>('/decisions/act', { key: entry.key, action, until: until?.toISOString() });
+      const outcome = await callRoute<{ ok: boolean; reason?: string }>('/decisions/act', { key: entry.key, action, until: until?.toISOString(), version: entry.version });
       if (!outcome.ok) enqueueSnackbar({ message: outcome.reason ?? 'مقدرتش أنفذ القرار', variant: 'warning' });
       // The row leaves at once; the reload brings back anything that took its place.
       setQueue((current) => (current ? { items: current.items.filter((item) => item.key !== entry.key), total: Math.max(0, current.total - 1) } : current));

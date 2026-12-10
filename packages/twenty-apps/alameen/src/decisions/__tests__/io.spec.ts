@@ -47,15 +47,15 @@ describe('act', () => {
   it('answers ok:false for a key nobody knows and for an item no longer open', async () => {
     const { module, api } = fake();
 
-    expect(await act(api, [module], 'fake.nothing.r1', { action: 'skip' }, NOW)).toMatchObject({ ok: false });
-    expect(await act(api, [module], 'fake.thing.open.gone', { action: 'skip' }, NOW)).toMatchObject({ ok: false });
-    expect(await act(fake(false).api, [fake(false).module], 'fake.thing.open.r1', { action: 'approve' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [module], 'fake.nothing.r1', { action: 'skip', version: 'v1' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [module], 'fake.thing.open.gone', { action: 'skip', version: 'v1' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(fake(false).api, [fake(false).module], 'fake.thing.open.r1', { action: 'approve', version: 'v1' }, NOW)).toMatchObject({ ok: false });
   });
 
   it('writes a skip with the version it saw, under an id from the key', async () => {
     const { module, api, created } = fake();
 
-    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toEqual({ ok: true });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: true });
     expect(created).toEqual([{ id: uid('decisionMark.fake.thing.open.r1'), name: 'fake.thing.open.r1', action: 'SKIPPED', until: null, version: 'v1' }]);
   });
 
@@ -63,36 +63,48 @@ describe('act', () => {
     const { module, api, updated } = fake();
     vi.mocked(api.createMany).mockRejectedValueOnce(new Error('A duplicate entry was detected'));
 
-    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: '2026-12-11T09:00:00.000Z' }, NOW)).toEqual({ ok: true });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: '2026-12-11T09:00:00.000Z', version: 'v1' }, NOW)).toEqual({ ok: true });
     expect(updated).toEqual([{ id: uid('decisionMark.fake.thing.open.r1'), value: { action: 'SNOOZED', until: '2026-12-11T09:00:00.000Z', version: 'v1' } }]);
+  });
+
+  it('refuses an answer to an item that changed since the person saw it, and writes nothing', async () => {
+    const { module, api, created, updated } = fake();
+    const future = '2026-12-11T09:00:00.000Z';
+
+    for (const answer of [{ action: 'approve' }, { action: 'skip' }, { action: 'snooze', until: future }] as const) {
+      expect(await act(api, [module], 'fake.thing.open.r1', { ...answer, version: 'old' }, NOW)).toEqual({ ok: false, reason: 'القرار اتغير، اتحدث' });
+    }
+    expect(created).toEqual([]);
+    expect(updated).toEqual([]);
+    expect(vi.mocked(module.decisions['thing.open'].approve!.run)).not.toHaveBeenCalled();
   });
 
   it('restores a mark the person deleted before updating it, and says so when nothing was written', async () => {
     const { module, api, updated } = fake();
     vi.mocked(api.createMany).mockRejectedValue(new Error('A duplicate entry was detected'));
 
-    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toEqual({ ok: true });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: true });
     const id = uid('decisionMark.fake.thing.open.r1');
     expect(vi.mocked(api.gql).mock.calls[0]).toEqual([expect.stringContaining('restoreDecisionMarks'), { id }]);
     expect(vi.mocked(api.gql).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(api.updateByValueIds).mock.invocationCallOrder[0]);
     expect(updated).toHaveLength(1);
 
     vi.mocked(api.updateByValueIds).mockResolvedValueOnce([]);
-    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip', version: 'v1' }, NOW)).toMatchObject({ ok: false });
   });
 
   it('refuses a snooze that is not in the future', async () => {
     const { module, api, created } = fake();
 
-    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: '2026-12-10T11:00:00.000Z' }, NOW)).toMatchObject({ ok: false });
-    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: 'not a date' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: '2026-12-10T11:00:00.000Z', version: 'v1' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: 'not a date', version: 'v1' }, NOW)).toMatchObject({ ok: false });
     expect(created).toEqual([]);
   });
 
   it('approves through the module and writes no mark', async () => {
     const { module, api, created } = fake();
 
-    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'approve' }, NOW)).toEqual({ ok: true });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'approve', version: 'v1' }, NOW)).toEqual({ ok: true });
     expect(created).toEqual([]);
   });
 });
@@ -111,8 +123,8 @@ describe('a type with no approve', () => {
     const { module, api, created } = fake();
     const noApprove = defineModule({ ...module, decisions: { 'thing.open': { ...module.decisions['thing.open'], approve: null } } });
 
-    expect(await act(api, [noApprove], 'fake.thing.open.r1', { action: 'approve' }, NOW)).toMatchObject({ ok: false });
-    expect(await act(api, [noApprove], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toEqual({ ok: true });
+    expect(await act(api, [noApprove], 'fake.thing.open.r1', { action: 'approve', version: 'v1' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [noApprove], 'fake.thing.open.r1', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: true });
     expect(created).toHaveLength(1);
   });
 });

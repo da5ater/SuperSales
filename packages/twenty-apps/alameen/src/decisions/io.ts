@@ -22,10 +22,8 @@ export const readQueue = async (api: Api, modules: readonly ModuleContract[], no
   return buildQueue(sources, marks, now);
 };
 
-export type Answer =
-  | { action: 'approve' }
-  | { action: 'skip' }
-  | { action: 'snooze'; until: string };
+// `version` is the one the person saw on the row: an answer to an item that has changed since is refused.
+export type Answer = { version: string } & ({ action: 'approve' } | { action: 'skip' } | { action: 'snooze'; until: string });
 
 export type Outcome = { ok: true } | { ok: false; reason: string };
 
@@ -53,6 +51,7 @@ export const act = async (api: Api, modules: readonly ModuleContract[], key: str
   if (!found) return { ok: false, reason: 'القرار ده مش معروف' };
   const item = (await found.spec.read(api, now)).find((candidate) => candidate.recordId === found.recordId);
   if (!item) return { ok: false, reason: 'القرار ده اتحل قبل كده' };
+  if (item.version !== answer.version) return { ok: false, reason: 'القرار اتغير، اتحدث' };
 
   if (answer.action === 'approve') {
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
