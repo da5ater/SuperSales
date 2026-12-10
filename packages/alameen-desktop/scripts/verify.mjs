@@ -42,6 +42,21 @@ const start = (opts = {}) => {
   return child;
 };
 const gitStatus = () => execFileSync('git', ['-C', REPO_ROOT, 'status', '--porcelain', '--ignored=no'], { encoding: 'utf8' });
+// Files in the checkout written since `stamp`, ignored ones included (git status cannot see writes inside an
+// already-ignored dir). The shell's own target dir and .git are not the shell's writes.
+const repoWritesSince = (stamp) =>
+  execFileSync('find', [REPO_ROOT, '-xdev', '(', '-path', join(REPO_ROOT, '.git'), '-o', '-path', join(PACKAGE_DIR, 'src-tauri/target'), ')', '-prune',
+    '-o', '!', '-type', 'd', '-newer', stamp, '-print'], { encoding: 'utf8' }).split('\n').filter(Boolean).map((p) => p.slice(REPO_ROOT.length + 1));
+// What may be written into the checkout during a verify run, and why. Everything else fails check 9.
+const REPO_WRITES_ALLOWED = [
+  // app.sh (AppInstall): `yarn install --immutable` when the app has no node_modules yet, and the app build's
+  // tarball. Both are the app's own build products, gitignored, shared by every data dir.
+  'packages/twenty-apps/alameen/node_modules/',
+  'packages/twenty-apps/alameen/.yarn/',
+  'packages/twenty-apps/alameen/.twenty/',
+  // verify itself: check 8 poisons this file and puts the original back.
+  'packages/twenty-server/.env',
+];
 const portFree = (port) =>
   new Promise((res) => {
     const s = createServer().once('error', () => res(false));
@@ -97,6 +112,7 @@ const appVersion = JSON.parse(readFileSync(join(REPO_ROOT, 'packages/twenty-apps
 // "Ours": the workspace the shell opens is عقارات الأمين as up.sh makes it. app.sh --check (read-only) proves the
 // app at this version, every object, field and index, and Twenty's metadata (menu, labels) as make-it-ours
 // wants it; then Twenty's sample people are gone and our Arabic sample is there.
+let oursCounts = null;
 function checkOurs() {
   const scriptEnv = { ...process.env, ALAMEEN_BACKEND: 'native', ALAMEEN_ENV_FILE: join(dataDir, 'run/alameen.env'), ALAMEEN_TMPDIR: join(dataDir, 'tmp') };
   let appCheck;
@@ -113,6 +129,7 @@ function checkOurs() {
   const [demo, sample, total] = sql(`select count(*) filter (where id = any(array[${twentyPeople.map((i) => `'${i}'`).join(',')}]::uuid[])) || ' ' ||
     count(*) filter (where "nameFirstName" || ' ' || "nameLastName" like '%(عينة)%') || ' ' || count(*) from "${schema}".person where "deletedAt" is null`).split(' ').map(Number);
   const state = JSON.parse(readFileSync(join(dataDir, 'state.json'), 'utf8'));
+  oursCounts = { total, workspaces: sql('select string_agg(id::text, \',\' order by id) from core.workspace') };
   const okLine = appCheck.out.split('\n').find((l) => l.startsWith('ok ')) ?? appCheck.out.trim().split('\n').slice(-3).join(' | ');
   record('ours', appCheck.ok && demo === 0 && sample > 0 && state.app === appVersion && state.seed === appVersion,
     `app.sh --check: ${appCheck.ok ? 'exit 0' : 'FAILED'} "${okLine.slice(0, 160)}"; live people ${total}: Twenty's demo ${demo}, our sample ${sample}; state.json app ${state.app}, seed ${state.seed} (want ${appVersion})`);
@@ -197,10 +214,19 @@ const ourId = existsSync(join(dataDir, 'instance-id')) ? readFileSync(join(dataD
 const decoys = [randomUUID(), `${ourId ?? randomUUID()}x`].map((marker) =>
   spawn('sleep', ['1800'], { env: { ...process.env, ALAMEEN_DESKTOP_INSTANCE: marker }, stdio: 'ignore' }),
 );
-process.on('exit', () => decoys.forEach((d) => d.kill('SIGKILL')));
+// Bystanders: the user's shell and pager sitting in <data>/logs. Not ours, so every launch, retry and quit
+// below must leave them running, although their cwd is inside the data dir.
+mkdirSync(join(dataDir, 'logs'), { recursive: true });
+const bystanders = [['sleep', ['1800']], ['bash', ['-c', 'sleep 1800; :']]].map(([cmd, args]) =>
+  spawn(cmd, args, { cwd: join(dataDir, 'logs'), stdio: 'ignore' }),
+);
+process.on('exit', () => [...decoys, ...bystanders].forEach((d) => d.kill('SIGKILL')));
 const foreign = pids().filter((p) => ['postgres', 'node', 'redis-server', 'valkey-server'].includes(exeName(p)));
 const foreignStart = new Map(foreign.map((p) => [p, cmdline(p)]));
 const gitBefore = gitStatus();
+const writeStamp = join(dataDir, 'tmp', 'verify-start');
+mkdirSync(join(dataDir, 'tmp'), { recursive: true });
+writeFileSync(writeStamp, '');
 const envPath = join(REPO_ROOT, 'packages/twenty-server/.env');
 const envBackup = join(dataDir, 'twenty-server.env.backup');
 
@@ -313,6 +339,20 @@ await check('main', async () => {
   const later = readFileSync(join(dataDir, 'logs/shell.log'), 'utf8').slice(logAfterFirstReady);
   const reran = later.split('\n').filter((l) => /step: .*(app\.sh|seed\.mjs)/.test(l));
   record('ours', reran.length === 0, `relaunches after the first Ready: ${(later.match(/"phase":"Ready"/g) ?? []).length}, app.sh or seed.mjs runs among them: ${reran.length}`);
+
+  step('state: state.json lost, the database with its workspaces is kept and state.json rebuilt');
+  const countsBefore = oursCounts;
+  const lostAt = shellLogSize();
+  rmSync(join(dataDir, 'state.json'));
+  ({ child, stack } = await readyShell());
+  const rebuilt = JSON.parse(readFileSync(join(dataDir, 'state.json'), 'utf8'));
+  const log = readFileSync(join(dataDir, 'logs/shell.log'), 'utf8').slice(lostAt);
+  checkOurs();
+  const kept = oursCounts.workspaces === countsBefore.workspaces && oursCounts.total === countsBefore.total;
+  record('state', kept && rebuilt.first_run_complete === true && /rebuilt state\.json/.test(log) && !/recreating the database/.test(log),
+    `workspaces kept: ${oursCounts.workspaces === countsBefore.workspaces} (${countsBefore.workspaces.split(',').length}), live people ${countsBefore.total} -> ${oursCounts.total}, rebuilt first_run_complete ${rebuilt.first_run_complete}, app ${rebuilt.app}, seed ${rebuilt.seed}`);
+  const res2 = await stopShell(child, dataDir, 60_000);
+  record('state', res2.leftovers.length === 0, `stopped, marked left ${res2.leftovers.length}`);
 });
 
 // A failed main sequence ends the run: the rest would only wait on a broken stack.
@@ -323,15 +363,21 @@ await check('window', async () => {
   await checkWindow();
 });
 
-step('1: only our exact marker is ever signalled');
+step('1: only our exact marker or our own sidecar binaries are ever signalled');
 const decoysAlive = decoys.map((d) => alive(d.pid));
+const bystandersAlive = bystanders.map((b) => alive(b.pid));
 const foreignGone = [...foreignStart].filter(([p, c]) => !alive(p) || cmdline(p) !== c);
-record('1', decoysAlive.every(Boolean), `decoys alive ${decoysAlive}; foreign postgres/node/valkey processes seen at start: ${foreignStart.size}, gone since (other threads' own churn, not signalled by us): ${foreignGone.length}`);
-for (const d of decoys) d.kill('SIGKILL');
+record('1', decoysAlive.every(Boolean) && bystandersAlive.every(Boolean),
+  `decoys alive ${decoysAlive}; sleep and bash with cwd ${join(dataDir, 'logs')} alive after every launch, retry and quit ${bystandersAlive}; foreign postgres/node/valkey processes seen at start: ${foreignStart.size}, gone since (other threads' own churn, not signalled by us): ${foreignGone.length}`);
+for (const d of [...decoys, ...bystanders]) d.kill('SIGKILL');
 
-step('9: the shell writes nothing into the repo');
+step('9: the shell writes nothing into the repo but the app build products app.sh makes');
 const gitAfter = gitStatus();
-record('9', gitAfter === gitBefore, gitAfter === gitBefore ? 'git status unchanged' : `changed:\n${gitAfter}`);
+const writes = repoWritesSince(writeStamp);
+const unexpected = writes.filter((p) => !REPO_WRITES_ALLOWED.some((a) => (a.endsWith('/') ? p.startsWith(a) : p === a)));
+const allowedCount = writes.length - unexpected.length;
+record('9', gitAfter === gitBefore && unexpected.length === 0,
+  `${gitAfter === gitBefore ? 'git status unchanged' : `git status changed:\n${gitAfter}`}; files written into the checkout (ignored ones included): ${writes.length}, allowed ${allowedCount}${unexpected.length ? `, UNEXPECTED: ${unexpected.slice(0, 20).join(' ')}` : ''}`);
 
 await finish();
 
@@ -344,7 +390,7 @@ if (leftovers.length) {
 }
 
 console.log('\ninvariant | result | evidence');
-const ALL = ['1', '2', '3', '4', '5', '8', '9', '10', '13', '14', 'ours', 'W'];
+const ALL = ['1', '2', '3', '4', '5', '8', '9', '10', '13', '14', 'ours', 'state', 'W'];
 for (const inv of ALL) {
   const r = results.get(inv);
   console.log(`${inv.padEnd(9)} | ${r ? (r.ok ? 'PASS' : 'FAIL') : 'FAIL (not reached)'} | ${r?.detail ?? ''}`);

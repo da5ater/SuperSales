@@ -92,8 +92,8 @@ for alameen/dev's scripts, 0600), `app/` (those scripts' own state and logs), `s
 ## Checks
 
 ```bash
-cd src-tauri && cargo test                                       # supervisor, restart policy, leftovers, config
-flock ~/.cache/alameen-tmp/heavy.lock node scripts/verify.mjs    # invariants 1-5, 8-10, 13, 14, ours, W
+cd src-tauri && flock ~/.cache/alameen-tmp/heavy.lock cargo test   # supervisor, leftovers, provisioning, config
+flock ~/.cache/alameen-tmp/heavy.lock node scripts/verify.mjs      # invariants 1-5, 8-10, 13, 14, ours, state, W
 # RAM, shell vs Chromium (needs the probe build and Playwright's Chromium in PLAYWRIGHT_BROWSERS_PATH)
 CARGO_TARGET_DIR=$PWD/src-tauri/target/probe npx tauri build --no-bundle --features probe
 node scripts/measure-ram.mjs     # takes the heavy lock per run itself; results in ~/.claude/orchestrate/alameen/handoffs/b4/
@@ -104,8 +104,14 @@ launched before it exits. measure-ram runs 3 runs per arm, each alone under the 
 6 GB available before each, and records per run its start, end and the other threads' heavy processes
 (`ram-runs.jsonl`, summarized into `ram.json` and `ram.md`).
 
-verify's `ours` check runs `app.sh --check` against the stack and counts Twenty's sample people (want 0)
-and ours; `W` needs a Hyprland session and the probe build: it makes a headless output, sends its windows
+verify's `1` also keeps a `sleep` and a `bash` with their cwd in `<data>/logs` (a user's terminal and pager)
+alive through every launch, retry and quit. `9` compares `git status` and lists every file written into the
+checkout during the run, ignored ones included (`find -newer`); the only writes allowed are app.sh's
+(`packages/twenty-apps/alameen/{node_modules,.yarn,.twenty}`: its `yarn install --immutable` on a checkout
+without the app's dependencies, and the app build's tarball) and verify's own check 8 on
+`packages/twenty-server/.env`. `state` deletes `state.json` from a provisioned data dir and wants the same
+workspaces and people back with `state.json` rebuilt. `ours` runs `app.sh --check` against the stack and
+counts Twenty's sample people (want 0) and ours; `W` needs a Hyprland session and the probe build: it makes a headless output, sends its windows
 there by window rule, and compares the page's `innerWidth`/`innerHeight` with the window's size, tiled alone,
 tiled beside another window, and floating at 1500x900 and 820x620 (the rules stay until Hyprland reloads;
 they only match verify's own window classes).
