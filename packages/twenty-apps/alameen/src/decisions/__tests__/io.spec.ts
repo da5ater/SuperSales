@@ -21,7 +21,8 @@ const fake = (approve = true) => {
     label: 'قسم',
     events: {},
     commands: {},
-    decisions: { 'thing.open': { label: 'شيء', approveLabel: 'تمام', urgency: 1, read: async () => [item], approve: vi.fn(async () => approve) } },
+    reactions: {},
+    decisions: { 'thing.open': { label: 'شيء', urgency: 1, read: async () => [item], approve: { label: 'تمام', run: vi.fn(async () => approve) } } },
     health: { functions: [] },
     writes: [],
   });
@@ -87,5 +88,16 @@ describe('readQueue', () => {
     vi.mocked(api.readWhereIn).mockResolvedValueOnce([{ name: 'fake.thing.open.r1', action: 'SKIPPED', until: null, version: 'v1' }] as never);
 
     expect(await readQueue(api, [module], NOW)).toEqual({ items: [], total: 0 });
+  });
+});
+
+describe('a type with no approve', () => {
+  it('answers ok:false to an approve and still takes a skip', async () => {
+    const { module, api, created } = fake();
+    const noApprove = defineModule({ ...module, decisions: { 'thing.open': { ...module.decisions['thing.open'], approve: null } } });
+
+    expect(await act(api, [noApprove], 'fake.thing.open.r1', { action: 'approve' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [noApprove], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toEqual({ ok: true });
+    expect(created).toHaveLength(1);
   });
 });

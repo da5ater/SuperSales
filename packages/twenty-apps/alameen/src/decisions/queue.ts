@@ -10,7 +10,7 @@ export type QueueEntry = DecisionItem & {
   moduleLabel: string;
   type: string;
   label: string;
-  approveLabel: string;
+  approveLabel: string | null;
   score: number;
 };
 
@@ -40,7 +40,7 @@ export const buildQueue = (sources: readonly Source[], marks: readonly Mark[], n
       moduleLabel: module.label,
       type,
       label: spec.label,
-      approveLabel: spec.approveLabel,
+      approveLabel: spec.approve?.label ?? null,
       score: score(item, spec, now),
     })),
   );

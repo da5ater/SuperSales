@@ -214,30 +214,26 @@ export const CRM_DECISIONS: Record<'call.due' | 'call.escalation' | 'match.new' 
   // The two kinds of owner call are two types, so the escalation ranks above the first call by its base urgency.
   'call.due': {
     label: 'مكالمة المالك',
-    approveLabel: 'المالك أكد',
     urgency: 2,
     read: (api, now) => readCalls(api, now, 'call'),
-    approve: approveCall('call'),
+    approve: { label: 'المالك أكد', run: approveCall('call') },
   },
   'call.escalation': {
     label: 'مكالمة تانية للمالك',
-    approveLabel: 'المالك أكد',
     urgency: 3,
     read: (api, now) => readCalls(api, now, 'escalation'),
-    approve: approveCall('escalation'),
+    approve: { label: 'المالك أكد', run: approveCall('escalation') },
   },
   'match.new': {
     label: 'مطابقة جديدة',
-    approveLabel: 'اتعرضت عليه',
     urgency: 1.5,
     read: (api) => readMatches(api),
-    approve: approveMatch,
+    approve: { label: 'اتعرضت عليه', run: approveMatch },
   },
   'followUp.due': {
     label: 'متابعة',
-    approveLabel: 'اتابعت',
     urgency: 2,
     read: readFollowUps,
-    approve: approveFollowUp,
+    approve: { label: 'اتابعت', run: approveFollowUp },
   },
 };

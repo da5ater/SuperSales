@@ -76,9 +76,11 @@ snooze are one `decisionMark` row per key, by an id from the key. The widget is
 match, due follow-up) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone.
 
 Adding a source is one entry in a module's `decisions` (or a new module in `MODULES`): `read` returns the open
-items and `approve` does the guarded write; list every `object.field` it writes in the module's `writes`. The
-B9b Vivia checklist (PR #93) will be `crm.decisions['vivia.missing']`: `read` takes the listings whose
-`viviaReady` is false, with `viviaMissing` as the detail and Edit opening the listing; shadow replies, a module of their own.
+items and `approve` is `{ label, run }`, the guarded write, or `null` for a type with nothing to approve (the
+button is then not drawn); list every `object.field` it writes in the module's `writes`. The Vivia module's
+`listing.notReady` is one: it reads the checklist the readiness triggers keep on the listing (`viviaReady`,
+`viviaMissing`), never Vivia's events, and has no approve. Shadow replies are still a hook: a module of their
+own in `MODULES` when they merge.
 
 ## Leads and matches
 

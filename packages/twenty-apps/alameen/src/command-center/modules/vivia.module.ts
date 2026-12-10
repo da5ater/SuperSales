@@ -1,14 +1,16 @@
 import { defineModule } from 'src/command-center/contract';
+import { VIVIA_DECISIONS } from 'src/command-center/vivia/decisions';
 import { LOGIC_FUNCTION_B9 } from 'src/ids';
 
 // Vivia's inputs (#45): each listing's readiness checklist, and one fingerprinted file per media. It reports no
-// events yet; its triggers only keep that state current.
+// events yet; its triggers only keep that state current, and the queue reads that state as decisions (never
+// Vivia's events, which stay private to her).
 export const vivia = defineModule({
   id: 'vivia',
   label: 'فيفيا',
   events: {},
   commands: {},
-  decisions: {},
+  decisions: VIVIA_DECISIONS,
   reactions: {
     listingReadiness: {
       function: LOGIC_FUNCTION_B9.listingReadiness,

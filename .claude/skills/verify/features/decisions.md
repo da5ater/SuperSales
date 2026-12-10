@@ -4,7 +4,7 @@ The command center's decisions queue (#85, slice 2): the اليوم page's one w
 
 ## Sub-features
 
-- `types` the CRM's four: `call.due` (open OWNER_CALL task due by the end of today, approve المالك أكد), `call.escalation` (OWNER_ESCALATION, same approve), `match.new` (Match NEW, approve اتعرضت عليه), `followUp.due` (Person followUpAt by the end of today, not LOST as buyer or seller, approve اتابعت). "Today" is the worker's local day.
+- `types` Vivia's one, `listing.notReady` (an AVAILABLE or UNCONFIRMED listing with viviaReady false; the detail lists viviaMissing in the checklist's own words, money the asking price, no due date, base urgency 1; no approve button, only edit, skip and snooze, because nothing short of filling the missing items makes it ready). The CRM's four: `call.due` (open OWNER_CALL task due by the end of today, approve المالك أكد), `call.escalation` (OWNER_ESCALATION, same approve), `match.new` (Match NEW, approve اتعرضت عليه), `followUp.due` (Person followUpAt by the end of today, not LOST as buyer or seller, approve اتابعت). "Today" is the worker's local day.
 - `rank` score = money weight x urgency. Money weight is 1 for an unknown or non-EGP amount, else 1 + log10(1 + amount / 100,000). Urgency is the type's base (call 2, escalation 3, match 1.5, follow-up 2) x (1 + min(days overdue, 14) / 7). Ties: earlier due date (none last), then the key.
 - `approve` a guarded write: the call closes its task (DONE) and confirms its listing again (lastConfirmedAt now, UNCONFIRMED back to AVAILABLE, the way listing-freshness reads a confirmation); the match becomes OFFERED; the follow-up date is cleared. An item someone already settled answers `{ ok: false, reason }`, not an error.
 - `skip` a `decisionMark` row (SKIPPED, the item's version). The item stays out while it keeps that version (the task's dueAt, the person's followUpAt, the match's updatedAt); a change brings it back.
@@ -18,9 +18,9 @@ The command center's decisions queue (#85, slice 2): the اليوم page's one w
 
 ## Driving it with verify.mjs
 
-Each step makes its own probes (a stale listing 4,000,000 with a call due 2 days ago, a match on a 1,000,000 listing made 3 days ago, a seller asking 2,000,000 with a follow-up 5 days ago) and the formula puts them in the order follow-up, call, match: neither the order of the money nor of the types.
+Each step makes its own probes (a stale listing 4,000,000 with a call due 2 days ago, a match on a 1,000,000 listing made 3 days ago, a seller asking 2,000,000 with a follow-up 5 days ago) and the formula puts them in the order follow-up, call, match (then Vivia's not-ready listing): neither the order of the money nor of the types.
 
-- **Ranking.** `decisions-ranking`: the queue route lists the three probes in that order with scores within 2% of the formula, one of each type from the crm module; the page shows the rows top to bottom in that order, each with its chip and approve label.
+- **Ranking.** `decisions-ranking`: the queue route lists the probes (a not-ready listing joins them, the vivia module) in follow-up, call, match, not-ready order with scores within 2% of the formula, one of each type from crm and vivia; the page shows the rows top to bottom in that order, each with its chip and approve label.
 - **Approve.** `decisions-approve`: each approve button; after it GraphQL reads the task DONE, the listing AVAILABLE and confirmed just now, the match OFFERED, the follow-up date empty; after a reload no row and no route item; a second approve and an unknown key answer ok:false.
 - **Skip.** `decisions-skip`: تخطي on the follow-up leaves a SKIPPED mark; gone after a reload (page and route); a second skip keeps one mark; moving the person's followUpAt brings the row back.
 - **Snooze.** `decisions-snooze`: أجّل offers the three choices; ساعة leaves a SNOOZED mark about an hour ahead; gone after a reload; a snooze to the past is refused; the mark's until moved into the past shows the row again.

@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { type Api } from 'src/command-center/contract';
+import { crm } from 'src/command-center/modules/crm.module';
+import { vivia } from 'src/command-center/modules/vivia.module';
+import { VIVIA_DECISIONS } from 'src/command-center/vivia/decisions';
+import { buildQueue } from 'src/decisions/queue';
+
+const NOW = new Date('2026-12-10T12:00:00Z');
+const listing = (over: object) => ({ id: 'l1', name: 'شقة (عينة)', askingPrice: { amountMicros: 3_000_000 * 1_000_000, currencyCode: 'EGP' }, listedAt: null, viviaMissing: ['PRICE', 'ROOMS'], ...over });
+const apiOf = (rows: unknown[]) => ({ readAll: vi.fn(async () => rows) }) as unknown as Api;
+
+describe('listing.notReady', () => {
+  it('lists what is missing in the checklist\'s own Arabic, priced by the asking price, with nothing to approve', async () => {
+    const api = apiOf([listing({}), listing({ id: 'l2', viviaMissing: null, askingPrice: null })]);
+    const [first, second] = await VIVIA_DECISIONS['listing.notReady'].read(api, NOW);
+
+    expect(first).toMatchObject({ recordId: 'l1', line: 'عرض مش جاهز لفيفيا: ⁨شقة (عينة)⁩', detail: 'ناقص السعر · ناقص عدد الأوض', money: { amount: 3_000_000, currency: 'EGP' }, dueAt: null, open: { subject: 'listing', id: 'l1' } });
+    expect(first.version).toBe('PRICE,ROOMS');
+    expect(second).toMatchObject({ detail: null, money: { amount: null } });
+    expect(VIVIA_DECISIONS['listing.notReady'].approve).toBeNull();
+  });
+});
+
+describe('two real modules in one queue', () => {
+  it('ranks the CRM\'s and Vivia\'s decisions together and keeps each one\'s module', async () => {
+    const notReady = await VIVIA_DECISIONS['listing.notReady'].read(apiOf([listing({})]), NOW);
+    const followUp = { recordId: 'p1', version: 'v', line: 'متابعة', detail: null, money: { amount: 2_000_000, currency: 'EGP' }, dueAt: '2026-12-05T12:00:00Z', open: { subject: 'person' as const, id: 'p1' } };
+
+    const { items } = buildQueue(
+      [
+        { module: vivia, type: 'listing.notReady', spec: VIVIA_DECISIONS['listing.notReady'], items: notReady },
+        { module: crm, type: 'followUp.due', spec: crm.decisions['followUp.due'], items: [followUp] },
+      ],
+      [],
+      NOW,
+    );
+
+    expect(items.map((entry) => [entry.module, entry.type])).toEqual([['crm', 'followUp.due'], ['vivia', 'listing.notReady']]);
+    expect(items[1].approveLabel).toBeNull();
+  });
+});

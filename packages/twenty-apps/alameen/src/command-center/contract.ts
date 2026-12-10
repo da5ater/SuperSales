@@ -67,14 +67,13 @@ export type DecisionItem = {
 export type DecisionSpec = {
   // Arabic type label shown as a chip.
   label: string;
-  // Arabic verb on the approve button.
-  approveLabel: string;
   // The type's base urgency.
   urgency: number;
   // Every open item of this type.
   read: (api: Api, now: Date) => Promise<DecisionItem[]>;
-  // A guarded write; false means the item was already settled.
-  approve: (api: Api, recordId: string, now: Date) => Promise<boolean>;
+  // The approve button: its Arabic verb and a guarded write (false means the item was already settled). Null
+  // for a type with nothing to approve on its own; it then has edit, skip and snooze only.
+  approve: { label: string; run: (api: Api, recordId: string, now: Date) => Promise<boolean> } | null;
 };
 
 export type ModuleContract = {

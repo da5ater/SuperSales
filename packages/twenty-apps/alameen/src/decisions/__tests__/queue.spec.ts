@@ -20,10 +20,9 @@ const item = (recordId: string, over: Partial<DecisionItem> = {}): DecisionItem 
 });
 const spec = (urgency: number): DecisionSpec => ({
   label: 'نوع',
-  approveLabel: 'تمام',
   urgency,
   read: async () => [],
-  approve: async () => true,
+  approve: { label: 'تمام', run: async () => true },
 });
 const source = (moduleId: string, type: string, urgency: number, items: DecisionItem[]): Source => ({
   module: { id: moduleId, label: `قسم ${moduleId}` },

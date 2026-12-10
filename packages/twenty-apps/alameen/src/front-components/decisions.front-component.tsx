@@ -57,7 +57,7 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
         {due ? <span style={due === 'النهارده' ? styles.muted : styles.late}>{due}</span> : null}
       </div>
       <div style={styles.actions}>
-        <button type="button" style={styles.primary} disabled={busy} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button>
+        {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
         <button type="button" style={styles.button} disabled={busy} onClick={() => onEdit(entry)}>تعديل</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'skip')}>تخطي</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => setSnoozing((open) => !open)}>أجّل</button>

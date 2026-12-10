@@ -53,14 +53,14 @@ describe('followUp.due', () => {
   it('clears the date only while it is still the one that was read', async () => {
     const { api, written } = fakeApi({ people: [person('p')] });
 
-    expect(await CRM_DECISIONS['followUp.due'].approve(api, 'p', NOW)).toBe(true);
+    expect(await CRM_DECISIONS['followUp.due'].approve!.run(api, 'p', NOW)).toBe(true);
     expect(written).toEqual(['Person {"followUpAt":null} followUpAt: { eq: "2026-12-08T10:00:00.000Z" }']);
 
     const moved = fakeApi({ people: [person('p')], writtenPerson: [] });
-    expect(await CRM_DECISIONS['followUp.due'].approve(moved.api, 'p', NOW)).toBe(false);
+    expect(await CRM_DECISIONS['followUp.due'].approve!.run(moved.api, 'p', NOW)).toBe(false);
 
     const gone = fakeApi({ people: [] });
-    expect(await CRM_DECISIONS['followUp.due'].approve(gone.api, 'p', NOW)).toBe(false);
+    expect(await CRM_DECISIONS['followUp.due'].approve!.run(gone.api, 'p', NOW)).toBe(false);
   });
 });
 
@@ -82,7 +82,7 @@ describe('call decisions', () => {
   it('confirms the listing again only after the task was closed', async () => {
     const { api, written } = fakeApi({ tasks: [task], listings: [listing] });
 
-    expect(await CRM_DECISIONS['call.due'].approve(api, 't1', NOW)).toBe(true);
+    expect(await CRM_DECISIONS['call.due'].approve!.run(api, 't1', NOW)).toBe(true);
     expect(written).toEqual([
       'Task {"status":"DONE"} status: { in: [TODO, IN_PROGRESS] }, dueAt: { eq: "2026-12-10T06:00:00.000Z" }',
       'Listing {"status":"AVAILABLE","lastConfirmedAt":"2026-12-10T12:00:00.000Z"} status: { eq: UNCONFIRMED }',
@@ -90,7 +90,7 @@ describe('call decisions', () => {
     ]);
 
     const settled = fakeApi({ tasks: [task], listings: [listing], writtenTask: [] });
-    expect(await CRM_DECISIONS['call.due'].approve(settled.api, 't1', NOW)).toBe(false);
+    expect(await CRM_DECISIONS['call.due'].approve!.run(settled.api, 't1', NOW)).toBe(false);
     expect(settled.written).toHaveLength(1);
   });
 
@@ -100,7 +100,7 @@ describe('call decisions', () => {
 
     expect(call.open).toEqual({ subject: 'task', id: 't1' });
     expect(call.money).toEqual({ amount: null, currency: null });
-    expect(await CRM_DECISIONS['call.due'].approve(api, 't1', NOW)).toBe(true);
+    expect(await CRM_DECISIONS['call.due'].approve!.run(api, 't1', NOW)).toBe(true);
     expect(written).toHaveLength(1);
   });
 });
@@ -128,8 +128,8 @@ describe('match.new', () => {
 
   it('offers a match only while it is new', async () => {
     const { api, written } = fakeApi({});
-    expect(await CRM_DECISIONS['match.new'].approve(api, 'm', NOW)).toBe(true);
+    expect(await CRM_DECISIONS['match.new'].approve!.run(api, 'm', NOW)).toBe(true);
     expect(written).toEqual(['Match {"status":"OFFERED"} status: { eq: NEW }']);
-    expect(await CRM_DECISIONS['match.new'].approve(fakeApi({ writtenMatch: [] }).api, 'm', NOW)).toBe(false);
+    expect(await CRM_DECISIONS['match.new'].approve!.run(fakeApi({ writtenMatch: [] }).api, 'm', NOW)).toBe(false);
   });
 });

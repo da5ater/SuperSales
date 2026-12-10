@@ -3,11 +3,11 @@
 // makes its own probes (names carry the run's stamp) and removes them; a state is proved by the server's answer
 // after a reload (GraphQL, and the queue route), never by what the row showed.
 import { OURS, workspaceApi } from './api.mjs';
-import { callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, matchKey, openToday } from './today.mjs';
+import { callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, matchKey, notReadyKey, openToday } from './today.mjs';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const BASE_URGENCY = { call: 2, match: 1.5, followUp: 2 };
+const BASE_URGENCY = { call: 2, match: 1.5, followUp: 2, notReady: 1 };
 // The ranking formula of src/decisions/rank.ts, written out again so a change to one shows as a failure here.
 const weight = (amount) => 1 + Math.log10(1 + amount / 100_000);
 const score = ({ amount, base, dueAt }, now) => weight(amount) * base * (1 + Math.min(Math.max(0, now - Date.parse(dueAt)) / DAY, 14) / 7);
@@ -25,7 +25,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   //   call      listing 4,000,000, due 2 days ago  -> 2   x 1 + 2/7 x weight(4M)  = 6.72
   //   match     listing 1,000,000, made 3 days ago -> 1.5 x 1 + 3/7 x weight(1M)  = 4.38
   //   followUp  seller wants 2,000,000, due 5 days ago -> 2 x 1 + 5/7 x weight(2M) = 7.96
-  // so the order (follow-up, call, match) is neither the order of the money nor of the types.
+  //   notReady  Vivia: the match's listing is not ready, 1,000,000, no due date -> 1 x weight(1M) = 2.04
+  // so the order (follow-up, call, match, notReady) is neither the order of the money nor of the types. The
+  // not-ready listing is the second module (vivia) in the same list.
   const makeProbes = async () => {
     const tag = `${run}-${++n}`;
     const at = (days) => new Date(Date.now() - days * DAY).toISOString();
@@ -46,8 +48,10 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     made.people.push(seller, buyer);
     made.matches.push(match);
     const keys = { call: callKey(task), match: matchKey(match), followUp: followUpKey(seller) };
-    made.keys.push(...Object.values(keys));
-    return { tag, listing, matchListing, task, seller, buyer, match, keys };
+    // The match's listing has no property, photos or papers, so Vivia's checklist lists it as not ready.
+    const notReady = notReadyKey(matchListing);
+    made.keys.push(...Object.values(keys), notReady);
+    return { tag, listing, matchListing, task, seller, buyer, match, keys, notReady };
   };
 
   const removeProbes = async () => {
@@ -95,12 +99,13 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           ['call', { amount: 4_000_000, base: BASE_URGENCY.call, dueAt: due.call }],
           ['match', { amount: 1_000_000, base: BASE_URGENCY.match, dueAt: due.match }],
         ].map(([kind, input]) => ({ kind, key: keys[kind], score: score(input, now) }));
+        wanted.push({ kind: 'notReady', key: probes.notReady, score: score({ amount: 1_000_000, base: BASE_URGENCY.notReady, dueAt: new Date(now).toISOString() }, now) });
         const expectedOrder = [...wanted].sort((a, b) => b.score - a.score).map((w) => w.key);
-        if (JSON.stringify(expectedOrder) !== JSON.stringify([keys.followUp, keys.call, keys.match])) {
+        if (JSON.stringify(expectedOrder) !== JSON.stringify([keys.followUp, keys.call, keys.match, probes.notReady])) {
           throw new Error(`the probes do not rank as designed: ${JSON.stringify(wanted)}`);
         }
 
-        const served = await probeQueue(Object.values(keys));
+        const served = await probeQueue([...Object.values(keys), probes.notReady]);
         if (JSON.stringify(served.map((i) => i.key)) !== JSON.stringify(expectedOrder)) {
           throw new Error(`the queue route orders the probes ${served.map((i) => i.key).join(', ')}, the formula says ${expectedOrder.join(', ')}`);
         }
@@ -108,11 +113,13 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           const want = wanted.find((w) => w.key === item.key).score;
           if (Math.abs(item.score - want) / want > 0.02) throw new Error(`${item.key} scores ${item.score}, the formula says ${want.toFixed(3)}`);
         }
-        const modules = new Set(served.map((i) => i.module));
+        const modules = [...new Set(served.map((i) => i.module))].sort();
         const types = served.map((i) => i.type).sort();
-        if (modules.size !== 1 || JSON.stringify(types) !== JSON.stringify(['call.due', 'followUp.due', 'match.new'])) {
-          throw new Error(`expected one of each type from the CRM, got ${JSON.stringify(served.map((i) => [i.module, i.type]))}`);
+        if (JSON.stringify(modules) !== JSON.stringify(['crm', 'vivia']) || JSON.stringify(types) !== JSON.stringify(['call.due', 'followUp.due', 'listing.notReady', 'match.new'])) {
+          throw new Error(`expected one of each type from crm and vivia, got ${JSON.stringify(served.map((i) => [i.module, i.type]))}`);
         }
+        const vivia = served.find((i) => i.module === 'vivia');
+        if (vivia.approveLabel !== null || !vivia.detail?.includes('ناقص')) throw new Error(`the vivia item reads ${JSON.stringify(vivia)}, expected no approve label and a missing-items detail`);
         console.log(`     route order: ${served.map((i) => `${i.type} ${i.score.toFixed(2)}`).join(' > ')}`);
 
         await openToday(page);
@@ -121,12 +128,14 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await expectDecision(page, key, `the ${key} row in القرارات`);
           ys.push((await decisionRow(page, key).first().boundingBox()).y);
         }
-        if (!(ys[0] < ys[1] && ys[1] < ys[2])) throw new Error(`the page lists the probes at heights ${ys.join(', ')}, expected the formula's order top to bottom`);
-        for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه']]) {
+        if (!(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3])) throw new Error(`the page lists the probes at heights ${ys.join(', ')}, expected the formula's order top to bottom`);
+        for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه'], [probes.notReady, 'عرض مش جاهز لفيفيا', null]]) {
           const row = decisionRow(page, key);
           if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
-          await rowButton(page, key, label).waitFor({ state: 'visible' });
+          if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
         }
+        // A type with no approve shows edit, skip and snooze only: three buttons.
+        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 3) throw new Error('the Vivia row should have exactly three buttons (no approve)');
         await shot(page, 'decisions-ranking');
       },
     },
@@ -156,6 +165,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openToday(page);
         for (const key of Object.values(keys)) await expectNoDecision(page, key, 'an approved decision');
         // Approving again says it is already settled, and writes nothing.
+        const noApprove = await route('/decisions/act', { key: probes.notReady, action: 'approve' });
+        if (noApprove.ok !== false) throw new Error(`approving a type with no approve answered ${JSON.stringify(noApprove)}`);
         const again = await route('/decisions/act', { key: keys.call, action: 'approve' });
         if (again.ok !== false || !again.reason) throw new Error(`a second approve answered ${JSON.stringify(again)}`);
         const unknown = await route('/decisions/act', { key: 'crm.nothing.here', action: 'approve' });
