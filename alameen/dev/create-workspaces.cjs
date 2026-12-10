@@ -18,7 +18,8 @@ const { CommandModule } = require(join(DIST, 'command/command.module.js'));
 const { AuthService } = require(join(DIST, 'engine/core-modules/auth/services/auth.service.js'));
 const { WorkspaceService } = require(join(DIST, 'engine/core-modules/workspace/services/workspace.service.js'));
 const { TwentyConfigService } = require(join(DIST, 'engine/core-modules/twenty-config/twenty-config.service.js'));
-const accounts = require('./accounts.json');
+// ALAMEEN_ACCOUNTS: a box's own logins (alameen/server/deploy.sh), same shape as accounts.json.
+const accounts = require(process.env.ALAMEEN_ACCOUNTS || './accounts.json');
 
 (async () => {
   const app = await NestFactory.createApplicationContext(CommandModule, { logger: ['error', 'warn'] });

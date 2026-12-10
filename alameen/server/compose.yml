@@ -1,0 +1,113 @@
+# The shared Al-Amin server: one box runs Twenty (server and worker), Postgres, Redis and Caddy (TLS).
+# deploy.sh copies this file to /opt/alameen on the box with .env next to it; nothing here is edited by hand.
+# Only Caddy publishes a public port (443). Server, Postgres and Redis publish on the box's 127.0.0.1 only, for
+# deploy.sh's SSH tunnel: Docker's published ports skip ufw, so a port bound to 0.0.0.0 here would be public.
+name: alameen
+
+x-twenty-env: &twenty-env
+  PG_DATABASE_URL: postgres://postgres:${PG_PASSWORD:?}@db:5432/default
+  REDIS_URL: redis://redis:6379
+  SERVER_URL: https://${DOMAIN:?}
+  APP_SECRET: ${APP_SECRET:?}
+  STORAGE_TYPE: local
+  # One workspace, ours; nobody signs up from outside.
+  IS_MULTIWORKSPACE_ENABLED: "false"
+  IS_BILLING_ENABLED: "false"
+  SIGN_IN_PREFILLED: "false"
+  MESSAGING_PROVIDER_GMAIL_ENABLED: "false"
+  MESSAGING_PROVIDER_MICROSOFT_ENABLED: "false"
+  CALENDAR_PROVIDER_GOOGLE_ENABLED: "false"
+  CALENDAR_PROVIDER_MICROSOFT_ENABLED: "false"
+  IS_IMAP_SMTP_CALDAV_ENABLED: "false"
+  # The entrypoint's cron:register:all would also start the mail and calendar crons we do not use. deploy.sh
+  # schedules only the logic-function trigger the alameen app's jobs need, as alameen/dev/up.sh does.
+  DISABLE_CRON_JOBS_REGISTRATION: "true"
+
+services:
+  server:
+    image: ${ALAMEEN_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      <<: *twenty-env
+      NODE_PORT: "3000"
+      NODE_OPTIONS: --max-old-space-size=${SERVER_HEAP_MB:-1024}
+    volumes:
+      - storage:/app/packages/twenty-server/.local-storage
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: curl -fsS http://localhost:3000/healthz
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      # The entrypoint migrates before the server listens; an upgrade can take minutes.
+      start_period: 600s
+
+  worker:
+    image: ${ALAMEEN_IMAGE:?}
+    restart: unless-stopped
+    command: ["node", "dist/queue-worker/queue-worker"]
+    environment:
+      <<: *twenty-env
+      DISABLE_DB_MIGRATIONS: "true"
+      NODE_OPTIONS: --max-old-space-size=${WORKER_HEAP_MB:-768}
+    volumes:
+      - storage:/app/packages/twenty-server/.local-storage
+    depends_on:
+      server: { condition: service_healthy }
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "shared_buffers=${PG_SHARED_BUFFERS_MB:-128}MB"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?}
+      POSTGRES_DB: default
+    volumes:
+      - db:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: pg_isready -U postgres -h localhost -d default
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    # Bounded and never evicts queue data; appendonly keeps queued jobs across a restart.
+    command: ["--maxmemory", "${REDIS_MAXMEMORY_MB:-128}mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      TLS_MODE: ${TLS_MODE:-acme}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    ports:
+      - "443:443"
+    depends_on:
+      server: { condition: service_healthy }
+
+volumes:
+  db:
+  redis:
+  storage:
+  caddy:
