@@ -242,6 +242,22 @@ export default defineObject({
       relationTargetFieldMetadataUniversalIdentifier: OPS_EVENT.field.listing,
       universalSettings: { relationType: RelationType.ONE_TO_MANY },
     },
+    {
+      // Who brought us this listing: one of our realtors, or anyone else (#89). Not the owner.
+      universalIdentifier: F.sourcedBy,
+      name: 'sourcedBy',
+      type: FieldType.RELATION,
+      label: 'جابه',
+      icon: 'IconUserPlus',
+      relationTargetObjectMetadataUniversalIdentifier:
+        STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
+      relationTargetFieldMetadataUniversalIdentifier: PERSON.sourcedListings,
+      universalSettings: {
+        relationType: RelationType.MANY_TO_ONE,
+        onDelete: OnDeleteAction.SET_NULL,
+        joinColumnName: 'sourcedById',
+      },
+    },
     ...arabicDefaultFields(F),
   ],
 });

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { OURS, workspaceApi } from './api.mjs';
 
 // The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it.
-const MENU = ['اليوم', 'الأحداث', 'العقارات', 'العروض', 'الطلبات', 'الناس', 'المكاتب', 'المهام', 'المناطق', 'الظهورات', 'Dashboards'];
+const MENU = ['اليوم', 'الأحداث', 'العقارات', 'العروض', 'الطلبات', 'الناس', 'المكالمات', 'المكاتب', 'المهام', 'المناطق', 'الظهورات', 'Dashboards'];
 const MENU_GONE = ['Opportunities', 'Companies', 'People', 'Tasks', 'Notes', 'Workflows'];
 // The offices table: our columns, and none of Twenty's sales fields.
 const OFFICE_COLUMNS = ['الاسم', 'النوع', 'المنطقة', 'العلاقة', 'التليفونات', 'صفحة الفيسبوك', 'ظهورات شفناها', 'السماسرة'];

@@ -9,6 +9,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [events.md](events.md) - الأحداث: the command center's event list, rows written by the CRM triggers and the match and freshness jobs, once each. Driven by `events.mjs`; load numbers from `events-load.mjs`.
 - [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and the اليوم sections مطابقات جديدة and متابعات النهارده. Driven by `leads.mjs`.
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
+- [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 
 - [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
 

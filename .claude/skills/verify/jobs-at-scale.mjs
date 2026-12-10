@@ -14,6 +14,11 @@
 //   node .claude/skills/verify/jobs-at-scale.mjs match-state    Matches per probe buyer
 //   node .claude/skills/verify/jobs-at-scale.mjs match-touch    edit every probe wish, so match-recent sees them changed
 //   node .claude/skills/verify/jobs-at-scale.mjs match-remove   destroy the probe buyers, wishes and their Matches
+// And a broker backlog: P posters, each with three group posts of the same three probe properties, so every poster
+// is HIGH and the first broker-nightly writes all P with one value (P > 200 proves the write is chunked).
+//   node .claude/skills/verify/jobs-at-scale.mjs broker-create [posters]   default 250
+//   node .claude/skills/verify/jobs-at-scale.mjs run broker-nightly
+//   node .claude/skills/verify/jobs-at-scale.mjs broker-remove             destroy the posters, their sightings and properties
 // Probes are named "حمل تجربة …" and are destroyed, not soft-deleted, so no load data stays behind.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -97,8 +102,13 @@ const redisMiB = () =>
   Math.round(Number(/used_memory:(\d+)/.exec(execFileSync('docker', ['exec', REDIS, 'redis-cli', 'info', 'memory'], { encoding: 'utf8' }))[1]) / 1048576);
 
 const matchProbe = {
-  people: () => readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} } } }`),
+  people: () => readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} }, lastName: { startsWith: "مشتري" } } }`),
   wishes: () => readAll('wishes', 'id buyerId', named),
+};
+
+const brokerProbe = {
+  people: () => readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} }, lastName: { startsWith: "سمسار" } }, and: [${withDeleted}] }`),
+  named: `{ name: { startsWith: ${JSON.stringify(`${PREFIX} سمسار`)} }, and: [${withDeleted}] }`,
 };
 
 const commands = {
@@ -161,6 +171,27 @@ const commands = {
     console.log(`created ${buyers} buyers with a wish each and ${listings} listings in one probe area: ${buyers * listings} fitting pairs`);
   },
 
+  async 'broker-create'(n = '250') {
+    const count = Number(n);
+    const propertyIds = await createMany('Properties', 'Property', [0, 1, 2].map((i) => ({ name: `${PREFIX} سمسار عقار ${i}`, sizeM2: 100 })));
+    const posters = await createMany('People', 'Person', Array.from({ length: count }, (_, i) => ({ name: { firstName: PREFIX, lastName: `سمسار ${i}` } })));
+    await createMany('Sightings', 'Sighting', posters.flatMap((posterId, i) => propertyIds.map((propertyId, j) => ({
+      name: `${PREFIX} سمسار بوست ${i}-${j}`, posterId, propertyId, source: 'FACEBOOK_GROUP', dealType: 'SALE', seenAt: daysAgo(1),
+      postUrl: { primaryLinkUrl: `https://www.facebook.com/groups/load${j}/posts/${i}`, primaryLinkLabel: '' },
+    }))));
+    console.log(`created ${count} posters with 3 group posts each of the same 3 properties`);
+  },
+
+  async 'broker-remove'() {
+    const sightings = await readAll('sightings', 'id', brokerProbe.named);
+    await destroy('Sightings', sightings.map((r) => r.id));
+    const properties = await readAll('properties', 'id', brokerProbe.named);
+    await destroy('Properties', properties.map((r) => r.id));
+    const people = await brokerProbe.people();
+    await destroy('People', people.map((r) => r.id));
+    console.log(`destroyed ${people.length} posters, ${sightings.length} sightings, ${properties.length} properties`);
+  },
+
   async 'match-state'() {
     const wishes = await matchProbe.wishes();
     const perBuyer = new Map(wishes.map((w) => [w.buyerId, 0]));
@@ -191,7 +222,7 @@ const commands = {
       await destroy('WishAreas', (await readAll('wishAreas', 'id', `{ wishId: { in: ${JSON.stringify(chunk)} }, and: [${withDeleted}] }`)).map((a) => a.id));
     }
     await destroy('Wishes', wishes.map((w) => w.id));
-    await destroy('People', (await readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} } }, and: [${withDeleted}] }`)).map((p) => p.id));
+    await destroy('People', (await readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} }, lastName: { startsWith: "مشتري" } }, and: [${withDeleted}] }`)).map((p) => p.id));
     console.log(`destroyed ${matches} matches, ${wishes.length} wishes and their buyers; run "remove" for the listings and area`);
   },
 
