@@ -175,6 +175,8 @@ export const OPS_EVENT = objectIds('opsEvent', [
   'payload',
 ]);
 
+// A person's skip or snooze of one decision, written only by the decisions queue (src/decisions).
+export const DECISION_MARK = objectIds('decisionMark', [...DEFAULT, 'action', 'until', 'version']);
 // A call, WhatsApp chat or meeting with a Person: what came of it and which script, offer and funnel we used.
 export const CALL = objectIds('call', [
   ...DEFAULT,
@@ -200,9 +202,14 @@ export const LOGIC_FUNCTION = {
   crmListingCreated: uid('logicFunction.crmListingCreated'),
   crmListingPriceChanged: uid('logicFunction.crmListingPriceChanged'),
   crmWishCreated: uid('logicFunction.crmWishCreated'),
+  decisions: uid('logicFunction.decisions'),
+  decisionsAct: uid('logicFunction.decisionsAct'),
   brokerRecent: uid('logicFunction.brokerRecent'),
   brokerNightly: uid('logicFunction.brokerNightly'),
 };
+
+// The القرارات front component on اليوم.
+export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {

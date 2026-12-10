@@ -82,7 +82,7 @@ export const FIELDS: FieldState[] = [
   { field: C.name, label: 'الاسم' },
   { field: C.people, label: 'السماسرة' },
   { field: STANDARD.person.fields.company, label: 'المكتب' },
-  // The columns of the اليوم page's task sections.
+  // The columns of the Tasks views.
   { field: STANDARD.task.fields.title, label: 'المهمة' },
   { field: STANDARD.task.fields.dueAt, label: 'الميعاد' },
   { field: STANDARD.task.fields.assignee, label: 'المسؤول' },

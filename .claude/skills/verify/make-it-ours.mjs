@@ -1,11 +1,12 @@
 // Steps for "make it ours" (features/make-it-ours.md): the menu in Mohamed's order, Opportunity off,
-// Companies shown as Offices with only our fields, the اليوم page with its calls due, and call tasks
+// Companies shown as Offices with only our fields, the owner calls due in القرارات on اليوم, and call tasks
 // assigned per CALL_ASSIGNEE_EMAIL, and a second make-it-ours run that writes nothing. Every probe name is
 // unique per run; the last step soft-deletes them.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { OURS, workspaceApi } from './api.mjs';
+import { callKey, expectDecision, expectNoDecision, openToday } from './today.mjs';
 
 // The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it.
 const MENU = ['اليوم', 'الأحداث', 'العقارات', 'العروض', 'الطلبات', 'الناس', 'المكالمات', 'المكاتب', 'المهام', 'المناطق', 'الظهورات', 'Dashboards'];
@@ -28,7 +29,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
     futureTask: `مكالمة بكرة تجربة ${run}`,
   };
   const callTitle = `اتصل بالمالك وأكد العرض: ${probe.listing}`;
-  const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
 
   const ids = async (plural, field, value) =>
     (await graphql(OURS, `{ ${plural}(filter: { ${field}: { eq: ${JSON.stringify(value)} } }) { edges { node { id } } } }`))[plural].edges.map(
@@ -50,27 +51,6 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       if (await page.getByText(text, { exact: true }).filter({ visible: true }).count()) throw new Error(`${where} shows "${text}"`);
     }
   };
-  // Waits until the calls-due table on اليوم shows exactly the calls the server has due (open, due by the
-  // end of today, local time), so a row missing from the page is missing from the server's answer. اليوم has
-  // other sections (matches, follow-ups), so only rows of those tasks count.
-  const callsDueLoaded = async (page) => {
-    const endOfToday = new Date();
-    endOfToday.setHours(24, 0, 0, 0);
-    const due = [];
-    for (let after = null, more = true; more; ) {
-      const { tasks } = await graphql(OURS, `query($after: String) { tasks(first: 200, after: $after, filter: { taskKind: { in: [OWNER_CALL, OWNER_ESCALATION] },
-        status: { in: [TODO, IN_PROGRESS] }, dueAt: { lt: "${endOfToday.toISOString()}" } }) { edges { node { id } } pageInfo { hasNextPage endCursor } } }`, { after });
-      due.push(...tasks.edges.map((e) => e.node.id));
-      [after, more] = [tasks.pageInfo.endCursor, tasks.pageInfo.hasNextPage];
-    }
-    // Runs in the page, so it carries everything it needs.
-    const taskRows = ([n, ids]) => {
-      const shown = [...document.querySelectorAll('[data-testid^="row-id-"]')].filter((r) => ids.includes(r.dataset.testid.slice('row-id-'.length))).length;
-      return n === null ? shown : shown === n;
-    };
-    try { await page.waitForFunction(taskRows, [due.length, due], { timeout: 15000 }); }
-    catch { throw new Error(`اليوم shows ${await page.evaluate(taskRows, [null, due])} call rows, the server has ${due.length} calls due`); }
-  };
   // The workspace menu items, top to bottom, as the sidebar draws them.
   const sidebar = (page) =>
     page.evaluate(() =>
@@ -87,7 +67,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await metadata(OURS, `mutation($key: String!, $value: String!, $app: UUID!) {
       updateOneApplicationVariable(key: $key, value: $value, applicationId: $app) }`, { key: 'CALL_ASSIGNEE_EMAIL', value: email, app: await appId() });
   };
-  // CALL_ASSIGNEE_EMAIL as it was before today-calls-due set it; undefined once put back.
+  // CALL_ASSIGNEE_EMAIL as it was before queue-calls-due set it; undefined once put back.
   let assigneeBefore;
   const restoreCallAssignee = async () => {
     if (assigneeBefore === undefined) return;
@@ -169,9 +149,9 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // A stale listing gets its call task from the job; the task is due, so it heads اليوم. A call due
-      // tomorrow does not show.
-      name: 'today-calls-due',
+      // A stale listing gets its call task from the job; the task is due, so it is a decision on اليوم. A call
+      // due tomorrow is not.
+      name: 'queue-calls-due',
       async run({ page }) {
         assigneeBefore ??= await callAssigneeEmail();
         await setCallAssignee(ASSIGNEE);
@@ -180,15 +160,12 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await graphql(OURS, `mutation { createTask(data: { title: ${JSON.stringify(probe.futureTask)}, taskKind: OWNER_CALL, status: TODO,
           dueAt: "${new Date(Date.now() + 86400000).toISOString()}" }) { id } }`);
         await runJob('listing-freshness');
-        await page.getByText('اليوم', { exact: true }).first().click();
-        await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
-        await page.reload();
-        await expectText(page, 'مكالمات مستحقة', 'the calls-due section after a reload');
-        await expectText(page, callTitle, 'the probe listing call task on اليوم');
-        // The page has loaded its rows (the line above), so an absent row is absent.
-        await expectNoText(page, [probe.futureTask], 'اليوم (a call due tomorrow)');
+        await openToday(page);
+        await expectDecision(page, callKey((await callTask()).id), 'the probe listing call task in القرارات on اليوم');
+        // The queue has loaded (the line above), so an absent row is absent.
+        await expectNoDecision(page, callKey((await ids('tasks', 'title', probe.futureTask))[0]), 'a call due tomorrow', queueKeys);
         console.log(`     اليوم is ${new URL(page.url()).pathname}`);
-        await shot(page, 'today-calls-due');
+        await shot(page, 'queue-calls-due');
       },
     },
     {
@@ -227,12 +204,8 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await removeProbes();
         await page.goto(FRONT);
-        await page.getByText('اليوم', { exact: true }).first().click();
-        await page.waitForURL(/\/page\//);
-        await page.reload();
-        await expectText(page, 'مكالمات مستحقة', 'اليوم after cleanup and a reload');
-        await callsDueLoaded(page);
-        await expectNoText(page, [callTitle], 'اليوم after cleanup');
+        await openToday(page);
+        if (await page.getByText(probe.listing).filter({ visible: true }).count()) throw new Error('the probe listing is still in القرارات after cleanup and a reload');
         await shot(page, 'cleanup-make-it-ours');
       },
     },

@@ -1,7 +1,7 @@
 // The CRM's events from what Twenty hands a database-event trigger, and from what the jobs wrote. Pure: the
 // trigger functions and the jobs only pass these rows to emit().
+import { type Side, toPrice } from 'src/command-center/crm/labels';
 import { type OpsEventRow } from 'src/command-center/emit';
-import { type Price, type Side } from 'src/command-center/modules/crm.module';
 import { crmEvent } from 'src/command-center/registry';
 import { type Money } from 'src/jobs/api';
 import { type NewMatch } from 'src/jobs/match';
@@ -19,10 +19,6 @@ export type ListingRecord = Stamped & { name: string | null; askingPrice: Money;
 export type WishRecord = Stamped & { name: string | null; buyerId: string | null };
 
 const personName = (p: PersonRecord) => `${p.name?.firstName ?? ''} ${p.name?.lastName ?? ''}`.trim();
-const toPrice = (money: Money): Price => ({
-  amount: money?.amountMicros === null || money?.amountMicros === undefined ? null : Number(money.amountMicros) / 1_000_000,
-  currency: money?.currencyCode ?? null,
-});
 const actor = (e: RecordEvent<unknown>) => e.workspaceMemberId ?? null;
 
 export const personCreated = (e: RecordEvent<PersonRecord>): OpsEventRow[] => {

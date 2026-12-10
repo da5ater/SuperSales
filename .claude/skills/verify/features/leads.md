@@ -8,13 +8,13 @@ A Person carries a buyer stage and a seller stage (either, both or none), where 
 - `person-tab` the العميل tab on a Person page: the lead fields (stages, source, seriousness, follow-up, lost reason, السعر اللي عايزه for a seller), their wishes and their matches.
 - `wish` الطلبات in the menu (كل الطلبات); a Wish page with its buyer, areas and matches. An area row added from the Wish page is named after its area by the next match run.
 - `match` a Match links wish, buyer and the listing or sighting. Fit: في الميزانية (budget min to max), فوق الميزانية (up to 10% over), السعر مش معروف (no price), بعملة تانية (priced in another currency; a wish whose budget is in another currency matches nothing). Below the minimum, another deal type, another area, a type the wish leaves out, a non-live offer (listing not متاح, sighting older than 30 days), the buyer's own offer, a lost buyer or a wish not شغال: no match. Installments against a listing need its down payment within the wish's maximum and enough years; sightings and rent skip that check. A sighting priced per m² counts as price × size, per qirat as price ÷ 175 × size. A Match is made once per wish and offer (fixed id): later price edits do not add one. Dismissing is status اتشالت; a deleted (trashed) Match comes back out of the trash as اتشالت on the next run, so Twenty's trash purge never lets the pair match again. Buyers are served in turn, 1,000 Matches a batch, up to 5,000 a night and 1,000 a five-minute run; the rest (`deferred` in the run's summary) come on later runs.
-- `today` two sections on اليوم: مطابقات جديدة (status جديدة, newest first) and متابعات النهارده (follow-up due today or earlier, buyer and seller stage not ضاع).
+- `today` two kinds of decision in القرارات on اليوم (features/decisions.md): `match.new` (status جديدة) and `followUp.due` (follow-up due today or earlier, buyer and seller stage not ضاع).
 
 ## How to get to it (user POV)
 
 - الناس, the view picker (top left), المشترين or البايعين. New under a column adds a person there; a stage changes on the card or on the person's العميل tab.
 - الطلبات, "New طلب", type a name, Enter, pick المشتري on its card; Open, then add areas and the budget.
-- A new matching listing or post shows under مطابقات جديدة on اليوم within five minutes.
+- A new matching listing or post shows as a مطابقة جديدة decision in القرارات on اليوم within five minutes.
 
 ## Driving it with verify.mjs
 
@@ -29,7 +29,7 @@ A Person carries a buyer stage and a seller stage (either, both or none), where 
 - **Nightly.** `match-nightly`: a post seen 40 days ago matches nothing today; match-nightly with its clock at the day after the post creates its Match and defers nothing.
 - **Lost buyer.** `match-lost-buyer`: a listing made while the buyer is ضاع gets no Match; back at مؤهل, match-recent with a window that starts after the listing sees the buyer change and matches it.
 - **Property moved.** `match-property-moved`: a listing on a شارع الجيش property does not match; once the property moves to وسط البلد, match-recent with a window that starts after the listing sees the property change and matches it.
-- **Follow-ups.** `today-follow-ups`: the probe buyer and seller, due yesterday, show under متابعات النهارده; the buyer, once ضاع, is gone after a reload.
+- **Follow-ups.** `queue-follow-ups`: the probe buyer and seller, due yesterday, are follow-up decisions in القرارات; the buyer, once ضاع, is gone after a reload.
 - **Cleanup.** `cleanup-leads`: probes (wish and offers first, then their areas and matches) trashed, and their events and their Matches' events with them; the sample buyer still shows on اليوم, the probe seller and probe matches do not; after one more match run the sample wish has the same live Matches it had before the steps.
 
 Every step runs match-recent with `executeOneLogicFunction` rather than waiting for its cron.
