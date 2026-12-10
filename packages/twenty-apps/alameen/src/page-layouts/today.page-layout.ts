@@ -38,8 +38,8 @@ export default definePageLayout({
           title: 'النبض',
           type: 'RECORD_TABLE',
           gridPosition: { row: 24, column: 0, rowSpan: 16, columnSpan: 12 },
-          // A RECORD_TABLE names its view by viewUniversalIdentifier in a manifest, like a FIELDS widget.
-          configuration: { configurationType: 'RECORD_TABLE', viewUniversalIdentifier: PULSE_VIEW } as never,
+          // A RECORD_TABLE names its view by viewId (a universal id), like a FIELD widget.
+          configuration: { configurationType: 'RECORD_TABLE', viewId: PULSE_VIEW } as never,
         },
       ],
     },
