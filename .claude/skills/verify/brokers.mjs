@@ -241,8 +241,9 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if ((await listingsSeen()) !== 4) throw new Error(`the office holds ${await listingsSeen()}, expected 4 (A 2 + C 2, D's deals left out)`);
         await page.goto(`${FRONT}/object/company/${ids.office}`);
         await page.reload();
-        await recordField(page, 'listingsSeen').waitFor();
-        await expectRecordField(page, 'listingsSeen', '4');
+        // The field box renders with its label first and its value a moment later.
+        try { await recordField(page, 'listingsSeen').filter({ hasText: /\b4\b/ }).waitFor({ timeout: 15000 }); }
+        catch { await expectRecordField(page, 'listingsSeen', '4'); }
         await shot(page, 'office-listings-seen');
 
         const second = await nightly();
