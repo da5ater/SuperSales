@@ -119,7 +119,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           throw new Error(`expected one of each type from crm and vivia, got ${JSON.stringify(served.map((i) => [i.module, i.type]))}`);
         }
         const vivia = served.find((i) => i.module === 'vivia');
-        if (vivia.approveLabel !== null || !vivia.detail?.includes('ناقص')) throw new Error(`the vivia item reads ${JSON.stringify(vivia)}, expected no approve label and a missing-items detail`);
+        if (vivia.approveLabel !== null || !vivia.detail) throw new Error(`the vivia item reads ${JSON.stringify(vivia)}, expected no approve label and a detail (the missing items, or not yet checked)`);
         console.log(`     route order: ${served.map((i) => `${i.type} ${i.score.toFixed(2)}`).join(' > ')}`);
 
         await openToday(page);

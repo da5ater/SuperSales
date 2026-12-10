@@ -30,7 +30,8 @@ export const VIVIA_DECISIONS: Record<'listing.notReady', DecisionSpec> = {
           // The checklist is the item: a skip holds until what is missing changes.
           version: [...missing].sort().join(','),
           line: about('عرض مش جاهز لفيفيا', listing.name ?? ''),
-          detail: missing.map((item) => LABEL[item] ?? item).join(' · ') || null,
+          // Not yet checked by the readiness job: false with nothing listed.
+          detail: missing.map((item) => LABEL[item] ?? item).join(' · ') || 'لسه متراجعش',
           money: toPrice(listing.askingPrice),
           dueAt: null,
           open: { subject: 'listing', id: listing.id },
