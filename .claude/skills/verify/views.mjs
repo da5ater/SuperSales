@@ -3,6 +3,7 @@
 // Probe listings and people are made through the API with names unique per run; the last step soft-deletes
 // them and their events.
 import { OURS, workspaceApi } from './api.mjs';
+import { openTab, recordTabs } from './tabs.mjs';
 
 const SAMPLE = { flat: 'a1a00000-0000-4000-8000-000002000001' };
 const STATUSES = ['متاح', 'محتاج تأكيد', 'محجوز', 'اتباع', 'اتسحب'];
@@ -12,7 +13,7 @@ const VIEW_NAMES = {
   listings: /^(كل العروض|لوحة الحالة|عروض محتاجة تأكيد|أعلى من السوق|عروض من غير عقار|جاهزية فيفيا)$/,
   people: /^(All الناس|المشترين|البايعين|السماسرة|مشترين سخنين)$/,
 };
-const MARKET_WIDGETS = ['عروض متاحة', 'عروض محتاجة تأكيد', 'كل الظهورات', 'متوسط سعر المتر بالمنطقة (بيع)', 'ظهورات جديدة كل أسبوع', 'الظهورات حسب المصدر', 'العروض حسب الحالة'];
+const MARKET_WIDGETS = ['عروض متاحة', 'عروض محتاجة تأكيد', 'كل الظهورات', 'وسيط سعر المتر بالمنطقة (بيع)', 'ظهورات جديدة كل أسبوع', 'الظهورات حسب المصدر', 'العروض حسب الحالة'];
 
 export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -47,13 +48,7 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.reload();
     await expectText(page, view, `the ${view} view is open after a reload`);
   };
-  // Twenty's overflow menu button shares the tab test id prefix.
-  const tabs = (page) => page.locator('[data-testid^="tab-"]:not([data-testid="tab-tab-more-button"])');
-  const openTab = async (page, title) => {
-    const tab = tabs(page).filter({ hasText: new RegExp(`^${title}$`) }).last();
-    await tab.click();
-    await page.waitForURL(new RegExp(`#${(await tab.getAttribute('data-testid')).slice('tab-'.length)}`));
-  };
+  const tabs = recordTabs;
   const field = (page, name) => page.locator(`[id^="fields-"][id$="-${name}"]`).first();
 
   const removeProbes = async () => {
@@ -168,11 +163,17 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload();
         for (const title of MARKET_WIDGETS) await expectText(page, title, `the السوق page shows the ${title} widget`);
         const { listings } = await gql(`{ listings(filter: { status: { eq: AVAILABLE } }) { totalCount } }`);
-        const tile = page.locator('[data-testid^="page-layout-widget"], [class*="Widget"]').filter({ hasText: 'عروض متاحة' }).last();
+        const widget = (title) => page.locator('.widget[data-widget-id]').filter({ hasText: title });
+        const tile = widget('عروض متاحة');
         try { await tile.getByText(String(listings.totalCount), { exact: true }).first().waitFor({ timeout: 15000 }); }
         catch { throw new Error(`the عروض متاحة tile shows "${(await tile.innerText()).replace(/\s+/g, ' ')}", expected ${listings.totalCount}`); }
-        const errors = await page.getByText(/Invalid|Error|خطأ/).count();
-        if (errors) throw new Error(`the السوق page shows ${errors} widget error(s)`);
+        // The four charts each draw an svg; a widget that failed to load shows only its title and a message.
+        for (const title of MARKET_WIDGETS.slice(3)) {
+          try { await widget(title).locator('svg path, svg rect').first().waitFor({ timeout: 15000 }); }
+          catch { throw new Error(`the ${title} chart drew nothing: "${(await widget(title).innerText()).replace(/\s+/g, ' ')}"`); }
+        }
+        const widgets = await page.locator('.widget[data-widget-id]').count();
+        if (widgets !== MARKET_WIDGETS.length) throw new Error(`the السوق page has ${widgets} widgets, expected ${MARKET_WIDGETS.length}`);
         await shot(page, 'market-page');
       },
     },

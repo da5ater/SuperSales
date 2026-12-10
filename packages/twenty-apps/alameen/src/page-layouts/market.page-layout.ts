@@ -63,7 +63,7 @@ export default definePageLayout({
           aggregateFieldMetadataUniversalIdentifier: idField(SIGHTING.object),
           aggregateOperation: 'COUNT',
         }),
-        chart('pricePerM2', 'متوسط سعر المتر بالمنطقة (بيع)', AREA.object, { row: 2, column: 0, rowSpan: 6, columnSpan: 6 }, {
+        chart('pricePerM2', 'وسيط سعر المتر بالمنطقة (بيع)', AREA.object, { row: 2, column: 0, rowSpan: 6, columnSpan: 6 }, {
           configurationType: 'BAR_CHART',
           aggregateFieldMetadataUniversalIdentifier: AREA.field.medianPricePerM2,
           aggregateOperation: 'MAX',

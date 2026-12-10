@@ -2,6 +2,7 @@
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
 // area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
 import { OURS, TEST, workspaceApi } from './api.mjs';
+import { openTab } from './tabs.mjs';
 
 export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -74,6 +75,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const sidePanelField = (page, name) => page.locator(`[id*="side-panel"][id$="-${name}"]`).first();
   const clickField = async (page, name) => {
     const field = sidePanelField(page, name);
+    await field.waitFor();
     await field.scrollIntoViewIfNeeded();
     const box = await field.boundingBox();
     await page.mouse.move(box.x + 20, box.y + box.height / 2);
@@ -114,20 +116,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     try { await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
     catch { throw new Error(`expected: ${what}`); }
   };
-  // Opens a record page tab by its title, on the full page or in the side panel (the last one on the page is
-  // the side panel's). The Property page has its fields in several tabs (B16): العقار, الورق, السعر, كمان.
-  // On the full page Twenty pins the first tab as the left panel, so العقار is a tab only in the side panel.
-  const openTab = async (page, title) => {
-    const tab = page.locator('[data-testid^="tab-"]:not([data-testid="tab-tab-more-button"])').filter({ hasText: new RegExp(`^${title}$`) }).last();
-    await tab.click();
-    await page.waitForURL(new RegExp(`#${(await tab.getAttribute('data-testid')).slice('tab-'.length)}`));
-  };
   // Opens a record of the list page in the side panel on its first tab (the panel reopens on the tab last used).
-  const openInSidePanel = async (page, name, firstTab = 'الرئيسية') => {
+  const openInSidePanel = async (page, name, firstTab, showsField) => {
     await tableLoaded(page);
     await page.getByText(name, { exact: true }).first().click();
     await page.getByRole('button', { name: /^Open/ }).waitFor();
-    await openTab(page, firstTab);
+    await openTab(page, firstTab, { shows: sidePanelField(page, showsField) });
   };
   let propertyUrl;
   const openFourProofsView = async (page) => {
@@ -194,9 +188,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await choose(page, 'finishing', 'لوكس');
         await choose(page, 'lift', 'شغال');
         await setFlag('readyToMoveIn');
-        await openTab(page, 'الورق');
+        await openTab(page, 'الورق', { shows: sidePanelField(page, 'licenceStatus') });
         await choose(page, 'licenceStatus', 'خالصة التصالح');
-        await openTab(page, 'كمان');
+        await openTab(page, 'كمان', { shows: sidePanelField(page, 'hasGasMeter') });
         for (const flag of ['hasElectricityMeter', 'hasWaterMeter', 'hasGasMeter']) await setFlag(flag);
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/property\/[0-9a-f-]{36}/);
@@ -269,12 +263,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'listing-rent-and-papers',
       async run({ page }) {
         await openMenu(page, 'العروض', 'listings');
-        await openInSidePanel(page, probe.listing);
+        await openInSidePanel(page, probe.listing, 'الرئيسية', 'dealType');
         await choose(page, 'dealType', 'إيجار');
         await page.getByRole('button', { name: 'Close side panel' }).click();
 
         await openMenu(page, 'العقارات', 'properties');
-        await openInSidePanel(page, probe.property, 'الورق');
+        await openInSidePanel(page, probe.property, 'الورق', 'papersCheckedAt');
         await clickField(page, 'papersCheckedAt');
         // Picking a day saves and closes the picker; an Escape now would close the side panel.
         await page.locator('.react-datepicker__day--today').first().click();
