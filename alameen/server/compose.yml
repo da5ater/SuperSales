@@ -22,6 +22,12 @@ x-twenty-env: &twenty-env
   # The entrypoint's cron:register:all would also start the mail and calendar crons we do not use. deploy.sh
   # schedules only the logic-function trigger the alameen app's jobs need, as alameen/dev/up.sh does.
   DISABLE_CRON_JOBS_REGISTRATION: "true"
+  # The alameen app's jobs and hooks are logic functions; outside NODE_ENV=development Twenty defaults this to
+  # DISABLED and the app install fails. LOCAL runs them on this box. The code interpreter (AI) stays off.
+  LOGIC_FUNCTION_TYPE: LOCAL
+  # tls internal only (a test VM): deploy.sh copies Caddy's own root CA here so those calls trust it. In
+  # production the file is empty and Let's Encrypt's chain is trusted as is.
+  NODE_EXTRA_CA_CERTS: /etc/alameen/extra-ca.crt
 
 services:
   server:
@@ -33,6 +39,7 @@ services:
       NODE_OPTIONS: --max-old-space-size=${SERVER_HEAP_MB:-1024}
     volumes:
       - storage:/app/packages/twenty-server/.local-storage
+      - ./extra-ca.crt:/etc/alameen/extra-ca.crt:ro
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
@@ -56,6 +63,7 @@ services:
       NODE_OPTIONS: --max-old-space-size=${WORKER_HEAP_MB:-768}
     volumes:
       - storage:/app/packages/twenty-server/.local-storage
+      - ./extra-ca.crt:/etc/alameen/extra-ca.crt:ro
     depends_on:
       server: { condition: service_healthy }
 
@@ -103,8 +111,11 @@ services:
       - caddy:/data
     ports:
       - "443:443"
-    depends_on:
-      server: { condition: service_healthy }
+    networks:
+      default:
+        # The app's logic functions call SERVER_URL (https://DOMAIN) from inside the server and worker; this
+        # alias answers that name with Caddy on the box's own network instead of a trip out to the public IP.
+        aliases: ["${DOMAIN:?}"]
 
 volumes:
   db:

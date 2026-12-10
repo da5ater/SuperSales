@@ -126,6 +126,18 @@ if [ -n "$running_image" ] && [ "$running_image" != "$IMAGE" ] && [ "$has_db" = 
   box /opt/alameen/backup.sh --local-only || die "pre-upgrade backup failed: nothing changed"
 fi
 
+if [ "$TLS_MODE" = internal ]; then
+  # Node reads NODE_EXTRA_CA_CERTS at start: Caddy makes its CA first and the server and worker start after.
+  dc_box "up -d caddy" >/dev/null 2>&1
+  for i in $(seq 1 30); do
+    dc_box "exec -T caddy cat /data/caddy/pki/authorities/local/root.crt" 2>/dev/null | box "cat > /opt/alameen/extra-ca.crt.new" \
+      && box "test -s /opt/alameen/extra-ca.crt.new" && break
+    [ "$i" = 30 ] && die "Caddy made no internal CA"; sleep 1
+  done
+  box "cd /opt/alameen && if cmp -s extra-ca.crt.new extra-ca.crt; then rm extra-ca.crt.new; else mv extra-ca.crt.new extra-ca.crt; fi; chmod 644 extra-ca.crt"
+else
+  box ": > /opt/alameen/extra-ca.crt; chmod 644 /opt/alameen/extra-ca.crt"
+fi
 log "starting the stack (the server migrates first; an upgrade can take minutes)"
 dc_box "up -d --wait --wait-timeout 900 --remove-orphans" >"$STATE/compose-up.log" 2>&1 \
   || { tail -n 20 "$STATE/compose-up.log" >&2; dc_box "logs --tail 40 server" >&2 || true; die "the stack did not become healthy"; }
