@@ -53,7 +53,7 @@ export const leadStageChanged = (e: RecordEvent<PersonRecord>): OpsEventRow[] =>
         payload: { v: 1, name: personName(after), side, from: before[field], to: after[field] },
         refs: { personId: e.recordId },
         actorId: actor(e),
-        dedupeKey: `${side}.${after.updatedAt}`,
+        dedupeKey: `${side}.${new Date(after.updatedAt).toISOString()}`,
       }),
     ];
   });
