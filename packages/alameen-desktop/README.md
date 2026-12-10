@@ -85,8 +85,13 @@ cd src-tauri && cargo test                                       # supervisor, r
 flock ~/.cache/alameen-tmp/heavy.lock node scripts/verify.mjs    # invariants 1-5, 8-10, 13, 14, ours, W
 # RAM, shell vs Chromium (needs the probe build and Playwright's Chromium in PLAYWRIGHT_BROWSERS_PATH)
 CARGO_TARGET_DIR=$PWD/src-tauri/target/probe npx tauri build --no-bundle --features probe
-flock ~/.cache/alameen-tmp/heavy.lock node scripts/measure-ram.mjs
+node scripts/measure-ram.mjs     # takes the heavy lock per run itself; results in ~/.claude/orchestrate/alameen/handoffs/b4/
 ```
+
+verify fails as soon as the stack reports Failed or the shell it waits on exits, and stops every shell it
+launched before it exits. measure-ram runs 3 runs per arm, each alone under the shared heavy lock, waits for
+6 GB available before each, and records per run its start, end and the other threads' heavy processes
+(`ram-runs.jsonl`, summarized into `ram.json` and `ram.md`).
 
 verify's `ours` check runs `app.sh --check` against the stack and counts Twenty's sample people (want 0)
 and ours; `W` needs a Hyprland session and the probe build: it makes a headless output, sends its windows
