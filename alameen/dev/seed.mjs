@@ -19,7 +19,10 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 const DEV = dirname(fileURLToPath(import.meta.url));
-const env = Object.fromEntries(readFileSync(join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s)));
+// ALAMEEN_BACKEND=native: the desktop shell's env file and state dir (lib.sh); otherwise alameen/dev/.env and .run.
+const NATIVE = process.env.ALAMEEN_BACKEND === 'native';
+const env = Object.fromEntries(readFileSync(NATIVE ? process.env.ALAMEEN_ENV_FILE : join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s)));
+const RUN = NATIVE ? env.RUN_DIR : join(DEV, '.run');
 const SERVER = `http://localhost:${env.SERVER_PORT}`;
 const FRONT = `http://localhost:${env.FRONT_PORT}`;
 const { ours } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
@@ -135,7 +138,7 @@ if (!role.workspaceMembers.some((m) => m.id === present.get(ours.verify.email)))
 }
 
 // Once per workspace: Mohamed and Dad in their accounts.json language. Never again, so a later pick stays.
-const arabicMarker = join(DEV, '.run', `arabic-default-${WORKSPACE}`);
+const arabicMarker = join(RUN, `arabic-default-${WORKSPACE}`);
 if (!existsSync(arabicMarker)) {
   for (const person of [ours.owner, ours.dad]) {
     await metadata('mutation($i: UpdateWorkspaceMemberSettingsInput!) { updateWorkspaceMemberSettings(input: $i) }',

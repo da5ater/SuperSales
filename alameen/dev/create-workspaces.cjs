@@ -11,7 +11,8 @@
 // own config service only, for the second workspace.
 const { join } = require('node:path');
 
-const DIST = join(process.cwd(), 'dist');
+// TWENTY_SERVER_DIST: the desktop shell runs this with cwd <data>/run (its own .env), not packages/twenty-server.
+const DIST = process.env.TWENTY_SERVER_DIST || join(process.cwd(), 'dist');
 const { NestFactory } = require(require.resolve('@nestjs/core', { paths: [DIST] }));
 const { CommandModule } = require(join(DIST, 'command/command.module.js'));
 const { AuthService } = require(join(DIST, 'engine/core-modules/auth/services/auth.service.js'));

@@ -2,6 +2,8 @@ DEV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$DEV_DIR/../.." && pwd)"
 RUN_DIR="$DEV_DIR/.run"
 SERVER_DIR="$REPO_ROOT/packages/twenty-server"
+# Where Twenty's own commands run: it reads its .env from the working directory.
+SERVER_CWD="$SERVER_DIR"
 FRONT_DIR="$REPO_ROOT/packages/twenty-front"
 
 # Yarn 4 lives in ~/.local/bin on this machine; /tmp is a small RAM disk.
@@ -22,7 +24,20 @@ create_env() {
   log "created alameen/dev/.env (edit ports there for another worktree slot)"
 }
 
+# ALAMEEN_BACKEND=native: the desktop shell's own Postgres and Valkey instead of docker (packages/alameen-desktop).
+# ALAMEEN_ENV_FILE then names the shell's env file: the four ports, APP_SECRET, PG_PASSWORD, RUN_DIR (this
+# script family's state, per data dir), SERVER_CWD and REDIS_CLI (redis-cli or valkey-cli). Unset, everything
+# below runs exactly as with docker.
+native() { [ "${ALAMEEN_BACKEND:-docker}" = native ]; }
+
 load_env() {
+  if native; then
+    [ -f "${ALAMEEN_ENV_FILE:-}" ] || die "ALAMEEN_BACKEND=native needs ALAMEEN_ENV_FILE (got '${ALAMEEN_ENV_FILE:-}')"
+    set -a; . "$ALAMEEN_ENV_FILE"; set +a
+    [ -n "${PG_PASSWORD:-}" ] && [ -n "${RUN_DIR:-}" ] && [ -n "${SERVER_CWD:-}" ] && [ -x "${REDIS_CLI:-}" ] || die "$ALAMEEN_ENV_FILE lacks PG_PASSWORD, RUN_DIR, SERVER_CWD or an executable REDIS_CLI"
+    case "${APP_SECRET:-}" in "") die "APP_SECRET in $ALAMEEN_ENV_FILE is empty";; esac
+    return 0
+  fi
   [ -f "$DEV_DIR/.env" ] || die "alameen/dev/.env is missing: run alameen/dev/up.sh"
   set -a; . "$DEV_DIR/.env"; set +a
   case "$COMPOSE_PROJECT_NAME" in alameen-*) ;; *) die "COMPOSE_PROJECT_NAME must start with alameen-";; esac
@@ -32,21 +47,34 @@ load_env() {
 
 dc() { docker compose --project-directory "$DEV_DIR" "$@"; }
 
+# One query on the database `default`, tuples only. </dev/null: docker exec reads stdin, which would eat the
+# rest of a "while read" loop that calls it.
+dev_sql() {
+  if native; then
+    PGPASSWORD="$PG_PASSWORD" psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null
+  else
+    dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null
+  fi
+}
+dev_redis() {
+  if native; then "$REDIS_CLI" -h 127.0.0.1 -p "$REDIS_PORT" "$@" </dev/null; else dc exec -T redis redis-cli "$@"; fi
+}
+
 # The id of a dev workspace, "ours" (عقارات الأمين) or "test" (the hidden one verify's boundary step reads),
 # found by its owner's login in accounts.json; nothing when it does not exist. Read-only.
 dev_workspace_id() {
   local email; email="$(node -p "require('$DEV_DIR/accounts.json')['$1'].owner.email")" || return 1
-  dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "select uw.\"workspaceId\" from core.\"userWorkspace\" uw
+  dev_sql "select uw.\"workspaceId\" from core.\"userWorkspace\" uw
     join core.\"user\" u on u.id = uw.\"userId\" where u.email = '$email' and uw.\"deletedAt\" is null
-    order by uw.\"createdAt\" limit 1" </dev/null
+    order by uw.\"createdAt\" limit 1"
 }
 
 # The id of a live API key of a workspace that has a role there, or nothing.
 # Read-only: workspace-key.sh creates one when there is none.
 workspace_key_id() {
-  dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "select k.id from core.\"apiKey\" k
+  dev_sql "select k.id from core.\"apiKey\" k
     join core.\"roleTarget\" rt on rt.\"apiKeyId\" = k.id and rt.\"workspaceId\" = k.\"workspaceId\"
-    where k.\"workspaceId\" = '$1' and k.\"revokedAt\" is null and k.\"expiresAt\" > now() order by k.\"createdAt\" limit 1" </dev/null
+    where k.\"workspaceId\" = '$1' and k.\"revokedAt\" is null and k.\"expiresAt\" > now() order by k.\"createdAt\" limit 1"
 }
 
 # Process helpers. Each service runs in its own session (setsid), so its pid is its group id.
