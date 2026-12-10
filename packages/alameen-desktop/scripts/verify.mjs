@@ -15,7 +15,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  PACKAGE_DIR, REPO_ROOT, alive, clientsOf, cmdline, exeName, defaultBinary, headlessOutput, hyprEval, isFailed, isReady,
+  PACKAGE_DIR, REPO_ROOT, alive, clientsOf, cmdline, descendants, exeName, defaultBinary, headlessOutput, hyprEval, isFailed, isReady,
   launch, linkAs, markedPids, pids, portsOf, readStack, sidecarPid, sleep, stopShell, waitGone, waitPhase,
 } from './lib.mjs';
 
@@ -248,14 +248,21 @@ await check('main', async () => {
     `${listeners.map((l) => `${exeName(l.pid)}@${l.addr}`).join(' ')}${bad.length ? ` NOT LOOPBACK: ${JSON.stringify(bad)}` : ''}`);
 
   step('4: a second launch on the same data dir starts nothing');
-  const before = markedPids(dataDir).sort().join(',');
+  // Postgres backends and the worker's logic-function runners come and go under the first shell, so the
+  // check is: the sidecars are the same pids, and no marked process lives outside the first shell's tree.
+  const sidecarPids = () => (readStack(dataDir)?.sidecars ?? []).map((s) => s.pid).sort().join(',');
+  const outsideFirst = () => {
+    const tree = new Set(descendants(child.pid));
+    return markedPids(dataDir).filter((p) => !tree.has(p));
+  };
+  const before = `${sidecarPids()} | outside ${outsideFirst().join(',')}`;
   const second = start({ logName: 'verify-second' });
   const secondExit = await Promise.race([second.exited, sleep(15_000).then(() => null)]);
   await sleep(2000);
-  const after = markedPids(dataDir).sort().join(',');
+  const after = `${sidecarPids()} | outside ${outsideFirst().join(',')}`;
   const firstStillReady = isReady(readStack(dataDir)?.phase) && readStack(dataDir)?.shell_pid === child.pid;
   record('4', secondExit?.code === 0 && before === after && firstStillReady,
-    `second exited ${JSON.stringify(secondExit)}, marked pids unchanged: ${before === after}, first still Ready: ${firstStillReady}`);
+    `second exited ${JSON.stringify(secondExit)}, sidecars and marked processes outside the first shell unchanged: ${before === after} (${after}), first still Ready: ${firstStillReady}`);
   if (secondExit === null) second.kill('SIGKILL');
 
   step('13: worker, then server, then postgres die');
@@ -367,6 +374,7 @@ await check('6', async () => {
   step('6: a first run killed while it makes the workspaces converges on relaunch (own fresh data dir)');
   const fresh = `${dataDir}-firstrun`;
   rmSync(fresh, { recursive: true, force: true });
+  mkdirSync(fresh, { recursive: true });
   try {
     const first = start({ dataDir: fresh });
     await waitPhase(fresh, first.pid, (p) => p?.phase === 'Provisioning' && p.detail === 'Workspaces', READY_MS);
