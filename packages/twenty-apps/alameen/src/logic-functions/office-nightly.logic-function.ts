@@ -19,6 +19,6 @@ export default defineLogicFunction({
   description: 'Nightly: posts seen in the last year from the people of each office (listingsSeen)',
   timeoutSeconds: 300,
   handler,
-  // 03:27 worker local time: the free slot between broker-nightly (03:17) and match-nightly (03:47).
+  // 03:27 worker local time: after broker-nightly (03:17), before media-file (03:30) and match-nightly (03:47).
   cronTriggerSettings: { pattern: '27 3 * * *' },
 });

@@ -220,6 +220,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // Needs broker-three-properties, broker-medium, broker-trashed-sighting and broker-our-deal first (probes A, C, D).
       // An office's ظهورات شفناها is the posts of its people by the broker rules: A (2 live posts) and C (2) make 4,
       // D's deals of ours add nothing, a second run writes nothing, and C leaving makes it 2.
       name: 'office-listings-seen',
@@ -356,8 +357,8 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/objects/people`);
         await page.reload();
         await removeProbes();
-        const left = await gql(`{ people(filter: { name: { lastName: { like: ${JSON.stringify(`%${run}`)} } } }) { totalCount } calls(filter: { name: { eq: ${JSON.stringify(call)} } }) { totalCount } }`);
-        if (left.people.totalCount || left.calls.totalCount) throw new Error(`probes still live after cleanup: ${JSON.stringify(left)}`);
+        const left = await gql(`{ people(filter: { name: { lastName: { like: ${JSON.stringify(`%${run}`)} } } }) { totalCount } calls(filter: { name: { eq: ${JSON.stringify(call)} } }) { totalCount } companies(filter: { name: { eq: ${JSON.stringify(office)} } }) { totalCount } }`);
+        if (left.people.totalCount || left.calls.totalCount || left.companies.totalCount) throw new Error(`probes still live after cleanup: ${JSON.stringify(left)}`);
         await openBrokers(page);
         for (const key of ['A', 'B']) await expectListed(page, key, false);
         await shot(page, 'cleanup-brokers');
