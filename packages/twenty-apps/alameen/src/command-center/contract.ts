@@ -36,7 +36,7 @@ export type ModuleContract = {
   events: Record<string, EventSpec<any>>;
   commands: Record<string, never>;
   decisions: Record<string, never>;
-  // The logic functions whose last run says the module is alive (slice 4 reads them).
+  // The scheduled logic functions whose last run says the module is alive (slice 4 reads them).
   health: { functions: readonly string[] };
   // Every object field the module's jobs write. No event trigger may listen to one (manifest.spec).
   writes: readonly Write[];

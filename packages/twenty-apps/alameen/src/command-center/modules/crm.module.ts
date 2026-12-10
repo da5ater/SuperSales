@@ -74,7 +74,8 @@ export const crm = defineModule({
   },
   commands: {},
   decisions: {},
-  health: { functions: Object.values(LOGIC_FUNCTION) },
+  // The cron jobs only: the trigger functions run on human edits, so their silence says nothing (manifest.spec).
+  health: { functions: [LOGIC_FUNCTION.matchRecent, LOGIC_FUNCTION.matchNightly, LOGIC_FUNCTION.listingFreshness, LOGIC_FUNCTION.areaPriceRollup] },
   // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
   writes: [
     'match.*', // match-recent, match-nightly: create, dismiss, restore

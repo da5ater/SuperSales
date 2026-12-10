@@ -42,6 +42,7 @@ type Manifest = {
     universalIdentifier: string;
     name: string;
     databaseEventTriggerSettings?: { eventName: string; updatedFields?: string[] };
+    cronTriggerSettings?: { pattern: string };
   }[];
   pageLayouts?: { name: string; type: string; objectUniversalIdentifier: string; tabs?: Tab[] }[];
   pageLayoutTabs?: Tab[];
@@ -249,6 +250,16 @@ describe('command center events', () => {
     const missing = declared.flatMap(({ type, source }) => ('jobs' in source ? source.jobs.filter((id) => !functions.has(id)).map((id) => `${type}: ${id}`) : []));
 
     expect(missing).toEqual([]);
+  });
+
+  // Slice 4 reads a module as dead when a health function has not run lately, so only functions on a schedule
+  // belong there, and every one of them belongs to some module.
+  it('checks the health of exactly the app\'s scheduled functions', () => {
+    const scheduled = manifest.logicFunctions.filter((f) => f.cronTriggerSettings).map((f) => f.universalIdentifier);
+    const health = MODULES.flatMap((module) => module.health.functions);
+
+    expect(scheduled.length).toBeGreaterThan(0);
+    expect([...health].sort()).toEqual([...scheduled].sort());
   });
 
   // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for
