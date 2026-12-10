@@ -82,6 +82,11 @@ describe('isHidden', () => {
     expect(isHidden(entry, { name: 'k', action: 'SKIPPED', until: null, version: 'v0' }, NOW)).toBe(false);
     expect(isHidden(entry, undefined, NOW)).toBe(false);
   });
+
+  it('reads a skip whose version Twenty stored as null like an empty version', () => {
+    expect(isHidden({ key: 'k', version: '' }, { name: 'k', action: 'SKIPPED', until: null, version: null }, NOW)).toBe(true);
+    expect(isHidden({ key: 'k', version: 'v1' }, { name: 'k', action: 'SKIPPED', until: null, version: null }, NOW)).toBe(false);
+  });
 });
 
 describe('parseKey', () => {

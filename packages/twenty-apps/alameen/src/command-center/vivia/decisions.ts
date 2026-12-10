@@ -27,8 +27,9 @@ export const VIVIA_DECISIONS: Record<'listing.notReady', DecisionSpec> = {
         const missing = listing.viviaMissing ?? [];
         return {
           recordId: listing.id,
-          // The checklist is the item: a skip holds until what is missing changes.
-          version: [...missing].sort().join(','),
+          // The checklist is the item: a skip holds until what is missing changes. An unchecked listing needs a
+          // version that is not empty: Twenty stores '' as null, and a skip would never match it.
+          version: [...missing].sort().join(',') || 'unchecked',
           line: about('عرض مش جاهز لفيفيا', listing.name ?? ''),
           // Not yet checked by the readiness job: false with nothing listed.
           detail: missing.map((item) => LABEL[item] ?? item).join(' · ') || 'لسه متراجعش',

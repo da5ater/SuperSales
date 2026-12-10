@@ -25,7 +25,8 @@ export type Source = { module: Pick<ModuleContract, 'id' | 'label'>; type: strin
 export const isHidden = (entry: Pick<QueueEntry, 'key' | 'version'>, mark: Mark | undefined, now: Date) => {
   if (!mark) return false;
   if (mark.action === 'SNOOZED') return mark.until !== null && new Date(mark.until).getTime() > now.getTime();
-  return mark.version === entry.version;
+  // Twenty stores an empty text as null, so the two read alike.
+  return (mark.version ?? '') === entry.version;
 };
 
 // Every module's open items in one list: hidden ones dropped, the rest ranked, the top TOP returned with the

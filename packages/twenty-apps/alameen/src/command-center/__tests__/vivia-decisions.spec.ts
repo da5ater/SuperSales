@@ -17,7 +17,7 @@ describe('listing.notReady', () => {
 
     expect(first).toMatchObject({ recordId: 'l1', line: 'عرض مش جاهز لفيفيا: ⁨شقة (عينة)⁩', detail: 'ناقص السعر · ناقص عدد الأوض', money: { amount: 3_000_000, currency: 'EGP' }, dueAt: null, open: { subject: 'listing', id: 'l1' } });
     expect(first.version).toBe('PRICE,ROOMS');
-    expect(second).toMatchObject({ detail: 'لسه متراجعش', money: { amount: null } });
+    expect(second).toMatchObject({ detail: 'لسه متراجعش', money: { amount: null }, version: 'unchecked' });
     expect(VIVIA_DECISIONS['listing.notReady'].approve).toBeNull();
   });
 });
