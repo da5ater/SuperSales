@@ -101,6 +101,18 @@ export default defineObject({
     manyToOne(F.property, 'property', 'العقار', 'IconBuildingCommunity', { object: PROPERTY.object, field: PROPERTY_B9.media }),
     manyToOne(F.listing, 'listing', 'العرض', 'IconTag', { object: LISTING.object, field: LISTING_B9.media }),
     oneToMany(F.sends, 'sends', 'اتبعت لمين', 'IconSend', { object: MEDIA_SEND.object, field: MEDIA_SEND.field.media }),
+    {
+      // Written by the media-file function for photos: a WebP 480 px on its long side.
+      universalIdentifier: F.thumbnail,
+      name: 'thumbnail',
+      type: FieldType.FILES,
+      label: 'صورة صغيرة',
+      description: 'محسوبة من الصورة',
+      icon: 'IconPhotoDown',
+      universalSettings: { maxNumberOfValues: 1 },
+    },
+    integer(F.widthPx, 'widthPx', 'العرض بالبكسل', 'IconArrowAutofitWidth', 'محسوب من الصورة'),
+    integer(F.heightPx, 'heightPx', 'الطول بالبكسل', 'IconArrowAutofitHeight', 'محسوب من الصورة'),
     ...arabicDefaultFields(F),
   ],
 });

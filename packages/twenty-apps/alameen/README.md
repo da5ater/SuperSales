@@ -14,6 +14,10 @@ the root workspaces.
   whether Vivia may say it. A new field on any of them fails `yarn typecheck` or `yarn test` until it is
   classified there. Anything that hands her data goes through `viviaQuery` and `buildViviaContext`
   (`src/vivia/context.ts`), never its own query.
+- Media files: the `media-file` function hashes every upload, destroys a second copy of the same bytes (the
+  app role can destroy Media and nothing else, since only a destroy deletes a stored file) and makes photo
+  thumbnails with `sharp`. sharp is a production dependency loaded at run time (`src/media/thumbnail.ts`),
+  never bundled; `yarn test` fails if the bundle inlines it.
 
 ## Make it ours
 

@@ -136,6 +136,9 @@ export const MEDIA_SAYABILITY = {
   property: 'PRIVATE',
   listing: { gate: 'listingId' },
   sends: 'PRIVATE',
+  thumbnail: FILE,
+  widthPx: 'SAYABLE',
+  heightPx: 'SAYABLE',
 } as const satisfies Registry<typeof MEDIA>;
 
 export const POST_SAYABILITY = {

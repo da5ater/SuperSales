@@ -67,11 +67,13 @@ const HIDDEN_DEFAULT_FIELDS = new Set([
 ]);
 
 let manifest: Manifest;
+let outputDir: string;
 
 beforeAll(async () => {
   const result = await appBuild({ appPath: APP_PATH });
 
   if (!result.success) throw new Error(result.error.message);
+  outputDir = result.data.outputDir;
   manifest = JSON.parse(
     readFileSync(join(result.data.outputDir, 'manifest.json'), 'utf8'),
   );
@@ -237,6 +239,15 @@ describe('alameen manifest', () => {
 
     expect(mismatched).toEqual([]);
   });
+
+  // sharp's native binary cannot be bundled: the function must load it at run time from the deps layer
+  // (src/media/thumbnail.ts). Bundled, it builds fine and fails only when a photo arrives.
+  it('leaves sharp out of the media-file bundle', () => {
+    const bundle = readFileSync(join(outputDir, 'src/logic-functions/media-file.logic-function.mjs'), 'utf8');
+
+    expect(bundle).toContain('createRequire(import.meta.url)("sharp")');
+    expect(bundle.length).toBeLessThan(100_000);
+  });
 });
 
 // The command center's rules for where events come from (#85, src/command-center/contract.ts).
@@ -355,9 +366,16 @@ describe('command center events', () => {
         const created = call.startsWith('create');
         if (created ? !writes.includes(`${object}.*`) : !writes.some((w) => w.startsWith(`${object}.`))) missing.add(`${object}${created ? '.*' : ''} (${file.slice(src.length + 1)})`);
       }
-      for (const [, verb, plural] of code.matchAll(/mutation[^`]*?\b(update|restore|delete|destroy)(\w+?)\(filter/g)) {
-        const object = MODULE_OBJECT[lower(plural)] ?? lower(plural);
-        if (!writes.some((w) => w.startsWith(`${object}.`))) missing.add(`${object} (${verb}, ${file.slice(src.length + 1)})`);
+      // By filter (plural) or by id (singular), in a string not sent to the metadata API (menus, widgets: no
+      // record rows). A trash or restore writes deletedAt; a destroy, the whole row.
+      const records = /(?<!metadata\()([`'])mutation(?:(?!\1)[\s\S])*?\b(update|restore|delete|destroy)(\w+?)\((?:filter|id)\b/g;
+      for (const [, , verb, name] of code.matchAll(records)) {
+        const object = MODULE_OBJECT[lower(name)] ?? lower(name);
+        const listed =
+          verb === 'update'
+            ? writes.some((w) => w.startsWith(`${object}.`))
+            : writes.includes(`${object}.*`) || (verb !== 'destroy' && writes.includes(`${object}.deletedAt`));
+        if (!listed) missing.add(`${object} (${verb}, ${file.slice(src.length + 1)})`);
       }
     }
 

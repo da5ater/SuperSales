@@ -33,7 +33,17 @@ export const png = ([r, g, b]) => {
   const rows = Buffer.concat(Array.from({ length: 16 }, () => Buffer.from([0, ...Array.from({ length: 16 }, () => [r, g, b]).flat()])));
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 };
-const randomPng = () => png([...randomBytes(3)]);
+// Distinct bytes per call: a random colour and a random text chunk the decoder ignores.
+const randomPng = () => {
+  const image = png([...randomBytes(3)]);
+  const text = Buffer.from(`tEXtprobe\0${randomBytes(8).toString('hex')}`);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(text.length - 4);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(text));
+  return Buffer.concat([image.subarray(0, 33), length, text, crc, image.subarray(33)]);
+};
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const uuidV5 = (name, namespace) => {
   const h = createHash('sha1').update(Buffer.from(namespace.replace(/-/g, ''), 'hex')).update(name).digest();
   h[6] = (h[6] & 0x0f) | 0x50;
@@ -42,11 +52,12 @@ const uuidV5 = (name, namespace) => {
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 };
 // uid('media.file') in the app's src/ids.ts.
-const MEDIA_FILE_FIELD = uuidV5('media.file', '723f1765-8d4f-4f03-b568-12cbc34d2d2c');
+const APP_ID = '723f1765-8d4f-4f03-b568-12cbc34d2d2c';
+const MEDIA_FILE_FIELD = uuidV5('media.file', APP_ID);
 
 export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const APP = join(DEV, '../../packages/twenty-apps/alameen');
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const run = Date.now();
   const probe = { property: `عقار فيفيا تجربة ${run}`, listing: `عرض فيفيا تجربة ${run}`, media: `ملف تجربة ${run}` };
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
@@ -82,6 +93,11 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
     }
     throw new Error(`waited ${seconds}s for ${what}; last saw ${JSON.stringify(last)}`);
   };
+  const mediaRow = async (id) =>
+    (await graphql(OURS, `{ medias(filter: { id: { eq: "${id}" }, and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) {
+      edges { node { id deletedAt checksum widthPx heightPx file { url } thumbnail { url } } } } }`)).medias.edges[0]?.node ?? null;
+  const liveWithChecksum = async (hash) =>
+    (await graphql(OURS, `{ medias(filter: { checksum: { eq: "${hash}" } }) { edges { node { id } } } }`)).medias.edges.map((e) => e.node.id);
   const readinessOf = async (id) =>
     (await graphql(OURS, `{ listing(filter: { id: { eq: "${id}" } }) { viviaReady viviaMissing } }`)).listing;
   const probeListingId = async () =>
@@ -96,7 +112,25 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
     catch { throw new Error(`expected: ${what}`); }
   };
 
-  return [
+  // Removes the probes: media destroyed (so their files go too), their tasks, any Match the match jobs made
+  // of the probe listing, the listing and property soft-deleted, and their events in الأحداث. Also run after a
+  // failed step (verify.mjs), so it reads every id it needs before deleting anything.
+  const ids = async (plural, filter) =>
+    (await graphql(OURS, `{ ${plural}(filter: ${filter}) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
+  const removeProbes = async () => {
+    const listings = await ids('listings', `{ name: { eq: ${JSON.stringify(probe.listing)} } }`);
+    const properties = await ids('properties', `{ name: { eq: ${JSON.stringify(probe.property)} } }`);
+    const matches = listings.length ? await ids('matches', `{ listingId: { in: ${JSON.stringify(listings)} } }`) : [];
+    await graphql(OURS, `mutation { deleteTasks(filter: { title: { like: ${JSON.stringify(`%${probe.media}%`)} } }) { id } }`);
+    await graphql(OURS, `mutation { destroyMedias(filter: { name: { eq: ${JSON.stringify(probe.media)} },
+      and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { id } }`);
+    if (matches.length) await graphql(OURS, `mutation { deleteMatches(filter: { id: { in: ${JSON.stringify(matches)} } }) { id } }`);
+    await graphql(OURS, `mutation { deleteListings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { id } }`);
+    await graphql(OURS, `mutation { deleteProperties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { id } }`);
+    await removeEventsAbout([...listings, ...properties, ...matches]);
+  };
+
+  const steps = [
     {
       // The tab lists the six photos in shot order, never the paper scan, the post with its link and both
       // questions, one with no answer. A reload first, so every row comes from the server.
@@ -140,12 +174,11 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
           areaId: "a1a00000-0000-4000-8000-000001000001", sizeM2: 110, rooms: 3, floor: 0, finishing: LUX, licenceStatus: LICENSED }) { id } }`);
         const { createListing: listing } = await graphql(OURS, `mutation { createListing(data: { name: ${JSON.stringify(probe.listing)},
           propertyId: "${property.id}", askingPrice: { amountMicros: 1500000000000, currencyCode: "EGP" }, lastConfirmedAt: "${daysAgo(1)}" }) { id } }`);
-        // A media counts once it is hashed; until the media-file function does that, the probe sets a checksum.
-        const hashed = () => ({ checksum: randomBytes(32).toString('hex') });
+        // A media counts once the media-file function has hashed it, a few seconds after it is created.
         for (const shot of ['LIVING_ROOM', 'KITCHEN', 'BATH', 'VIEW', 'BUILDING']) {
-          await createMedia({ listingId: listing.id, kind: 'PHOTO', stage: 'EDITED', shot, visibility: 'PUBLIC', ...hashed() });
+          await createMedia({ listingId: listing.id, kind: 'PHOTO', stage: 'EDITED', shot, visibility: 'PUBLIC' });
         }
-        const video = await createMedia({ listingId: listing.id, kind: 'VIDEO', stage: 'EDITED', visibility: 'INTERNAL', ...hashed() });
+        const video = await createMedia({ listingId: listing.id, kind: 'VIDEO', stage: 'EDITED', visibility: 'INTERNAL' });
         const missing = (items) => (r) => JSON.stringify([...(r.viviaMissing ?? [])].sort()) === JSON.stringify([...items].sort());
 
         await until('the probe to lack only the edited video', () => readinessOf(listing.id), missing(['EDITED_VIDEO']));
@@ -156,7 +189,10 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await graphql(OURS, `mutation { updateMedia(id: "${video}", data: { visibility: PUBLIC }) { id } }`);
         await until('the probe to be ready', () => readinessOf(listing.id), (r) => r.viviaReady === true && missing([])(r));
         await openViviaTab(page, listing.id);
-        await page.getByText('الصور', { exact: true }).first().waitFor();
+        // The record's name and the الناقص card first: both come from the record the chip would come from, so
+        // once they show, an absent chip is absent, not unrendered yet.
+        await visible(page, probe.listing, 'the probe listing\'s name');
+        await visible(page, 'الناقص', 'the الناقص card');
         if (await page.getByText('ناقص فيديو متعدل', { exact: true }).count()) throw new Error('the page still shows ناقص فيديو متعدل on a ready listing');
         await shot(page, 'listing-checklist-ready');
 
@@ -172,15 +208,70 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // Removes the probes: media destroyed (so their files go too), the listing and property soft-deleted.
+      // The same photo uploaded twice keeps one file: the second Media is destroyed (its stored file answers 404
+      // after), and one DUPLICATE_MEDIA task, with an id from the destroyed media, names the kept one. The same
+      // bytes uploaded after the original was trashed bring the original back. Two uploads of new bytes at once
+      // end as one. A rerun of the function on the kept media writes nothing.
+      name: 'media-dedupe',
+      async run() {
+        const bytes = randomPng();
+        const hash = sha256(bytes);
+        const first = await createMedia({ kind: 'PHOTO' }, bytes);
+        await until('the first upload to be hashed', () => mediaRow(first), (m) => m?.checksum === hash);
+
+        const second = await createMedia({ kind: 'PHOTO' }, bytes);
+        const secondUrl = (await mediaRow(second))?.file?.[0]?.url;
+        if (!secondUrl) throw new Error('the second upload was gone before its file url could be read');
+        await until('the second upload to be destroyed', () => mediaRow(second), (m) => m === null);
+        if (JSON.stringify(await liveWithChecksum(hash)) !== JSON.stringify([first])) throw new Error('the first upload is not the one media left with these bytes');
+        if ((await fetch(secondUrl)).status !== 404) throw new Error('the destroyed duplicate\'s file is still served');
+        const taskId = uuidV5(`mediaDuplicate.${second}`, APP_ID);
+        const { tasks } = await graphql(OURS, `{ tasks(filter: { id: { eq: "${taskId}" } }) { edges { node { title taskKind
+          taskTargets { edges { node { targetMediaId } } } } } } }`);
+        const task = tasks.edges[0]?.node;
+        if (task?.taskKind !== 'DUPLICATE_MEDIA' || task.taskTargets.edges[0]?.node.targetMediaId !== first) {
+          throw new Error(`expected one DUPLICATE_MEDIA task naming the kept media; found ${JSON.stringify(task)}`);
+        }
+        console.log(`     task: ${task.title}`);
+
+        const rerun = await runJob('media-file', { recordId: first });
+        if (rerun.outcome !== 'unchanged') throw new Error(`a rerun on the kept media did ${rerun.outcome}; it must write nothing`);
+
+        await graphql(OURS, `mutation { deleteMedia(id: "${first}") { id } }`);
+        const third = await createMedia({ kind: 'PHOTO' }, bytes);
+        await until('the re-upload to be destroyed and the trashed original restored', async () => [await mediaRow(third), await mediaRow(first)],
+          ([t, f]) => t === null && f?.deletedAt === null);
+
+        const raceBytes = randomPng();
+        await Promise.all([createMedia({ kind: 'PHOTO' }, raceBytes), createMedia({ kind: 'PHOTO' }, raceBytes)]);
+        await until('two uploads at once to end as one media', async () =>
+          (await graphql(OURS, `{ medias(filter: { name: { eq: ${JSON.stringify(probe.media)} }, checksum: { is: NULL } }) { edges { node { id } } } }`)).medias.edges.length === 0
+            ? (await liveWithChecksum(sha256(raceBytes))).length
+            : -1,
+        (n) => n === 1);
+      },
+    },
+    {
+      // A new photo gets a WebP thumbnail (at most 480 px, under 40 KB) and its size in pixels.
+      name: 'media-thumbnail',
+      async run() {
+        const id = await createMedia({ kind: 'PHOTO' });
+        const media = await until('the photo\'s thumbnail', () => mediaRow(id), (m) => (m?.thumbnail?.length ?? 0) > 0);
+        const webp = Buffer.from(await (await fetch(media.thumbnail[0].url)).arrayBuffer());
+        if (webp.subarray(0, 4).toString() !== 'RIFF' || webp.subarray(8, 12).toString() !== 'WEBP') throw new Error('the thumbnail is not a WebP');
+        if (webp.length >= 40 * 1024) throw new Error(`the thumbnail is ${webp.length} bytes`);
+        if (media.widthPx !== 16 || media.heightPx !== 16) throw new Error(`size ${media.widthPx}x${media.heightPx}, expected 16x16`);
+        console.log(`     thumbnail ${webp.length} bytes`);
+      },
+    },
+    {
       name: 'cleanup-listing-media',
       async run() {
-        await graphql(OURS, `mutation { destroyMedias(filter: { name: { eq: ${JSON.stringify(probe.media)} },
-          and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { id } }`);
-        await graphql(OURS, `mutation { deleteListings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { id } }`);
-        await graphql(OURS, `mutation { deleteProperties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { id } }`);
+        await removeProbes();
         if (await probeListingId()) throw new Error('the probe listing is still live after cleanup');
       },
     },
   ];
+  steps.cleanup = removeProbes;
+  return steps;
 };
