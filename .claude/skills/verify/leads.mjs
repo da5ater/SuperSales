@@ -45,7 +45,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     property: `عقار اتنقل تجربة ${run}`,
   };
   const matchName = (offer) => `${probe.buyer} ← ${offer}`;
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const ids = { buyer: null, seller: null, wish: null };
 
@@ -153,6 +153,8 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const offerIds = async (plural) =>
       (await gql(`{ ${plural}(filter: { name: { in: ${JSON.stringify(plural === 'listings' ? offers : posts)} }, ${ANY_STATE} }) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
     const [listingIds, sightingIds] = [await offerIds('listings'), await offerIds('sightings')];
+    const peopleIds = (await gql(`{ people(filter: { or: [${[buyer, seller].map((p) => `{ name: { firstName: { eq: ${JSON.stringify(p.first)} }, lastName: { eq: ${JSON.stringify(p.last)} } } }`).join(', ')}], ${ANY_STATE} }) { edges { node { id } } } }`)).people.edges.map((e) => e.node.id);
+    const propertyIds = (await gql(`{ properties(filter: { name: { eq: ${JSON.stringify(probe.property)} }, ${ANY_STATE} }) { edges { node { id } } } }`)).properties.edges.map((e) => e.node.id);
     // Wish and offers first: a match job restores a trashed Match whose wish and offer are live (as dismissed),
     // so its Matches go to the trash only once they are.
     await remove('wishes', 'Wish', `{ name: { eq: ${JSON.stringify(probe.wish)} } }`);
@@ -170,6 +172,12 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     for (const p of [buyer, seller]) {
       await remove('people', 'Person', `{ name: { firstName: { eq: ${JSON.stringify(p.first)} }, lastName: { eq: ${JSON.stringify(p.last)} } } }`);
     }
+    // The probes' events, trashed Matches' included: a Match of a probe sighting names only the sample buyer.
+    const anySide = [['wishId', wishes], ...bySide].filter(([, list]) => list.length);
+    const matchIds = anySide.length
+      ? (await gql(`{ matches(filter: { or: [${anySide.map(([field, list]) => `{ ${field}: { in: ${JSON.stringify(list)} } }`).join(', ')}], ${ANY_STATE} }, first: 200) { edges { node { id } } } }`)).matches.edges.map((e) => e.node.id)
+      : [];
+    await removeEventsAbout([...peopleIds, ...propertyIds, ...wishes, ...listingIds, ...sightingIds, ...matchIds]);
   };
 
   const steps = [

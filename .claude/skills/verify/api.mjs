@@ -48,5 +48,19 @@ export const workspaceApi = ({ SERVER, DEV }) => {
     console.log(`     ${name}: ${JSON.stringify(result.data)}`);
     return result.data;
   };
-  return { graphql, metadata, runJob };
+  // Soft-deletes our workspace's events about any of `ids` (as subject, person, listing or property), so a
+  // probe's events leave الأحداث with it. A probe's create and edits fire events (B17) that outlive the probe.
+  // Safe to run twice; one read and one delete per 200 events.
+  const removeEventsAbout = async (ids) => {
+    const about = JSON.stringify([...new Set(ids.filter(Boolean))]);
+    if (about === '[]') return;
+    const filter = `{ or: [${['subjectId', 'personId', 'listingId', 'propertyId'].map((field) => `{ ${field}: { in: ${about} } }`).join(', ')}] }`;
+    for (;;) {
+      const { opsEvents } = await graphql(OURS, `{ opsEvents(filter: ${filter}, first: 200) { edges { node { id } } } }`);
+      const found = opsEvents.edges.map((e) => e.node.id);
+      if (found.length) await graphql(OURS, `mutation { deleteOpsEvents(filter: { id: { in: ${JSON.stringify(found)} } }) { id } }`);
+      if (found.length < 200) return;
+    }
+  };
+  return { graphql, metadata, runJob, removeEventsAbout };
 };

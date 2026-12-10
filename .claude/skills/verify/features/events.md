@@ -21,7 +21,7 @@ The command center's event list (#85, slice 1). Each row is one thing that happe
 - **Listing.** `events-listing-created`: a listing made through the API gets crm.listing.created (listing, property and owner linked); a price edit one crm.listing.price_changed with both prices; an edit of `negotiable` none. Both rows show after a reload.
 - **Match.** `events-match-created`: a wish for the probe buyer gets crm.wish.created; match-recent matches it with the probe listing and the Match has exactly one crm.match.created when the run returns.
 - **Replay.** `events-replay`: the stage move's trigger payload run twice more writes nothing (`emitted: 0`), still one row; a second match-recent run adds no event about the buyer.
-- **Cleanup.** `cleanup-events`: soft-deletes the probes and the events whose line holds the run's stamp; the stage row is gone after a reload.
+- **Cleanup.** `cleanup-events`: soft-deletes the probes, the events about them or their Matches, and the events whose line holds the run's stamp; the stage row is gone after a reload.
 
 `--only sign-in,events-stage-change,events-listing-created,events-match-created,events-replay,cleanup-events`.
 

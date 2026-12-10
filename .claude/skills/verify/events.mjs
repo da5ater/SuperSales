@@ -22,7 +22,7 @@ export const eventsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     listing: `عرض أحداث تجربة ${run}`,
     wish: `طلب أحداث تجربة ${run}`,
   };
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const ids = { buyer: null, listing: null, wish: null, stageEvent: null };
 
@@ -86,6 +86,12 @@ export const eventsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     };
     const wishes = (await gql(`{ wishes(filter: { name: { eq: ${JSON.stringify(probe.wish)} }, ${ANY_STATE} }) { edges { node { id } } } }`)).wishes.edges.map((e) => e.node.id);
     const listings = (await gql(`{ listings(filter: { name: { eq: ${JSON.stringify(probe.listing)} }, ${ANY_STATE} }) { edges { node { id } } } }`)).listings.edges.map((e) => e.node.id);
+    const people = (await gql(`{ people(filter: { name: { firstName: { eq: ${JSON.stringify(buyer.first)} }, lastName: { eq: ${JSON.stringify(buyer.last)} } }, ${ANY_STATE} }) { edges { node { id } } } }`)).people.edges.map((e) => e.node.id);
+    // Twenty rejects an empty "in" list, so a side with no probe is left out of the filter.
+    const sides = [['wishId', wishes], ['listingId', listings]].filter(([, list]) => list.length);
+    const matches = sides.length
+      ? (await gql(`{ matches(filter: { or: [${sides.map(([field, list]) => `{ ${field}: { in: ${JSON.stringify(list)} } }`).join(', ')}], ${ANY_STATE} }, first: 200) { edges { node { id } } } }`)).matches.edges.map((e) => e.node.id)
+      : [];
     await remove('wishes', 'deleteWishes', `{ name: { eq: ${JSON.stringify(probe.wish)} } }`);
     await remove('listings', 'deleteListings', `{ name: { eq: ${JSON.stringify(probe.listing)} } }`);
     for (const wishId of wishes) {
@@ -95,7 +101,8 @@ export const eventsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     // The sample wish (وسط البلد, 1M to 2M) matches the probe listing too.
     if (listings.length) await remove('matches', 'deleteMatches', `{ listingId: { in: ${JSON.stringify(listings)} } }`);
     await remove('people', 'deletePeople', `{ name: { firstName: { eq: ${JSON.stringify(buyer.first)} }, lastName: { eq: ${JSON.stringify(buyer.last)} } } }`);
-    // Every event line names its record, so the probe events are the ones whose line holds this run's stamp.
+    // The events about the probes, and any other whose line holds this run's stamp (every line names its record).
+    await removeEventsAbout([...people, ...wishes, ...listings, ...matches]);
     await remove('opsEvents', 'deleteOpsEvents', `{ name: { like: "%تجربة ${run}%" } }`);
   };
 
