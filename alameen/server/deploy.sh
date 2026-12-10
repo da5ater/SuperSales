@@ -55,10 +55,13 @@ image_tag() {
 IMAGE="${IMAGE:-$(image_tag)}"
 [[ "$IMAGE" =~ ^[a-z0-9._/-]+:[A-Za-z0-9._-]+$ ]] || die "bad image tag '$IMAGE'"
 
-STATE="$HOME/.config/alameen-server/$(echo "$TARGET" | tr -c 'A-Za-z0-9.@_-' '_')"
+STATE="$HOME/.config/alameen-server/$(printf %s "$TARGET" | tr -c 'A-Za-z0-9.@_-' '_')"
 install -d -m 0700 "$STATE" "$STATE/run"
 read -r -a SSH_EXTRA <<<"${ALAMEEN_SSH_OPTS:-}"
-SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=15 "${SSH_EXTRA[@]}")
+# One shared connection: the box's firewall rate-limits new SSH connections (ufw limit: 6 in 30 s, then a block),
+# and a deploy makes dozens of ssh calls.
+SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=15
+  -o ControlMaster=auto -o "ControlPath=$HOME/.cache/alameen-ssh-%C" -o ControlPersist=120 "${SSH_EXTRA[@]}")
 box() { ssh "${SSH_OPTS[@]}" "$TARGET" "$@"; }
 dc_box() { box "docker compose -f /opt/alameen/compose.yml $*"; }
 sql_box() { printf '%s' "$1" | box "docker compose -f /opt/alameen/compose.yml exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -tA"; }
@@ -71,9 +74,13 @@ box 'bash -s' <"$HERE/box-setup.sh" || die "box setup failed"
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   [ "$IMAGE" = "$(image_tag)" ] || die "image $IMAGE is not on this laptop"
   [ -z "$(git -C "$REPO_ROOT" status --porcelain -- "${IMAGE_SOURCES[@]}")" ] || die "the image's sources have uncommitted changes: the tag would not match its contents"
+  # Twenty refuses to start unless APP_VERSION is semver; it is the upstream release this fork is on.
+  TWENTY_VERSION="$(grep -oE "'[0-9]+\.[0-9]+\.[0-9]+'" "$REPO_ROOT/packages/twenty-server/src/engine/core-modules/upgrade/constants/twenty-current-version.constant.ts" | tr -d "'")"
+  [ -n "$TWENTY_VERSION" ] || die "no TWENTY_CURRENT_VERSION in twenty-server"
   log "building $IMAGE (twenty server and front; about 20 minutes, needs ~6 GB RAM)"
-  flock "$TMPDIR/heavy.lock" docker build --target twenty -f "$REPO_ROOT/packages/twenty-docker/twenty/Dockerfile" \
-    --build-arg APP_VERSION="${IMAGE#*:}" -t "$IMAGE" "$REPO_ROOT" >"$STATE/image-build.log" 2>&1 \
+  # --network host: the build container's own DNS dropped lookups (EAI_AGAIN) under yarn's ~2,500 parallel fetches.
+  flock "$TMPDIR/heavy.lock" docker build --network host --target twenty -f "$REPO_ROOT/packages/twenty-docker/twenty/Dockerfile" \
+    --build-arg APP_VERSION="$TWENTY_VERSION" -t "$IMAGE" "$REPO_ROOT" >"$STATE/image-build.log" 2>&1 \
     || { tail -n 30 "$STATE/image-build.log" >&2; die "image build failed (log: $STATE/image-build.log)"; }
 fi
 if box "docker image inspect $IMAGE >/dev/null 2>&1"; then
@@ -139,6 +146,10 @@ if [ ! -f "$ACCOUNTS" ]; then
   log "made this box's logins: $ACCOUNTS"
 fi
 workspaces="$(sql_box 'select count(*) from core.workspace')"
+ours_name="$(node -p 'require(process.argv[1]).ours.workspace' "$ACCOUNTS")"
+if [ "$workspaces" != 0 ] && [ -z "$(sql_box "select id from core.workspace where \"displayName\" = '$ours_name'")" ]; then
+  die "the box has $workspaces workspace(s) but not $ours_name: a first run stopped half-way. On a box with no real data yet: ssh $TARGET docker compose -f /opt/alameen/compose.yml down -v, then rerun"
+fi
 if [ "$workspaces" = 0 ]; then
   log "first run: making the workspaces through Twenty's sign-up"
   box "cat > /tmp/alameen-accounts.json && chmod 644 /tmp/alameen-accounts.json" <"$ACCOUNTS"
@@ -146,7 +157,7 @@ if [ "$workspaces" = 0 ]; then
   dc_box "cp /tmp/alameen-accounts.json server:/tmp/accounts.json && docker compose -f /opt/alameen/compose.yml cp /tmp/alameen-create-workspaces.cjs server:/tmp/create-workspaces.cjs" >/dev/null
   dc_box "exec -T -e ALAMEEN_ACCOUNTS=/tmp/accounts.json -e TWENTY_SERVER_DIST=/app/packages/twenty-server/dist server node /tmp/create-workspaces.cjs" >"$STATE/create-workspaces.log" 2>&1 \
     || { cat "$STATE/create-workspaces.log" >&2; die "workspace sign-up failed"; }
-  box "rm -f /tmp/alameen-accounts.json /tmp/alameen-create-workspaces.cjs"; dc_box "exec -T server rm -f /tmp/accounts.json /tmp/create-workspaces.cjs"
+  box "rm -f /tmp/alameen-accounts.json /tmp/alameen-create-workspaces.cjs"; dc_box "exec -T -u root server rm -f /tmp/accounts.json /tmp/create-workspaces.cjs"
   cat "$STATE/create-workspaces.log"
 fi
 

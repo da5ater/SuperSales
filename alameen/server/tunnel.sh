@@ -7,7 +7,7 @@
 set -euo pipefail
 TARGET="${1:?usage: tunnel.sh <ssh-target> <command...>}"; shift
 [ $# -gt 0 ] || { echo "usage: tunnel.sh <ssh-target> <command...>" >&2; exit 2; }
-STATE="$HOME/.config/alameen-server/$(echo "$TARGET" | tr -c 'A-Za-z0-9.@_-' '_')"
+STATE="$HOME/.config/alameen-server/$(printf %s "$TARGET" | tr -c 'A-Za-z0-9.@_-' '_')"
 [ -f "$STATE/alameen.env" ] || { echo "FAIL: no $STATE/alameen.env: run alameen/server/deploy.sh $TARGET first" >&2; exit 1; }
 port() { grep "^$1=" "$STATE/alameen.env" | cut -d= -f2; }
 for p in $(port SERVER_PORT) $(port PG_PORT) $(port REDIS_PORT); do
@@ -15,6 +15,8 @@ for p in $(port SERVER_PORT) $(port PG_PORT) $(port REDIS_PORT); do
 done
 read -r -a SSH_EXTRA <<<"${ALAMEEN_SSH_OPTS:-}"
 SOCK="$STATE/tunnel.sock"
+# Its own master connection: the forwards live and die with this command, and it is one connection against the
+# box's SSH rate limit.
 ssh -o BatchMode=yes -o ExitOnForwardFailure=yes "${SSH_EXTRA[@]}" -f -N -M -S "$SOCK" \
   -L "127.0.0.1:$(port SERVER_PORT):127.0.0.1:3000" -L "127.0.0.1:$(port PG_PORT):127.0.0.1:5432" -L "127.0.0.1:$(port REDIS_PORT):127.0.0.1:6379" "$TARGET"
 trap 'ssh -S "$SOCK" -O exit "$TARGET" >/dev/null 2>&1 || true' EXIT
