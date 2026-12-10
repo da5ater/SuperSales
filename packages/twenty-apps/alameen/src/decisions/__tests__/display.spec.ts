@@ -26,6 +26,15 @@ describe('dueText', () => {
     expect(dueText(new Date(NOW.getTime() + 3_600_000).toISOString(), NOW)).toBe('النهارده');
     expect(dueText(null, NOW)).toBeNull();
   });
+
+  it('counts calendar days: due yesterday at 18:00 seen at 09:00 is a day late, due earlier today is not', () => {
+    const morning = new Date('2026-12-10T09:00:00');
+
+    expect(dueText(new Date('2026-12-09T18:00:00').toISOString(), morning)).toBe('متأخر يوم');
+    expect(dueText(new Date('2026-12-09T23:59:00').toISOString(), new Date('2026-12-10T00:01:00'))).toBe('متأخر يوم');
+    expect(dueText(new Date('2026-12-10T00:30:00').toISOString(), new Date('2026-12-10T23:00:00'))).toBe('النهارده');
+    expect(dueText(new Date('2026-12-07T18:00:00').toISOString(), morning)).toBe('متأخر ٣ أيام');
+  });
 });
 
 describe('snoozeChoices', () => {
