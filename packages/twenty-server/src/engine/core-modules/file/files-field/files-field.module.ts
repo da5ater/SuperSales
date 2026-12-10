@@ -6,6 +6,7 @@ import { FileStorageModule } from 'src/engine/core-modules/file-storage/file-sto
 import { FileUrlModule } from 'src/engine/core-modules/file/file-url/file-url.module';
 import { FilesFieldDeletionJob } from 'src/engine/core-modules/file/files-field/jobs/files-field-deletion.job';
 import { FilesFieldDeletionListener } from 'src/engine/core-modules/file/files-field/listeners/files-field-deletion.listener';
+import { FilesFieldReplacementListener } from 'src/engine/core-modules/file/files-field/listeners/files-field-replacement.listener';
 import { FilesFieldResolver } from 'src/engine/core-modules/file/files-field/resolvers/files-field.resolver';
 import { FilesFieldService } from 'src/engine/core-modules/file/files-field/services/files-field.service';
 import { JwtModule } from 'src/engine/core-modules/jwt/jwt.module';
@@ -31,6 +32,7 @@ import { PermissionsModule } from 'src/engine/metadata-modules/permissions/permi
     FilesFieldService,
     FilesFieldResolver,
     FilesFieldDeletionListener,
+    FilesFieldReplacementListener,
     FilesFieldDeletionJob,
   ],
   exports: [FilesFieldService],
