@@ -1,9 +1,10 @@
 **/**/.env
 .DS_Store
 /.idea
-# Al-Amin: project skills under .claude/skills are tracked; everything else in .claude stays local
+# Al-Amin: project skills (.claude/skills) and shared settings (.claude/settings.json) are tracked; everything else in .claude stays local
 .claude/*
 !.claude/skills/
+!.claude/settings.json
 .cursor/debug-*.log
 **/**/node_modules/
 .cache
