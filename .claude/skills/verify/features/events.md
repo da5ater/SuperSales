@@ -41,3 +41,5 @@ Measured 2026-12-10 on the 23 GB laptop (stack alameen-b17, app 0.15.1), three r
 | Idle stack total (`status.sh`) | 1466–1530 MiB | #41 target under 2 GB; triggers keep nothing resident |
 
 So a bulk create costs about 600–1000 MiB for about 5 s: 20 short node processes at a time (Twenty's LOCAL driver, `DATABASE_EVENT_JOBS_CHUNK_SIZE`), however many rows. Human edits one at a time don't notice it, and the jobs never pay it because they write their own events in one batch.
+
+Decision (Mohamed, 2026-12-10, #85): accept this burst rather than writing the created events from a 1-minute job.

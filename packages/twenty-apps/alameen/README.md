@@ -47,7 +47,10 @@ functions (`crm-*.logic-function.ts`), each on one event and, for an update, onl
 settings taken from the contract; match-recent, match-nightly and listing-freshness emit their own events in
 the run. `manifest.spec.ts` fails when a trigger is undeclared, listens to opsEvent or to anything in a
 module's `writes`, or when the code writes an object the list leaves out. Each trigger run is a node process in
-the worker, so a bulk create of listings costs what B6a measured (below); jobs never cost that.
+the worker, so a bulk create of people, listings or wishes (a CSV or API import) lifts the worker by about 600 to 1000
+MiB for about 5 s (measured B17, `.claude/skills/verify/features/events.md`); jobs never cost that. Mohamed accepted
+that burst on 2026-12-10 over moving the created events to a 1-minute job (#85): imports are rare and short, and
+the created events stay live.
 Field `eventType`, not `type`: Twenty reserves that name.
 
 ## Leads and matches
