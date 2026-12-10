@@ -48,7 +48,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const freshListings = Object.values(probe.fresh).map((l) => l.name);
 
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
   const noWrites = (name, summary) => {
     const wrote = Object.entries(summary.written).filter(([, n]) => n !== 0);
@@ -130,21 +130,31 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.reload();
     await expectText(page, 'الضمانات الأربعة', 'the four-proofs view is open after a reload');
   };
-  // Soft-deletes the probes through the API (Twenty's own delete); safe to run twice or with nothing created.
-  // One read and one delete per object, so the run stays inside the dev key's 100 requests a minute.
+  // Soft-deletes the probes and their events through the API (Twenty's own delete); safe to run twice or with
+  // nothing created. One read and one delete per object, so the run stays inside the dev key's 100 requests a minute.
   const removeProbes = async () => {
     const removeIds = async (plural, ids) => {
       if (ids.length) await graphql(OURS, `mutation { delete${plural}(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
     };
+    // Returns every probe's id, trashed ones included, for their events.
     const remove = async (plural, Plural, names) => {
-      const { [plural]: found } = await graphql(OURS, `{ ${plural}(filter: { name: { in: ${JSON.stringify(names)} } }) { edges { node { id } } } }`);
-      await removeIds(Plural, found.edges.map((e) => e.node.id));
+      const { [plural]: found } = await graphql(OURS, `{ ${plural}(filter: { name: { in: ${JSON.stringify(names)} },
+        and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { edges { node { id deletedAt } } } }`);
+      await removeIds(Plural, found.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id));
+      return found.edges.map((e) => e.node.id);
     };
     await removeIds('Tasks', (await probeTasks()).map((task) => task.id));
-    await remove('listings', 'Listings', [probe.listing, probe.market.listing, probe.market.near, probe.market.sold, ...freshListings]);
-    await remove('sightings', 'Sightings', [...probe.sightings, ...probe.market.sightings].map((s) => s.name));
-    await remove('properties', 'Properties', [probe.property, probe.insideLicence, probe.reconciled, probe.market.property]);
+    const listingIds = await remove('listings', 'Listings', [probe.listing, probe.market.listing, probe.market.near, probe.market.sold, ...freshListings]);
+    const sightingIds = await remove('sightings', 'Sightings', [...probe.sightings, ...probe.market.sightings].map((s) => s.name));
+    const propertyIds = await remove('properties', 'Properties', [probe.property, probe.insideLicence, probe.reconciled, probe.market.property]);
     await remove('areas', 'Areas', [probe.area, probe.market.area]);
+    // The match jobs' cron may have matched a probe offer with a sample wish: those Matches' events too.
+    const bySide = [['listingId', listingIds], ['sightingId', sightingIds]].filter(([, list]) => list.length);
+    const matchIds = bySide.length
+      ? (await graphql(OURS, `{ matches(filter: { or: [${bySide.map(([field, list]) => `{ ${field}: { in: ${JSON.stringify(list)} } }`).join(', ')}],
+          and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }, first: 200) { edges { node { id } } } }`)).matches.edges.map((e) => e.node.id)
+      : [];
+    await removeEventsAbout([...listingIds, ...sightingIds, ...propertyIds, ...matchIds]);
   };
 
   const steps = [

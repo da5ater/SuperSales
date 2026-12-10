@@ -93,6 +93,7 @@ export const PROPERTY = objectIds('property', [
   'marketEstimate',
   'sightings',
   'listings',
+  'opsEvents',
 ]);
 
 export const SIGHTING = objectIds('sighting', [
@@ -130,6 +131,7 @@ export const LISTING = objectIds('listing', [
   'feePaperSignedAt',
   'askingGapPercent',
   'matches',
+  'opsEvents',
 ]);
 
 // A buyer's wish (طلب): what they want and can pay. Matching reads only the Wish, never the Person.
@@ -156,12 +158,33 @@ export const WISH_AREA = objectIds('wishArea', [...DEFAULT, 'wish', 'area']);
 // A Wish met by a Listing or a Sighting, written only by the match jobs.
 export const MATCH = objectIds('match', [...DEFAULT, 'wish', 'buyer', 'listing', 'sighting', 'fit', 'status']);
 
-// The jobs: cron logic functions.
+// One thing that happened (الأحداث), written by the command center's emit() only (src/command-center).
+export const OPS_EVENT = objectIds('opsEvent', [
+  ...DEFAULT,
+  'eventType',
+  'module',
+  'version',
+  'occurredAt',
+  'subjectObject',
+  'subjectId',
+  'person',
+  'property',
+  'listing',
+  'actorId',
+  'payload',
+]);
+
+// The jobs: cron logic functions, and the CRM event triggers.
 export const LOGIC_FUNCTION = {
   areaPriceRollup: uid('logicFunction.areaPriceRollup'),
   listingFreshness: uid('logicFunction.listingFreshness'),
   matchRecent: uid('logicFunction.matchRecent'),
   matchNightly: uid('logicFunction.matchNightly'),
+  crmPersonCreated: uid('logicFunction.crmPersonCreated'),
+  crmLeadStageChanged: uid('logicFunction.crmLeadStageChanged'),
+  crmListingCreated: uid('logicFunction.crmListingCreated'),
+  crmListingPriceChanged: uid('logicFunction.crmListingPriceChanged'),
+  crmWishCreated: uid('logicFunction.crmWishCreated'),
 };
 
 // Fields we add to Twenty's own Person object.
@@ -177,6 +200,7 @@ export const PERSON = {
   priceWanted: uid('person.priceWanted'),
   wishes: uid('person.wishes'),
   matches: uid('person.matches'),
+  opsEvents: uid('person.opsEvents'),
 };
 
 // Fields we add to Twenty's own Company object, shown as Offices (المكاتب).

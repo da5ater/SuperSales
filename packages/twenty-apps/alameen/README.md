@@ -36,6 +36,23 @@ way production gets one, and `alameen/dev/seed.mjs` adds our small Arabic sample
   (record-page cards and workspace menu items), plus soft delete on Company, Person, Opportunity and
   Dashboard for the sample records. No WORKFLOWS, no destroy, and not canUpdateAllSettings.
 
+## Events (الأحداث)
+
+`src/command-center` holds the command center's module contract (#85): a module declares its events (a payload
+type with its version `v`, the record it is about, where it comes from, an Arabic line), its health functions
+and every `object.field` its jobs write. `crm.module.ts` is the only module so far. Every event is a row of
+opsEvent (الأحداث in the menu), written only by `emit()`: 200 rows a request, an id from the type, the record
+and a dedupe key, so a replay or a rerun leaves one row. People's edits come in through five database-event
+functions (`crm-*.logic-function.ts`), each on one event and, for an update, only the fields it reports, their
+settings taken from the contract; match-recent, match-nightly and listing-freshness emit their own events in
+the run. `manifest.spec.ts` fails when a trigger is undeclared, listens to opsEvent or to anything in a
+module's `writes`, or when the code writes an object the list leaves out. Each trigger run is a node process in
+the worker, so a bulk create of people, listings or wishes (a CSV or API import) lifts the worker by about 600 to 1000
+MiB for about 5 s (measured B17, `.claude/skills/verify/features/events.md`); jobs never cost that. Mohamed accepted
+that burst on 2026-12-10 over moving the created events to a 1-minute job (#85): imports are rare and short, and
+the created events stay live.
+Field `eventType`, not `type`: Twenty reserves that name.
+
 ## Leads and matches
 
 Person gets buyer and seller stages, source, seriousness, follow-up date, lost reason and a seller's asking
