@@ -18,7 +18,7 @@ type ObjectName = keyof typeof PRIVATE;
 // may say. The test's own copy, not read from sayable.ts, so a field flipped there fails here. A change to
 // this list is a product decision.
 const PRIVATE = {
-  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'updatedBy',
+  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'seenBy', 'updatedBy',
     // B6b (full send, a decision to check): who brought us the listing is a person, like owner.
     'sourcedBy',
     // Not private: the stored copy of the readiness the context computes itself.
