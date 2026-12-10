@@ -202,6 +202,7 @@ export const LOGIC_FUNCTION = {
   crmWishCreated: uid('logicFunction.crmWishCreated'),
   brokerRecent: uid('logicFunction.brokerRecent'),
   brokerNightly: uid('logicFunction.brokerNightly'),
+  officeNightly: uid('logicFunction.officeNightly'),
 };
 
 // Fields we add to Twenty's own Person object.
