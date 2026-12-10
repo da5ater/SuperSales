@@ -31,9 +31,12 @@ const onlyId = (id: string | undefined) => (id ? `, id: { eq: "${id}" }` : '');
 // Owner calls ---------------------------------------------------------------------------------------------
 
 type CallTask = { id: string; title: string | null; dueAt: string; taskTargets: { edges: { node: { targetListingId: string | null } }[] } };
-type CallListing = { id: string; name: string | null; askingPrice: Money; owner: { name: FullName; phones: Phones } | null };
+type CallListing = { id: string; name: string | null; status: string; askingPrice: Money; owner: { name: FullName; phones: Phones } | null };
 
-const readCalls = async (api: Api, now: Date, kind: FreshnessTaskKind, only?: string): Promise<DecisionItem[]> => {
+// The item and, for the approve, the status its listing had when read.
+type Call = { item: DecisionItem; listingStatus: string | null };
+
+const readCallRows = async (api: Api, now: Date, kind: FreshnessTaskKind, only?: string): Promise<Call[]> => {
   const tasks = await api.readAll<CallTask>(
     'tasks',
     'id title dueAt taskTargets { edges { node { targetListingId } } }',
@@ -44,20 +47,20 @@ const readCalls = async (api: Api, now: Date, kind: FreshnessTaskKind, only?: st
     (
       await api.readWhereIn<CallListing>(
         'listings',
-        `id name askingPrice ${MONEY} owner { ${NAME} ${PHONE} }`,
+        `id name status askingPrice ${MONEY} owner { ${NAME} ${PHONE} }`,
         'id',
         [...new Set([...listingOf.values()].filter((id): id is string => id !== null))],
       )
     ).map((listing) => [listing.id, listing]),
   );
 
-  return tasks.map((task): DecisionItem => {
+  return tasks.map((task): Call => {
     const listingId = listingOf.get(task.id) ?? null;
     const listing = listingId ? listings.get(listingId) : undefined;
     const ownerName = fullName(listing?.owner?.name ?? null);
     const ownerPhone = phoneOf(listing?.owner?.phones ?? null);
     const detail = [ownerName ? isolate(ownerName) : null, ownerPhone ? isolate(ownerPhone) : null];
-    return {
+    const item: DecisionItem = {
       recordId: task.id,
       version: task.dueAt,
       line: listing ? about(FRESHNESS_TASKS[kind], listing.name ?? '') : (task.title ?? FRESHNESS_TASKS[kind]),
@@ -66,16 +69,35 @@ const readCalls = async (api: Api, now: Date, kind: FreshnessTaskKind, only?: st
       dueAt: task.dueAt,
       open: listing ? { subject: 'listing', id: listing.id } : { subject: 'task', id: task.id },
     };
+    return { item, listingStatus: listing?.status ?? null };
   });
 };
 
-// المالك أكد: the listing is confirmed again (lastConfirmedAt now, UNCONFIRMED back to AVAILABLE), the way
-// the freshness job reads a confirmation: a newer lastConfirmedAt ends the period the call belonged to. A
-// withdrawn listing stays withdrawn. The task is closed first, guarded on its status and due time, so a call
-// someone already closed or moved confirms nothing.
+const readCalls = async (api: Api, now: Date, kind: FreshnessTaskKind): Promise<DecisionItem[]> =>
+  (await readCallRows(api, now, kind)).map(({ item }) => item);
+
+// المالك أكد: the listing is confirmed again, then the task is closed. One write on the listing: an UNCONFIRMED
+// one goes back to AVAILABLE with its new lastConfirmedAt, an AVAILABLE or RESERVED one only gets the date (the
+// way the freshness job reads a confirmation: a newer lastConfirmedAt ends the period the call belonged to);
+// a withdrawn one stays withdrawn. The listing goes first: if that write fails the task stays open and the
+// click can be repeated, and once the listing is confirmed the freshness job closes the task anyway. Each write
+// is guarded on what was read, so a call someone already settled or moved confirms nothing.
 const approveCall = (kind: FreshnessTaskKind) => async (api: Api, recordId: string, now: Date) => {
-  const [item] = await readCalls(api, now, kind, recordId);
-  if (!item) return false;
+  const [call] = await readCallRows(api, now, kind, recordId);
+  if (!call) return false;
+  const { item, listingStatus } = call;
+
+  if (item.open.subject === 'listing' && (listingStatus === 'UNCONFIRMED' || listingStatus === 'AVAILABLE' || listingStatus === 'RESERVED')) {
+    const confirmedAt = now.toISOString();
+    const written = await api.updateByValueIds(
+      'Listing',
+      'Listings',
+      [{ id: item.open.id, value: true }],
+      () => (listingStatus === 'UNCONFIRMED' ? { status: 'AVAILABLE', lastConfirmedAt: confirmedAt } : { lastConfirmedAt: confirmedAt }),
+      `status: { eq: ${listingStatus} }`,
+    );
+    if (!written.length) return false;
+  }
   const closed = await api.updateByValueIds(
     'Task',
     'Tasks',
@@ -83,15 +105,7 @@ const approveCall = (kind: FreshnessTaskKind) => async (api: Api, recordId: stri
     () => ({ status: 'DONE' }),
     `status: { in: [TODO, IN_PROGRESS] }, dueAt: { eq: "${item.version}" }`,
   );
-  if (!closed.length) return false;
-
-  if (item.open.subject === 'listing') {
-    const listing = [{ id: item.open.id, value: true }];
-    const confirmedAt = now.toISOString();
-    await api.updateByValueIds('Listing', 'Listings', listing, () => ({ status: 'AVAILABLE', lastConfirmedAt: confirmedAt }), 'status: { eq: UNCONFIRMED }');
-    await api.updateByValueIds('Listing', 'Listings', listing, () => ({ lastConfirmedAt: confirmedAt }), 'status: { in: [AVAILABLE, RESERVED] }');
-  }
-  return true;
+  return closed.length > 0;
 };
 
 // New matches ---------------------------------------------------------------------------------------------

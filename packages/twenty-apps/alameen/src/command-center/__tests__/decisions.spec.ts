@@ -66,7 +66,7 @@ describe('followUp.due', () => {
 
 describe('call decisions', () => {
   const task = { id: 't1', title: 'اتصل بالمالك وأكد العرض: شقة', dueAt: '2026-12-10T06:00:00.000Z', taskTargets: { edges: [{ node: { targetListingId: 'l1' } }, { node: { targetListingId: null } }] } };
-  const listing = { id: 'l1', name: 'شقة (عينة)', askingPrice: money(1_200_000), owner: { name: { firstName: 'مالك', lastName: '(عينة)' }, phones: null } };
+  const listing = { id: 'l1', status: 'UNCONFIRMED', name: 'شقة (عينة)', askingPrice: money(1_200_000), owner: { name: { firstName: 'مالك', lastName: '(عينة)' }, phones: null } };
 
   it('reads each kind of call as its own type, priced by the listing, opening the listing', async () => {
     const { api, calls } = fakeApi({ tasks: [task], listings: [listing] });
@@ -79,19 +79,42 @@ describe('call decisions', () => {
     expect(calls.readAll.mock.calls[1][2]).toContain('taskKind: { eq: OWNER_ESCALATION }');
   });
 
-  it('confirms the listing again only after the task was closed', async () => {
+  const DUE = 'dueAt: { eq: "2026-12-10T06:00:00.000Z" }';
+
+  it('confirms the listing first, in one write, then closes the task', async () => {
     const { api, written } = fakeApi({ tasks: [task], listings: [listing] });
 
     expect(await CRM_DECISIONS['call.due'].approve!.run(api, 't1', NOW)).toBe(true);
     expect(written).toEqual([
-      'Task {"status":"DONE"} status: { in: [TODO, IN_PROGRESS] }, dueAt: { eq: "2026-12-10T06:00:00.000Z" }',
       'Listing {"status":"AVAILABLE","lastConfirmedAt":"2026-12-10T12:00:00.000Z"} status: { eq: UNCONFIRMED }',
-      'Listing {"lastConfirmedAt":"2026-12-10T12:00:00.000Z"} status: { in: [AVAILABLE, RESERVED] }',
+      `Task {"status":"DONE"} status: { in: [TODO, IN_PROGRESS] }, ${DUE}`,
     ]);
+  });
 
-    const settled = fakeApi({ tasks: [task], listings: [listing], writtenTask: [] });
+  it('only dates a listing that is still available or reserved, and leaves a withdrawn one alone', async () => {
+    for (const status of ['AVAILABLE', 'RESERVED']) {
+      const { api, written } = fakeApi({ tasks: [task], listings: [{ ...listing, status }] });
+      expect(await CRM_DECISIONS['call.due'].approve!.run(api, 't1', NOW)).toBe(true);
+      expect(written[0]).toBe(`Listing {"lastConfirmedAt":"2026-12-10T12:00:00.000Z"} status: { eq: ${status} }`);
+      expect(written).toHaveLength(2);
+    }
+    const withdrawn = fakeApi({ tasks: [task], listings: [{ ...listing, status: 'WITHDRAWN' }] });
+    expect(await CRM_DECISIONS['call.due'].approve!.run(withdrawn.api, 't1', NOW)).toBe(true);
+    expect(withdrawn.written).toEqual([`Task {"status":"DONE"} status: { in: [TODO, IN_PROGRESS] }, ${DUE}`]);
+  });
+
+  it('leaves the task open and retryable when the listing write fails or finds the listing changed', async () => {
+    const failing = fakeApi({ tasks: [task], listings: [listing] });
+    failing.calls.updateByValueIds.mockRejectedValueOnce(new Error('boom'));
+    await expect(CRM_DECISIONS['call.due'].approve!.run(failing.api, 't1', NOW)).rejects.toThrow('boom');
+    expect(failing.written).toEqual([]);
+
+    const moved = fakeApi({ tasks: [task], listings: [listing], writtenListing: [] });
+    expect(await CRM_DECISIONS['call.due'].approve!.run(moved.api, 't1', NOW)).toBe(false);
+    expect(moved.written).toHaveLength(1);
+
+    const settled = fakeApi({ tasks: [task], listings: [{ ...listing, status: 'WITHDRAWN' }], writtenTask: [] });
     expect(await CRM_DECISIONS['call.due'].approve!.run(settled.api, 't1', NOW)).toBe(false);
-    expect(settled.written).toHaveLength(1);
   });
 
   it('closes a call with no listing and confirms nothing', async () => {
