@@ -3,7 +3,8 @@
 // (alameen/dev/seed.mjs) is only read; probes are named per run and removed by cleanup-listing-media.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
 import { OURS, workspaceApi } from './api.mjs';
@@ -97,7 +98,24 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const mediaRow = async (id) =>
     (await graphql(OURS, `{ medias(filter: { id: { eq: "${id}" }, and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) {
-      edges { node { id deletedAt checksum widthPx heightPx file { url } thumbnail { url } } } } }`)).medias.edges[0]?.node ?? null;
+      edges { node { id deletedAt checksum widthPx heightPx file { fileId url } thumbnail { fileId url } } } } }`)).medias.edges[0]?.node ?? null;
+  // The files on disk named for any of these file ids (Twenty stores a FILES upload as <fileId>.<ext>), in
+  // the server's local storage (STORAGE_LOCAL_PATH, default .local-storage in packages/twenty-server).
+  const storedFiles = (fileIds) => {
+    const serverDir = join(DEV, '../../packages/twenty-server');
+    const setting = readFileSync(join(serverDir, '.env'), 'utf8').match(/^STORAGE_LOCAL_PATH=(.*)$/m)?.[1]?.trim();
+    const root = resolve(serverDir, setting || '.local-storage');
+    if (!existsSync(root)) throw new Error(`no local storage at ${root}`);
+    const found = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) walk(join(dir, entry.name));
+        else if (fileIds.some((id) => entry.name.startsWith(id))) found.push(entry.name);
+      }
+    };
+    walk(root);
+    return found.sort();
+  };
   const liveWithChecksum = async (hash) =>
     (await graphql(OURS, `{ medias(filter: { checksum: { eq: "${hash}" } }) { edges { node { id } } } }`)).medias.edges.map((e) => e.node.id);
   const readinessOf = async (id) =>
@@ -325,6 +343,46 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (webp.length >= 40 * 1024) throw new Error(`the thumbnail is ${webp.length} bytes`);
         if (media.widthPx !== 16 || media.heightPx !== 16) throw new Error(`size ${media.widthPx}x${media.heightPx}, expected 16x16`);
         console.log(`     thumbnail ${webp.length} bytes`);
+      },
+    },
+    {
+      // A photo whose file is replaced keeps exactly one stored file and one thumbnail (#95): the old file and
+      // the old thumbnail are deleted from storage (their urls answer 404 and no file on disk carries their
+      // ids), the new ones stay. media-file run again writes nothing and the count stays 2.
+      name: 'media-replace',
+      async run() {
+        const id = await createMedia({ kind: 'PHOTO' });
+        const before = await until('the photo\'s first thumbnail', () => mediaRow(id), (m) => (m?.thumbnail?.length ?? 0) > 0);
+        const old = { file: before.file[0], thumbnail: before.thumbnail[0] };
+        // The count below only proves deletion if the old file and thumbnail were on disk to begin with.
+        if (storedFiles([old.file.fileId, old.thumbnail.fileId]).length !== 2) {
+          throw new Error(`before the replace, storage holds ${JSON.stringify(storedFiles([old.file.fileId, old.thumbnail.fileId]))}`);
+        }
+
+        const bytes = randomPng();
+        const file = await upload(bytes, `${probe.media}.png`);
+        await graphql(OURS, 'mutation($id: UUID!, $data: MediaUpdateInput!) { updateMedia(id: $id, data: $data) { id } }', { id, data: { file } });
+        const after = await until('the new file\'s checksum and thumbnail', () => mediaRow(id),
+          (m) => m?.checksum === sha256(bytes) && (m.thumbnail?.length ?? 0) > 0 && m.thumbnail[0].fileId !== old.thumbnail.fileId);
+        const ids = [old.file.fileId, old.thumbnail.fileId, after.file[0].fileId, after.thumbnail[0].fileId];
+
+        await until('the old file and old thumbnail to leave storage', () => storedFiles(ids), (found) => found.length === 2);
+        const kept = storedFiles(ids);
+        if (!kept.some((n) => n.startsWith(after.file[0].fileId)) || !kept.some((n) => n.startsWith(after.thumbnail[0].fileId))) {
+          throw new Error(`storage kept the wrong files: ${JSON.stringify(kept)}`);
+        }
+        for (const [what, url] of [['old file', old.file.url], ['old thumbnail', old.thumbnail.url]]) {
+          if ((await fetch(url)).status !== 404) throw new Error(`the ${what} is still served`);
+        }
+        for (const [what, url] of [['new file', after.file[0].url], ['new thumbnail', after.thumbnail[0].url]]) {
+          if ((await fetch(url)).status !== 200) throw new Error(`the ${what} is not served`);
+        }
+
+        const rerun = await runJob('media-file', { recordId: id });
+        if (rerun.outcome !== 'unchanged') throw new Error(`a rerun after the replace did ${rerun.outcome}; it must write nothing`);
+        await new Promise((r) => setTimeout(r, 3000));
+        if (storedFiles(ids).length !== 2) throw new Error(`after a rerun storage holds ${JSON.stringify(storedFiles(ids))}`);
+        console.log(`     stored after replace: ${kept.length} files (${kept.join(', ')})`);
       },
     },
     {
