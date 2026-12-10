@@ -224,7 +224,40 @@ const approveFollowUp = async (api: Api, recordId: string, now: Date) => {
   return (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ followUpAt: null }), `followUpAt: { eq: "${item.version}" }`)).length > 0;
 };
 
-export const CRM_DECISIONS: Record<'call.due' | 'call.escalation' | 'match.new' | 'followUp.due', DecisionSpec> = {
+// Suspected brokers --------------------------------------------------------------------------------------
+
+type SuspectedBroker = { id: string; name: FullName; propertiesSeen: number | null; groupsSeen: number | null };
+
+// People the broker job rates HIGH that nobody has decided about yet (brokerStatus empty: the jobs never write it).
+const readBrokers = async (api: Api, only?: string): Promise<DecisionItem[]> => {
+  const people = await api.readAll<SuspectedBroker>(
+    'people',
+    `id ${NAME} propertiesSeen groupsSeen`,
+    `{ brokerLikelihood: { eq: HIGH }, brokerStatus: { is: NULL }${onlyId(only)} }`,
+  );
+  return people.map((person): DecisionItem => {
+    const properties = person.propertiesSeen ?? 0;
+    const groups = person.groupsSeen ?? 0;
+    return {
+      recordId: person.id,
+      // A skip holds until the person is seen posting more (or in more groups).
+      version: `${properties}.${groups}`,
+      line: about('شكله سمسار', fullName(person.name)),
+      detail: `${properties} شقق في ${groups} جروب`,
+      money: UNKNOWN,
+      dueAt: null,
+      // The person page is where مش سمسار or وسيط معانا is picked.
+      open: { subject: 'person', id: person.id },
+    };
+  });
+};
+
+// أيوه سمسار: a person's click, through the app token. Guarded on brokerStatus still empty, so a decision made on
+// the person's page in the meantime stays.
+const approveBroker = async (api: Api, recordId: string) =>
+  (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ brokerStatus: 'BROKER' }), 'brokerStatus: { is: NULL }')).length > 0;
+
+export const CRM_DECISIONS: Record<'call.due' | 'call.escalation' | 'match.new' | 'followUp.due' | 'broker.suspected', DecisionSpec> = {
   // The two kinds of owner call are two types, so the escalation ranks above the first call by its base urgency.
   'call.due': {
     label: 'مكالمة المالك',
@@ -249,5 +282,11 @@ export const CRM_DECISIONS: Record<'call.due' | 'call.escalation' | 'match.new' 
     urgency: 2,
     read: readFollowUps,
     approve: { label: 'اتابعت', run: approveFollowUp },
+  },
+  'broker.suspected': {
+    label: 'شكله سمسار',
+    urgency: 1,
+    read: (api) => readBrokers(api),
+    approve: { label: 'أيوه سمسار', run: approveBroker },
   },
 };

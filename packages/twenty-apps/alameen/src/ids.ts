@@ -132,6 +132,7 @@ export const LISTING = objectIds('listing', [
   'askingGapPercent',
   'matches',
   'opsEvents',
+  'sourcedBy',
 ]);
 
 // A buyer's wish (طلب): what they want and can pay. Matching reads only the Wish, never the Person.
@@ -176,6 +177,19 @@ export const OPS_EVENT = objectIds('opsEvent', [
 
 // A person's skip or snooze of one decision, written only by the decisions queue (src/decisions).
 export const DECISION_MARK = objectIds('decisionMark', [...DEFAULT, 'action', 'until', 'version']);
+// A call, WhatsApp chat or meeting with a Person: what came of it and which script, offer and funnel we used.
+export const CALL = objectIds('call', [
+  ...DEFAULT,
+  'person',
+  'calledAt',
+  'channel',
+  'outcome',
+  'emotion',
+  'scriptVersion',
+  'offerVersion',
+  'funnelVersion',
+  'recording',
+]);
 
 // The jobs: cron logic functions, and the CRM event triggers.
 export const LOGIC_FUNCTION = {
@@ -190,6 +204,8 @@ export const LOGIC_FUNCTION = {
   crmWishCreated: uid('logicFunction.crmWishCreated'),
   decisions: uid('logicFunction.decisions'),
   decisionsAct: uid('logicFunction.decisionsAct'),
+  brokerRecent: uid('logicFunction.brokerRecent'),
+  brokerNightly: uid('logicFunction.brokerNightly'),
 };
 
 // The القرارات front component on اليوم.
@@ -209,6 +225,17 @@ export const PERSON = {
   wishes: uid('person.wishes'),
   matches: uid('person.matches'),
   opsEvents: uid('person.opsEvents'),
+  calls: uid('person.calls'),
+  asksALot: uid('person.asksALot'),
+  residence: uid('person.residence'),
+  sourceWarmth: uid('person.sourceWarmth'),
+  moneyNeededBy: uid('person.moneyNeededBy'),
+  brokerStatus: uid('person.brokerStatus'),
+  brokerLikelihood: uid('person.brokerLikelihood'),
+  postsSeen: uid('person.postsSeen'),
+  propertiesSeen: uid('person.propertiesSeen'),
+  groupsSeen: uid('person.groupsSeen'),
+  sourcedListings: uid('person.sourcedListings'),
 };
 
 // Fields we add to Twenty's own Company object, shown as Offices (المكاتب).

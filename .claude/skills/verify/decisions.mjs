@@ -3,11 +3,11 @@
 // makes its own probes (names carry the run's stamp) and removes them; a state is proved by the server's answer
 // after a reload (GraphQL, and the queue route), never by what the row showed.
 import { OURS, workspaceApi } from './api.mjs';
-import { callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, matchKey, notReadyKey, openToday } from './today.mjs';
+import { brokerKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, matchKey, notReadyKey, openToday } from './today.mjs';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const BASE_URGENCY = { call: 2, match: 1.5, followUp: 2, notReady: 1 };
+const BASE_URGENCY = { call: 2, match: 1.5, followUp: 2, notReady: 1, broker: 1 };
 // The ranking formula of src/decisions/rank.ts, written out again so a change to one shows as a failure here.
 const weight = (amount) => 1 + Math.log10(1 + amount / 100_000);
 const score = ({ amount, base, dueAt }, now) => weight(amount) * base * (1 + Math.min(Math.max(0, now - Date.parse(dueAt)) / DAY, 14) / 7);
@@ -26,7 +26,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   //   match     listing 1,000,000, made 3 days ago -> 1.5 x 1 + 3/7 x weight(1M)  = 4.38
   //   followUp  seller wants 2,000,000, due 5 days ago -> 2 x 1 + 5/7 x weight(2M) = 7.96
   //   notReady  Vivia: the match's listing is not ready, 1,000,000, no due date -> 1 x weight(1M) = 2.04
-  // so the order (follow-up, call, match, notReady) is neither the order of the money nor of the types. The
+  //   broker    a person rated HIGH, nobody decided, no money, no due date -> 1 x 1 = 1.00
+  // so the order (follow-up, call, match, notReady, broker) is neither the order of the money nor of the types. The
   // not-ready listing is the second module (vivia) in the same list.
   const makeProbes = async () => {
     const tag = `${run}-${++n}`;
@@ -43,15 +44,20 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const buyer = (await gql(`mutation { createPerson(data: { name: { firstName: "مشتري", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} } }) { id } }`)).createPerson.id;
     const match = (await gql(`mutation { createMatch(data: { name: ${JSON.stringify(`مشتري قرار تجربة ${tag} ← عرض مطابقة قرار تجربة ${tag}`)}, buyerId: "${buyer}",
       listingId: "${matchListing}", fit: EXACT, status: NEW, createdAt: "${at(3)}" }) { id } }`)).createMatch.id;
+    // brokerLikelihood is a job's field but not read-only: set it directly (broker-recent would recompute it from
+    // sightings, and this person has none, so the steps must finish before its next five-minute run).
+    const broker = (await gql(`mutation { createPerson(data: { name: { firstName: "سمسار", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} },
+      brokerLikelihood: HIGH, propertiesSeen: 3, groupsSeen: 2 }) { id } }`)).createPerson.id;
+    made.people.push(broker);
     made.listings.push(listing, matchListing);
     made.tasks.push(task);
     made.people.push(seller, buyer);
     made.matches.push(match);
-    const keys = { call: callKey(task), match: matchKey(match), followUp: followUpKey(seller) };
+    const keys = { call: callKey(task), match: matchKey(match), followUp: followUpKey(seller), broker: brokerKey(broker) };
     // The match's listing has no property, photos or papers, so Vivia's checklist lists it as not ready.
     const notReady = notReadyKey(matchListing);
     made.keys.push(...Object.values(keys), notReady);
-    return { tag, listing, matchListing, task, seller, buyer, match, keys, notReady };
+    return { tag, listing, matchListing, task, seller, buyer, broker, match, keys, notReady };
   };
 
   const removeProbes = async () => {
@@ -100,8 +106,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           ['match', { amount: 1_000_000, base: BASE_URGENCY.match, dueAt: due.match }],
         ].map(([kind, input]) => ({ kind, key: keys[kind], score: score(input, now) }));
         wanted.push({ kind: 'notReady', key: probes.notReady, score: score({ amount: 1_000_000, base: BASE_URGENCY.notReady, dueAt: new Date(now).toISOString() }, now) });
+        wanted.push({ kind: 'broker', key: keys.broker, score: score({ amount: 0, base: BASE_URGENCY.broker, dueAt: new Date(now).toISOString() }, now) });
         const expectedOrder = [...wanted].sort((a, b) => b.score - a.score).map((w) => w.key);
-        if (JSON.stringify(expectedOrder) !== JSON.stringify([keys.followUp, keys.call, keys.match, probes.notReady])) {
+        if (JSON.stringify(expectedOrder) !== JSON.stringify([keys.followUp, keys.call, keys.match, probes.notReady, keys.broker])) {
           throw new Error(`the probes do not rank as designed: ${JSON.stringify(wanted)}`);
         }
 
@@ -115,7 +122,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         const modules = [...new Set(served.map((i) => i.module))].sort();
         const types = served.map((i) => i.type).sort();
-        if (JSON.stringify(modules) !== JSON.stringify(['crm', 'vivia']) || JSON.stringify(types) !== JSON.stringify(['call.due', 'followUp.due', 'listing.notReady', 'match.new'])) {
+        if (JSON.stringify(modules) !== JSON.stringify(['crm', 'vivia']) || JSON.stringify(types) !== JSON.stringify(['broker.suspected', 'call.due', 'followUp.due', 'listing.notReady', 'match.new'])) {
           throw new Error(`expected one of each type from crm and vivia, got ${JSON.stringify(served.map((i) => [i.module, i.type]))}`);
         }
         const vivia = served.find((i) => i.module === 'vivia');
@@ -128,8 +135,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await expectDecision(page, key, `the ${key} row in القرارات`);
           ys.push((await decisionRow(page, key).first().boundingBox()).y);
         }
-        if (!(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3])) throw new Error(`the page lists the probes at heights ${ys.join(', ')}, expected the formula's order top to bottom`);
-        for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه'], [probes.notReady, 'عرض مش جاهز لفيفيا', null]]) {
+        if (!(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3] && ys[3] < ys[4])) throw new Error(`the page lists the probes at heights ${ys.join(', ')}, expected the formula's order top to bottom`);
+        for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه'], [probes.notReady, 'عرض مش جاهز لفيفيا', null], [keys.broker, 'شكله سمسار', 'أيوه سمسار']]) {
           const row = decisionRow(page, key);
           if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
           if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
@@ -146,7 +153,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const probes = await makeProbes();
         const { keys } = probes;
         await openToday(page);
-        for (const [key, label] of [[keys.followUp, 'اتابعت'], [keys.call, 'المالك أكد'], [keys.match, 'اتعرضت عليه']]) {
+        for (const [key, label] of [[keys.followUp, 'اتابعت'], [keys.call, 'المالك أكد'], [keys.match, 'اتعرضت عليه'], [keys.broker, 'أيوه سمسار']]) {
           await expectDecision(page, key, `${key} in القرارات`);
           await rowButton(page, key, label).click();
           await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
@@ -161,7 +168,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (match.status !== 'OFFERED') throw new Error(`the match is ${match.status} after اتعرضت عليه, expected OFFERED`);
         const person = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person;
         if (person.followUpAt !== null) throw new Error(`the follow-up date is ${person.followUpAt} after اتابعت, expected none`);
-        await goneFromServer(Object.values(keys), 'after approving all three');
+        const broker = (await gql(`{ person(filter: { id: { eq: "${probes.broker}" } }) { brokerStatus } }`)).person;
+        if (broker.brokerStatus !== 'BROKER') throw new Error(`the person's brokerStatus is ${broker.brokerStatus} after أيوه سمسار, expected BROKER`);
+        await goneFromServer(Object.values(keys), 'after approving all four');
         await openToday(page);
         for (const key of Object.values(keys)) await expectNoDecision(page, key, 'an approved decision', queueKeys);
         // Approving again says it is already settled, and writes nothing.

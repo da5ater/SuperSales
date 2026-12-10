@@ -63,7 +63,16 @@ export const crm = defineModule({
   decisions: CRM_DECISIONS,
   reactions: {},
   // The cron jobs only: the trigger functions run on human edits, so their silence says nothing (manifest.spec).
-  health: { functions: [LOGIC_FUNCTION.matchRecent, LOGIC_FUNCTION.matchNightly, LOGIC_FUNCTION.listingFreshness, LOGIC_FUNCTION.areaPriceRollup] },
+  health: {
+    functions: [
+      LOGIC_FUNCTION.matchRecent,
+      LOGIC_FUNCTION.matchNightly,
+      LOGIC_FUNCTION.listingFreshness,
+      LOGIC_FUNCTION.areaPriceRollup,
+      LOGIC_FUNCTION.brokerRecent,
+      LOGIC_FUNCTION.brokerNightly,
+    ],
+  },
   // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
   writes: [
     'match.*', // match-recent, match-nightly: create, dismiss, restore
@@ -76,6 +85,11 @@ export const crm = defineModule({
     'listing.askingGapPercent', // area-price-rollup
     'area.medianPricePerM2', // area-price-rollup
     'property.marketEstimate', // area-price-rollup
+    'person.brokerLikelihood', // broker-recent, broker-nightly; never person.brokerStatus, the human's call
+    'person.brokerStatus', // decisions: أيوه سمسار, one person's click through the app, never a job
+    'person.postsSeen',
+    'person.propertiesSeen',
+    'person.groupsSeen',
     'person.deletedAt', // make-it-ours: Twenty's sample records to the trash
     'company.deletedAt',
     'opportunity.deletedAt',

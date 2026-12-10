@@ -10,6 +10,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [decisions.md](decisions.md) - القرارات on اليوم: one ranked queue of every module's decisions (money x urgency) with approve, edit, skip and snooze. Driven by `decisions.mjs`.
 - [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and their match and follow-up decisions in القرارات. Driven by `leads.mjs`.
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
+- [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 
 - [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
 

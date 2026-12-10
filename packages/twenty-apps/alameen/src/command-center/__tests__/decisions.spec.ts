@@ -156,3 +156,32 @@ describe('match.new', () => {
     expect(await CRM_DECISIONS['match.new'].approve!.run(fakeApi({ writtenMatch: [] }).api, 'm', NOW)).toBe(false);
   });
 });
+
+describe('broker.suspected', () => {
+  const person = (over: object = {}) => ({ id: 'b1', name: { firstName: 'سمسار', lastName: '(عينة)' }, propertiesSeen: 3, groupsSeen: 2, ...over });
+
+  it('reads people rated HIGH with no decision, in the type\'s own words, with no money or due date', async () => {
+    const { api, calls } = fakeApi({ people: [person(), person({ id: 'b2', propertiesSeen: null, groupsSeen: null })] });
+    const [first, second] = await CRM_DECISIONS['broker.suspected'].read(api, NOW);
+
+    expect(calls.readAll.mock.calls[0][2]).toContain('brokerLikelihood: { eq: HIGH }, brokerStatus: { is: NULL }');
+    expect(first).toEqual({
+      recordId: 'b1',
+      version: '3.2',
+      line: 'شكله سمسار: ⁨سمسار (عينة)⁩',
+      detail: '3 شقق في 2 جروب',
+      money: { amount: null, currency: null },
+      dueAt: null,
+      open: { subject: 'person', id: 'b1' },
+    });
+    expect(second.version).toBe('0.0');
+    expect(CRM_DECISIONS['broker.suspected']).toMatchObject({ urgency: 1, label: 'شكله سمسار' });
+  });
+
+  it('marks the person a broker only while nobody has decided', async () => {
+    const { api, written } = fakeApi({});
+    expect(await CRM_DECISIONS['broker.suspected'].approve!.run(api, 'b1', NOW)).toBe(true);
+    expect(written).toEqual(['Person {"brokerStatus":"BROKER"} brokerStatus: { is: NULL }']);
+    expect(await CRM_DECISIONS['broker.suspected'].approve!.run(fakeApi({ writtenPerson: [] }).api, 'b1', NOW)).toBe(false);
+  });
+});

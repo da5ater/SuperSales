@@ -1,0 +1,20 @@
+{
+  "name": "alameen-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Al-Amin desktop shell (Tauri v2): starts the local backend and opens عقارات الأمين in its own window",
+  "engines": {
+    "node": "^24.5.0"
+  },
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build --no-bundle",
+    "verify": "node scripts/verify.mjs",
+    "measure": "node scripts/measure-ram.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

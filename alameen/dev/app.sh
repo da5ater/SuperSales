@@ -19,8 +19,7 @@ APP_DIR="$REPO_ROOT/packages/twenty-apps/alameen"
 APP_ID="$(grep -oE "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" "$APP_DIR/src/ids.ts" | head -1)"
 VERSION="$(node -p "require('$APP_DIR/package.json').version")"
 
-# </dev/null: docker exec reads stdin, which would eat the rest of a "while read" loop that calls it.
-sql() { dc exec -T db psql -U postgres -d default -v ON_ERROR_STOP=1 -qtAc "$1" </dev/null; }
+sql() { dev_sql "$1"; }
 # Workspaces that hold records: active or suspended, with a schema. A workspace whose sign-up never finished
 # activation has no schema and no metadata, and nothing can be installed there.
 LIVE="w.\"activationStatus\" in ('ACTIVE', 'SUSPENDED') and w.\"databaseSchema\" <> ''"
@@ -161,7 +160,7 @@ check() {
     return 1
   fi
   # The app's cron jobs run only while Twenty's per-minute logic-function trigger is scheduled (up.sh does it).
-  if [ "$(dc exec -T redis redis-cli exists bull:cron-queue:repeat:CronTriggerCronJob | tr -d '\r')" != 1 ]; then
+  if [ "$(dev_redis exists bull:cron-queue:repeat:CronTriggerCronJob | tr -d '\r')" != 1 ]; then
     echo "MISSING Twenty's logic-function cron trigger: the app's jobs never run"
     echo "fix: alameen/dev/up.sh"
     return 1
@@ -225,6 +224,7 @@ else
     });' "$TARBALL" "http://localhost:$SERVER_PORT" "$TOKEN" >"$RUN_DIR/app-publish.log" 2>&1) \
     || { cat "$RUN_DIR/app-publish.log" >&2; die "publish failed (log: $RUN_DIR/app-publish.log)"; }
   echo "$MANIFEST_HASH" >"$RUN_DIR/app-$VERSION.manifest"
+  PUBLISHED_AT="$(date +%s)"
 fi
 
 # No API sets isPreInstalled. With it, Twenty installs the app on every workspace created from now on.
@@ -235,9 +235,18 @@ flagged="$(sql "update core.\"applicationRegistration\" set \"isPreInstalled\" =
 # Twenty's backfill logs an error for every workspace already at the version, so only pass the ones behind.
 ws="$(behind)"
 if [ -n "$ws" ]; then
+  # The install's post-install hook calls the running server with a token for the new application, and the
+  # server looks the application up in its workspace cache, which it memoizes per process for 10 s
+  # (MEMOIZER_TTL_MS, workspace-cache.service.ts) without seeing the install command's invalidation. Publishing
+  # just read the owner workspace through the server, so an install inside that window fails with "Application
+  # not found" there. Wait the window out.
+  if [ -n "${PUBLISHED_AT:-}" ]; then
+    left=$((PUBLISHED_AT + 11 - $(date +%s)))
+    [ "$left" -le 0 ] || sleep "$left"
+  fi
   log "installing $VERSION on $(echo "$ws" | wc -l) workspace(s)"
   args=(); for id in $ws; do args+=(-w "$id"); done
-  (cd "$SERVER_DIR" && node dist/command/command.js install-pre-installed-apps "${args[@]}" >"$RUN_DIR/app-install.log" 2>&1) \
+  (cd "$SERVER_CWD" && node dist/command/command.js install-pre-installed-apps "${args[@]}" >"$RUN_DIR/app-install.log" 2>&1) \
     || { tail -n 30 "$RUN_DIR/app-install.log" >&2; die "install-pre-installed-apps failed (log: $RUN_DIR/app-install.log)"; }
   # The service swallows per-app failures: read them from the log.
   if grep -q "Failed to install" "$RUN_DIR/app-install.log"; then

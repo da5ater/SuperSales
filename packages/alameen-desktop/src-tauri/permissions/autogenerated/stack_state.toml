@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stack-state"
+description = "Enables the stack_state command without any pre-configured scope."
+commands.allow = ["stack_state"]
+
+[[permission]]
+identifier = "deny-stack-state"
+description = "Denies the stack_state command without any pre-configured scope."
+commands.deny = ["stack_state"]

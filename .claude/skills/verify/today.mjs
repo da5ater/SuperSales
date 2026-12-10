@@ -5,6 +5,7 @@ export const callKey = (taskId) => `crm.call.due.${taskId}`;
 export const escalationKey = (taskId) => `crm.call.escalation.${taskId}`;
 export const matchKey = (matchId) => `crm.match.new.${matchId}`;
 export const notReadyKey = (listingId) => `vivia.listing.notReady.${listingId}`;
+export const brokerKey = (personId) => `crm.broker.suspected.${personId}`;
 export const followUpKey = (personId) => `crm.followUp.due.${personId}`;
 
 export const decisionRow = (page, key) => page.locator(`[data-testid="decision-${key}"]`);

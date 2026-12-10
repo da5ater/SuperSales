@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { OURS, workspaceApi } from './api.mjs';
 import { decisionsSteps } from './decisions.mjs';
 import { eventsSteps } from './events.mjs';
+import { brokersSteps } from './brokers.mjs';
 import { leadsSteps } from './leads.mjs';
 import { listingMediaSteps } from './listing-media.mjs';
 import { listingsSteps } from './listings.mjs';
@@ -48,6 +49,10 @@ const ALLOWED_CONSOLE_ERRORS = [
     pattern: /^HTTP 404 https:\/\/twenty-icons\.com\//,
     reason: 'Logos come from the external twenty-icons.com; it returns 404 for a domain it has no icon for (Twenty asks for one at sign-up). Upstream behavior, no effect on Al-Amin data.',
   },
+  {
+    pattern: /^GRAPHQL ERRORS FindOneCall: Record not found$/,
+    reason: "Twenty's add-new from a relation card (useAddNewRecordAndOpenSidePanel) sometimes reads the new record once before its create is visible (B6b: the id was the call just created, saved with its person). Upstream timing; the side panel shows the call and call-on-person checks it after a reload and through the API.",
+  },
 ];
 
 // Twenty's Person object as the alameen app relabels it (make-it-ours): menu الناس, record شخص.
@@ -64,6 +69,7 @@ const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), f
 const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
+const brokers = brokersSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const events = eventsSteps({ FRONT, SERVER, DEV, shot });
 const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
@@ -178,6 +184,7 @@ const STEPS = [
   ...leads,
   ...events,
   ...decisions,
+  ...brokers,
   ...rtl,
   ...listingMedia,
 ];
@@ -284,7 +291,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions]) {
+    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, decisions, brokers]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }

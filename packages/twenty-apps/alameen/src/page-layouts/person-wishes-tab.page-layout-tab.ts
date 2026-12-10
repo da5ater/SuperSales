@@ -7,8 +7,8 @@ import { PERSON_LEAD_FIELDS_VIEW } from 'src/views/person-lead-fields.view';
 
 const KEY = 'pageLayout.person.wishes';
 
-// A tab on Twenty's Person page for the lead: stages, follow-up and source, then the buyer's wishes and the
-// offers matched to them.
+// A tab on Twenty's Person page for the lead: stages, follow-up, source and broker fields, then the buyer's
+// wishes, the offers matched to them and the calls with them.
 export default definePageLayoutTab({
   universalIdentifier: uid(KEY),
   pageLayoutUniversalIdentifier: PERSON_RECORD_PAGE,
@@ -25,5 +25,6 @@ export default definePageLayoutTab({
     },
     relationCard(KEY, PERSON.wishes, 'طلباته', 1),
     relationCard(KEY, PERSON.matches, 'مطابقاته', 2),
+    relationCard(KEY, PERSON.calls, 'مكالماته', 3),
   ],
 });

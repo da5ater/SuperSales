@@ -76,8 +76,8 @@ its key `module.type.recordId`, with the `version` the row showed: if the item c
 snooze are one `decisionMark` row per key, by an id from the key; a mark the person deleted is restored by the
 next skip or snooze. The CRM's call approve confirms the listing in one write (UNCONFIRMED to AVAILABLE with
 the new lastConfirmedAt, or only the date), then closes the task. The row's lateness counts local calendar days. The widget is
-`src/front-components/decisions.front-component.tsx`. The CRM's four types (owner call, second owner call, new
-match, due follow-up) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone.
+`src/front-components/decisions.front-component.tsx`. The CRM's five types (owner call, second owner call, new
+match, due follow-up, suspected broker: أيوه سمسار writes brokerStatus BROKER, a person's click) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone.
 
 Adding a source is one entry in a module's `decisions` (or a new module in `MODULES`): `read` returns the open
 items and `approve` is `{ label, run }`, the guarded write, or `null` for a type with nothing to approve (the
@@ -122,3 +122,28 @@ plan's limit was 600 MB. The trigger itself worked and lost no event.
 
 No indexes on the new Person fields: Twenty 2.9 refuses an index on a field another app owns. Measured at
 10,000 people, the board and follow-up filters take 0.9 ms and 2.4 ms in Postgres without one.
+
+## Calls and brokers
+
+A Call (مكالمة, menu المكالمات) belongs to a Person and records the channel, the outcome, how they felt, the
+script, offer and funnel versions (free text, so a new script needs no release) and a recording link. It shows
+on the Person's العميل tab under مكالماته. Only a person logs a call: no job reads or writes one, and a call
+moves no stage.
+
+Person also gets بيسأل كتير, ساكن فين (here or abroad), يعرفنا؟ (warm or cold), محتاج الفلوس قبل (a
+seller's date) and سمسار؟, a person's decision: سمسار, مش سمسار or وسيط معانا (our realtor, #89). A Listing gets
+جابه, the Person who brought it.
+
+`src/jobs/broker.ts` holds the broker rules (pure, tested in `broker.spec.ts`); `src/jobs/broker-run.ts` reads
+and writes. Each poster's Sightings of the last 365 days, leaving out صفقة لينا and ترشيح, give بوستات
+شفناها, عقارات مختلفة and جروبات (the `<id>` of `facebook.com/groups/<id>`), and from the different properties
+احتمال سمسار: 3 or more عالي, 2 متوسط, 1 ضعيف. A seller reposting one flat in many groups stays ضعيف. The
+jobs write only those four fields and never سمسار؟, so a person's decision is never overwritten. broker-recent
+(every 5 minutes, one minute after match-recent) recounts the posters of Sightings changed in the last 15
+minutes, trashed ones included; broker-nightly (03:17) recounts everyone, which also clears people whose posts
+left the window. A cron and not a database-event trigger for the reason under Leads and matches. Writing
+the counts bumps the Person's updatedAt, so match-recent re-reads those people; it only re-plans their wishes.
+
+The view السماسرة on الناس lists people marked سمسار and the undecided ones at عالي. Vivia will call
+`onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then
+عالي.
