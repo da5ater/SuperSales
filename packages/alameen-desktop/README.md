@@ -78,7 +78,9 @@ Defaults, then `<data>/desktop.toml`, then env:
 | node binary | `node` on PATH | – | `ALAMEEN_DESKTOP_NODE` |
 
 Ports are fixed per data dir and never shifted: the front origin is the webview's storage key, so a moved
-port would sign the user out. A taken port fails on the splash with the port and its owner.
+port would sign the user out. A taken port fails on the splash with the port and its owner. The check
+covers 127.0.0.1 and [::1]: the webview opens `http://localhost:<front>/`, which WebKit may resolve to ::1
+first. (The front stays on `localhost`: `alameen/dev`'s scripts and up.sh sign in with that origin.)
 
 The data dir holds `desktop.lock` (one shell per data dir), `instance-id` (the marker every sidecar carries
 as `ALAMEEN_DESKTOP_INSTANCE`), `secrets.json` (0600, made once), `state.json`, `stack.json` (phase and live

@@ -287,7 +287,7 @@ impl Supervisor {
         }
         for spec in self.specs.values() {
             if let Some(port) = spec.port {
-                if std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
+                if port_taken(port) {
                     let owner = platform::port_owner(port).map(|(pid, comm)| format!("{comm} (pid {pid})"));
                     let reason = FailReason::PortTaken { port, owner };
                     return Err(StackError::new(format!("{}: {reason}", spec.id.name())));
@@ -492,6 +492,13 @@ impl Supervisor {
         }
         self.set_state(id, SidecarState::Stopped);
     }
+}
+
+/// The webview opens `localhost`, which WebKit may resolve to ::1 first: a listener on [::1]:port would get
+/// our page's requests. Any bind error on 127.0.0.1 counts; on ::1 only "in use" does (IPv6 may be off).
+fn port_taken(port: u16) -> bool {
+    std::net::TcpListener::bind(("127.0.0.1", port)).is_err()
+        || matches!(std::net::TcpListener::bind(("::1", port)), Err(e) if e.kind() == std::io::ErrorKind::AddrInUse)
 }
 
 async fn wait_exit(exit: &mut watch::Receiver<Option<String>>, within: Duration) -> bool {
@@ -781,6 +788,23 @@ mod tests {
         assert!(format!("{failed:?}").contains(&format!("port {port} is taken")), "{failed:?}");
         assert_eq!(f.marked(), 0);
         assert!(listener.local_addr().is_ok(), "the foreign listener is untouched");
+        h.shutdown().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_listener_on_ipv6_loopback_fails_the_port_check() {
+        let Ok(listener) = std::net::TcpListener::bind(("::1", 0)) else {
+            eprintln!("no IPv6 loopback on this host: skipped");
+            return;
+        };
+        let f = Fake::new();
+        let port = listener.local_addr().unwrap().port();
+        let mut specs = f.default_specs();
+        specs[2].port = Some(port);
+        let h = f.stack(specs);
+        let failed = wait_phase(&h, |p| matches!(p, StackPhase::Failed(_))).await;
+        assert!(format!("{failed:?}").contains(&format!("port {port} is taken")), "{failed:?}");
+        assert_eq!(f.marked(), 0);
         h.shutdown().await;
     }
 
