@@ -9,7 +9,7 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, options } from 'src/fields';
-import { LISTING, MATCH, PERSON, PROPERTY } from 'src/ids';
+import { LISTING, MATCH, OPS_EVENT, PERSON, PROPERTY } from 'src/ids';
 
 const F = LISTING.field;
 
@@ -230,6 +230,16 @@ export default defineObject({
       icon: 'IconArrowsJoin',
       relationTargetObjectMetadataUniversalIdentifier: MATCH.object,
       relationTargetFieldMetadataUniversalIdentifier: MATCH.field.listing,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
+    },
+    {
+      universalIdentifier: F.opsEvents,
+      name: 'opsEvents',
+      type: FieldType.RELATION,
+      label: 'الأحداث',
+      icon: 'IconBolt',
+      relationTargetObjectMetadataUniversalIdentifier: OPS_EVENT.object,
+      relationTargetFieldMetadataUniversalIdentifier: OPS_EVENT.field.listing,
       universalSettings: { relationType: RelationType.ONE_TO_MANY },
     },
     ...arabicDefaultFields(F),
