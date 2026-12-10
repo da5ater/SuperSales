@@ -51,6 +51,15 @@ the alameen app; make-it-ours trashes Twenty's sample records and sets our menu 
 `ALAMEEN_BACKEND=native`. Later launches run instance commands only when `dist/main.js` changed, and
 app.sh and seed.mjs only when the app's version (its `package.json`) changed (`state.json` keys `app`,
 `seed`). The app needs its own dependencies once: `cd packages/twenty-apps/alameen && yarn install`.
+The dev workspace shape (exactly the two workspaces, ours the newest) is checked once, when the first run
+makes it; later launches accept any workspaces.
+
+The database `default` is dropped only while it holds no workspace (a first run killed before its
+workspaces existed). If `state.json` is lost but the database has the first run's two workspaces, the shell
+keeps the database and rebuilds `state.json` (instance commands, app.sh and seed.mjs run once more, all
+idempotent); with any other workspaces it stops on the splash and drops nothing. Every `psql` call the
+shell makes gives up after 60 s (`PGCONNECT_TIMEOUT` 10 s) or when the shell quits, so a stalled Postgres
+cannot hang a start or a quit.
 
 A data dir made before the shell ran app.sh keeps Twenty's sample records: make-it-ours only trashes them
 in a workspace's first hour. Delete such a data dir to start over.

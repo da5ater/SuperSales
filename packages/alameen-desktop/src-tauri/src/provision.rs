@@ -1,6 +1,7 @@
 //! First-run and per-launch steps. Each is a probe plus an action, so a run killed at any point converges
-//! on the next launch: while `first_run_complete` is false the database holds no user data and is recreated;
-//! once it is true nothing is ever dropped.
+//! on the next launch. The database `default` is dropped only while it holds no workspace: a first run killed
+//! before its workspaces existed is redone from scratch, and a database with workspaces is never dropped,
+//! whatever state.json says (it may be lost or restored without the database).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -38,6 +39,42 @@ pub struct Provisioner {
     bins: Binaries,
     paths: DataPaths,
     env: BTreeMap<String, String>,
+    /// Longest a psql call may take: a Postgres that accepts the connection and then stalls must not hang
+    /// the start, or the shutdown that waits for it.
+    psql_timeout: Duration,
+}
+
+/// What the database `default` holds when the first-run step looks at it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DatabaseFound {
+    Missing,
+    /// It exists without core.workspace rows (no core schema yet, or a first run killed before Workspaces).
+    NoWorkspaces,
+    Workspaces(u64),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum DatabaseAction {
+    Keep,
+    Create,
+    /// Drop and create: it holds no workspace, so nothing anyone made is in it.
+    Recreate,
+    /// state.json says the first run never completed but the database has this many workspaces: keep it
+    /// and rebuild state.json from it, when it has the shape the first run makes.
+    Adopt(u64),
+    Fail(String),
+}
+
+fn database_action(first_run_complete: bool, found: DatabaseFound) -> DatabaseAction {
+    match (first_run_complete, found) {
+        (true, DatabaseFound::Missing) => {
+            DatabaseAction::Fail("the database `default` is missing although the first run completed".into())
+        }
+        (true, _) => DatabaseAction::Keep,
+        (false, DatabaseFound::Missing) => DatabaseAction::Create,
+        (false, DatabaseFound::NoWorkspaces) => DatabaseAction::Recreate,
+        (false, DatabaseFound::Workspaces(n)) => DatabaseAction::Adopt(n),
+    }
 }
 
 /// The stack's plan: init, Postgres and Valkey, first run or migrations, Server and Worker, Front, cron, then
@@ -68,7 +105,7 @@ impl Steps for Provisioner {
             match step {
                 PlanStep::Init(InitStep::Secrets) => self.secrets_and_env(),
                 PlanStep::Init(InitStep::InitDb) => self.init_db(cancel).await,
-                PlanStep::Init(InitStep::CreateDatabase) => self.create_database().await,
+                PlanStep::Init(InitStep::CreateDatabase) => self.create_database(cancel).await,
                 PlanStep::Provision(p) => self.provision(*p, cancel).await,
                 PlanStep::Start(_) => Ok(()),
             }
@@ -79,7 +116,7 @@ impl Steps for Provisioner {
 impl Provisioner {
     pub fn new(cfg: DesktopConfig, bins: Binaries, instance: &str) -> Provisioner {
         let env = base_env(&cfg, &bins, instance);
-        Provisioner { paths: cfg.paths(), cfg, bins, env }
+        Provisioner { paths: cfg.paths(), cfg, bins, env, psql_timeout: Duration::from_secs(60) }
     }
 
     fn state(&self) -> Result<State, StackError> {
@@ -241,21 +278,54 @@ impl Provisioner {
         std::fs::rename(&self.paths.pg_tmp, &self.paths.pg).map_err(|e| StackError::new(format!("pg.tmp -> pg: {e}")))
     }
 
-    async fn create_database(&self) -> Result<(), StackError> {
+    async fn create_database(&self, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
         let state = self.state()?;
-        let exists = self.psql("postgres", "select 1 from pg_database where datname = 'default'").await? == "1";
-        if state.first_run_complete {
-            return if exists {
-                Ok(())
-            } else {
-                Err(StackError::new("the database `default` is missing although the first run completed"))
-            };
+        let found = self.database_found(cancel).await?;
+        match database_action(state.first_run_complete, found) {
+            DatabaseAction::Keep => Ok(()),
+            DatabaseAction::Fail(message) => Err(StackError::new(message)),
+            DatabaseAction::Create => self.psql("postgres", "create database \"default\"", cancel).await.map(|_| ()),
+            DatabaseAction::Recreate => {
+                crate::shell_log("first run unfinished: recreating the database `default` (it has no workspace)");
+                self.psql("postgres", "drop database \"default\" with (force)", cancel).await?;
+                self.psql("postgres", "create database \"default\"", cancel).await.map(|_| ())
+            }
+            DatabaseAction::Adopt(n) => {
+                let log = self.paths.logs.join("db-init.log");
+                if let Err(e) = self.check_shape(&log, cancel).await {
+                    return Err(StackError::new(format!(
+                        "{} says the first run never completed, but the database `default` holds {n} workspace(s) \
+                         that are not the two the first run makes; nothing was dropped ({}). If this data dir holds \
+                         nothing you need, quit and delete {} to start over.",
+                        self.paths.state.display(),
+                        e.message,
+                        self.paths.root.display()
+                    )));
+                }
+                crate::shell_log(&format!(
+                    "state.json says the first run never completed, but the database holds its {n} workspaces: \
+                     kept it, rebuilt state.json"
+                ));
+                // No server stamp: Migrations runs the instance commands once. app.sh and seed.mjs run again
+                // (both idempotent).
+                self.save_state(&State { first_run_complete: true, ..State::default() })
+            }
         }
-        if exists {
-            crate::shell_log("first run did not complete last time: recreating the empty database `default`");
-            self.psql("postgres", "drop database \"default\" with (force)").await?;
+    }
+
+    async fn database_found(&self, cancel: &watch::Receiver<bool>) -> Result<DatabaseFound, StackError> {
+        if self.psql("postgres", "select 1 from pg_database where datname = 'default'", cancel).await? != "1" {
+            return Ok(DatabaseFound::Missing);
         }
-        self.psql("postgres", "create database \"default\"").await.map(|_| ())
+        if self.psql("default", "select to_regclass('core.workspace') is not null", cancel).await? != "t" {
+            return Ok(DatabaseFound::NoWorkspaces);
+        }
+        let count: u64 = self
+            .psql("default", "select count(*) from core.workspace", cancel)
+            .await?
+            .parse()
+            .map_err(|e| StackError::new(format!("counting core.workspace: {e}")))?;
+        Ok(if count == 0 { DatabaseFound::NoWorkspaces } else { DatabaseFound::Workspaces(count) })
     }
 
     async fn provision(&self, step: ProvisionStep, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
@@ -280,7 +350,7 @@ impl Provisioner {
                 let script = self.cfg.runtime.dev_dir().join("create-workspaces.cjs");
                 let env = BTreeMap::from([("TWENTY_SERVER_DIST".to_string(), dist.to_string_lossy().into_owned())]);
                 self.node(&[script.into()], &env, &init_log, cancel).await?;
-                self.check_shape(&init_log).await?;
+                self.check_shape(&init_log, cancel).await?;
                 self.save_state(&State {
                     first_run_complete: true,
                     server_stamp: Some(self.server_stamp()?),
@@ -296,7 +366,9 @@ impl Provisioner {
                     self.node(&args, &none, &log, cancel).await?;
                     self.save_state(&State { server_stamp: Some(stamp), ..self.state()? })?;
                 }
-                self.check_shape(&init_log).await
+                // No workspace shape check here: the user may delete, suspend or add workspaces, and the dev
+                // shape is checked once, when the first run makes it.
+                Ok(())
             }
             ProvisionStep::CronTrigger => {
                 // Cron-triggered logic functions only fire once Twenty's per-minute CronTriggerCronJob is in Redis.
@@ -335,8 +407,8 @@ impl Provisioner {
     }
 
     /// Exactly the two dev workspaces, both active, ours the newest (single-workspace Twenty signs everyone
-    /// into the newest). Same check as up.sh.
-    async fn check_shape(&self, log: &Path) -> Result<(), StackError> {
+    /// into the newest). Same check as up.sh. Only for the first run, which makes that shape.
+    async fn check_shape(&self, log: &Path, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
         let path = self.cfg.runtime.dev_dir().join("accounts.json");
         let accounts: serde_json::Value = std::fs::read_to_string(&path)
             .ok()
@@ -353,7 +425,7 @@ impl Provisioner {
              where u.email = '{email}' and uw.\"deletedAt\" is null order by uw.\"createdAt\" limit 1), false) \
              from core.workspace"
         );
-        let shape = self.psql("default", &sql).await?;
+        let shape = self.psql("default", &sql, cancel).await?;
         if shape != "2 2 true" {
             return Err(StackError::new(format!(
                 "the database does not have the expected workspaces (workspaces, active, ours newest: {shape}; want 2 2 true)"
@@ -372,17 +444,33 @@ impl Provisioner {
         Ok(format!("{}-{}", meta.len(), mtime.as_secs()))
     }
 
-    async fn psql(&self, db: &str, sql: &str) -> Result<String, StackError> {
-        let out = tokio::process::Command::new(&self.bins.psql)
-            .args(["-h", "127.0.0.1", "-p", &self.cfg.ports().pg.to_string(), "-U", "postgres", "-d", db])
+    /// One query, tuples only. Gives up after `psql_timeout` or on cancel, and the psql process dies with
+    /// the call (kill_on_drop).
+    async fn psql(&self, db: &str, sql: &str, cancel: &watch::Receiver<bool>) -> Result<String, StackError> {
+        let mut cmd = tokio::process::Command::new(&self.bins.psql);
+        cmd.args(["-h", "127.0.0.1", "-p", &self.cfg.ports().pg.to_string(), "-U", "postgres", "-d", db])
             .args(["-v", "ON_ERROR_STOP=1", "-qtAc", sql])
             .env_clear()
             .envs(&self.env)
             .env("PGPASSWORD", self.secrets()?.pg_password)
+            .env("PGCONNECT_TIMEOUT", "10")
             .stdin(Stdio::null())
-            .output()
-            .await
-            .map_err(|e| StackError::new(format!("psql: {e}")))?;
+            .kill_on_drop(true);
+        let mut cancel = cancel.clone();
+        let out = tokio::select! {
+            out = tokio::time::timeout(self.psql_timeout, cmd.output()) => match out {
+                Ok(out) => out.map_err(|e| StackError::new(format!("psql: {e}")))?,
+                Err(_) => {
+                    return Err(StackError::new(format!(
+                        "psql: Postgres did not answer within {} s",
+                        self.psql_timeout.as_secs()
+                    )))
+                }
+            },
+            _ = async { let _ = cancel.wait_for(|c| *c).await; } => {
+                return Err(StackError::new("cancelled: the shell is stopping"));
+            }
+        };
         if !out.status.success() {
             return Err(StackError::new(format!("psql: {}", String::from_utf8_lossy(&out.stderr).trim())));
         }
@@ -491,4 +579,96 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), StackError> {
         std::fs::rename(&tmp, path)
     };
     write().map_err(|e| StackError::new(format!("{}: {e}", path.display())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_database_without_workspaces_is_ever_dropped() {
+        use DatabaseAction::*;
+        use DatabaseFound::*;
+        // state.json lost, restored without the database, or a first run killed after Workspaces: keep.
+        assert_eq!(database_action(false, Workspaces(2)), Adopt(2));
+        assert_eq!(database_action(false, Workspaces(1)), Adopt(1));
+        // A first run killed before its workspaces existed: nothing anyone made is in it.
+        assert_eq!(database_action(false, NoWorkspaces), Recreate);
+        assert_eq!(database_action(false, Missing), Create);
+        assert_eq!(database_action(true, Workspaces(3)), Keep);
+        assert_eq!(database_action(true, NoWorkspaces), Keep);
+        assert!(matches!(database_action(true, Missing), Fail(_)));
+    }
+
+    /// A provisioner whose psql is a script that records its pid and hangs, as a psql talking to a stalled
+    /// Postgres does.
+    fn hanging_psql() -> (Provisioner, PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("alameen-prov-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pidfile = dir.join("psql.pid");
+        let psql = dir.join("psql");
+        std::fs::write(&psql, format!("#!/bin/sh\necho $$ > {}\nexec sleep 300\n", pidfile.display())).unwrap();
+        std::fs::set_permissions(&psql, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("secrets.json"), r#"{"app_secret":"x","pg_password":"y"}"#).unwrap();
+        let d = dir.to_str().unwrap().to_string();
+        let cfg = DesktopConfig::load(&|k: &str| match k {
+            "ALAMEEN_DESKTOP_DATA_DIR" => Some(d.clone()),
+            "ALAMEEN_REPO" => Some("/".into()),
+            _ => None,
+        })
+        .unwrap();
+        let t = PathBuf::from("/bin/true");
+        let bins = Binaries {
+            node: t.clone(),
+            postgres: t.clone(),
+            pg_ctl: t.clone(),
+            initdb: t.clone(),
+            pg_isready: t.clone(),
+            psql,
+            redis: t.clone(),
+            redis_cli: t,
+        };
+        (Provisioner::new(cfg, bins, "test"), dir, pidfile)
+    }
+
+    async fn psql_gone(pidfile: &Path) -> bool {
+        let pid: u32 = std::fs::read_to_string(pidfile).unwrap().trim().parse().unwrap();
+        for _ in 0..30 {
+            if platform::state(pid).is_none_or(|s| s == 'Z' || s == 'X') {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn a_hung_psql_times_out_and_dies() {
+        let (mut p, dir, pidfile) = hanging_psql();
+        p.psql_timeout = Duration::from_secs(1);
+        let (_tx, rx) = watch::channel(false);
+        let t0 = std::time::Instant::now();
+        let err = p.psql("default", "select 1", &rx).await.unwrap_err();
+        assert!(t0.elapsed() < Duration::from_secs(5), "took {:?}", t0.elapsed());
+        assert!(err.message.contains("did not answer"), "{err:?}");
+        assert!(psql_gone(&pidfile).await, "the hung psql was left running");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_hung_psql_gives_way_to_shutdown() {
+        let (p, dir, pidfile) = hanging_psql();
+        let (tx, rx) = watch::channel(false);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            tx.send_replace(true);
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        });
+        let t0 = std::time::Instant::now();
+        let err = p.psql("default", "select 1", &rx).await.unwrap_err();
+        assert!(t0.elapsed() < Duration::from_secs(5), "took {:?}", t0.elapsed());
+        assert!(err.message.starts_with("cancelled"), "{err:?}");
+        assert!(psql_gone(&pidfile).await, "the hung psql was left running");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
