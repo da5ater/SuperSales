@@ -1,12 +1,15 @@
-import { generateDefaultFieldUniversalIdentifier } from 'twenty-sdk/define';
+import { generateDefaultFieldUniversalIdentifier, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
 import { uid } from 'src/ids';
 
 type Grid = { row: number; column: number; rowSpan: number; columnSpan: number };
 type Chart = { configurationType: string; [setting: string]: unknown };
 
-// The id field Twenty adds to every object; charts count records over it.
+// The id field of an object; charts count records over it. Twenty's own objects (Person) keep a fixed id for it,
+// ours get the one the SDK derives from the object.
 export const idField = (objectUniversalIdentifier: string): string =>
+  Object.values(STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS).find((standard) => standard.universalIdentifier === objectUniversalIdentifier)
+    ?.fields.id.universalIdentifier ??
   generateDefaultFieldUniversalIdentifier({ objectUniversalIdentifier, fieldName: 'id' });
 
 // One chart widget over one object at a place on the 12-column grid. Chart settings name fields by

@@ -216,3 +216,20 @@ the deal; without one it is ignored.
 Twenty 2.9 failed the whole install when the Deal page had a relation card for its payments (one-to-many to
 an object created in the same install); the payments are a table tab instead, like the Property's price
 history.
+
+## Reports (الفلوس and القمع)
+
+Two standalone pages in the menu, right before Dashboards, made only of Twenty's chart widgets over live
+records (B11, #50). There is no new object, field or job: the numbers are Twenty's own aggregates, so they
+move the moment the deal-money job (money) or a person (funnel) changes a record.
+
+الفلوس sums the Deal's money fields (what is still owed, expected and collected per side, the deposit, the
+partner offices' and the realtors' share), the still-owed commission per stage, deals per collection status
+and, over DealPayment, the commission that came in each month. A fell-through deal is left out of every
+sum. القمع counts people per buyer and seller stage (in the select's own order, which is the funnel's
+order), calls by outcome, viewings by status, and wishes and properties per area. The page layouts are
+`src/page-layouts/money.page-layout.ts` and `funnel.page-layout.ts`; `charts.ts` holds the chart helpers.
+`manifest.spec.ts` checks that every chart names only fields of its own object.
+
+Not here yet: close rate and rate per step (a chart cannot divide), monthly target against actual, per-ad
+results and who handled a lead. See `.claude/skills/verify/features/reports.md`.

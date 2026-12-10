@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { appBuild } from 'twenty-sdk/cli';
+import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type Reaction } from 'src/command-center/contract';
@@ -206,9 +207,14 @@ describe('alameen manifest', () => {
   // A chart names its fields by universal id. One that is not on the widget's object makes the install fail
   // (or draws an empty chart), and only a live install would say so.
   it('has chart widgets that reference only fields of their object', () => {
+    // Twenty's own objects (Person) are not in manifest.objects: their fields come from the SDK's constants and
+    // the app's added fields in manifest.fields.
     const fieldsOf = (object: string) =>
       new Set([
-        idField(object),
+        ...Object.values(STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS)
+          .filter((standard) => standard.universalIdentifier === object)
+          .flatMap((standard) => Object.values(standard.fields).map((field) => field.universalIdentifier)),
+        ...(manifest.objects.some((o) => o.universalIdentifier === object) ? [idField(object)] : []),
         ...manifest.objects.filter((o) => o.universalIdentifier === object).flatMap((o) => o.fields.map((f) => f.universalIdentifier)),
         ...manifest.fields.filter((f) => f.objectUniversalIdentifier === object).map((f) => f.universalIdentifier),
       ]);
