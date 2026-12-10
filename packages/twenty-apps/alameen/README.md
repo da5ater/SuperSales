@@ -35,8 +35,8 @@ way production gets one, and `alameen/dev/seed.mjs` adds our small Arabic sample
 `alameen/dev/app.sh --check` (read-only, makes no API key) runs make-it-ours as a dry run to report drift;
 `app.sh` fixes drift. Uninstalling the app does not undo any of it.
 
-- The اليوم page is the page layout `pageLayout.today` (`/page/<id>`, the id differs per workspace). A new
-  section is one view file plus one entry in `src/today/sections.ts`.
+- The اليوم page is the page layout `pageLayout.today` (`/page/<id>`, the id differs per workspace). It holds
+  one widget, القرارات (see Decisions below); a new kind of item on it is a decision, not a widget.
 - `CALL_ASSIGNEE_EMAIL` (app variable, set per workspace in Settings, Applications) names who gets the
   freshness call tasks; an upgrade keeps the value set there. A call task whose assignee someone cleared
   gets it again on the job's next daily run (06:00).
@@ -60,6 +60,25 @@ MiB for about 5 s (measured B17, `.claude/skills/verify/features/events.md`); jo
 that burst on 2026-12-10 over moving the created events to a 1-minute job (#85): imports are rare and short, and
 the created events stay live.
 Field `eventType`, not `type`: Twenty reserves that name.
+
+## Decisions (القرارات)
+
+The اليوم page is one ranked queue of what the business waits on a person for (#85 slice 2): a module's
+`decisions` (`src/command-center/contract.ts`) say, per type, how to read every open item (`read`), how to
+settle one (`approve`, a write guarded on the state it was read in; false means someone settled it first), the
+Arabic labels and a base urgency. `src/decisions/queue.ts` merges every module in `registry.ts`, hides what a
+`decisionMark` says to hide, and ranks with `src/decisions/rank.ts`: score = money weight x urgency, money
+weight 1 + log10(1 + EGP / 100,000) (1 when unknown or another currency), urgency the type's base x (1 + days
+overdue, at most 14, / 7). The top 50 and the total come back from `POST /s/decisions`; `POST /s/decisions/act`
+approves, skips (until the item's version changes) or snoozes one by its key `module.type.recordId`. Skip and
+snooze are one `decisionMark` row per key, by an id from the key. The widget is
+`src/front-components/decisions.front-component.tsx`. The CRM's four types (owner call, second owner call, new
+match, due follow-up) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone.
+
+Adding a source is one entry in a module's `decisions` (or a new module in `MODULES`): `read` returns the open
+items and `approve` does the guarded write; list every `object.field` it writes in the module's `writes`. The
+B9b Vivia checklist (PR #93) will be `crm.decisions['vivia.missing']`: `read` takes the listings whose
+`viviaReady` is false, with `viviaMissing` as the detail and Edit opening the listing; shadow replies, a module of their own.
 
 ## Leads and matches
 

@@ -1,6 +1,8 @@
-// The command center's module contract (#85). A module declares what it reports (events), and later what it
-// asks of a person (decisions, slice 2), what it can be told to do (commands, slice 6) and how to tell it is
-// alive (health). The command center reads only this, never a module's own code.
+// The command center's module contract (#85). A module declares what it reports (events), what it asks of a
+// person (decisions: the queue on اليوم), later what it can be told to do (commands, slice 6) and how to tell
+// it is alive (health). The command center reads only this, never a module's own code.
+
+import { type createApi } from 'src/jobs/api';
 
 // What an event is about: the record a line links to.
 export type Subject = 'person' | 'listing' | 'property' | 'wish' | 'match';
@@ -38,13 +40,51 @@ export type Reaction = {
   follows?: Readonly<Partial<Record<Write, string>>>;
 };
 
+// A price as the record holds it: EGP (or another currency) amount in whole pounds, null when empty.
+export type Price = { amount: number | null; currency: string | null };
+
+export type Api = ReturnType<typeof createApi>;
+
+// What a source hands the queue for one open item. The queue adds module and type from the registry.
+export type DecisionItem = {
+  // The record the decision is about (task, match, person, ...).
+  recordId: string;
+  // Changes when the item changes: a skip holds only for the version it saw.
+  version: string;
+  // The Arabic line, user names wrapped by isolate() (the <bdi>/FSI rule).
+  line: string;
+  // Second line (listing name, phone, fit), or null.
+  detail: string | null;
+  // What is at stake, EGP; { amount: null } when unknown.
+  money: Price;
+  // ISO; urgency grows once it is past.
+  dueAt: string | null;
+  // What Edit opens.
+  open: { subject: Subject | 'task'; id: string };
+};
+
+// One type of decision a module asks of a person.
+export type DecisionSpec = {
+  // Arabic type label shown as a chip.
+  label: string;
+  // Arabic verb on the approve button.
+  approveLabel: string;
+  // The type's base urgency.
+  urgency: number;
+  // Every open item of this type.
+  read: (api: Api, now: Date) => Promise<DecisionItem[]>;
+  // A guarded write; false means the item was already settled.
+  approve: (api: Api, recordId: string, now: Date) => Promise<boolean>;
+};
+
 export type ModuleContract = {
   id: string;
   label: string;
   // Each event has its own payload type.
   events: Record<string, EventSpec<any>>;
   commands: Record<string, never>;
-  decisions: Record<string, never>;
+  // Keyed by type: the key of an item is `${module.id}.${type}.${recordId}`.
+  decisions: Record<string, DecisionSpec>;
   reactions: Record<string, Reaction>;
   // The scheduled logic functions whose last run says the module is alive (slice 4 reads them).
   health: { functions: readonly string[] };

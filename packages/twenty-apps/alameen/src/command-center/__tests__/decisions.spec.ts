@@ -1,0 +1,135 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { type Api } from 'src/command-center/contract';
+import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
+
+const NOW = new Date('2026-12-10T12:00:00Z');
+const money = (amount: number | null, currencyCode = 'EGP') => ({ amountMicros: amount === null ? null : amount * 1_000_000, currencyCode });
+
+// A fake Twenty: reads answer by plural name, updates are recorded and answer the ids they are given.
+const fakeApi = (tables: Record<string, unknown[]>, written: string[] = []) => {
+  const api = {
+    readAll: vi.fn(async (plural: string, _fields?: string, _filter?: string) => tables[plural] ?? []),
+    readWhereIn: vi.fn(async (plural: string) => tables[plural] ?? []),
+    updateByValueIds: vi.fn(async (singular: string, _plural: string, changes: { id: string }[], data: (value: unknown) => object, guard = '') => {
+      written.push(`${singular} ${JSON.stringify(data(changes[0]))} ${guard}`.trim());
+      return tables[`written${singular}`] === undefined ? changes.map((change) => change.id) : [];
+    }),
+  };
+  return { api: api as unknown as Api, calls: api, written };
+};
+
+describe('followUp.due', () => {
+  const person = (id: string, over: object = {}) => ({
+    id,
+    name: { firstName: 'سمير', lastName: '(عينة)' },
+    followUpAt: '2026-12-08T10:00:00.000Z',
+    buyerStage: null,
+    sellerStage: null,
+    priceWanted: money(null),
+    phones: { primaryPhoneNumber: '10999900', primaryPhoneCallingCode: '+20' },
+    ...over,
+  });
+
+  it('skips people lost on either side and prices a seller by what they want, a buyer by their biggest open wish', async () => {
+    const { api } = fakeApi({
+      people: [person('seller', { sellerStage: 'CALL', priceWanted: money(2_000_000) }), person('buyer'), person('lost-buyer', { buyerStage: 'LOST' }), person('lost-seller', { sellerStage: 'LOST' })],
+      wishes: [
+        { buyerId: 'buyer', status: 'ACTIVE', budgetMax: money(1_500_000) },
+        { buyerId: 'buyer', status: 'ACTIVE', budgetMax: money(900_000) },
+        { buyerId: 'buyer', status: 'DROPPED', budgetMax: money(9_000_000) },
+        { buyerId: 'buyer', status: 'ACTIVE', budgetMax: money(8_000_000, 'USD') },
+      ],
+    });
+    const items = await CRM_DECISIONS['followUp.due'].read(api, NOW);
+
+    expect(items.map((i) => i.recordId)).toEqual(['seller', 'buyer']);
+    expect(items[0].money).toEqual({ amount: 2_000_000, currency: 'EGP' });
+    expect(items[1].money).toEqual({ amount: 1_500_000, currency: 'EGP' });
+    expect(items[0]).toMatchObject({ version: '2026-12-08T10:00:00.000Z', dueAt: '2026-12-08T10:00:00.000Z', open: { subject: 'person', id: 'seller' }, line: 'متابعة: ⁨سمير (عينة)⁩' });
+    expect(items[0].detail).toBe('بايع: اتكلمنا · ⁨+2010999900⁩');
+  });
+
+  it('clears the date only while it is still the one that was read', async () => {
+    const { api, written } = fakeApi({ people: [person('p')] });
+
+    expect(await CRM_DECISIONS['followUp.due'].approve(api, 'p', NOW)).toBe(true);
+    expect(written).toEqual(['Person {"followUpAt":null} followUpAt: { eq: "2026-12-08T10:00:00.000Z" }']);
+
+    const moved = fakeApi({ people: [person('p')], writtenPerson: [] });
+    expect(await CRM_DECISIONS['followUp.due'].approve(moved.api, 'p', NOW)).toBe(false);
+
+    const gone = fakeApi({ people: [] });
+    expect(await CRM_DECISIONS['followUp.due'].approve(gone.api, 'p', NOW)).toBe(false);
+  });
+});
+
+describe('call decisions', () => {
+  const task = { id: 't1', title: 'اتصل بالمالك وأكد العرض: شقة', dueAt: '2026-12-10T06:00:00.000Z', taskTargets: { edges: [{ node: { targetListingId: 'l1' } }, { node: { targetListingId: null } }] } };
+  const listing = { id: 'l1', name: 'شقة (عينة)', askingPrice: money(1_200_000), owner: { name: { firstName: 'مالك', lastName: '(عينة)' }, phones: null } };
+
+  it('reads each kind of call as its own type, priced by the listing, opening the listing', async () => {
+    const { api, calls } = fakeApi({ tasks: [task], listings: [listing] });
+    const [call] = await CRM_DECISIONS['call.due'].read(api, NOW);
+
+    expect(call).toMatchObject({ recordId: 't1', version: task.dueAt, money: { amount: 1_200_000, currency: 'EGP' }, open: { subject: 'listing', id: 'l1' }, detail: '⁨مالك (عينة)⁩' });
+    expect(call.line).toBe('اتصل بالمالك وأكد العرض: ⁨شقة (عينة)⁩');
+    expect(calls.readAll.mock.calls[0][2]).toContain('taskKind: { eq: OWNER_CALL }');
+    await CRM_DECISIONS['call.escalation'].read(api, NOW);
+    expect(calls.readAll.mock.calls[1][2]).toContain('taskKind: { eq: OWNER_ESCALATION }');
+  });
+
+  it('confirms the listing again only after the task was closed', async () => {
+    const { api, written } = fakeApi({ tasks: [task], listings: [listing] });
+
+    expect(await CRM_DECISIONS['call.due'].approve(api, 't1', NOW)).toBe(true);
+    expect(written).toEqual([
+      'Task {"status":"DONE"} status: { in: [TODO, IN_PROGRESS] }, dueAt: { eq: "2026-12-10T06:00:00.000Z" }',
+      'Listing {"status":"AVAILABLE","lastConfirmedAt":"2026-12-10T12:00:00.000Z"} status: { eq: UNCONFIRMED }',
+      'Listing {"lastConfirmedAt":"2026-12-10T12:00:00.000Z"} status: { in: [AVAILABLE, RESERVED] }',
+    ]);
+
+    const settled = fakeApi({ tasks: [task], listings: [listing], writtenTask: [] });
+    expect(await CRM_DECISIONS['call.due'].approve(settled.api, 't1', NOW)).toBe(false);
+    expect(settled.written).toHaveLength(1);
+  });
+
+  it('closes a call with no listing and confirms nothing', async () => {
+    const { api, written } = fakeApi({ tasks: [{ ...task, taskTargets: { edges: [] } }] });
+    const [call] = await CRM_DECISIONS['call.due'].read(api, NOW);
+
+    expect(call.open).toEqual({ subject: 'task', id: 't1' });
+    expect(call.money).toEqual({ amount: null, currency: null });
+    expect(await CRM_DECISIONS['call.due'].approve(api, 't1', NOW)).toBe(true);
+    expect(written).toHaveLength(1);
+  });
+});
+
+describe('match.new', () => {
+  const match = (over: object) => ({ id: 'm', fit: 'OVER_BUDGET', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-02T00:00:00.000Z', buyer: { name: { firstName: 'سمير', lastName: '' } }, listing: null, sighting: null, ...over });
+
+  it('prices a match by its listing, or a sighting\'s whole price, and ages it from its creation', async () => {
+    const { api } = fakeApi({
+      matches: [
+        match({ id: 'a', listing: { id: 'l', name: 'شقة', askingPrice: money(3_000_000) } }),
+        match({ id: 'b', sighting: { id: 's', name: 'بوست', price: money(20_000), priceUnit: 'PER_M2', property: { sizeM2: 100 } } }),
+        match({ id: 'c', sighting: { id: 's', name: 'بوست', price: money(20_000, 'USD'), priceUnit: 'TOTAL', property: null } }),
+      ],
+    });
+    const items = await CRM_DECISIONS['match.new'].read(api, NOW);
+
+    expect(items.map((i) => i.money)).toEqual([
+      { amount: 3_000_000, currency: 'EGP' },
+      { amount: 2_000_000, currency: 'EGP' },
+      { amount: null, currency: 'USD' },
+    ]);
+    expect(items[0]).toMatchObject({ dueAt: '2026-12-01T00:00:00.000Z', version: '2026-12-02T00:00:00.000Z', detail: 'فوق الميزانية', open: { subject: 'match', id: 'a' }, line: 'مطابقة جديدة: ⁨سمير⁩ ← ⁨شقة⁩' });
+  });
+
+  it('offers a match only while it is new', async () => {
+    const { api, written } = fakeApi({});
+    expect(await CRM_DECISIONS['match.new'].approve(api, 'm', NOW)).toBe(true);
+    expect(written).toEqual(['Match {"status":"OFFERED"} status: { eq: NEW }']);
+    expect(await CRM_DECISIONS['match.new'].approve(fakeApi({ writtenMatch: [] }).api, 'm', NOW)).toBe(false);
+  });
+});

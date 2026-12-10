@@ -1,0 +1,243 @@
+// The CRM's decisions (#85 slice 2): open owner calls, new matches and due follow-ups, each read from the
+// records themselves, so there is no second copy to drift. Approving one is a write guarded on the state it was
+// read in, so two people approving at once, or an approve after an edit, change nothing the second time.
+import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/command-center/contract';
+import { about, stage, toPrice } from 'src/command-center/crm/labels';
+import { isolate } from 'src/command-center/emit';
+import { amount, type Money } from 'src/jobs/api';
+import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'src/jobs/freshness';
+import { FOREIGN, sightingTotal } from 'src/jobs/match';
+import { type PriceUnit } from 'src/jobs/market';
+
+const UNKNOWN: Price = { amount: null, currency: null };
+const MONEY = '{ amountMicros currencyCode }';
+const NAME = 'name { firstName lastName }';
+const PHONE = 'phones { primaryPhoneNumber primaryPhoneCallingCode }';
+
+type FullName = { firstName: string | null; lastName: string | null } | null;
+type Phones = { primaryPhoneNumber: string | null; primaryPhoneCallingCode: string | null } | null;
+
+const fullName = (name: FullName) => `${name?.firstName ?? ''} ${name?.lastName ?? ''}`.trim();
+const phoneOf = (phones: Phones) => (phones?.primaryPhoneNumber ? `${phones.primaryPhoneCallingCode ?? ''}${phones.primaryPhoneNumber}` : null);
+
+// "Today" is the worker's local day, the same as the old اليوم tables: due before the end of it.
+const endOfToday = (now: Date) => {
+  const end = new Date(now);
+  end.setHours(24, 0, 0, 0);
+  return end.toISOString();
+};
+const onlyId = (id: string | undefined) => (id ? `, id: { eq: "${id}" }` : '');
+
+// Owner calls ---------------------------------------------------------------------------------------------
+
+type CallTask = { id: string; title: string | null; dueAt: string; taskTargets: { edges: { node: { targetListingId: string | null } }[] } };
+type CallListing = { id: string; name: string | null; askingPrice: Money; owner: { name: FullName; phones: Phones } | null };
+
+const readCalls = async (api: Api, now: Date, kind: FreshnessTaskKind, only?: string): Promise<DecisionItem[]> => {
+  const tasks = await api.readAll<CallTask>(
+    'tasks',
+    'id title dueAt taskTargets { edges { node { targetListingId } } }',
+    `{ taskKind: { eq: ${FRESHNESS_TASK_KIND[kind]} }, status: { in: [TODO, IN_PROGRESS] }, dueAt: { lt: "${endOfToday(now)}" }${onlyId(only)} }`,
+  );
+  const listingOf = new Map(tasks.map((task) => [task.id, task.taskTargets.edges.find((e) => e.node.targetListingId)?.node.targetListingId ?? null]));
+  const listings = new Map(
+    (
+      await api.readWhereIn<CallListing>(
+        'listings',
+        `id name askingPrice ${MONEY} owner { ${NAME} ${PHONE} }`,
+        'id',
+        [...new Set([...listingOf.values()].filter((id): id is string => id !== null))],
+      )
+    ).map((listing) => [listing.id, listing]),
+  );
+
+  return tasks.map((task): DecisionItem => {
+    const listingId = listingOf.get(task.id) ?? null;
+    const listing = listingId ? listings.get(listingId) : undefined;
+    const ownerName = fullName(listing?.owner?.name ?? null);
+    const ownerPhone = phoneOf(listing?.owner?.phones ?? null);
+    const detail = [ownerName ? isolate(ownerName) : null, ownerPhone ? isolate(ownerPhone) : null];
+    return {
+      recordId: task.id,
+      version: task.dueAt,
+      line: listing ? about(FRESHNESS_TASKS[kind], listing.name ?? '') : (task.title ?? FRESHNESS_TASKS[kind]),
+      detail: detail.filter(Boolean).join(' · ') || null,
+      money: listing ? toPrice(listing.askingPrice) : UNKNOWN,
+      dueAt: task.dueAt,
+      open: listing ? { subject: 'listing', id: listing.id } : { subject: 'task', id: task.id },
+    };
+  });
+};
+
+// المالك أكد: the listing is confirmed again (lastConfirmedAt now, UNCONFIRMED back to AVAILABLE), the way
+// the freshness job reads a confirmation: a newer lastConfirmedAt ends the period the call belonged to. A
+// withdrawn listing stays withdrawn. The task is closed first, guarded on its status and due time, so a call
+// someone already closed or moved confirms nothing.
+const approveCall = (kind: FreshnessTaskKind) => async (api: Api, recordId: string, now: Date) => {
+  const [item] = await readCalls(api, now, kind, recordId);
+  if (!item) return false;
+  const closed = await api.updateByValueIds(
+    'Task',
+    'Tasks',
+    [{ id: recordId, value: true }],
+    () => ({ status: 'DONE' }),
+    `status: { in: [TODO, IN_PROGRESS] }, dueAt: { eq: "${item.version}" }`,
+  );
+  if (!closed.length) return false;
+
+  if (item.open.subject === 'listing') {
+    const listing = [{ id: item.open.id, value: true }];
+    const confirmedAt = now.toISOString();
+    await api.updateByValueIds('Listing', 'Listings', listing, () => ({ status: 'AVAILABLE', lastConfirmedAt: confirmedAt }), 'status: { eq: UNCONFIRMED }');
+    await api.updateByValueIds('Listing', 'Listings', listing, () => ({ lastConfirmedAt: confirmedAt }), 'status: { in: [AVAILABLE, RESERVED] }');
+  }
+  return true;
+};
+
+// New matches ---------------------------------------------------------------------------------------------
+
+const FIT_LABEL: Record<string, string> = {
+  EXACT: 'في الميزانية',
+  OVER_BUDGET: 'فوق الميزانية',
+  PRICE_UNKNOWN: 'السعر مش معروف',
+  OTHER_CURRENCY: 'بعملة تانية',
+};
+
+type MatchRow = {
+  id: string;
+  fit: string;
+  createdAt: string;
+  updatedAt: string;
+  buyer: { name: FullName } | null;
+  listing: { id: string; name: string | null; askingPrice: Money } | null;
+  sighting: { id: string; name: string | null; price: Money; priceUnit: PriceUnit; property: { sizeM2: number | null } | null } | null;
+};
+
+// A sighting's price as a whole price (a per-metre price needs the size); another currency has no amount.
+const sightingPrice = (sighting: NonNullable<MatchRow['sighting']>): Price => {
+  const total = sightingTotal(amount(sighting.price), sighting.priceUnit, sighting.property?.sizeM2 ?? null);
+  return total === FOREIGN ? { amount: null, currency: sighting.price?.currencyCode ?? null } : { amount: total, currency: 'EGP' };
+};
+
+const readMatches = async (api: Api): Promise<DecisionItem[]> => {
+  const matches = await api.readAll<MatchRow>(
+    'matches',
+    `id fit createdAt updatedAt buyer { ${NAME} }
+     listing { id name askingPrice ${MONEY} }
+     sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`,
+    '{ status: { eq: NEW } }',
+  );
+  return matches.map((match): DecisionItem => {
+    const offer = match.listing?.name ?? match.sighting?.name ?? '';
+    const buyer = fullName(match.buyer?.name ?? null);
+    return {
+      recordId: match.id,
+      // Any edit of the match is a change a skip should not hide.
+      version: match.updatedAt,
+      line: buyer && offer ? `مطابقة جديدة: ${isolate(buyer)} ← ${isolate(offer)}` : about('مطابقة جديدة', buyer || offer),
+      detail: FIT_LABEL[match.fit] ?? null,
+      money: match.listing ? toPrice(match.listing.askingPrice) : match.sighting ? sightingPrice(match.sighting) : UNKNOWN,
+      // An untouched match ages into urgency from the day it was made.
+      dueAt: match.createdAt,
+      open: { subject: 'match', id: match.id },
+    };
+  });
+};
+
+// اتعرضت عليه: no job updates a Match, so the guard is only that it is still new.
+const approveMatch = async (api: Api, recordId: string) =>
+  (await api.updateByValueIds('Match', 'Matches', [{ id: recordId, value: true }], () => ({ status: 'OFFERED' }), 'status: { eq: NEW }')).length > 0;
+
+// Follow-ups ----------------------------------------------------------------------------------------------
+
+type FollowUpPerson = {
+  id: string;
+  name: FullName;
+  followUpAt: string;
+  buyerStage: string | null;
+  sellerStage: string | null;
+  priceWanted: Money;
+  phones: Phones;
+};
+
+// The open wishes' biggest budget in pounds, null when none has one.
+const biggestBudget = (budgets: readonly Money[]): Price => {
+  const amounts = budgets.map(toPrice).filter((p) => p.amount !== null && (p.currency === null || p.currency === 'EGP'));
+  return amounts.length ? { amount: Math.max(...amounts.map((p) => p.amount!)), currency: 'EGP' } : UNKNOWN;
+};
+
+const readFollowUps = async (api: Api, now: Date, only?: string): Promise<DecisionItem[]> => {
+  const people = (
+    await api.readAll<FollowUpPerson>(
+      'people',
+      `id ${NAME} followUpAt buyerStage sellerStage priceWanted ${MONEY} ${PHONE}`,
+      `{ followUpAt: { lt: "${endOfToday(now)}" }${onlyId(only)} }`,
+    )
+  ).filter((person) => person.buyerStage !== 'LOST' && person.sellerStage !== 'LOST');
+  const wishes = await api.readWhereIn<{ buyerId: string; status: string; budgetMax: Money }>(
+    'wishes',
+    `buyerId status budgetMax ${MONEY}`,
+    'buyerId',
+    people.map((person) => person.id),
+  );
+
+  return people.map((person): DecisionItem => {
+    const asked = toPrice(person.priceWanted);
+    const budgets = wishes.filter((w) => w.buyerId === person.id && w.status === 'ACTIVE').map((w) => w.budgetMax);
+    const name = fullName(person.name);
+    const phone = phoneOf(person.phones);
+    const detail = [
+      person.buyerStage ? `مشتري: ${stage('buyer', person.buyerStage)}` : null,
+      person.sellerStage ? `بايع: ${stage('seller', person.sellerStage)}` : null,
+      phone ? isolate(phone) : null,
+    ];
+    return {
+      recordId: person.id,
+      version: person.followUpAt,
+      line: about('متابعة', name),
+      detail: detail.filter(Boolean).join(' · ') || null,
+      money: asked.amount !== null ? asked : biggestBudget(budgets),
+      dueAt: person.followUpAt,
+      open: { subject: 'person', id: person.id },
+    };
+  });
+};
+
+// اتابعت: clears the date, guarded on the date that was read, so a date someone moved in the meantime stays.
+const approveFollowUp = async (api: Api, recordId: string, now: Date) => {
+  const [item] = await readFollowUps(api, now, recordId);
+  if (!item) return false;
+  return (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ followUpAt: null }), `followUpAt: { eq: "${item.version}" }`)).length > 0;
+};
+
+export const CRM_DECISIONS: Record<'call.due' | 'call.escalation' | 'match.new' | 'followUp.due', DecisionSpec> = {
+  // The two kinds of owner call are two types, so the escalation ranks above the first call by its base urgency.
+  'call.due': {
+    label: 'مكالمة المالك',
+    approveLabel: 'المالك أكد',
+    urgency: 2,
+    read: (api, now) => readCalls(api, now, 'call'),
+    approve: approveCall('call'),
+  },
+  'call.escalation': {
+    label: 'مكالمة تانية للمالك',
+    approveLabel: 'المالك أكد',
+    urgency: 3,
+    read: (api, now) => readCalls(api, now, 'escalation'),
+    approve: approveCall('escalation'),
+  },
+  'match.new': {
+    label: 'مطابقة جديدة',
+    approveLabel: 'اتعرضت عليه',
+    urgency: 1.5,
+    read: (api) => readMatches(api),
+    approve: approveMatch,
+  },
+  'followUp.due': {
+    label: 'متابعة',
+    approveLabel: 'اتابعت',
+    urgency: 2,
+    read: readFollowUps,
+    approve: approveFollowUp,
+  },
+};

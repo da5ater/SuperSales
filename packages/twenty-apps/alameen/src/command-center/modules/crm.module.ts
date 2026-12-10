@@ -1,25 +1,7 @@
-import { defineModule, event } from 'src/command-center/contract';
-import { isolate } from 'src/command-center/emit';
-import { BUYER_STAGES } from 'src/fields/person-buyer-stage.field';
-import { SELLER_STAGES } from 'src/fields/person-seller-stage.field';
+import { defineModule, event, type Price } from 'src/command-center/contract';
+import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
+import { about, price, type Side, stage } from 'src/command-center/crm/labels';
 import { LOGIC_FUNCTION } from 'src/ids';
-
-export type Side = 'buyer' | 'seller';
-// A price as the record holds it: EGP (or another currency) amount, null when empty.
-export type Price = { amount: number | null; currency: string | null };
-
-const STAGE_LABEL: Record<Side, Record<string, string>> = {
-  buyer: Object.fromEntries(BUYER_STAGES.map(([key, label]) => [key, label])),
-  seller: Object.fromEntries(SELLER_STAGES.map(([key, label]) => [key, label])),
-};
-const stage = (side: Side, key: string | null) => (key === null ? 'من غير مرحلة' : (STAGE_LABEL[side][key] ?? key));
-const price = (p: Price) =>
-  p.amount === null ? 'من غير سعر' : `${p.amount.toLocaleString('en-US')} ${p.currency === 'EGP' || p.currency === null ? 'ج' : p.currency}`;
-
-// "<what happened>: <name>", or the line alone when the record had no name yet: a record made with New in
-// Twenty's UI is saved empty and named afterwards, so its created event carries ''. The row's الشخص / العرض
-// link shows the record's current name either way.
-const about = (line: string, name: string) => (name.trim() ? `${line}: ${isolate(name)}` : line);
 
 // The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
 // per event; the match and freshness jobs emit their own events in the run that made the change.
@@ -78,7 +60,7 @@ export const crm = defineModule({
     }),
   },
   commands: {},
-  decisions: {},
+  decisions: CRM_DECISIONS,
   reactions: {},
   // The cron jobs only: the trigger functions run on human edits, so their silence says nothing (manifest.spec).
   health: { functions: [LOGIC_FUNCTION.matchRecent, LOGIC_FUNCTION.matchNightly, LOGIC_FUNCTION.listingFreshness, LOGIC_FUNCTION.areaPriceRollup] },
@@ -86,9 +68,11 @@ export const crm = defineModule({
   writes: [
     'match.*', // match-recent, match-nightly: create, dismiss, restore
     'wishArea.name', // match-recent, match-nightly
-    'task.*', // listing-freshness: create, kind, status, assignee
+    'task.*', // listing-freshness: create, kind, status, assignee; decisions: DONE
     'taskTarget.*', // listing-freshness
-    'listing.status', // listing-freshness
+    'listing.status', // listing-freshness; decisions: UNCONFIRMED back to AVAILABLE
+    'listing.lastConfirmedAt', // decisions: المالك أكد
+    'person.followUpAt', // decisions: اتابعت
     'listing.askingGapPercent', // area-price-rollup
     'area.medianPricePerM2', // area-price-rollup
     'property.marketEstimate', // area-price-rollup
@@ -97,5 +81,6 @@ export const crm = defineModule({
     'opportunity.deletedAt',
     'dashboard.deletedAt',
     'opsEvent.*', // emit()
+    'decisionMark.*', // decisions: skip and snooze
   ],
 });

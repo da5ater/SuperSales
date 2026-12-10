@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OURS, workspaceApi } from './api.mjs';
+import { decisionsSteps } from './decisions.mjs';
 import { eventsSteps } from './events.mjs';
 import { leadsSteps } from './leads.mjs';
 import { listingMediaSteps } from './listing-media.mjs';
@@ -65,6 +66,7 @@ const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const events = eventsSteps({ FRONT, SERVER, DEV, shot });
+const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const STEPS = [
@@ -163,6 +165,7 @@ const STEPS = [
   ...ours,
   ...leads,
   ...events,
+  ...decisions,
   ...rtl,
   ...listingMedia,
 ];
@@ -269,7 +272,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [listings, ours, leads, events, listingMedia]) {
+    for (const steps of [listings, ours, leads, events, listingMedia, decisions]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }

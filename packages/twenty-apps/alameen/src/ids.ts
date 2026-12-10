@@ -174,6 +174,9 @@ export const OPS_EVENT = objectIds('opsEvent', [
   'payload',
 ]);
 
+// A person's skip or snooze of one decision, written only by the decisions queue (src/decisions).
+export const DECISION_MARK = objectIds('decisionMark', [...DEFAULT, 'action', 'until', 'version']);
+
 // The jobs: cron logic functions, and the CRM event triggers.
 export const LOGIC_FUNCTION = {
   areaPriceRollup: uid('logicFunction.areaPriceRollup'),
@@ -185,7 +188,12 @@ export const LOGIC_FUNCTION = {
   crmListingCreated: uid('logicFunction.crmListingCreated'),
   crmListingPriceChanged: uid('logicFunction.crmListingPriceChanged'),
   crmWishCreated: uid('logicFunction.crmWishCreated'),
+  decisions: uid('logicFunction.decisions'),
+  decisionsAct: uid('logicFunction.decisionsAct'),
 };
+
+// The القرارات front component on اليوم.
+export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {

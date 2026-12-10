@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { type Api, type DecisionItem, defineModule } from 'src/command-center/contract';
+import { act, readQueue } from 'src/decisions/io';
+import { uid } from 'src/ids';
+
+const NOW = new Date('2026-12-10T12:00:00Z');
+const item: DecisionItem = {
+  recordId: 'r1',
+  version: 'v1',
+  line: 'x',
+  detail: null,
+  money: { amount: null, currency: null },
+  dueAt: null,
+  open: { subject: 'person', id: 'r1' },
+};
+
+const fake = (approve = true) => {
+  const module = defineModule({
+    id: 'fake',
+    label: 'قسم',
+    events: {},
+    commands: {},
+    decisions: { 'thing.open': { label: 'شيء', approveLabel: 'تمام', urgency: 1, read: async () => [item], approve: vi.fn(async () => approve) } },
+    health: { functions: [] },
+    writes: [],
+  });
+  const created: unknown[] = [];
+  const updated: unknown[] = [];
+  const api = {
+    createMany: vi.fn(async (_s: string, _p: string, rows: unknown[]) => {
+      created.push(...rows);
+      return rows.length;
+    }),
+    updateByValueIds: vi.fn(async (_s: string, _p: string, changes: { id: string; value: unknown }[]) => {
+      updated.push(...changes);
+      return changes.map((c) => c.id);
+    }),
+    readWhereIn: vi.fn(async () => []),
+  } as unknown as Api;
+  return { module, api, created, updated };
+};
+
+describe('act', () => {
+  it('answers ok:false for a key nobody knows and for an item no longer open', async () => {
+    const { module, api } = fake();
+
+    expect(await act(api, [module], 'fake.nothing.r1', { action: 'skip' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [module], 'fake.thing.open.gone', { action: 'skip' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(fake(false).api, [fake(false).module], 'fake.thing.open.r1', { action: 'approve' }, NOW)).toMatchObject({ ok: false });
+  });
+
+  it('writes a skip with the version it saw, under an id from the key', async () => {
+    const { module, api, created } = fake();
+
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'skip' }, NOW)).toEqual({ ok: true });
+    expect(created).toEqual([{ id: uid('decisionMark.fake.thing.open.r1'), name: 'fake.thing.open.r1', action: 'SKIPPED', until: null, version: 'v1' }]);
+  });
+
+  it('updates the row of an earlier answer instead of failing on its id', async () => {
+    const { module, api, updated } = fake();
+    vi.mocked(api.createMany).mockRejectedValueOnce(new Error('A duplicate entry was detected'));
+
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: '2026-12-11T09:00:00.000Z' }, NOW)).toEqual({ ok: true });
+    expect(updated).toEqual([{ id: uid('decisionMark.fake.thing.open.r1'), value: { action: 'SNOOZED', until: '2026-12-11T09:00:00.000Z', version: 'v1' } }]);
+  });
+
+  it('refuses a snooze that is not in the future', async () => {
+    const { module, api, created } = fake();
+
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: '2026-12-10T11:00:00.000Z' }, NOW)).toMatchObject({ ok: false });
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'snooze', until: 'not a date' }, NOW)).toMatchObject({ ok: false });
+    expect(created).toEqual([]);
+  });
+
+  it('approves through the module and writes no mark', async () => {
+    const { module, api, created } = fake();
+
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'approve' }, NOW)).toEqual({ ok: true });
+    expect(created).toEqual([]);
+  });
+});
+
+describe('readQueue', () => {
+  it('reads every module and hides what its marks hide', async () => {
+    const { module, api } = fake();
+    vi.mocked(api.readWhereIn).mockResolvedValueOnce([{ name: 'fake.thing.open.r1', action: 'SKIPPED', until: null, version: 'v1' }] as never);
+
+    expect(await readQueue(api, [module], NOW)).toEqual({ items: [], total: 0 });
+  });
+});
