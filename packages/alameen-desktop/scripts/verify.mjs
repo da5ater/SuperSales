@@ -250,6 +250,8 @@ await check('main', async () => {
   record('13', underFailed.length === 0 && /postgres/.test(stack.phase.detail.message),
     `postgres ${pg} killed -> Failed "${stack.phase.detail.message}", marked processes under Failed: ${underFailed.length}`);
   process.kill(child.pid, 'SIGUSR1'); // the splash's retry
+  // stack.json still says Failed until the retry starts; only a Failed after that counts.
+  for (const until = Date.now() + 30_000; isFailed(readStack(dataDir)?.phase) && Date.now() < until; ) await sleep(200);
   stack = await waitPhase(dataDir, child.pid, isReady, READY_MS);
   record('13', true, 'retry after the postgres crash reached Ready (WAL recovery)');
 
