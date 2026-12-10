@@ -63,9 +63,10 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
         <button type="button" style={styles.button} disabled={busy} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
         {snoozing ? (
           <span style={styles.menu}>
-            {snoozeChoices(new Date()).map((choice) => (
-              <button key={choice.label} type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'snooze', choice.until)}>
-                {choice.label}
+            {snoozeChoices(now).map(({ label }) => (
+              // The time is worked out at the click: a menu left open for an hour would otherwise snooze to the past.
+              <button key={label} type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'snooze', snoozeChoices(new Date()).find((choice) => choice.label === label)?.until)}>
+                {label}
               </button>
             ))}
           </span>
@@ -77,7 +78,14 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
 
 const Decisions = () => {
   const [queue, setQueue] = useState<Queue | null>(null);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
+  const setBusy = (key: string, busy: boolean) =>
+    setBusyKeys((current) => {
+      const next = new Set(current);
+      if (busy) next.add(key);
+      else next.delete(key);
+      return next;
+    });
 
   const load = useCallback(async () => {
     try {
@@ -92,7 +100,7 @@ const Decisions = () => {
   }, [load]);
 
   const onAct = async (entry: QueueEntry, action: 'approve' | 'skip' | 'snooze', until?: Date) => {
-    setBusyKey(entry.key);
+    setBusy(entry.key, true);
     try {
       const outcome = await callRoute<{ ok: boolean; reason?: string }>('/decisions/act', { key: entry.key, action, until: until?.toISOString(), version: entry.version });
       if (!outcome.ok) enqueueSnackbar({ message: outcome.reason ?? 'مقدرتش أنفذ القرار', variant: 'warning' });
@@ -102,7 +110,7 @@ const Decisions = () => {
     } catch (error) {
       enqueueSnackbar({ message: `مقدرتش أنفذ القرار: ${errorText(error)}`, variant: 'error' });
     } finally {
-      setBusyKey(null);
+      setBusy(entry.key, false);
     }
   };
 
@@ -117,7 +125,7 @@ const Decisions = () => {
       {queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
       {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>مفيش قرارات دلوقتي</span> : null}
       {queue?.items.map((entry) => (
-        <Row key={entry.key} entry={entry} now={now} busy={busyKey === entry.key} onAct={onAct} onEdit={onEdit} />
+        <Row key={entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} />
       ))}
       {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{`فيه ${queue.total - queue.items.length} قرار كمان`}</span> : null}
     </div>
