@@ -136,7 +136,8 @@ stop_service() {
 #  - the root files that decide what gets installed and how nx and tsc build: package.json, yarn.lock, nx.json,
 #    tsconfig.base.json, .yarnrc.yml, .nvmrc and .yarn/patches.
 #  - the node version and CPU architecture.
-#  - for the front, packages/twenty-front/.env without REACT_APP_PORT and REACT_APP_SERVER_BASE_URL: vite exposes
+#  - for the front, the active lines of packages/twenty-front/.env without REACT_APP_PORT and REACT_APP_SERVER_BASE_URL
+#    (up.sh's set_env can glue REACT_APP_PORT onto the example's last comment line, so comments are left out too): vite exposes
 #    REACT_APP_* only through import.meta.env, which no source reads (the server URL arrives at run time through
 #    serve-front.mjs), so a port block does not change the build; VITE_BUILD_SOURCEMAP and IS_DEBUG_MODE do.
 # The shared build cache (build-cache.sh) keys on this: equal stamps must mean equal build output.
@@ -149,7 +150,7 @@ src_stamp() {
     (cd "$REPO_ROOT" && for f in package.json yarn.lock nx.json tsconfig.base.json .yarnrc.yml .nvmrc .yarn/patches/*; do
       [ -f "$f" ] && sha1sum "$f"; done)
     echo "node $(node -v) $(uname -m)"
-    if [ "$1" = front ]; then grep -Ev '^REACT_APP_(PORT|SERVER_BASE_URL)=' "$FRONT_DIR/.env" 2>/dev/null || true; fi; } | sha1sum | cut -d' ' -f1
+    if [ "$1" = front ]; then grep -E '^[A-Z_]+=' "$FRONT_DIR/.env" 2>/dev/null | grep -Ev '^REACT_APP_(PORT|SERVER_BASE_URL)=' || true; fi; } | sha1sum | cut -d' ' -f1
 }
 stale_build() {
   [ -f "$2" ] && [ "$(cat "$RUN_DIR/$1.stamp" 2>/dev/null)" = "$(src_stamp "$1")" ] && return 1
