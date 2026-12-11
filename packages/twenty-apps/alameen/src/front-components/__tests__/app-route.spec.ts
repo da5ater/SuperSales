@@ -42,21 +42,11 @@ describe('callRoute', () => {
     expect(tokensSent()).toEqual(['Bearer old', 'Bearer new']);
   });
 
-  // Twenty's route trigger answers an expired token with this 500 today (#122).
-  it('also renews on the 500 that says the token has expired, and sends once more', async () => {
-    const refresh = vi.fn().mockResolvedValue('new');
-    setHost({ requestAccessTokenRefresh: refresh });
-    fetchMock.mockResolvedValueOnce(new Response('"Token has expired."', { status: 500 })).mockResolvedValueOnce(answer(200, { cards: [] }));
-
-    await expect(callRoute('/new-listings', {})).resolves.toEqual({ cards: [] });
-    expect(refresh).toHaveBeenCalledTimes(1);
-    expect(tokensSent()).toEqual(['Bearer old', 'Bearer new']);
-  });
-
-  it('does not renew on any other 500: the error surfaces', async () => {
+  // Twenty answers a failed token check with 401 (#122), so a 500 is a real error even when it names the token.
+  it.each(['"boom"', '"Token has expired."'])('does not renew on a 500 (%s): the error surfaces', async (body) => {
     const refresh = vi.fn();
     setHost({ requestAccessTokenRefresh: refresh });
-    fetchMock.mockResolvedValue(new Response('"boom"', { status: 500 }));
+    fetchMock.mockResolvedValue(new Response(body, { status: 500 }));
     await expect(callRoute('/new-listings', {})).rejects.toThrow('500');
     expect(refresh).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);

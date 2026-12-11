@@ -33,7 +33,7 @@ const post = async (url: string, authorization: Authorization, refresh: RefreshA
     fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: accept, Authorization: authorization() }, body: JSON.stringify(body), signal });
   const response = await send();
   // An expired app token: get a new one once and send again (authorization() reads the new one).
-  if (!(await needsNewToken(response)) || !(await refresh())) return response;
+  if (!needsNewToken(response) || !(await refresh())) return response;
   return send();
 };
 
