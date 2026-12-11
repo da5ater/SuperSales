@@ -106,6 +106,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // A table has loaded from the server when it shows a row or one of Twenty's empty states.
   const tableLoaded = (page) =>
     page.locator('[data-testid^="row-id-"]').or(page.getByText(/^Add your first|^No records matching/)).first().waitFor();
+  // A record's name in its table row. A truncated name also shows in a hover tooltip; under load that tooltip
+  // was the first match, and a click on it was blocked by the next tooltip until the step timed out.
+  const rowName = (page, name) => page.locator('[data-testid^="row-id-"]').getByText(name, { exact: true }).first();
   const recordFieldText = (page, name) => page.locator(`[id^="fields-"][id$="-${name}"]`).first().innerText();
   // Waits until a record page field shows exactly `value`, else fails with what it shows.
   const expectField = async (page, name, value) => {
@@ -120,7 +123,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // Opens a record of the list page in the side panel on its first tab (the panel reopens on the tab last used).
   const openInSidePanel = async (page, name, firstTab, showsField) => {
     await tableLoaded(page);
-    await page.getByText(name, { exact: true }).first().click();
+    await rowName(page, name).click();
     await page.getByRole('button', { name: /^Open/ }).waitFor();
     await openTab(page, firstTab, { shows: sidePanelField(page, showsField) });
   };
@@ -333,13 +336,13 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openView();
         await expectText(page, probe.property, 'the four-proofs view lists the probe property');
         await shot(page, 'four-proofs-view');
-        await page.getByText(probe.property, { exact: true }).first().click();
+        await rowName(page, probe.property).click();
         await choose(page, 'lift', 'عطلان');
         await page.getByRole('button', { name: 'Close side panel' }).click();
         await untilSaved('properties', propertyId, 'lift', { lift: 'NOT_WORKING' });
         await openView();
         await tableLoaded(page);
-        if (await page.getByText(probe.property, { exact: true }).count()) throw new Error('the four-proofs view still lists the property with its lift عطلان');
+        if (await page.locator('[data-testid^="row-id-"]').getByText(probe.property, { exact: true }).count()) throw new Error('the four-proofs view still lists the property with its lift عطلان');
         await shot(page, 'four-proofs-view-dropped');
       },
     },
