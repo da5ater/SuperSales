@@ -251,6 +251,20 @@ Twenty 2.9 failed the whole install when the Deal page had a relation card for i
 an object created in the same install); the payments are a table tab instead, like the Property's price
 history.
 
+## Offer variables (المتغيرات)
+
+A Variable (متغير) is one thing we change in the offer or the talk to see if it sells better: a viewing fee,
+a script line, free photos for the seller (B12, #51, the vault's `04 Variables` notes). Before a test starts it
+gets the rule that keeps it (نثبته لو), the rule that drops it (نلغيه لو) and the day to decide (نراجعه بعد);
+its status goes فكرة, بنجربه, then ثبتناه or لغيناه, set only by a person. سجل التجربة is free text for what
+happened along the way.
+
+Which variables were live is recorded per Deal and per Call: a DealVariable or CallVariable row, added from
+the المتغيرات tab of the deal or call page, with an optional note. The variable's page lists those deals and
+calls in its الصفقات and المكالمات tabs and counts them in the footer, so keep or drop is judged from the
+deals it ran on. A row goes when its deal, call or variable is deleted. Tables, not relation cards: a card of a
+one-to-many to an object made in the same install fails it (see Deals).
+
 ## Reports (الفلوس and القمع)
 
 Two standalone pages in the menu, right before Dashboards, made only of Twenty's chart widgets over live

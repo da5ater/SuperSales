@@ -14,6 +14,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [posts.md](posts.md) - the post helper: files dropped on a listing become checked media and draft posts on اليوم, published to the Facebook Page in one click. Driven by `posts.mjs` against a stand-in Graph API.
 - [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 - [deals.md](deals.md) - viewings, deals and their payments: expected vs collected commission per side from the deal-money job, the uncollected view, deals in the area median. Driven by `deals.mjs`.
+- [variables.md](variables.md) - offer variables: the Variable object with its status, keep and drop rules, check-after day and test log; the variables live on a Deal or a Call from their المتغيرات tabs, counted on the variable's page. Driven by `variables.mjs`.
 - [views.md](views.md) - the salesperson screens: لوحة الحالة on العروض, عروض محتاجة تأكيد, مشترين سخنين, the Property page tabs in call order, and السوق. Driven by `views.mjs`.
 
 - [reports.md](reports.md) - الفلوس and القمع, two pages of chart widgets: money expected, collected and owed; people per stage, calls, viewings, supply and demand per area. Driven by `reports.mjs`.
