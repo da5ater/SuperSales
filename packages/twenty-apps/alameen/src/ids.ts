@@ -504,3 +504,15 @@ export const LOGIC_FUNCTION_B99 = {
   postUpload: uid('logicFunction.postUpload'),
   postPublish: uid('logicFunction.postPublish'),
 };
+
+// B6 offered log (#65): one row per listing proposed to a buyer, when, and the answer. The reverse lists on
+// Person and Listing live in src/fields, so the shared object files stay as they are.
+export const PROPOSAL = objectIds('proposal', [...DEFAULT, 'buyer', 'listing', 'proposedAt', 'outcome', 'note']);
+
+export const PERSON_B65 = {
+  proposals: uid('person.proposals'),
+};
+
+export const LISTING_B65 = {
+  proposals: uid('listing.proposals'),
+};

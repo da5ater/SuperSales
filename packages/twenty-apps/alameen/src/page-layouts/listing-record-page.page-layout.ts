@@ -1,7 +1,7 @@
 import { definePageLayout } from 'twenty-sdk/define';
 
-import { LISTING, LISTING_B9, LISTING_GALLERY_FRONT_COMPONENT, SEEN_BY_FRONT_COMPONENT, uid } from 'src/ids';
-import { fieldValue, frontComponent, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
+import { LISTING, LISTING_B65, LISTING_B9, LISTING_GALLERY_FRONT_COMPONENT, SEEN_BY_FRONT_COMPONENT, uid } from 'src/ids';
+import { canvasTab, fieldValue, frontComponent, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
 import { LISTING_FIELDS_VIEW } from 'src/views/listing-fields.view';
 import { LISTING_PHOTOS_VIEW } from 'src/views/listing-photos.view';
 import { LISTING_POST_MEDIA_VIEW } from 'src/views/listing-post-media.view';
@@ -9,6 +9,7 @@ import { LISTING_POST_UPLOAD_VIEW } from 'src/views/listing-post-upload.view';
 import { LISTING_POSTS_VIEW } from 'src/views/listing-posts.view';
 import { LISTING_QUESTIONS_VIEW } from 'src/views/listing-questions-table.view';
 import { LISTING_VIDEOS_VIEW } from 'src/views/listing-videos.view';
+import { PROPOSALS_OF_LISTING_VIEW } from 'src/views/proposals-of-listing.view';
 
 const KEY = 'pageLayout.listing';
 
@@ -60,6 +61,13 @@ export default definePageLayout(
           relationTable(KEY, 'posts', LISTING_B9.posts, LISTING_POSTS_VIEW, 'البوستات', 5),
           relationTable(KEY, 'questions', LISTING_B9.questions, LISTING_QUESTIONS_VIEW, 'الأسئلة', 6),
         ]),
+        // Who the listing was proposed to and what they said (#65); Add New logs one for this listing.
+        canvasTab(KEY, 'proposals', 'الترشيحات', 'IconShare', 160, 'FIELD', {
+          configurationType: 'FIELD',
+          fieldMetadataId: LISTING_B65.proposals,
+          fieldDisplayMode: 'TABLE',
+          viewId: PROPOSALS_OF_LISTING_VIEW,
+        }),
       ],
     },
   ),
