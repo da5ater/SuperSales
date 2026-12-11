@@ -21,12 +21,11 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     viewing: `معاينة فيديو تجربة ${run}`,
   };
   const ids = { area: null, property: null, deal: null, payment: null, sellerOnly: null };
-  const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, untilSaved, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const pounds = (money) => (money?.amountMicros === null || money?.amountMicros === undefined ? null : money.amountMicros / 1e6);
 
-  const idByName = async (plural, name) =>
-    (await gql(`{ ${plural}(filter: { name: { eq: ${JSON.stringify(name)} } }) { edges { node { id } } } }`))[plural].edges[0]?.node.id ?? null;
+  const byName = (name) => `{ name: { eq: ${JSON.stringify(name)} } }`;
   // A deal's terms and derived money as the API has them, money in pounds.
   const readDeal = async (id) => {
     const { deals } = await gql(`{ deals(filter: { id: { eq: "${id}" } }) { edges { node { buyerPercent sellerPercent soldPrice ${MONEY}
@@ -140,14 +139,14 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openMenu(page, 'الصفقات', 'deals');
         await createFromIndex(page, 'صفقة', 'الصفقة', probe.deal);
         await expectText(page, probe.deal, 'the new deal in its side panel');
-        ids.deal = await idByName('deals', probe.deal);
-        if (!ids.deal) throw new Error(`the server has no deal named ${probe.deal}`);
+        ({ id: ids.deal } = await untilSaved('deals', byName(probe.deal), 'id', {}));
         await dealMoney();
         await expectDeal(ids.deal, { buyerPercent: 1, sellerPercent: 1, status: 'UNPRICED', buyer: { expected: null, collected: 0, uncollected: null, status: 'UNPRICED' } }, 'New and a run');
 
         await typeMoney(page, 'soldPrice', 2_000_000, '2m');
         await pickRelation(page, 'property', probe.property);
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        await untilSaved('deals', ids.deal, `soldPrice ${MONEY} propertyId`, { soldPrice: { amountMicros: 2_000_000 * 1e6 }, propertyId: ids.property });
         await dealMoney();
         await expectDeal(ids.deal, {
           soldPrice: 2_000_000,
@@ -177,12 +176,8 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await choose(page, 'purpose', 'عمولة من المشتري');
         await typeMoney(page, 'amount', 5_000, '5k');
         await page.getByRole('button', { name: 'Close side panel' }).click();
-        ids.payment = await idByName('dealPayments', probe.payment);
-        const { dealPayments } = await gql(`{ dealPayments(filter: { id: { eq: "${ids.payment}" } }) { edges { node { dealId purpose amount ${MONEY} } } } }`);
-        const saved = dealPayments.edges[0]?.node;
-        if (saved?.dealId !== ids.deal || saved.purpose !== 'BUYER_COMMISSION' || pounds(saved.amount) !== 5_000) {
-          throw new Error(`the server has the payment as ${JSON.stringify(saved)}`);
-        }
+        ({ id: ids.payment } = await untilSaved('dealPayments', byName(probe.payment), `id dealId purpose amount ${MONEY}`,
+          { dealId: ids.deal, purpose: 'BUYER_COMMISSION', amount: { amountMicros: 5_000 * 1e6 } }));
 
         await dealMoney();
         await expectDeal(ids.deal, { buyer: { expected: 20_000, collected: 5_000, uncollected: 15_000, status: 'PARTIAL' }, uncollected: 35_000, status: 'PARTIAL' }, 'the payment and a run');
@@ -236,7 +231,7 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await choose(page, 'mode', 'فيديو');
         await pickRelation(page, 'buyer', SAMPLE_BUYER);
         await page.getByRole('button', { name: 'Close side panel' }).click();
-        const id = await idByName('viewings', probe.viewing);
+        const { id } = await untilSaved('viewings', byName(probe.viewing), 'id mode buyerId', (v) => v?.mode === 'VIDEO' && v.buyerId !== null);
         await page.goto(`${FRONT}/object/viewing/${id}`);
         await page.reload();
         await expectText(page, SAMPLE_BUYER, 'the viewing page shows its buyer after a reload');

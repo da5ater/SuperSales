@@ -58,6 +58,10 @@ const ALLOWED_CONSOLE_ERRORS = [
     reason: 'Logos come from the external twenty-icons.com; it returns 404 for a domain it has no icon for (Twenty asks for one at sign-up). Upstream behavior, no effect on Al-Amin data.',
   },
   {
+    pattern: /^REQUEST FAILED https:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])[^/\s]+\/\S* net::ERR_(TUNNEL_CONNECTION_FAILED|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED)$/,
+    reason: "An external host Twenty's front loads images from (twenty-icons.com logos, the twentyhq.github.io workspace placeholder) is unreachable: cloud sandboxes and offline machines block it. Only images are missing; a failure from our own server or front (localhost) still fails the run.",
+  },
+  {
     pattern: /^GRAPHQL ERRORS FindOneCall: Record not found$/,
     reason: "Twenty's add-new from a relation card (useAddNewRecordAndOpenSidePanel) sometimes reads the new record once before its create is visible (B6b: the id was the call just created, saved with its person). Upstream timing; the side panel shows the call and call-on-person checks it after a reload and through the API.",
   },
@@ -87,7 +91,7 @@ const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
 const variables = variablesSteps({ FRONT, SERVER, DEV, shot });
 const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
 const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
-const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+const { graphql, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const views = viewsSteps({ FRONT, SERVER, DEV, shot });
 const posts = postsSteps({ FRONT, SERVER, DEV, shot });
@@ -161,6 +165,7 @@ const STEPS = [
     async run({ page, expect }) {
       await page.getByRole('button', { name: 'Close side panel' }).click();
       await expect(page.getByText(fullName).first(), `table lists ${fullName} with the side panel closed`);
+      await untilSaved('people', `{ name: { lastName: { eq: ${JSON.stringify(person.last)} } } }`, 'name { firstName lastName }', { name: { firstName: person.first } });
       await page.reload(); // proves the row was saved by the server, not just held in the client cache
       await expect(page.getByText(fullName).first(), `table still lists ${fullName} after a reload`);
       await shot(page, 'person-in-table');

@@ -143,7 +143,9 @@ export const eventsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const [price] = await waitForEvents(ofType('crm.listing.price_changed', `, listingId: { eq: "${ids.listing}" }`), 1, 'the price change');
         if (price.payload.from.amount !== 1_500_000 || price.payload.to.amount !== 1_400_000) throw new Error(`the price event's payload is ${JSON.stringify(price.payload)}`);
         await gql(`mutation { updateListing(id: "${ids.listing}", data: { negotiable: true }) { id } }`);
-        await expectNoEvent(`{ listingId: { eq: "${ids.listing}" }, eventType: { neq: "crm.listing.created" }, id: { neq: "${price.id}" } }`, 'an edit of another field made an event');
+        // Only the listing's own events count: when match-recent's five-minute cron fires while the listing still
+        // asks 1,500,000, it matches the sample wish (1.5M to 2M), and that crm.match.created names the listing too (#136).
+        await expectNoEvent(`{ listingId: { eq: "${ids.listing}" }, eventType: { like: "crm.listing.%" }, and: [{ id: { neq: "${created.id}" } }, { id: { neq: "${price.id}" } }] }`, 'an edit of another field made a listing event');
         await openEvents(page);
         await expectEventRow(page, created, probe.listing);
         await expectEventRow(page, price, probe.listing);

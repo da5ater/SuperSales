@@ -16,11 +16,9 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     callNote: `ملاحظة مكالمة تجربة ${run}`,
   };
   const ids = { variable: null, deal: null, otherDeal: null, call: null };
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
-  const idByName = async (plural, name) =>
-    (await gql(`{ ${plural}(filter: { name: { eq: ${JSON.stringify(name)} } }) { edges { node { id } } } }`))[plural].edges[0]?.node.id ?? null;
   const expectText = async (page, text, what) => {
     try { await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
     catch { throw new Error(`expected: ${what}`); }
@@ -64,12 +62,9 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.getByRole('listbox').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Close side panel' }).click();
   };
-  // The row the tab made, as the server has it: linked to this record and to the probe variable.
-  const expectRow = async (plural, side, recordId, note) => {
-    const { [plural]: rows } = await gql(`{ ${plural}(filter: { name: { eq: ${JSON.stringify(note)} } }) { edges { node { ${side}Id variableId } } } }`);
-    const row = rows.edges[0]?.node;
-    if (row?.[`${side}Id`] !== recordId || row.variableId !== ids.variable) throw new Error(`the server has the ${side}'s row as ${JSON.stringify(row)}`);
-  };
+  // The row the tab made, once the server has it: linked to this record and to the probe variable.
+  const expectRow = (plural, side, recordId, note) =>
+    untilSaved(plural, `{ name: { eq: ${JSON.stringify(note)} } }`, `${side}Id variableId`, { [`${side}Id`]: recordId, variableId: ids.variable });
   // The footer of a table tab reads "Count all <n>".
   const expectCount = async (page, n, what) => {
     const footer = page.getByText('Count all', { exact: true }).filter({ visible: true }).first().locator('xpath=..');
@@ -116,12 +111,10 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.type(probe.variable);
         await page.keyboard.press('Enter');
         await expectText(page, probe.variable, 'the new variable in its side panel');
-        ids.variable = await idByName('variables', probe.variable);
-        if (!ids.variable) throw new Error(`the server has no variable named ${probe.variable}`);
+        ({ id: ids.variable } = await untilSaved('variables', `{ name: { eq: ${JSON.stringify(probe.variable)} } }`, 'id', {}));
         await choose(page, 'status', 'بنجربه');
         await page.getByRole('button', { name: 'Close side panel' }).click();
-        const { variables } = await gql(`{ variables(filter: { id: { eq: "${ids.variable}" } }) { edges { node { status } } } }`);
-        if (variables.edges[0]?.node.status !== 'TESTING') throw new Error(`the server has the variable as ${JSON.stringify(variables.edges[0]?.node)}`);
+        await untilSaved('variables', ids.variable, 'status', { status: 'TESTING' });
         await openRecord(page, 'variable', ids.variable, 'نثبته لو');
         await expectText(page, 'بنجربه', 'the variable page reads بنجربه after a reload');
         await shot(page, 'variables-create');

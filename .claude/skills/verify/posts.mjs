@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { OURS, workspaceApi } from './api.mjs';
+import { OURS, untilServer, workspaceApi } from './api.mjs';
 import { png } from './listing-media.mjs';
 import { decisionRow, expectDecision, expectNoDecision, openToday } from './today.mjs';
 
@@ -62,14 +62,8 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const probe = { property: `عقار بوست تجربة ${run}`, listing: `عرض بوست تجربة ${run}` };
   const made = { listing: null, property: null, posts: {}, saved: null, dir: null, graph: null };
 
-  const until = async (what, read, done, seconds = 90) => {
-    let last;
-    for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 1500))) {
-      last = await read();
-      if (done(last)) return last;
-    }
-    throw new Error(`waited ${seconds}s for ${what}; last saw ${JSON.stringify(last)}`);
-  };
+  // Polls `read` until `done` holds of its result (the functions run seconds after a write), else fails.
+  const until = (what, read, done, seconds = 90) => untilServer(what, read, done, { seconds });
 
   // The app's variables: read once (to put back at cleanup), then set.
   let appId = null;

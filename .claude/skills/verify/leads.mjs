@@ -45,7 +45,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     moved: `عرض عقار اتنقل تجربة ${run}`,
     property: `عقار اتنقل تجربة ${run}`,
   };
-  const { graphql, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const ids = { buyer: null, seller: null, wish: null };
 
@@ -218,11 +218,10 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.press('Enter');
         await expectText(page, probe.buyer, 'the new buyer in its side panel');
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        ({ id: ids.buyer } = await untilSaved('people', `{ name: { firstName: { eq: ${JSON.stringify(buyer.first)} }, lastName: { eq: ${JSON.stringify(buyer.last)} } } }`,
+          'id buyerStage', { buyerStage: 'STARTED' }));
         await page.reload();
         await expectColumn(page, probe.buyer, BUYER_STAGES[0], BUYER_STAGES);
-        const person = await personId(buyer.first, buyer.last);
-        if (person?.buyerStage !== 'STARTED') throw new Error(`the server holds buyerStage ${person?.buyerStage} for the new buyer, expected STARTED`);
-        ids.buyer = person.id;
         await shot(page, 'leads-buyers-board');
       },
     },
@@ -233,6 +232,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/object/person/${ids.buyer}`);
         await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
         await chooseOnRecord(page, 'buyerStage', 'مؤهل');
+        await untilSaved('people', ids.buyer, 'buyerStage', { buyerStage: 'QUALIFIED' });
         await page.reload();
         await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
         const shown = await recordField(page, 'buyerStage').innerText();
@@ -276,6 +276,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/wish\/[0-9a-f-]{36}/);
         ids.wish = page.url().match(/\/object\/wish\/([0-9a-f-]{36})/)[1];
+        await untilSaved('wishes', ids.wish, 'name buyerId', { name: probe.wish, buyerId: ids.buyer });
         await gql(`mutation { updateWish(id: "${ids.wish}", data: { budgetMin: ${egp(1_000_000)}, budgetMax: ${egp(2_000_000)} }) { id } }`);
         await gql(`mutation { createWishArea(data: { wishId: "${ids.wish}", areaId: "${SAMPLE.areaCenter}" }) { id } }`);
         const summary = await runMatch();
