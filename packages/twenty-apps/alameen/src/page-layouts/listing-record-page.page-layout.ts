@@ -1,0 +1,66 @@
+import { definePageLayout } from 'twenty-sdk/define';
+
+import { LISTING, LISTING_B9, LISTING_GALLERY_FRONT_COMPONENT, SEEN_BY_FRONT_COMPONENT, uid } from 'src/ids';
+import { fieldValue, frontComponent, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
+import { LISTING_FIELDS_VIEW } from 'src/views/listing-fields.view';
+import { LISTING_PHOTOS_VIEW } from 'src/views/listing-photos.view';
+import { LISTING_POST_MEDIA_VIEW } from 'src/views/listing-post-media.view';
+import { LISTING_POST_UPLOAD_VIEW } from 'src/views/listing-post-upload.view';
+import { LISTING_POSTS_VIEW } from 'src/views/listing-posts.view';
+import { LISTING_QUESTIONS_VIEW } from 'src/views/listing-questions-table.view';
+import { LISTING_VIDEOS_VIEW } from 'src/views/listing-videos.view';
+
+const KEY = 'pageLayout.listing';
+
+// The فيفيا tab: is the listing ready for Vivia and what it lacks, the public photos as a gallery, then
+// everything she answers from, one table under the other. The photo and video tables are two views of the
+// one media relation; people edit a photo's visibility and shot in the photos table.
+export default definePageLayout(
+  recordPage(
+    KEY,
+    'صفحة العرض',
+    LISTING.object,
+    [
+      [LISTING.field.property, 'العقار'],
+      [LISTING.field.owner, 'المالك'],
+      [LISTING.field.sourcedBy, 'جابه'],
+    ],
+    {
+      fieldsViewId: LISTING_FIELDS_VIEW,
+      // شافه: who has opened the listing. Opening the page is what marks the user as having seen it, so a
+      // listing opened from a table or a search leaves جديد as well as one opened from its card.
+      homeWidgets: [
+        {
+          universalIdentifier: uid(`${KEY}.widget.seenBy`),
+          title: 'شافه',
+          type: 'FRONT_COMPONENT',
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: SEEN_BY_FRONT_COMPONENT } as never,
+        },
+      ],
+      extraTabs: [
+        // The البوست tab (#99): the brother drops his edited files here, sees each one's Facebook problems,
+        // and the draft posts they went into.
+        listTab(KEY, 'post', 'البوست', 'IconSpeakerphone', 140, [
+          {
+            universalIdentifier: uid(`${KEY}.widget.postUpload`),
+            title: 'ارفع ملفات البوست',
+            type: 'FIELDS',
+            gridPosition: { row: 0, column: 0, rowSpan: 1, columnSpan: 12 },
+            configuration: { configurationType: 'FIELDS', viewUniversalIdentifier: LISTING_POST_UPLOAD_VIEW } as never,
+          },
+          relationTable(KEY, 'postMedia', LISTING_B9.media, LISTING_POST_MEDIA_VIEW, 'ملفات البوست', 1),
+          relationTable(KEY, 'postDrafts', LISTING_B9.posts, LISTING_POSTS_VIEW, 'البوستات', 2),
+        ]),
+        listTab(KEY, 'vivia', 'فيفيا', 'IconRobot', 150, [
+          fieldValue(KEY, LISTING_B9.viviaReady, 'جاهز لفيفيا', 0),
+          fieldValue(KEY, LISTING_B9.viviaMissing, 'الناقص', 1),
+          frontComponent(KEY, 'gallery', LISTING_GALLERY_FRONT_COMPONENT, 'معرض الصور', 2),
+          relationTable(KEY, 'photos', LISTING_B9.media, LISTING_PHOTOS_VIEW, 'الصور', 3),
+          relationTable(KEY, 'videos', LISTING_B9.media, LISTING_VIDEOS_VIEW, 'الفيديوهات', 4),
+          relationTable(KEY, 'posts', LISTING_B9.posts, LISTING_POSTS_VIEW, 'البوستات', 5),
+          relationTable(KEY, 'questions', LISTING_B9.questions, LISTING_QUESTIONS_VIEW, 'الأسئلة', 6),
+        ]),
+      ],
+    },
+  ),
+);

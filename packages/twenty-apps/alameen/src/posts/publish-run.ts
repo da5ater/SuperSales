@@ -1,0 +1,120 @@
+import { type Api } from 'src/command-center/contract';
+import { createFacebook, facebookConfig, NOT_CONNECTED, type Published, type Upload } from 'src/posts/facebook';
+import { fileType, openFile } from 'src/posts/files';
+
+// Publishing one draft (#99). Mohamed's انشر على الصفحة on اليوم moves the post from DRAFT to PUBLISHING in one
+// guarded write; that write starts this function, which sends the files to the Page and then records the
+// post's link and flips its files to published (and public, so Vivia may send them). A failure puts the post
+// back to DRAFT with the reason, and it returns to اليوم.
+
+// The publish function's time limit. A post still PUBLISHING five minutes past it was left by a run that died,
+// so no run can still be sending it: it shows on اليوم again, with a warning to check the Page first.
+export const PUBLISH_TIMEOUT_SECONDS = 900;
+export const STALE_PUBLISHING_MS = (PUBLISH_TIMEOUT_SECONDS + 5 * 60) * 1000;
+
+type PostRow = { id: string; status: string; postType: string; caption: string | null };
+type MediaRow = { id: string; kind: string; createdAt: string; file: { label: string; extension?: string | null; url?: string | null }[] | null };
+
+export const isPublishStart = (before: string | undefined, after: string | undefined) => before === 'DRAFT' && after === 'PUBLISHING';
+
+const POST_GUARD = (id: string, status: string) => `{ id: { eq: ${JSON.stringify(id)} }, status: { eq: ${status} } }`;
+
+// Writes `data` only while the post is still PUBLISHING: two runs on one post never both record it.
+const settle = async (api: Api, id: string, data: Record<string, unknown>) =>
+  (
+    await api.gql<{ updatePosts: { id: string }[] }>(`mutation($data: PostUpdateInput!) { updatePosts(filter: ${POST_GUARD(id, 'PUBLISHING')}, data: $data) { id } }`, {
+      data,
+    })
+  ).updatePosts.length > 0;
+
+// Twenty serves stored files without a length, and the reel upload host and a Content-Length need one: such a
+// file is read through once to count its bytes, then opened again to send.
+export const openSized = async (url: string) => {
+  const first = await openFile(url);
+  if (first.size) return first;
+  let size = 0;
+  for await (const chunk of first.stream as unknown as AsyncIterable<Uint8Array>) size += chunk.length;
+  return { stream: (await openFile(url)).stream, size };
+};
+
+const asUpload = (media: MediaRow): Upload => {
+  const file = media.file![0];
+  return {
+    filename: file.label,
+    contentType: fileType(file.label, file.extension).contentType,
+    open: () => openSized(file.url!),
+  };
+};
+
+export const handlePublish = async (api: Api, postId: string, env: Readonly<Record<string, string | undefined>>, fetchImpl: typeof fetch = fetch) => {
+  const started = Date.now();
+  const log = (outcome: string, extra: object = {}) => {
+    const summary = { postId, outcome, ...extra, ms: Date.now() - started };
+    console.log(JSON.stringify(summary));
+    return summary;
+  };
+
+  const post = (await api.readWhereIn<PostRow>('posts', 'id status postType caption', 'id', [postId]))[0];
+  if (!post || post.status !== 'PUBLISHING') return log('skip');
+  // One run per publish: the first to stamp the post sends it. A replayed trigger or a second run finds the
+  // stamp and sends nothing; the stamp goes when the post is a draft again.
+  const claimed = await api.gql<{ updatePosts: { id: string }[] }>(
+    `mutation($data: PostUpdateInput!) { updatePosts(filter: { id: { eq: ${JSON.stringify(postId)} }, status: { eq: PUBLISHING }, publishStartedAt: { is: NULL } }, data: $data) { id } }`,
+    { data: { publishStartedAt: new Date().toISOString() } },
+  );
+  if (!claimed.updatePosts.length) return log('skip', { reason: 'claimed by another run' });
+
+  const fail = async (reason: string) => {
+    await settle(api, postId, { status: 'DRAFT', publishError: reason.slice(0, 500), publishStartedAt: null });
+    return log('failed', { reason });
+  };
+
+  const config = facebookConfig(env);
+  if (!config) return fail(NOT_CONNECTED);
+
+  // Nothing has gone to Facebook yet: an error here gives the claim back, so Twenty's retry of this trigger runs.
+  const media = (
+    await api.readAll<MediaRow>('medias', 'id kind createdAt file { label extension url }', `{ postId: { eq: ${JSON.stringify(postId)} } }`).catch(async (error: unknown) => {
+      await settle(api, postId, { publishStartedAt: null });
+      throw error;
+    })
+  )
+    .filter((m) => (m.file?.length ?? 0) > 0 && m.file![0].url)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const videos = media.filter((m) => m.kind === 'VIDEO');
+  const photos = media.filter((m) => m.kind === 'PHOTO');
+  const message = post.caption ?? '';
+  const facebook = createFacebook(config, fetchImpl);
+
+  let published: Published;
+  try {
+    if (post.postType === 'REEL' || post.postType === 'VIDEO') {
+      if (!videos.length) return fail('البوست ده مفيهوش فيديو');
+      const video = asUpload(videos[0]);
+      published = post.postType === 'REEL' ? await facebook.publishReel(video, message) : await facebook.publishVideo(video, message);
+    } else {
+      if (!photos.length) return fail('البوست ده مفيهوش صور');
+      published = await facebook.publishPhotos(photos.map(asUpload), message);
+    }
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+
+  // The files first: a run that dies before recording the post leaves it PUBLISHING, which returns to اليوم
+  // with a warning to check the Page; one that died after recording it would leave its files unpublished.
+  const sent = (post.postType === 'REEL' || post.postType === 'VIDEO' ? videos.slice(0, 1) : photos).map((m) => m.id);
+  // The post is live on the Page now: a failed flip is logged and never keeps it from being recorded.
+  const flipError = await api
+    .updateByValue('Media', 'Medias', sent.map((id) => ({ id, value: true })), () => ({ stage: 'PUBLISHED', visibility: 'PUBLIC' }))
+    .then(() => null)
+    .catch((error: unknown) => String(error).slice(0, 200));
+  const recorded = await settle(api, postId, {
+    status: 'PUBLISHED',
+    publishError: null,
+    publishStartedAt: null,
+    url: { primaryLinkUrl: published.url, primaryLinkLabel: '', secondaryLinks: [] },
+    externalPostId: published.externalPostId,
+    postedAt: new Date().toISOString(),
+  });
+  return log('published', { recorded, url: published.url, media: sent.length, ...(flipError ? { flipError } : {}) });
+};

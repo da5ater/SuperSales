@@ -1,0 +1,34 @@
+import { defineView } from 'twenty-sdk/define';
+
+import { LISTING, LISTING_B9, uid } from 'src/ids';
+import { fieldsView } from 'src/views/fields';
+
+const F = LISTING.field;
+export const LISTING_FIELDS_VIEW = uid('view.listing.fields');
+
+// The البيانات widget on the Listing page: sale or rent first, since it decides what the prices mean,
+// status, Vivia readiness, then the prices, the terms, the signed fee paper and freshness.
+export default defineView(
+  fieldsView(LISTING_FIELDS_VIEW, 'بيانات العرض', LISTING.object, [
+    F.dealType,
+    F.status,
+    LISTING_B9.viviaReady,
+    LISTING_B9.viviaMissing,
+    F.askingPrice,
+    F.askingGapPercent,
+    F.bottomPrice,
+    F.netPriceToSeller,
+    F.negotiable,
+    F.priceDropPlan,
+    F.downPaymentPercent,
+    F.installmentYears,
+    F.feePaperSignedAt,
+    F.lastConfirmedAt,
+    F.listedAt,
+    F.bumpFrequency,
+    F.createdAt,
+    F.createdBy,
+    F.updatedAt,
+    F.updatedBy,
+  ]),
+);

@@ -1,0 +1,93 @@
+/*
+ * Al-Amin runs right to left. Icons that point along the reading direction
+ * (back, forward, expand a nested menu, next page) turn around with it.
+ * `scale` is its own property, so it never fights a component's `transform`
+ * (a rotating chevron, an animated arrow). Icons that point at a place, not a
+ * reading direction, stay: arrow-up-right (opens elsewhere), arrow-back-up
+ * (undo). The sidebar layout icons turn too, because the navigation drawer and
+ * the side panel swap sides. Media controls (player-skip, player-track) keep
+ * their tape direction; arrow-ramp (a road turn), corner and arrow-bar arrows
+ * appear only in the icon picker, so a picked icon looks as picked.
+ */
+[dir='rtl'] .tabler-icon-chevron-left,
+[dir='rtl'] .tabler-icon-chevron-right,
+[dir='rtl'] .tabler-icon-chevrons-left,
+[dir='rtl'] .tabler-icon-chevrons-right,
+[dir='rtl'] .tabler-icon-chevron-left-pipe,
+[dir='rtl'] .tabler-icon-chevron-right-pipe,
+[dir='rtl'] .tabler-icon-chevron-compact-left,
+[dir='rtl'] .tabler-icon-chevron-compact-right,
+[dir='rtl'] .tabler-icon-arrow-left,
+[dir='rtl'] .tabler-icon-arrow-right,
+[dir='rtl'] .tabler-icon-arrow-narrow-left,
+[dir='rtl'] .tabler-icon-arrow-narrow-right,
+[dir='rtl'] .tabler-icon-caret-left,
+[dir='rtl'] .tabler-icon-caret-right,
+[dir='rtl'] .tabler-icon-layout-sidebar-left-collapse,
+[dir='rtl'] .tabler-icon-layout-sidebar-left-expand,
+[dir='rtl'] .tabler-icon-layout-sidebar-right,
+[dir='rtl'] .tabler-icon-layout-sidebar-right-collapse,
+[dir='rtl'] .tabler-icon-layout-sidebar-right-expand {
+  scale: -1 1;
+}
+
+/*
+ * Arabic letters in Noto Sans Arabic, bundled here (no CDN). Twenty names
+ * Inter in many places (theme, index.css, inline styles), so instead of
+ * editing each font stack these faces join the Inter family for the Arabic
+ * blocks only: Latin keeps Inter, Arabic gets Noto Sans Arabic.
+ */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('./alameen-fonts/noto-sans-arabic-arabic-400-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('./alameen-fonts/noto-sans-arabic-arabic-500-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('./alameen-fonts/noto-sans-arabic-arabic-600-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+/*
+ * Dashboard and report grids (react-grid-layout) place each widget with an
+ * inline translate from the container's start, which it assumes is the left.
+ * Right to left, a widget starts at the right edge and the translate pushes
+ * every widget past column 0 off the page. The grid itself stays left to
+ * right (column 0 on the left, as Twenty stores it); each widget reads right
+ * to left inside. Chart SVGs stay left to right too: SVG text-anchor flips
+ * with direction, which put axis labels and values on top of the bars;
+ * Arabic labels still shape and order correctly inside an LTR SVG.
+ */
+[dir='rtl'] .react-grid-layout {
+  direction: ltr;
+}
+
+[dir='rtl'] .react-grid-item {
+  direction: rtl;
+}
+
+[dir='rtl'] .react-grid-item svg {
+  direction: ltr;
+}

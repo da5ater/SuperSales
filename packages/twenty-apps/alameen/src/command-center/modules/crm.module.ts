@@ -1,0 +1,129 @@
+import { defineModule, event, type Price } from 'src/command-center/contract';
+import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
+import { about, price, type Side, stage } from 'src/command-center/crm/labels';
+import { LOGIC_FUNCTION, LOGIC_FUNCTION_B6C } from 'src/ids';
+import { type ChainStep, type Reason, REASON_LINE } from 'src/jobs/lead-lifecycle';
+
+// The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
+// per event; the match and freshness jobs emit their own events in the run that made the change.
+export const crm = defineModule({
+  id: 'crm',
+  pulse: 'shown',
+  label: 'العملاء والعروض',
+  events: {
+    'person.created': event<{ v: 1; name: string }>({
+      version: 1,
+      subject: 'person',
+      source: { trigger: { eventName: 'person.created' } },
+      line: (p) => about(`عميل جديد`, p.name),
+    }),
+    'lead.stage_changed': event<{ v: 1; name: string; side: Side; from: string | null; to: string | null }>({
+      version: 1,
+      subject: 'person',
+      source: { trigger: { eventName: 'person.updated', updatedFields: ['buyerStage', 'sellerStage'] } },
+      line: (p) =>
+        about(`${p.side === 'buyer' ? 'مشتري' : 'بايع'} اتنقل من ${stage(p.side, p.from)} لـ ${stage(p.side, p.to)}`, p.name),
+    }),
+    'listing.created': event<{ v: 1; name: string; askingPrice: Price }>({
+      version: 1,
+      subject: 'listing',
+      source: { trigger: { eventName: 'listing.created' } },
+      line: (p) => about(`عرض جديد`, p.name),
+    }),
+    'listing.price_changed': event<{ v: 1; name: string; from: Price; to: Price }>({
+      version: 1,
+      subject: 'listing',
+      source: { trigger: { eventName: 'listing.updated', updatedFields: ['askingPrice'] } },
+      line: (p) => about(`سعر العرض اتغير من ${price(p.from)} لـ ${price(p.to)}`, p.name),
+    }),
+    'wish.created': event<{ v: 1; name: string }>({
+      version: 1,
+      subject: 'wish',
+      source: { trigger: { eventName: 'wish.created' } },
+      line: (p) => about(`طلب جديد`, p.name),
+    }),
+    'match.created': event<{ v: 1; name: string; fit: string }>({
+      version: 1,
+      subject: 'match',
+      source: { jobs: [LOGIC_FUNCTION.matchRecent, LOGIC_FUNCTION.matchNightly] },
+      line: (p) => about(`مطابقة جديدة`, p.name),
+    }),
+    'listing.unconfirmed': event<{ v: 1; name: string }>({
+      version: 1,
+      subject: 'listing',
+      source: { jobs: [LOGIC_FUNCTION.listingFreshness] },
+      line: (p) => about(`عرض محتاج تأكيد من المالك`, p.name),
+    }),
+    'listing.withdrawn': event<{ v: 1; name: string }>({
+      version: 1,
+      subject: 'listing',
+      source: { jobs: [LOGIC_FUNCTION.listingFreshness] },
+      line: (p) => about(`عرض اتسحب لأن محدش أكده`, p.name),
+    }),
+    'lead.reminded': event<{ v: 1; name: string; side: Side; stage: string; step: ChainStep; reason: Reason; silentDays: number }>({
+      version: 1,
+      subject: 'person',
+      source: { jobs: [LOGIC_FUNCTION_B6C.leadLifecycle] },
+      line: (p) =>
+        about(
+          {
+            nudge: `${p.side === 'buyer' ? 'مشتري' : 'بايع'} ساكت من ${p.silentDays} يوم (${REASON_LINE[p.reason]})`,
+            escalation: `لسه ساكت من ${p.silentDays} يوم (${REASON_LINE[p.reason]})`,
+            close: `ساكت من ${p.silentDays} يوم: نقفله ضاع؟`,
+          }[p.step],
+          p.name,
+        ),
+    }),
+    'lead.first_reply': event<{ v: 1; name: string; minutes: number; kept: boolean }>({
+      version: 1,
+      subject: 'person',
+      source: { jobs: [LOGIC_FUNCTION_B6C.leadLifecycle] },
+      line: (p) => about(p.kept ? `اترد عليه في ${p.minutes} دقيقة` : `اترد عليه متأخر: بعد ${p.minutes} دقيقة`, p.name),
+    }),
+  },
+  commands: {},
+  decisions: CRM_DECISIONS,
+  reactions: {},
+  // The cron jobs only: the trigger functions run on human edits, so their silence says nothing (manifest.spec).
+  health: {
+    functions: [
+      LOGIC_FUNCTION.matchRecent,
+      LOGIC_FUNCTION.matchNightly,
+      LOGIC_FUNCTION.listingFreshness,
+      LOGIC_FUNCTION.areaPriceRollup,
+      LOGIC_FUNCTION.brokerRecent,
+      LOGIC_FUNCTION.brokerNightly,
+      LOGIC_FUNCTION_B6C.leadLifecycle,
+      LOGIC_FUNCTION.officeNightly,
+    ],
+  },
+  // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
+  writes: [
+    'match.*', // match-recent, match-nightly: create, dismiss, restore
+    'wishArea.name', // match-recent, match-nightly
+    'task.*', // listing-freshness, lead-lifecycle: create, kind, status, assignee; decisions: DONE
+    'taskTarget.*', // listing-freshness, lead-lifecycle
+    'call.*', // decisions: كلمته and اتابعت log the contact as a Call
+    'person.firstReplyAt', // lead-lifecycle, only while empty
+    'person.replySpeed', // lead-lifecycle
+    'listing.status', // listing-freshness; decisions: UNCONFIRMED back to AVAILABLE
+    'listing.lastConfirmedAt', // decisions: المالك أكد
+    'person.followUpAt', // decisions: اتابعت
+    'listing.askingGapPercent', // area-price-rollup
+    'area.medianPricePerM2', // area-price-rollup
+    'property.marketEstimate', // area-price-rollup
+    'person.brokerLikelihood', // broker-recent, broker-nightly; never person.brokerStatus, the human's call
+    'person.brokerStatus', // decisions: أيوه سمسار, one person's click through the app, never a job
+    'person.postsSeen',
+    'person.propertiesSeen',
+    'person.groupsSeen',
+    'company.listingsSeen', // office-nightly
+    'person.deletedAt', // make-it-ours: Twenty's sample records to the trash
+    'company.deletedAt',
+    'opportunity.deletedAt',
+    'dashboard.deletedAt',
+    'opsEvent.*', // emit()
+    'decisionMark.*', // decisions: skip and snooze
+    'listingSeen.*', // new-listings routes: a user opened a listing
+  ],
+});

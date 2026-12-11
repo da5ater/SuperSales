@@ -1,0 +1,33 @@
+import { defineView, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
+
+import { PERSON, PERSON_B6C, uid } from 'src/ids';
+import { fieldsView } from 'src/views/fields';
+
+export const PERSON_LEAD_FIELDS_VIEW = uid('view.person.leadFields');
+
+// The lead's fields on the Person page's العميل tab. Twenty's own fields card on that page lists only the
+// fields its view names, so ours would not show there.
+export default defineView(
+  fieldsView(PERSON_LEAD_FIELDS_VIEW, 'بيانات العميل', STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier, [
+    PERSON.buyerStage,
+    PERSON.sellerStage,
+    PERSON.followUpAt,
+    PERSON_B6C.bookedAt,
+    PERSON.temperature,
+    PERSON.leadSource,
+    PERSON_B6C.firstMessageAt,
+    PERSON_B6C.firstReplyAt,
+    PERSON_B6C.replySpeed,
+    PERSON.lostReason,
+    PERSON.priceWanted,
+    PERSON.moneyNeededBy,
+    PERSON.residence,
+    PERSON.sourceWarmth,
+    PERSON.asksALot,
+    PERSON.brokerStatus,
+    PERSON.brokerLikelihood,
+    PERSON.propertiesSeen,
+    PERSON.postsSeen,
+    PERSON.groupsSeen,
+  ]),
+);

@@ -1,0 +1,269 @@
+# alameen
+
+The Al-Amin Twenty app: the Desouk real-estate objects (Property, Sighting, Listing, Area) and the leads
+(Wish, WishArea, Match, buyer and seller stages on Person) with Arabic labels, built with `twenty-sdk` so Twenty's core stays untouched. A standalone yarn project, not part of
+the root workspaces.
+
+- Ship a change: bump `version` in `package.json`, then run `alameen/dev/app.sh` from the repo root. It
+  builds, publishes the new version, flags the app pre-installed (new workspaces get it on creation) and
+  installs it on every workspace still on an older version. `alameen/dev/app.sh --check` only reports.
+- Never change a key passed to `uid()` in `src/ids.ts`, and never rename or remove a field in one version
+  (add, migrate, then drop in a later version). `yarn test` snapshots every id and fails on a change.
+- Checks: `yarn lint`, `yarn typecheck`, `yarn test` (CI job `alameen-app`).
+- Vivia: `src/vivia/sayable.ts` says, for every field of Listing, Property, Media, Post and Listing Q&A,
+  whether Vivia may say it. A new field on any of them fails `yarn typecheck` or `yarn test` until it is
+  classified there. Anything that hands her data goes through `viviaQuery` and `buildViviaContext`
+  (`src/vivia/context.ts`), never its own query.
+- Media files: the `media-file` function hashes every upload, destroys a second copy of the same bytes (the
+  app role can destroy Media and nothing else, since only a destroy deletes a stored file) and makes photo
+  thumbnails with `sharp`. sharp is a production dependency loaded at run time (`src/media/thumbnail.ts`),
+  never bundled; `yarn test` fails if the bundle inlines it.
+- Photo gallery: the فيفيا tab of a Listing has a معرض الصور widget (`src/front-components/listing-gallery.front-component.tsx`)
+  showing the listing's public photos as thumbnails by shot, right to left; a click opens the full photo.
+  It calls `POST /s/listing-gallery` with `{ listingId }` (`src/logic-functions/listing-gallery.logic-function.ts`),
+  which reads the listing's PHOTO media with visibility عام and a checksum (a photo shows once media-file has hashed it, a few seconds after upload) and returns them through `galleryPhotos`
+  (`src/media/gallery.ts`: no paper scans, shot order from `src/media/shots.ts`, the full photo stands in
+  until media-file has made a thumbnail). A listingId that is not a UUID gets `{ photos: [], error }`.
+
+## Make it ours
+
+`src/logic-functions/make-it-ours.post-install.ts` runs after every install and upgrade and brings Twenty's
+own metadata to `src/make-it-ours/state.ts`: Opportunity off (rows kept), Company shown as مكتب/المكاتب
+with its sales fields off, Arabic labels for People and Tasks, Twenty's Opportunity and fields cards off the
+record pages, and Twenty's menu items replaced by the app's (`src/navigation-menu-items`). It reads first
+and writes only the difference. Every run also trashes Twenty's untouched sample records under an hour old
+(`src/make-it-ours/prefill.ts`), so a removal that failed is retried; `alameen/dev/app.sh --check` warns
+about samples still live. `app.sh` trashes Twenty's sample workflow "Create company when adding a new
+person" with a workspace API key (only while Twenty made and last changed it). Twenty's dev seed writes that
+same workflow id, so a workspace made by that seed has its copy trashed too: accepted. The dev stack no
+longer uses that seed: `alameen/dev/up.sh` makes the workspace عقارات الأمين through Twenty's sign-up, the
+way production gets one, and `alameen/dev/seed.mjs` adds our small Arabic sample.
+`alameen/dev/app.sh --check` (read-only, makes no API key) runs make-it-ours as a dry run to report drift;
+`app.sh` fixes drift. Uninstalling the app does not undo any of it.
+
+- The اليوم page is the page layout `pageLayout.today` (`/page/<id>`, the id differs per workspace). It holds
+  one widget, القرارات (see Decisions below); a new kind of item on it is a decision, not a widget.
+- `CALL_ASSIGNEE_EMAIL` (app variable, set per workspace in Settings, Applications) names who gets the
+  freshness call tasks; an upgrade keeps the value set there. A call task whose assignee someone cleared
+  gets it again on the job's next daily run (06:00). `LEAD_ASSIGNEE_EMAIL` does the same for the lead
+  reminders (06:15); the dev seed sets it to Mohamed.
+- The app role (`src/roles/default.role.ts`) has DATA_MODEL (object and field updates) and LAYOUTS
+  (record-page cards and workspace menu items), plus soft delete on Company, Person, Opportunity and
+  Dashboard for the sample records. No WORKFLOWS, no destroy, and not canUpdateAllSettings.
+
+## Events (الأحداث)
+
+`src/command-center` holds the command center's module contract (#85): a module declares its events (a payload
+type with its version `v`, the record it is about, where it comes from, an Arabic line), its health functions
+and every `object.field` its jobs write. `crm.module.ts` is the only module so far. Every event is a row of
+opsEvent (الأحداث in the menu), written only by `emit()`: 200 rows a request, an id from the type, the record
+and a dedupe key, so a replay or a rerun leaves one row. People's edits come in through five database-event
+functions (`crm-*.logic-function.ts`), each on one event and, for an update, only the fields it reports, their
+settings taken from the contract; match-recent, match-nightly and listing-freshness emit their own events in
+the run. `manifest.spec.ts` fails when a trigger is undeclared, listens to opsEvent or to anything in a
+module's `writes`, or when the code writes an object the list leaves out. Each trigger run is a node process in
+the worker, so a bulk create of people, listings or wishes (a CSV or API import) lifts the worker by about 600 to 1000
+MiB for about 5 s (measured B17, `.claude/skills/verify/features/events.md`); jobs never cost that. Mohamed accepted
+that burst on 2026-12-10 over moving the created events to a 1-minute job (#85): imports are rare and short, and
+the created events stay live.
+Field `eventType`, not `type`: Twenty reserves that name.
+
+## Decisions (القرارات)
+
+The اليوم page is one ranked queue of what the business waits on a person for (#85 slice 2): a module's
+`decisions` (`src/command-center/contract.ts`) say, per type, how to read every open item (`read`), how to
+settle one (`approve`, a write guarded on the state it was read in; false means someone settled it first), the
+Arabic labels and a base urgency. `src/decisions/queue.ts` merges every module in `registry.ts`, hides what a
+`decisionMark` says to hide, and ranks with `src/decisions/rank.ts`: score = money weight x urgency, money
+weight 1 + log10(1 + EGP / 100,000) (1 when unknown or another currency), urgency the type's base x (1 + days
+overdue, at most 14, / 7). The top 50 and the total come back from `POST /s/decisions` (a body `limit` returns
+more, for verify); `POST /s/decisions/act` approves, skips (until the item's version changes) or snoozes one by
+its key `module.type.recordId`, with the `version` the row showed: if the item changed since, it answers
+`ok: false` and the front reloads. An item's version is never empty (Twenty stores '' as null). Skip and
+snooze are one `decisionMark` row per key, by an id from the key; a mark the person deleted is restored by the
+next skip or snooze. The CRM's call approve confirms the listing in one write (UNCONFIRMED to AVAILABLE with
+the new lastConfirmedAt, or only the date), then closes the task. The row's lateness counts local calendar days. The widget is
+`src/front-components/decisions.front-component.tsx`. The CRM's five types (owner call, second owner call, new
+match, due follow-up, suspected broker: أيوه سمسار writes brokerStatus BROKER, a person's click) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone. اتابعت also logs the
+follow-up as a Call (see Lead lifecycle). The lead lifecycle adds four (`src/command-center/crm/lead-decisions.ts`):
+عميل ساكت and لسه ساكت (approve كلمته: a Call, then the task DONE), نقفله ضاع؟ and معاد النهارده (no approve).
+
+## Lead lifecycle
+
+B6c (#56, #57, #58, #61). A Person gets المعاد المحجوز (bookedAt: the buyer's booked call or the seller's booked
+shoot, the stage says which), كلمنا إمتى (firstMessageAt), أول رد مننا (firstReplyAt) and سرعة أول رد (replySpeed,
+derived). The job lead-lifecycle (daily 06:15, `src/jobs/lead-lifecycle.ts` pure, the logic function the I/O)
+keeps no chain state of its own. Contact is a Call at or before now whose outcome is not مردش or رقم غلط, or a
+question the lead asked; a past follow-up or booked time counts as the start of a period too, and one in the
+future pauses the chain. A stage move starts a new period (the stage is in the task ids). Per stage
+(`CHAIN`), a quiet lead gets a عميل ساكت task (LEAD_NUDGE) 1 to 3 days after the period starts, لسه ساكت 2 to 4
+days after that, and نقفله ضاع؟ 7 to 14 days after that; each task's createdAt is the clock of the next. The
+job never writes a stage: Mohamed sets ضاع himself, and the next run marks the open tasks of an ended period
+DONE. A task someone trashed stays trashed and counts as its step. SPAM (a lost reason) stops every reminder and
+follow-up. Inbound leads (not احنا كلمناه) created since 2026-12-10, or with كلمنا إمتى filled, get a reply
+speed: في ٥ دقايق when our first call (any outcome) came within 5:00, متأخر after that, مفيش رد when there is
+none 5 minutes on; أول رد مننا is filled from that call only while empty. Views: تذكيرات العملاء (Tasks),
+المواعيد, سرعة الرد (kanban) and ضاعوا ليه (kanban, counts in the column headers) on الناس, اعتراضات on
+المكالمات. The objections chart is made once in Twenty's Dashboards (a bar chart on Calls grouped by
+اعتراضات سمعناها, whose group-by splits a multi-select). Events: crm.lead.reminded (one per step per period)
+and crm.lead.first_reply (once per person). A second run on the same data writes nothing.
+
+Adding a source is one entry in a module's `decisions` (or a new module in `MODULES`): `read` returns the open
+items and `approve` is `{ label, run }`, the guarded write, or `null` for a type with nothing to approve (the
+button is then not drawn); list every `object.field` it writes in the module's `writes`. The Vivia module's
+`listing.notReady` is one: it reads the checklist the readiness triggers keep on the listing (`viviaReady`,
+`viviaMissing`), never Vivia's events, and has no approve. Shadow replies are still a hook: a module of their
+own in `MODULES` when they merge.
+
+## Pulse (النبض) and جديد
+
+Under القرارات on اليوم, النبض is a RECORD_TABLE widget over `views/pulse.view.ts`: opsEvent, newest first. A module
+declares `pulse: 'shown' | 'private'` in its contract and the view's filter is made from the shown modules, so a
+private module's events (Vivia's listings and properties) and those of a module that has not said `shown` never
+show; `manifest.spec.ts` checks it. Pulse hides private modules only on اليوم: الأحداث shows every event, and vivia declares no events today. Twenty's own table is live through its event stream, so a CRM change shows
+within seconds with no code of ours.
+
+جديد, above القرارات, is the front component `new-listings.front-component.tsx`: the listings made or listed in
+the last 48 h that this user has not opened, newest first (`POST /s/new-listings`, rules in `src/pulse/new-listings.ts`).
+It hears Twenty's event stream for listings and listing views (`src/pulse/live.ts`), reloads on each event, and reloads when its next card passes 48 h. The components call the app's routes through `front-components/app-route.ts`, which renews the 30 minute app token on a 401. A card or the شافه
+widget on the listing's page posts `POST /s/new-listings/seen`, which writes one `listingSeen` row per (listing,
+user), the user taken from the route's own access token. The Listings index sorts newest first. The 48 h "new"
+badge on the board is not built (it needs a field a job flips).
+
+Hooks, not built: a desktop notification for a listing from the realtor line (#90, B18) reads the same
+`listing.created` events and plugs in next to the strip; the morning brief (slice 7) reads the strip's route.
+
+## Post helper (البوست)
+
+#99: the brother drops his edited photos and videos on a listing's ارفع ملفات البوست field (its البيانات card and
+the البوست tab). `post-upload` (`src/posts/upload-run.ts`, on that field) turns each file into a Media (متعدل,
+داخلي), checks it against Facebook's specs as it streams (`src/posts/mp4-probe.ts` reads an MP4/MOV's index
+without holding the file; `src/posts/specs.ts` holds the numbers) and writes the problems on the Media's
+مشاكل فيسبوك, drops bytes already on file, empties the field, and gathers the new files into draft Posts
+(`src/posts/draft.ts`: a video per post, photos ten to a post) whose caption is written from Vivia's context only
+(`src/posts/caption.ts`), so no private field reaches a post. A draft is a بوست جاهز decision on اليوم (the `posts`
+module in `MODULES`), with انسخ الكلام (the item's `copy`) and انشر على الصفحة: the approve moves the post to
+PUBLISHING and `post-publish` (`src/posts/publish-run.ts`, on Post.status) sends it to the Page through the Graph
+API (`src/posts/facebook.ts`), then records its link and flips its files to اتنشر and عام; a refusal puts it
+back to a draft with Facebook's reason. Vivia reads only published posts. App variables FB_PAGE_ID and
+FB_PAGE_TOKEN connect the Page (empty: publish says so and nothing changes); FB_GRAPH_URL is only for verify's
+stand-in server. A decision's approve may answer a string, the reason it cannot go ahead yet.
+
+## Leads and matches
+
+Person gets buyer and seller stages, source, seriousness, follow-up date, lost reason and a seller's asking
+price (shown on the العميل tab, since Twenty's own fields card leaves app fields out). The kanban views
+المشترين and البايعين on People group by stage. A Wish (طلب) has its areas as WishArea rows: a plain
+one-to-many, because Twenty 2.9 cannot install a junction setting together with its new junction object.
+
+`src/jobs/match.ts` holds the rules (pure, tested in `match.spec.ts`); `src/jobs/match-run.ts` reads and
+writes. match-recent (every 5 minutes) handles what changed in the last 15 minutes: listings, sightings and
+their Properties (area, type, size) on one side; wishes, their areas and their buyers (a buyer back from
+ضاع) on the other. match-nightly (03:47, off the five-minute ticks) runs everything. Each Match id is
+`uid('match.<wish>.<offer>')`, so a pair is matched once, ever; a create that meets an id the other job
+made in between counts it as done. Planning never builds wishes x offers: offers are bucketed by deal type
+and area, and each wish reads only its areas' buckets. Matches are served round-robin by buyer, then by
+wish, in batches of 1,000, until the run's limit (nightly 5,000, five-minute 1,000) or 80% of its timeout;
+the summary reports what is left as `deferred`. The limits guard Redis, not time: every created record
+leaves about 4 KB of event payload in Twenty's finished-job history for 4 hours, and 62,750 at once filled
+the dev stack's 128 MB Redis. Measured at 251 wishes x 250 listings: the nightly run created 5,000 in 3.1 s
+(Redis 85 to 103 MB), and reads plus planning with nothing to create take 0.7 to 1.0 s.
+
+Dismissing a Match: set its status to اتشالت, or delete it. A deleted Match goes to Twenty's trash, which
+Twenty purges after a while, and a purged pair would match again; so the next run takes a trashed Match out
+of the trash with status اتشالت (DISMISSED), where no purge reaches it. It stays off اليوم and still shows
+on the buyer's page. A Match whose wish, buyer or offer is in the trash too stays in the trash. Left open:
+a Match destroyed from the trash view within the five minutes before the next run is matched again.
+
+Money in another currency is never read as "no budget" or "no price": a wish whose budget (or an
+installments buyer's down-payment cap) is in another currency matches nothing, and an offer priced in
+another currency matches marked بعملة تانية (OTHER_CURRENCY).
+
+Why a cron and not a database-event trigger: a burst of 200 new listings started 200 node processes in the
+worker (local driver, 20 at a time), adding about 720 MB to the worker's memory (measured twice, B6a). The
+plan's limit was 600 MB. The trigger itself worked and lost no event.
+
+No indexes on the new Person fields: Twenty 2.9 refuses an index on a field another app owns. Measured at
+10,000 people, the board and follow-up filters take 0.9 ms and 2.4 ms in Postgres without one.
+
+## Calls and brokers
+
+A Call (مكالمة, menu المكالمات) belongs to a Person and records the channel, the outcome, how they felt, the
+script, offer and funnel versions (free text, so a new script needs no release) and a recording link. It shows
+on the Person's العميل tab under مكالماته, and اعتراضات سمعناها (objections heard, #58) lists what the lead
+objected to. A person logs a call, or answers اتابعت or كلمته in القرارات, which log one named متابعة من اليوم.
+The lead-lifecycle job reads calls as contact and never writes one; a call moves no stage.
+
+Person also gets بيسأل كتير, ساكن فين (here or abroad), يعرفنا؟ (warm or cold), محتاج الفلوس قبل (a
+seller's date) and سمسار؟, a person's decision: سمسار, مش سمسار or وسيط معانا (our realtor, #89). A Listing gets
+جابه, the Person who brought it.
+
+`src/jobs/broker.ts` holds the broker rules (pure, tested in `broker.spec.ts`); `src/jobs/broker-run.ts` reads
+and writes. Each poster's Sightings of the last 365 days, leaving out صفقة لينا and ترشيح, give بوستات
+شفناها, عقارات مختلفة and جروبات (the `<id>` of `facebook.com/groups/<id>`), and from the different properties
+احتمال سمسار: 3 or more عالي, 2 متوسط, 1 ضعيف. A seller reposting one flat in many groups stays ضعيف. The
+jobs write only those four fields and never سمسار؟, so a person's decision is never overwritten. broker-recent
+(every 5 minutes, one minute after match-recent) recounts the posters of Sightings changed in the last 15
+minutes, trashed ones included; broker-nightly (03:17) recounts everyone, which also clears people whose posts
+left the window. A cron and not a database-event trigger for the reason under Leads and matches. Writing
+the counts bumps the Person's updatedAt, so match-recent re-reads those people; it only re-plans their wishes.
+
+office-nightly (03:27) writes ظهورات شفناها on each Company: the posts, by the same rules, of the people whose
+company it is, counted from the Sightings and not from the people's counts, so it never waits for broker-nightly.
+An office with no counted post gets an empty value, never 0, and one whose posts left the window is reset. The
+field is job-only: a hand edit is overwritten by the next night. Writing it bumps the Company's updatedAt; nothing
+reads that today.
+
+The view السماسرة on الناس lists people marked سمسار and the undecided ones at عالي. Vivia will call
+`onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then
+عالي.
+
+## Deals and viewings
+
+A Viewing (معاينة) is a buyer seeing a property, in person or by video, with one realtor; anyone else who
+went is free text. A Deal (صفقة) is a sale or rent we brokered. Its two sides are fields on the Deal itself,
+not rows: the buyer's and the seller's commission, each a percent of the sold price (1 by default) or an
+agreed amount, which wins when set. A side at 0% with no agreed amount is a side we take nothing from. A rent
+puts the tenant on the buyer side and the landlord on the seller side, and its sold price is per month.
+
+Money paid is a DealPayment (دفعة) on the deal, added from the deal's الدفعات tab. Its purpose says what it
+counts for: عمولة من المشتري, عمولة من البايع or عربون. It has no default, so a payment nobody labelled
+counts nowhere and shows in الدفعات الناقصة until someone does. Proof goes on the Files tab.
+
+Everything in the Deal page's محسوب group, and expected, collected and still owed per side, is written only
+by `deal-money` (`src/jobs/deal-money.ts`, tested in `deal-money.spec.ts`), a cron job every 5 minutes. It
+reads every live deal and every live payment and writes only the deals whose values changed, so a second run
+writes nothing. A full pass rather than a window: deals are tens a year, and a full pass cannot miss a payment
+trashed, restored, moved to another deal or switched to the other side. A payment shows on its deal up to 5
+minutes after it is saved. An edit of a derived field by hand is put back on the next run. All derived money
+is EGP; a side priced or paid in another currency reads بعملة تانية and its expected stays empty. A fallen
+through deal expects nothing, so money already taken on it shows as دفع زيادة.
+
+عمولة لسه ما اتحصلتش lists the deals that still owe commission, with the total in the footer. A closed sale
+also counts in its area's median price per m² (nightly roll-up); the صفقة لينا sighting of the same property
+is then dropped, so the sale counts once.
+
+Decision for Mohamed: the realtor's share is taken from what stays with us after the partner office's share,
+(buyer expected + seller expected - partner share) x realtor %. The partner share needs a partner office on
+the deal; without one it is ignored.
+
+Twenty 2.9 failed the whole install when the Deal page had a relation card for its payments (one-to-many to
+an object created in the same install); the payments are a table tab instead, like the Property's price
+history.
+
+## Reports (الفلوس and القمع)
+
+Two standalone pages in the menu, right before Dashboards, made only of Twenty's chart widgets over live
+records (B11, #50). There is no new object, field or job: the numbers are Twenty's own aggregates, so they
+move the moment the deal-money job (money) or a person (funnel) changes a record.
+
+الفلوس sums the Deal's money fields (what is still owed, expected and collected per side, the deposit, the
+partner offices' and the realtors' share), the still-owed commission per stage, deals per collection status
+and, over DealPayment, the commission that came in each month. A fell-through deal is left out of every
+sum. القمع counts people per buyer and seller stage (in the select's own order, which is the funnel's
+order), calls by outcome, viewings by status, and wishes and properties per area. The page layouts are
+`src/page-layouts/money.page-layout.ts` and `funnel.page-layout.ts`; `charts.ts` holds the chart helpers.
+`manifest.spec.ts` checks that every chart names only fields of its own object.
+
+Not here yet: close rate and rate per step (a chart cannot divide), monthly target against actual, per-ad
+results and who handled a lead. See `.claude/skills/verify/features/reports.md`.

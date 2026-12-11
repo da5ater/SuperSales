@@ -1,0 +1,505 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { appBuild } from 'twenty-sdk/cli';
+import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { type Reaction } from 'src/command-center/contract';
+import { MODULES } from 'src/command-center/registry';
+import { idField } from 'src/page-layouts/charts';
+import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
+
+const APP_PATH = join(__dirname, '../..');
+const ARABIC = /\p{Script=Arabic}/u;
+
+// The parts of the built .twenty/output/manifest.json this test reads.
+type Field = {
+  universalIdentifier: string;
+  name: string;
+  type: string;
+  label: string;
+  objectUniversalIdentifier: string;
+  options?: { value: string; label: string }[];
+};
+type Manifest = {
+  application: { displayName: string };
+  objects: {
+    universalIdentifier: string;
+    labelIdentifierFieldMetadataUniversalIdentifier: string;
+    nameSingular: string;
+    labelSingular: string;
+    labelPlural: string;
+    fields: Field[];
+  }[];
+  fields: Field[];
+  views?: {
+    universalIdentifier: string;
+    name: string;
+    type?: string;
+    objectUniversalIdentifier: string;
+    fields?: { fieldMetadataUniversalIdentifier: string; isVisible: boolean; position: number }[];
+    sorts?: { fieldMetadataUniversalIdentifier: string; direction: string }[];
+    filters?: { fieldMetadataUniversalIdentifier: string; operand: string; value: unknown }[];
+  }[];
+  navigationMenuItems?: { name?: string }[];
+  logicFunctions: {
+    universalIdentifier: string;
+    name: string;
+    databaseEventTriggerSettings?: { eventName: string; updatedFields?: string[] };
+    cronTriggerSettings?: { pattern: string };
+  }[];
+  pageLayouts?: { name: string; type: string; objectUniversalIdentifier: string; tabs?: Tab[] }[];
+  pageLayoutTabs?: Tab[];
+};
+type Tab = {
+  title: string;
+  widgets?: {
+    title: string;
+    type: string;
+    gridPosition?: { row: number };
+    objectUniversalIdentifier?: string;
+    configuration?: { viewUniversalIdentifier?: string | null };
+  }[];
+};
+
+// Default fields Twenty adds to every object that the UI never shows (system columns and the
+// morph relations behind the Timeline, Files, Notes and Tasks tabs, whose tab titles Twenty translates).
+const HIDDEN_DEFAULT_FIELDS = new Set([
+  'id',
+  'position',
+  'searchVector',
+  'timelineActivities',
+  'attachments',
+  'noteTargets',
+  'taskTargets',
+]);
+
+let manifest: Manifest;
+let outputDir: string;
+
+beforeAll(async () => {
+  const result = await appBuild({ appPath: APP_PATH });
+
+  if (!result.success) throw new Error(result.error.message);
+  outputDir = result.data.outputDir;
+  manifest = JSON.parse(
+    readFileSync(join(result.data.outputDir, 'manifest.json'), 'utf8'),
+  );
+});
+
+// One line per entity: where it sits (by name, not by array index) and its universalIdentifier.
+const identities = (node: unknown, path: string, out: string[]): string[] => {
+  if (Array.isArray(node)) {
+    node.forEach((child, index) => {
+      const name =
+        child?.nameSingular ??
+        child?.name ??
+        child?.value ??
+        child?.label ??
+        child?.title ??
+        child?.universalIdentifier;
+
+      identities(child, `${path}/${name ?? index}`, out);
+    });
+  } else if (node !== null && typeof node === 'object') {
+    for (const [key, value] of Object.entries(node)) {
+      // Select options carry their identity in `id`.
+      const isOptionId = key === 'id' && path.includes('.options/');
+
+      if ((key === 'universalIdentifier' || isOptionId) && typeof value === 'string') {
+        out.push(`${path} ${value}`);
+      } else {
+        identities(value, `${path}.${key}`, out);
+      }
+    }
+  }
+
+  return out;
+};
+
+describe('alameen manifest', () => {
+  it('keeps every universalIdentifier (a changed one drops the entity and its data)', () => {
+    expect(identities(manifest, '', []).sort()).toMatchSnapshot();
+  });
+
+  it('labels everything a user sees in Arabic', () => {
+    const notArabic: string[] = [];
+    const expectArabic = (where: string, text: string | undefined) => {
+      if (!text || !ARABIC.test(text)) notArabic.push(`${where}: ${text}`);
+    };
+
+    expectArabic('application', manifest.application.displayName);
+    for (const object of manifest.objects) {
+      expectArabic(`${object.nameSingular} singular`, object.labelSingular);
+      expectArabic(`${object.nameSingular} plural`, object.labelPlural);
+      for (const field of object.fields) {
+        if (HIDDEN_DEFAULT_FIELDS.has(field.name)) continue;
+        expectArabic(`${object.nameSingular}.${field.name}`, field.label);
+        for (const option of field.options ?? []) {
+          expectArabic(`${object.nameSingular}.${field.name} option`, option.label);
+        }
+      }
+    }
+    const ourObjects = new Set(manifest.objects.map((o) => o.universalIdentifier));
+
+    for (const field of manifest.fields) {
+      // Reverse sides of the default relations live on Twenty's own hidden objects.
+      if (!ourObjects.has(field.objectUniversalIdentifier) && field.name.startsWith('target')) continue;
+      expectArabic(`field ${field.name}`, field.label);
+    }
+    for (const view of manifest.views ?? []) expectArabic(`view ${view.name}`, view.name);
+    for (const item of manifest.navigationMenuItems ?? []) {
+      if (item.name !== undefined) expectArabic(`menu ${item.name}`, item.name);
+    }
+    for (const layout of manifest.pageLayouts ?? []) expectArabic(`page layout ${layout.name}`, layout.name);
+    const tabs = [
+      ...(manifest.pageLayouts ?? []).flatMap((layout) => layout.tabs ?? []),
+      ...(manifest.pageLayoutTabs ?? []),
+    ];
+
+    for (const tab of tabs) {
+      expectArabic(`tab ${tab.title}`, tab.title);
+      for (const widget of tab.widgets ?? []) expectArabic(`widget ${widget.title}`, widget.title);
+    }
+
+    expect(notArabic).toEqual([]);
+  });
+
+  // A record page's fields widgets show only the visible fields of the views they name (every field when one
+  // names none), so a field left out of all of them, or a page pointing at another view, never shows. A page
+  // may split its fields over several tabs, one fields widget each (the Property page, B16).
+  it('shows every field of an object on its record page', () => {
+    const missing: string[] = [];
+
+    for (const object of manifest.objects) {
+      const page = (manifest.pageLayouts ?? []).find(
+        (layout) => layout.type === 'RECORD_PAGE' && layout.objectUniversalIdentifier === object.universalIdentifier,
+      );
+      const widgets = page?.tabs?.flatMap((tab) => tab.widgets ?? []).filter((w) => w.type === 'FIELDS') ?? [];
+
+      if (!widgets.length) {
+        missing.push(`${object.nameSingular}: no record page with a fields widget`);
+        continue;
+      }
+      const viewIds = widgets.map((widget) => widget.configuration?.viewUniversalIdentifier);
+      if (viewIds.some((viewId) => !viewId)) continue;
+      const shown = new Set(
+        (manifest.views ?? [])
+          .filter((v) => viewIds.includes(v.universalIdentifier))
+          .flatMap((v) => v.fields ?? [])
+          .filter((f) => f.isVisible)
+          .map((f) => f.fieldMetadataUniversalIdentifier),
+      );
+
+      for (const field of object.fields) {
+        const shownElsewhere =
+          field.type === 'RELATION' ||
+          field.universalIdentifier === object.labelIdentifierFieldMetadataUniversalIdentifier ||
+          field.name === 'deletedAt' ||
+          HIDDEN_DEFAULT_FIELDS.has(field.name);
+
+        if (!shownElsewhere && !shown.has(field.universalIdentifier)) missing.push(`${page!.name}: ${field.name}`);
+      }
+    }
+
+    expect(missing).toEqual([]);
+  });
+
+  // A chart names its fields by universal id. One that is not on the widget's object makes the install fail
+  // (or draws an empty chart), and only a live install would say so.
+  it('has chart widgets that reference only fields of their object', () => {
+    // Twenty's own objects (Person) are not in manifest.objects: their fields come from the SDK's constants and
+    // the app's added fields in manifest.fields.
+    const fieldsOf = (object: string) =>
+      new Set([
+        ...Object.values(STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS)
+          .filter((standard) => standard.universalIdentifier === object)
+          .flatMap((standard) => Object.values(standard.fields).map((field) => field.universalIdentifier)),
+        ...(manifest.objects.some((o) => o.universalIdentifier === object) ? [idField(object)] : []),
+        ...manifest.objects.filter((o) => o.universalIdentifier === object).flatMap((o) => o.fields.map((f) => f.universalIdentifier)),
+        ...manifest.fields.filter((f) => f.objectUniversalIdentifier === object).map((f) => f.universalIdentifier),
+      ]);
+    const referenced = (node: unknown, out: string[]): string[] => {
+      if (Array.isArray(node)) node.forEach((child) => referenced(child, out));
+      else if (node !== null && typeof node === 'object') {
+        for (const [key, value] of Object.entries(node)) {
+          // Chart settings say ...FieldMetadataUniversalIdentifier, a filter says fieldMetadataUniversalIdentifier.
+          if (/fieldMetadataUniversalIdentifier$/i.test(key) && typeof value === 'string') out.push(value);
+          else referenced(value, out);
+        }
+      }
+
+      return out;
+    };
+    const wrong: string[] = [];
+    let charts = 0;
+
+    for (const layout of manifest.pageLayouts ?? []) {
+      for (const widget of (layout.tabs ?? []).flatMap((tab) => tab.widgets ?? [])) {
+        if (widget.type !== 'GRAPH') continue;
+        charts += 1;
+        const fields = fieldsOf(widget.objectUniversalIdentifier ?? '');
+
+        for (const id of referenced(widget.configuration, [])) {
+          if (!fields.has(id)) wrong.push(`${layout.name} / ${widget.title}: ${id}`);
+        }
+      }
+    }
+
+    expect(charts).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
+  });
+
+  // FIELD_ASC sorts a select's bars by their Arabic labels; a funnel reads in the select's own option order.
+  it('orders select bars by option position', () => {
+    const selectFields = new Set([
+      ...manifest.objects.flatMap((o) => o.fields).filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+      ...manifest.fields.filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+    ]);
+    const wrong = (manifest.pageLayouts ?? [])
+      .flatMap((layout) => (layout.tabs ?? []).flatMap((tab) => tab.widgets ?? []))
+      .map((widget) => ({ title: widget.title, configuration: widget.configuration as Record<string, unknown> | undefined }))
+      .filter(({ configuration }) => selectFields.has(String(configuration?.primaryAxisGroupByFieldMetadataUniversalIdentifier)))
+      .filter(({ configuration }) => configuration?.primaryAxisOrderBy !== 'FIELD_POSITION_ASC')
+      .map(({ title }) => title);
+
+    expect(wrong).toEqual([]);
+  });
+
+  it('keeps API names English: camelCase fields, UPPER_SNAKE option keys', () => {
+    const bad: string[] = [];
+
+    for (const field of [...manifest.objects.flatMap((o) => o.fields), ...manifest.fields]) {
+      if (!/^[a-z][a-zA-Z0-9]*$/.test(field.name)) bad.push(field.name);
+      for (const option of field.options ?? []) {
+        if (!/^[A-Z][A-Z0-9_]*$/.test(option.value)) bad.push(`${field.name}=${option.value}`);
+      }
+    }
+
+    expect(bad).toEqual([]);
+  });
+
+  // Twenty refuses the whole manifest otherwise (validate-label-identifier-field-metadata-id-flat-view-field.util.ts).
+  it("puts an app object's label field first and visible in every view that shows it", () => {
+    const labelField = new Map(manifest.objects.map((o) => [o.universalIdentifier, o.labelIdentifierFieldMetadataUniversalIdentifier]));
+    const wrong = (manifest.views ?? []).flatMap((view) => {
+      const label = labelField.get(view.objectUniversalIdentifier);
+      const fields = view.fields ?? [];
+      const own = fields.find((f) => f.fieldMetadataUniversalIdentifier === label);
+      if (!own) return [];
+      // Strictly first: Twenty refuses a tie too.
+      return own.isVisible && fields.every((f) => f === own || f.position > own.position) ? [] : [view.name];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  // The type checks the registry against ids.ts; this checks it against the fields the app really declares,
+  // so a field added to Listing, Property or another object Vivia reads, in any file and under any id,
+  // fails here until someone decides whether she may say it.
+  it('classifies every field of every object Vivia reads as sayable or private', () => {
+    const mismatched: string[] = [];
+
+    for (const [objectId, registry] of Object.entries(SAYABILITY_BY_OBJECT)) {
+      const object = manifest.objects.find((o) => o.universalIdentifier === objectId);
+      const declared = [
+        ...(object?.fields ?? []),
+        ...manifest.fields.filter((f) => f.objectUniversalIdentifier === objectId),
+      ]
+        .map((f) => f.name)
+        .filter((name) => !HIDDEN_DEFAULT_FIELDS.has(name));
+
+      for (const name of declared) if (!(name in registry)) mismatched.push(`${object?.nameSingular}.${name}: not classified`);
+      for (const name of Object.keys(registry)) if (!declared.includes(name)) mismatched.push(`${object?.nameSingular}.${name}: no such field`);
+    }
+
+    expect(mismatched).toEqual([]);
+  });
+
+  // sharp's native binary cannot be bundled: the function must load it at run time from the deps layer
+  // (src/media/thumbnail.ts). Bundled, it builds fine and fails only when a photo arrives.
+  it('leaves sharp out of the media-file bundle', () => {
+    const bundle = readFileSync(join(outputDir, 'src/logic-functions/media-file.logic-function.mjs'), 'utf8');
+
+    expect(bundle).toContain('createRequire(import.meta.url)("sharp")');
+    expect(bundle.length).toBeLessThan(100_000);
+  });
+});
+
+// The command center's rules for where events come from (#85, src/command-center/contract.ts).
+describe('command center events', () => {
+  const triggers = () => manifest.logicFunctions.filter((f) => f.databaseEventTriggerSettings);
+  const declared = MODULES.flatMap((module) =>
+    Object.entries(module.events).map(([key, spec]) => ({ type: `${module.id}.${key}`, source: spec.source })),
+  );
+  const declaredTriggers = declared.flatMap(({ type, source }) => ('trigger' in source ? [{ type, trigger: source.trigger }] : []));
+  const writes: readonly string[] = MODULES.flatMap((module) => module.writes);
+  const reactions = MODULES.flatMap((module) =>
+    Object.entries(module.reactions).map(([key, reaction]): { type: string } & Reaction => ({ type: `${module.id}.${key}`, ...reaction })),
+  );
+  const reactionOf = (f: { universalIdentifier: string }) => reactions.find((r) => r.function === f.universalIdentifier);
+  const sameTrigger = (trigger: { eventName: string; updatedFields?: readonly string[] }, eventName: string, updatedFields: readonly string[]) =>
+    trigger.eventName === eventName && JSON.stringify(trigger.updatedFields ?? []) === JSON.stringify(updatedFields);
+
+  it('runs a trigger function only for a declared event or reaction, and each declared trigger exactly once', () => {
+    const label = ({ type, trigger }: { type: string; trigger: object }) => `${type} <- ${JSON.stringify(trigger)}`;
+    const got = triggers().map((f) => {
+      const { eventName, updatedFields = [] } = f.databaseEventTriggerSettings!;
+      const reaction = reactionOf(f);
+      const match = reaction
+        ? sameTrigger(reaction.trigger, eventName, updatedFields) && reaction
+        : declaredTriggers.find(({ trigger }) => sameTrigger(trigger, eventName, updatedFields));
+      return match ? label(match) : `undeclared ${f.name}`;
+    });
+    const wanted = [...declaredTriggers, ...reactions].map(label);
+
+    expect(got.sort()).toEqual(wanted.sort());
+  });
+
+  // A reaction may say `object.*`: it keeps state that a trash, restore or destroy changes too.
+  it('names one object and one operation in every trigger, never opsEvent itself', () => {
+    for (const f of triggers()) {
+      const { eventName } = f.databaseEventTriggerSettings!;
+      expect(eventName, f.name).toMatch(reactionOf(f) ? /^[a-z][a-zA-Z]*\.(created|updated|\*)$/ : /^[a-z][a-zA-Z]*\.(created|updated)$/);
+      expect(eventName.startsWith('opsEvent.'), f.name).toBe(false);
+    }
+  });
+
+  it('opens the event list on the Arabic line, newest first', () => {
+    const object = manifest.objects.find((o) => o.nameSingular === 'opsEvent')!;
+    const views = (manifest.views ?? []).filter((v) => v.objectUniversalIdentifier === object.universalIdentifier && v.type === 'TABLE');
+    expect(views.length).toBeGreaterThan(0);
+    for (const view of views) {
+      const [first] = [...(view.fields ?? [])].sort((a, b) => a.position - b.position);
+      expect(first.fieldMetadataUniversalIdentifier, view.name).toBe(object.labelIdentifierFieldMetadataUniversalIdentifier);
+      expect(first.isVisible, view.name).toBe(true);
+      const occurredAt = object.fields.find((f) => f.name === 'occurredAt')!.universalIdentifier;
+      expect(view.sorts?.[0], view.name).toMatchObject({ fieldMetadataUniversalIdentifier: occurredAt, direction: 'DESC' });
+    }
+  });
+
+  it('runs every job event source as one of the app\'s functions', () => {
+    const functions = new Set(manifest.logicFunctions.map((f) => f.universalIdentifier));
+    const missing = declared.flatMap(({ type, source }) => ('jobs' in source ? source.jobs.filter((id) => !functions.has(id)).map((id) => `${type}: ${id}`) : []));
+
+    expect(missing).toEqual([]);
+  });
+
+  // Slice 4 reads a module as dead when a health function has not run lately, so only functions on a schedule
+  // belong there, and every one of them belongs to some module.
+  it('checks the health of exactly the app\'s scheduled functions', () => {
+    const scheduled = manifest.logicFunctions.filter((f) => f.cronTriggerSettings).map((f) => f.universalIdentifier);
+    const health = MODULES.flatMap((module) => module.health.functions);
+
+    expect(scheduled.length).toBeGreaterThan(0);
+    expect([...health].sort()).toEqual([...scheduled].sort());
+  });
+
+  // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for
+  // 200 rows). Jobs emit their own events instead. A reaction may follow a write it declares, with the reason
+  // one write starts at most one run.
+  it('never listens to an object or field the jobs write, unless a reaction declares it follows it', () => {
+    const clashes = triggers().flatMap((f) => {
+      const follows: Readonly<Record<string, string | undefined>> = reactionOf(f)?.follows ?? {};
+      const { eventName, updatedFields } = f.databaseEventTriggerSettings!;
+      const [object, operation] = eventName.split('.');
+      const listens = (write: string) => {
+        const [writeObject, writeField] = write.split('.');
+        if (writeObject !== object) return false;
+        if (operation === 'created') return writeField === '*';
+        // Twenty filters on updatedFields only for updates: `object.*` also runs on every trash, restore and
+        // destroy, which a job writes as deletedAt or `object.*`.
+        if (operation === '*' && writeField === 'deletedAt') return true;
+        return !updatedFields?.length || writeField === '*' || updatedFields.includes(writeField);
+      };
+      return writes.filter((w) => listens(w) && !follows[w]).map((w) => `${f.name} listens to ${w}`);
+    });
+
+    const stale = reactions.flatMap((r) =>
+      Object.keys(r.follows ?? {})
+        .filter((w) => !writes.includes(w))
+        .map((w) => `${r.type} follows ${w}, which no module writes`),
+    );
+
+    expect([...clashes, ...stale]).toEqual([]);
+  });
+
+  // The writes list is kept by hand; this finds every object the app's code creates or updates and checks it is
+  // listed (`object.*` for a create).
+  it('lists every object the code writes in a module\'s writes', () => {
+    const src = join(APP_PATH, 'src');
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? (e.name === '__tests__' ? [] : files(join(dir, e.name))) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
+      );
+    const lower = (name: string) => name[0].toLowerCase() + name.slice(1);
+    const missing = new Set<string>();
+
+    for (const file of files(src)) {
+      const code = readFileSync(file, 'utf8');
+      for (const [, call, singular] of code.matchAll(/\b(createMany|createOnce|updateByValue|updateByValueIds)\((?:api, )?'(\w+)'/g)) {
+        const object = lower(singular);
+        const created = call.startsWith('create');
+        if (created ? !writes.includes(`${object}.*`) : !writes.some((w) => w.startsWith(`${object}.`))) missing.add(`${object}${created ? '.*' : ''} (${file.slice(src.length + 1)})`);
+      }
+      // By filter (plural) or by id (singular), in a string not sent to the metadata API (menus, widgets: no
+      // record rows). A trash or restore writes deletedAt; a destroy, the whole row.
+      const records = /(?<!metadata\()([`'])mutation(?:(?!\1)[\s\S])*?\b(update|restore|delete|destroy)(\w+?)\((?:filter|id)\b/g;
+      for (const [, , verb, name] of code.matchAll(records)) {
+        const object = MODULE_OBJECT[lower(name)] ?? lower(name);
+        const listed =
+          verb === 'update'
+            ? writes.some((w) => w.startsWith(`${object}.`))
+            : writes.includes(`${object}.*`) || (verb !== 'destroy' && writes.includes(`${object}.deletedAt`));
+        if (!listed) missing.add(`${object} (${verb}, ${file.slice(src.length + 1)})`);
+      }
+    }
+
+    expect([...missing]).toEqual([]);
+  });
+});
+
+// النبض shows the events of the modules that say they are for it, and never a private module's (#85 slice 3).
+describe('pulse audience', () => {
+  const pulse = () => {
+    const object = manifest.objects.find((o) => o.nameSingular === 'opsEvent')!;
+    const moduleField = object.fields.find((f) => f.name === 'module')!.universalIdentifier;
+    const view = (manifest.views ?? []).find((v) => v.objectUniversalIdentifier === object.universalIdentifier && v.type === 'TABLE_WIDGET')!;
+    return { view, moduleField };
+  };
+
+  it('has every module say whether its events show in النبض', () => {
+    for (const module of MODULES) expect(['shown', 'private'], module.id).toContain(module.pulse);
+  });
+
+  // An empty OR group shows every event, private ones too, so a feed with no shown module must not build.
+  it('has at least one shown module, with a filter on it in a group', () => {
+    const { view, moduleField } = pulse();
+    expect(MODULES.some((module) => module.pulse === 'shown')).toBe(true);
+    expect((view.filters ?? []).filter((f) => f.fieldMetadataUniversalIdentifier === moduleField).length).toBeGreaterThan(0);
+  });
+
+  it('filters the feed on exactly the shown modules, so a private or new module is out by default', () => {
+    const { view, moduleField } = pulse();
+    const filtered = (view.filters ?? []).map((f) => (f.fieldMetadataUniversalIdentifier === moduleField ? f.value : `other: ${f.fieldMetadataUniversalIdentifier}`));
+
+    expect(filtered.sort()).toEqual(MODULES.filter((m) => m.pulse === 'shown').map((m) => m.id).sort());
+  });
+
+  // Twenty's text filter is a contains, so one module's id inside another's would show the second's events too.
+  it('keeps module ids from containing one another', () => {
+    for (const a of MODULES) for (const b of MODULES) if (a !== b) expect(b.id.includes(a.id), `${b.id} contains ${a.id}`).toBe(false);
+  });
+
+  it('puts النبض under القرارات on اليوم, and جديد above them', () => {
+    const today = (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!;
+    const widgets = (today.tabs ?? []).flatMap((tab) => tab.widgets ?? []);
+    const order = [...widgets].sort((a, b) => a.gridPosition!.row - b.gridPosition!.row).map((w) => w.title);
+
+    expect(order).toEqual(['جديد', 'القرارات', 'النبض']);
+  });
+});
+
+// Plural object names in mutations, back to the singular the writes list uses.
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen' };
+
