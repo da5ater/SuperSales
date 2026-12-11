@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { AppPath, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
+import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { DECISIONS_FRONT_COMPONENT } from 'src/ids';
@@ -24,6 +24,16 @@ const styles = {
   primary: { padding: '4px 12px', borderRadius: 6, border: '1px solid #2563eb', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 13 },
   menu: { display: 'flex', gap: 6, marginInlineStart: 4 },
 } as const;
+
+// A post's caption, for pasting into the Facebook groups by hand.
+const onCopy = async (text: string) => {
+  try {
+    await copyToClipboard(text);
+    enqueueSnackbar({ message: 'الكلام اتنسخ', variant: 'success' });
+  } catch (error) {
+    enqueueSnackbar({ message: `مقدرتش أنسخ: ${errorText(error)}`, variant: 'error' });
+  }
+};
 
 const Row = ({ entry, now, busy, onAct, onEdit }: {
   entry: QueueEntry;
@@ -49,6 +59,7 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
       </div>
       <div style={styles.actions}>
         {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
+        {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
         <button type="button" style={styles.button} disabled={busy} onClick={() => onEdit(entry)}>تعديل</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'skip')}>تخطي</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => setSnoozing((open) => !open)}>أجّل</button>

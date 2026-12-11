@@ -46,6 +46,7 @@ export default defineObject({
       defaultValue: "'PHOTO'",
       options: options(F.postType, [
         ['REEL', 'ريل', 'purple'],
+        ['VIDEO', 'فيديو', 'pink'],
         ['PHOTO', 'صورة', 'blue'],
         ['CAROUSEL', 'كذا صورة', 'turquoise'],
         ['TEXT', 'كلام بس', 'gray'],

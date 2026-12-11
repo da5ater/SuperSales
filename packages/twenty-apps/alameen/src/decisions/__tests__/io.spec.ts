@@ -15,7 +15,7 @@ const item: DecisionItem = {
   open: { subject: 'person', id: 'r1' },
 };
 
-const fake = (approve = true) => {
+const fake = (approve: boolean | string = true) => {
   const module = defineModule({
     id: 'fake',
     pulse: 'shown',
@@ -51,6 +51,12 @@ describe('act', () => {
     expect(await act(api, [module], 'fake.nothing.r1', { action: 'skip', version: 'v1' }, NOW)).toMatchObject({ ok: false });
     expect(await act(api, [module], 'fake.thing.open.gone', { action: 'skip', version: 'v1' }, NOW)).toMatchObject({ ok: false });
     expect(await act(fake(false).api, [fake(false).module], 'fake.thing.open.r1', { action: 'approve', version: 'v1' }, NOW)).toMatchObject({ ok: false });
+  });
+
+  it('answers an approve that cannot go ahead yet with its reason', async () => {
+    const { module, api } = fake('الصفحة مش متوصلة');
+
+    expect(await act(api, [module], 'fake.thing.open.r1', { action: 'approve', version: 'v1' }, NOW)).toEqual({ ok: false, reason: 'الصفحة مش متوصلة' });
   });
 
   it('writes a skip with the version it saw, under an id from the key', async () => {

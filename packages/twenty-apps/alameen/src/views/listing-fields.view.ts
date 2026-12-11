@@ -7,7 +7,7 @@ const F = LISTING.field;
 export const LISTING_FIELDS_VIEW = uid('view.listing.fields');
 
 // The البيانات widget on the Listing page: sale or rent first, since it decides what the prices mean,
-// status and Vivia readiness, then the prices, the terms, the signed fee paper and freshness.
+// status, Vivia readiness, then the prices, the terms, the signed fee paper and freshness.
 export default defineView(
   fieldsView(LISTING_FIELDS_VIEW, 'بيانات العرض', LISTING.object, [
     F.dealType,
