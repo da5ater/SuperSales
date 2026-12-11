@@ -6,6 +6,8 @@ import { LOGIC_FUNCTION } from 'src/ids';
 export const deals = defineModule({
   id: 'deals',
   label: 'الصفقات والفلوس',
+  // A deal's events (B11) are commission money: kept off النبض until someone decides the family feed should show them.
+  pulse: 'private',
   events: {},
   commands: {},
   decisions: {},

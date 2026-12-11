@@ -2,22 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
+import { callRoute } from 'src/front-components/app-route';
 import { DECISIONS_FRONT_COMPONENT } from 'src/ids';
 import { dueText, moneyText } from 'src/decisions/display';
 import { type Queue, type QueueEntry } from 'src/decisions/queue';
 import { snoozeChoices } from 'src/decisions/snooze';
 
 // The القرارات widget on اليوم: one ranked list of what the business is waiting on a person for.
-
-const callRoute = async <T,>(path: string, body: Record<string, unknown>): Promise<T> => {
-  const response = await fetch(`${process.env.TWENTY_API_URL ?? ''}/s${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.TWENTY_APP_ACCESS_TOKEN}` },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`${response.status}`);
-  return response.json() as Promise<T>;
-};
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

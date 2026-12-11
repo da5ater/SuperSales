@@ -287,6 +287,8 @@ export const LOGIC_FUNCTION = {
   dealMoney: uid('logicFunction.dealMoney'),
   listingGallery: uid('logicFunction.listingGallery'),
   officeNightly: uid('logicFunction.officeNightly'),
+  newListings: uid('logicFunction.newListings'),
+  newListingsSeen: uid('logicFunction.newListingsSeen'),
 };
 
 // The القرارات front component on اليوم.
@@ -294,6 +296,13 @@ export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
 
 // The photo gallery on a Listing's فيفيا tab.
 export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGallery');
+
+// B17 slice 3: the جديد strip on اليوم, and شافه on a listing's record page.
+export const NEW_LISTINGS_FRONT_COMPONENT = uid('frontComponent.newListings');
+export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
+
+// One row per (listing, user): the user opened the listing, so it leaves their جديد strip.
+export const LISTING_SEEN = objectIds('listingSeen', [...DEFAULT, 'listing', 'userId', 'seenAt']);
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {
@@ -429,6 +438,7 @@ export const LISTING_B9 = {
   questions: uid('listing.questions'),
   viviaReady: uid('listing.viviaReady'),
   viviaMissing: uid('listing.viviaMissing'),
+  seenBy: uid('listing.seenBy'),
 };
 
 export const PROPERTY_B9 = {

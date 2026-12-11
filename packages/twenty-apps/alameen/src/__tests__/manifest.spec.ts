@@ -40,6 +40,7 @@ type Manifest = {
     objectUniversalIdentifier: string;
     fields?: { fieldMetadataUniversalIdentifier: string; isVisible: boolean; position: number }[];
     sorts?: { fieldMetadataUniversalIdentifier: string; direction: string }[];
+    filters?: { fieldMetadataUniversalIdentifier: string; operand: string; value: unknown }[];
   }[];
   navigationMenuItems?: { name?: string }[];
   logicFunctions: {
@@ -56,6 +57,7 @@ type Tab = {
   widgets?: {
     title: string;
     type: string;
+    gridPosition?: { row: number };
     objectUniversalIdentifier?: string;
     configuration?: { viewUniversalIdentifier?: string | null };
   }[];
@@ -457,6 +459,47 @@ describe('command center events', () => {
   });
 });
 
+// النبض shows the events of the modules that say they are for it, and never a private module's (#85 slice 3).
+describe('pulse audience', () => {
+  const pulse = () => {
+    const object = manifest.objects.find((o) => o.nameSingular === 'opsEvent')!;
+    const moduleField = object.fields.find((f) => f.name === 'module')!.universalIdentifier;
+    const view = (manifest.views ?? []).find((v) => v.objectUniversalIdentifier === object.universalIdentifier && v.type === 'TABLE_WIDGET')!;
+    return { view, moduleField };
+  };
+
+  it('has every module say whether its events show in النبض', () => {
+    for (const module of MODULES) expect(['shown', 'private'], module.id).toContain(module.pulse);
+  });
+
+  // An empty OR group shows every event, private ones too, so a feed with no shown module must not build.
+  it('has at least one shown module, with a filter on it in a group', () => {
+    const { view, moduleField } = pulse();
+    expect(MODULES.some((module) => module.pulse === 'shown')).toBe(true);
+    expect((view.filters ?? []).filter((f) => f.fieldMetadataUniversalIdentifier === moduleField).length).toBeGreaterThan(0);
+  });
+
+  it('filters the feed on exactly the shown modules, so a private or new module is out by default', () => {
+    const { view, moduleField } = pulse();
+    const filtered = (view.filters ?? []).map((f) => (f.fieldMetadataUniversalIdentifier === moduleField ? f.value : `other: ${f.fieldMetadataUniversalIdentifier}`));
+
+    expect(filtered.sort()).toEqual(MODULES.filter((m) => m.pulse === 'shown').map((m) => m.id).sort());
+  });
+
+  // Twenty's text filter is a contains, so one module's id inside another's would show the second's events too.
+  it('keeps module ids from containing one another', () => {
+    for (const a of MODULES) for (const b of MODULES) if (a !== b) expect(b.id.includes(a.id), `${b.id} contains ${a.id}`).toBe(false);
+  });
+
+  it('puts النبض under القرارات on اليوم, and جديد above them', () => {
+    const today = (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!;
+    const widgets = (today.tabs ?? []).flatMap((tab) => tab.widgets ?? []);
+    const order = [...widgets].sort((a, b) => a.gridPosition!.row - b.gridPosition!.row).map((w) => w.title);
+
+    expect(order).toEqual(['جديد', 'القرارات', 'النبض']);
+  });
+});
+
 // Plural object names in mutations, back to the singular the writes list uses.
-const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post' };
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen' };
 

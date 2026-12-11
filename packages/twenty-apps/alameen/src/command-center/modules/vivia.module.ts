@@ -7,6 +7,7 @@ import { LOGIC_FUNCTION_B9 } from 'src/ids';
 // Vivia's events, which stay private to her).
 export const vivia = defineModule({
   id: 'vivia',
+  pulse: 'private',
   label: 'فيفيا',
   events: {},
   commands: {},

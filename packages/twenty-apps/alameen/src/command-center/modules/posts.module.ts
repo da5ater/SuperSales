@@ -7,6 +7,8 @@ import { LOGIC_FUNCTION_B99 } from 'src/ids';
 export const posts = defineModule({
   id: 'posts',
   label: 'البوستات',
+  // No events yet; off النبض until someone decides the family feed should show posts.
+  pulse: 'private',
   events: {},
   commands: {},
   decisions: POSTS_DECISIONS,

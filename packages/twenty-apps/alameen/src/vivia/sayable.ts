@@ -59,6 +59,8 @@ export const LISTING_SAYABILITY = {
   sourcedBy: 'PRIVATE',
   deals: 'PRIVATE',
   viewings: 'PRIVATE',
+  // Which of our users opened the listing (B17): internal, never something to tell a buyer.
+  seenBy: 'PRIVATE',
   media: 'NESTED',
   posts: 'NESTED',
   questions: 'NESTED',
