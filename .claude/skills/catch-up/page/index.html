@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alameen: latest build</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --ink: #1d1d1b; --muted: #6b6a66; --line: #dddad3; --card: #fff;
+    --accent: #0f6b5c; --accent-soft: #e2f0ec; --warn: #a3471a; --warn-soft: #fbeee6;
+    font-family: system-ui, "Segoe UI", "Noto Sans", "Noto Sans Arabic", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink); }
+  body { display: flex; }
+  /* The strip sits on the left; the live app takes the rest. English text runs left to right; Arabic names are chips. */
+  #strip { flex: none; width: 380px; height: 100%; display: flex; flex-direction: column; background: var(--bg); border-inline-end: 1px solid var(--line); font-size: 13px; }
+  body.collapsed #strip { display: none; }
+  main { flex: 1; position: relative; min-width: 0; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  .top { padding: 10px 12px 8px; border-block-end: 1px solid var(--line); background: var(--card); display: flex; align-items: flex-start; gap: 8px; }
+  .top .title { flex: 1; }
+  .top b { font-size: 14px; }
+  .top .meta { color: var(--muted); font-size: 11px; }
+  .icon { font: inherit; border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 4px; }
+  .icon:hover { color: var(--ink); }
+  /* The card stays pinned under the title; only the list below it scrolls. A tall card scrolls inside itself, its four parts first. */
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; }
+  #active { flex: none; max-height: 66%; overflow-y: auto; background: var(--card); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 8px 10px 0; }
+  #active[hidden] { display: none; }
+  #active .head { display: flex; gap: 6px; align-items: flex-start; }
+  #active h3 { margin: 0; font-size: 14px; flex: 1; }
+  .where { color: var(--muted); font-size: 11px; margin: 4px 0 6px; line-height: 1.5; }
+  .where code { direction: ltr; unicode-bidi: isolate; font-size: 10.5px; background: var(--bg); padding: 0 3px; border-radius: 3px; word-break: break-all; }
+  .chip { display: inline-block; direction: rtl; unicode-bidi: isolate; background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 5px; font-weight: 600; font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; }
+  .nav { display: flex; gap: 4px; }
+  .nav .icon { border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; }
+  .nav .icon:disabled { opacity: .35; cursor: default; }
+  .part { margin-block-end: 7px; line-height: 1.55; font-size: 13px; }
+  .part h5 { margin: 0 0 1px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .part.see { background: var(--accent-soft); border-radius: 6px; padding: 5px 8px; }
+  .part.see h5 { color: var(--accent); }
+  .piecetitle { color: var(--muted); font-size: 11px; margin-block-end: 6px; }
+  ul.decisions { margin: 2px 0 0; padding-inline-start: 16px; }
+  .notes label { display: block; font-weight: 600; margin-block-end: 3px; }
+  .notes textarea { width: 100%; min-height: 60px; resize: vertical; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: #fffdf8; }
+  .notes textarea:focus { outline: 2px solid var(--warn-soft); border-color: var(--warn); }
+  .state { font-size: 11px; color: var(--muted); min-height: 14px; }
+  h4 { margin: 4px 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .item { display: block; width: 100%; text-align: start; font: inherit; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 6px 9px; margin-block-end: 5px; cursor: pointer; position: relative; }
+  .item:hover { border-color: var(--accent); }
+  .item .what { font-size: 13px; }
+  .item .from { font-size: 11px; color: var(--muted); }
+  .item.seen { opacity: .55; }
+  .item.active { border-color: var(--accent); background: var(--accent-soft); opacity: 1; }
+  .item .tick { color: var(--accent); font-weight: 700; margin-inline-end: 4px; }
+  .item.noted::after { content: ""; position: absolute; inset-block-start: 7px; inset-inline-end: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+  .done { color: var(--muted); text-align: center; padding: 18px 4px; }
+  .bottom { border-block-start: 1px solid var(--line); background: var(--card); padding: 8px 10px; display: flex; gap: 8px; align-items: center; font-size: 12px; }
+  .bottom .hint { flex: 1; color: var(--muted); }
+  button.act { font: inherit; font-size: 12px; border: 1px solid var(--accent); color: var(--accent); background: var(--card); border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+  button.act:hover { background: var(--accent-soft); }
+  /* Collapsed: just the app, with a small way back in. */
+  #pill { position: fixed; inset-block-end: 14px; inset-inline-start: 14px; z-index: 5; display: none; font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--card); border-radius: 20px; padding: 6px 12px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  body.collapsed #pill { display: block; }
+  #pill.new { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #status { position: absolute; inset-block-start: 12px; inset-inline-start: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 20px; font-size: 13px; display: none; z-index: 2; }
+  #status.error { background: var(--warn); }
+  dialog { width: min(760px, 92vw); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  dialog textarea { width: 100%; height: 50vh; font: inherit; font-size: 13px; }
+</style>
+</head>
+<body>
+<aside id="strip" aria-label="Changes">
+  <div class="top">
+    <div class="title"><b>Changes</b> <span id="count" class="meta"></span><div class="meta" id="buildInfo"></div></div>
+    <button class="icon" id="collapse" type="button" title="Hide the strip" aria-label="Hide the strip">&lsaquo;</button>
+  </div>
+  <section id="active" hidden>
+    <div class="head">
+      <h3 id="activeTitle"></h3>
+      <div class="nav">
+        <button class="icon" id="prev" type="button" title="Previous change (left arrow)" aria-label="Previous change">&larr;</button>
+        <button class="icon" id="next" type="button" title="Next change (right arrow)" aria-label="Next change">&rarr;</button>
+        <button class="icon" id="closeActive" type="button" title="Done" aria-label="Done">&times;</button>
+      </div>
+    </div>
+    <div class="piecetitle" id="pieceTitle"></div>
+    <div class="part" id="pChanged"><h5>What changed</h5><div class="body"></div></div>
+    <div class="part" id="pDo"><h5>Do this</h5><div class="body"></div></div>
+    <div class="part see" id="pSee"><h5>You should see</h5><div class="body"></div></div>
+    <div class="part" id="pWhy"><h5>Why it matters</h5><div class="body"></div></div>
+    <div class="part" id="pDecisions"><h5>Decisions made without you</h5><ul class="decisions" id="decisionList"></ul></div>
+    <div class="where" id="activeWhere"></div>
+    <div class="notes">
+      <label for="note">What is wrong here?</label>
+      <textarea id="note" placeholder="Write what looks wrong or missing. It saves by itself."></textarea>
+      <div class="state" id="noteState"></div>
+    </div>
+  </section>
+  <div class="scroll">
+    <h4 id="listTitle">All changes, newest first</h4>
+    <div id="list"></div>
+  </div>
+  <div class="bottom">
+    <span class="hint">&check; = opened</span>
+    <button class="act" id="copyAll" type="button">Copy all notes</button>
+  </div>
+</aside>
+<main>
+  <div id="status"></div>
+  <iframe id="frame" title="The app"></iframe>
+</main>
+<button id="pill" type="button">Changes</button>
+<dialog id="copyDialog">
+  <p>All notes in one list. It is copied; if copying did not work, copy it from here and paste it where the notes become issues:</p>
+  <textarea id="copyText" readonly></textarea>
+  <form method="dialog"><button class="act">Close</button></form>
+</dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { entries: [], changes: [], notes: {}, seen: {}, active: null, build: null, dirty: false, saveTimer: null };
+const HOME = { user: 'mohamed@alameen.dev', path: '/page/{page:اليوم}' };
+// What the server's /open used to set as a header: the front on 3901 reads this cookie (cookies ignore the port).
+const setSession = (tokens) => { document.cookie = `tokenPair=${encodeURIComponent(JSON.stringify(tokens))}; Path=/; SameSite=Lax; Max-Age=86400`; };
+
+const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Escape first, then turn every [[name]] into an isolated chip: Arabic names never reorder the English around them.
+const chips = (s) => esc(s).replace(/\[\[(.+?)\]\]/g, '<bdi class="chip">$1</bdi>');
+const plain = (s) => String(s ?? '').replace(/\[\[(.+?)\]\]/g, '$1');
+
+// One change per tab. Key: the tab's stored `key` (sync-tabs.mjs pins it when it first sees the tab), else <piece>-<n>,
+// n counting that piece's tabs in file order; notes and seen.json use it. Newest merge first.
+const index = (entries) => {
+  const counts = {};
+  const changes = [];
+  entries.forEach((entry, e) => (entry.tabs ?? []).forEach((tab, t) => {
+    counts[entry.piece] = (counts[entry.piece] ?? 0) + 1;
+    changes.push({ ...tab, entry: e, order: t, key: `${tab.key ?? `${entry.piece}-${counts[entry.piece]}`}`.replace(/[^A-Za-z0-9_.-]/g, '_') });
+  }));
+  const when = (c) => Date.parse(entries[c.entry].merged_at) || 0;
+  return changes.sort((a, b) => when(b) - when(a) || a.entry - b.entry || a.order - b.order);
+};
+const unseen = () => state.changes.filter((c) => !state.seen[c.key]);
+const position = () => state.changes.indexOf(state.active);
+
+// The list never drops a change: opened ones stay in place, dimmed with a tick; the open one is highlighted.
+const render = () => {
+  const fresh = unseen();
+  $('count').textContent = fresh.length ? `(${fresh.length} new)` : '';
+  $('list').innerHTML = state.changes.map((c) => {
+    const entry = state.entries[c.entry];
+    const cls = ['item', state.seen[c.key] && 'seen', c === state.active && 'active', state.notes[c.key] && 'noted'].filter(Boolean).join(' ');
+    return `<button class="${cls}" type="button" data-key="${esc(c.key)}" title="${esc(plain(c.see))}">
+      <div class="what">${state.seen[c.key] ? '<span class="tick">&check;</span>' : ''}${chips(c.label)}${c.url ? ' (evidence)' : ''}</div>
+      <div class="from">${esc(entry.piece)} &middot; #${esc(entry.pr)} &middot; ${esc(fmtDate(entry.merged_at))}</div></button>`;
+  }).join('') || '<div class="done">No changes yet.</div>';
+  $('pill').textContent = fresh.length ? `Changes (${fresh.length} new)` : 'Changes \u2713';
+  $('pill').classList.toggle('new', fresh.length > 0);
+  const at = position();
+  $('prev').disabled = at <= 0;
+  $('next').disabled = at < 0 || at >= state.changes.length - 1;
+  // Scroll the list itself; scrollIntoView would also move the page around the strip.
+  const list = $('list').closest('.scroll');
+  const row = $('list').querySelector('.item.active');
+  if (row) {
+    const room = list.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    if (at.top < room.top) list.scrollTop -= room.top - at.top;
+    else if (at.bottom > room.bottom) list.scrollTop += at.bottom - room.bottom;
+  }
+};
+
+// Nothing new and nothing open: just the app.
+const autoCollapse = () => document.body.classList.toggle('collapsed', !state.active && unseen().length === 0);
+
+const flash = (text, error = false, ms = 0) => {
+  const el = $('status');
+  el.textContent = text; el.className = error ? 'error' : ''; el.style.display = text ? 'block' : 'none';
+  if (ms) setTimeout(() => { if (el.textContent === text) el.style.display = 'none'; }, ms);
+};
+
+const signIn = async ({ user, path }) => {
+  const res = await fetch('/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, path }) });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error ?? res.statusText);
+  return body;
+};
+
+// Points the frame at a change (or home with null) and records which one it shows. A newer open wins over a slower one.
+const show = async (change) => {
+  const target = change ?? HOME;
+  const frame = $('frame');
+  let src;
+  let path;
+  if (change?.url) {
+    if (!change.url.startsWith('/evidence/')) throw new Error('a tab url must start with /evidence/');
+    src = path = change.url;
+  } else {
+    flash(`Signing in as ${target.user}\u2026`);
+    const body = await signIn(target);
+    if (state.active !== change) return false;
+    src = body.src; path = body.path;
+    setSession(body.tokens);
+  }
+  frame.dataset.key = change?.key ?? '';
+  frame.dataset.path = path;
+  // replace, not src: a plain src change adds a history entry of its own, and Back would step through the app, not the tabs.
+  frame.contentWindow.location.replace(src);
+  flash('');
+  return true;
+};
+
+const showActive = (change) => {
+  $('active').hidden = !change;
+  if (!change) return;
+  const entry = state.entries[change.entry];
+  $('activeTitle').innerHTML = chips(change.label);
+  $('pieceTitle').innerHTML = `${esc(entry.piece)} #${esc(entry.pr)}: ${chips(entry.title)}`;
+  $('pChanged').lastElementChild.innerHTML = chips(change.changed);
+  $('pDo').lastElementChild.innerHTML = chips(change.do);
+  $('pSee').lastElementChild.innerHTML = chips(change.see);
+  $('pWhy').lastElementChild.innerHTML = chips(change.why);
+  $('activeWhere').innerHTML = change.url
+    ? `Evidence page: <code>${esc(change.url)}</code>`
+    : `Signed in as <code>${esc(change.user)}</code> at <code>${esc(change.path)}</code>`;
+  const decisions = state.entries.filter((e) => e.piece === entry.piece).flatMap((e) => (e.decisions ?? []).map((d) => `#${e.pr}: ${d}`));
+  $('pDecisions').hidden = !decisions.length;
+  $('decisionList').innerHTML = decisions.map((d) => `<li>${chips(d)}</li>`).join('');
+  $('note').value = state.notes[change.key] ?? '';
+  $('noteState').textContent = '';
+  $('active').scrollTop = 0;
+};
+
+// push: a click or arrow adds a history entry; Back/Forward (popstate) show the entry they land on without adding one.
+const open = async (key, { push = true } = {}) => {
+  const change = state.changes.find((c) => c.key === key);
+  if (!change || change === state.active) return;
+  await saveNow();
+  const before = state.active;
+  state.active = change;
+  if (push) history.pushState(null, '', `#${key}`);
+  document.body.classList.remove('collapsed');
+  showActive(change); render();
+  try {
+    if (!(await show(change))) return;
+    // Opened = seen: it stays in the list, ticked and dimmed.
+    state.seen = await fetch(`/seen/${encodeURIComponent(key)}`, { method: 'POST' }).then((r) => r.json());
+    render();
+  } catch (error) {
+    // The frame never moved: put the list, card and address back on the tab it still shows.
+    if (state.active === change && $('frame').dataset.key !== change.key) {
+      state.active = before;
+      history.replaceState(null, '', before ? `#${before.key}` : location.pathname);
+      showActive(before); render();
+    }
+    flash(`Could not open the screen: ${error.message}`, true);
+  }
+};
+
+const closeActive = async ({ push = true } = {}) => {
+  await saveNow();
+  state.active = null;
+  if (push) history.pushState(null, '', location.pathname);
+  showActive(null); render(); autoCollapse();
+  show(null).catch((error) => flash(`The app did not open: ${error.message}`, true));
+};
+
+const step = (by) => {
+  const next = state.changes[position() + by];
+  if (next) open(next.key);
+};
+
+const saveNow = async () => {
+  clearTimeout(state.saveTimer);
+  const change = state.active;
+  if (!change || !state.dirty) return;
+  state.dirty = false;
+  const text = $('note').value;
+  try {
+    const res = await fetch(`/notes/${encodeURIComponent(change.key)}`, { method: 'PUT', body: text });
+    if (!res.ok) throw new Error(res.statusText);
+    state.notes[change.key] = text.trim() ? text : '';
+    if (state.active === change) $('noteState').textContent = `Saved to notes/${change.key}.md`;
+  } catch (error) {
+    state.dirty = true;
+    $('noteState').textContent = `Not saved: ${error.message}`;
+  }
+};
+
+const allNotes = () => {
+  const lines = [`Notes on the latest build (develop ${state.build?.sha ?? '?'}, ${new Date().toISOString().slice(0, 10)}):`, ''];
+  for (const change of state.changes) {
+    const text = (state.notes[change.key] ?? '').trim();
+    if (!text) continue;
+    const entry = state.entries[change.entry];
+    const where = change.url ? change.url : `${change.user} ${change.path}`;
+    const [first, ...rest] = text.split('\n');
+    lines.push(`- [${entry.piece} #${entry.pr}] ${plain(change.label)} (${where}): ${first}`, ...rest.map((l) => `  ${l}`));
+  }
+  return lines.length > 2 ? lines.join('\n') : '';
+};
+
+$('note').addEventListener('input', () => {
+  state.dirty = true;
+  $('noteState').textContent = '\u2026';
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(saveNow, 600);
+});
+$('note').addEventListener('blur', saveNow);
+window.addEventListener('beforeunload', saveNow);
+$('list').addEventListener('click', (event) => {
+  const item = event.target.closest('.item');
+  if (item) open(item.dataset.key);
+});
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+document.addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.closest?.('textarea, input, select, [contenteditable]')) return;
+  if (event.key === 'ArrowLeft') step(-1);
+  else if (event.key === 'ArrowRight') step(1);
+});
+window.addEventListener('popstate', () => {
+  const key = decodeURIComponent(location.hash.slice(1));
+  if (state.changes.some((c) => c.key === key)) open(key, { push: false });
+  else if (state.active) closeActive({ push: false });
+});
+$('closeActive').addEventListener('click', () => closeActive());
+$('collapse').addEventListener('click', () => document.body.classList.add('collapsed'));
+$('pill').addEventListener('click', () => document.body.classList.remove('collapsed'));
+$('copyAll').addEventListener('click', async () => {
+  await saveNow();
+  const text = allNotes();
+  if (!text) { flash('No notes yet', false, 2000); return; }
+  $('copyText').value = text;
+  try { await navigator.clipboard.writeText(text); flash('Copied', false, 2000); } catch { /* the dialog still shows it */ }
+  $('copyDialog').showModal();
+});
+// Keeps the stack alive while the page is in front (focus inside the app's frame counts); see IDLE_MINUTES.
+setInterval(() => { if (document.visibilityState === 'visible' && document.hasFocus()) fetch('/ping').catch(() => {}); }, 60_000);
+
+(async () => {
+  const [entries, build, seen] = await Promise.all([
+    fetch('/tabs.json').then((r) => r.json()),
+    fetch('/build').then((r) => r.json()).catch(() => null),
+    fetch('/seen').then((r) => r.json()),
+  ]);
+  state.entries = entries; state.build = build; state.seen = seen; state.changes = index(entries);
+  $('buildInfo').innerHTML = build ? `develop <code dir="ltr">${esc(build.sha)}</code> &middot; ${esc(fmtDate(build.date))}` : '';
+  await Promise.all(state.changes.map(async (c) => { state.notes[c.key] = await fetch(`/notes/${encodeURIComponent(c.key)}`).then((r) => r.text()); }));
+  render();
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  if (wanted && state.changes.some((c) => c.key === wanted)) return open(wanted, { push: false });
+  autoCollapse();
+  show(null).catch((error) => flash(`The app did not open: ${error.message}`, true));
+})();
+</script>
+</body>
+</html>

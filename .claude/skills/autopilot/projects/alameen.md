@@ -22,6 +22,7 @@ traps:     builders handle these up front, reviewers check them first
   - Twenty's own GitHub workflows are heavy; our CI runs only the lean checks for touched projects
   - Arabic UI: right-to-left on every new screen; user-entered names (listing, person, area) render inside <bdi> so Latin names in Arabic pages align right and read as one run
   - every new record lives in a workspace (Twenty's workspace is the tenant); no table or query without the workspace boundary
+  - never kill a process by its parent (pkill -P, kill $PPID, killing a loop runner's parent): the parent can be the Claude app itself; on 2026-12-11 a #136 agent killed the app this way and every session restarted. Start loops with setsid and kill only the saved pid or process group
   - pid files: never trust a bare pid (it is reused after a WSL restart); check /proc start time and cmdline before treating a process as ours or killing it
   - verify steps must prove the state they claim (signed in = password field gone and a signed-in-only element; deleted = gone after reload), never text that also shows behind a modal or in the client cache
   - Playwright browsers live in ~/.cache/alameen-playwright (verify.mjs/loads.mjs default to it); never `playwright install` into the shared ~/.cache/ms-playwright, it prunes revisions other projects use
