@@ -8,6 +8,33 @@ import { join } from 'node:path';
 export const OURS = 'ours';
 export const TEST = 'test';
 
+// Each field of `want` that `got` lacks, as "path is X, expected Y". An object in `want` compares only the keys it
+// lists; a number also matches the numeric string Twenty returns for big numbers (amountMicros).
+export const differences = (got, want, path = '') => {
+  if (want !== null && typeof want === 'object' && !Array.isArray(want)) {
+    if (got === null || typeof got !== 'object') return [`${path || 'the record'} is ${JSON.stringify(got) ?? 'missing'}, expected ${JSON.stringify(want)}`];
+    return Object.entries(want).flatMap(([key, value]) => differences(got[key], value, path ? `${path}.${key}` : key));
+  }
+  const same = typeof want === 'number' && typeof got === 'string' && got !== '' ? Number(got) === want : JSON.stringify(got) === JSON.stringify(want);
+  return same ? [] : [`${path} is ${JSON.stringify(got) ?? 'missing'}, expected ${JSON.stringify(want)}`];
+};
+
+// Polls `read` until its result matches `want` (an object, compared as `differences` does, or a predicate), then
+// returns that result; fails after `seconds` with each field that still differs. Every step that saves in the UI
+// and then reloads, runs a job or reads the API waits here first: Twenty shows the value from its client store at
+// once and writes it a moment later, so under load the next read raced the write (#136). Reads back off from
+// 250 ms to 2 s: the dev API key gets 100 requests a minute.
+export const untilServer = async (what, read, want, { seconds = 30 } = {}) => {
+  const end = Date.now() + seconds * 1000;
+  for (let pause = 250; ; pause = Math.min(pause * 2, 2000)) {
+    const got = await read();
+    const wrong = typeof want === 'function' ? (want(got) ? [] : [`last saw ${JSON.stringify(got)}`]) : differences(got, want);
+    if (!wrong.length) return got;
+    if (Date.now() >= end) throw new Error(`waited ${seconds}s for ${what}: ${wrong.join('; ')}`);
+    await new Promise((resolve) => setTimeout(resolve, Math.min(pause, Math.max(0, end - Date.now()))));
+  }
+};
+
 export const workspaceApi = ({ SERVER, DEV }) => {
   const tokens = {};
   const tokenOf = (workspace) => {
@@ -35,6 +62,13 @@ export const workspaceApi = ({ SERVER, DEV }) => {
   };
   const graphql = (workspaceId, query, variables) => call(workspaceId, 'graphql', query, variables);
   const metadata = (workspaceId, query, variables) => call(workspaceId, 'metadata', query, variables);
+  // After a save made in the UI: waits until our workspace's `plural` record (an id, or a GraphQL filter literal
+  // that finds one) reads `want` on the `fields` selection, and returns it.
+  const untilSaved = (plural, where, fields, want, options) => {
+    const filter = /^[0-9a-f-]{36}$/.test(where) ? `{ id: { eq: "${where}" } }` : where;
+    const read = async () => (await graphql(OURS, `{ ${plural}(filter: ${filter}, first: 1) { edges { node { ${fields} } } } }`))[plural].edges[0]?.node ?? null;
+    return untilServer(`the server to save ${plural} ${where}`, read, want, options);
+  };
   // Runs one of the app's logic functions now, in our workspace; returns the function's own summary.
   // The functions' ids are read once per run: every request counts against the key's 100 a minute.
   let functions = null;
@@ -77,5 +111,5 @@ export const workspaceApi = ({ SERVER, DEV }) => {
   };
   // Every key in the queue, not only the top 50 the page shows: absent here is absent.
   const queueKeys = async () => (await route('/decisions', { limit: 100_000 })).items.map((item) => item.key);
-  return { graphql, metadata, runJob, removeEventsAbout, route, queueKeys };
+  return { graphql, metadata, untilSaved, runJob, removeEventsAbout, route, queueKeys };
 };

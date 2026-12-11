@@ -83,7 +83,7 @@ const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
 const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
 const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
 const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
-const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+const { graphql, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const views = viewsSteps({ FRONT, SERVER, DEV, shot });
 const posts = postsSteps({ FRONT, SERVER, DEV, shot });
@@ -157,6 +157,7 @@ const STEPS = [
     async run({ page, expect }) {
       await page.getByRole('button', { name: 'Close side panel' }).click();
       await expect(page.getByText(fullName).first(), `table lists ${fullName} with the side panel closed`);
+      await untilSaved('people', `{ name: { lastName: { eq: ${JSON.stringify(person.last)} } } }`, 'name { firstName lastName }', { name: { firstName: person.first } });
       await page.reload(); // proves the row was saved by the server, not just held in the client cache
       await expect(page.getByText(fullName).first(), `table still lists ${fullName} after a reload`);
       await shot(page, 'person-in-table');

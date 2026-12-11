@@ -49,7 +49,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const freshListings = Object.values(probe.fresh).map((l) => l.name);
 
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const byName = (name) => `{ name: { eq: ${JSON.stringify(name)} } }`;
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
   const noWrites = (name, summary) => {
     const wrote = Object.entries(summary.written).filter(([, n]) => n !== 0);
@@ -124,6 +125,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await openTab(page, firstTab, { shows: sidePanelField(page, showsField) });
   };
   let propertyUrl;
+  let propertyId;
   const openFourProofsView = async (page) => {
     await openMenu(page, 'العقارات', 'properties');
     await page.getByText('كل العقارات').first().click();
@@ -177,6 +179,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openMenu(page, 'المناطق', 'areas');
         await createFromIndex(page, 'منطقة', probe.area);
         await expectText(page, probe.area, 'the new area in its side panel');
+        const { id: areaId } = await untilSaved('areas', byName(probe.area), 'id', {});
         await openMenu(page, 'العقارات', 'properties');
         await createFromIndex(page, 'عقار', probe.property);
         await expectText(page, probe.property, 'the new property in its side panel');
@@ -195,6 +198,11 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/property\/[0-9a-f-]{36}/);
         propertyUrl = page.url().split('#')[0];
+        propertyId = propertyUrl.split('/').pop();
+        await untilSaved('properties', propertyId, 'name areaId finishing lift readyToMoveIn licenceStatus hasElectricityMeter hasWaterMeter hasGasMeter', {
+          name: probe.property, areaId, finishing: 'LUX', lift: 'WORKS', readyToMoveIn: true, licenceStatus: 'RECONCILED',
+          hasElectricityMeter: true, hasWaterMeter: true, hasGasMeter: true,
+        });
         await page.goto(propertyUrl);
         await page.reload(); // every value below is read back from the server
         await expectText(page, probe.area, 'the property page shows its area after a reload');
@@ -230,6 +238,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.keyboard.press('Enter');
           await sidePanelField(page, 'price').getByText(sighting.shown).first().waitFor();
           await page.getByRole('button', { name: 'Close side panel' }).click();
+          await untilSaved('sightings', byName(sighting.name), 'propertyId price { amountMicros }', { propertyId, price: { amountMicros: Number(sighting.price) * 1e6 } });
         }
         await page.goto(propertyUrl);
         await page.reload();
@@ -251,6 +260,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await pickRelation(page, 'property', probe.property);
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/listing\/[0-9a-f-]{36}/);
+        await untilSaved('listings', byName(probe.listing), 'propertyId', { propertyId });
         await page.reload();
         await expectText(page, probe.property, 'the listing page shows its property after a reload');
         const status = await recordFieldText(page, 'status');
@@ -266,6 +276,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openInSidePanel(page, probe.listing, 'الرئيسية', 'dealType');
         await choose(page, 'dealType', 'إيجار');
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        await untilSaved('listings', byName(probe.listing), 'dealType', { dealType: 'RENT' });
 
         await openMenu(page, 'العقارات', 'properties');
         await openInSidePanel(page, probe.property, 'الورق', 'papersCheckedAt');
@@ -278,6 +289,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.press('Escape');
         await page.getByRole('listbox').waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        await untilSaved('properties', propertyId, 'papersCheckedAt papersSeen',
+          (p) => p?.papersCheckedAt !== null && [...(p?.papersSeen ?? [])].sort().join() === 'LICENCE,REGISTERED_CONTRACT');
 
         // Read back from the server: the record pages after a reload, then the API.
         await page.goto(propertyUrl);
@@ -323,6 +336,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByText(probe.property, { exact: true }).first().click();
         await choose(page, 'lift', 'عطلان');
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        await untilSaved('properties', propertyId, 'lift', { lift: 'NOT_WORKING' });
         await openView();
         await tableLoaded(page);
         if (await page.getByText(probe.property, { exact: true }).count()) throw new Error('the four-proofs view still lists the property with its lift عطلان');

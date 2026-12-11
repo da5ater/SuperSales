@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { OURS, workspaceApi } from './api.mjs';
+import { OURS, untilServer, workspaceApi } from './api.mjs';
 
 // The seed's fixed ids: the flat listing and its media, post and questions.
 const sample = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
@@ -88,14 +88,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
     return row.id;
   };
   // Polls `read` until `done` holds of its result (the functions run seconds after a write), else fails.
-  const until = async (what, read, done, seconds = 60) => {
-    let last;
-    for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 1000))) {
-      last = await read();
-      if (done(last)) return last;
-    }
-    throw new Error(`waited ${seconds}s for ${what}; last saw ${JSON.stringify(last)}`);
-  };
+  const until = (what, read, done, seconds = 60) => untilServer(what, read, done, { seconds });
   const mediaRow = async (id) =>
     (await graphql(OURS, `{ medias(filter: { id: { eq: "${id}" }, and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) {
       edges { node { id deletedAt checksum widthPx heightPx file { fileId url } thumbnail { fileId url } } } } }`)).medias.edges[0]?.node ?? null;
