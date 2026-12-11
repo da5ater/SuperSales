@@ -7,7 +7,7 @@ second run writes nothing. Steps live in `make-it-ours.mjs`.
 
 ## Sub-features
 
-- `menu` the workspace menu, top to bottom: اليوم، الأحداث، العقارات، العروض، الطلبات، الناس، المكالمات، المكاتب، المعاينات، الصفقات، المهام، المناطق، الظهورات، السوق، Dashboards. Twenty's own items for Companies, People, Opportunities, Tasks, Notes, Dashboards and the Workflows folder are gone; the app's items replace the ones kept. A person's own favourites are never touched.
+- `menu` the workspace menu, top to bottom: اليوم، الأحداث، العقارات، العروض، الطلبات، الناس، المكالمات، المكاتب، المعاينات، الصفقات، المهام، المناطق، الظهورات، السوق، الفلوس، القمع، Dashboards. Twenty's own items for Companies, People, Opportunities, Tasks, Notes, Dashboards and the Workflows folder are gone; the app's items replace the ones kept. A person's own favourites are never touched.
 - `no-opportunities` Opportunity is inactive. Its rows stay (Twenty's six sample opportunities sit in the trash, not destroyed). Its cards on the Company and Person record pages are gone. Its URL `/objects/opportunities` still renders if typed: Twenty serves an inactive object.
 - `offices` Company reads مكتب / المكاتب. Its sales fields (domain, address, employees, LinkedIn, X, ARR, ICP) and the Opportunity relations are inactive. The menu opens the app's view المكاتب with النوع (مكتب or مطور)، المنطقة، العلاقة (عادي, شريك, محظور; عادي by default)، التليفونات، صفحة الفيسبوك، ظهورات شفناها، السماسرة. A record page has the app's المكتب tab.
 - `today` the standalone page اليوم (`/page/<id>`; the B4 shell opens it at start). Its one widget, القرارات (features/decisions.md), lists open owner calls (Task.taskKind OWNER_CALL or OWNER_ESCALATION) due today or earlier among every module's decisions, ranked.

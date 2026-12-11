@@ -88,6 +88,7 @@ const POST = { flat: id(11, 1) };
 const QUESTION = { answered: id(12, 1), open: id(12, 2) };
 const VIEWING = { flat: id(9, 1), landVideo: id(9, 2) };
 const DEAL = { land: id(13, 1), flatSellerOnly: id(13, 2), houseRent: id(13, 3) };
+const CALL = { buyerAnswered: id(15, 1), buyerNoAnswer: id(15, 2), sellerInterested: id(15, 3) };
 const PAYMENT = { landBuyerPart: id(14, 1), landSellerFull: id(14, 2), landDeposit: id(14, 3), houseBuyerFull: id(14, 4) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
@@ -101,7 +102,7 @@ if (process.argv.includes('--ids')) {
     partnerOffice: OFFICE.partner, latinOffice: OFFICE.latin, person: PERSON.owner1, agent: PERSON.agent,
     media: MEDIA, post: POST.flat, questions: QUESTION,
     buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
-    deals: DEAL, viewings: VIEWING,
+    deals: DEAL, viewings: VIEWING, calls: CALL,
     leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
   }, null, 2));
   process.exit(0);
@@ -344,6 +345,12 @@ const SAMPLE = [
     { id: PAYMENT.landSellerFull, name: 'عمولة محمود (عينة)', dealId: DEAL.land, purpose: 'SELLER_COMMISSION', amount: egp(30_000), paidAt: daysAgo(1), method: 'INSTAPAY' },
     { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
     { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
+  ]],
+  // B11: two calls to the buyer (one unanswered) and one to the seller, so the funnel's call chart has something to count.
+  ['calls', 'Call', [
+    { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: daysAgo(4), channel: 'PHONE', outcome: 'INTERESTED' },
+    { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: daysAgo(5), channel: 'PHONE', outcome: 'NO_ANSWER' },
+    { id: CALL.sellerInterested, name: 'مكالمة عادل (عينة)', personId: PERSON.seller, calledAt: daysAgo(2), channel: 'WHATSAPP', outcome: 'INTERESTED' },
   ]],
 ];
 

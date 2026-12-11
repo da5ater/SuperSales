@@ -1,0 +1,177 @@
+// Steps for الفلوس and القمع (features/reports.md): two standalone pages of Twenty chart widgets. Each number on
+// the page is compared with a GraphQL aggregate over the same filter, after a reload; a payment made through the
+// API moves the money widgets after a deal-money run, and a fell-through deal's deposit stays out. Every probe
+// name is unique per run and cleanup-reports soft-deletes them.
+import { OURS, workspaceApi } from './api.mjs';
+
+const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
+const LIVE = '{ stage: { neq: FELL_THROUGH } }';
+// Twenty's short number format on a number widget: 58000 reads 58k, 1250000 reads 1.3m, 999950 reads 1m, 3
+// reads 3, nothing reads -.
+const short = (n) => {
+  if (n === null) return '-';
+  if (n >= 1e6 || +(n / 1e3).toFixed(1) >= 1000) return `${+(n / 1e6).toFixed(1)}m`;
+  return n >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : String(n);
+};
+const egp = (pounds) => `{ amountMicros: ${pounds * 1e6}, currencyCode: "EGP" }`;
+// The money sums on الفلوس: widget title and the Deal field it adds up.
+const SUMS = {
+  'العمولة الباقية': 'commissionUncollected',
+  'المتوقع من المشترين': 'buyerExpected',
+  'اتحصّل من المشترين': 'buyerCollected',
+  'العربون': 'depositAmount',
+  'نصيب المكاتب الشريكة': 'partnerShareAmount',
+  'المتوقع من البايعين': 'sellerExpected',
+  'اتحصّل من البايعين': 'sellerCollected',
+  'نصيب الوسطاء': 'realtorShareAmount',
+};
+const sumField = (field) => `sum${field[0].toUpperCase()}${field.slice(1)}AmountMicros`;
+
+export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
+  const run = Date.now();
+  const probe = {
+    deal: `صفقة تقارير تجربة ${run}`,
+    payment: `دفعة تقارير تجربة ${run}`,
+    fellThrough: `صفقة تقارير وقعت تجربة ${run}`,
+    deposit: `عربون صفقة وقعت تجربة ${run}`,
+  };
+  const ids = { deal: null };
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const gql = (query) => graphql(OURS, query);
+
+  // The eight sums over deals that did not fall through, in pounds (null when no deal has the field).
+  const apiSums = async () => {
+    const { deals } = await gql(`{ deals(filter: ${LIVE}) { ${Object.values(SUMS).map(sumField).join(' ')} } }`);
+    return Object.fromEntries(Object.entries(SUMS).map(([title, field]) => {
+      const micros = deals[sumField(field)];
+      return [title, micros === null ? null : micros / 1e6];
+    }));
+  };
+  const count = async (plural, filter = '') => (await gql(`{ ${plural}${filter ? `(filter: ${filter})` : ''} { totalCount } }`))[plural].totalCount;
+  const dealMoney = async () => {
+    const summary = await runJob('deal-money');
+    if (summary?.written === undefined) throw new Error(`deal-money returned ${JSON.stringify(summary)}`);
+  };
+
+  // A page of the menu, opened by its label, then reloaded so every number comes from the server.
+  const openReport = async (page, label, firstTitle) => {
+    await page.goto(FRONT);
+    await page.getByText(label, { exact: true }).first().click();
+    await page.waitForURL(/\/page\//);
+    await page.reload();
+    await page.getByText(firstTitle, { exact: true }).first().waitFor();
+  };
+  // A number widget reads as its title line then its value line.
+  const widgetValues = async (page, titles) => {
+    const lines = (await page.locator('body').innerText()).split('\n').map((l) => l.trim());
+    return Object.fromEntries(titles.map((title) => [title, lines[lines.indexOf(title) + 1] ?? '(no widget)']));
+  };
+  // Waits until every number widget shows what `want` (title -> pounds) says, else names each that differs.
+  const expectWidgets = async (page, want, after) => {
+    let got;
+    for (let i = 0; i < 20; i += 1) {
+      got = await widgetValues(page, Object.keys(want));
+      if (Object.entries(want).every(([title, value]) => got[title] === short(value))) return;
+      await page.waitForTimeout(500);
+    }
+    const wrong = Object.entries(want).filter(([title, value]) => got[title] !== short(value)).map(([title, value]) => `${title} shows ${got[title]}, the API sums ${short(value)}`);
+    throw new Error(`${after}: ${wrong.join('; ')}`);
+  };
+
+  const removeProbes = async () => {
+    const remove = async (plural, Plural, names) => {
+      const { [plural]: found } = await gql(`{ ${plural}(filter: { name: { in: ${JSON.stringify(names)} }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
+      const live = found.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
+      if (live.length) await gql(`mutation { delete${Plural}(filter: { id: { in: ${JSON.stringify(live)} } }) { id } }`);
+      return found.edges.map((e) => e.node.id);
+    };
+    const touched = [
+      ...(await remove('dealPayments', 'DealPayments', [probe.payment, probe.deposit])),
+      ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough])),
+    ];
+    await removeEventsAbout(touched);
+    await dealMoney();
+  };
+
+  const steps = [
+    {
+      // الفلوس from the menu: every sum is what the API adds up over the deals that did not fall through.
+      name: 'reports-money',
+      async run({ page }) {
+        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await expectWidgets(page, await apiSums(), 'on opening الفلوس');
+        for (const title of ['العمولة الباقية حسب المرحلة', 'الصفقات حسب التحصيل', 'الفلوس اللي دخلت كل شهر']) {
+          await page.getByText(title, { exact: true }).first().waitFor();
+        }
+        await shot(page, 'reports-money');
+      },
+    },
+    {
+      // A 1m deal (1% a side) adds 20k owed; a 4k buyer payment moves 4k from owed to collected after a run. A
+      // fell-through deal with a 50k deposit leaves العربون where it was.
+      name: 'reports-money-moves',
+      async run({ page }) {
+        const before = await apiSums();
+        ({ createDeal: { id: ids.deal } } = await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.deal)}, stage: AGREED,
+          soldPrice: ${egp(1_000_000)} }) { id } }`));
+        const { createDeal: { id: fellThrough } } = await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.fellThrough)},
+          stage: FELL_THROUGH, soldPrice: ${egp(2_000_000)} }) { id } }`);
+        await gql(`mutation { createDealPayment(data: { name: ${JSON.stringify(probe.deposit)}, dealId: "${fellThrough}", purpose: DEPOSIT,
+          amount: ${egp(50_000)}, paidAt: "${new Date().toISOString()}" }) { id } }`);
+        await dealMoney();
+        const priced = await apiSums();
+        const plus = (title, by) => (before[title] ?? 0) + by;
+        if (priced['العمولة الباقية'] !== plus('العمولة الباقية', 20_000) || priced['العربون'] !== before['العربون']) {
+          throw new Error(`after the probe deals the API sums owed ${priced['العمولة الباقية']} and deposits ${priced['العربون']}; expected ${plus('العمولة الباقية', 20_000)} and ${before['العربون']}`);
+        }
+        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await expectWidgets(page, priced, 'after a 1m deal and a fell-through deal with a deposit');
+
+        await gql(`mutation { createDealPayment(data: { name: ${JSON.stringify(probe.payment)}, dealId: "${ids.deal}", purpose: BUYER_COMMISSION,
+          amount: ${egp(4_000)}, paidAt: "${new Date().toISOString()}" }) { id } }`);
+        await dealMoney();
+        const paid = await apiSums();
+        if (paid['العمولة الباقية'] !== priced['العمولة الباقية'] - 4_000 || paid['اتحصّل من المشترين'] !== (priced['اتحصّل من المشترين'] ?? 0) + 4_000) {
+          throw new Error(`after a 4k payment the API sums owed ${paid['العمولة الباقية']} and collected ${paid['اتحصّل من المشترين']}`);
+        }
+        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await expectWidgets(page, paid, 'after a 4k buyer payment and a run');
+        await shot(page, 'reports-money-moves');
+      },
+    },
+    {
+      // القمع from the menu: all calls and viewings done are the API's counts; every chart is there.
+      name: 'reports-funnel',
+      async run({ page }) {
+        await openReport(page, 'القمع', 'كل المكالمات');
+        await expectWidgets(page, { 'كل المكالمات': await count('calls'), 'معاينات اتعملت': await count('viewings', '{ status: { eq: DONE } }') }, 'on opening القمع');
+        for (const title of ['المشترين حسب المرحلة', 'البايعين حسب المرحلة', 'المكالمات حسب النتيجة', 'المعاينات حسب الحالة', 'الطلب حسب المنطقة', 'العقارات حسب المنطقة']) {
+          await page.getByText(title, { exact: true }).first().waitFor();
+        }
+        await shot(page, 'reports-funnel');
+        // Supply and demand per area name the area, not its id. Twenty cuts an axis label to a few letters and
+        // "...", so a label reads as the start of the name.
+        const { properties } = await gql('{ properties(filter: { areaId: { is: NOT_NULL } }, first: 1) { edges { node { area { name } } } } }');
+        const area = properties.edges[0]?.node.area.name;
+        if (!area) throw new Error('the seed has no property with an area');
+        await page.getByText('العقارات حسب المنطقة', { exact: true }).first().scrollIntoViewIfNeeded();
+        let labels = [];
+        for (let i = 0; i < 30 && !labels.some((l) => area.startsWith(l)); i += 1) {
+          await page.waitForTimeout(500);
+          labels = (await page.locator('svg text').allTextContents()).map((t) => t.trim().replace(/\.\.\.$/, '')).filter((t) => t.length > 2);
+        }
+        if (labels.some((l) => /^[0-9a-f]{6}/.test(l))) throw new Error(`an area chart labels a bar with an id: ${labels.join(', ')}`);
+        if (!labels.some((l) => area.startsWith(l))) throw new Error(`no chart label starts the area name ${area}: ${labels.join(', ')}`);
+        await shot(page, 'reports-funnel-areas');
+      },
+    },
+    {
+      name: 'cleanup-reports',
+      async run() {
+        await removeProbes();
+      },
+    },
+  ];
+  steps.cleanup = removeProbes;
+  return steps;
+};
