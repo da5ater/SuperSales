@@ -158,8 +158,9 @@ describe('alameen manifest', () => {
     expect(notArabic).toEqual([]);
   });
 
-  // A record page's fields widget shows only the visible fields of the view it names (every field when it
-  // names none), so a field left out of that view, or a page pointing at another view, never shows.
+  // A record page's fields widgets show only the visible fields of the views they name (every field when one
+  // names none), so a field left out of all of them, or a page pointing at another view, never shows. A page
+  // may split its fields over several tabs, one fields widget each (the Property page, B16).
   it('shows every field of an object on its record page', () => {
     const missing: string[] = [];
 
@@ -167,16 +168,21 @@ describe('alameen manifest', () => {
       const page = (manifest.pageLayouts ?? []).find(
         (layout) => layout.type === 'RECORD_PAGE' && layout.objectUniversalIdentifier === object.universalIdentifier,
       );
-      const widget = page?.tabs?.flatMap((tab) => tab.widgets ?? []).find((w) => w.type === 'FIELDS');
+      const widgets = page?.tabs?.flatMap((tab) => tab.widgets ?? []).filter((w) => w.type === 'FIELDS') ?? [];
 
-      if (!widget) {
+      if (!widgets.length) {
         missing.push(`${object.nameSingular}: no record page with a fields widget`);
         continue;
       }
-      const viewId = widget.configuration?.viewUniversalIdentifier;
-      if (!viewId) continue;
-      const view = (manifest.views ?? []).find((v) => v.universalIdentifier === viewId);
-      const shown = new Set(view?.fields?.filter((f) => f.isVisible).map((f) => f.fieldMetadataUniversalIdentifier));
+      const viewIds = widgets.map((widget) => widget.configuration?.viewUniversalIdentifier);
+      if (viewIds.some((viewId) => !viewId)) continue;
+      const shown = new Set(
+        (manifest.views ?? [])
+          .filter((v) => viewIds.includes(v.universalIdentifier))
+          .flatMap((v) => v.fields ?? [])
+          .filter((f) => f.isVisible)
+          .map((f) => f.fieldMetadataUniversalIdentifier),
+      );
 
       for (const field of object.fields) {
         const shownElsewhere =

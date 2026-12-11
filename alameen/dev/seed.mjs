@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Brings the dev workspace عقارات الأمين (accounts.json) to a known state through Twenty's own API: while Dad
 // is not a member yet, Mohamed signs in and finishes Twenty's onboarding with the calls its own pages make,
-// then Dad joins through the workspace invite link; CALL_ASSIGNEE_EMAIL is set to Dad when it is empty; and our
-// small Arabic sample (every name ends in "(عينة)", phones +2010999900xx, no real people). Each sample row has
+// then Dad joins through the workspace invite link; CALL_ASSIGNEE_EMAIL is set to Dad and LEAD_ASSIGNEE_EMAIL to
+// Mohamed when empty; and our small Arabic sample (every name ends in "(عينة)", phones +2010999900xx, no real people). Each sample row has
 // a fixed id and is created only when no row with that id exists, live or in the trash, so a rerun writes
 // nothing and a sample someone deleted stays deleted. The app's two jobs run once when a sample row was
 // created, so the stale listing gets its call task. Everything after the sign-ups goes through the
@@ -82,9 +82,13 @@ const LISTING = { flat: id(3, 1), house: id(3, 2), stale: id(3, 3) };
 const SIGHTING = { flat1: id(4, 1), flat2: id(4, 2), land: id(4, 3) };
 const WISH = { flat: id(7, 1) };
 const WISH_AREA = { center: id(8, 1), army: id(8, 2) };
-const MEDIA = { living: id(10, 1), bedroom: id(10, 2), kitchen: id(10, 3), bath: id(10, 4), view: id(10, 5), building: id(10, 6), papers: id(10, 7) };
+const MEDIA = { living: id(10, 1), bedroom: id(10, 2), kitchen: id(10, 3), bath: id(10, 4), view: id(10, 5), building: id(10, 6), papers: id(10, 7),
+  living2: id(10, 8), bedroom2: id(10, 9), street: id(10, 10) };
 const POST = { flat: id(11, 1) };
 const QUESTION = { answered: id(12, 1), open: id(12, 2) };
+const VIEWING = { flat: id(9, 1), landVideo: id(9, 2) };
+const DEAL = { land: id(13, 1), flatSellerOnly: id(13, 2), houseRent: id(13, 3) };
+const PAYMENT = { landBuyerPart: id(14, 1), landSellerFull: id(14, 2), landDeposit: id(14, 3), houseBuyerFull: id(14, 4) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
   const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
@@ -97,6 +101,7 @@ if (process.argv.includes('--ids')) {
     partnerOffice: OFFICE.partner, latinOffice: OFFICE.latin, person: PERSON.owner1, agent: PERSON.agent,
     media: MEDIA, post: POST.flat, questions: QUESTION,
     buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
+    deals: DEAL, viewings: VIEWING,
     leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
   }, null, 2));
   process.exit(0);
@@ -151,12 +156,14 @@ if (!existsSync(arabicMarker)) {
 
 const app = (await metadata('{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين');
 if (!app) throw new Error('the alameen app is not installed on عقارات الأمين: run alameen/dev/app.sh');
-const assignee = (await metadata(`{ findOneApplication(id: "${app.id}") { applicationVariables { key value } } }`))
-  .findOneApplication.applicationVariables.find((v) => v.key === 'CALL_ASSIGNEE_EMAIL')?.value;
-if (!assignee) {
+// Owner calls go to Dad, lead reminders to Mohamed; each is set only while empty, so a value set in Settings stays.
+const variables = (await metadata(`{ findOneApplication(id: "${app.id}") { applicationVariables { key value } } }`))
+  .findOneApplication.applicationVariables;
+for (const [key, email] of [['CALL_ASSIGNEE_EMAIL', ours.dad.email], ['LEAD_ASSIGNEE_EMAIL', ours.owner.email]]) {
+  if (variables.find((v) => v.key === key)?.value) continue;
   await metadata('mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }',
-    { k: 'CALL_ASSIGNEE_EMAIL', v: ours.dad.email, a: app.id });
-  said.push(`CALL_ASSIGNEE_EMAIL set to ${ours.dad.email}`);
+    { k: key, v: email, a: app.id });
+  said.push(`${key} set to ${email}`);
 }
 
 const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
@@ -180,6 +187,50 @@ const png = ([r, g, b]) => {
   const rows = Buffer.concat(Array.from({ length: 16 }, () => Buffer.from([0, ...Array.from({ length: 16 }, () => [r, g, b]).flat()])));
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 };
+// A 1600x1200 PNG of a plain room: a wall shading down to the floor line, a floor, a pane and a door, in
+// the given colour. Real photos are this size, so the gallery and its viewer show what they will in use.
+// Each row is stored as differences from the pixel to its left (PNG filter 1), so flat runs cost nothing.
+const scene = ([r, g, b]) => {
+  const [width, height] = [1600, 1200];
+  const floorY = 820;
+  const pane = { x0: 520, x1: 1080, y0: 200, y1: 620 };
+  const door = { x0: 1240, x1: 1480, y0: 320, y1: floorY };
+  const shade = (value, factor) => Math.max(0, Math.min(255, Math.round(value * factor)));
+  const pixel = (x, y) => {
+    if (y >= floorY) return [shade(r, 0.55), shade(g, 0.5), shade(b, 0.45)];
+    if (x >= pane.x0 && x < pane.x1 && y >= pane.y0 && y < pane.y1) {
+      const frame = x < pane.x0 + 16 || x >= pane.x1 - 16 || y < pane.y0 + 16 || y >= pane.y1 - 16 || Math.abs(x - 800) < 8;
+      return frame ? [245, 245, 240] : [shade(150, 1 + y / 3000), shade(200, 1 + y / 3000), 240];
+    }
+    if (x >= door.x0 && x < door.x1 && y >= door.y0) return [shade(r, 0.7), shade(g, 0.6), shade(b, 0.5)];
+    const light = 1.15 - (y / floorY) * 0.3;
+    return [shade(r, light), shade(g, light), shade(b, light)];
+  };
+  const rows = Buffer.alloc(height * (1 + width * 3));
+  for (let y = 0; y < height; y += 1) {
+    const start = y * (1 + width * 3);
+    rows[start] = 1;
+    let previous = [0, 0, 0];
+    for (let x = 0; x < width; x += 1) {
+      const current = pixel(x, y);
+      for (let channel = 0; channel < 3; channel += 1) rows[start + 1 + x * 3 + channel] = (current[channel] - previous[channel]) & 255;
+      previous = current;
+    }
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+};
 // The app's universalIdentifier of Media.file: uid('media.file') in src/ids.ts, a UUID v5 under the app's id.
 const uuidV5 = (name, namespace) => {
   const h = createHash('sha1').update(Buffer.from(namespace.replace(/-/g, ''), 'hex')).update(name).digest();
@@ -189,8 +240,8 @@ const uuidV5 = (name, namespace) => {
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 };
 const MEDIA_FILE_FIELD = uuidV5('media.file', '723f1765-8d4f-4f03-b568-12cbc34d2d2c');
-const photo = (key, name, shot, rgb, sortOrder = 1) => ({
-  id: MEDIA[key], name, kind: 'PHOTO', stage: 'EDITED', shot, sortOrder, visibility: 'PUBLIC', listingId: LISTING.flat, png: { bytes: png(rgb), label: `${key}.png` },
+const photo = (key, name, shot, rgb, sortOrder = 1, bytes = png(rgb)) => ({
+  id: MEDIA[key], name, kind: 'PHOTO', stage: 'EDITED', shot, sortOrder, visibility: 'PUBLIC', listingId: LISTING.flat, png: { bytes, label: `${key}.png` },
 });
 
 const SAMPLE = [
@@ -245,8 +296,9 @@ const SAMPLE = [
     { id: WISH_AREA.center, name: 'وسط البلد - دسوق (عينة)', wishId: WISH.flat, areaId: AREA.center },
     { id: WISH_AREA.army, name: 'شارع الجيش - دسوق (عينة)', wishId: WISH.flat, areaId: AREA.army },
   ]],
-  // The flat listing's فيفيا tab: six public photos, one per shot, and an internal paper scan the photos table
-  // and Vivia never show; one post with a link; one answered and one open question.
+  // The flat listing's فيفيا tab: six small public photos, one per shot, three full-size ones (a second
+  // ريسبشن and أوضة نوم, and الشارع), and an internal paper scan the photos table and Vivia never show; one
+  // post with a link; one answered and one open question.
   ['medias', 'Media', [
     photo('living', 'ريسبشن (عينة)', 'LIVING_ROOM', [200, 180, 150]),
     photo('bedroom', 'أوضة نوم (عينة)', 'BEDROOM', [150, 170, 210]),
@@ -254,6 +306,9 @@ const SAMPLE = [
     photo('bath', 'حمام (عينة)', 'BATH', [120, 200, 210]),
     photo('view', 'فيو (عينة)', 'VIEW', [90, 160, 230]),
     photo('building', 'العمارة من برة (عينة)', 'BUILDING', [170, 120, 90]),
+    photo('living2', 'ريسبشن ٢ (عينة)', 'LIVING_ROOM', [214, 196, 168], 2, scene([214, 196, 168])),
+    photo('bedroom2', 'أوضة نوم ٢ (عينة)', 'BEDROOM', [176, 190, 220], 2, scene([176, 190, 220])),
+    photo('street', 'الشارع (عينة)', 'STREET', [196, 186, 160], 1, scene([196, 186, 160])),
     { id: MEDIA.papers, name: 'عقد الشقة (عينة)', kind: 'DOCUMENT', stage: 'RAW', shot: 'PAPERS', visibility: 'INTERNAL',
       listingId: LISTING.flat, propertyId: PROPERTY.flat, png: { bytes: png([250, 250, 250]), label: 'papers.png' } },
   ]],
@@ -264,6 +319,31 @@ const SAMPLE = [
   ['listingQuestions', 'ListingQuestion', [
     { id: QUESTION.answered, listingId: LISTING.flat, question: 'الشقة فيها عداد غاز؟ (عينة)', answer: 'أيوه، عداد غاز متركب', askedAt: daysAgo(1) },
     { id: QUESTION.open, listingId: LISTING.flat, question: 'ينفع تقسيط على ٥ سنين؟ (عينة)', askedAt: daysAgo(1) },
+  ]],
+  // One in person, done; one by video, booked for tomorrow.
+  ['viewings', 'Viewing', [
+    { id: VIEWING.flat, name: 'هالة تعاين شقة وسط البلد (عينة)', startsAt: daysAgo(3), status: 'DONE', mode: 'IN_PERSON', outcome: 'INTERESTED',
+      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat },
+    { id: VIEWING.landVideo, name: 'هالة تشوف الأرض فيديو (عينة)', startsAt: daysAgo(-1), status: 'BOOKED', mode: 'VIDEO',
+      buyerId: PERSON.buyer, propertyId: PROPERTY.land, listingId: LISTING.stale },
+  ]],
+  // A closed sale at 1% each side (buyer paid part, seller all, plus a deposit), a sale where only the seller
+  // pays us (the buyer came through the partner office), and a rent with agreed amounts, the tenant paid in full.
+  ['deals', 'Deal', [
+    { id: DEAL.land, name: 'بيع الأرض لهالة (عينة)', stage: 'CLOSED', dealType: 'SALE', propertyId: PROPERTY.land, listingId: LISTING.stale,
+      buyerId: PERSON.buyer, sellerId: PERSON.owner2, soldPrice: egp(3_000_000), askingPrice: egp(3_000_000), agreedAt: daysAgo(2),
+      buyerFoundVia: 'GROUP', propertyFoundVia: 'SIGN' },
+    { id: DEAL.flatSellerOnly, name: 'بيع الشقة لمشتري مكتب النور (عينة)', stage: 'CONTRACT_SIGNED', dealType: 'SALE', propertyId: PROPERTY.flat,
+      listingId: LISTING.flat, sellerId: PERSON.owner1, partnerOfficeId: OFFICE.partner, soldPrice: egp(1_750_000), agreedAt: daysAgo(1),
+      buyerPercent: 0, sellerPercent: 2 },
+    { id: DEAL.houseRent, name: 'إيجار البيت (عينة)', stage: 'AGREED', dealType: 'RENT', propertyId: PROPERTY.house, listingId: LISTING.house,
+      sellerId: PERSON.owner2, soldPrice: egp(6_000), buyerAgreedAmount: egp(6_000), sellerAgreedAmount: egp(3_000), agreedAt: daysAgo(1) },
+  ]],
+  ['dealPayments', 'DealPayment', [
+    { id: PAYMENT.landBuyerPart, name: 'جزء عمولة هالة (عينة)', dealId: DEAL.land, purpose: 'BUYER_COMMISSION', amount: egp(10_000), paidAt: daysAgo(2), method: 'CASH' },
+    { id: PAYMENT.landSellerFull, name: 'عمولة محمود (عينة)', dealId: DEAL.land, purpose: 'SELLER_COMMISSION', amount: egp(30_000), paidAt: daysAgo(1), method: 'INSTAPAY' },
+    { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
+    { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
   ]],
 ];
 
@@ -284,7 +364,7 @@ const upload = async ({ bytes, label }) => {
 const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
 const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
   'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
-  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType']);
+  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -301,7 +381,7 @@ for (const [plural, singular, rows] of SAMPLE) {
 if (created) {
   said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
-  for (const name of ['listing-freshness', 'area-price-rollup', 'match-nightly']) {
+  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly']) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',
@@ -310,4 +390,4 @@ if (created) {
     said.push(`ran ${name}`);
   }
 }
-console.log(said.length ? said.join('; ') : 'the sample, Dad and CALL_ASSIGNEE_EMAIL are already in place');
+console.log(said.length ? said.join('; ') : 'the sample, Dad and the assignee emails are already in place');

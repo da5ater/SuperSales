@@ -1,6 +1,6 @@
 import { defineView } from 'twenty-sdk/define';
 
-import { CALL, uid } from 'src/ids';
+import { CALL, CALL_B6C, uid } from 'src/ids';
 import { fieldsView } from 'src/views/fields';
 
 const F = CALL.field;
@@ -12,6 +12,7 @@ export default defineView(
     F.calledAt,
     F.channel,
     F.outcome,
+    CALL_B6C.objections,
     F.emotion,
     F.scriptVersion,
     F.offerVersion,

@@ -18,6 +18,12 @@ the root workspaces.
   app role can destroy Media and nothing else, since only a destroy deletes a stored file) and makes photo
   thumbnails with `sharp`. sharp is a production dependency loaded at run time (`src/media/thumbnail.ts`),
   never bundled; `yarn test` fails if the bundle inlines it.
+- Photo gallery: the فيفيا tab of a Listing has a معرض الصور widget (`src/front-components/listing-gallery.front-component.tsx`)
+  showing the listing's public photos as thumbnails by shot, right to left; a click opens the full photo.
+  It calls `POST /s/listing-gallery` with `{ listingId }` (`src/logic-functions/listing-gallery.logic-function.ts`),
+  which reads the listing's PHOTO media with visibility عام and a checksum (a photo shows once media-file has hashed it, a few seconds after upload) and returns them through `galleryPhotos`
+  (`src/media/gallery.ts`: no paper scans, shot order from `src/media/shots.ts`, the full photo stands in
+  until media-file has made a thumbnail). A listingId that is not a UUID gets `{ photos: [], error }`.
 
 ## Make it ours
 
@@ -39,7 +45,8 @@ way production gets one, and `alameen/dev/seed.mjs` adds our small Arabic sample
   one widget, القرارات (see Decisions below); a new kind of item on it is a decision, not a widget.
 - `CALL_ASSIGNEE_EMAIL` (app variable, set per workspace in Settings, Applications) names who gets the
   freshness call tasks; an upgrade keeps the value set there. A call task whose assignee someone cleared
-  gets it again on the job's next daily run (06:00).
+  gets it again on the job's next daily run (06:00). `LEAD_ASSIGNEE_EMAIL` does the same for the lead
+  reminders (06:15); the dev seed sets it to Mohamed.
 - The app role (`src/roles/default.role.ts`) has DATA_MODEL (object and field updates) and LAYOUTS
   (record-page cards and workspace menu items), plus soft delete on Company, Person, Opportunity and
   Dashboard for the sample records. No WORKFLOWS, no destroy, and not canUpdateAllSettings.
@@ -77,7 +84,29 @@ snooze are one `decisionMark` row per key, by an id from the key; a mark the per
 next skip or snooze. The CRM's call approve confirms the listing in one write (UNCONFIRMED to AVAILABLE with
 the new lastConfirmedAt, or only the date), then closes the task. The row's lateness counts local calendar days. The widget is
 `src/front-components/decisions.front-component.tsx`. The CRM's five types (owner call, second owner call, new
-match, due follow-up, suspected broker: أيوه سمسار writes brokerStatus BROKER, a person's click) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone.
+match, due follow-up, suspected broker: أيوه سمسار writes brokerStatus BROKER, a person's click) are in `src/command-center/crm/decisions.ts`; the old three tables and their views are gone. اتابعت also logs the
+follow-up as a Call (see Lead lifecycle). The lead lifecycle adds four (`src/command-center/crm/lead-decisions.ts`):
+عميل ساكت and لسه ساكت (approve كلمته: a Call, then the task DONE), نقفله ضاع؟ and معاد النهارده (no approve).
+
+## Lead lifecycle
+
+B6c (#56, #57, #58, #61). A Person gets المعاد المحجوز (bookedAt: the buyer's booked call or the seller's booked
+shoot, the stage says which), كلمنا إمتى (firstMessageAt), أول رد مننا (firstReplyAt) and سرعة أول رد (replySpeed,
+derived). The job lead-lifecycle (daily 06:15, `src/jobs/lead-lifecycle.ts` pure, the logic function the I/O)
+keeps no chain state of its own. Contact is a Call at or before now whose outcome is not مردش or رقم غلط, or a
+question the lead asked; a past follow-up or booked time counts as the start of a period too, and one in the
+future pauses the chain. A stage move starts a new period (the stage is in the task ids). Per stage
+(`CHAIN`), a quiet lead gets a عميل ساكت task (LEAD_NUDGE) 1 to 3 days after the period starts, لسه ساكت 2 to 4
+days after that, and نقفله ضاع؟ 7 to 14 days after that; each task's createdAt is the clock of the next. The
+job never writes a stage: Mohamed sets ضاع himself, and the next run marks the open tasks of an ended period
+DONE. A task someone trashed stays trashed and counts as its step. SPAM (a lost reason) stops every reminder and
+follow-up. Inbound leads (not احنا كلمناه) created since 2026-12-10, or with كلمنا إمتى filled, get a reply
+speed: في ٥ دقايق when our first call (any outcome) came within 5:00, متأخر after that, مفيش رد when there is
+none 5 minutes on; أول رد مننا is filled from that call only while empty. Views: تذكيرات العملاء (Tasks),
+المواعيد, سرعة الرد (kanban) and ضاعوا ليه (kanban, counts in the column headers) on الناس, اعتراضات on
+المكالمات. The objections chart is made once in Twenty's Dashboards (a bar chart on Calls grouped by
+اعتراضات سمعناها, whose group-by splits a multi-select). Events: crm.lead.reminded (one per step per period)
+and crm.lead.first_reply (once per person). A second run on the same data writes nothing.
 
 Adding a source is one entry in a module's `decisions` (or a new module in `MODULES`): `read` returns the open
 items and `approve` is `{ label, run }`, the guarded write, or `null` for a type with nothing to approve (the
@@ -145,8 +174,9 @@ No indexes on the new Person fields: Twenty 2.9 refuses an index on a field anot
 
 A Call (مكالمة, menu المكالمات) belongs to a Person and records the channel, the outcome, how they felt, the
 script, offer and funnel versions (free text, so a new script needs no release) and a recording link. It shows
-on the Person's العميل tab under مكالماته. Only a person logs a call: no job reads or writes one, and a call
-moves no stage.
+on the Person's العميل tab under مكالماته, and اعتراضات سمعناها (objections heard, #58) lists what the lead
+objected to. A person logs a call, or answers اتابعت or كلمته in القرارات, which log one named متابعة من اليوم.
+The lead-lifecycle job reads calls as contact and never writes one; a call moves no stage.
 
 Person also gets بيسأل كتير, ساكن فين (here or abroad), يعرفنا؟ (warm or cold), محتاج الفلوس قبل (a
 seller's date) and سمسار؟, a person's decision: سمسار, مش سمسار or وسيط معانا (our realtor, #89). A Listing gets
@@ -162,6 +192,45 @@ minutes, trashed ones included; broker-nightly (03:17) recounts everyone, which 
 left the window. A cron and not a database-event trigger for the reason under Leads and matches. Writing
 the counts bumps the Person's updatedAt, so match-recent re-reads those people; it only re-plans their wishes.
 
+office-nightly (03:27) writes ظهورات شفناها on each Company: the posts, by the same rules, of the people whose
+company it is, counted from the Sightings and not from the people's counts, so it never waits for broker-nightly.
+An office with no counted post gets an empty value, never 0, and one whose posts left the window is reset. The
+field is job-only: a hand edit is overwritten by the next night. Writing it bumps the Company's updatedAt; nothing
+reads that today.
+
 The view السماسرة on الناس lists people marked سمسار and the undecided ones at عالي. Vivia will call
 `onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then
 عالي.
+
+## Deals and viewings
+
+A Viewing (معاينة) is a buyer seeing a property, in person or by video, with one realtor; anyone else who
+went is free text. A Deal (صفقة) is a sale or rent we brokered. Its two sides are fields on the Deal itself,
+not rows: the buyer's and the seller's commission, each a percent of the sold price (1 by default) or an
+agreed amount, which wins when set. A side at 0% with no agreed amount is a side we take nothing from. A rent
+puts the tenant on the buyer side and the landlord on the seller side, and its sold price is per month.
+
+Money paid is a DealPayment (دفعة) on the deal, added from the deal's الدفعات tab. Its purpose says what it
+counts for: عمولة من المشتري, عمولة من البايع or عربون. It has no default, so a payment nobody labelled
+counts nowhere and shows in الدفعات الناقصة until someone does. Proof goes on the Files tab.
+
+Everything in the Deal page's محسوب group, and expected, collected and still owed per side, is written only
+by `deal-money` (`src/jobs/deal-money.ts`, tested in `deal-money.spec.ts`), a cron job every 5 minutes. It
+reads every live deal and every live payment and writes only the deals whose values changed, so a second run
+writes nothing. A full pass rather than a window: deals are tens a year, and a full pass cannot miss a payment
+trashed, restored, moved to another deal or switched to the other side. A payment shows on its deal up to 5
+minutes after it is saved. An edit of a derived field by hand is put back on the next run. All derived money
+is EGP; a side priced or paid in another currency reads بعملة تانية and its expected stays empty. A fallen
+through deal expects nothing, so money already taken on it shows as دفع زيادة.
+
+عمولة لسه ما اتحصلتش lists the deals that still owe commission, with the total in the footer. A closed sale
+also counts in its area's median price per m² (nightly roll-up); the صفقة لينا sighting of the same property
+is then dropped, so the sale counts once.
+
+Decision for Mohamed: the realtor's share is taken from what stays with us after the partner office's share,
+(buyer expected + seller expected - partner share) x realtor %. The partner share needs a partner office on
+the deal; without one it is ignored.
+
+Twenty 2.9 failed the whole install when the Deal page had a relation card for its payments (one-to-many to
+an object created in the same install); the payments are a table tab instead, like the Property's price
+history.

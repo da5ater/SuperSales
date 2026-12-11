@@ -3,6 +3,7 @@
 // read in, so two people approving at once, or an approve after an edit, change nothing the second time.
 import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/command-center/contract';
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
+import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
 import { isolate } from 'src/command-center/emit';
 import { amount, type Money } from 'src/jobs/api';
 import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'src/jobs/freshness';
@@ -170,6 +171,7 @@ type FollowUpPerson = {
   followUpAt: string;
   buyerStage: string | null;
   sellerStage: string | null;
+  lostReason: string | null;
   priceWanted: Money;
   phones: Phones;
 };
@@ -184,10 +186,10 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
   const people = (
     await api.readAll<FollowUpPerson>(
       'people',
-      `id ${NAME} followUpAt buyerStage sellerStage priceWanted ${MONEY} ${PHONE}`,
+      `id ${NAME} followUpAt buyerStage sellerStage lostReason priceWanted ${MONEY} ${PHONE}`,
       `{ followUpAt: { lt: "${endOfToday(now)}" }${onlyId(only)} }`,
     )
-  ).filter((person) => person.buyerStage !== 'LOST' && person.sellerStage !== 'LOST');
+  ).filter((person) => person.buyerStage !== 'LOST' && person.sellerStage !== 'LOST' && person.lostReason !== 'SPAM');
   const wishes = await api.readWhereIn<{ buyerId: string; status: string; budgetMax: Money }>(
     'wishes',
     `buyerId status budgetMax ${MONEY}`,
@@ -217,10 +219,13 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
   });
 };
 
-// اتابعت: clears the date, guarded on the date that was read, so a date someone moved in the meantime stays.
+// اتابعت: logs the contact as a Call, then clears the date, guarded on the date that was read, so a date someone
+// moved in the meantime stays. Without the Call the reminder chain would count from an older contact once the
+// date is gone, and could nudge the lead the next morning. The Call's id holds the date, so a double click logs one.
 const approveFollowUp = async (api: Api, recordId: string, now: Date) => {
   const [item] = await readFollowUps(api, now, recordId);
   if (!item) return false;
+  await logContact(api, `call.fromFollowUp.${recordId}.${item.version}`, recordId, now);
   return (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ followUpAt: null }), `followUpAt: { eq: "${item.version}" }`)).length > 0;
 };
 
@@ -257,7 +262,18 @@ const readBrokers = async (api: Api, only?: string): Promise<DecisionItem[]> => 
 const approveBroker = async (api: Api, recordId: string) =>
   (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ brokerStatus: 'BROKER' }), 'brokerStatus: { is: NULL }')).length > 0;
 
-export const CRM_DECISIONS: Record<'call.due' | 'call.escalation' | 'match.new' | 'followUp.due' | 'broker.suspected', DecisionSpec> = {
+type CrmDecision =
+  | 'call.due'
+  | 'call.escalation'
+  | 'match.new'
+  | 'followUp.due'
+  | 'broker.suspected'
+  | 'lead.nudge'
+  | 'lead.escalation'
+  | 'lead.close'
+  | 'booking.today';
+
+export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   // The two kinds of owner call are two types, so the escalation ranks above the first call by its base urgency.
   'call.due': {
     label: 'مكالمة المالك',
@@ -288,5 +304,31 @@ export const CRM_DECISIONS: Record<'call.due' | 'call.escalation' | 'match.new' 
     urgency: 1,
     read: (api) => readBrokers(api),
     approve: { label: 'أيوه سمسار', run: approveBroker },
+  },
+  // The lead-lifecycle job's reminder tasks (src/jobs/lead-lifecycle.ts), one type per step.
+  'lead.nudge': {
+    label: 'عميل ساكت',
+    urgency: 2,
+    read: (api, now) => readLeadReminders(api, now, 'nudge'),
+    approve: { label: 'كلمته', run: approveLeadReminder('nudge') },
+  },
+  'lead.escalation': {
+    label: 'لسه ساكت',
+    urgency: 3,
+    read: (api, now) => readLeadReminders(api, now, 'escalation'),
+    approve: { label: 'كلمته', run: approveLeadReminder('escalation') },
+  },
+  // No approve: marking a lead lost is the person's call, on the board.
+  'lead.close': {
+    label: 'نقفله ضاع؟',
+    urgency: 2.5,
+    read: (api, now) => readLeadReminders(api, now, 'close'),
+    approve: null,
+  },
+  'booking.today': {
+    label: 'معاد النهارده',
+    urgency: 3,
+    read: (api, now) => readBookings(api, now),
+    approve: null,
   },
 };

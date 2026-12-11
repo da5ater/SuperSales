@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { median, normalizePerM2, planRollup, type SightingRow } from 'src/jobs/market';
+import { type DealSaleRow, median, normalizePerM2, planRollup, type SightingRow } from 'src/jobs/market';
 
 describe('normalizePerM2', () => {
   it('divides a total price by the size', () => {
@@ -32,6 +32,8 @@ describe('median', () => {
 
 const sale = (price: number, unit: SightingRow['unit'], areaId: string | null = 'a', sizeM2: number | null = 100): SightingRow => ({
   dealType: 'SALE',
+  source: 'FACEBOOK_GROUP',
+  propertyId: null,
   price,
   unit,
   areaId,
@@ -127,5 +129,37 @@ describe('planRollup', () => {
     expect(plan.areas).toEqual([{ id: 'a', value: null }]);
     expect(plan.properties).toEqual([{ id: 'p', value: null }]);
     expect(plan.listings).toEqual([{ id: 'l', value: null }]);
+  });
+
+  describe('with our deals', () => {
+    const deal = (over: Partial<DealSaleRow> = {}): DealSaleRow => ({
+      dealType: 'SALE',
+      fellThrough: false,
+      propertyId: 'p',
+      price: 3_000_000,
+      areaId: 'a',
+      sizeM2: 100,
+      ...over,
+    });
+    const ourDealPost = { ...sale(3_000_000, 'TOTAL'), source: 'OUR_DEAL', propertyId: 'p' };
+    const areaMedian = (input: { sightings: SightingRow[]; deals: DealSaleRow[] }) =>
+      planRollup({ ...input, areas: [{ id: 'a', median: null }], properties: [], listings: [] }).areas;
+
+    it('counts a closed sale per m² of its property', () => {
+      expect(areaMedian({ sightings: [sale(10_000, 'PER_M2')], deals: [deal()] })).toEqual([{ id: 'a', value: 20_000 }]);
+    });
+
+    it('counts a sale once: the OUR_DEAL sighting of a property with a deal is dropped', () => {
+      expect(areaMedian({ sightings: [sale(10_000, 'PER_M2'), ourDealPost], deals: [deal()] })).toEqual([{ id: 'a', value: 20_000 }]);
+    });
+
+    it('keeps the OUR_DEAL sighting when the property has no counted deal', () => {
+      expect(areaMedian({ sightings: [ourDealPost], deals: [deal({ fellThrough: true })] })).toEqual([{ id: 'a', value: 30_000 }]);
+    });
+
+    it('never counts a deal that fell through, a rent, or one with no size or EGP price', () => {
+      const deals = [deal({ fellThrough: true }), deal({ dealType: 'RENT' }), deal({ sizeM2: null }), deal({ price: null })];
+      expect(areaMedian({ sightings: [], deals })).toEqual([]);
+    });
   });
 });

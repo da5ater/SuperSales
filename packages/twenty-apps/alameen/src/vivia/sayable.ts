@@ -57,6 +57,8 @@ export const LISTING_SAYABILITY = {
   opsEvents: 'PRIVATE',
   // Who brought us the listing (B6b): a realtor or a contact of ours, never something to tell a buyer.
   sourcedBy: 'PRIVATE',
+  deals: 'PRIVATE',
+  viewings: 'PRIVATE',
   // Which of our users opened the listing (B17): internal, never something to tell a buyer.
   seenBy: 'PRIVATE',
   media: 'NESTED',
@@ -115,6 +117,8 @@ export const PROPERTY_SAYABILITY = {
   sightings: 'PRIVATE',
   listings: 'PRIVATE',
   opsEvents: 'PRIVATE',
+  deals: 'PRIVATE',
+  viewings: 'PRIVATE',
   // The flat's library (papers, raw clips): Vivia sends only what is on the listing.
   media: 'PRIVATE',
 } as const satisfies Registry<{ field: typeof PROPERTY.field & typeof PROPERTY_B9 }>;

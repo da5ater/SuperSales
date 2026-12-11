@@ -7,7 +7,7 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, type ObjectField, options } from 'src/fields';
-import { AREA, LISTING, OPS_EVENT, PROPERTY, SIGHTING } from 'src/ids';
+import { AREA, DEAL, LISTING, OPS_EVENT, PROPERTY, SIGHTING, VIEWING } from 'src/ids';
 
 const F = PROPERTY.field;
 
@@ -392,6 +392,26 @@ export default defineObject({
       icon: 'IconBolt',
       relationTargetObjectMetadataUniversalIdentifier: OPS_EVENT.object,
       relationTargetFieldMetadataUniversalIdentifier: OPS_EVENT.field.property,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
+    },
+    {
+      universalIdentifier: F.deals,
+      name: 'deals',
+      type: FieldType.RELATION,
+      label: 'الصفقات',
+      icon: 'IconHomeDollar',
+      relationTargetObjectMetadataUniversalIdentifier: DEAL.object,
+      relationTargetFieldMetadataUniversalIdentifier: DEAL.field.property,
+      universalSettings: { relationType: RelationType.ONE_TO_MANY },
+    },
+    {
+      universalIdentifier: F.viewings,
+      name: 'viewings',
+      type: FieldType.RELATION,
+      label: 'المعاينات',
+      icon: 'IconEye',
+      relationTargetObjectMetadataUniversalIdentifier: VIEWING.object,
+      relationTargetFieldMetadataUniversalIdentifier: VIEWING.field.property,
       universalSettings: { relationType: RelationType.ONE_TO_MANY },
     },
     ...arabicDefaultFields(F),
