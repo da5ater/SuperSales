@@ -5,6 +5,7 @@
 // in وسط البلد) and land (شارع الجيش); every probe name is unique per run and the last step soft-deletes them.
 import { OURS, workspaceApi } from './api.mjs';
 import { expectDecision, expectNoDecision, expectNoDecisionText, followUpKey, matchKey, openToday } from './today.mjs';
+import { newRecord } from './new-record.mjs';
 
 const BUYER_STAGES = ['اتواصل', 'مؤهل', 'مكالمة محجوزة', 'اتكلمنا', 'وافق على العمولة', 'معاينة', 'صفقة', 'ضاع'];
 const SAMPLE = {
@@ -265,7 +266,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await page.getByText('الطلبات', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/wishes/);
-        await page.getByRole('button', { name: 'Create new طلب' }).click();
+        await newRecord(page, () => page.getByRole('button', { name: 'Create new طلب' }).click());
         await page.getByPlaceholder('الطلب').waitFor();
         await page.keyboard.type(probe.wish);
         await page.keyboard.press('Enter');
