@@ -7,21 +7,37 @@ import {
 import type { Response } from 'express';
 
 import {
+  AuthException,
+  AuthExceptionCode,
+} from 'src/engine/core-modules/auth/auth.exception';
+import {
   RouteTriggerException,
   RouteTriggerExceptionCode,
 } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/route/exceptions/route-trigger.exception';
 import type { CustomException } from 'src/utils/custom-exception';
 import { HttpExceptionHandlerService } from 'src/engine/core-modules/exception-handler/http-exception-handler.service';
 
-@Catch(RouteTriggerException)
+// Routes with isAuthRequired validate the bearer token through
+// AccessTokenService, which throws AuthException (a missing token is even
+// coded FORBIDDEN_EXCEPTION). Without catching it here the global filter
+// answers 500, so callers and monitoring read a bad token as a server error.
+@Catch(RouteTriggerException, AuthException)
 export class RouteTriggerRestApiExceptionFilter implements ExceptionFilter {
   constructor(
     private readonly httpExceptionHandlerService: HttpExceptionHandlerService,
   ) {}
 
-  catch(exception: RouteTriggerException, host: ArgumentsHost) {
+  catch(exception: RouteTriggerException | AuthException, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
+
+    if (exception instanceof AuthException) {
+      return this.httpExceptionHandlerService.handleError(
+        exception,
+        response,
+        exception.code === AuthExceptionCode.INTERNAL_SERVER_ERROR ? 500 : 401,
+      );
+    }
 
     switch (exception.code) {
       case RouteTriggerExceptionCode.WORKSPACE_NOT_FOUND:
