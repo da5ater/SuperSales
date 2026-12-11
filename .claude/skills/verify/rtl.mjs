@@ -53,6 +53,19 @@ export const rtlSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
           await documentIs(ar, dirOf(before), before);
           await expect(ar.locator('bdi', { hasText: LATIN_OFFICE }).first(), `${LATIN_OFFICE} inside <bdi> on المكاتب`);
           await shot(ar, 'arabic-rtl-offices');
+          // A grid page (الفلوس, B11) right to left: every widget lies inside the page, none pushed off its edge.
+          await ar.getByText('الفلوس', { exact: true }).first().click();
+          await ar.waitForURL(/\/page\//);
+          const titles = ['العمولة الباقية', 'العربون', 'نصيب الوسطاء', 'الصفقات حسب التحصيل', 'العمولة الباقية حسب المرحلة'];
+          for (const title of titles) await ar.getByText(title, { exact: true }).first().waitFor();
+          const width = ar.viewportSize().width;
+          const outside = [];
+          for (const title of titles) {
+            const box = await ar.getByText(title, { exact: true }).first().boundingBox();
+            if (!box || box.x < 0 || box.x + box.width > width) outside.push(`${title} at x=${box ? Math.round(box.x) : '?'}`);
+          }
+          if (outside.length) throw new Error(`on الفلوس right to left, widgets lie outside the ${width}px page: ${outside.join(', ')}`);
+          await shot(ar, 'arabic-rtl-money');
         } finally {
           await context.close();
         }

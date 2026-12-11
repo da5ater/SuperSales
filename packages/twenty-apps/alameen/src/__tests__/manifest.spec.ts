@@ -2,10 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { appBuild } from 'twenty-sdk/cli';
+import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type Reaction } from 'src/command-center/contract';
 import { MODULES } from 'src/command-center/registry';
+import { idField } from 'src/page-layouts/charts';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
 const APP_PATH = join(__dirname, '../..');
@@ -52,7 +54,13 @@ type Manifest = {
 };
 type Tab = {
   title: string;
-  widgets?: { title: string; type: string; gridPosition?: { row: number }; configuration?: { viewUniversalIdentifier?: string | null } }[];
+  widgets?: {
+    title: string;
+    type: string;
+    gridPosition?: { row: number };
+    objectUniversalIdentifier?: string;
+    configuration?: { viewUniversalIdentifier?: string | null };
+  }[];
 };
 
 // Default fields Twenty adds to every object that the UI never shows (system columns and the
@@ -196,6 +204,67 @@ describe('alameen manifest', () => {
     }
 
     expect(missing).toEqual([]);
+  });
+
+  // A chart names its fields by universal id. One that is not on the widget's object makes the install fail
+  // (or draws an empty chart), and only a live install would say so.
+  it('has chart widgets that reference only fields of their object', () => {
+    // Twenty's own objects (Person) are not in manifest.objects: their fields come from the SDK's constants and
+    // the app's added fields in manifest.fields.
+    const fieldsOf = (object: string) =>
+      new Set([
+        ...Object.values(STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS)
+          .filter((standard) => standard.universalIdentifier === object)
+          .flatMap((standard) => Object.values(standard.fields).map((field) => field.universalIdentifier)),
+        ...(manifest.objects.some((o) => o.universalIdentifier === object) ? [idField(object)] : []),
+        ...manifest.objects.filter((o) => o.universalIdentifier === object).flatMap((o) => o.fields.map((f) => f.universalIdentifier)),
+        ...manifest.fields.filter((f) => f.objectUniversalIdentifier === object).map((f) => f.universalIdentifier),
+      ]);
+    const referenced = (node: unknown, out: string[]): string[] => {
+      if (Array.isArray(node)) node.forEach((child) => referenced(child, out));
+      else if (node !== null && typeof node === 'object') {
+        for (const [key, value] of Object.entries(node)) {
+          // Chart settings say ...FieldMetadataUniversalIdentifier, a filter says fieldMetadataUniversalIdentifier.
+          if (/fieldMetadataUniversalIdentifier$/i.test(key) && typeof value === 'string') out.push(value);
+          else referenced(value, out);
+        }
+      }
+
+      return out;
+    };
+    const wrong: string[] = [];
+    let charts = 0;
+
+    for (const layout of manifest.pageLayouts ?? []) {
+      for (const widget of (layout.tabs ?? []).flatMap((tab) => tab.widgets ?? [])) {
+        if (widget.type !== 'GRAPH') continue;
+        charts += 1;
+        const fields = fieldsOf(widget.objectUniversalIdentifier ?? '');
+
+        for (const id of referenced(widget.configuration, [])) {
+          if (!fields.has(id)) wrong.push(`${layout.name} / ${widget.title}: ${id}`);
+        }
+      }
+    }
+
+    expect(charts).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
+  });
+
+  // FIELD_ASC sorts a select's bars by their Arabic labels; a funnel reads in the select's own option order.
+  it('orders select bars by option position', () => {
+    const selectFields = new Set([
+      ...manifest.objects.flatMap((o) => o.fields).filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+      ...manifest.fields.filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+    ]);
+    const wrong = (manifest.pageLayouts ?? [])
+      .flatMap((layout) => (layout.tabs ?? []).flatMap((tab) => tab.widgets ?? []))
+      .map((widget) => ({ title: widget.title, configuration: widget.configuration as Record<string, unknown> | undefined }))
+      .filter(({ configuration }) => selectFields.has(String(configuration?.primaryAxisGroupByFieldMetadataUniversalIdentifier)))
+      .filter(({ configuration }) => configuration?.primaryAxisOrderBy !== 'FIELD_POSITION_ASC')
+      .map(({ title }) => title);
+
+    expect(wrong).toEqual([]);
   });
 
   it('keeps API names English: camelCase fields, UPPER_SNAKE option keys', () => {
