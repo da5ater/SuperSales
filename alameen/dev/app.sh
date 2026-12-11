@@ -246,7 +246,7 @@ if [ -n "$ws" ]; then
   fi
   log "installing $VERSION on $(echo "$ws" | wc -l) workspace(s)"
   args=(); for id in $ws; do args+=(-w "$id"); done
-  (cd "$SERVER_CWD" && node dist/command/command.js install-pre-installed-apps "${args[@]}" >"$RUN_DIR/app-install.log" 2>&1) \
+  twenty_command install-pre-installed-apps "${args[@]}" >"$RUN_DIR/app-install.log" 2>&1 \
     || { tail -n 30 "$RUN_DIR/app-install.log" >&2; die "install-pre-installed-apps failed (log: $RUN_DIR/app-install.log)"; }
   # The service swallows per-app failures: read them from the log.
   if grep -q "Failed to install" "$RUN_DIR/app-install.log"; then

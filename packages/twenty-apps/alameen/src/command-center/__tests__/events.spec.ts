@@ -69,12 +69,16 @@ const SAMPLES: { [K in EventKey<typeof crm>]: PayloadOf<typeof crm, K> } = {
   'match.created': { v: 1, name: 'هالة (عينة) ← شقة وسط البلد (عينة)', fit: 'EXACT' },
   'listing.unconfirmed': { v: 1, name: 'شقة وسط البلد (عينة)' },
   'listing.withdrawn': { v: 1, name: 'شقة وسط البلد (عينة)' },
+  'lead.reminded': { v: 1, name: 'هالة (عينة)', side: 'buyer', stage: 'STARTED', step: 'nudge', reason: 'quiet', silentDays: 2 },
+  'lead.first_reply': { v: 1, name: 'هالة (عينة)', minutes: 3, kept: true },
 };
 
 describe('the module contract', () => {
   it('keeps each event at its version: a payload change shows here with its bump', () => {
     expect(Object.fromEntries(MODULES.flatMap((m) => Object.entries(m.events).map(([key, spec]) => [`${m.id}.${key}`, spec.version])))).toMatchInlineSnapshot(`
       {
+        "crm.lead.first_reply": 1,
+        "crm.lead.reminded": 1,
         "crm.lead.stage_changed": 1,
         "crm.listing.created": 1,
         "crm.listing.price_changed": 1,

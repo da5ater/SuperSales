@@ -2,10 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { appBuild } from 'twenty-sdk/cli';
+import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type Reaction } from 'src/command-center/contract';
 import { MODULES } from 'src/command-center/registry';
+import { idField } from 'src/page-layouts/charts';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
 const APP_PATH = join(__dirname, '../..');
@@ -38,6 +40,7 @@ type Manifest = {
     objectUniversalIdentifier: string;
     fields?: { fieldMetadataUniversalIdentifier: string; isVisible: boolean; position: number }[];
     sorts?: { fieldMetadataUniversalIdentifier: string; direction: string }[];
+    filters?: { fieldMetadataUniversalIdentifier: string; operand: string; value: unknown }[];
   }[];
   navigationMenuItems?: { name?: string }[];
   logicFunctions: {
@@ -51,7 +54,13 @@ type Manifest = {
 };
 type Tab = {
   title: string;
-  widgets?: { title: string; type: string; configuration?: { viewUniversalIdentifier?: string | null } }[];
+  widgets?: {
+    title: string;
+    type: string;
+    gridPosition?: { row: number };
+    objectUniversalIdentifier?: string;
+    configuration?: { viewUniversalIdentifier?: string | null };
+  }[];
 };
 
 // Default fields Twenty adds to every object that the UI never shows (system columns and the
@@ -157,8 +166,9 @@ describe('alameen manifest', () => {
     expect(notArabic).toEqual([]);
   });
 
-  // A record page's fields widget shows only the visible fields of the view it names (every field when it
-  // names none), so a field left out of that view, or a page pointing at another view, never shows.
+  // A record page's fields widgets show only the visible fields of the views they name (every field when one
+  // names none), so a field left out of all of them, or a page pointing at another view, never shows. A page
+  // may split its fields over several tabs, one fields widget each (the Property page, B16).
   it('shows every field of an object on its record page', () => {
     const missing: string[] = [];
 
@@ -166,16 +176,21 @@ describe('alameen manifest', () => {
       const page = (manifest.pageLayouts ?? []).find(
         (layout) => layout.type === 'RECORD_PAGE' && layout.objectUniversalIdentifier === object.universalIdentifier,
       );
-      const widget = page?.tabs?.flatMap((tab) => tab.widgets ?? []).find((w) => w.type === 'FIELDS');
+      const widgets = page?.tabs?.flatMap((tab) => tab.widgets ?? []).filter((w) => w.type === 'FIELDS') ?? [];
 
-      if (!widget) {
+      if (!widgets.length) {
         missing.push(`${object.nameSingular}: no record page with a fields widget`);
         continue;
       }
-      const viewId = widget.configuration?.viewUniversalIdentifier;
-      if (!viewId) continue;
-      const view = (manifest.views ?? []).find((v) => v.universalIdentifier === viewId);
-      const shown = new Set(view?.fields?.filter((f) => f.isVisible).map((f) => f.fieldMetadataUniversalIdentifier));
+      const viewIds = widgets.map((widget) => widget.configuration?.viewUniversalIdentifier);
+      if (viewIds.some((viewId) => !viewId)) continue;
+      const shown = new Set(
+        (manifest.views ?? [])
+          .filter((v) => viewIds.includes(v.universalIdentifier))
+          .flatMap((v) => v.fields ?? [])
+          .filter((f) => f.isVisible)
+          .map((f) => f.fieldMetadataUniversalIdentifier),
+      );
 
       for (const field of object.fields) {
         const shownElsewhere =
@@ -189,6 +204,67 @@ describe('alameen manifest', () => {
     }
 
     expect(missing).toEqual([]);
+  });
+
+  // A chart names its fields by universal id. One that is not on the widget's object makes the install fail
+  // (or draws an empty chart), and only a live install would say so.
+  it('has chart widgets that reference only fields of their object', () => {
+    // Twenty's own objects (Person) are not in manifest.objects: their fields come from the SDK's constants and
+    // the app's added fields in manifest.fields.
+    const fieldsOf = (object: string) =>
+      new Set([
+        ...Object.values(STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS)
+          .filter((standard) => standard.universalIdentifier === object)
+          .flatMap((standard) => Object.values(standard.fields).map((field) => field.universalIdentifier)),
+        ...(manifest.objects.some((o) => o.universalIdentifier === object) ? [idField(object)] : []),
+        ...manifest.objects.filter((o) => o.universalIdentifier === object).flatMap((o) => o.fields.map((f) => f.universalIdentifier)),
+        ...manifest.fields.filter((f) => f.objectUniversalIdentifier === object).map((f) => f.universalIdentifier),
+      ]);
+    const referenced = (node: unknown, out: string[]): string[] => {
+      if (Array.isArray(node)) node.forEach((child) => referenced(child, out));
+      else if (node !== null && typeof node === 'object') {
+        for (const [key, value] of Object.entries(node)) {
+          // Chart settings say ...FieldMetadataUniversalIdentifier, a filter says fieldMetadataUniversalIdentifier.
+          if (/fieldMetadataUniversalIdentifier$/i.test(key) && typeof value === 'string') out.push(value);
+          else referenced(value, out);
+        }
+      }
+
+      return out;
+    };
+    const wrong: string[] = [];
+    let charts = 0;
+
+    for (const layout of manifest.pageLayouts ?? []) {
+      for (const widget of (layout.tabs ?? []).flatMap((tab) => tab.widgets ?? [])) {
+        if (widget.type !== 'GRAPH') continue;
+        charts += 1;
+        const fields = fieldsOf(widget.objectUniversalIdentifier ?? '');
+
+        for (const id of referenced(widget.configuration, [])) {
+          if (!fields.has(id)) wrong.push(`${layout.name} / ${widget.title}: ${id}`);
+        }
+      }
+    }
+
+    expect(charts).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
+  });
+
+  // FIELD_ASC sorts a select's bars by their Arabic labels; a funnel reads in the select's own option order.
+  it('orders select bars by option position', () => {
+    const selectFields = new Set([
+      ...manifest.objects.flatMap((o) => o.fields).filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+      ...manifest.fields.filter((f) => f.type === 'SELECT').map((f) => f.universalIdentifier),
+    ]);
+    const wrong = (manifest.pageLayouts ?? [])
+      .flatMap((layout) => (layout.tabs ?? []).flatMap((tab) => tab.widgets ?? []))
+      .map((widget) => ({ title: widget.title, configuration: widget.configuration as Record<string, unknown> | undefined }))
+      .filter(({ configuration }) => selectFields.has(String(configuration?.primaryAxisGroupByFieldMetadataUniversalIdentifier)))
+      .filter(({ configuration }) => configuration?.primaryAxisOrderBy !== 'FIELD_POSITION_ASC')
+      .map(({ title }) => title);
+
+    expect(wrong).toEqual([]);
   });
 
   it('keeps API names English: camelCase fields, UPPER_SNAKE option keys', () => {
@@ -383,6 +459,47 @@ describe('command center events', () => {
   });
 });
 
+// النبض shows the events of the modules that say they are for it, and never a private module's (#85 slice 3).
+describe('pulse audience', () => {
+  const pulse = () => {
+    const object = manifest.objects.find((o) => o.nameSingular === 'opsEvent')!;
+    const moduleField = object.fields.find((f) => f.name === 'module')!.universalIdentifier;
+    const view = (manifest.views ?? []).find((v) => v.objectUniversalIdentifier === object.universalIdentifier && v.type === 'TABLE_WIDGET')!;
+    return { view, moduleField };
+  };
+
+  it('has every module say whether its events show in النبض', () => {
+    for (const module of MODULES) expect(['shown', 'private'], module.id).toContain(module.pulse);
+  });
+
+  // An empty OR group shows every event, private ones too, so a feed with no shown module must not build.
+  it('has at least one shown module, with a filter on it in a group', () => {
+    const { view, moduleField } = pulse();
+    expect(MODULES.some((module) => module.pulse === 'shown')).toBe(true);
+    expect((view.filters ?? []).filter((f) => f.fieldMetadataUniversalIdentifier === moduleField).length).toBeGreaterThan(0);
+  });
+
+  it('filters the feed on exactly the shown modules, so a private or new module is out by default', () => {
+    const { view, moduleField } = pulse();
+    const filtered = (view.filters ?? []).map((f) => (f.fieldMetadataUniversalIdentifier === moduleField ? f.value : `other: ${f.fieldMetadataUniversalIdentifier}`));
+
+    expect(filtered.sort()).toEqual(MODULES.filter((m) => m.pulse === 'shown').map((m) => m.id).sort());
+  });
+
+  // Twenty's text filter is a contains, so one module's id inside another's would show the second's events too.
+  it('keeps module ids from containing one another', () => {
+    for (const a of MODULES) for (const b of MODULES) if (a !== b) expect(b.id.includes(a.id), `${b.id} contains ${a.id}`).toBe(false);
+  });
+
+  it('puts النبض under القرارات on اليوم, and جديد above them', () => {
+    const today = (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!;
+    const widgets = (today.tabs ?? []).flatMap((tab) => tab.widgets ?? []);
+    const order = [...widgets].sort((a, b) => a.gridPosition!.row - b.gridPosition!.row).map((w) => w.title);
+
+    expect(order).toEqual(['جديد', 'القرارات', 'النبض']);
+  });
+});
+
 // Plural object names in mutations, back to the singular the writes list uses.
-const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark' };
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen' };
 

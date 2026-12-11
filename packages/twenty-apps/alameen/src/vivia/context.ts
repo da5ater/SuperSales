@@ -59,6 +59,9 @@ const many = (plural: string, registry: Registry, filter: string, orderBy: strin
 // The media gate on the server too: internal, unhashed and trashed media never leave Postgres for her.
 // buildViviaContext checks every gate again (isViviaMedia), so this filter is not the only line.
 export const VIVIA_MEDIA_FILTER = ', visibility: { eq: PUBLIC }, checksum: { is: NOT_NULL }, deletedAt: { is: NULL }';
+// Only published posts: a draft of the post helper (#99) is not something to tell a buyer about. A post
+// written before #99 has the default, PUBLISHED.
+export const VIVIA_POST_FILTER = ', status: { eq: PUBLISHED }';
 // The order media are read in, so the limit always keeps the same rows: oldest first.
 export const VIVIA_MEDIA_ORDER = '{ createdAt: AscNullsFirst }';
 
@@ -69,7 +72,7 @@ export const viviaQuery = `query ViviaListing($id: UUID!) {
     property { id ${viviaFields(PROPERTY_SAYABILITY)} }
   }
   ${many('medias', MEDIA_SAYABILITY, VIVIA_MEDIA_FILTER, VIVIA_MEDIA_ORDER)}
-  ${many('posts', POST_SAYABILITY, '', '{ postedAt: DescNullsLast }')}
+  ${many('posts', POST_SAYABILITY, VIVIA_POST_FILTER, '{ postedAt: DescNullsLast }')}
   ${many('listingQuestions', LISTING_QUESTION_SAYABILITY, '', '{ askedAt: DescNullsLast }')}
 }`;
 
@@ -143,7 +146,7 @@ export const buildViviaContext = ({ listing, property, media, posts, questions }
     .filter((m) => isViviaMedia(m, listing.id))
     .sort((a, b) => shotRank(a.shot) - shotRank(b.shot) || Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
     .map((m) => say(MEDIA_SAYABILITY, m)),
-  posts: posts.map((p) => say(POST_SAYABILITY, p)),
+  posts: posts.filter((p) => (p.status ?? 'PUBLISHED') === 'PUBLISHED').map((p) => say(POST_SAYABILITY, p)),
   // Only approved answers: an open question has nothing for her to say.
   questions: questions.filter((q) => (q.answer ?? '').trim() !== '').map((q) => say(LISTING_QUESTION_SAYABILITY, q)),
   // Computed now, not read from the stored viviaReady, so it is never a stale cache. It counts the media

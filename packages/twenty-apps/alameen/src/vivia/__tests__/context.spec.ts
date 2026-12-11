@@ -18,11 +18,13 @@ type ObjectName = keyof typeof PRIVATE;
 // may say. The test's own copy, not read from sayable.ts, so a field flipped there fails here. A change to
 // this list is a product decision.
 const PRIVATE = {
-  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'deals', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'updatedBy', 'viewings',
+  listing: ['askingGapPercent', 'bottomPrice', 'createdBy', 'deals', 'feePaperSignedAt', 'matches', 'netPriceToSeller', 'opsEvents', 'owner', 'priceDropPlan', 'seenBy', 'updatedBy', 'viewings',
     // B6b (full send, a decision to check): who brought us the listing is a person, like owner.
     'sourcedBy',
     // Not private: the stored copy of the readiness the context computes itself.
-    'viviaMissing', 'viviaReady'],
+    'viviaMissing', 'viviaReady',
+    // B99: the brother's drop zone.
+    'postUpload'],
   property: [
     'coOwners',
     'createdBy',
@@ -40,8 +42,9 @@ const PRIVATE = {
     'updatedBy',
     'viewings',
   ],
-  media: ['checksum', 'createdBy', 'deletedAt', 'listing', 'property', 'sends', 'updatedBy', 'whatsappMediaExpiresAt', 'whatsappMediaId'],
-  post: ['createdBy', 'listing', 'stats', 'updatedBy'],
+  media: ['checksum', 'createdBy', 'deletedAt', 'listing', 'post', 'property', 'sends', 'specIssues', 'updatedBy', 'whatsappMediaExpiresAt', 'whatsappMediaId'],
+  // B99: a draft's state gates it out, and why a publish failed is ours.
+  post: ['createdBy', 'listing', 'media', 'publishError', 'publishStartedAt', 'stats', 'status', 'updatedBy'],
   question: ['askedBy', 'createdBy', 'listing', 'updatedBy'],
 } as const;
 const isPrivate = (object: ObjectName, field: string) => (PRIVATE[object] as readonly string[]).includes(field);
@@ -118,7 +121,10 @@ const input = {
   },
   property: sentinelRow('property', PROPERTY_SAYABILITY),
   media,
-  posts: [{ ...sentinelRow('post', POST_SAYABILITY), id: 'post-1' }],
+  posts: [
+    { ...sentinelRow('post', POST_SAYABILITY, { status: 'PUBLISHED' }), id: 'post-1' },
+    { ...sentinelRow('post', POST_SAYABILITY, { status: 'DRAFT', caption: '«DRAFT:caption»' }), id: 'post-draft' },
+  ],
   questions: [
     { ...sentinelRow('question', LISTING_QUESTION_SAYABILITY), id: 'question-answered' },
     { ...sentinelRow('question', LISTING_QUESTION_SAYABILITY, { question: '«OPEN:question»', answer: null }), id: 'question-open' },
@@ -147,6 +153,11 @@ describe('buildViviaContext', () => {
   it('holds no internal, unhashed, trashed, fileless, paper or other-listing media', () => {
     expect(found(/media-\d+/g)).toEqual(kept.map((m) => m.id).sort());
     expect(kept.length).toBe(4);
+  });
+
+  it('holds no draft post (#99)', () => {
+    expect(json).not.toContain('post-draft');
+    expect(json).not.toContain('«DRAFT:caption»');
   });
 
   it('holds no open question', () => {
@@ -187,7 +198,7 @@ describe('buildViviaContext', () => {
 
 describe('viviaQuery', () => {
   // The private fields each selection may hold: only the gate columns, read to decide which rows she sees.
-  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: [], question: [] };
+  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: ['status'], question: [] };
 
   it.each([
     ['listing', LISTING_SAYABILITY],
@@ -201,6 +212,10 @@ describe('viviaQuery', () => {
     expect([...selected].filter((field) => isPrivate(object, field)).sort()).toEqual([...GATE_COLUMNS[object]]);
     expect(viviaFields(registry)).not.toMatch(/(file|thumbnail) \{[^}]*\burl\b/);
     expect(viviaQuery).toContain(viviaFields(registry));
+  });
+
+  it('reads only published posts of the listing, on the server', () => {
+    expect(viviaQuery.replace(/\s+/g, ' ')).toContain('posts(first: 200, filter: { listingId: { eq: $id }, status: { eq: PUBLISHED } }');
   });
 
   it('reads only public, hashed, live media of the listing, oldest first, on the server', () => {

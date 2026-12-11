@@ -285,10 +285,24 @@ export const LOGIC_FUNCTION = {
   brokerRecent: uid('logicFunction.brokerRecent'),
   brokerNightly: uid('logicFunction.brokerNightly'),
   dealMoney: uid('logicFunction.dealMoney'),
+  listingGallery: uid('logicFunction.listingGallery'),
+  officeNightly: uid('logicFunction.officeNightly'),
+  newListings: uid('logicFunction.newListings'),
+  newListingsSeen: uid('logicFunction.newListingsSeen'),
 };
 
 // The القرارات front component on اليوم.
 export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
+
+// The photo gallery on a Listing's فيفيا tab.
+export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGallery');
+
+// B17 slice 3: the جديد strip on اليوم, and شافه on a listing's record page.
+export const NEW_LISTINGS_FRONT_COMPONENT = uid('frontComponent.newListings');
+export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
+
+// One row per (listing, user): the user opened the listing, so it leaves their جديد strip.
+export const LISTING_SEEN = objectIds('listingSeen', [...DEFAULT, 'listing', 'userId', 'seenAt']);
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {
@@ -337,6 +351,16 @@ export const TODAY = {
   page: uid('pageLayout.today'),
   tab: uid('pageLayout.today.tab'),
 };
+
+// B16: the السوق page (src/page-layouts/market.page-layout.ts) and its menu.
+export const MARKET = {
+  page: uid('pageLayout.market'),
+  tab: uid('pageLayout.market.tab'),
+};
+
+// The id field Twenty adds to every object; charts count records over it.
+export const idField = (objectUniversalIdentifier: string): string =>
+  generateDefaultFieldUniversalIdentifier({ objectUniversalIdentifier, fieldName: 'id' });
 
 // B9: what Vivia answers from. The listing's photos and videos (Media), posts and their numbers (Post,
 // Post stat), approved answers (Listing Q&A) and every send of a file to a person (Media send).
@@ -414,6 +438,7 @@ export const LISTING_B9 = {
   questions: uid('listing.questions'),
   viviaReady: uid('listing.viviaReady'),
   viviaMissing: uid('listing.viviaMissing'),
+  seenBy: uid('listing.seenBy'),
 };
 
 export const PROPERTY_B9 = {
@@ -431,4 +456,51 @@ export const LOGIC_FUNCTION_B9 = {
   propertyReadiness: uid('logicFunction.propertyReadiness'),
   mediaReadiness: uid('logicFunction.mediaReadiness'),
   mediaFile: uid('logicFunction.mediaFile'),
+};
+
+// B6c: the lead lifecycle (booked time, the reminder chain, objections, first-reply time). Fields added to
+// Person and Call from src/fields, so the shared object files stay as they are; each id is the one PERSON or
+// CALL.field would give the key.
+export const PERSON_B6C = {
+  bookedAt: uid('person.bookedAt'),
+  firstMessageAt: uid('person.firstMessageAt'),
+  firstReplyAt: uid('person.firstReplyAt'),
+  replySpeed: uid('person.replySpeed'),
+};
+
+export const CALL_B6C = {
+  objections: uid('call.objections'),
+};
+
+export const LOGIC_FUNCTION_B6C = {
+  leadLifecycle: uid('logicFunction.leadLifecycle'),
+};
+
+// B11: the report pages, الفلوس and القمع, each one standalone page with one tab of chart widgets.
+export const REPORTS = {
+  money: { page: uid('pageLayout.money'), tab: uid('pageLayout.money.tab') },
+  funnel: { page: uid('pageLayout.funnel'), tab: uid('pageLayout.funnel.tab') },
+};
+
+// B99, the post helper (#99): the listing's upload field, each media's Facebook check and the post it went in,
+// and a post's draft state. In their own field files, so the shared object files stay as they are.
+export const LISTING_B99 = {
+  postUpload: uid('listing.postUpload'),
+};
+
+export const MEDIA_B99 = {
+  post: uid('media.post'),
+  specIssues: uid('media.specIssues'),
+};
+
+export const POST_B99 = {
+  status: uid('post.status'),
+  publishError: uid('post.publishError'),
+  publishStartedAt: uid('post.publishStartedAt'),
+  media: uid('post.media'),
+};
+
+export const LOGIC_FUNCTION_B99 = {
+  postUpload: uid('logicFunction.postUpload'),
+  postPublish: uid('logicFunction.postPublish'),
 };

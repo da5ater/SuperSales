@@ -327,11 +327,13 @@ export class FileStorageService {
     workspaceId: string;
     fileFolder: FileFolder;
   }): Promise<void> {
+    // withDeleted: a file taken off a FILES field is soft-deleted first and still needs its bytes removed.
     const file = await this.fileRepository.findOneOrFail(workspaceId, {
       where: {
         id: fileId,
         path: Like(`${fileFolder}/%`),
       },
+      withDeleted: true,
     });
 
     const application = await this.applicationRepository.findOneOrFail({

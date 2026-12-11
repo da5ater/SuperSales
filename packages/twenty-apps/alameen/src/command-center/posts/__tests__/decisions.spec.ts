@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { type Api } from 'src/command-center/contract';
+import { draftDetail, POSTS_DECISIONS } from 'src/command-center/posts/decisions';
+import { NOT_CONNECTED } from 'src/posts/facebook';
+
+const approve = POSTS_DECISIONS['post.ready'].approve!.run;
+const NOW = new Date('2026-12-10T12:00:00Z');
+
+// The post as approve reads it (a draft, or a publish stale or still running) and every status it writes.
+// `taken`: another click already moved the stale post, so the guarded move back to DRAFT finds nothing.
+const fakeApi = (status: string, stale: boolean, media = [{ id: 'm1' }], taken = false) => {
+  const moves: string[] = [];
+  const api = {
+    readAll: vi.fn(async (object: string) =>
+      object === 'medias' ? media : status === 'DRAFT' || (status === 'PUBLISHING' && stale) ? [{ id: 'post-1', status, updatedAt: '2026-12-10T11:00:00Z' }] : [],
+    ),
+    gql: vi.fn(async (query: string, variables: { id?: string; data: { status: string } }) => {
+      if (query.includes('updatePosts(')) {
+        // The millisecond read, as a range: Postgres keeps microseconds the read loses.
+        expect(query).toContain('{ updatedAt: { gte: "2026-12-10T11:00:00.000Z" } }, { updatedAt: { lt: "2026-12-10T11:00:00.001Z" } }');
+        if (taken) return { updatePosts: [] };
+        moves.push(variables.data.status);
+        return { updatePosts: [{ id: 'post-1' }] };
+      }
+      expect(query).toContain('updatePost(id: $id');
+      moves.push(variables.data.status);
+      return { updatePost: { id: variables.id } };
+    }),
+  } as unknown as Api;
+  return { api, moves };
+};
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('post.ready approve', () => {
+  it('moves a draft to publishing', async () => {
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    const { api, moves } = fakeApi('DRAFT', false);
+    expect(await approve(api, 'post-1', NOW)).toBe(true);
+    expect(moves).toEqual(['PUBLISHING']);
+  });
+
+  it('sends a dead publish back through draft, so the publish function starts again', async () => {
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    const { api, moves } = fakeApi('PUBLISHING', true);
+    expect(await approve(api, 'post-1', NOW)).toBe(true);
+    expect(moves).toEqual(['DRAFT', 'PUBLISHING']);
+  });
+
+  it('lets only one of two clicks on a stale row go on', async () => {
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    const { api, moves } = fakeApi('PUBLISHING', true, [{ id: 'm1' }], true);
+    expect(await approve(api, 'post-1', NOW)).toBe(false);
+    expect(moves).toEqual([]);
+  });
+
+  it('leaves a publish still running alone', async () => {
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    const { api, moves } = fakeApi('PUBLISHING', false);
+    expect(await approve(api, 'post-1', NOW)).toBe(false);
+    expect(moves).toEqual([]);
+  });
+
+  it('answers at the click when the page is not connected or the post has no files', async () => {
+    vi.stubEnv('FB_PAGE_ID', '');
+    expect(await approve(fakeApi('DRAFT', false).api, 'post-1', NOW)).toBe(NOT_CONNECTED);
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    expect(await approve(fakeApi('DRAFT', false, []).api, 'post-1', NOW)).toBe('البوست ده مفيهوش ملفات');
+  });
+});
+
+describe('draftDetail', () => {
+  it('lists the shape, every Facebook problem, a stale warning and the last error', () => {
+    const detail = draftDetail({ postType: 'REEL', status: 'PUBLISHING', publishError: 'فيسبوك: x' }, [
+      { id: 'v', postId: 'p', kind: 'VIDEO', durationSeconds: 30, specIssues: 'الفريمات 15 في الثانية: لازم من 24 لـ 60' },
+    ]);
+    expect(detail).toBe('ريل 30 ثانية · ⚠️ الفريمات 15 في الثانية: لازم من 24 لـ 60 · ⚠️ النشر وقف في النص: بص على الصفحة قبل ما تنشر تاني · ❌ فيسبوك: x');
+  });
+});

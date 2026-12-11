@@ -1,6 +1,6 @@
 {
   "name": "alameen",
-  "version": "0.17.1",
+  "version": "0.18.11",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -17,7 +17,7 @@
     "twenty": "twenty",
     "lint": "oxlint -c .oxlintrc.json .",
     "typecheck": "tsc -p tsconfig.spec.json --noEmit",
-    "test": "vitest run"
+    "test": "NODE_OPTIONS=--max-old-space-size=4096 vitest run"
   },
   "devDependencies": {
     "@types/node": "^24.7.2",

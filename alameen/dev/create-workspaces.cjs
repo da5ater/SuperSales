@@ -18,7 +18,8 @@ const { CommandModule } = require(join(DIST, 'command/command.module.js'));
 const { AuthService } = require(join(DIST, 'engine/core-modules/auth/services/auth.service.js'));
 const { WorkspaceService } = require(join(DIST, 'engine/core-modules/workspace/services/workspace.service.js'));
 const { TwentyConfigService } = require(join(DIST, 'engine/core-modules/twenty-config/twenty-config.service.js'));
-const accounts = require('./accounts.json');
+// ALAMEEN_ACCOUNTS: a box's own logins (alameen/server/deploy.sh), same shape as accounts.json.
+const accounts = require(process.env.ALAMEEN_ACCOUNTS || './accounts.json');
 
 (async () => {
   const app = await NestFactory.createApplicationContext(CommandModule, { logger: ['error', 'warn'] });
@@ -31,7 +32,9 @@ const accounts = require('./accounts.json');
 
     const get = config.get.bind(config);
     for (const [i, { workspace: displayName, owner }] of [accounts.test, accounts.ours].entries()) {
-      if (i > 0) config.get = (key) => (key === 'IS_MULTIWORKSPACE_ENABLED' ? true : get(key));
+      // A production server (alameen/server) also limits new workspaces to its admin, who does not exist yet.
+      const lifted = { IS_MULTIWORKSPACE_ENABLED: true, IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS: false };
+      if (i > 0) config.get = (key) => (key in lifted ? lifted[key] : get(key));
       const { user, workspace } = await auth.signInUp({
         userData: { type: 'newUser', newUserPayload: { email: owner.email, firstName: owner.firstName, lastName: owner.lastName, locale: owner.locale } },
         authParams: { provider: 'password', password: owner.password },

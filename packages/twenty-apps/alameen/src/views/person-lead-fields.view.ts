@@ -1,6 +1,6 @@
 import { defineView, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { PERSON, uid } from 'src/ids';
+import { PERSON, PERSON_B6C, uid } from 'src/ids';
 import { fieldsView } from 'src/views/fields';
 
 export const PERSON_LEAD_FIELDS_VIEW = uid('view.person.leadFields');
@@ -12,8 +12,12 @@ export default defineView(
     PERSON.buyerStage,
     PERSON.sellerStage,
     PERSON.followUpAt,
+    PERSON_B6C.bookedAt,
     PERSON.temperature,
     PERSON.leadSource,
+    PERSON_B6C.firstMessageAt,
+    PERSON_B6C.firstReplyAt,
+    PERSON_B6C.replySpeed,
     PERSON.lostReason,
     PERSON.priceWanted,
     PERSON.moneyNeededBy,

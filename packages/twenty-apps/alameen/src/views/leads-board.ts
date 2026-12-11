@@ -3,7 +3,7 @@ import {
   ViewType,
 } from 'twenty-sdk/define';
 
-import { PERSON, uid } from 'src/ids';
+import { PERSON, PERSON_B6C, uid } from 'src/ids';
 import { columns, kanbanGroups } from 'src/views/columns';
 
 const P = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.fields;
@@ -19,6 +19,6 @@ export const leadsBoard = (key: string, name: string, icon: string, position: nu
   icon,
   position,
   mainGroupByFieldMetadataUniversalIdentifier: stageField,
-  fields: columns(key, [P.name.universalIdentifier, PERSON.temperature, PERSON.leadSource, PERSON.followUpAt, P.phones.universalIdentifier]),
+  fields: columns(key, [P.name.universalIdentifier, PERSON.temperature, PERSON.leadSource, PERSON.followUpAt, PERSON_B6C.bookedAt, P.phones.universalIdentifier]),
   groups: kanbanGroups(key, stages),
 });

@@ -1,6 +1,7 @@
 import { defineObject, FieldType } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, integer, manyToOne, nullable, oneToMany, options } from 'src/fields';
+import { SHOTS } from 'src/media/shots';
 import { LISTING, LISTING_B9, MEDIA, MEDIA_SEND, PROPERTY, PROPERTY_B9 } from 'src/ids';
 
 const F = MEDIA.field;
@@ -67,16 +68,7 @@ export default defineObject({
       label: 'اللقطة',
       icon: 'IconCamera',
       isNullable: true,
-      options: options(F.shot, [
-        ['LIVING_ROOM', 'الريسبشن', 'blue'],
-        ['BEDROOM', 'أوضة نوم', 'purple'],
-        ['KITCHEN', 'المطبخ', 'orange'],
-        ['BATH', 'الحمام', 'turquoise'],
-        ['VIEW', 'الفيو', 'sky'],
-        ['STREET', 'الشارع', 'yellow'],
-        ['BUILDING', 'العمارة', 'green'],
-        ['PAPERS', 'الورق', 'gray'],
-      ]),
+      options: options(F.shot, SHOTS),
     },
     integer(F.sortOrder, 'sortOrder', 'الترتيب', 'IconSortAscendingNumbers', 'الترتيب جوه اللقطة'),
     integer(F.durationSeconds, 'durationSeconds', 'المدة بالثواني', 'IconClock'),

@@ -8,11 +8,15 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [listings.md](listings.md) - the Desouk market objects of the alameen app: Property, Sighting (price history), Listing, Area, the four-proofs view, the workspace boundary. Driven by `listings.mjs`.
 - [events.md](events.md) - الأحداث: the command center's event list, rows written by the CRM triggers and the match and freshness jobs, once each. Driven by `events.mjs`; load numbers from `events-load.mjs`.
 - [decisions.md](decisions.md) - القرارات on اليوم: one ranked queue of every module's decisions (money x urgency) with approve, edit, skip and snooze. Driven by `decisions.mjs`.
-- [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and their match and follow-up decisions in القرارات. Driven by `leads.mjs`.
+- [leads.md](leads.md) - buyers' and sellers' boards, the العميل tab, wishes with several areas, auto matches and their match and follow-up decisions in القرارات; the lead lifecycle: booked time, the reminder chain of a quiet lead, objections and lost reasons counted, first-reply time. Driven by `leads.mjs` and `lead-lifecycle.mjs`.
+- [pulse.md](pulse.md) - النبض and جديد on اليوم: the live event feed (a private module's events never show) and the strip of listings made or listed in the last 48 h, live, per-user seen, with شافه on a listing. Driven by `pulse.mjs`.
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
+- [posts.md](posts.md) - the post helper: files dropped on a listing become checked media and draft posts on اليوم, published to the Facebook Page in one click. Driven by `posts.mjs` against a stand-in Graph API.
 - [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 - [deals.md](deals.md) - viewings, deals and their payments: expected vs collected commission per side from the deal-money job, the uncollected view, deals in the area median. Driven by `deals.mjs`.
+- [views.md](views.md) - the salesperson screens: لوحة الحالة on العروض, عروض محتاجة تأكيد, مشترين سخنين, the Property page tabs in call order, and السوق. Driven by `views.mjs`.
 
+- [reports.md](reports.md) - الفلوس and القمع, two pages of chart widgets: money expected, collected and owed; people per stage, calls, viewings, supply and demand per area. Driven by `reports.mjs`.
 - [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
 
 Add a file here when a piece adds a feature, and add matching steps to `STEPS` in `verify.mjs`.

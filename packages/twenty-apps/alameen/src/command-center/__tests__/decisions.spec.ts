@@ -6,11 +6,21 @@ import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
 const NOW = new Date('2026-12-10T12:00:00Z');
 const money = (amount: number | null, currencyCode = 'EGP') => ({ amountMicros: amount === null ? null : amount * 1_000_000, currencyCode });
 
-// A fake Twenty: reads answer by plural name, updates are recorded and answer the ids they are given.
+// A fake Twenty: reads answer by plural name, updates are recorded and answer the ids they are given. Creates
+// are recorded too, and a create of an id already made fails the way Twenty's does.
 const fakeApi = (tables: Record<string, unknown[]>, written: string[] = []) => {
+  const made = new Set<string>();
   const api = {
     readAll: vi.fn(async (plural: string, _fields?: string, _filter?: string) => tables[plural] ?? []),
-    readWhereIn: vi.fn(async (plural: string) => tables[plural] ?? []),
+    readWhereIn: vi.fn(async (plural: string, _fields?: string, field?: string) => (field === 'id' && plural === 'calls' ? [...made].map((id) => ({ id })) : (tables[plural] ?? []))),
+    createMany: vi.fn(async (singular: string, _plural: string, rows: { id: string }[]) => {
+      if (rows.some((row) => made.has(row.id))) throw new Error('GraphQL graphql 200: A duplicate entry was detected');
+      for (const { id, ...row } of rows) {
+        made.add(id);
+        written.push(`create ${singular} ${JSON.stringify(row)}`);
+      }
+      return rows.length;
+    }),
     updateByValueIds: vi.fn(async (singular: string, _plural: string, changes: { id: string }[], data: (value: unknown) => object, guard = '') => {
       written.push(`${singular} ${JSON.stringify(data(changes[0]))} ${guard}`.trim());
       return tables[`written${singular}`] === undefined ? changes.map((change) => change.id) : [];
@@ -50,17 +60,32 @@ describe('followUp.due', () => {
     expect(items[0].detail).toBe('بايع: اتكلمنا · ⁨+2010999900⁩');
   });
 
-  it('clears the date only while it is still the one that was read', async () => {
+  it('skips a SPAM person whatever the stages say', async () => {
+    const { api } = fakeApi({ people: [person('spam', { buyerStage: 'QUALIFIED', lostReason: 'SPAM' }), person('kept', { lostReason: 'WENT_SILENT' })] });
+    expect((await CRM_DECISIONS['followUp.due'].read(api, NOW)).map((i) => i.recordId)).toEqual(['kept']);
+  });
+
+  it('logs the follow-up as a Call, then clears the date only while it is still the one that was read', async () => {
     const { api, written } = fakeApi({ people: [person('p')] });
 
     expect(await CRM_DECISIONS['followUp.due'].approve!.run(api, 'p', NOW)).toBe(true);
-    expect(written).toEqual(['Person {"followUpAt":null} followUpAt: { eq: "2026-12-08T10:00:00.000Z" }']);
+    expect(written).toEqual([
+      'create Call {"name":"متابعة من اليوم","personId":"p","calledAt":"2026-12-10T12:00:00.000Z","channel":"PHONE","outcome":null}',
+      'Person {"followUpAt":null} followUpAt: { eq: "2026-12-08T10:00:00.000Z" }',
+    ]);
 
     const moved = fakeApi({ people: [person('p')], writtenPerson: [] });
     expect(await CRM_DECISIONS['followUp.due'].approve!.run(moved.api, 'p', NOW)).toBe(false);
 
     const gone = fakeApi({ people: [] });
     expect(await CRM_DECISIONS['followUp.due'].approve!.run(gone.api, 'p', NOW)).toBe(false);
+    expect(gone.written).toEqual([]);
+  });
+
+  it('logs one Call for a double click, even when both clicks read the date before either cleared it', async () => {
+    const { api, written } = fakeApi({ people: [person('p')] });
+    await Promise.all([CRM_DECISIONS['followUp.due'].approve!.run(api, 'p', NOW), CRM_DECISIONS['followUp.due'].approve!.run(api, 'p', NOW)]);
+    expect(written.filter((w) => w.startsWith('create Call'))).toHaveLength(1);
   });
 });
 
@@ -183,5 +208,91 @@ describe('broker.suspected', () => {
     expect(await CRM_DECISIONS['broker.suspected'].approve!.run(api, 'b1', NOW)).toBe(true);
     expect(written).toEqual(['Person {"brokerStatus":"BROKER"} brokerStatus: { is: NULL }']);
     expect(await CRM_DECISIONS['broker.suspected'].approve!.run(fakeApi({ writtenPerson: [] }).api, 'b1', NOW)).toBe(false);
+  });
+});
+
+describe('lead reminders', () => {
+  const task = (over: object = {}) => ({
+    id: 't1',
+    title: 'عميل ساكت · مفيش تواصل: اسم قديم',
+    createdAt: '2026-12-10T06:15:00.000Z',
+    dueAt: '2026-12-10T06:15:00.000Z',
+    taskTargets: { edges: [{ node: { targetPersonId: null } }, { node: { targetPersonId: 'p1' } }] },
+    ...over,
+  });
+  const lead = { id: 'p1', name: { firstName: 'Sam', lastName: '(عينة)' }, phones: { primaryPhoneNumber: '1099990061', primaryPhoneCallingCode: '+20' }, buyerStage: 'STARTED', sellerStage: null };
+  const CREATED = 'createdAt: { eq: "2026-12-10T06:15:00.000Z" }';
+
+  it('reads each step as its own type, in the task\'s step and reason with the person\'s current name isolated', async () => {
+    const { api, calls } = fakeApi({ tasks: [task()], people: [lead] });
+    const [item] = await CRM_DECISIONS['lead.nudge'].read(api, NOW);
+
+    expect(item).toEqual({
+      recordId: 't1',
+      version: '2026-12-10T06:15:00.000Z',
+      line: 'عميل ساكت · مفيش تواصل: ⁨Sam (عينة)⁩',
+      detail: 'مشتري: اتواصل · ⁨+201099990061⁩',
+      money: { amount: null, currency: null },
+      dueAt: '2026-12-10T06:15:00.000Z',
+      open: { subject: 'person', id: 'p1' },
+    });
+    expect(calls.readAll.mock.calls[0][2]).toContain('taskKind: { eq: LEAD_NUDGE }, status: { in: [TODO, IN_PROGRESS] }');
+    await CRM_DECISIONS['lead.escalation'].read(api, NOW);
+    await CRM_DECISIONS['lead.close'].read(api, NOW);
+    expect(calls.readAll.mock.calls.map((c) => /taskKind: \{ eq: (\w+)/.exec(c[2]!)?.[1])).toEqual(['LEAD_NUDGE', 'LEAD_ESCALATION', 'LEAD_CLOSE']);
+    expect(CRM_DECISIONS['lead.close'].approve).toBeNull();
+  });
+
+  it('opens the task when its person is gone', async () => {
+    const { api } = fakeApi({ tasks: [task({ title: null, taskTargets: { edges: [] } })] });
+    const [item] = await CRM_DECISIONS['lead.escalation'].read(api, NOW);
+    expect(item).toMatchObject({ line: 'لسه ساكت', open: { subject: 'task', id: 't1' }, detail: null });
+  });
+
+  it('كلمته logs the contact as a Call, then closes the task while it is open and the step it was read as', async () => {
+    const { api, written } = fakeApi({ tasks: [task()], people: [lead] });
+    expect(await CRM_DECISIONS['lead.nudge'].approve!.run(api, 't1', NOW)).toBe(true);
+    expect(written).toEqual([
+      'create Call {"name":"متابعة من اليوم","personId":"p1","calledAt":"2026-12-10T12:00:00.000Z","channel":"PHONE","outcome":null}',
+      `Task {"status":"DONE"} status: { in: [TODO, IN_PROGRESS] }, ${CREATED}`,
+    ]);
+  });
+
+  it('makes one Call for a double click and answers false once the task is settled', async () => {
+    const { api, written } = fakeApi({ tasks: [task()], people: [lead] });
+    await Promise.all([CRM_DECISIONS['lead.nudge'].approve!.run(api, 't1', NOW), CRM_DECISIONS['lead.nudge'].approve!.run(api, 't1', NOW)]);
+    expect(written.filter((w) => w.startsWith('create Call'))).toHaveLength(1);
+
+    const settled = fakeApi({ tasks: [task()], people: [lead], writtenTask: [] });
+    expect(await CRM_DECISIONS['lead.nudge'].approve!.run(settled.api, 't1', NOW)).toBe(false);
+    const gone = fakeApi({ tasks: [], people: [lead] });
+    expect(await CRM_DECISIONS['lead.nudge'].approve!.run(gone.api, 't1', NOW)).toBe(false);
+    expect(gone.written).toEqual([]);
+  });
+});
+
+describe('booking.today', () => {
+  const booked = (id: string, over: object = {}) => ({
+    id,
+    name: { firstName: 'محجوز', lastName: '(عينة)' },
+    phones: null,
+    buyerStage: 'CALL_BOOKED',
+    sellerStage: null,
+    lostReason: null,
+    bookedAt: '2026-12-10T15:00:00.000Z',
+    ...over,
+  });
+
+  it('reads today\'s booked times by the person, skipping lost and SPAM people, with nothing to approve', async () => {
+    const { api, calls } = fakeApi({
+      people: [booked('buyer'), booked('seller', { buyerStage: null, sellerStage: 'SHOOT_BOOKED' }), booked('lost', { buyerStage: 'LOST' }), booked('spam', { lostReason: 'SPAM' })],
+    });
+    const items = await CRM_DECISIONS['booking.today'].read(api, NOW);
+
+    expect(items.map((i) => i.recordId)).toEqual(['buyer', 'seller']);
+    expect(items[0]).toMatchObject({ line: 'مكالمة النهارده: ⁨محجوز (عينة)⁩', version: '2026-12-10T15:00:00.000Z', dueAt: '2026-12-10T15:00:00.000Z', open: { subject: 'person', id: 'buyer' } });
+    expect(items[1].line).toBe('تصوير النهارده: ⁨محجوز (عينة)⁩');
+    expect(calls.readAll.mock.calls[0][2]).toMatch(/and: \[\{ bookedAt: \{ gte: "[^"]+" \} \}, \{ bookedAt: \{ lt: "[^"]+" \} \}\]/);
+    expect(CRM_DECISIONS['booking.today'].approve).toBeNull();
   });
 });

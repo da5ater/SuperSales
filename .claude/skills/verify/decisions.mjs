@@ -3,7 +3,7 @@
 // makes its own probes (names carry the run's stamp) and removes them; a state is proved by the server's answer
 // after a reload (GraphQL, and the queue route), never by what the row showed.
 import { OURS, workspaceApi } from './api.mjs';
-import { brokerKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, matchKey, notReadyKey, openToday } from './today.mjs';
+import { bookingKey, brokerKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, leadKey, matchKey, notReadyKey, openToday } from './today.mjs';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -66,6 +66,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     };
     await remove('Matches', made.matches);
     await remove('Tasks', made.tasks);
+    // The Calls that اتابعت and كلمته logged for the probe people.
+    if (made.people.length) await gql(`mutation { deleteCalls(filter: { personId: { in: ${JSON.stringify(made.people)} } }) { id } }`);
     await remove('People', made.people);
     await remove('Listings', made.listings);
     if (made.keys.length) await gql(`mutation { deleteDecisionMarks(filter: { name: { in: ${JSON.stringify(made.keys)} } }) { id } }`);
@@ -80,6 +82,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const markOf = async (key) =>
     (await gql(`{ decisionMarks(filter: { name: { eq: ${JSON.stringify(key)} } }) { edges { node { id action until version } } } }`)).decisionMarks.edges.map((e) => e.node);
+  const callsOf = async (personId) =>
+    (await gql(`{ calls(filter: { personId: { eq: "${personId}" } }) { edges { node { id name outcome calledAt } } } }`)).calls.edges.map((e) => e.node);
   const rowButton = (page, key, name) => decisionRow(page, key).getByRole('button', { name, exact: true });
   const goneFromServer = async (keys, what) => {
     const left = await probeQueue(keys);
@@ -168,6 +172,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (match.status !== 'OFFERED') throw new Error(`the match is ${match.status} after اتعرضت عليه, expected OFFERED`);
         const person = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person;
         if (person.followUpAt !== null) throw new Error(`the follow-up date is ${person.followUpAt} after اتابعت, expected none`);
+        // اتابعت logs the contact, so the lead's reminder chain counts from it.
+        const logged = await callsOf(probes.seller);
+        if (logged.length !== 1 || logged[0].name !== 'متابعة من اليوم') throw new Error(`اتابعت logged ${JSON.stringify(logged)}, expected one متابعة من اليوم call`);
         const broker = (await gql(`{ person(filter: { id: { eq: "${probes.broker}" } }) { brokerStatus } }`)).person;
         if (broker.brokerStatus !== 'BROKER') throw new Error(`the person's brokerStatus is ${broker.brokerStatus} after أيوه سمسار, expected BROKER`);
         await goneFromServer(Object.values(keys), 'after approving all four');
@@ -302,6 +309,54 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         // Off the probe's page before cleanup deletes it: an open record page asks for its record again.
         await openToday(page);
+      },
+    },
+    {
+      // The lead lifecycle's types: a reminder per step (the tasks lead-lifecycle makes, here made directly) and
+      // today's booked time. كلمته logs one Call however often it is clicked and closes the task; the close step
+      // and the booking have nothing to approve.
+      name: 'decisions-lead-types',
+      async run({ page }) {
+        const tag = `${run}-${++n}`;
+        const lead = (await gql(`mutation { createPerson(data: { name: { firstName: "ساكت", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} }, buyerStage: STARTED }) { id } }`)).createPerson.id;
+        const booked = (await gql(`mutation { createPerson(data: { name: { firstName: "محجوز", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} }, buyerStage: CALL_BOOKED,
+          bookedAt: "${new Date().toISOString()}" }) { id } }`)).createPerson.id;
+        made.people.push(lead, booked);
+        const tasks = {};
+        for (const [step, kind, title] of [['nudge', 'LEAD_NUDGE', 'عميل ساكت · مفيش تواصل'], ['escalation', 'LEAD_ESCALATION', 'لسه ساكت · مفيش تواصل'], ['close', 'LEAD_CLOSE', 'نقفله ضاع؟ · مفيش تواصل']]) {
+          tasks[step] = (await gql(`mutation { createTask(data: { title: ${JSON.stringify(`${title}: ساكت قرار تجربة ${tag}`)}, taskKind: ${kind}, status: TODO,
+            dueAt: "${new Date(Date.now() - HOUR).toISOString()}" }) { id } }`)).createTask.id;
+          await gql(`mutation { createTaskTarget(data: { taskId: "${tasks[step]}", targetPersonId: "${lead}" }) { id } }`);
+          made.tasks.push(tasks[step]);
+        }
+        const keys = { nudge: leadKey('nudge', tasks.nudge), escalation: leadKey('escalation', tasks.escalation), close: leadKey('close', tasks.close), booking: bookingKey(booked) };
+        made.keys.push(...Object.values(keys));
+        await openToday(page);
+        for (const [key, chip, label] of [[keys.nudge, 'عميل ساكت', 'كلمته'], [keys.escalation, 'لسه ساكت', 'كلمته'], [keys.close, 'نقفله ضاع؟', null], [keys.booking, 'معاد النهارده', null]]) {
+          await expectDecision(page, key, `${key} in القرارات`);
+          if (!(await decisionRow(page, key).getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
+          if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
+          else if ((await decisionRow(page, key).getByRole('button').count()) !== 3) throw new Error(`${key} should have three buttons (no approve)`);
+        }
+        const [served] = await probeQueue([keys.nudge]);
+        await rowButton(page, keys.nudge, 'كلمته').click();
+        await decisionRow(page, keys.nudge).waitFor({ state: 'detached', timeout: 15000 });
+        const task = (await gql(`{ task(filter: { id: { eq: "${tasks.nudge}" } }) { status } }`)).task;
+        if (task.status !== 'DONE') throw new Error(`the nudge is ${task.status} after كلمته, expected DONE`);
+        const again = await route('/decisions/act', { key: keys.nudge, action: 'approve', version: served.version });
+        if (again.ok !== false) throw new Error(`a second كلمته answered ${JSON.stringify(again)}`);
+        // Two approves at once on the escalation: one Call, from the task's own id.
+        const [escalation] = await probeQueue([keys.escalation]);
+        await Promise.all([1, 2].map(() => route('/decisions/act', { key: keys.escalation, action: 'approve', version: escalation.version })));
+        const logged = await callsOf(lead);
+        if (logged.length !== 2 || logged.some((c) => c.name !== 'متابعة من اليوم' || c.outcome !== null)) {
+          throw new Error(`كلمته on two reminders (one clicked twice at once) logged ${JSON.stringify(logged)}, expected two calls`);
+        }
+        await goneFromServer([keys.nudge, keys.escalation], 'after كلمته');
+        await openToday(page);
+        await expectNoDecision(page, keys.nudge, 'an approved reminder', queueKeys);
+        await expectDecision(page, keys.close, 'the close reminder still in القرارات');
+        await shot(page, 'decisions-lead-types');
       },
     },
     {

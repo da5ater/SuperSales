@@ -19,6 +19,11 @@
 //   node .claude/skills/verify/jobs-at-scale.mjs broker-create [posters]   default 250
 //   node .claude/skills/verify/jobs-at-scale.mjs run broker-nightly
 //   node .claude/skills/verify/jobs-at-scale.mjs broker-remove             destroy the posters, their sightings and properties
+// And a lead backlog: N buyers at اتواصل, silent for three days, so the first lead-lifecycle run nudges all N (N > 200
+// proves the creates are chunked) and the second writes nothing.
+//   node .claude/skills/verify/jobs-at-scale.mjs lead-create [buyers]   default 250; waits for their created events
+//   node .claude/skills/verify/jobs-at-scale.mjs run lead-lifecycle
+//   node .claude/skills/verify/jobs-at-scale.mjs lead-remove            destroy the buyers, their tasks and events
 // Probes are named "حمل تجربة …" and are destroyed, not soft-deleted, so no load data stays behind.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -111,6 +116,15 @@ const brokerProbe = {
   named: `{ name: { startsWith: ${JSON.stringify(`${PREFIX} سمسار`)} }, and: [${withDeleted}] }`,
 };
 
+const leadProbe = {
+  people: () => readAll('people', 'id', `{ name: { firstName: { eq: ${JSON.stringify(PREFIX)} }, lastName: { startsWith: "عميل ساكت" } }, and: [${withDeleted}] }`),
+};
+const eventsAbout = async (ids) => {
+  const found = [];
+  for (const chunk of chunks(ids)) found.push(...(await readAll('opsEvents', 'id', `{ or: [{ personId: { in: ${JSON.stringify(chunk)} } }, { subjectId: { in: ${JSON.stringify(chunk)} } }], and: [${withDeleted}] }`)));
+  return found.map((e) => e.id);
+};
+
 const commands = {
   async create(n = '250') {
     const count = Number(n);
@@ -190,6 +204,34 @@ const commands = {
     const people = await brokerProbe.people();
     await destroy('People', people.map((r) => r.id));
     console.log(`destroyed ${people.length} posters, ${sightings.length} sightings, ${properties.length} properties`);
+  },
+
+  async 'lead-create'(n = '250') {
+    const count = Number(n);
+    // DIRECT_OUTREACH: their reply speed is not measured, so the run's writes are the chain's alone.
+    const people = await createMany('People', 'Person', Array.from({ length: count }, (_, i) => ({
+      name: { firstName: PREFIX, lastName: `عميل ساكت ${i}` }, buyerStage: 'STARTED', leadSource: 'DIRECT_OUTREACH', createdAt: daysAgo(3),
+    })));
+    // Each create fires the person.created trigger (one node run per row): wait until all of them have written
+    // their event, so a job run measured next carries none of that load.
+    for (const end = Date.now() + 300_000; ; await new Promise((resolve) => setTimeout(resolve, 5_000))) {
+      const events = (await eventsAbout(people)).length;
+      if (events >= count) break;
+      if (Date.now() > end) throw new Error(`only ${events} of ${count} person.created events after 5 minutes`);
+    }
+    console.log(`created ${count} buyers at STARTED, silent for 3 days; their created events are in`);
+  },
+
+  async 'lead-remove'() {
+    const people = (await leadProbe.people()).map((p) => p.id);
+    const targets = [];
+    for (const chunk of chunks(people)) targets.push(...(await readAll('taskTargets', 'id taskId', `{ targetPersonId: { in: ${JSON.stringify(chunk)} }, and: [${withDeleted}] }`)));
+    await destroy('TaskTargets', targets.map((t) => t.id));
+    await destroy('Tasks', [...new Set(targets.map((t) => t.taskId))]);
+    const events = await eventsAbout(people);
+    await destroy('OpsEvents', events);
+    await destroy('People', people);
+    console.log(`destroyed ${people.length} buyers, ${targets.length} task targets and their tasks, ${events.length} events`);
   },
 
   async 'match-state'() {

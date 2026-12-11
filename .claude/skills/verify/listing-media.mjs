@@ -3,7 +3,8 @@
 // (alameen/dev/seed.mjs) is only read; probes are named per run and removed by cleanup-listing-media.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
 import { OURS, workspaceApi } from './api.mjs';
@@ -11,7 +12,9 @@ import { OURS, workspaceApi } from './api.mjs';
 // The seed's fixed ids: the flat listing and its media, post and questions.
 const sample = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
 export const SAMPLE_LISTING = sample(3, 1);
-const PHOTOS = ['ريسبشن (عينة)', 'أوضة نوم (عينة)', 'مطبخ (عينة)', 'حمام (عينة)', 'فيو (عينة)', 'العمارة من برة (عينة)'];
+// The seed's public photos in shot order, then الترتيب: six 16x16 ones, one per shot, and three 1600x1200 ones
+// (the second ريسبشن and أوضة نوم, and الشارع).
+const PHOTOS = ['ريسبشن (عينة)', 'ريسبشن ٢ (عينة)', 'أوضة نوم (عينة)', 'أوضة نوم ٢ (عينة)', 'مطبخ (عينة)', 'حمام (عينة)', 'فيو (عينة)', 'الشارع (عينة)', 'العمارة من برة (عينة)'];
 const PAPER = 'عقد الشقة (عينة)';
 const POST = 'ريل شقة وسط البلد (عينة)';
 const QUESTIONS = ['الشقة فيها عداد غاز؟ (عينة)', 'ينفع تقسيط على ٥ سنين؟ (عينة)'];
@@ -95,7 +98,24 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const mediaRow = async (id) =>
     (await graphql(OURS, `{ medias(filter: { id: { eq: "${id}" }, and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) {
-      edges { node { id deletedAt checksum widthPx heightPx file { url } thumbnail { url } } } } }`)).medias.edges[0]?.node ?? null;
+      edges { node { id deletedAt checksum widthPx heightPx file { fileId url } thumbnail { fileId url } } } } }`)).medias.edges[0]?.node ?? null;
+  // The files on disk named for any of these file ids (Twenty stores a FILES upload as <fileId>.<ext>), in
+  // the server's local storage (STORAGE_LOCAL_PATH, default .local-storage in packages/twenty-server).
+  const storedFiles = (fileIds) => {
+    const serverDir = join(DEV, '../../packages/twenty-server');
+    const setting = readFileSync(join(serverDir, '.env'), 'utf8').match(/^STORAGE_LOCAL_PATH=(.*)$/m)?.[1]?.trim();
+    const root = resolve(serverDir, setting || '.local-storage');
+    if (!existsSync(root)) throw new Error(`no local storage at ${root}`);
+    const found = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) walk(join(dir, entry.name));
+        else if (fileIds.some((id) => entry.name.startsWith(id))) found.push(entry.name);
+      }
+    };
+    walk(root);
+    return found.sort();
+  };
   const liveWithChecksum = async (hash) =>
     (await graphql(OURS, `{ medias(filter: { checksum: { eq: "${hash}" } }) { edges { node { id } } } }`)).medias.edges.map((e) => e.node.id);
   const readinessOf = async (id) =>
@@ -132,7 +152,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
   const steps = [
     {
-      // The tab lists the six photos in shot order, never the paper scan, the post with its link and both
+      // The tab lists the sample's photos in shot order, never the paper scan, the post with its link and both
       // questions, one with no answer. A reload first, so every row comes from the server.
       name: 'listing-vivia-tab',
       async run({ page }) {
@@ -146,6 +166,67 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const question of QUESTIONS) await visible(page, question, `the questions table lists ${question}`);
         await visible(page, 'أيوه، عداد غاز متركب', 'the answered question shows its answer');
         await shot(page, 'listing-vivia-tab');
+      },
+    },
+    {
+      // The gallery widget renders in the page itself (like the decisions widget), so its tiles are found by
+      // data-testid. PHOTOS is the seed's photos in gallery order.
+      name: 'listing-gallery',
+      async run({ page }) {
+        // The first sample photo's own file and thumbnail, once media-file has made the thumbnail (so the tile
+        // below shows the thumbnail and the comparison with the viewer is real).
+        const pathOf = (url) => new URL(url, 'http://x').pathname;
+        const firstPhoto = await until('the first sample photo to have a thumbnail', async () =>
+          (await graphql(OURS, `{ medias(filter: { listingId: { eq: "${SAMPLE_LISTING}" }, name: { eq: ${JSON.stringify(PHOTOS[0])} } }) {
+            edges { node { file { url } thumbnail { url } } } } }`)).medias.edges[0]?.node ?? null,
+        (row) => row?.file?.[0]?.url && row?.thumbnail?.[0]?.url);
+        await openViviaTab(page, SAMPLE_LISTING);
+        const tiles = page.locator('[data-testid^="gallery-photo-"]');
+        try { await tiles.first().waitFor({ state: 'visible', timeout: 30000 }); }
+        catch { throw new Error('expected: the gallery shows the sample listing\'s photos'); }
+        const loaded = (image) => image.evaluate((element) => element.complete && element.naturalWidth > 0);
+        // Waits for each image to finish loading (or fail) before its naturalWidth is read.
+        for (const image of await tiles.locator('img').all()) await image.evaluate((element) => element.decode().catch(() => {}));
+        if (await tiles.count() !== PHOTOS.length) throw new Error(`expected ${PHOTOS.length} tiles, saw ${await tiles.count()}`);
+        const alts = await tiles.locator('img').evaluateAll((images) => images.map((image) => image.alt));
+        // Equal to the sample's names, so the internal paper scan is absent too.
+        if (alts.join('|') !== PHOTOS.join('|')) throw new Error(`gallery order is ${alts.join(', ')}, expected ${PHOTOS.join(', ')}`);
+        for (const [index, image] of (await tiles.locator('img').all()).entries()) {
+          if (!await loaded(image)) throw new Error(`gallery tile ${index + 1} (${alts[index]}) did not load`);
+          if (!(await image.getAttribute('src')).includes('/file/')) throw new Error(`gallery tile ${index + 1} is not a stored file`);
+        }
+        const [first, second] = [await tiles.nth(0).boundingBox(), await tiles.nth(1).boundingBox()];
+        if (!(first.x > second.x)) throw new Error(`the first tile is not right of the second (x ${first.x} vs ${second.x}); the gallery is not right to left`);
+        await shot(page, 'listing-gallery-grid');
+
+        const thumbnailSource = await tiles.nth(0).locator('img').getAttribute('src');
+        if (pathOf(thumbnailSource) !== pathOf(firstPhoto.thumbnail[0].url)) throw new Error(`the first tile shows ${pathOf(thumbnailSource)}, not the thumbnail ${pathOf(firstPhoto.thumbnail[0].url)}`);
+        await tiles.nth(0).click();
+        const full = page.locator('[data-testid="gallery-full"]');
+        await page.locator('[data-testid="gallery-viewer"]').waitFor({ state: 'visible', timeout: 15000 });
+        await full.waitFor({ state: 'visible', timeout: 15000 });
+        await full.evaluate((element) => element.decode().catch(() => {}));
+        const width = await full.evaluate((element) => element.naturalWidth);
+        if (width !== 16) throw new Error(`the full photo is ${width}px wide, expected the seed's 16`);
+        const fullPath = pathOf(await full.getAttribute('src'));
+        if (fullPath !== pathOf(firstPhoto.file[0].url)) throw new Error(`the viewer shows ${fullPath}, not the media's file ${pathOf(firstPhoto.file[0].url)}`);
+        if (fullPath === pathOf(thumbnailSource)) throw new Error('the viewer shows the thumbnail, not the full photo');
+        await shot(page, 'listing-gallery-viewer');
+        await page.getByRole('button', { name: 'التالية' }).click();
+        const viewer = page.locator('[data-testid="gallery-viewer"]');
+        try {
+          await page.waitForFunction(([name]) => document.querySelector('[data-testid="gallery-full"]')?.alt === name, [PHOTOS[1]], { timeout: 15000 });
+          await viewer.getByText(`2 / ${PHOTOS.length}`, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+        } catch { throw new Error(`التالية did not move the viewer to ${PHOTOS[1]} (2 / ${PHOTOS.length}); its image is "${await full.getAttribute('alt')}"`); }
+        // The second is a 1600x1200 photo: the viewer loads it whole and shows it large, scaled to the widget.
+        await full.evaluate((element) => element.decode().catch(() => {}));
+        const [natural, shown] = [await full.evaluate((element) => element.naturalWidth), (await full.boundingBox()).width];
+        if (natural !== 1600) throw new Error(`the full ${PHOTOS[1]} is ${natural}px wide, expected 1600`);
+        if (shown < 400) throw new Error(`the viewer shows ${PHOTOS[1]} ${Math.round(shown)}px wide, expected it large (at least 400)`);
+        await shot(page, 'listing-gallery-viewer-large');
+        await page.getByRole('button', { name: 'رجوع للصور' }).click();
+        await tiles.first().waitFor({ state: 'visible', timeout: 15000 });
+        if (await tiles.count() !== PHOTOS.length) throw new Error(`رجوع للصور did not bring back the ${PHOTOS.length} photos`);
       },
     },
     {
@@ -262,6 +343,46 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (webp.length >= 40 * 1024) throw new Error(`the thumbnail is ${webp.length} bytes`);
         if (media.widthPx !== 16 || media.heightPx !== 16) throw new Error(`size ${media.widthPx}x${media.heightPx}, expected 16x16`);
         console.log(`     thumbnail ${webp.length} bytes`);
+      },
+    },
+    {
+      // A photo whose file is replaced keeps exactly one stored file and one thumbnail (#95): the old file and
+      // the old thumbnail are deleted from storage (their urls answer 404 and no file on disk carries their
+      // ids), the new ones stay. media-file run again writes nothing and the count stays 2.
+      name: 'media-replace',
+      async run() {
+        const id = await createMedia({ kind: 'PHOTO' });
+        const before = await until('the photo\'s first thumbnail', () => mediaRow(id), (m) => (m?.thumbnail?.length ?? 0) > 0);
+        const old = { file: before.file[0], thumbnail: before.thumbnail[0] };
+        // The count below only proves deletion if the old file and thumbnail were on disk to begin with.
+        if (storedFiles([old.file.fileId, old.thumbnail.fileId]).length !== 2) {
+          throw new Error(`before the replace, storage holds ${JSON.stringify(storedFiles([old.file.fileId, old.thumbnail.fileId]))}`);
+        }
+
+        const bytes = randomPng();
+        const file = await upload(bytes, `${probe.media}.png`);
+        await graphql(OURS, 'mutation($id: UUID!, $data: MediaUpdateInput!) { updateMedia(id: $id, data: $data) { id } }', { id, data: { file } });
+        const after = await until('the new file\'s checksum and thumbnail', () => mediaRow(id),
+          (m) => m?.checksum === sha256(bytes) && (m.thumbnail?.length ?? 0) > 0 && m.thumbnail[0].fileId !== old.thumbnail.fileId);
+        const ids = [old.file.fileId, old.thumbnail.fileId, after.file[0].fileId, after.thumbnail[0].fileId];
+
+        await until('the old file and old thumbnail to leave storage', () => storedFiles(ids), (found) => found.length === 2);
+        const kept = storedFiles(ids);
+        if (!kept.some((n) => n.startsWith(after.file[0].fileId)) || !kept.some((n) => n.startsWith(after.thumbnail[0].fileId))) {
+          throw new Error(`storage kept the wrong files: ${JSON.stringify(kept)}`);
+        }
+        for (const [what, url] of [['old file', old.file.url], ['old thumbnail', old.thumbnail.url]]) {
+          if ((await fetch(url)).status !== 404) throw new Error(`the ${what} is still served`);
+        }
+        for (const [what, url] of [['new file', after.file[0].url], ['new thumbnail', after.thumbnail[0].url]]) {
+          if ((await fetch(url)).status !== 200) throw new Error(`the ${what} is not served`);
+        }
+
+        const rerun = await runJob('media-file', { recordId: id });
+        if (rerun.outcome !== 'unchanged') throw new Error(`a rerun after the replace did ${rerun.outcome}; it must write nothing`);
+        await new Promise((r) => setTimeout(r, 3000));
+        if (storedFiles(ids).length !== 2) throw new Error(`after a rerun storage holds ${JSON.stringify(storedFiles(ids))}`);
+        console.log(`     stored after replace: ${kept.length} files (${kept.join(', ')})`);
       },
     },
     {

@@ -1,4 +1,4 @@
-import { defineView, ViewKey, ViewType } from 'twenty-sdk/define';
+import { defineView, ViewKey, ViewSortDirection, ViewType } from 'twenty-sdk/define';
 
 import { LISTING, uid } from 'src/ids';
 import { columns } from 'src/views/columns';
@@ -25,4 +25,6 @@ export default defineView({
     F.owner,
     F.negotiable,
   ]),
+  // Newest first, so a listing that just came in is at the top.
+  sorts: [{ universalIdentifier: uid('view.listings.sort.createdAt'), fieldMetadataUniversalIdentifier: F.createdAt, direction: ViewSortDirection.DESC }],
 });

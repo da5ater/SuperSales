@@ -18,5 +18,8 @@ export default defineField({
     ['OWNER_CALL', 'تأكيد العرض مع المالك', 'orange'],
     ['OWNER_ESCALATION', 'تأكيد تاني مع المالك', 'red'],
     ['DUPLICATE_MEDIA', 'صورة مكررة اتشالت', 'gray'],
+    ['LEAD_NUDGE', 'عميل ساكت', 'yellow'],
+    ['LEAD_ESCALATION', 'عميل لسه ساكت', 'orange'],
+    ['LEAD_CLOSE', 'نقفله ضاع؟', 'red'],
   ]),
 });
