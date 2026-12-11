@@ -60,7 +60,9 @@ export type DecisionItem = {
   // ISO; urgency grows once it is past.
   dueAt: string | null;
   // What Edit opens.
-  open: { subject: Subject | 'task'; id: string };
+  open: { subject: Subject | 'task' | 'post'; id: string };
+  // Text the row offers to copy (a post's caption, for the Facebook groups), when there is one.
+  copy?: string | null;
 };
 
 // One type of decision a module asks of a person.
@@ -71,9 +73,10 @@ export type DecisionSpec = {
   urgency: number;
   // Every open item of this type.
   read: (api: Api, now: Date) => Promise<DecisionItem[]>;
-  // The approve button: its Arabic verb and a guarded write (false means the item was already settled). Null
-  // for a type with nothing to approve on its own; it then has edit, skip and snooze only.
-  approve: { label: string; run: (api: Api, recordId: string, now: Date) => Promise<boolean> } | null;
+  // The approve button: its Arabic verb and a guarded write (false means the item was already settled, a string
+  // is why it cannot be approved yet). Null for a type with nothing to approve on its own; it then has edit,
+  // skip and snooze only.
+  approve: { label: string; run: (api: Api, recordId: string, now: Date) => Promise<boolean | string> } | null;
 };
 
 export type ModuleContract = {

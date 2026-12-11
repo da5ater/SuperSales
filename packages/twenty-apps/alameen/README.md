@@ -115,6 +115,22 @@ button is then not drawn); list every `object.field` it writes in the module's `
 `viviaMissing`), never Vivia's events, and has no approve. Shadow replies are still a hook: a module of their
 own in `MODULES` when they merge.
 
+## Post helper (البوست)
+
+#99: the brother drops his edited photos and videos on a listing's ارفع ملفات البوست field (its البيانات card and
+the البوست tab). `post-upload` (`src/posts/upload-run.ts`, on that field) turns each file into a Media (متعدل,
+داخلي), checks it against Facebook's specs as it streams (`src/posts/mp4-probe.ts` reads an MP4/MOV's index
+without holding the file; `src/posts/specs.ts` holds the numbers) and writes the problems on the Media's
+مشاكل فيسبوك, drops bytes already on file, empties the field, and gathers the new files into draft Posts
+(`src/posts/draft.ts`: a video per post, photos ten to a post) whose caption is written from Vivia's context only
+(`src/posts/caption.ts`), so no private field reaches a post. A draft is a بوست جاهز decision on اليوم (the `posts`
+module in `MODULES`), with انسخ الكلام (the item's `copy`) and انشر على الصفحة: the approve moves the post to
+PUBLISHING and `post-publish` (`src/posts/publish-run.ts`, on Post.status) sends it to the Page through the Graph
+API (`src/posts/facebook.ts`), then records its link and flips its files to اتنشر and عام; a refusal puts it
+back to a draft with Facebook's reason. Vivia reads only published posts. App variables FB_PAGE_ID and
+FB_PAGE_TOKEN connect the Page (empty: publish says so and nothing changes); FB_GRAPH_URL is only for verify's
+stand-in server. A decision's approve may answer a string, the reason it cannot go ahead yet.
+
 ## Leads and matches
 
 Person gets buyer and seller stages, source, seriousness, follow-up date, lost reason and a seller's asking

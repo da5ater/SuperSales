@@ -1,9 +1,11 @@
 import { definePageLayout } from 'twenty-sdk/define';
 
-import { LISTING, LISTING_B9, LISTING_GALLERY_FRONT_COMPONENT } from 'src/ids';
+import { LISTING, LISTING_B9, LISTING_GALLERY_FRONT_COMPONENT, uid } from 'src/ids';
 import { fieldValue, frontComponent, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
 import { LISTING_FIELDS_VIEW } from 'src/views/listing-fields.view';
 import { LISTING_PHOTOS_VIEW } from 'src/views/listing-photos.view';
+import { LISTING_POST_MEDIA_VIEW } from 'src/views/listing-post-media.view';
+import { LISTING_POST_UPLOAD_VIEW } from 'src/views/listing-post-upload.view';
 import { LISTING_POSTS_VIEW } from 'src/views/listing-posts.view';
 import { LISTING_QUESTIONS_VIEW } from 'src/views/listing-questions-table.view';
 import { LISTING_VIDEOS_VIEW } from 'src/views/listing-videos.view';
@@ -26,6 +28,19 @@ export default definePageLayout(
     {
       fieldsViewId: LISTING_FIELDS_VIEW,
       extraTabs: [
+        // The البوست tab (#99): the brother drops his edited files here, sees each one's Facebook problems,
+        // and the draft posts they went into.
+        listTab(KEY, 'post', 'البوست', 'IconSpeakerphone', 140, [
+          {
+            universalIdentifier: uid(`${KEY}.widget.postUpload`),
+            title: 'ارفع ملفات البوست',
+            type: 'FIELDS',
+            gridPosition: { row: 0, column: 0, rowSpan: 1, columnSpan: 12 },
+            configuration: { configurationType: 'FIELDS', viewUniversalIdentifier: LISTING_POST_UPLOAD_VIEW } as never,
+          },
+          relationTable(KEY, 'postMedia', LISTING_B9.media, LISTING_POST_MEDIA_VIEW, 'ملفات البوست', 1),
+          relationTable(KEY, 'postDrafts', LISTING_B9.posts, LISTING_POSTS_VIEW, 'البوستات', 2),
+        ]),
         listTab(KEY, 'vivia', 'فيفيا', 'IconRobot', 150, [
           fieldValue(KEY, LISTING_B9.viviaReady, 'جاهز لفيفيا', 0),
           fieldValue(KEY, LISTING_B9.viviaMissing, 'الناقص', 1),

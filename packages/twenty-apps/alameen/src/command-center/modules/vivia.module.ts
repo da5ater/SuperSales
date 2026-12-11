@@ -30,6 +30,8 @@ export const vivia = defineModule({
       follows: {
         'media.checksum': 'media-file writes it once per changed file, and its nightly run handles at most 50 media',
         'media.*': 'media-file destroys one duplicate and restores at most its one twin per uploaded file',
+        'media.stage': 'post-publish flips the files of one post, at most ten, once per publish',
+        'media.visibility': 'post-publish flips the files of one post, at most ten, once per publish',
       },
     },
     mediaFile: {
