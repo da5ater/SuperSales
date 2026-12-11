@@ -175,6 +175,23 @@ of the trash with status اتشالت (DISMISSED), where no purge reaches it. It
 on the buyer's page. A Match whose wish, buyer or offer is in the trash too stays in the trash. Left open:
 a Match destroyed from the trash view within the five minutes before the next run is matched again.
 
+A buyer gets one Match per offer: when two of their wishes fit the same listing or sighting, the first one
+planned gets it, and a pair already matched from another wish (trashed ones included) gets no new one.
+
+### Offered log (الترشيحات, #65)
+
+A Proposal (ترشيح) records a listing proposed to a buyer: when (اترشح يوم) and their answer (رده: لسه مردش,
+مهتم, مش مهتم), with a note. It is logged three ways: اتعرضت عليه on a new match in القرارات logs it at once;
+a match moved to اتعرضت عليه, مهتم or مش مهتم on its own page is logged by the next match run, dated when the
+match last changed, with the answer its status stands for; and anyone can add one by hand from the menu, the
+listing's الترشيحات tab or the buyer's العميل tab, for an offer made outside a match. A Proposal's id comes
+from its match (`uid('proposal.match.<match>')`), so a double click or a rerun logs one, and one a person
+trashed is not made again. The match jobs read every live proposed pair: a buyer is never matched again to a
+listing proposed to them, and a NEW match whose listing was proposed by hand turns OFFERED so اليوم stops
+asking. Other buyers still get the listing. The answer is the person's: no job changes a Proposal once it is
+made. A Proposal made with New has no name until the next match run names it "buyer ← listing". Sightings are
+not logged: the log is of our listings. A Proposal deleted to the trash no longer blocks the pair.
+
 Money in another currency is never read as "no budget" or "no price": a wish whose budget (or an
 installments buyer's down-payment cap) is in another currency matches nothing, and an offer priced in
 another currency matches marked بعملة تانية (OTHER_CURRENCY).
@@ -250,6 +267,23 @@ the deal; without one it is ignored.
 Twenty 2.9 failed the whole install when the Deal page had a relation card for its payments (one-to-many to
 an object created in the same install); the payments are a table tab instead, like the Property's price
 history.
+
+## Offer variables (المتغيرات)
+
+A Variable (متغير) is one thing we change in the offer or the talk to see if it sells better: a viewing fee,
+a script line, free photos for the seller (B12, #51, the vault's `04 Variables` notes). Before a test starts it
+gets the rule that keeps it (نثبته لو), the rule that drops it (نلغيه لو) and the day to decide (نراجعه بعد);
+its status goes فكرة, بنجربه, then ثبتناه or لغيناه, set only by a person. سجل التجربة is free text for what
+happened along the way.
+
+Which variables were live is recorded per Deal and per Call: a DealVariable or CallVariable row, added from
+the المتغيرات tab of the deal or call page, with an optional note. The variable's page lists those deals and
+calls in its الصفقات and المكالمات tabs and counts them in the footer, so keep or drop is judged from the
+deals it ran on. A row is destroyed with its deal, call or variable. Twenty's trash does not cascade, so the
+`variable-rows` job (`src/jobs/variable-rows.ts`, every 5 minutes) hides a row while its deal, call or variable
+is in the trash and shows it again on restore; until it runs, a trashed deal still counts. Its only write is the
+row's ظاهر. The تحت التجربة view lists the variables under test by the day to decide. Tables, not relation cards: a card of a
+one-to-many to an object made in the same install fails it (see Deals).
 
 ## Reports (الفلوس and القمع)
 

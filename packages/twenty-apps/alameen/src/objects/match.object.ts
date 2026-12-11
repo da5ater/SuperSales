@@ -13,7 +13,8 @@ const F = MATCH.field;
 
 // A Wish met by a Listing or a Sighting (exactly one of the two). Only the match jobs create one, by an id
 // derived from the wish and the offer (src/jobs/match.ts), so a pair matches once ever: a Match someone
-// trashed is never made again, and no job updates a Match. Its status is the person's from then on.
+// trashed is never made again. Its status is the person's from then on, except two job writes: a trashed one
+// comes back as اتشالت, and a NEW one whose listing was proposed to the buyer by hand turns اتعرضت عليه (#65).
 export default defineObject({
   universalIdentifier: MATCH.object,
   nameSingular: 'match',
