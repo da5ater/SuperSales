@@ -21,6 +21,8 @@ import { pulseSteps } from './pulse.mjs';
 import { rtlSteps } from './rtl.mjs';
 import { variablesSteps } from './variables.mjs';
 import { viewsSteps } from './views.mjs';
+import { RULES } from './scope-map.mjs';
+import { changedFiles, describePlan, fileChecks, selectGroups, stepsFor } from './scope.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -108,7 +110,7 @@ const baseProbe = {
     await removeEventsAbout(ids);
   },
 };
-const STEPS = [
+const people = [
   {
     name: 'sign-in',
     async run({ page, expect }) {
@@ -199,23 +201,30 @@ const STEPS = [
       await shot(page, 'delete-person');
     },
   },
-  ...listings,
-  ...ours,
-  ...leads,
-  ...offered,
-  ...events,
-  ...decisions,
-  ...brokers,
-  ...leadLifecycle,
-  ...deals,
-  ...variables,
-  ...views,
-  ...reports,
-  ...rtl,
-  ...listingMedia,
-  ...posts,
-  ...pulse,
 ];
+
+// Step groups in run order. A group is a feature of features/ (the name scope-map.mjs uses); `--changed` runs the
+// groups a change can affect, and the full pass runs them all.
+const GROUPS = {
+  people,
+  listings,
+  'make-it-ours': ours,
+  leads,
+  offered,
+  events,
+  decisions,
+  brokers,
+  'lead-lifecycle': leadLifecycle,
+  deals,
+  variables,
+  views,
+  reports,
+  rtl,
+  'listing-media': listingMedia,
+  posts,
+  pulse,
+};
+const STEPS = Object.entries(GROUPS).flatMap(([group, steps]) => steps.map((step) => ({ ...step, group })));
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
 function zw(text) {
@@ -262,17 +271,50 @@ async function doctor() {
   }
 }
 
-async function main() {
-  await doctor();
-  if (process.argv.includes('--doctor')) return;
+// Which steps this run takes: all, `--only a,b`, or `--changed [<base>]` (the groups the changed files can affect).
+// Prints why for --changed; `--plan` stops after that.
+function selectSteps(args) {
+  const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+  if (args.includes('--only') && args.includes('--changed')) {
+    console.error('FAIL: --only and --changed pick steps two ways; use one');
+    process.exit(2);
+  }
+  if (args.includes('--changed')) {
+    for (const rule of RULES) {
+      for (const group of rule.groups) {
+        if (group !== '*' && !(group in GROUPS)) throw new Error(`scope-map.mjs: "${rule.glob}" names unknown group "${group}". Groups: ${Object.keys(GROUPS).join(', ')}`);
+      }
+    }
+    const next = value('--changed');
+    const base = next && !next.startsWith('--') ? next : 'origin/develop';
+    const selection = selectGroups(changedFiles(base), RULES, fileChecks(base));
+    for (const line of describePlan(selection, base)) console.log(line);
+    const names = selection.full ? STEPS.map((s) => s.name) : stepsFor(STEPS, selection.groups);
+    console.log(`${names.length} of ${STEPS.length} steps: ${names.join(', ')}`);
+    return STEPS.filter((s) => names.includes(s.name));
+  }
   // --only a,b runs those steps in list order, e.g. --only sign-in,sidebar-order.
-  const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
+  const only = value('--only') ?? null;
   const names = only?.split(',') ?? [];
   const selected = STEPS.filter((s) => !only || names.includes(s.name));
   if (!selected.length || selected.length !== (only ? names.length : STEPS.length)) {
     console.error(`FAIL: --only ${only ?? '(missing name)'} names no step or an unknown one. Steps: ${STEPS.map((s) => s.name).join(', ')}`);
     process.exit(2);
   }
+  return selected;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  // --plan needs no stack: it prints the selection and stops (--plan alone means --changed).
+  if (args.includes('--plan')) {
+    const planned = selectSteps(args.includes('--changed') || args.includes('--only') ? args : [...args, '--changed']);
+    if (!args.includes('--changed')) console.log(`${planned.length} of ${STEPS.length} steps: ${planned.map((s) => s.name).join(', ')}`);
+    return;
+  }
+  await doctor();
+  if (args.includes('--doctor')) return;
+  const selected = selectSteps(args);
   mkdirSync(ART, { recursive: true });
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

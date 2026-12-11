@@ -55,11 +55,17 @@ node_run() {
   (cd "$SERVER_DIR" && node "$@")
 }
 build() {
-  log "building $1 (first build takes minutes)"
   local stamp; stamp="$(src_stamp "$1")"
+  if ! $REBUILD && cache_restore "$1" "$stamp"; then
+    echo "$stamp" > "$RUN_DIR/$1.stamp"
+    log "reused $1 build $stamp"
+    return 0
+  fi
+  log "building $1 (first build takes minutes)"
   (cd "$REPO_ROOT" && npx nx build "$2" --skip-nx-cache >"$RUN_DIR/build-$1.log" 2>&1) \
     || { tail -n 30 "$RUN_DIR/build-$1.log" >&2; die "$1 build failed (log: $RUN_DIR/build-$1.log)"; }
   echo "$stamp" > "$RUN_DIR/$1.stamp"
+  cache_store "$1" "$2" "$stamp" "$([ "$1" = server ] && echo "$SERVER_OUT" || echo "$FRONT_OUT")"
 }
 if $REBUILD || stale_build server "$SERVER_OUT"; then
   is_running server && log "server build is stale: stopping server and worker"
