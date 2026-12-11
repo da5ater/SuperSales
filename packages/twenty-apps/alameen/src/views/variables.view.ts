@@ -8,7 +8,7 @@ const F = VARIABLE.field;
 const KEY = 'view.variables';
 export const VARIABLES_VIEW = uid(KEY);
 
-// Every variable with its rules, the one due for a decision first.
+// Every variable with its rules, the newest first; تحت التجربة lists the ones under test by their check day.
 export default defineView({
   universalIdentifier: VARIABLES_VIEW,
   name: 'المتغيرات',
@@ -18,5 +18,5 @@ export default defineView({
   icon: 'IconFlask',
   position: 0,
   fields: columns(KEY, [F.name, F.status, F.checkAfter, F.keepRule, F.dropRule, F.createdAt]),
-  sorts: [sortBy(KEY, F.checkAfter, ViewSortDirection.ASC)],
+  sorts: [sortBy(KEY, F.createdAt, ViewSortDirection.DESC)],
 });

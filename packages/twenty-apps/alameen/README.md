@@ -262,7 +262,10 @@ happened along the way.
 Which variables were live is recorded per Deal and per Call: a DealVariable or CallVariable row, added from
 the المتغيرات tab of the deal or call page, with an optional note. The variable's page lists those deals and
 calls in its الصفقات and المكالمات tabs and counts them in the footer, so keep or drop is judged from the
-deals it ran on. A row goes when its deal, call or variable is deleted. Tables, not relation cards: a card of a
+deals it ran on. A row is destroyed with its deal, call or variable. Twenty's trash does not cascade, so the
+`variable-rows` job (`src/jobs/variable-rows.ts`, every 5 minutes) hides a row while its deal, call or variable
+is in the trash and shows it again on restore; until it runs, a trashed deal still counts. Its only write is the
+row's ظاهر. The تحت التجربة view lists the variables under test by the day to decide. Tables, not relation cards: a card of a
 one-to-many to an object made in the same install fails it (see Deals).
 
 ## Reports (الفلوس and القمع)

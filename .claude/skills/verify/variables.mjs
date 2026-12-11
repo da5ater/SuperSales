@@ -16,7 +16,7 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     callNote: `ملاحظة مكالمة تجربة ${run}`,
   };
   const ids = { variable: null, deal: null, otherDeal: null, call: null };
-  const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
   const idByName = async (plural, name) =>
@@ -88,7 +88,9 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     };
     const named = (names) => `name: { in: ${JSON.stringify(names)} }`;
     const variables = await remove('variables', 'Variables', named([probe.variable]));
-    const ofProbe = variables.length ? `variableId: { in: ${JSON.stringify(variables)} }` : named([probe.dealNote, probe.callNote]);
+    // By note too: a run that failed before the variable was picked leaves a row with a note and no variable.
+    const notes = named([probe.dealNote, probe.callNote]);
+    const ofProbe = variables.length ? `or: [{ ${notes} }, { variableId: { in: ${JSON.stringify(variables)} } }]` : notes;
     const touched = [
       ...(await remove('dealVariables', 'DealVariables', ofProbe)),
       ...(await remove('callVariables', 'CallVariables', ofProbe)),
@@ -172,6 +174,37 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openTab(page, 'المكالمات');
         await expectText(page, probe.call, 'the variable page lists the call');
         await expectCount(page, 1, 'the variable page, المكالمات');
+      },
+    },
+    {
+      // Twenty's trash does not cascade: a trashed deal keeps its variable row, so the variable-rows job hides the
+      // row and the page counts 1 deal; restoring the deal shows it again. A second run writes nothing.
+      name: 'variables-trashed-deal',
+      async run({ page }) {
+        const variableRows = async () => {
+          const summary = await runJob('variable-rows');
+          if (summary?.written?.dealRows === undefined) throw new Error(`variable-rows returned ${JSON.stringify(summary)}`);
+          return summary.written;
+        };
+        await variableRows();
+        await gql(`mutation { deleteDeal(id: "${ids.otherDeal}") { id } }`);
+        const hidden = await variableRows();
+        if (hidden.dealRows !== 1) throw new Error(`after trashing a deal variable-rows wrote ${hidden.dealRows} deal rows, expected 1`);
+        await openRecord(page, 'variable', ids.variable, 'نثبته لو');
+        await openTab(page, 'الصفقات');
+        await expectText(page, probe.deal, 'the variable page still lists the live deal');
+        await expectCount(page, 1, 'the variable page with one of its deals in the trash');
+        if (await page.getByText(probe.otherDeal, { exact: true }).count()) throw new Error('the variable page lists the trashed deal');
+        await shot(page, 'variables-trashed-deal');
+
+        await gql(`mutation { restoreDeal(id: "${ids.otherDeal}") { id } }`);
+        const shown = await variableRows();
+        if (shown.dealRows !== 1) throw new Error(`after restoring the deal variable-rows wrote ${shown.dealRows} deal rows, expected 1`);
+        const again = await variableRows();
+        if (again.dealRows || again.callRows) throw new Error(`a second variable-rows run wrote ${JSON.stringify(again)}; it must write none`);
+        await openRecord(page, 'variable', ids.variable, 'نثبته لو');
+        await openTab(page, 'الصفقات');
+        await expectCount(page, 2, 'the variable page after the deal was restored');
       },
     },
     {

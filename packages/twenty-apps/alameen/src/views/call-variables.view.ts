@@ -14,5 +14,5 @@ export default defineView({
   type: ViewType.TABLE,
   icon: 'IconFlask',
   position: 0,
-  fields: columns(KEY, [F.name, F.variable, F.call, F.createdAt]),
+  fields: columns(KEY, [F.name, F.variable, F.call, F.shown, F.createdAt]),
 });

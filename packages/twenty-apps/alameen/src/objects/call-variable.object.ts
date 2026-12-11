@@ -6,7 +6,8 @@ import { CALL, CALL_B12, CALL_VARIABLE, VARIABLE } from 'src/ids';
 const F = CALL_VARIABLE.field;
 
 // A variable that was live on one call: the المكالمة page's المتغيرات tab adds these, the variable page counts them.
-// Removing either side removes the row.
+// Destroying either side destroys the row. Twenty's trash does not cascade, so the variable-rows job keeps `shown`
+// false while the المكالمة or the variable is in the trash, and the tabs and counts list shown rows only.
 export default defineObject({
   universalIdentifier: CALL_VARIABLE.object,
   nameSingular: 'callVariable',
@@ -20,6 +21,16 @@ export default defineObject({
     nullable(F.name, 'name', FieldType.TEXT, 'ملاحظة', 'IconAbc'),
     manyToOne(F.call, 'call', 'المكالمة', 'IconPhoneCall', { object: CALL.object, field: CALL_B12.variables }, OnDeleteAction.CASCADE),
     manyToOne(F.variable, 'variable', 'المتغير', 'IconFlask', { object: VARIABLE.object, field: VARIABLE.field.callVariables }, OnDeleteAction.CASCADE),
+    {
+      universalIdentifier: F.shown,
+      name: 'shown',
+      type: FieldType.BOOLEAN,
+      label: 'ظاهر',
+      icon: 'IconEye',
+      description: 'محسوب: لا لو المكالمة أو المتغير في سلة المحذوفات',
+      isNullable: false,
+      defaultValue: true,
+    },
     ...arabicDefaultFields(F),
   ],
 });

@@ -23,3 +23,11 @@ export const sortBy = (viewId: string, fieldId: string, direction: ViewSortDirec
   fieldMetadataUniversalIdentifier: fieldId,
   direction,
 });
+
+// A variable row (B12) whose deal, call or variable is in the trash is hidden by the variable-rows job.
+export const shownOnly = (viewId: string, fieldId: string) => ({
+  universalIdentifier: uid(`${viewId}.filter.shown`),
+  fieldMetadataUniversalIdentifier: fieldId,
+  operand: ViewFilterOperand.IS,
+  value: 'true',
+});

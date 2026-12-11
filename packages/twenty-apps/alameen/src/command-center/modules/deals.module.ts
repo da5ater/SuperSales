@@ -1,8 +1,9 @@
 import { defineModule } from 'src/command-center/contract';
-import { LOGIC_FUNCTION } from 'src/ids';
+import { LOGIC_FUNCTION, LOGIC_FUNCTION_B12 } from 'src/ids';
 
 // Deals and their money (B8). No events yet (B11 adds them); the deal-money job writes each derived field
-// below, one by one, so a later trigger on a deal's terms stays legal.
+// below, one by one, so a later trigger on a deal's terms stays legal. The variable-rows job (B12) writes only
+// whether a variable row of a deal or call is shown.
 export const deals = defineModule({
   id: 'deals',
   label: 'الصفقات والفلوس',
@@ -12,7 +13,7 @@ export const deals = defineModule({
   commands: {},
   decisions: {},
   reactions: {},
-  health: { functions: [LOGIC_FUNCTION.dealMoney] },
+  health: { functions: [LOGIC_FUNCTION.dealMoney, LOGIC_FUNCTION_B12.variableRows] },
   writes: [
     'deal.buyerExpected',
     'deal.buyerCollected',
@@ -30,5 +31,7 @@ export const deals = defineModule({
     'deal.monthsToSell',
     'deal.partnerShareAmount',
     'deal.realtorShareAmount',
+    'dealVariable.shown',
+    'callVariable.shown',
   ],
 });
