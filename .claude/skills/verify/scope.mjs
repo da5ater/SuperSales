@@ -1,0 +1,105 @@
+// Picks the verify steps a change can affect (`verify.mjs --changed`). The data lives in scope-map.mjs; this file
+// only matches changed paths against it, so a new feature adds a map row and no code.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+export const ALL = '*';
+
+// A glob as a RegExp: `**` crosses folders, `*` and `?` stay inside one, `{a,b}` is a choice (empty allowed).
+export const globToRegExp = (glob) => {
+  const part = (g) =>
+    g
+      .split(/(\*\*\/?|\*|\?)/)
+      .map((t) => (t === '**/' ? '(?:.*/)?' : t === '**' ? '.*' : t === '*' ? '[^/]*' : t === '?' ? '[^/]' : t.replace(/[.+^$()|[\]\\]/g, '\\$&')))
+      .join('');
+  return new RegExp('^' + glob.split(/(\{[^}]*\})/).map((p) => (p.startsWith('{') ? `(?:${p.slice(1, -1).split(',').map(part).join('|')})` : part(p))).join('') + '$');
+};
+
+// The files a change touches: `<base>...HEAD` plus uncommitted work, or exactly the range when `base` has `..`.
+export const changedFiles = (base, git = (args) => execFileSync('git', args, { encoding: 'utf8' })) => {
+  const lines = (out) => out.split('\n').filter(Boolean);
+  if (base.includes('..')) return lines(git(['diff', '--name-only', base]));
+  return [...new Set([
+    ...lines(git(['diff', '--name-only', `${base}...HEAD`])),
+    ...lines(git(['diff', '--name-only', 'HEAD'])),
+    ...lines(git(['ls-files', '--others', '--exclude-standard'])),
+  ])].sort();
+};
+
+// Lines of verify.mjs that only register a step module: its import, its `xSteps({...})` call, its entry in GROUPS (or
+// `...group,` in the older flat list) and the failure-cleanup list. Registering a module cannot change what another group does.
+const REGISTRATION = [
+  /^\s*$/,
+  /^import \{[^}]*\} from '\.\/[\w-]+\.mjs';$/,
+  /^const \w+ = \w+Steps\(\{[^}]*\}\);$/,
+  /^  (?:'[\w-]+'|\w+)(?:: \w+)?,$/,
+  /^  \.\.\.\w+,$/,
+  /^\s*for \(const steps of \[[\w, ]*\]\) \{$/,
+];
+export const onlyRegisters = (diff) =>
+  diff.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l)).every((l) => REGISTRATION.some((re) => re.test(l.slice(1))));
+
+// A diff with no removed line: new constants or declarations only, nothing existing rewritten.
+export const onlyAdds = (diff) => !diff.split('\n').some((l) => /^-(?!--)/.test(l));
+
+// What the git history says about a changed file, for rows that carve out a harmless kind of change: a JSON file
+// whose only change is some keys (the app's version bump), and verify.mjs when it only registers step modules.
+export const fileChecks = (base, git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 26 })) => {
+  const range = base.includes('..');
+  const [from, to = 'HEAD'] = range ? base.split(/\.{2,3}/) : [base];
+  const before = git(['merge-base', from, to]).trim();
+  const diff = (file) => git(['diff', '-U0', ...(range ? [base] : [before]), '--', file]);
+  return {
+    sameIgnoring(file, ignoreKeys) {
+      try {
+        const strip = (text) => { const json = JSON.parse(text); for (const k of ignoreKeys) delete json[k]; return JSON.stringify(json); };
+        const newer = range ? git(['show', `${to}:${file}`]) : readFileSync(file, 'utf8');
+        return strip(git(['show', `${before}:${file}`])) === strip(newer);
+      } catch { return false; }
+    },
+    onlyRegisters: (file) => onlyRegisters(diff(file)),
+    onlyAdds: (file) => onlyAdds(diff(file)),
+  };
+};
+
+// What to run for `files`: each file's first matching rule gives its groups; no rule or a rule of ALL means the
+// full pass. Returns { full: { file, why } | null, mapped: [{ file, groups, why }], groups: [name] }.
+export const selectGroups = (files, rules, checks = {}) => {
+  const compiled = rules.map((rule) => ({ ...rule, re: globToRegExp(rule.glob) }));
+  const mapped = [];
+  for (const file of files) {
+    const rule = compiled.find((r) => r.re.test(file));
+    if (!rule) return { full: { file, why: 'unmapped' }, mapped, groups: [] };
+    if (rule.ignoreKeys && checks.sameIgnoring?.(file, rule.ignoreKeys)) {
+      mapped.push({ file, groups: [], why: `only ${rule.ignoreKeys.join(', ')} changed` });
+      continue;
+    }
+    if (rule.additiveOnly && checks.onlyAdds?.(file)) {
+      mapped.push({ file, groups: [], why: 'only adds lines; what uses an addition maps on its own row' });
+      continue;
+    }
+    if (rule.registersOnly && checks.onlyRegisters?.(file)) {
+      mapped.push({ file, groups: [], why: 'only registers step modules; each module maps on its own row' });
+      continue;
+    }
+    if (rule.groups.includes(ALL)) return { full: { file, why: `shared (${rule.why})` }, mapped, groups: [] };
+    mapped.push({ file, groups: rule.groups, why: rule.why });
+  }
+  return { full: null, mapped, groups: [...new Set(mapped.flatMap((m) => m.groups))] };
+};
+
+// The steps of `groups` in list order, with `sign-in` always first; a step carries its group.
+export const stepsFor = (steps, groups, signIn = 'sign-in') =>
+  steps.filter((s) => s.name === signIn || groups.includes(s.group)).map((s) => s.name);
+
+export const describePlan = (selection, base) => {
+  const lines = [];
+  if (selection.full) {
+    lines.push(`full pass: ${selection.full.file} is ${selection.full.why === 'unmapped' ? 'unmapped' : selection.full.why}`);
+    return lines;
+  }
+  lines.push(`changed vs ${base}: ${selection.mapped.length} file(s)`);
+  for (const m of selection.mapped) lines.push(`  ${m.file} -> ${m.groups.length ? m.groups.join(', ') : '(no step)'}  [${m.why}]`);
+  lines.push(selection.groups.length ? `groups: ${selection.groups.join(', ')}` : 'no step group is affected: running sign-in only');
+  return lines;
+};
