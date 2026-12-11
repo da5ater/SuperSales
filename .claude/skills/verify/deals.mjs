@@ -4,6 +4,7 @@
 // median moving with a closed deal, and the SUM of what is still owed. Every probe name is unique per run and
 // the last step soft-deletes them.
 import { OURS, workspaceApi } from './api.mjs';
+import { newRecord } from './new-record.mjs';
 
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 const MONEY = '{ amountMicros currencyCode }';
@@ -94,9 +95,7 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   // New on a list page: Twenty saves the record empty, then the name typed into it.
   const createFromIndex = async (page, labelSingular, placeholder, name) => {
-    const created = page.waitForResponse((r) => r.url().endsWith('/graphql') && /"operationName":"CreateOne/.test(r.request().postData() ?? ''));
-    await page.getByRole('button', { name: `Create new ${labelSingular}` }).click();
-    await created;
+    await newRecord(page, () => page.getByRole('button', { name: `Create new ${labelSingular}` }).click());
     await page.getByPlaceholder(placeholder).waitFor();
     await page.keyboard.type(name);
     await page.keyboard.press('Enter');

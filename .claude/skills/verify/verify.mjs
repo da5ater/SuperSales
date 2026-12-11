@@ -14,6 +14,7 @@ import { listingMediaSteps } from './listing-media.mjs';
 import { postsSteps } from './posts.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
+import { newRecord } from './new-record.mjs';
 import { offeredSteps } from './offered.mjs';
 import { reportsSteps } from './reports.mjs';
 import { pulseSteps } from './pulse.mjs';
@@ -145,10 +146,8 @@ const people = [
   {
     name: 'create-person',
     async run({ page, expect }) {
-      // A name typed while Twenty is still creating the row can be lost (the row stays nameless): wait for the create.
-      const created = page.waitForResponse((r) => r.url().endsWith('/graphql') && (r.request().postData() ?? '').includes('createPerson'));
-      await page.getByRole('button', { name: PEOPLE.create }).click();
-      await created;
+      // A name typed before Twenty has finished its create and its own reload of the table can be lost (new-record.mjs).
+      await newRecord(page, () => page.getByRole('button', { name: PEOPLE.create }).click());
       const first = page.getByPlaceholder(zw('First name'));
       await first.fill(person.first);
       await page.keyboard.press('Tab'); // the name is one composite field: Tab moves first name to last name

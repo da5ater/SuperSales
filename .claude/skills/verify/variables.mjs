@@ -2,6 +2,7 @@
 // added as live on a Deal and on a Call from their المتغيرات tabs, and the Variable page counting its deals and
 // calls. Every probe name is unique per run and the last step soft-deletes them.
 import { OURS, workspaceApi } from './api.mjs';
+import { newRecord } from './new-record.mjs';
 
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 
@@ -104,9 +105,7 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(FRONT);
         await page.getByText('المتغيرات', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/variables/);
-        const created = page.waitForResponse((r) => r.url().endsWith('/graphql') && /"operationName":"CreateOne/.test(r.request().postData() ?? ''));
-        await page.getByRole('button', { name: 'Create new متغير' }).click();
-        await created;
+        await newRecord(page, () => page.getByRole('button', { name: 'Create new متغير' }).click());
         await page.getByPlaceholder('المتغير').waitFor();
         await page.keyboard.type(probe.variable);
         await page.keyboard.press('Enter');

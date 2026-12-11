@@ -2,6 +2,7 @@
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
 // area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
 import { OURS, TEST, workspaceApi } from './api.mjs';
+import { newRecord } from './new-record.mjs';
 import { openTab } from './tabs.mjs';
 
 export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -94,7 +95,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.getByRole('listbox').getByText(recordName, { exact: true }).click();
   };
   const createFromIndex = async (page, labelSingular, name) => {
-    await page.getByRole('button', { name: `Create new ${labelSingular}` }).click();
+    await newRecord(page, () => page.getByRole('button', { name: `Create new ${labelSingular}` }).click());
     await page.getByPlaceholder(/الاسم|وصف/).waitFor();
     await page.keyboard.type(name);
     await page.keyboard.press('Enter');
