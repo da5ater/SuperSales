@@ -16,7 +16,7 @@ between machines: the box is the only leader (#42).
 
 ## Plug your server here
 
-These need you (an account, a card). Everything after step 3 is one command.
+Steps 1 to 3 need you (an account, a card). Step 4 is the one command that installs everything.
 
 1. **Hetzner account.** Sign up at console.hetzner.cloud, make a project (any name), and under
    Security > SSH keys add your laptop's public key: `cat ~/.ssh/id_ed25519.pub` (make one with
@@ -41,6 +41,7 @@ These need you (an account, a card). Everything after step 3 is one command.
 
    ```bash
    ssh root@49.12.34.56 cat /root/.ssh/alameen_backup.pub | ssh -p 23 u123456@u123456.your-storagebox.de install-ssh-key
+   # it asks for the Storage Box password (Hetzner shows it when you create the box or reset it)
    ssh root@49.12.34.56 /opt/alameen/backup.sh && ssh root@49.12.34.56 /opt/alameen/backup.sh --test-restore
    ```
 
@@ -80,8 +81,8 @@ off-box backups) are also kept on your laptop in `~/.config/alameen-server/root@
 Copy that file into your password manager too: a lost laptop and a lost box together lose the backups.
 On a brand-new box after a loss, copy the folder to the new address
 (`cp -r ~/.config/alameen-server/root@<old-ip> ~/.config/alameen-server/root@<new-ip>`), run deploy.sh
-with the same backup variables (the new box starts from those secrets), then on the box
-`./restore.sh latest`.
+with the same backup variables (the new box starts from those secrets), install the new box's backup key
+(step 5 again; deploy.sh prints the command), then on the box `./restore.sh latest`.
 
 ## Day to day
 
@@ -91,6 +92,9 @@ ssh root@<ip> docker compose -f /opt/alameen/compose.yml logs --tail 100 server 
 ssh root@<ip> systemctl list-timers alameen-backup.timer           # last and next backup
 ssh root@<ip> journalctl -u alameen-backup --since yesterday
 ```
+
+Nothing alerts you when a nightly backup fails. Look once a week: `systemctl list-timers` shows when it
+last ran, and every deploy.sh run prints the last nightly result (`success` with its time).
 
 ## Sizing (measured)
 

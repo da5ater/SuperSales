@@ -36,6 +36,8 @@ dc exec -T db pg_dump -U postgres -d default -Fc >"$SAFE/db.dump" || die "could 
 dc run --rm --no-deps -T --entrypoint tar server -C /app/packages/twenty-server/.local-storage -czf - . >"$SAFE/storage.tgz" 2>/dev/null \
   || die "could not save the current files first"
 log "current state saved in $SAFE (undo: ./restore.sh dir:$SAFE)"
+# Each copy is a whole dump plus every file: keep the 5 newest on the 40 GB disk.
+ls -1d /opt/alameen/backups/before-restore-* | head -n -5 | xargs -r rm -rf
 
 dc stop caddy worker server >/dev/null 2>&1
 dc exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qc 'DROP DATABASE "default" WITH (FORCE)' -c 'CREATE DATABASE "default"' \
@@ -43,7 +45,7 @@ dc exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qc 'DROP DATABASE
 dc exec -T db pg_restore -U postgres -d default --no-owner <"$SRC/db.dump" >"$SAFE/pg_restore.log" 2>&1 \
   || die "pg_restore failed ($SAFE/pg_restore.log); the stack is stopped. Undo: ./restore.sh dir:$SAFE"
 dc run --rm --no-deps -T --entrypoint sh server -c 'find /app/packages/twenty-server/.local-storage -mindepth 1 -delete && tar -C /app/packages/twenty-server/.local-storage -xzf -' \
-  <"$SRC/storage.tgz" || die "could not restore uploaded files"
+  <"$SRC/storage.tgz" || die "could not restore uploaded files; the stack is stopped. Undo: ./restore.sh dir:$SAFE"
 # Redis holds the old database's cached metadata; flushing also drops the cron trigger, scheduled again below.
 dc exec -T redis redis-cli FLUSHALL >/dev/null
 dc up -d --wait >/dev/null 2>&1 || die "the stack did not come back up"

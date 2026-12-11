@@ -91,8 +91,10 @@ else
   docker save "$IMAGE" | zstd -q -T0 -3 | box 'zstd -q -d | docker load -q' >/dev/null || die "could not send the image"
 fi
 
+caddyfile_changed=""
 for f in compose.yml Caddyfile backup.sh restore.sh; do
-  box "cat > /opt/alameen/$f.new && if cmp -s /opt/alameen/$f.new /opt/alameen/$f; then rm /opt/alameen/$f.new; else mv /opt/alameen/$f.new /opt/alameen/$f; fi" <"$HERE/$f"
+  changed="$(box "cat > /opt/alameen/$f.new && if cmp -s /opt/alameen/$f.new /opt/alameen/$f; then rm /opt/alameen/$f.new; else mv /opt/alameen/$f.new /opt/alameen/$f; echo changed; fi" <"$HERE/$f")"
+  if [ "$f" = Caddyfile ] && [ -n "$changed" ]; then caddyfile_changed=1; fi
 done
 box 'chmod 0700 /opt/alameen/backup.sh /opt/alameen/restore.sh'
 
@@ -104,8 +106,10 @@ if ! box "test -s /opt/alameen/.env" && [ -s "$STATE/box-secrets.env" ]; then
   box "umask 077; cat > /opt/alameen/.env" <"$STATE/box-secrets.env"
   log "new box: its .env starts from this laptop's saved secrets (same backups password and APP_SECRET)"
 fi
-prev_image="$(box "grep '^ALAMEEN_IMAGE=' /opt/alameen/.env 2>/dev/null | cut -d= -f2" || true)"
-box "bash -s" <<EOF || die "could not write /opt/alameen/.env"
+# HEALTHY_IMAGE is written only once a deploy's stack came up healthy, so a rerun after a failed upgrade
+# (half-migrated database, dropped ssh) still sees an upgrade and takes another dated copy first.
+prev_image="$(box "f=/opt/alameen/.env; grep -s '^HEALTHY_IMAGE=' \$f || grep -s '^ALAMEEN_IMAGE=' \$f" | cut -d= -f2 || true)"
+new_backup_key="$(box "bash -s" <<EOF
 set -euo pipefail
 cd /opt/alameen; umask 077; touch .env
 setkey() { if grep -q "^\$1=" .env; then sed -i "s|^\$1=.*|\$1=\$2|" .env; else echo "\$1=\$2" >>.env; fi; }
@@ -117,7 +121,7 @@ setkey TLS_MODE '$TLS_MODE'
 if [ -n '${ALAMEEN_BACKUP_SSH:-}' ]; then
   spec='${ALAMEEN_BACKUP_SSH:-}'; userhost="\${spec%:*}"; port="\${spec##*:}"
   install -d -m 0700 /root/.ssh
-  [ -f /root/.ssh/alameen_backup ] || ssh-keygen -q -t ed25519 -N '' -C alameen-backup -f /root/.ssh/alameen_backup
+  [ -f /root/.ssh/alameen_backup ] || { ssh-keygen -q -t ed25519 -N '' -C alameen-backup -f /root/.ssh/alameen_backup; echo new; }
   printf 'Host alameen-backup\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile /root/.ssh/alameen_backup\n  StrictHostKeyChecking accept-new\n' \
     "\${userhost#*@}" "\${userhost%@*}" "\$port" >/root/.ssh/config.alameen
   if ! grep -qx 'Include /root/.ssh/config.alameen' /root/.ssh/config 2>/dev/null; then
@@ -126,6 +130,7 @@ if [ -n '${ALAMEEN_BACKUP_SSH:-}' ]; then
   fi
 fi
 EOF
+)" || die "could not write /opt/alameen/.env"
 (umask 077; box "grep -E '$SECRET_KEYS' /opt/alameen/.env" >"$STATE/box-secrets.env.new") && mv "$STATE/box-secrets.env.new" "$STATE/box-secrets.env" \
   || die "could not save the box's secrets on this laptop"
 
@@ -150,6 +155,9 @@ fi
 log "starting the stack (the server migrates first; an upgrade can take minutes)"
 dc_box "up -d --wait --wait-timeout 900 --remove-orphans" >"$STATE/compose-up.log" 2>&1 \
   || { tail -n 20 "$STATE/compose-up.log" >&2; dc_box "logs --tail 40 server" >&2 || true; die "the stack did not become healthy"; }
+# A file bind mount keeps the old inode, so a changed Caddyfile reaches Caddy only through a new container.
+[ -z "$caddyfile_changed" ] || dc_box "up -d --force-recreate --no-deps caddy" >/dev/null 2>&1 || die "could not restart caddy"
+box "cd /opt/alameen && if grep -q '^HEALTHY_IMAGE=' .env; then sed -i 's|^HEALTHY_IMAGE=.*|HEALTHY_IMAGE=$IMAGE|' .env; else echo 'HEALTHY_IMAGE=$IMAGE' >>.env; fi"
 
 if [ "$(dc_box "exec -T redis redis-cli exists bull:cron-queue:repeat:CronTriggerCronJob" | tr -d '\r')" != 1 ]; then
   dc_box "exec -T server node dist/command/command cron:trigger:start-cron-trigger" >"$STATE/cron.log" 2>&1 \
@@ -233,11 +241,20 @@ for i in $(seq 1 60); do
   sleep 2
 done
 backup_note="off the box: $(box "grep -q '^RESTIC_REPOSITORY=.' /opt/alameen/.env && echo on || echo 'NOT SET (README: Backups off the box)'")"
+last_backup="$(box "systemctl show alameen-backup.service -p Result -p ExecMainExitTimestamp --value | paste -sd ' '" 2>/dev/null || true)"
+case "$last_backup" in *" "?*) ;; *) last_backup="none yet" ;; esac
 cat <<MSG
 
 Al-Amin server is up at https://$DOMAIN in $((SECONDS - START))s (image $IMAGE)
   open          https://$DOMAIN in a browser (the desktop app connects to it once slice 2 of #98 lands)
   logins        $ACCOUNTS  (keep this file; only copy, never commit)
-  backups       nightly 00:30 UTC on the box, $backup_note
+  backups       nightly 00:30 UTC on the box, $backup_note; last nightly run: $last_backup
   upgrade       git pull, then run this same command again
 MSG
+if [ -n "$new_backup_key" ] && [ -n "${ALAMEEN_BACKUP_SSH:-}" ]; then
+  backup_host="${ALAMEEN_BACKUP_SSH%:*}"
+  cat <<MSG
+  NEW BACKUP KEY  this box made a new key for the Storage Box; until it is installed, backups fail. Run once:
+    ssh ${TARGET} cat /root/.ssh/alameen_backup.pub | ssh -p ${ALAMEEN_BACKUP_SSH##*:} ${backup_host} install-ssh-key
+MSG
+fi
