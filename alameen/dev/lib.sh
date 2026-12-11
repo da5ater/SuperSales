@@ -128,16 +128,28 @@ stop_service() {
   rm -f "$(pidfile "$1")"
 }
 
-# Source stamp of one build: the tree of packages/, tracked changes and the contents of untracked
-# files, leaving out the sibling app that build does not use (front never reads server, server never reads front)
-# and packages/twenty-apps, which neither build reads (no nx project there, none in either build's dependency
-# graph). Our alameen app lives there and ships through alameen/dev/app.sh, not through these builds.
+# Source stamp of one build: everything the build reads, and nothing that depends on where the worktree lives.
+#  - the tree of packages/, tracked changes and the contents of untracked files, leaving out the sibling app that
+#    build does not use (front never reads server, server never reads front) and packages/twenty-apps, which
+#    neither build reads (no nx project there, none in either build's dependency graph). Our alameen app lives
+#    there and ships through alameen/dev/app.sh, not through these builds.
+#  - the root files that decide what gets installed and how nx and tsc build: package.json, yarn.lock, nx.json,
+#    tsconfig.base.json, .yarnrc.yml, .nvmrc and .yarn/patches.
+#  - the node version and CPU architecture.
+#  - for the front, packages/twenty-front/.env without REACT_APP_PORT and REACT_APP_SERVER_BASE_URL: vite exposes
+#    REACT_APP_* only through import.meta.env, which no source reads (the server URL arrives at run time through
+#    serve-front.mjs), so a port block does not change the build; VITE_BUILD_SOURCEMAP and IS_DEBUG_MODE do.
+# The shared build cache (build-cache.sh) keys on this: equal stamps must mean equal build output.
 src_stamp() {
   local skip="twenty-front"; [ "$1" = front ] && skip="twenty-server"
   local spec=(packages ":(exclude)packages/$skip" ":(exclude)packages/twenty-apps")
   { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -Ev "[[:space:]]packages/($skip|twenty-apps)$"
     git -C "$REPO_ROOT" diff HEAD -- "${spec[@]}"
-    git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum); } | sha1sum | cut -d' ' -f1
+    git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum)
+    (cd "$REPO_ROOT" && for f in package.json yarn.lock nx.json tsconfig.base.json .yarnrc.yml .nvmrc .yarn/patches/*; do
+      [ -f "$f" ] && sha1sum "$f"; done)
+    echo "node $(node -v) $(uname -m)"
+    if [ "$1" = front ]; then grep -Ev '^REACT_APP_(PORT|SERVER_BASE_URL)=' "$FRONT_DIR/.env" 2>/dev/null || true; fi; } | sha1sum | cut -d' ' -f1
 }
 stale_build() {
   [ -f "$2" ] && [ "$(cat "$RUN_DIR/$1.stamp" 2>/dev/null)" = "$(src_stamp "$1")" ] && return 1
@@ -151,3 +163,5 @@ tree_pids() {
   echo "$p"
   for c in $(pgrep -P "$p" 2>/dev/null); do tree_pids "$c"; done
 }
+
+. "$DEV_DIR/build-cache.sh"
