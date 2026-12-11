@@ -79,3 +79,7 @@ jobs:
         run: yarn typecheck
       - name: Unit tests (manifest builds; ids unchanged; labels Arabic)
         run: yarn test
+        env:
+          # The manifest test bundles every front component (about 7 MB each with its map); four of them pass
+          # node's default 2 GB heap on the runner. The runner has 7 GB.
+          NODE_OPTIONS: --max-old-space-size=4096
