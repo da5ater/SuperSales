@@ -516,3 +516,14 @@ export const PERSON_B65 = {
 export const LISTING_B65 = {
   proposals: uid('listing.proposals'),
 };
+
+// B12 (#51): an offer variable (متغير) tried as an experiment, and which variables were live on each Deal and
+// Call, one row per pair, so keep or drop is judged from the deals and calls it ran on.
+export const VARIABLE = objectIds('variable', [...DEFAULT, 'status', 'keepRule', 'dropRule', 'checkAfter', 'testLog', 'dealVariables', 'callVariables']);
+export const DEAL_VARIABLE = objectIds('dealVariable', [...DEFAULT, 'deal', 'variable', 'shown']);
+export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'variable', 'shown']);
+
+// The Deal and Call sides of those rows, in their own field files so the shared object files stay as they are.
+export const DEAL_B12 = { variables: uid('deal.variables') };
+export const CALL_B12 = { variables: uid('call.variables') };
+export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };

@@ -22,3 +22,7 @@ export const kanbanGroups = (viewKey: string, values: readonly string[]) => [
 // The same columns with a SUM in the table footer under each of `summed`.
 export const withSum = (cols: ReturnType<typeof columns>, summed: readonly string[]) =>
   cols.map((column) => (summed.includes(column.fieldMetadataUniversalIdentifier) ? { ...column, aggregateOperation: AggregateOperations.SUM } : column));
+
+// The same columns with a COUNT of the rows in the table footer under each of `counted`.
+export const withCount = (cols: ReturnType<typeof columns>, counted: readonly string[]) =>
+  cols.map((column) => (counted.includes(column.fieldMetadataUniversalIdentifier) ? { ...column, aggregateOperation: AggregateOperations.COUNT } : column));

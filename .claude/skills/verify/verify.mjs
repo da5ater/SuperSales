@@ -18,6 +18,7 @@ import { offeredSteps } from './offered.mjs';
 import { reportsSteps } from './reports.mjs';
 import { pulseSteps } from './pulse.mjs';
 import { rtlSteps } from './rtl.mjs';
+import { variablesSteps } from './variables.mjs';
 import { viewsSteps } from './views.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -83,6 +84,7 @@ const events = eventsSteps({ FRONT, SERVER, DEV, shot });
 const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
 const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
 const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
+const variables = variablesSteps({ FRONT, SERVER, DEV, shot });
 const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
 const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
@@ -202,6 +204,7 @@ const STEPS = [
   ...brokers,
   ...leadLifecycle,
   ...deals,
+  ...variables,
   ...views,
   ...reports,
   ...rtl,
@@ -312,7 +315,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, offered, events, listingMedia, posts, decisions, brokers, deals, leadLifecycle, views, reports, pulse]) {
+    for (const steps of [baseProbe, listings, ours, leads, offered, events, listingMedia, posts, decisions, brokers, deals, variables, leadLifecycle, views, reports, pulse]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
