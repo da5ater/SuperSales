@@ -36,8 +36,6 @@ dc exec -T db pg_dump -U postgres -d default -Fc >"$SAFE/db.dump" || die "could 
 dc run --rm --no-deps -T --entrypoint tar server -C /app/packages/twenty-server/.local-storage -czf - . >"$SAFE/storage.tgz" 2>/dev/null \
   || die "could not save the current files first"
 log "current state saved in $SAFE (undo: ./restore.sh dir:$SAFE)"
-# Each copy is a whole dump plus every file: keep the 5 newest on the 40 GB disk.
-ls -1d /opt/alameen/backups/before-restore-* | head -n -5 | xargs -r rm -rf
 
 dc stop caddy worker server >/dev/null 2>&1
 dc exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qc 'DROP DATABASE "default" WITH (FORCE)' -c 'CREATE DATABASE "default"' \
@@ -51,3 +49,5 @@ dc exec -T redis redis-cli FLUSHALL >/dev/null
 dc up -d --wait >/dev/null 2>&1 || die "the stack did not come back up"
 dc exec -T server node dist/command/command cron:trigger:start-cron-trigger >/dev/null || die "could not schedule the cron trigger"
 log "restored and running"
+# Each copy is a whole dump plus every file: keep the 5 newest on the 40 GB disk (only now that $SRC was read).
+ls -1d /opt/alameen/backups/before-restore-* | head -n -5 | xargs -r rm -rf

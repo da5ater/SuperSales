@@ -91,10 +91,8 @@ else
   docker save "$IMAGE" | zstd -q -T0 -3 | box 'zstd -q -d | docker load -q' >/dev/null || die "could not send the image"
 fi
 
-caddyfile_changed=""
 for f in compose.yml Caddyfile backup.sh restore.sh; do
-  changed="$(box "cat > /opt/alameen/$f.new && if cmp -s /opt/alameen/$f.new /opt/alameen/$f; then rm /opt/alameen/$f.new; else mv /opt/alameen/$f.new /opt/alameen/$f; echo changed; fi" <"$HERE/$f")"
-  if [ "$f" = Caddyfile ] && [ -n "$changed" ]; then caddyfile_changed=1; fi
+  box "cat > /opt/alameen/$f.new && if cmp -s /opt/alameen/$f.new /opt/alameen/$f; then rm /opt/alameen/$f.new; else mv /opt/alameen/$f.new /opt/alameen/$f; fi" <"$HERE/$f"
 done
 box 'chmod 0700 /opt/alameen/backup.sh /opt/alameen/restore.sh'
 
@@ -156,7 +154,11 @@ log "starting the stack (the server migrates first; an upgrade can take minutes)
 dc_box "up -d --wait --wait-timeout 900 --remove-orphans" >"$STATE/compose-up.log" 2>&1 \
   || { tail -n 20 "$STATE/compose-up.log" >&2; dc_box "logs --tail 40 server" >&2 || true; die "the stack did not become healthy"; }
 # A file bind mount keeps the old inode, so a changed Caddyfile reaches Caddy only through a new container.
-[ -z "$caddyfile_changed" ] || dc_box "up -d --force-recreate --no-deps caddy" >/dev/null 2>&1 || die "could not restart caddy"
+# Decided from the box (Caddyfile newer than the running Caddy), so a deploy that died halfway still gets it.
+caddy_stale="$(box 'c=$(docker compose -f /opt/alameen/compose.yml ps -q caddy); [ -n "$c" ] || exit 0
+  started=$(date -d "$(docker inspect -f "{{.State.StartedAt}}" "$c")" +%s)
+  [ "$started" -ge "$(stat -c %Y /opt/alameen/Caddyfile)" ] || echo stale')"
+[ -z "$caddy_stale" ] || dc_box "up -d --force-recreate --no-deps caddy" >/dev/null 2>&1 || die "could not restart caddy"
 box "cd /opt/alameen && if grep -q '^HEALTHY_IMAGE=' .env; then sed -i 's|^HEALTHY_IMAGE=.*|HEALTHY_IMAGE=$IMAGE|' .env; else echo 'HEALTHY_IMAGE=$IMAGE' >>.env; fi"
 
 if [ "$(dc_box "exec -T redis redis-cli exists bull:cron-queue:repeat:CronTriggerCronJob" | tr -d '\r')" != 1 ]; then
