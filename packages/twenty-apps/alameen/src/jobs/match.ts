@@ -1,5 +1,6 @@
 // Which offers meet which wishes, as pure functions. The match jobs read rows, call planMatches and create
-// only the Matches it returns that do not exist yet, so a rerun creates nothing (src/jobs/match-run.ts).
+// only the Matches it returns that do not exist yet, so a rerun creates nothing (src/jobs/match-run.ts). A buyer
+// gets one Match per offer, and none for a listing they were already proposed (src/jobs/proposals.ts).
 import { uid } from 'src/ids';
 import { type DealType, type PriceUnit, QIRAT_M2 } from 'src/jobs/market';
 
@@ -107,6 +108,11 @@ export const matchFit = (wish: WishRow, offer: OfferRow): Fit | null => {
 // One Match per (wish, offer), ever.
 export const matchId = (wishId: string, offerId: string) => uid(`match.${wishId}.${offerId}`);
 
+// A buyer and an offer, whichever wish brought them together: a buyer is offered a listing once (#65), so a
+// pair that already has a Match (from any of the buyer's wishes, trashed ones included) or a Proposal gets
+// no new Match.
+export const pairKey = (buyerId: string, offerId: string) => `${buyerId}:${offerId}`;
+
 export type NewMatch = {
   id: string;
   name: string;
@@ -144,8 +150,10 @@ const toMatch = (id: string, wish: WishRow & { buyerId: string }, offer: OfferRo
   fit,
 });
 
-// The Matches one wish gets from the offers in `index` and does not have yet, lazily.
-function* wishMatches(wish: WishRow, index: OfferIndex, existing: ReadonlySet<string>): Generator<NewMatch> {
+// The Matches one wish gets from the offers in `index` and does not have yet, lazily. `taken` holds the
+// buyer's pairs already matched or proposed, and grows with each Match yielded, so two wishes of one buyer
+// that fit the same offer yield one Match.
+function* wishMatches(wish: WishRow, index: OfferIndex, existing: ReadonlySet<string>, taken: Set<string>): Generator<NewMatch> {
   const { buyerId } = wish;
   if (buyerId === null) return;
   for (const areaId of new Set(wish.areaIds)) {
@@ -153,7 +161,10 @@ function* wishMatches(wish: WishRow, index: OfferIndex, existing: ReadonlySet<st
       const fit = matchFit(wish, offer);
       if (fit === null) continue;
       const id = matchId(wish.id, offer.id);
-      if (!existing.has(id)) yield toMatch(id, { ...wish, buyerId }, offer, fit);
+      const pair = pairKey(buyerId, offer.id);
+      if (existing.has(id) || taken.has(pair)) continue;
+      taken.add(pair);
+      yield toMatch(id, { ...wish, buyerId }, offer, fit);
     }
   }
 }
@@ -174,18 +185,28 @@ export function* roundRobin<T>(sources: Iterable<Iterable<T>>): Generator<T> {
   }
 }
 
-// Every Match the wishes get that is not in `existing` (ids, trashed ones included), each wish against its
-// own index, served round-robin by buyer and, within a buyer, by wish: a run that stops early has given
-// every buyer a share. A wish listed twice counts once.
-export const planMatches = (wishes: Iterable<readonly [WishRow, OfferIndex]>, existing: ReadonlySet<string> = new Set()): Iterable<NewMatch> => {
-  const byBuyer = new Map<string, Map<string, Iterable<NewMatch>>>();
+// Every Match the wishes get that is not in `existing` (ids, trashed ones included) and whose pair
+// (pairKey) is not in `taken` (pairs already matched or proposed), each wish against its own index, served
+// round-robin by buyer and, within a buyer, by wish: a run that stops early has given every buyer a share.
+// A wish listed twice counts once. Each iteration starts from `taken` afresh.
+export const planMatches = (
+  wishes: Iterable<readonly [WishRow, OfferIndex]>,
+  existing: ReadonlySet<string> = new Set(),
+  taken: ReadonlySet<string> = new Set(),
+): Iterable<NewMatch> => {
+  const byBuyer = new Map<string, Map<string, readonly [WishRow, OfferIndex]>>();
   for (const [wish, index] of wishes) {
     if (wish.buyerId === null) continue;
-    const own = byBuyer.get(wish.buyerId) ?? new Map<string, Iterable<NewMatch>>();
-    if (!own.has(wish.id)) own.set(wish.id, { [Symbol.iterator]: () => wishMatches(wish, index, existing) });
+    const own = byBuyer.get(wish.buyerId) ?? new Map<string, readonly [WishRow, OfferIndex]>();
+    if (!own.has(wish.id)) own.set(wish.id, [wish, index]);
     byBuyer.set(wish.buyerId, own);
   }
-  return { [Symbol.iterator]: () => roundRobin([...byBuyer.values()].map((own) => roundRobin(own.values()))) };
+  return {
+    [Symbol.iterator]: () => {
+      const seen = new Set(taken);
+      return roundRobin([...byBuyer.values()].map((own) => roundRobin([...own.values()].map(([wish, index]) => wishMatches(wish, index, existing, seen)))));
+    },
+  };
 };
 
 // Up to `n` more items of `it`.

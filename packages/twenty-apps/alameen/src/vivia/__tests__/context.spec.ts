@@ -24,7 +24,9 @@ const PRIVATE = {
     // Not private: the stored copy of the readiness the context computes itself.
     'viviaMissing', 'viviaReady',
     // B99: the brother's drop zone.
-    'postUpload'],
+    'postUpload',
+    // #65 (full send, a decision to check): which buyers were offered the listing, like matches.
+    'proposals'],
   property: [
     'coOwners',
     'createdBy',

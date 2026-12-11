@@ -505,6 +505,18 @@ export const LOGIC_FUNCTION_B99 = {
   postPublish: uid('logicFunction.postPublish'),
 };
 
+// B6 offered log (#65): one row per listing proposed to a buyer, when, and the answer. The reverse lists on
+// Person and Listing live in src/fields, so the shared object files stay as they are.
+export const PROPOSAL = objectIds('proposal', [...DEFAULT, 'buyer', 'listing', 'proposedAt', 'outcome', 'note']);
+
+export const PERSON_B65 = {
+  proposals: uid('person.proposals'),
+};
+
+export const LISTING_B65 = {
+  proposals: uid('listing.proposals'),
+};
+
 // B12 (#51): an offer variable (متغير) tried as an experiment, and which variables were live on each Deal and
 // Call, one row per pair, so keep or drop is judged from the deals and calls it ran on.
 export const VARIABLE = objectIds('variable', [...DEFAULT, 'status', 'keepRule', 'dropRule', 'checkAfter', 'testLog', 'dealVariables', 'callVariables']);

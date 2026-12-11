@@ -175,6 +175,23 @@ of the trash with status اتشالت (DISMISSED), where no purge reaches it. It
 on the buyer's page. A Match whose wish, buyer or offer is in the trash too stays in the trash. Left open:
 a Match destroyed from the trash view within the five minutes before the next run is matched again.
 
+A buyer gets one Match per offer: when two of their wishes fit the same listing or sighting, the first one
+planned gets it, and a pair already matched from another wish (trashed ones included) gets no new one.
+
+### Offered log (الترشيحات, #65)
+
+A Proposal (ترشيح) records a listing proposed to a buyer: when (اترشح يوم) and their answer (رده: لسه مردش,
+مهتم, مش مهتم), with a note. It is logged three ways: اتعرضت عليه on a new match in القرارات logs it at once;
+a match moved to اتعرضت عليه, مهتم or مش مهتم on its own page is logged by the next match run, dated when the
+match last changed, with the answer its status stands for; and anyone can add one by hand from the menu, the
+listing's الترشيحات tab or the buyer's العميل tab, for an offer made outside a match. A Proposal's id comes
+from its match (`uid('proposal.match.<match>')`), so a double click or a rerun logs one, and one a person
+trashed is not made again. The match jobs read every live proposed pair: a buyer is never matched again to a
+listing proposed to them, and a NEW match whose listing was proposed by hand turns OFFERED so اليوم stops
+asking. Other buyers still get the listing. The answer is the person's: no job changes a Proposal once it is
+made. A Proposal made with New has no name until the next match run names it "buyer ← listing". Sightings are
+not logged: the log is of our listings. A Proposal deleted to the trash no longer blocks the pair.
+
 Money in another currency is never read as "no budget" or "no price": a wish whose budget (or an
 installments buyer's down-payment cap) is in another currency matches nothing, and an offer priced in
 another currency matches marked بعملة تانية (OTHER_CURRENCY).
