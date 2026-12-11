@@ -25,7 +25,8 @@ const env = Object.fromEntries(readFileSync(NATIVE ? process.env.ALAMEEN_ENV_FIL
 const RUN = NATIVE ? env.RUN_DIR : join(DEV, '.run');
 const SERVER = `http://localhost:${env.SERVER_PORT}`;
 const FRONT = `http://localhost:${env.FRONT_PORT}`;
-const { ours } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
+// ALAMEEN_ACCOUNTS: a box's own logins (alameen/server/deploy.sh), same shape as accounts.json.
+const { ours } = JSON.parse(readFileSync(process.env.ALAMEEN_ACCOUNTS || join(DEV, 'accounts.json'), 'utf8'));
 
 const call = async (endpoint, token, query, variables) => {
   const res = await fetch(`${SERVER}/${endpoint}`, {

@@ -5,6 +5,8 @@ SERVER_DIR="$REPO_ROOT/packages/twenty-server"
 # Where Twenty's own commands run: it reads its .env from the working directory.
 SERVER_CWD="$SERVER_DIR"
 FRONT_DIR="$REPO_ROOT/packages/twenty-front"
+# The logins of the two workspaces. alameen/server/deploy.sh passes a box's own file (same shape, its own passwords).
+ACCOUNTS="${ALAMEEN_ACCOUNTS:-$DEV_DIR/accounts.json}"
 
 # Yarn 4 lives in ~/.local/bin on this machine; /tmp is a small RAM disk.
 export PATH="$HOME/.local/bin:$PATH"
@@ -60,10 +62,16 @@ dev_redis() {
   if native; then "$REDIS_CLI" -h 127.0.0.1 -p "$REDIS_PORT" "$@" </dev/null; else dc exec -T redis redis-cli "$@"; fi
 }
 
+# Runs one of Twenty's CLI commands (dist/command/command.js). TWENTY_COMMAND, set in a native env file by
+# alameen/server/deploy.sh, names a program that runs it inside the box's server container instead.
+twenty_command() {
+  if [ -n "${TWENTY_COMMAND:-}" ]; then "$TWENTY_COMMAND" "$@"; else (cd "$SERVER_CWD" && node dist/command/command.js "$@"); fi
+}
+
 # The id of a dev workspace, "ours" (عقارات الأمين) or "test" (the hidden one verify's boundary step reads),
 # found by its owner's login in accounts.json; nothing when it does not exist. Read-only.
 dev_workspace_id() {
-  local email; email="$(node -p "require('$DEV_DIR/accounts.json')['$1'].owner.email")" || return 1
+  local email; email="$(node -p "require('$ACCOUNTS')['$1'].owner.email")" || return 1
   dev_sql "select uw.\"workspaceId\" from core.\"userWorkspace\" uw
     join core.\"user\" u on u.id = uw.\"userId\" where u.email = '$email' and uw.\"deletedAt\" is null
     order by uw.\"createdAt\" limit 1"

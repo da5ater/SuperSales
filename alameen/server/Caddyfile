@@ -1,0 +1,28 @@
+# TLS in front of Twenty. Only 443 is open on the box, so certificates come through the TLS-ALPN challenge
+# on 443 and the HTTP challenge (port 80) is off. TLS_MODE=internal (a test VM with no public name) signs
+# with Caddy's own CA instead.
+{
+	auto_https disable_redirects
+	# UDP 443 is closed on the box, so no HTTP/3.
+	servers {
+		protocols h1 h2
+	}
+}
+
+(tls_acme) {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+}
+
+(tls_internal) {
+	tls internal
+}
+
+{$DOMAIN} {
+	import tls_{$TLS_MODE}
+	encode zstd gzip
+	reverse_proxy server:3000
+}
