@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SessionStart hook. On Mohamed's laptops it does nothing: the real
+# ~/.claude and ~/.agents setup is there. In a cloud session (or any machine
+# without that setup) it points the home paths the skills use at the copies in
+# this repo, then prints the cloud rules so the session loads them.
+R="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
+C="$R/.claude/cloud"
+if [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ -e "$HOME/.agents/playbooks/autopilot.md" ]; then
+  exit 0
+fi
+mkdir -p "$HOME/.agents" "$HOME/.claude/skills"
+link() { [ -e "$2" ] || [ -L "$2" ] || ln -s "$1" "$2"; }
+link "$C/playbooks"                   "$HOME/.agents/playbooks"
+link "$C/pstack-models.md"            "$HOME/.claude/pstack-models.md"
+link "$R/.claude/skills/autopilot"    "$HOME/.claude/skills/autopilot"
+cat "$C/CLAUDE.md"

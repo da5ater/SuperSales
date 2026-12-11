@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""PreToolUse hook for Bash: refuse wait loops built on `pgrep -f`.
+
+`until ! pgrep -f X; do sleep N; done` never ends here: the shell running the
+command has X in its own command line, so pgrep always finds it. On 2026-12-10
+loops like this kept merged alameen sessions from archiving for 4+ hours.
+"""
+import json, re, sys
+
+try:
+    cmd = json.load(sys.stdin).get("tool_input", {}).get("command", "") or ""
+except Exception:
+    sys.exit(0)
+
+PG = r"\bpgrep\b[^;|&\n]*\s-\w*f"
+in_condition = rf"\b(until|while)\b(?:(?!\bdo\b).)*?{PG}"
+in_body = rf"\b(until|while)\b.*?\bdo\b(?:(?!\bdone\b).)*?{PG}(?:(?!\bdone\b).)*?\bsleep\b"
+loop = re.search(in_condition, cmd, re.S) or re.search(in_body, cmd, re.S)
+if loop:
+    sys.stderr.write(
+        "Blocked: a wait loop on `pgrep -f` matches its own shell and never ends.\n"
+        "Wait on what you started instead, always under a timeout:\n"
+        "  - a PID you saved:   timeout 900 tail --pid=$PID -f /dev/null\n"
+        "  - an exit marker:    timeout 900 bash -c 'until [ -e done.flag ]; do sleep 5; done'\n"
+        "  - a log line:        timeout 900 grep -m1 -q 'ready' <(tail -F app.log)\n"
+        "  - a port:            timeout 300 bash -c 'until curl -sf localhost:3000/healthz; do sleep 3; done'\n"
+    )
+    sys.exit(2)
+sys.exit(0)
