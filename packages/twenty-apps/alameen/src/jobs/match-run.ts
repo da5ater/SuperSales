@@ -1,5 +1,7 @@
 // The match jobs' reads and writes around the pure rules in src/jobs/match.ts. Both jobs run this: the
-// five-minute one over what changed in its window, the nightly one over everything. A Match id comes from the
+// five-minute one over what changed in its window, the nightly one over everything. Each run first keeps the
+// offered log in step with the matches (src/jobs/proposals.ts), then leaves out every pair already matched or
+// proposed. A Match id comes from the
 // pair, and existing ids (trashed ones included) are never created again, so overlapping windows, a rerun,
 // or the two jobs at once end with one Match per pair.
 import { matchesCreated } from 'src/command-center/crm/events';
@@ -9,6 +11,7 @@ import { type DealType, type PriceUnit } from 'src/jobs/market';
 import {
   drainMatches,
   indexOffers,
+  pairKey,
   type NewMatch,
   type OfferIndex,
   type OfferRow,
@@ -18,6 +21,7 @@ import {
   SIGHTING_DAYS,
   type WishRow,
 } from 'src/jobs/match';
+import { type MatchState, nameProposals, type ProposedPair, proposedPairs, syncProposals } from 'src/jobs/proposals';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -63,6 +67,18 @@ const WISH_FIELDS = `id status dealType propertyTypes budgetMin ${MONEY} budgetM
 const PROPERTY = 'property { propertyType areaId sizeM2 }';
 const LISTING_FIELDS = `id name status dealType askingPrice ${MONEY} downPaymentPercent installmentYears ownerId ${PROPERTY}`;
 const SIGHTING_FIELDS = `id name seenAt dealType price ${MONEY} priceUnit posterId ${PROPERTY}`;
+const MATCH_FIELDS = 'id name status updatedAt deletedAt buyerId listingId sightingId';
+const PROPOSAL_FIELDS = 'buyerId listingId';
+
+type MatchRecord = MatchState & { deletedAt: string | null; sightingId: string | null };
+
+// The buyer-offer pairs of these matches, trashed ones included: a pair dismissed once stays dismissed for
+// the buyer's other wishes too.
+const matchedPairs = (matches: readonly MatchRecord[]) =>
+  matches.flatMap((m) => {
+    const offerId = m.listingId ?? m.sightingId;
+    return m.buyerId && offerId ? [pairKey(m.buyerId, offerId)] : [];
+  });
 
 const wishRow = (w: Wish): WishRow => ({
   id: w.id,
@@ -192,24 +208,40 @@ export const runMatch = async (
 
   const dismissed = await keepDismissed(api);
   const areasNamed = await nameWishAreas(api);
+  const proposalsNamed = await nameProposals(api);
 
   const liveOffers = async () => [
     ...(await api.readAll<Listing>('listings', LISTING_FIELDS, '{ status: { eq: AVAILABLE } }')).map(listingRow),
     ...(await api.readAll<Sighting>('sightings', SIGHTING_FIELDS, `{ seenAt: { gte: "${fresh}" } }`)).map((s) => sightingRow(s, now)),
   ];
   const activeWishes = async () => (await api.readAll<Wish>('wishes', WISH_FIELDS, '{ status: { eq: ACTIVE } }')).map(wishRow);
-  const matchIds = async (field: string, values: readonly string[]) => ids(await api.readWhereIn<{ id: string }>('matches', 'id', field, values, WITH_DELETED));
+  const matchesWhereIn = (field: string, values: readonly string[], extra = WITH_DELETED) => api.readWhereIn<MatchRecord>('matches', MATCH_FIELDS, field, values, extra);
+  const proposalsWhereIn = (field: string, values: readonly string[]) => api.readWhereIn<ProposedPair>('proposals', PROPOSAL_FIELDS, field, values);
+  const live = (matches: readonly MatchRecord[]) => matches.filter((m) => m.deletedAt === null);
 
   let groups: (readonly [WishRow, OfferIndex])[];
-  let existing: string[];
+  let known: MatchRecord[];
+  let proposals: ProposedPair[];
   let read: Record<string, number>;
+  let synced: Awaited<ReturnType<typeof syncProposals>>;
   if (!changed) {
+    known = await api.readAll<MatchRecord>('matches', MATCH_FIELDS, `{ ${WITH_DELETED} }`);
+    proposals = await api.readAll<ProposedPair>('proposals', PROPOSAL_FIELDS);
+    synced = await syncProposals(api, live(known), proposedPairs(proposals));
     const [wishes, offers] = [await activeWishes(), await liveOffers()];
     const index = indexOffers(offers);
     groups = wishes.map((w) => [w, index] as const);
-    existing = ids(await api.readAll<{ id: string }>('matches', 'id', `{ ${WITH_DELETED} }`));
-    read = { wishes: wishes.length, offers: offers.length };
+    read = { wishes: wishes.length, offers: offers.length, proposals: proposals.length };
   } else {
+    // Matches someone moved past جديدة, and NEW ones on a listing someone logged a Proposal for, in the window.
+    const newProposals = await api.readAll<ProposedPair>('proposals', PROPOSAL_FIELDS, `{ ${changed} }`);
+    const toSync = unique([
+      ...(await api.readAll<MatchRecord>('matches', MATCH_FIELDS, `{ ${changed} }`)),
+      ...(await matchesWhereIn('listingId', [...new Set(newProposals.flatMap((p) => (p.listingId ? [p.listingId] : [])))], 'status: { eq: NEW }')),
+    ]);
+    const syncBuyers = [...new Set(toSync.flatMap((m) => (m.buyerId ? [m.buyerId] : [])))];
+    synced = await syncProposals(api, toSync, proposedPairs(await proposalsWhereIn('buyerId', syncBuyers)));
+
     const propertyIds = ids(await api.readAll<{ id: string }>('properties', 'id', `{ ${changed} }`));
     const listings = unique([
       ...(await api.readAll<Listing>('listings', LISTING_FIELDS, `{ ${changed} }`)),
@@ -228,17 +260,22 @@ export const runMatch = async (
       ...ids(await api.readWhereIn<{ id: string }>('wishes', 'id', 'buyerId', buyerIds, 'status: { eq: ACTIVE }')),
     ]);
     const changedWishes = (await api.readWhereIn<Wish>('wishes', WISH_FIELDS, 'id', [...changedWishIds])).map(wishRow);
+    const wishBuyers = [...new Set(changedWishes.flatMap((w) => (w.buyerId ? [w.buyerId] : [])))];
 
     const changedIndex = indexOffers(changedOffers);
     const others = changedIndex.size ? (await activeWishes()).filter((w) => !changedWishIds.has(w.id)) : [];
     const offers = changedWishes.length ? await liveOffers() : [];
     const liveIndex = indexOffers(offers);
     groups = [...changedWishes.map((w) => [w, liveIndex] as const), ...others.map((w) => [w, changedIndex] as const)];
-    existing = [
-      ...(await matchIds('wishId', [...changedWishIds])),
-      ...(await matchIds('listingId', ids(listings))),
-      ...(await matchIds('sightingId', ids(sightings))),
+    // Every match and proposal a planned pair could collide with: those of the changed wishes and their buyers
+    // (any wish of theirs), and those of the changed offers (any buyer).
+    known = [
+      ...(await matchesWhereIn('wishId', [...changedWishIds])),
+      ...(await matchesWhereIn('buyerId', wishBuyers)),
+      ...(await matchesWhereIn('listingId', ids(listings))),
+      ...(await matchesWhereIn('sightingId', ids(sightings))),
     ];
+    proposals = [...(await proposalsWhereIn('buyerId', wishBuyers)), ...(await proposalsWhereIn('listingId', ids(listings)))];
     read = {
       changedOffers: changedOffers.length,
       changedWishes: changedWishes.length,
@@ -246,11 +283,13 @@ export const runMatch = async (
       changedProperties: propertyIds.length,
       wishes: others.length,
       offers: offers.length,
+      proposals: newProposals.length,
     };
   }
 
+  const taken = new Set([...matchedPairs(known), ...proposedPairs(proposals), ...synced.pairs]);
   let eventsFailed = 0;
-  const { created, batches, deferred } = await drainMatches(planMatches(groups, new Set(existing)), {
+  const { created, batches, deferred } = await drainMatches(planMatches(groups, new Set(ids(known)), taken), {
     batch: MATCH_BATCH,
     limit,
     create: async (rows) => {
@@ -260,5 +299,18 @@ export const runMatch = async (
     },
     outOfTime: () => Date.now() - started > budgetMs,
   });
-  return { read, created, batches, deferred, eventsFailed, dismissed, areasNamed, apiCalls: api.calls(), ms: Date.now() - started };
+  return {
+    read,
+    created,
+    batches,
+    deferred,
+    eventsFailed,
+    dismissed,
+    areasNamed,
+    proposalsLogged: synced.logged,
+    matchesMarkedOffered: synced.marked,
+    proposalsNamed,
+    apiCalls: api.calls(),
+    ms: Date.now() - started,
+  };
 };

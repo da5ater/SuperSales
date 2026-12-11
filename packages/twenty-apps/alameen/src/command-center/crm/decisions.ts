@@ -8,6 +8,7 @@ import { isolate } from 'src/command-center/emit';
 import { amount, type Money } from 'src/jobs/api';
 import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'src/jobs/freshness';
 import { FOREIGN, sightingTotal } from 'src/jobs/match';
+import { logProposal } from 'src/jobs/proposals';
 import { type PriceUnit } from 'src/jobs/market';
 
 const UNKNOWN: Price = { amount: null, currency: null };
@@ -159,9 +160,22 @@ const readMatches = async (api: Api): Promise<DecisionItem[]> => {
   });
 };
 
-// اتعرضت عليه: no job updates a Match, so the guard is only that it is still new.
-const approveMatch = async (api: Api, recordId: string) =>
-  (await api.updateByValueIds('Match', 'Matches', [{ id: recordId, value: true }], () => ({ status: 'OFFERED' }), 'status: { eq: NEW }')).length > 0;
+// اتعرضت عليه: the Match to OFFERED, guarded on it still being new (the only job write to a Match is to OFFERED
+// too, src/jobs/proposals.ts), then a listing's Proposal in the offered log (#65), so the buyer is never matched
+// to it again. One Proposal per match, so a second click logs nothing; if the log fails, the next match run
+// logs it from the OFFERED status.
+const approveMatch = async (api: Api, recordId: string, now: Date) => {
+  const offered = await api.updateByValueIds('Match', 'Matches', [{ id: recordId, value: true }], () => ({ status: 'OFFERED' }), 'status: { eq: NEW }');
+  if (!offered.length) return false;
+  const [match] = await api.readWhereIn<{ id: string; name: string | null; buyerId: string | null; listingId: string | null }>(
+    'matches',
+    'id name buyerId listingId',
+    'id',
+    [recordId],
+  );
+  if (match?.buyerId && match.listingId) await logProposal(api, { id: match.id, name: match.name, buyerId: match.buyerId, listingId: match.listingId }, now);
+  return true;
+};
 
 // Follow-ups ----------------------------------------------------------------------------------------------
 

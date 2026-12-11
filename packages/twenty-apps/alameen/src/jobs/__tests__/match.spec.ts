@@ -7,6 +7,7 @@ import {
   matchFit,
   matchId,
   type NewMatch,
+  pairKey,
   type OfferRow,
   planMatches,
   roundRobin,
@@ -154,10 +155,26 @@ describe('planMatches', () => {
     expect(planned.map((m) => m.listingId)).toEqual(['l0', 'l2']);
   });
   it('serves buyers in turn, and a buyer with two wishes no more often than one with one', () => {
-    const ws = [...wishes(2), wish({ id: 'w0b', buyerId: 'b0', buyerName: 'b0' })];
-    const buyers = [...planMatches(against(ws, listings(3)))].map((m) => m.buyerId);
+    const ws = [...wishes(2), wish({ id: 'w0b', buyerId: 'b0', buyerName: 'b0', areaIds: ['B'] })];
+    const inB = Array.from({ length: 3 }, (_, i) => listing({ id: `b${i}`, areaId: 'B' }));
+    const buyers = [...planMatches(against(ws, [...listings(3), ...inB]))].map((m) => m.buyerId);
     expect(buyers.slice(0, 4)).toEqual(['b0', 'b1', 'b0', 'b1']);
     expect(buyers).toHaveLength(9);
+  });
+  it('gives a buyer one Match per offer when two of their wishes fit it', () => {
+    const ws = [wish(), wish({ id: 'w2', budgetMax: 3_000_000 })];
+    const planned = [...planMatches(against(ws, listings(2)))];
+    expect(planned.map((m) => m.listingId).sort()).toEqual(['l0', 'l1']);
+    expect([...planMatches(against(ws, listings(2)))]).toHaveLength(2);
+  });
+  it('still matches the same offer to two different buyers', () => {
+    const planned = [...planMatches(against([wish(), wish({ id: 'w2', buyerId: 'other' })], [listing()]))];
+    expect(planned.map((m) => m.buyerId).sort()).toEqual(['buyer', 'other']);
+  });
+  it('leaves out an offer the buyer already has a Match for from another wish, or was proposed', () => {
+    const taken = new Set([pairKey('buyer', 'l0'), pairKey('other', 'l1')]);
+    const planned = [...planMatches(against([wish({ id: 'w2' })], listings(3)), new Set(), taken)];
+    expect(planned.map((m) => m.listingId)).toEqual(['l1', 'l2']);
   });
   it('gives a pair the same id on every run and different pairs different ids', () => {
     expect(matchId('w1', 'l1')).toBe(matchId('w1', 'l1'));
