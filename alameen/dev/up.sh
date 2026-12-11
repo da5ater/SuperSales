@@ -65,7 +65,7 @@ build() {
   (cd "$REPO_ROOT" && npx nx build "$2" --skip-nx-cache >"$RUN_DIR/build-$1.log" 2>&1) \
     || { tail -n 30 "$RUN_DIR/build-$1.log" >&2; die "$1 build failed (log: $RUN_DIR/build-$1.log)"; }
   echo "$stamp" > "$RUN_DIR/$1.stamp"
-  cache_store "$1" "$2" "$stamp"
+  cache_store "$1" "$2" "$stamp" "$([ "$1" = server ] && echo "$SERVER_OUT" || echo "$FRONT_OUT")"
 }
 if $REBUILD || stale_build server "$SERVER_OUT"; then
   is_running server && log "server build is stale: stopping server and worker"

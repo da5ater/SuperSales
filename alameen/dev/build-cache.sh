@@ -30,9 +30,9 @@ cache_restore() {
   return $rc
 }
 
-# cache_store <name> <nx-project> <stamp>: copy the build the repo holds now into the cache, then prune.
+# cache_store <name> <nx-project> <stamp> <main-output>: copy the build the repo holds now into the cache, then prune.
 cache_store() {
-  local name="$1" project="$2" stamp="$3" base="$BUILD_CACHE/$1" fd tmp paths dir
+  local name="$1" project="$2" stamp="$3" main="${4#"$REPO_ROOT"/}" base="$BUILD_CACHE/$1" fd tmp paths dir
   dir="$base/$stamp"
   mkdir -p "$base"
   paths="$(node "$DEV_DIR/build-outputs.mjs" "$REPO_ROOT" "$project")" || { log "build cache: could not list $name outputs, not storing"; return 0; }
@@ -42,6 +42,7 @@ cache_store() {
   tmp="$base/.tmp-$stamp-$$"
   rm -rf "$tmp"; mkdir -p "$tmp/files"
   if (cd "$REPO_ROOT" && printf '%s\n' "$paths" | xargs -d '\n' cp -a --reflink=auto --parents -t "$tmp/files"); then
+    [ -e "$tmp/files/$main" ] || { rm -rf "$tmp"; log "build cache: the $name build left no $main, not storing"; exec {fd}>&-; return 0; }
     printf '%s\n' "$paths" >"$tmp/outputs"
     rm -rf "$dir"; mv "$tmp" "$dir"
     log "stored $name build $stamp in $base"

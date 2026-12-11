@@ -29,7 +29,8 @@ const paths = new Set();
 for (const name of closure) {
   const { root: projectRoot, targets } = graph.nodes[name].data;
   const build = targets?.build;
-  for (const out of build?.outputs ?? []) {
+  // A build target that declares no outputs (twenty-server's) still leaves {projectRoot}/dist.
+  for (const out of build?.outputs?.length ? build.outputs : ['{projectRoot}/dist']) {
     const path = out
       .replace('{projectRoot}', projectRoot)
       .replace('{workspaceRoot}/', '')
