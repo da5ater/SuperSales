@@ -14,10 +14,15 @@ import { listingMediaSteps } from './listing-media.mjs';
 import { postsSteps } from './posts.mjs';
 import { listingsSteps } from './listings.mjs';
 import { makeItOursSteps } from './make-it-ours.mjs';
+import { newRecord } from './new-record.mjs';
+import { offeredSteps } from './offered.mjs';
 import { reportsSteps } from './reports.mjs';
 import { pulseSteps } from './pulse.mjs';
 import { rtlSteps } from './rtl.mjs';
+import { variablesSteps } from './variables.mjs';
 import { viewsSteps } from './views.mjs';
+import { RULES } from './scope-map.mjs';
+import { changedFiles, describePlan, fileChecks, selectGroups, stepsFor } from './scope.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -56,6 +61,10 @@ const ALLOWED_CONSOLE_ERRORS = [
     reason: 'Logos come from the external twenty-icons.com; it returns 404 for a domain it has no icon for (Twenty asks for one at sign-up). Upstream behavior, no effect on Al-Amin data.',
   },
   {
+    pattern: /^REQUEST FAILED https:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])[^/\s]+\/\S* net::ERR_(TUNNEL_CONNECTION_FAILED|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED)$/,
+    reason: "An external host Twenty's front loads images from (twenty-icons.com logos, the twentyhq.github.io workspace placeholder) is unreachable: cloud sandboxes and offline machines block it. Only images are missing; a failure from our own server or front (localhost) still fails the run.",
+  },
+  {
     pattern: /^GRAPHQL ERRORS FindOneCall: Record not found$/,
     reason: "Twenty's add-new from a relation card (useAddNewRecordAndOpenSidePanel) sometimes reads the new record once before its create is visible (B6b: the id was the call just created, saved with its person). Upstream timing; the side panel shows the call and call-on-person checks it after a reload and through the API.",
   },
@@ -75,15 +84,17 @@ const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), f
 const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
 const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
 const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
+const offered = offeredSteps({ FRONT, SERVER, DEV, shot });
 const brokers = brokersSteps({ FRONT, SERVER, DEV, shot });
 const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
 const events = eventsSteps({ FRONT, SERVER, DEV, shot });
 const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
 const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
 const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
+const variables = variablesSteps({ FRONT, SERVER, DEV, shot });
 const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
 const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
-const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+const { graphql, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const views = viewsSteps({ FRONT, SERVER, DEV, shot });
 const posts = postsSteps({ FRONT, SERVER, DEV, shot });
@@ -99,7 +110,7 @@ const baseProbe = {
     await removeEventsAbout(ids);
   },
 };
-const STEPS = [
+const people = [
   {
     name: 'sign-in',
     async run({ page, expect }) {
@@ -135,10 +146,8 @@ const STEPS = [
   {
     name: 'create-person',
     async run({ page, expect }) {
-      // A name typed while Twenty is still creating the row can be lost (the row stays nameless): wait for the create.
-      const created = page.waitForResponse((r) => r.url().endsWith('/graphql') && (r.request().postData() ?? '').includes('createPerson'));
-      await page.getByRole('button', { name: PEOPLE.create }).click();
-      await created;
+      // A name typed before Twenty has finished its create and its own reload of the table can be lost (new-record.mjs).
+      await newRecord(page, () => page.getByRole('button', { name: PEOPLE.create }).click());
       const first = page.getByPlaceholder(zw('First name'));
       await first.fill(person.first);
       await page.keyboard.press('Tab'); // the name is one composite field: Tab moves first name to last name
@@ -157,6 +166,7 @@ const STEPS = [
     async run({ page, expect }) {
       await page.getByRole('button', { name: 'Close side panel' }).click();
       await expect(page.getByText(fullName).first(), `table lists ${fullName} with the side panel closed`);
+      await untilSaved('people', `{ name: { lastName: { eq: ${JSON.stringify(person.last)} } } }`, 'name { firstName lastName }', { name: { firstName: person.first } });
       await page.reload(); // proves the row was saved by the server, not just held in the client cache
       await expect(page.getByText(fullName).first(), `table still lists ${fullName} after a reload`);
       await shot(page, 'person-in-table');
@@ -191,21 +201,30 @@ const STEPS = [
       await shot(page, 'delete-person');
     },
   },
-  ...listings,
-  ...ours,
-  ...leads,
-  ...events,
-  ...decisions,
-  ...brokers,
-  ...leadLifecycle,
-  ...deals,
-  ...views,
-  ...reports,
-  ...rtl,
-  ...listingMedia,
-  ...posts,
-  ...pulse,
 ];
+
+// Step groups in run order. A group is a feature of features/ (the name scope-map.mjs uses); `--changed` runs the
+// groups a change can affect, and the full pass runs them all.
+const GROUPS = {
+  people,
+  listings,
+  'make-it-ours': ours,
+  leads,
+  offered,
+  events,
+  decisions,
+  brokers,
+  'lead-lifecycle': leadLifecycle,
+  deals,
+  variables,
+  views,
+  reports,
+  rtl,
+  'listing-media': listingMedia,
+  posts,
+  pulse,
+};
+const STEPS = Object.entries(GROUPS).flatMap(([group, steps]) => steps.map((step) => ({ ...step, group })));
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
 function zw(text) {
@@ -252,17 +271,50 @@ async function doctor() {
   }
 }
 
-async function main() {
-  await doctor();
-  if (process.argv.includes('--doctor')) return;
+// Which steps this run takes: all, `--only a,b`, or `--changed [<base>]` (the groups the changed files can affect).
+// Prints why for --changed; `--plan` stops after that.
+function selectSteps(args) {
+  const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+  if (args.includes('--only') && args.includes('--changed')) {
+    console.error('FAIL: --only and --changed pick steps two ways; use one');
+    process.exit(2);
+  }
+  if (args.includes('--changed')) {
+    for (const rule of RULES) {
+      for (const group of rule.groups) {
+        if (group !== '*' && !(group in GROUPS)) throw new Error(`scope-map.mjs: "${rule.glob}" names unknown group "${group}". Groups: ${Object.keys(GROUPS).join(', ')}`);
+      }
+    }
+    const next = value('--changed');
+    const base = next && !next.startsWith('--') ? next : 'origin/develop';
+    const selection = selectGroups(changedFiles(base), RULES, fileChecks(base));
+    for (const line of describePlan(selection, base)) console.log(line);
+    const names = selection.full ? STEPS.map((s) => s.name) : stepsFor(STEPS, selection.groups);
+    console.log(`${names.length} of ${STEPS.length} steps: ${names.join(', ')}`);
+    return STEPS.filter((s) => names.includes(s.name));
+  }
   // --only a,b runs those steps in list order, e.g. --only sign-in,sidebar-order.
-  const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
+  const only = value('--only') ?? null;
   const names = only?.split(',') ?? [];
   const selected = STEPS.filter((s) => !only || names.includes(s.name));
   if (!selected.length || selected.length !== (only ? names.length : STEPS.length)) {
     console.error(`FAIL: --only ${only ?? '(missing name)'} names no step or an unknown one. Steps: ${STEPS.map((s) => s.name).join(', ')}`);
     process.exit(2);
   }
+  return selected;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  // --plan needs no stack: it prints the selection and stops (--plan alone means --changed).
+  if (args.includes('--plan')) {
+    const planned = selectSteps(args.includes('--changed') || args.includes('--only') ? args : [...args, '--changed']);
+    if (!args.includes('--changed')) console.log(`${planned.length} of ${STEPS.length} steps: ${planned.map((s) => s.name).join(', ')}`);
+    return;
+  }
+  await doctor();
+  if (args.includes('--doctor')) return;
+  const selected = selectSteps(args);
   mkdirSync(ART, { recursive: true });
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -309,7 +361,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, events, listingMedia, posts, decisions, brokers, deals, leadLifecycle, views, reports, pulse]) {
+    for (const steps of [baseProbe, listings, ours, leads, offered, events, listingMedia, posts, decisions, brokers, deals, variables, leadLifecycle, views, reports, pulse]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }

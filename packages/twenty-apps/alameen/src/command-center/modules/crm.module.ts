@@ -99,8 +99,10 @@ export const crm = defineModule({
   },
   // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
   writes: [
-    'match.*', // match-recent, match-nightly: create, dismiss, restore
+    'match.*', // match-recent, match-nightly: create, dismiss, restore, NEW to OFFERED for a pair proposed by hand
     'wishArea.name', // match-recent, match-nightly
+    'proposal.*', // decisions: اتعرضت عليه logs it; match-recent, match-nightly: for a match moved past جديدة
+    'proposal.name', // match-recent, match-nightly, only while empty
     'task.*', // listing-freshness, lead-lifecycle: create, kind, status, assignee; decisions: DONE
     'taskTarget.*', // listing-freshness, lead-lifecycle
     'call.*', // decisions: كلمته and اتابعت log the contact as a Call

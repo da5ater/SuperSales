@@ -91,6 +91,10 @@ const VIEWING = { flat: id(9, 1), landVideo: id(9, 2) };
 const DEAL = { land: id(13, 1), flatSellerOnly: id(13, 2), houseRent: id(13, 3) };
 const CALL = { buyerAnswered: id(15, 1), buyerNoAnswer: id(15, 2), sellerInterested: id(15, 3) };
 const PAYMENT = { landBuyerPart: id(14, 1), landSellerFull: id(14, 2), landDeposit: id(14, 3), houseBuyerFull: id(14, 4) };
+const PROPOSAL = { land: id(16, 1), house: id(16, 2) };
+const VARIABLE = { viewingFee: id(21, 1), freePhotos: id(21, 2) };
+const DEAL_VARIABLE = { landFee: id(22, 1), rentFee: id(22, 2) };
+const CALL_VARIABLE = { buyerFee: id(23, 1) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
   const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
@@ -103,7 +107,7 @@ if (process.argv.includes('--ids')) {
     partnerOffice: OFFICE.partner, latinOffice: OFFICE.latin, person: PERSON.owner1, agent: PERSON.agent,
     media: MEDIA, post: POST.flat, questions: QUESTION,
     buyer: PERSON.buyer, seller: PERSON.seller, wish: WISH.flat, matchingListing: LISTING.flat,
-    deals: DEAL, viewings: VIEWING, calls: CALL,
+    deals: DEAL, viewings: VIEWING, calls: CALL, proposals: PROPOSAL, variables: VARIABLE,
     leadsBoards: Object.fromEntries(['المشترين', 'البايعين'].map((name) => [name, views.find((v) => v.name === name)?.id ?? null])),
   }, null, 2));
   process.exit(0);
@@ -352,6 +356,26 @@ const SAMPLE = [
     { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: daysAgo(4), channel: 'PHONE', outcome: 'INTERESTED' },
     { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: daysAgo(5), channel: 'PHONE', outcome: 'NO_ANSWER' },
     { id: CALL.sellerInterested, name: 'مكالمة عادل (عينة)', personId: PERSON.seller, calledAt: daysAgo(2), channel: 'WHATSAPP', outcome: 'INTERESTED' },
+  ]],
+  // #65: the offered log. Hala was offered the land (she bought it) and the house to rent (no). Neither fits her
+  // apartment wish, so the sample flat match stays new.
+  ['proposals', 'Proposal', [
+    { id: PROPOSAL.land, name: 'هالة (عينة) ← بيع أرض مباني (عينة)', buyerId: PERSON.buyer, listingId: LISTING.stale, proposedAt: daysAgo(8), outcome: 'INTERESTED' },
+    { id: PROPOSAL.house, name: 'هالة (عينة) ← إيجار بيت شارع الجيش (عينة)', buyerId: PERSON.buyer, listingId: LISTING.house, proposedAt: daysAgo(6), outcome: 'NOT_INTERESTED',
+      note: 'عايزة شقة مش بيت (عينة)' },
+  ]],
+  // B12: one variable under test, live on two deals and one call, so its page counts 2 deals; one still an idea.
+  ['variables', 'Variable', [
+    { id: VARIABLE.viewingFee, name: 'رسوم معاينة ٥٠٠ جنيه (عينة)', status: 'TESTING', keepRule: 'نص المعاينات أو أكتر تبقى جادة',
+      dropRule: 'المعاينات تقل للنص', checkAfter: daysAgo(-14).slice(0, 10), testLog: 'بدأنا نطلبها مع كل معاينة' },
+    { id: VARIABLE.freePhotos, name: 'تصوير ببلاش للبايع (عينة)', status: 'IDEA', keepRule: 'بايع من كل ٣ يقبل', dropRule: 'محدش يفرق معاه' },
+  ]],
+  ['dealVariables', 'DealVariable', [
+    { id: DEAL_VARIABLE.landFee, name: 'اتقالت في أول معاينة (عينة)', dealId: DEAL.land, variableId: VARIABLE.viewingFee },
+    { id: DEAL_VARIABLE.rentFee, name: 'المستأجر دفعها من غير نقاش (عينة)', dealId: DEAL.houseRent, variableId: VARIABLE.viewingFee },
+  ]],
+  ['callVariables', 'CallVariable', [
+    { id: CALL_VARIABLE.buyerFee, name: 'قلناها قبل ما نحدد معاد (عينة)', callId: CALL.buyerAnswered, variableId: VARIABLE.viewingFee },
   ]],
 ];
 

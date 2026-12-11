@@ -22,7 +22,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const ids = {};
   const sightingsOf = {};
 
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, runJob } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const counts = async (id) => (await gql(`{ people(filter: { id: { eq: "${id}" } }) { edges { node { ${COUNTS} } } } }`)).people.edges[0]?.node;
   const expectCounts = async (key, want) => {
@@ -174,6 +174,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await openClientTab(page, 'A');
         await chooseOnRecord(page, 'brokerStatus', 'مش سمسار');
+        await untilSaved('people', ids.A, 'brokerStatus', { brokerStatus: 'NOT_BROKER' });
         await page.reload();
         await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
         await expectRecordField(page, 'brokerStatus', 'مش سمسار');
@@ -182,6 +183,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectCounts('A', { brokerStatus: 'NOT_BROKER', brokerLikelihood: 'HIGH' });
         await openClientTab(page, 'B');
         await chooseOnRecord(page, 'brokerStatus', 'سمسار');
+        await untilSaved('people', ids.B, 'brokerStatus', { brokerStatus: 'BROKER' });
         await openBrokers(page);
         await expectListed(page, 'B', true);
         await expectListed(page, 'A', false);
@@ -275,17 +277,13 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.type('03/15/2027');
         await page.keyboard.press('Enter');
         await page.keyboard.press('Escape');
-        await page.waitForTimeout(1000);
+        await untilSaved('people', ids.E, 'asksALot residence sourceWarmth moneyNeededBy brokerStatus',
+          { asksALot: true, residence: 'ABROAD', sourceWarmth: 'WARM', moneyNeededBy: '2027-03-15', brokerStatus: 'OUR_REALTOR' });
         await page.reload();
         await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
         await expectRecordField(page, 'residence', 'مسافر برا');
         await expectRecordField(page, 'sourceWarmth', 'يعرفنا');
         await expectRecordField(page, 'brokerStatus', 'وسيط معانا');
-        const saved = (await gql(`{ people(filter: { id: { eq: "${ids.E}" } }) { edges { node { asksALot residence sourceWarmth moneyNeededBy brokerStatus } } } }`)).people.edges[0].node;
-        const want = { asksALot: true, residence: 'ABROAD', sourceWarmth: 'WARM', moneyNeededBy: '2027-03-15', brokerStatus: 'OUR_REALTOR' };
-        for (const [field, value] of Object.entries(want)) {
-          if (saved[field] !== value) throw new Error(`the server holds ${field} = ${saved[field]}, expected ${value}`);
-        }
         await shot(page, 'person-role-fields');
       },
     },
@@ -306,17 +304,15 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.press('Enter');
         await expectText(page, call, 'the new call in its side panel');
         await page.getByRole('button', { name: 'Close side panel' }).click();
-        const callId = (await gql(`{ calls(filter: { name: { eq: ${JSON.stringify(call)} } }) { edges { node { id personId } } } }`)).calls.edges[0]?.node;
-        if (callId?.personId !== ids.A) throw new Error(`the call's person is ${callId?.personId}, expected probe A`);
-        await page.goto(`${FRONT}/object/call/${callId.id}`);
+        const { id: callId } = await untilSaved('calls', `{ name: { eq: ${JSON.stringify(call)} } }`, 'id personId', { personId: ids.A });
+        await page.goto(`${FRONT}/object/call/${callId}`);
         await chooseOnRecord(page, 'channel', 'واتساب');
         await chooseOnRecord(page, 'outcome', 'حجز معاد');
+        await untilSaved('calls', callId, 'channel outcome', { channel: 'WHATSAPP', outcome: 'BOOKED' });
         await openClientTab(page, 'A');
         await page.reload();
         await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
         await expectText(page, call, "the call on A's مكالماته card after a reload");
-        const saved = (await gql(`{ calls(filter: { id: { eq: "${callId.id}" } }) { edges { node { channel outcome } } } }`)).calls.edges[0].node;
-        if (saved.channel !== 'WHATSAPP' || saved.outcome !== 'BOOKED') throw new Error(`the server holds the call as ${JSON.stringify(saved)}`);
         await shot(page, 'call-on-person');
       },
     },
@@ -344,10 +340,9 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-sourcedBy:"]').first().click();
         await page.keyboard.type(fullName('E'));
         await page.getByRole('listbox').getByText(fullName('E'), { exact: true }).click();
+        await untilSaved('listings', id, 'sourcedById', { sourcedById: ids.E });
         await page.reload();
         await expectText(page, fullName('E'), 'جابه shows probe E on the listing page after a reload');
-        const saved = (await gql(`{ listings(filter: { id: { eq: "${id}" } }) { edges { node { sourcedById } } } }`)).listings.edges[0].node;
-        if (saved.sourcedById !== ids.E) throw new Error(`the server holds sourcedById ${saved.sourcedById}, expected probe E`);
         await shot(page, 'listing-sourced-by');
       },
     },

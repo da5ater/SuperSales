@@ -2,6 +2,7 @@
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
 // area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
 import { OURS, TEST, workspaceApi } from './api.mjs';
+import { newRecord } from './new-record.mjs';
 import { openTab } from './tabs.mjs';
 
 export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -49,7 +50,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const freshListings = Object.values(probe.fresh).map((l) => l.name);
 
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const byName = (name) => `{ name: { eq: ${JSON.stringify(name)} } }`;
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
   const noWrites = (name, summary) => {
     const wrote = Object.entries(summary.written).filter(([, n]) => n !== 0);
@@ -93,7 +95,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.getByRole('listbox').getByText(recordName, { exact: true }).click();
   };
   const createFromIndex = async (page, labelSingular, name) => {
-    await page.getByRole('button', { name: `Create new ${labelSingular}` }).click();
+    await newRecord(page, () => page.getByRole('button', { name: `Create new ${labelSingular}` }).click());
     await page.getByPlaceholder(/الاسم|وصف/).waitFor();
     await page.keyboard.type(name);
     await page.keyboard.press('Enter');
@@ -105,6 +107,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // A table has loaded from the server when it shows a row or one of Twenty's empty states.
   const tableLoaded = (page) =>
     page.locator('[data-testid^="row-id-"]').or(page.getByText(/^Add your first|^No records matching/)).first().waitFor();
+  // A record's name in its table row. A truncated name also shows in a hover tooltip; under load that tooltip
+  // was the first match, and a click on it was blocked by the next tooltip until the step timed out.
+  const rowName = (page, name) => page.locator('[data-testid^="row-id-"]').getByText(name, { exact: true }).first();
   const recordFieldText = (page, name) => page.locator(`[id^="fields-"][id$="-${name}"]`).first().innerText();
   // Waits until a record page field shows exactly `value`, else fails with what it shows.
   const expectField = async (page, name, value) => {
@@ -119,11 +124,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // Opens a record of the list page in the side panel on its first tab (the panel reopens on the tab last used).
   const openInSidePanel = async (page, name, firstTab, showsField) => {
     await tableLoaded(page);
-    await page.getByText(name, { exact: true }).first().click();
+    await rowName(page, name).click();
     await page.getByRole('button', { name: /^Open/ }).waitFor();
     await openTab(page, firstTab, { shows: sidePanelField(page, showsField) });
   };
   let propertyUrl;
+  let propertyId;
   const openFourProofsView = async (page) => {
     await openMenu(page, 'العقارات', 'properties');
     await page.getByText('كل العقارات').first().click();
@@ -177,6 +183,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openMenu(page, 'المناطق', 'areas');
         await createFromIndex(page, 'منطقة', probe.area);
         await expectText(page, probe.area, 'the new area in its side panel');
+        const { id: areaId } = await untilSaved('areas', byName(probe.area), 'id', {});
         await openMenu(page, 'العقارات', 'properties');
         await createFromIndex(page, 'عقار', probe.property);
         await expectText(page, probe.property, 'the new property in its side panel');
@@ -195,6 +202,11 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/property\/[0-9a-f-]{36}/);
         propertyUrl = page.url().split('#')[0];
+        propertyId = propertyUrl.split('/').pop();
+        await untilSaved('properties', propertyId, 'name areaId finishing lift readyToMoveIn licenceStatus hasElectricityMeter hasWaterMeter hasGasMeter', {
+          name: probe.property, areaId, finishing: 'LUX', lift: 'WORKS', readyToMoveIn: true, licenceStatus: 'RECONCILED',
+          hasElectricityMeter: true, hasWaterMeter: true, hasGasMeter: true,
+        });
         await page.goto(propertyUrl);
         await page.reload(); // every value below is read back from the server
         await expectText(page, probe.area, 'the property page shows its area after a reload');
@@ -230,6 +242,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.keyboard.press('Enter');
           await sidePanelField(page, 'price').getByText(sighting.shown).first().waitFor();
           await page.getByRole('button', { name: 'Close side panel' }).click();
+          await untilSaved('sightings', byName(sighting.name), 'propertyId price { amountMicros }', { propertyId, price: { amountMicros: Number(sighting.price) * 1e6 } });
         }
         await page.goto(propertyUrl);
         await page.reload();
@@ -251,6 +264,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await pickRelation(page, 'property', probe.property);
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/listing\/[0-9a-f-]{36}/);
+        await untilSaved('listings', byName(probe.listing), 'propertyId', { propertyId });
         await page.reload();
         await expectText(page, probe.property, 'the listing page shows its property after a reload');
         const status = await recordFieldText(page, 'status');
@@ -266,6 +280,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openInSidePanel(page, probe.listing, 'الرئيسية', 'dealType');
         await choose(page, 'dealType', 'إيجار');
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        await untilSaved('listings', byName(probe.listing), 'dealType', { dealType: 'RENT' });
 
         await openMenu(page, 'العقارات', 'properties');
         await openInSidePanel(page, probe.property, 'الورق', 'papersCheckedAt');
@@ -278,6 +293,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.press('Escape');
         await page.getByRole('listbox').waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        await untilSaved('properties', propertyId, 'papersCheckedAt papersSeen',
+          (p) => p?.papersCheckedAt !== null && [...(p?.papersSeen ?? [])].sort().join() === 'LICENCE,REGISTERED_CONTRACT');
 
         // Read back from the server: the record pages after a reload, then the API.
         await page.goto(propertyUrl);
@@ -320,12 +337,13 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openView();
         await expectText(page, probe.property, 'the four-proofs view lists the probe property');
         await shot(page, 'four-proofs-view');
-        await page.getByText(probe.property, { exact: true }).first().click();
+        await rowName(page, probe.property).click();
         await choose(page, 'lift', 'عطلان');
         await page.getByRole('button', { name: 'Close side panel' }).click();
+        await untilSaved('properties', propertyId, 'lift', { lift: 'NOT_WORKING' });
         await openView();
         await tableLoaded(page);
-        if (await page.getByText(probe.property, { exact: true }).count()) throw new Error('the four-proofs view still lists the property with its lift عطلان');
+        if (await page.locator('[data-testid^="row-id-"]').getByText(probe.property, { exact: true }).count()) throw new Error('the four-proofs view still lists the property with its lift عطلان');
         await shot(page, 'four-proofs-view-dropped');
       },
     },

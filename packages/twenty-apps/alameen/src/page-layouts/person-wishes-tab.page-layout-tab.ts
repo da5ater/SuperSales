@@ -1,14 +1,16 @@
 import { definePageLayoutTab, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { PERSON, uid } from 'src/ids';
+import { PERSON, PERSON_B65, uid } from 'src/ids';
 import { PERSON_RECORD_PAGE } from 'src/page-layouts/person-market-tab.page-layout-tab';
-import { relationCard } from 'src/page-layouts/record-page';
+import { relationCard, relationTable } from 'src/page-layouts/record-page';
 import { PERSON_LEAD_FIELDS_VIEW } from 'src/views/person-lead-fields.view';
+import { PROPOSALS_OF_BUYER_VIEW } from 'src/views/proposals-of-buyer.view';
 
 const KEY = 'pageLayout.person.wishes';
 
 // A tab on Twenty's Person page for the lead: stages, follow-up, source and broker fields, then the buyer's
-// wishes, the offers matched to them and the calls with them.
+// wishes, the offers matched to them, the listings proposed to them (a table: a card of an object made in the
+// same install fails it) and the calls with them.
 export default definePageLayoutTab({
   universalIdentifier: uid(KEY),
   pageLayoutUniversalIdentifier: PERSON_RECORD_PAGE,
@@ -25,6 +27,7 @@ export default definePageLayoutTab({
     },
     relationCard(KEY, PERSON.wishes, 'طلباته', 1),
     relationCard(KEY, PERSON.matches, 'مطابقاته', 2),
-    relationCard(KEY, PERSON.calls, 'مكالماته', 3),
+    relationTable(KEY, 'proposals', PERSON_B65.proposals, PROPOSALS_OF_BUYER_VIEW, 'اترشح له', 3),
+    relationCard(KEY, PERSON.calls, 'مكالماته', 4),
   ],
 });

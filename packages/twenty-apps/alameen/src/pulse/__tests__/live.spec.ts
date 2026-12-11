@@ -80,21 +80,11 @@ describe('listenToObject', () => {
     stop();
   });
 
-  it('also renews on the 500 that says the token has expired (#122)', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    let token = 'old';
-    const refresh = vi.fn(async () => ((token = 'new'), token));
-    fetchMock.mockResolvedValue(new Response('"Token has expired."', { status: 500 }));
-    const stop = listenToObject(options({ authorization: () => `Bearer ${token}`, refresh }));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(refresh).toHaveBeenCalledTimes(1);
-    stop();
-  });
-
-  it('does not renew on any other 500', async () => {
+  // Only a 401 means a new token (#122), so a 500 is a real error even when it names the token.
+  it.each(['"boom"', '"Token has expired."'])('does not renew on a 500 (%s)', async (body) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const refresh = vi.fn();
-    fetchMock.mockResolvedValue(new Response('"boom"', { status: 500 }));
+    fetchMock.mockResolvedValue(new Response(body, { status: 500 }));
     const stop = listenToObject(options({ refresh }));
     await vi.advanceTimersByTimeAsync(0);
     expect(refresh).not.toHaveBeenCalled();

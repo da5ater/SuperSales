@@ -1,4 +1,4 @@
-import { LISTING, LISTING_B9, LISTING_B99, LISTING_QUESTION, MEDIA, MEDIA_B99, POST, POST_B99, PROPERTY, PROPERTY_B9 } from 'src/ids';
+import { LISTING, LISTING_B65, LISTING_B9, LISTING_B99, LISTING_QUESTION, MEDIA, MEDIA_B99, POST, POST_B99, PROPERTY, PROPERTY_B9 } from 'src/ids';
 
 // What Vivia may say, field by field, for every object her context reads. Each registry is keyed by every
 // field of its object (the type fails on a key added to ids.ts without a class; the manifest test fails on a
@@ -61,6 +61,8 @@ export const LISTING_SAYABILITY = {
   viewings: 'PRIVATE',
   // Which of our users opened the listing (B17): internal, never something to tell a buyer.
   seenBy: 'PRIVATE',
+  // Which buyers we proposed the listing to and what they said (#65): other buyers' business.
+  proposals: 'PRIVATE',
   media: 'NESTED',
   posts: 'NESTED',
   questions: 'NESTED',
@@ -70,7 +72,7 @@ export const LISTING_SAYABILITY = {
   viviaMissing: 'PRIVATE',
   // The brother's drop zone (#99): files on their way to becoming media, emptied within seconds.
   postUpload: 'PRIVATE',
-} as const satisfies Registry<{ field: typeof LISTING.field & typeof LISTING_B9 & typeof LISTING_B99 }>;
+} as const satisfies Registry<{ field: typeof LISTING.field & typeof LISTING_B9 & typeof LISTING_B99 & typeof LISTING_B65 }>;
 
 export const PROPERTY_SAYABILITY = {
   name: 'SAYABLE',

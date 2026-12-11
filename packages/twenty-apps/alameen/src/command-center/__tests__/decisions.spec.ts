@@ -12,7 +12,7 @@ const fakeApi = (tables: Record<string, unknown[]>, written: string[] = []) => {
   const made = new Set<string>();
   const api = {
     readAll: vi.fn(async (plural: string, _fields?: string, _filter?: string) => tables[plural] ?? []),
-    readWhereIn: vi.fn(async (plural: string, _fields?: string, field?: string) => (field === 'id' && plural === 'calls' ? [...made].map((id) => ({ id })) : (tables[plural] ?? []))),
+    readWhereIn: vi.fn(async (plural: string, _fields?: string, field?: string) => (field === 'id' && (plural === 'calls' || plural === 'proposals') ? [...made].map((id) => ({ id })) : (tables[plural] ?? []))),
     createMany: vi.fn(async (singular: string, _plural: string, rows: { id: string }[]) => {
       if (rows.some((row) => made.has(row.id))) throw new Error('GraphQL graphql 200: A duplicate entry was detected');
       for (const { id, ...row } of rows) {
@@ -174,11 +174,22 @@ describe('match.new', () => {
     expect(items[0]).toMatchObject({ dueAt: '2026-12-01T00:00:00.000Z', version: '2026-12-02T00:00:00.000Z', detail: 'فوق الميزانية', open: { subject: 'match', id: 'a' }, line: 'مطابقة جديدة: ⁨سمير⁩ ← ⁨شقة⁩' });
   });
 
-  it('offers a match only while it is new', async () => {
-    const { api, written } = fakeApi({});
+  it('offers a match only while it is new, logging a sighting match in no offered log', async () => {
+    const { api, written } = fakeApi({ matches: [{ id: 'm', name: 'سمير ← بوست', buyerId: 'b', listingId: null }] });
     expect(await CRM_DECISIONS['match.new'].approve!.run(api, 'm', NOW)).toBe(true);
     expect(written).toEqual(['Match {"status":"OFFERED"} status: { eq: NEW }']);
     expect(await CRM_DECISIONS['match.new'].approve!.run(fakeApi({ writtenMatch: [] }).api, 'm', NOW)).toBe(false);
+  });
+
+  it('logs the listing it offers to the buyer as a Proposal, once however often it is clicked', async () => {
+    const { api, written } = fakeApi({ matches: [{ id: 'm', name: 'سمير ← شقة', buyerId: 'b', listingId: 'l' }] });
+    expect(await CRM_DECISIONS['match.new'].approve!.run(api, 'm', NOW)).toBe(true);
+    expect(await CRM_DECISIONS['match.new'].approve!.run(api, 'm', NOW)).toBe(true);
+    expect(written).toEqual([
+      'Match {"status":"OFFERED"} status: { eq: NEW }',
+      `create Proposal ${JSON.stringify({ name: 'سمير ← شقة', buyerId: 'b', listingId: 'l', proposedAt: NOW.toISOString(), outcome: 'WAITING' })}`,
+      'Match {"status":"OFFERED"} status: { eq: NEW }',
+    ]);
   });
 });
 

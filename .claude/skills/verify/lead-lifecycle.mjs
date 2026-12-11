@@ -19,7 +19,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const ids = {};
   let phone = 60;
@@ -164,9 +164,7 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.type(typed);
         await page.keyboard.press('Enter');
         await page.keyboard.press('Escape');
-        await page.waitForTimeout(1000);
-        const saved = (await person('booked', 'bookedAt')).bookedAt;
-        if (!saved || Date.parse(saved) !== tomorrow.getTime()) throw new Error(`the server holds bookedAt ${saved}, expected ${tomorrow.toISOString()} (typed ${typed})`);
+        await untilSaved('people', ids.booked, 'bookedAt', (p) => Date.parse(p?.bookedAt) === tomorrow.getTime());
         await page.reload();
         await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
         const shown = await recordField(page, 'bookedAt').innerText();
@@ -243,10 +241,10 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await title.fill(`مكالمة تجربة ${run}`);
         await page.keyboard.press('Enter');
         await page.getByRole('button', { name: 'Close side panel' }).click();
-        const call = (await gql(`{ calls(filter: { personId: { eq: "${ids.quiet}" } }) { edges { node { id } } } }`)).calls.edges[0]?.node;
-        if (!call) throw new Error('the call logged on the probe is not on the server');
+        const call = await untilSaved('calls', `{ personId: { eq: "${ids.quiet}" }, name: { eq: "مكالمة تجربة ${run}" } }`, 'id', {});
         await page.goto(`${FRONT}/object/call/${call.id}`);
         await chooseOnRecord(page, 'outcome', 'مهتم');
+        await untilSaved('calls', call.id, 'outcome', { outcome: 'INTERESTED' });
         await page.goto(`${FRONT}/objects/people`);
         const { written } = await lifecycle();
         if (written.tasksDone < 3) throw new Error(`the run after the call settled ${written.tasksDone} tasks: ${JSON.stringify(written)}`);
@@ -319,9 +317,8 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openClientTab(page, 'unanswered');
         await chooseOnRecord(page, 'buyerStage', 'ضاع');
         await chooseOnRecord(page, 'lostReason', 'اختفى');
+        await untilSaved('people', ids.unanswered, 'buyerStage lostReason', { buyerStage: 'LOST', lostReason: 'WENT_SILENT' });
         await page.reload();
-        const { buyerStage, lostReason } = await person('unanswered', 'buyerStage lostReason');
-        if (buyerStage !== 'LOST' || lostReason !== 'WENT_SILENT') throw new Error(`the server holds ${buyerStage} / ${lostReason}`);
         await page.goto(`${FRONT}/objects/people`);
         await lifecycle();
         await expectKinds('unanswered', ['LEAD_NUDGE:DONE', 'LEAD_ESCALATION:DONE', 'LEAD_CLOSE:DONE'], 'after the person set ضاع');
@@ -349,11 +346,9 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await clickRecordField(page, 'objections');
         for (const option of ['مش عايز وسيط', 'رفض العمولة']) await page.getByRole('listbox').getByText(option, { exact: true }).click();
         await page.keyboard.press('Escape');
-        await page.waitForTimeout(1000);
+        await untilSaved('calls', callId, 'objections', (c) => [...(c?.objections ?? [])].sort().join() === 'NO_MIDDLEMAN,REFUSED_FEE');
         await page.reload();
         for (const option of ['مش عايز وسيط', 'رفض العمولة']) await expectText(page, option, `${option} on the call after a reload`);
-        const { objections } = (await gql(`{ call(filter: { id: { eq: "${callId}" } }) { objections } }`)).call;
-        if (JSON.stringify([...(objections ?? [])].sort()) !== JSON.stringify(['NO_MIDDLEMAN', 'REFUSED_FEE'])) throw new Error(`the server holds objections ${JSON.stringify(objections)}`);
         await openView(page, 'calls', 'اعتراضات');
         await expectText(page, callName, 'the call on اعتراضات after a reload');
         const before = await lowBudget();
