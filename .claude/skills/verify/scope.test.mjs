@@ -1,0 +1,126 @@
+// Checks scope-map.mjs against the code, with no stack: node --test .claude/skills/verify/scope.test.mjs
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { RULES } from './scope-map.mjs';
+import { ALL, changedFiles, globToRegExp, onlyAdds, onlyRegisters, selectGroups, stepsFor } from './scope.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(Boolean);
+const verifyMjs = readFileSync(join(ROOT, '.claude/skills/verify/verify.mjs'), 'utf8');
+const GROUP_NAMES = [...verifyMjs.match(/const GROUPS = \{([^}]*)\}/)[1].matchAll(/^\s*(?:'([^']+)'|(\w+))/gm)].map((m) => m[1] ?? m[2]);
+
+// jobs/api.ts and jobs/deal-money.ts take only the Amount type and the FOREIGN constant from jobs/match.ts. Following
+// that edge would make every edit of the match job a full pass; an edit of those two is for the full pass before merge.
+const TYPE_ONLY = new Set([
+  'packages/twenty-apps/alameen/src/jobs/api.ts packages/twenty-apps/alameen/src/jobs/match.ts',
+  'packages/twenty-apps/alameen/src/jobs/deal-money.ts packages/twenty-apps/alameen/src/jobs/match.ts',
+]);
+
+const groupsOf = (file) => {
+  const s = selectGroups([file], RULES);
+  return s.full ? (s.full.why === 'unmapped' ? null : ALL) : s.groups;
+};
+const covers = (big, small) => big === ALL || (big !== null && small !== ALL && small.every((g) => big.includes(g)));
+
+test('every group a row names exists', () => {
+  assert.ok(GROUP_NAMES.length >= 17, `read ${GROUP_NAMES.join(', ')}`);
+  for (const rule of RULES) {
+    for (const group of rule.groups) assert.ok(group === ALL || GROUP_NAMES.includes(group), `${rule.glob} names unknown group ${group}`);
+  }
+});
+
+test('every row matches a file', () => {
+  for (const rule of RULES.filter((r) => !r.optional)) {
+    const re = globToRegExp(rule.glob);
+    assert.ok(tracked.some((f) => re.test(f)), `dead row: ${rule.glob}`);
+  }
+});
+
+test('every file of the app and the verify skill is mapped', () => {
+  const unmapped = tracked.filter((f) => /^(packages\/twenty-apps\/alameen|\.claude\/skills\/verify)\//.test(f) && groupsOf(f) === null);
+  assert.deepEqual(unmapped, []);
+});
+
+// A file that imports another can reach every group its importee reaches: a change to the importee must run them.
+test('an imported file runs every group of the files that import it', () => {
+  const edges = [];
+  for (const file of tracked) {
+    const app = file.startsWith('packages/twenty-apps/alameen/src/') && /\.tsx?$/.test(file);
+    const verify = /^\.claude\/skills\/verify\/[^/]+\.mjs$/.test(file);
+    // verify.mjs only collects the step files and scope*.mjs only pick them; a module file declares the manifest's
+    // pieces, so what it imports changes only that piece (scope-map.mjs says why each row is as wide as it is).
+    if (!(app || verify) || /__tests__|\.test\.|\.spec\.|verify\.mjs$|scope(-map)?\.mjs$|command-center\/(modules\/|registry)/.test(file)) continue;
+    const declares = (f) => /\/(objects|fields|views|indexes|page-layouts|navigation-menu-items)\//.test(f);
+    for (const m of readFileSync(join(ROOT, file), 'utf8').matchAll(/from '((?:src\/|\.\/)[^']+)'/g)) {
+      const target = m[1].startsWith('src/') ? `packages/twenty-apps/alameen/${m[1]}` : normalize(join(dirname(file), m[1]));
+      const real = tracked.find((f) => f === target || /\.(tsx?|mjs)$/.test(f) && f.replace(/\.(tsx?|mjs)$/, '') === target);
+      // Two declarations of the schema (a page naming a view, an object naming a field) are observed through the
+      // objects and pages the steps open, which the rows give; the check is for what runs: jobs, functions, queue.
+      if (real && !(declares(file) && declares(real)) && !TYPE_ONLY.has(`${file} ${real}`)) edges.push([file, real]);
+    }
+  }
+  assert.ok(edges.length > 200, `read ${edges.length} imports`);
+  const wrong = edges.filter(([from, to]) => !covers(groupsOf(to), groupsOf(from)));
+  assert.deepEqual(wrong.map(([from, to]) => `${to} (${groupsOf(to)}) is imported by ${from} (${groupsOf(from)})`), []);
+});
+
+test('a path with no row, or a shared one, means the full pass', () => {
+  assert.equal(selectGroups(['packages/twenty-server/src/x.ts'], RULES).full.why, 'unmapped');
+  assert.equal(selectGroups(['packages/twenty-front/src/x.ts'], RULES).full.why, 'unmapped');
+  assert.match(selectGroups(['packages/twenty-apps/alameen/package.json'], RULES).full.why, /^shared/);
+  assert.match(selectGroups(['.claude/skills/verify/verify.mjs'], RULES).full.why, /^shared/);
+  assert.equal(selectGroups(['alameen/dev/seed.mjs'], RULES).full.why, 'unmapped');
+});
+
+test('docs only runs no group; a step file runs its group', () => {
+  assert.deepEqual(selectGroups(['README.md', 'packages/twenty-docs/a/b.md'], RULES), { full: null, mapped: selectGroups(['README.md', 'packages/twenty-docs/a/b.md'], RULES).mapped, groups: [] });
+  assert.deepEqual(selectGroups(['.claude/skills/verify/deals.mjs'], RULES).groups, ['deals']);
+});
+
+test('stepsFor keeps list order and always starts with sign-in', () => {
+  const steps = ['sign-in', 'a', 'b', 'c'].map((name, i) => ({ name, group: i < 2 ? 'people' : i === 2 ? 'x' : 'y' }));
+  assert.deepEqual(stepsFor(steps, []), ['sign-in']);
+  assert.deepEqual(stepsFor(steps, ['y', 'x']), ['sign-in', 'b', 'c']);
+});
+
+test('changedFiles reads a range as given, and a base plus uncommitted work', () => {
+  const calls = [];
+  const git = (args) => { calls.push(args.join(' ')); return args[0] === 'ls-files' ? 'new.ts\n' : 'a.ts\n'; };
+  assert.deepEqual(changedFiles('x...y', git), ['a.ts']);
+  assert.deepEqual(calls, ['diff --name-only x...y']);
+  assert.deepEqual(changedFiles('origin/develop', git), ['a.ts', 'new.ts']);
+});
+
+test('a package.json whose only change is the version maps to no group', () => {
+  const rules = [{ glob: 'a/package.json', groups: [ALL], why: 'deps', ignoreKeys: ['version'] }];
+  assert.deepEqual(selectGroups(['a/package.json'], rules, { sameIgnoring: () => true }).groups, []);
+  assert.equal(selectGroups(['a/package.json'], rules, { sameIgnoring: () => false }).full.why, 'shared (deps)');
+});
+
+test('verify.mjs edits that only register a step module are not a change to any other group', () => {
+  const registers = [
+    "+import { fooSteps } from './foo.mjs';",
+    "+const foo = fooSteps({ FRONT, SERVER, DEV, shot });",
+    "+  'lead-lifecycle': foo,",
+    "-    for (const steps of [baseProbe, listings]) {",
+    "+    for (const steps of [baseProbe, listings, foo]) {",
+  ].join('\n');
+  assert.equal(onlyRegisters(registers), true);
+  assert.equal(onlyRegisters(`${registers}\n+    await page.click('x');`), false);
+  assert.equal(onlyRegisters("-  { pattern: /x/, reason: 'y' },"), false);
+  const rules = [{ glob: 'verify.mjs', groups: [ALL], why: 'runs every step', registersOnly: true }];
+  assert.deepEqual(selectGroups(['verify.mjs'], rules, { onlyRegisters: () => true }).groups, []);
+  assert.equal(selectGroups(['verify.mjs'], rules, { onlyRegisters: () => false }).full.why, 'shared (runs every step)');
+});
+
+test('a file that only gains lines is no change to existing features', () => {
+  assert.equal(onlyAdds('+++ b/x\n@@ -1,0 +2 @@\n+  newThing: uid("a"),'), true);
+  assert.equal(onlyAdds('--- a/x\n+++ b/x\n@@ -3 +3 @@\n-  a: 1,\n+  a: 2,'), false);
+  const rules = [{ glob: 'ids.ts', groups: [ALL], why: 'ids', additiveOnly: true }];
+  assert.deepEqual(selectGroups(['ids.ts'], rules, { onlyAdds: () => true }).groups, []);
+  assert.equal(selectGroups(['ids.ts'], rules, { onlyAdds: () => false }).full.why, 'shared (ids)');
+});
