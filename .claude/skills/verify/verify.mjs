@@ -7,6 +7,7 @@ import { OURS, workspaceApi } from './api.mjs';
 import { decisionsSteps } from './decisions.mjs';
 import { dealsSteps } from './deals.mjs';
 import { eventsSteps } from './events.mjs';
+import { feeSteps } from './fee.mjs';
 import { brokersSteps } from './brokers.mjs';
 import { buyerMoneySteps } from './buyer-money.mjs';
 import { leadLifecycleSteps } from './lead-lifecycle.mjs';
@@ -96,6 +97,7 @@ const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
 const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
 const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
 const variables = variablesSteps({ FRONT, SERVER, DEV, shot });
+const fee = feeSteps({ FRONT, SERVER, DEV, shot });
 const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
 const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
 const referrals = referralsSteps({ FRONT, SERVER, DEV, shot });
@@ -224,6 +226,7 @@ const GROUPS = {
   brokers,
   'lead-lifecycle': leadLifecycle,
   deals,
+  fee,
   variables,
   views,
   reports,
@@ -373,7 +376,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, offered, events, listingMedia, posts, decisions, brokers, deals, variables, leadLifecycle, views, reports, pulse, nurture, referrals, buyerMoney, whatsapp]) {
+    for (const steps of [baseProbe, listings, ours, leads, offered, events, listingMedia, posts, decisions, brokers, deals, fee, variables, leadLifecycle, views, reports, pulse, nurture, referrals, buyerMoney, whatsapp]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }

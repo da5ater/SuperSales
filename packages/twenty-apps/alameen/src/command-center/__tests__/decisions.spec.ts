@@ -307,3 +307,32 @@ describe('booking.today', () => {
     expect(CRM_DECISIONS['booking.today'].approve).toBeNull();
   });
 });
+
+describe('viewing.noFee', () => {
+  const viewing = (id: string, over: object = {}) => ({
+    id,
+    name: 'معاينة شقة (عينة)',
+    startsAt: '2026-12-11T15:00:00.000Z',
+    buyer: { name: { firstName: 'هالة', lastName: '(عينة)' } },
+    listing: { name: 'شقة وسط البلد', askingPrice: money(1_200_000) },
+    ...over,
+  });
+
+  it('flags booked and confirmed viewings with no fee % by the viewing, with nothing to approve', async () => {
+    const { api, calls } = fakeApi({ viewings: [viewing('v1'), viewing('v2', { name: null, buyer: null, listing: null, startsAt: null })] });
+    const items = await CRM_DECISIONS['viewing.noFee'].read(api, NOW);
+
+    expect(items[0]).toMatchObject({
+      recordId: 'v1',
+      line: 'معاينة محجوزة من غير عمولة متفق عليها: ⁨معاينة شقة (عينة)⁩',
+      detail: '⁨هالة (عينة)⁩ · ⁨شقة وسط البلد⁩',
+      money: { amount: 1_200_000, currency: 'EGP' },
+      version: '2026-12-11T15:00:00.000Z',
+      dueAt: '2026-12-11T15:00:00.000Z',
+      open: { subject: 'viewing', id: 'v1' },
+    });
+    expect(items[1]).toMatchObject({ line: 'معاينة محجوزة من غير عمولة متفق عليها', detail: null, money: { amount: null }, version: 'v2', dueAt: null });
+    expect(calls.readAll.mock.calls[0][2]).toBe('{ status: { in: [BOOKED, CONFIRMED] }, feePercent: { is: NULL } }');
+    expect(CRM_DECISIONS['viewing.noFee'].approve).toBeNull();
+  });
+});
