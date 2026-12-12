@@ -265,9 +265,10 @@ const SAMPLE = [
     { id: PERSON.owner1, name: { firstName: 'أحمد', lastName: '(عينة)' }, phones: phone('11') },
     { id: PERSON.agent, name: { firstName: 'سعيد', lastName: '(عينة)' }, phones: phone('12'), companyId: OFFICE.partner },
     { id: PERSON.owner2, name: { firstName: 'محمود', lastName: '(عينة)' }, phones: phone('13') },
-    // A buyer whose wish (below) the flat listing meets, and a seller not listed yet.
+    // A buyer whose wish (below) the flat listing meets (Ahmed sent her to us, #67), and a seller not listed yet.
     { id: PERSON.buyer, name: { firstName: 'هالة', lastName: '(عينة)' }, phones: phone('14'), buyerStage: 'QUALIFIED', temperature: 'HOT',
-      leadSource: 'GROUP', followUpAt: daysAgo(0) },
+      leadSource: 'GROUP', followUpAt: daysAgo(0),
+      referredById: PERSON.owner1 },
     { id: PERSON.seller, name: { firstName: 'عادل', lastName: '(عينة)' }, phones: phone('15'), sellerStage: 'CALL', temperature: 'WARM',
       leadSource: 'SIGN', priceWanted: egp(2_500_000) },
   ]],
@@ -338,7 +339,8 @@ const SAMPLE = [
   ['deals', 'Deal', [
     { id: DEAL.land, name: 'بيع الأرض لهالة (عينة)', stage: 'CLOSED', dealType: 'SALE', propertyId: PROPERTY.land, listingId: LISTING.stale,
       buyerId: PERSON.buyer, sellerId: PERSON.owner2, soldPrice: egp(3_000_000), askingPrice: egp(3_000_000), agreedAt: daysAgo(2),
-      buyerFoundVia: 'GROUP', propertyFoundVia: 'SIGN' },
+      buyerFoundVia: 'GROUP', propertyFoundVia: 'SIGN',
+      referrerId: PERSON.owner1, referralReward: egp(5_000), referralRewardStatus: 'OWED' },
     { id: DEAL.flatSellerOnly, name: 'بيع الشقة لمشتري مكتب النور (عينة)', stage: 'CONTRACT_SIGNED', dealType: 'SALE', propertyId: PROPERTY.flat,
       listingId: LISTING.flat, sellerId: PERSON.owner1, partnerOfficeId: OFFICE.partner, soldPrice: egp(1_750_000), agreedAt: daysAgo(1),
       buyerPercent: 0, sellerPercent: 2 },
@@ -396,7 +398,8 @@ const upload = async ({ bytes, label }) => {
 const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
 const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
   'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
-  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method']);
+  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method',
+  'referralRewardStatus']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';

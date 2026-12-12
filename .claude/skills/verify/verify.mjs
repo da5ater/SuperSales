@@ -18,6 +18,7 @@ import { newRecord } from './new-record.mjs';
 import { offeredSteps } from './offered.mjs';
 import { reportsSteps } from './reports.mjs';
 import { pulseSteps } from './pulse.mjs';
+import { referralsSteps } from './referrals.mjs';
 import { rtlSteps } from './rtl.mjs';
 import { variablesSteps } from './variables.mjs';
 import { viewsSteps } from './views.mjs';
@@ -94,6 +95,7 @@ const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
 const variables = variablesSteps({ FRONT, SERVER, DEV, shot });
 const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
 const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
+const referrals = referralsSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
 const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const views = viewsSteps({ FRONT, SERVER, DEV, shot });
@@ -223,6 +225,7 @@ const GROUPS = {
   'listing-media': listingMedia,
   posts,
   pulse,
+  referrals,
 };
 const STEPS = Object.entries(GROUPS).flatMap(([group, steps]) => steps.map((step) => ({ ...step, group })));
 
