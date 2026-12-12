@@ -1,6 +1,6 @@
 # WhatsApp consent and lists
 
-A Person carries وافق على واتساب يوم (the day they agreed to get our WhatsApp messages; empty means no consent on record), وافق إزاي (كتب على واتساب, في مكالمة, وش لوش, غير كده), في جروب العملاء (in the leads-only group) and في البرودكاست (on the broadcast list). A person sets all four by hand; nothing in the app sends a WhatsApp message or reads these fields yet. Steps live in `whatsapp.mjs`.
+A Person carries وافق على واتساب (the day they agreed to get our WhatsApp messages; empty means no consent on record), وافق إزاي (كتب على واتساب, في مكالمة, وش لوش, غير كده), في جروب العملاء (in the leads-only group) and في البرودكاست (on the broadcast list). A person sets all four by hand; nothing in the app sends a WhatsApp message or reads these fields yet. Steps live in `whatsapp.mjs`.
 
 ## Sub-features
 

@@ -9,7 +9,7 @@ export default defineField({
   objectUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
   type: FieldType.DATE,
   name: 'whatsappConsentAt',
-  label: 'وافق على واتساب يوم',
+  label: 'وافق على واتساب',
   description: 'فاضي يعني مفيش موافقة',
   icon: 'IconBrandWhatsapp',
   isNullable: true,
