@@ -95,6 +95,8 @@ const PROPOSAL = { land: id(16, 1), house: id(16, 2) };
 const VARIABLE = { viewingFee: id(21, 1), freePhotos: id(21, 2) };
 const DEAL_VARIABLE = { landFee: id(22, 1), rentFee: id(22, 2) };
 const CALL_VARIABLE = { buyerFee: id(23, 1) };
+// A person row in its own block (#68), so other pieces' people keep their numbers.
+const NURTURE = { quietOwner: id(24, 1) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
   const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
@@ -272,6 +274,8 @@ const SAMPLE = [
       whatsappConsentAt: daysAgo(5).slice(0, 10), whatsappConsentHow: 'WHATSAPP', inLeadsGroup: true, onBroadcastList: true },
     { id: PERSON.seller, name: { firstName: 'عادل', lastName: '(عينة)' }, phones: phone('15'), sellerStage: 'CALL', temperature: 'WARM',
       leadSource: 'SIGN', priceWanted: egp(2_500_000) },
+    // A seller who did not list with us, added 45 days ago and never called since: on تواصل شهري once nurture runs.
+    { id: NURTURE.quietOwner, name: { firstName: 'سامي', lastName: '(عينة)' }, phones: phone('68'), sellerStage: 'LOST', createdAt: daysAgo(45) },
   ]],
   ['properties', 'Property', [
     { id: PROPERTY.flat, name: 'شقة ١٢٠ متر - وسط البلد (عينة)', propertyType: 'APARTMENT', areaId: AREA.center, sizeM2: 120, finishing: 'LUX', licenceStatus: 'LICENSED' },
@@ -415,7 +419,7 @@ for (const [plural, singular, rows] of SAMPLE) {
 if (created) {
   said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
-  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly']) {
+  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture']) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',
