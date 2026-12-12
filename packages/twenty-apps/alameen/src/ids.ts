@@ -537,6 +537,21 @@ export const PERSON_B68 = {
 };
 export const LOGIC_FUNCTION_B68 = { nurture: uid('logicFunction.nurture') };
 
+// B6 referral tracking (#67): who sent a lead to us, and the reward owed or paid to whoever brought a deal. Both
+// live in their own field files so the shared Person and Deal files stay as they are.
+export const PERSON_B67 = {
+  referredBy: uid('person.referredBy'),
+  referrals: uid('person.referrals'),
+  referredDeals: uid('person.referredDeals'),
+};
+
+export const DEAL_B67 = {
+  referrer: uid('deal.referrer'),
+  referralReward: uid('deal.referralReward'),
+  referralRewardStatus: uid('deal.referralRewardStatus'),
+  referralRewardPaidAt: uid('deal.referralRewardPaidAt'),
+};
+
 // B6 WhatsApp consent (#63): when and how a person agreed to hear from us on WhatsApp, and whether they are in
 // the leads-only group and on the broadcast list. Data only: nothing here sends a message.
 export const PERSON_B63 = {
