@@ -289,6 +289,7 @@ export const LOGIC_FUNCTION = {
   officeNightly: uid('logicFunction.officeNightly'),
   newListings: uid('logicFunction.newListings'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
+  buyersWaiting: uid('logicFunction.buyersWaiting'),
 };
 
 // The القرارات front component on اليوم.
@@ -300,6 +301,10 @@ export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGaller
 // B17 slice 3: the جديد strip on اليوم, and شافه on a listing's record page.
 export const NEW_LISTINGS_FRONT_COMPONENT = uid('frontComponent.newListings');
 export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
+
+// #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
+export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');
+export const PROPERTY_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.propertyBuyersWaiting');
 
 // One row per (listing, user): the user opened the listing, so it leaves their جديد strip.
 export const LISTING_SEEN = objectIds('listingSeen', [...DEFAULT, 'listing', 'userId', 'seenAt']);

@@ -1,6 +1,14 @@
 import { definePageLayout } from 'twenty-sdk/define';
 
-import { LISTING, LISTING_B65, LISTING_B9, LISTING_GALLERY_FRONT_COMPONENT, SEEN_BY_FRONT_COMPONENT, uid } from 'src/ids';
+import {
+  LISTING,
+  LISTING_B65,
+  LISTING_B9,
+  LISTING_BUYERS_WAITING_FRONT_COMPONENT,
+  LISTING_GALLERY_FRONT_COMPONENT,
+  SEEN_BY_FRONT_COMPONENT,
+  uid,
+} from 'src/ids';
 import { canvasTab, fieldValue, frontComponent, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
 import { LISTING_FIELDS_VIEW } from 'src/views/listing-fields.view';
 import { LISTING_PHOTOS_VIEW } from 'src/views/listing-photos.view';
@@ -28,9 +36,16 @@ export default definePageLayout(
     ],
     {
       fieldsViewId: LISTING_FIELDS_VIEW,
-      // شافه: who has opened the listing. Opening the page is what marks the user as having seen it, so a
-      // listing opened from a table or a search leaves جديد as well as one opened from its card.
+      // مستنيين ده (#66): the buyers whose open Matches wait on this listing. شافه: who has opened the listing.
+      // Opening the page is what marks the user as having seen it, so a listing opened from a table or a search
+      // leaves جديد as well as one opened from its card.
       homeWidgets: [
+        {
+          universalIdentifier: uid(`${KEY}.widget.buyersWaiting`),
+          title: 'مستنيين ده',
+          type: 'FRONT_COMPONENT',
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: LISTING_BUYERS_WAITING_FRONT_COMPONENT } as never,
+        },
         {
           universalIdentifier: uid(`${KEY}.widget.seenBy`),
           title: 'شافه',

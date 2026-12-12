@@ -7,7 +7,8 @@
 // reach. A shared library is the union of the groups of everything that imports it, and scope.test.mjs checks
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
-// BR brokers, LL lead-lifecycle, DL deals, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse.
+// BR brokers, LL lead-lifecycle, DL deals, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
+// BW buyers-waiting.
 const L = 'listings';
 const O = 'make-it-ours';
 const LD = 'leads';
@@ -24,6 +25,7 @@ const RTL = 'rtl';
 const LM = 'listing-media';
 const PS = 'posts';
 const PU = 'pulse';
+const BW = 'buyers-waiting';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -33,12 +35,12 @@ const VERIFY = '.claude/skills/verify';
 // Groups per Twenty object of the app: who creates, reads or opens it.
 const BY_OBJECT = {
   area: [L, LD, DL, VW],
-  property: [L, LD, BR, DL, RP, LM, PS, VW, DC],
-  sighting: [L, LD, BR, DL, VW],
-  listing: [L, O, LD, OF, EV, DC, BR, DL, VW, LM, PS, PU],
-  wish: [LD, OF, EV],
-  'wish-area': [LD, OF, EV],
-  match: [LD, OF, EV, DC, VW],
+  property: [L, LD, BR, DL, RP, LM, PS, VW, DC, BW],
+  sighting: [L, LD, BR, DL, VW, BW],
+  listing: [L, O, LD, OF, EV, DC, BR, DL, VW, LM, PS, PU, BW],
+  wish: [LD, OF, EV, BW],
+  'wish-area': [LD, OF, EV, BW],
+  match: [LD, OF, EV, DC, VW, BW],
   'ops-event': [EV, LL, PU],
   'decision-mark': [DC, PS],
   call: [O, DC, BR, LL, VR, RP],
@@ -85,7 +87,7 @@ export const RULES = [
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
   row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
-  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse'].map((group) =>
+  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyers-waiting'].map((group) =>
     row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
   ),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
@@ -113,7 +115,7 @@ export const RULES = [
   // Jobs and the logic functions that run them.
   row(`${SRC}/jobs/freshness.ts`, [L, O, LD, OF, DC, LL, EV, PU, DL, VW, LM, PS], 'listing freshness, and the call decision that reads it'),
   row(`${SRC}/logic-functions/listing-freshness.logic-function.ts`, [L, O, DC, LL, LD, OF], 'listing freshness'),
-  row(`${SRC}/jobs/market.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL], 'area medians, read by matching and the match decision'),
+  row(`${SRC}/jobs/market.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BW], 'area medians, read by matching and the match decision'),
   row(`${SRC}/logic-functions/area-price-rollup.logic-function.ts`, [L, DL, VW], 'the area price roll-up'),
   row(`${SRC}/jobs/{broker,broker-run,office,office-run}.ts`, [BR, DC], 'broker and office jobs'),
   row(`${SRC}/logic-functions/{broker-nightly,broker-recent,office-nightly}.logic-function.ts`, [BR, DC], 'broker and office jobs'),
@@ -121,8 +123,10 @@ export const RULES = [
   row(`${SRC}/logic-functions/deal-money.logic-function.ts`, [DL, RP], 'deal money'),
   row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF], 'the reminder chain, its decisions and event lines'),
   row(`${SRC}/logic-functions/lead-lifecycle.logic-function.ts`, [LL, DC, EV, PU, L, O], 'the reminder chain'),
-  row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL], 'matching, and the decision and event lines it feeds'),
-  row(`${SRC}/logic-functions/match-{recent,nightly}.logic-function.ts`, [LD, OF, EV, DC, VW], 'matching'),
+  row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BW], 'matching, and the decision and event lines it feeds'),
+  row(`${SRC}/jobs/buyers-waiting.ts`, [BW], 'who waits on a listing or property'),
+  row(`${SRC}/logic-functions/match-{recent,nightly}.logic-function.ts`, [LD, OF, EV, DC, VW, BW], 'matching'),
+  row(`${SRC}/logic-functions/buyers-waiting.logic-function.ts`, [BW], 'the مستنيين ده route'),
   row(`${SRC}/jobs/readiness-run.ts`, [LM, DC, PS], 'the readiness checklist'),
   row(`${SRC}/logic-functions/{listing,property,media}-readiness.logic-function.ts`, [LM, DC, PS], 'the readiness checklist'),
   row(`${SRC}/jobs/variable-rows.ts`, [VR], 'variable rows'),
@@ -142,9 +146,9 @@ export const RULES = [
   { ...row(`${SRC}/command-center/modules/**`, [ALL], 'declares triggers, events and decisions for the manifest'), additiveOnly: true },
   row(`${SRC}/command-center/crm/decisions.ts`, [O, LD, OF, DC], 'the call, match, follow-up and broker decisions'),
   row(`${SRC}/command-center/crm/lead-decisions.ts`, [O, LD, OF, LL, DC], 'the reminder-chain decisions'),
-  row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL], 'CRM event lines, reported by matching, freshness and the stage trigger'),
+  row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BW], 'CRM event lines, reported by matching, freshness and the stage trigger'),
   row(`${SRC}/command-center/crm/lead-events.ts`, [L, O, EV, PU, LL, DC], 'reminder-chain event lines'),
-  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS], 'wording shared by CRM event lines and decisions'),
+  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, BW], 'wording shared by CRM event lines and decisions'),
   row(`${SRC}/command-center/posts/**`, [PS, DC], 'post decisions'),
   row(`${SRC}/command-center/vivia/**`, [LM, DC], 'readiness decisions'),
   row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU], 'the queue'),
@@ -152,10 +156,12 @@ export const RULES = [
   row(`${SRC}/posts/**`, [PS, LM, DC], 'the post helper'),
   row(`${SRC}/pulse/**`, [PU], 'النبض and جديد'),
   row(`${SRC}/vivia/**`, [LM, DC, PS], 'what Vivia answers from'),
-  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS], 'every front component imports it'),
+  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW], 'every front component imports it'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
   row(`${SRC}/front-components/{new-listings,seen-by}.front-component.tsx`, [PU], 'the جديد strip'),
+  row(`${SRC}/front-components/buyers-waiting.tsx`, [BW], 'مستنيين ده'),
+  row(`${SRC}/front-components/{listing,property}-buyers-waiting.front-component.tsx`, [BW], 'مستنيين ده'),
 
   // Objects, with their indexes and record pages.
   ...objectRows,
@@ -165,14 +171,14 @@ export const RULES = [
   row(`${SRC}/fields/posted-sightings-on-person.field.ts`, [BR, L], 'sightings a person posted'),
   row(`${SRC}/fields/office-*.field.ts`, [BR, O, RTL], 'office fields'),
   row(`${SRC}/fields/partner-deals-on-company.field.ts`, [DL, BR], 'deals of a partner office'),
-  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS], 'stage lists, whose labels the event lines and decisions read'),
+  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, BW], 'stage lists, whose labels the event lines and decisions read'),
   row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL], 'lead fields'),
   row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC], 'lead lifecycle fields'),
   row(`${SRC}/fields/call-objections.field.ts`, [LL, DC, LD], 'objections on a call'),
   row(`${SRC}/fields/task-kind.field.ts`, [L, O, DC, LL], 'what a task is for'),
   row(`${SRC}/fields/calls-on-person.field.ts`, [O, DC, BR, LL, VR, RP], 'calls on a person'),
   row(`${SRC}/fields/{deals-as-buyer-on-person,deals-as-seller-on-person,deals-led-on-person,viewings-as-buyer-on-person,viewings-led-on-person}.field.ts`, [DL, RP], 'deals and viewings on a person'),
-  row(`${SRC}/fields/{matches-on-person,wishes-on-person}.field.ts`, [LD, OF, EV, DC, VW], 'matches and wishes on a person'),
+  row(`${SRC}/fields/{matches-on-person,wishes-on-person}.field.ts`, [LD, OF, EV, DC, VW, BW], 'matches and wishes on a person'),
   row(`${SRC}/fields/{media-on-listing,media-on-post,media-on-property,media-sends-on-person,post-on-media,spec-issues-on-media}.field.ts`, [LM, PS], 'media fields'),
   row(`${SRC}/fields/{questions-asked-on-person,questions-on-listing}.field.ts`, [LM], 'listing questions'),
   row(`${SRC}/fields/vivia-{missing,ready}-on-listing.field.ts`, [LM, DC, PS], 'the readiness checklist'),
