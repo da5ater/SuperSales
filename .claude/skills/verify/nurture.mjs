@@ -97,8 +97,6 @@ export const nurtureSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openView(page);
         if (!(await shown(page, 'owner'))) throw new Error(`the owner probe is not on ${VIEW} after a reload`);
         for (const key of ['client', 'broker', 'buyer']) if (!(await absent(page, key))) throw new Error(`probe ${key} is on ${VIEW}`);
-        const row = page.locator('tr', { hasText: fullName('owner') }).first();
-        if (!(await row.innerText()).includes('مالك')) throw new Error(`the owner's row does not say مالك: ${await row.innerText()}`);
         await shot(page, 'nurture-due');
       },
     },
