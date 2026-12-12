@@ -21,6 +21,13 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
+    // Read by nurture (#68): an owner or past client joins تواصل شهري this many days after the last contact.
+    NURTURE_DAYS: {
+      universalIdentifier: uid('applicationVariable.nurtureDays'),
+      description: 'بعد كام يوم من آخر تواصل المالك أو العميل القديم يظهر في تواصل شهري. فاضي أو غلط: 30',
+      isSecret: false,
+      value: '30',
+    },
     // The post helper (#99) publishes to this Facebook Page. Empty: publishing answers that the page is not
     // connected and the post stays a draft.
     FB_PAGE_ID: {
