@@ -8,7 +8,7 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BM buyer-money.
+// NU nurture, BM buyer-money.
 const L = 'listings';
 const O = 'make-it-ours';
 const LD = 'leads';
@@ -25,6 +25,7 @@ const RTL = 'rtl';
 const LM = 'listing-media';
 const PS = 'posts';
 const PU = 'pulse';
+const NU = 'nurture';
 const BM = 'buyer-money';
 const ALL = '*';
 
@@ -37,22 +38,22 @@ const BY_OBJECT = {
   area: [L, LD, DL, VW],
   property: [L, LD, BR, DL, RP, LM, PS, VW, DC],
   sighting: [L, LD, BR, DL, VW],
-  listing: [L, O, LD, OF, EV, DC, BR, DL, VW, LM, PS, PU],
+  listing: [L, O, LD, OF, EV, DC, BR, DL, VW, LM, PS, PU, NU],
   wish: [LD, OF, EV],
   'wish-area': [LD, OF, EV],
   match: [LD, OF, EV, DC, VW],
   'ops-event': [EV, LL, PU],
   'decision-mark': [DC, PS],
-  call: [O, DC, BR, LL, VR, RP],
+  call: [O, DC, BR, LL, VR, RP, NU],
   viewing: [DL, RP],
-  deal: [DL, VR, RP],
+  deal: [DL, VR, RP, NU],
   'deal-payment': [DL, RP],
   'listing-seen': [PU],
   media: [LM, PS],
   'media-send': [LM, PS],
   post: [PS],
   'post-stat': [PS],
-  'listing-question': [LM],
+  'listing-question': [LM, NU],
   proposal: [OF],
   variable: [VR],
   'deal-variable': [VR],
@@ -87,6 +88,7 @@ export const RULES = [
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
   row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
+  row(`${VERIFY}/nurture.mjs`, [NU], 'its own steps'),
   ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyer-money'].map((group) =>
     row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
   ),
@@ -119,9 +121,11 @@ export const RULES = [
   row(`${SRC}/logic-functions/area-price-rollup.logic-function.ts`, [L, DL, VW], 'the area price roll-up'),
   row(`${SRC}/jobs/{broker,broker-run,office,office-run}.ts`, [BR, DC], 'broker and office jobs'),
   row(`${SRC}/logic-functions/{broker-nightly,broker-recent,office-nightly}.logic-function.ts`, [BR, DC], 'broker and office jobs'),
-  row(`${SRC}/jobs/deal-money.ts`, [DL, VR, RP], 'deal money, and the deal object takes its collection options'),
+  row(`${SRC}/jobs/deal-money.ts`, [DL, VR, RP, NU], 'deal money, and the deal object takes its collection options'),
   row(`${SRC}/logic-functions/deal-money.logic-function.ts`, [DL, RP], 'deal money'),
-  row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF], 'the reminder chain, its decisions and event lines'),
+  row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF, NU], 'the reminder chain, its decisions and event lines; nurture reads its lastContact'),
+  row(`${SRC}/jobs/nurture.ts`, [NU], 'the nurture list'),
+  row(`${SRC}/logic-functions/nurture.logic-function.ts`, [NU], 'the nurture list'),
   row(`${SRC}/logic-functions/lead-lifecycle.logic-function.ts`, [LL, DC, EV, PU, L, O], 'the reminder chain'),
   row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM], 'matching, and the decision and event lines it feeds'),
   row(`${SRC}/logic-functions/match-{recent,nightly}.logic-function.ts`, [LD, OF, EV, DC, VW, BM], 'matching'),
@@ -146,7 +150,7 @@ export const RULES = [
   row(`${SRC}/command-center/crm/lead-decisions.ts`, [O, LD, OF, LL, DC], 'the reminder-chain decisions'),
   row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM], 'CRM event lines, reported by matching, freshness and the stage trigger'),
   row(`${SRC}/command-center/crm/lead-events.ts`, [L, O, EV, PU, LL, DC], 'reminder-chain event lines'),
-  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, BM], 'wording shared by CRM event lines and decisions'),
+  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM], 'wording shared by CRM event lines and decisions'),
   row(`${SRC}/command-center/posts/**`, [PS, DC], 'post decisions'),
   row(`${SRC}/command-center/vivia/**`, [LM, DC], 'readiness decisions'),
   row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU], 'the queue'),
@@ -163,25 +167,26 @@ export const RULES = [
   ...objectRows,
 
   // Fields.
-  row(`${SRC}/fields/person-{broker-likelihood,broker-status,groups-seen,posts-seen,properties-seen}.field.ts`, [BR, DC], 'broker fields'),
+  row(`${SRC}/fields/person-{broker-likelihood,broker-status,groups-seen,posts-seen,properties-seen}.field.ts`, [BR, DC, NU], 'broker fields'),
   row(`${SRC}/fields/posted-sightings-on-person.field.ts`, [BR, L], 'sightings a person posted'),
   row(`${SRC}/fields/office-*.field.ts`, [BR, O, RTL], 'office fields'),
   row(`${SRC}/fields/partner-deals-on-company.field.ts`, [DL, BR], 'deals of a partner office'),
-  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, BM], 'stage lists, whose labels the event lines and decisions read'),
+  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM], 'stage lists, whose labels the event lines and decisions read'),
   row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL], 'lead fields'),
-  row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC], 'lead lifecycle fields'),
+  row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC, NU], 'lead lifecycle fields'),
+  row(`${SRC}/fields/person-{nurture-group,last-contact-at,nurture-due-at}.field.ts`, [NU], 'nurture fields'),
   row(`${SRC}/fields/{person-money-readiness,person-sell-first-lead,buyers-waiting-on-sale-on-person,person-viewing-mode,person-down-payment-affordable,person-installment-years-needed}.field.ts`, [BM, LD], 'buyer money fields on the العميل tab'),
   row(`${SRC}/fields/call-objections.field.ts`, [LL, DC, LD], 'objections on a call'),
   row(`${SRC}/fields/task-kind.field.ts`, [L, O, DC, LL], 'what a task is for'),
-  row(`${SRC}/fields/calls-on-person.field.ts`, [O, DC, BR, LL, VR, RP], 'calls on a person'),
-  row(`${SRC}/fields/{deals-as-buyer-on-person,deals-as-seller-on-person,deals-led-on-person,viewings-as-buyer-on-person,viewings-led-on-person}.field.ts`, [DL, RP], 'deals and viewings on a person'),
+  row(`${SRC}/fields/calls-on-person.field.ts`, [O, DC, BR, LL, VR, RP, NU], 'calls on a person'),
+  row(`${SRC}/fields/{deals-as-buyer-on-person,deals-as-seller-on-person,deals-led-on-person,viewings-as-buyer-on-person,viewings-led-on-person}.field.ts`, [DL, RP, NU], 'deals and viewings on a person'),
   row(`${SRC}/fields/{matches-on-person,wishes-on-person}.field.ts`, [LD, OF, EV, DC, VW], 'matches and wishes on a person'),
   row(`${SRC}/fields/{media-on-listing,media-on-post,media-on-property,media-sends-on-person,post-on-media,spec-issues-on-media}.field.ts`, [LM, PS], 'media fields'),
   row(`${SRC}/fields/{questions-asked-on-person,questions-on-listing}.field.ts`, [LM], 'listing questions'),
   row(`${SRC}/fields/vivia-{missing,ready}-on-listing.field.ts`, [LM, DC, PS], 'the readiness checklist'),
   row(`${SRC}/fields/{posts-on-listing,post-publish-error,post-publish-started-at,post-status,post-upload-on-listing}.field.ts`, [PS], 'post fields'),
   row(`${SRC}/fields/proposals-on-*.field.ts`, [OF], 'proposals'),
-  row(`${SRC}/fields/{owned-listings-on-person,sourced-listings-on-person}.field.ts`, [L, BR, VW], 'listings tied to a person'),
+  row(`${SRC}/fields/{owned-listings-on-person,sourced-listings-on-person}.field.ts`, [L, BR, VW, NU], 'listings tied to a person'),
   row(`${SRC}/fields/seen-by-on-listing.field.ts`, [PU], 'who has seen a listing'),
   row(`${SRC}/fields/ops-events-on-person.field.ts`, [EV, PU], 'events of a person'),
   row(`${SRC}/fields/variables-on-{call,deal}.field.ts`, [VR], 'variables on a deal or call'),
@@ -200,6 +205,7 @@ export const RULES = [
   row(`${SRC}/views/decision-marks.view.ts`, [DC, PS], 'decision marks'),
   row(`${SRC}/views/{calls,call-fields}.view.ts`, [O, BR, LL, VR, RP], 'calls'),
   row(`${SRC}/views/{calls-objections,people-bookings,people-lost-reasons,people-reply-speed,tasks-lead-reminders}.view.ts`, [LL], 'lead lifecycle screens'),
+  row(`${SRC}/views/people-nurture.view.ts`, [NU], 'تواصل شهري'),
   row(`${SRC}/views/{people-brokers,offices,office-fields}.view.ts`, [BR, O, RTL], 'brokers and offices'),
   row(`${SRC}/views/{deals,deal-*,deals-*,viewings,viewing-fields,viewings-calendar}.view.ts`, [DL, VR, RP], 'deals, payments and viewings'),
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),

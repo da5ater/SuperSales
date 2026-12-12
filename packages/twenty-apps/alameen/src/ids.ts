@@ -528,6 +528,15 @@ export const DEAL_B12 = { variables: uid('deal.variables') };
 export const CALL_B12 = { variables: uid('call.variables') };
 export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };
 
+// B6 nurture (#68): who gets the monthly home-value message (owners and past clients), when we last talked to
+// them and when they are due again. Written by the nurture job, in their own field files.
+export const PERSON_B68 = {
+  nurtureGroup: uid('person.nurtureGroup'),
+  lastContactAt: uid('person.lastContactAt'),
+  nurtureDueAt: uid('person.nurtureDueAt'),
+};
+export const LOGIC_FUNCTION_B68 = { nurture: uid('logicFunction.nurture') };
+
 // B6 buyer money (#60): whether the buyer's money is ready or tied to a sale, the seller lead that sale is,
 // visit or videos only, and the down payment and installment years they can manage. In their own field files,
 // so the shared object files stay as they are.
