@@ -1,7 +1,7 @@
 // Steps for the fee agreed before a viewing (features/fee.md, #69): a booked viewing with no fee % is flagged on
-// اليوم and in معاينات من غير عمولة; filling the fee %, its date and the call it was agreed on from the
-// viewing's page saves (nothing blocks saving without it) and clears both after a reload. Probes carry the run's
-// stamp and the last step soft-deletes them.
+// اليوم and in معاينات من غير عمولة; filling the fee %, its date and the call it was agreed on
+// saves (nothing blocks saving without it) and clears both after a reload. Probes carry the run's
+// stamp and the last step soft-deletes them. The date is set through the API; the fee % and the call through the page.
 import { OURS, workspaceApi } from './api.mjs';
 import { expectDecision, expectNoDecision, openToday } from './today.mjs';
 
@@ -37,7 +37,19 @@ export const feeSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.getByText(NO_FEE_VIEW, { exact: true }).first().waitFor();
   };
 
-  return [
+  // Soft-deletes the probes (Twenty's own delete) and their events; safe to run twice or with nothing made, so a
+  // failed run's cleanup (verify.mjs) leaves no flagged viewing on اليوم.
+  const removeProbes = async () => {
+    const remove = async (plural, singular, name) => {
+      const { [plural]: found } = await gql(`{ ${plural}(filter: { name: { eq: ${JSON.stringify(name)} } }) { edges { node { id } } } }`);
+      const targets = found.edges.map((e) => e.node.id);
+      if (targets.length) await gql(`mutation { delete${singular}(filter: { id: { in: ${JSON.stringify(targets)} } }) { id } }`);
+      return targets;
+    };
+    await removeEventsAbout([...(await remove('viewings', 'Viewings', probe.viewing)), ...(await remove('calls', 'Calls', probe.call))]);
+  };
+
+  const steps = [
     {
       // A viewing booked for tomorrow with no fee: saved as is, then flagged on اليوم and in the view.
       name: 'fee-missing-flagged',
@@ -89,15 +101,12 @@ export const feeSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'cleanup-fee',
       async run() {
-        const remove = async (plural, singular, name) => {
-          const { [plural]: found } = await gql(`{ ${plural}(filter: { name: { eq: ${JSON.stringify(name)} } }) { edges { node { id } } } }`);
-          const targets = found.edges.map((e) => e.node.id);
-          if (targets.length) await gql(`mutation { delete${singular}(filter: { id: { in: ${JSON.stringify(targets)} } }) { id } }`);
-          return targets;
-        };
-        const gone = [...(await remove('viewings', 'Viewings', probe.viewing)), ...(await remove('calls', 'Calls', probe.call))];
-        await removeEventsAbout(gone);
+        await removeProbes();
+        const left = (await gql(`{ viewings(filter: { name: { eq: ${JSON.stringify(probe.viewing)} } }) { totalCount } }`)).viewings.totalCount;
+        if (left) throw new Error(`${left} probe viewing(s) still live after cleanup`);
       },
     },
   ];
+  steps.cleanup = removeProbes;
+  return steps;
 };
