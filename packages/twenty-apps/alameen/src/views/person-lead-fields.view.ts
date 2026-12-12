@@ -1,6 +1,6 @@
 import { defineView, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { PERSON, PERSON_B6C, uid } from 'src/ids';
+import { PERSON, PERSON_B6C, PERSON_B63, uid } from 'src/ids';
 import { fieldsView } from 'src/views/fields';
 
 export const PERSON_LEAD_FIELDS_VIEW = uid('view.person.leadFields');
@@ -29,5 +29,9 @@ export default defineView(
     PERSON.propertiesSeen,
     PERSON.postsSeen,
     PERSON.groupsSeen,
+    PERSON_B63.whatsappConsentAt,
+    PERSON_B63.whatsappConsentHow,
+    PERSON_B63.inLeadsGroup,
+    PERSON_B63.onBroadcastList,
   ]),
 );

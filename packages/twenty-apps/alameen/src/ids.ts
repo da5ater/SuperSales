@@ -527,3 +527,12 @@ export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'var
 export const DEAL_B12 = { variables: uid('deal.variables') };
 export const CALL_B12 = { variables: uid('call.variables') };
 export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };
+
+// B6 WhatsApp consent (#63): when and how a person agreed to hear from us on WhatsApp, and whether they are in
+// the leads-only group and on the broadcast list. Data only: nothing here sends a message.
+export const PERSON_B63 = {
+  whatsappConsentAt: uid('person.whatsappConsentAt'),
+  whatsappConsentHow: uid('person.whatsappConsentHow'),
+  inLeadsGroup: uid('person.inLeadsGroup'),
+  onBroadcastList: uid('person.onBroadcastList'),
+};

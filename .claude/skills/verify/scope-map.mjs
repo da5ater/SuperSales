@@ -7,7 +7,7 @@
 // reach. A shared library is the union of the groups of everything that imports it, and scope.test.mjs checks
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
-// BR brokers, LL lead-lifecycle, DL deals, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse.
+// BR brokers, LL lead-lifecycle, DL deals, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse, WA whatsapp.
 const L = 'listings';
 const O = 'make-it-ours';
 const LD = 'leads';
@@ -24,6 +24,7 @@ const RTL = 'rtl';
 const LM = 'listing-media';
 const PS = 'posts';
 const PU = 'pulse';
+const WA = 'whatsapp';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -85,7 +86,7 @@ export const RULES = [
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
   row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
-  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse'].map((group) =>
+  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'whatsapp'].map((group) =>
     row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
   ),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
@@ -167,6 +168,7 @@ export const RULES = [
   row(`${SRC}/fields/partner-deals-on-company.field.ts`, [DL, BR], 'deals of a partner office'),
   row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS], 'stage lists, whose labels the event lines and decisions read'),
   row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL], 'lead fields'),
+  row(`${SRC}/fields/person-{whatsapp-consent-at,whatsapp-consent-how,in-leads-group,on-broadcast-list}.field.ts`, [WA], 'WhatsApp consent and lists'),
   row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC], 'lead lifecycle fields'),
   row(`${SRC}/fields/call-objections.field.ts`, [LL, DC, LD], 'objections on a call'),
   row(`${SRC}/fields/task-kind.field.ts`, [L, O, DC, LL], 'what a task is for'),
@@ -188,7 +190,7 @@ export const RULES = [
   row(`${SRC}/views/{listings,listings-board,listings-to-reconfirm,listings-without-property,listing-fields,above-market,four-proofs,price-history,properties,property-*,sightings,sightings-without-property,areas}.view.ts`, [L, VW], 'listing and property screens'),
   row(`${SRC}/views/{posts,post-stats,listing-photos,listing-videos,listing-posts,listing-post-media,listing-post-upload,listing-questions,listing-questions-table,open-questions,vivia-readiness,media,media-sends}.view.ts`, [LM, PS], 'media and Vivia screens'),
   row(`${SRC}/views/{listing-seens,pulse}.view.ts`, [PU], 'النبض'),
-  row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,person-lead-fields,hot-buyers}.view.ts`, [LD, VW], 'lead boards and wishes'),
+  row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,person-lead-fields,hot-buyers}.view.ts`, [LD, VW, WA], 'lead boards and wishes'),
   row(`${SRC}/views/leads-board.ts`, [LD], 'the board both lead views build'),
   row(`${SRC}/views/matches.view.ts`, [LD, OF, VW], 'matches'),
   row(`${SRC}/views/proposals*.view.ts`, [OF], 'the offered log'),
@@ -196,6 +198,7 @@ export const RULES = [
   row(`${SRC}/views/decision-marks.view.ts`, [DC, PS], 'decision marks'),
   row(`${SRC}/views/{calls,call-fields}.view.ts`, [O, BR, LL, VR, RP], 'calls'),
   row(`${SRC}/views/{calls-objections,people-bookings,people-lost-reasons,people-reply-speed,tasks-lead-reminders}.view.ts`, [LL], 'lead lifecycle screens'),
+  row(`${SRC}/views/people-whatsapp.view.ts`, [WA], 'واتساب'),
   row(`${SRC}/views/{people-brokers,offices,office-fields}.view.ts`, [BR, O, RTL], 'brokers and offices'),
   row(`${SRC}/views/{deals,deal-*,deals-*,viewings,viewing-fields,viewings-calendar}.view.ts`, [DL, VR, RP], 'deals, payments and viewings'),
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
