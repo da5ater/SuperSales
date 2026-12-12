@@ -9,7 +9,7 @@ export default defineField({
   objectUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
   type: FieldType.NUMBER,
   name: 'installmentYearsNeeded',
-  label: 'سنين التقسيط اللي محتاجها',
+  label: 'سنين التقسيط',
   icon: 'IconCalendarRepeat',
   isNullable: true,
   defaultValue: null,

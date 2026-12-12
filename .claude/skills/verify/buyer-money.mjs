@@ -131,11 +131,13 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (!/150/.test(down)) throw new Error(`the buyer's down payment shows "${down}", expected 150,000`);
         await expectText(page, 'البيعة اللي مستنيها', "the البيعة اللي مستنيها card on the buyer's العميل tab");
         await expectText(page, probe.seller, "the seller lead on the buyer's العميل tab");
+        await page.getByText(probe.seller).filter({ visible: true }).first().scrollIntoViewIfNeeded();
         await shot(page, 'buyer-money-buyer-tab');
 
         await openLeadTab(page, ids.seller, 'الفلوس');
         await expectText(page, 'مشترين مستنيين بيعته', "the مشترين مستنيين بيعته card on the seller's العميل tab");
         await expectText(page, probe.buyer, "the waiting buyer on the seller's العميل tab");
+        await page.getByText(probe.buyer).filter({ visible: true }).first().scrollIntoViewIfNeeded();
         await shot(page, 'buyer-money-seller-tab');
       },
     },

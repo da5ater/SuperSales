@@ -10,6 +10,6 @@ export default defineField({
   universalIdentifier: PERSON_B60.downPaymentAffordable,
   objectUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
   name: 'downPaymentAffordable',
-  label: 'المقدم اللي يقدر عليه',
+  label: 'مقدم يقدر عليه',
   icon: 'IconWallet',
 });

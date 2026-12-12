@@ -4,9 +4,9 @@ Whether a buyer can pay now or must sell their own place first (and which seller
 
 ## How a user reaches it
 
-- A person's العميل tab, بيانات العميل: الفلوس (جاهزة / لازم يبيع الأول), المعاينة (ينزل يعاين دلوقتي / فيديوهات بس), المقدم اللي يقدر عليه, سنين التقسيط اللي محتاجها.
+- A person's العميل tab, بيانات العميل: الفلوس (جاهزة / لازم يبيع الأول), المعاينة (ينزل يعاين دلوقتي / فيديوهات بس), مقدم يقدر عليه, سنين التقسيط.
 - The same tab: البيعة اللي مستنيها, a card linking the buyer to the seller lead whose sale frees their money; on that seller's العميل tab, مشترين مستنيين بيعته lists the buyers waiting on it.
-- Matching: a wish in تقسيط with أقصى مقدم or أقل سنين تقسيط left empty uses the buyer's المقدم اللي يقدر عليه and سنين التقسيط اللي محتاجها instead; a value on the wish wins. An edit of the buyer's money is picked up by the five-minute match job (it re-reads the wishes of people changed in its window).
+- Matching: a wish in تقسيط with أقصى مقدم or أقل سنين تقسيط left empty uses the buyer's مقدم يقدر عليه and سنين التقسيط instead; a value on the wish wins. An edit of the buyer's money is picked up by the five-minute match job (it re-reads the wishes of people changed in its window).
 
 ## What proves it (`buyer-money.mjs`)
 
