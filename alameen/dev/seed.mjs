@@ -326,10 +326,17 @@ const SAMPLE = [
     { id: QUESTION.answered, listingId: LISTING.flat, question: 'الشقة فيها عداد غاز؟ (عينة)', answer: 'أيوه، عداد غاز متركب', askedAt: daysAgo(1) },
     { id: QUESTION.open, listingId: LISTING.flat, question: 'ينفع تقسيط على ٥ سنين؟ (عينة)', askedAt: daysAgo(1) },
   ]],
-  // One in person, done; one by video, booked for tomorrow.
+  // B11 (before the viewings, which link the call a fee was agreed on, #69): two calls to the buyer (one unanswered) and one to the seller, so the funnel's call chart has something to count.
+  ['calls', 'Call', [
+    { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: daysAgo(4), channel: 'PHONE', outcome: 'INTERESTED' },
+    { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: daysAgo(5), channel: 'PHONE', outcome: 'NO_ANSWER' },
+    { id: CALL.sellerInterested, name: 'مكالمة عادل (عينة)', personId: PERSON.seller, calledAt: daysAgo(2), channel: 'WHATSAPP', outcome: 'INTERESTED' },
+  ]],
+  // One in person, done, its 1% fee agreed on Hala's call the day before; one by video, booked for tomorrow with
+  // no fee agreed yet, so اليوم and معاينات من غير عمولة flag it (#69).
   ['viewings', 'Viewing', [
     { id: VIEWING.flat, name: 'هالة تعاين شقة وسط البلد (عينة)', startsAt: daysAgo(3), status: 'DONE', mode: 'IN_PERSON', outcome: 'INTERESTED',
-      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat },
+      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat, feePercent: 1, feeAgreedAt: daysAgo(4), feeCallId: CALL.buyerAnswered },
     { id: VIEWING.landVideo, name: 'هالة تشوف الأرض فيديو (عينة)', startsAt: daysAgo(-1), status: 'BOOKED', mode: 'VIDEO',
       buyerId: PERSON.buyer, propertyId: PROPERTY.land, listingId: LISTING.stale },
   ]],
@@ -350,12 +357,6 @@ const SAMPLE = [
     { id: PAYMENT.landSellerFull, name: 'عمولة محمود (عينة)', dealId: DEAL.land, purpose: 'SELLER_COMMISSION', amount: egp(30_000), paidAt: daysAgo(1), method: 'INSTAPAY' },
     { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
     { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
-  ]],
-  // B11: two calls to the buyer (one unanswered) and one to the seller, so the funnel's call chart has something to count.
-  ['calls', 'Call', [
-    { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: daysAgo(4), channel: 'PHONE', outcome: 'INTERESTED' },
-    { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: daysAgo(5), channel: 'PHONE', outcome: 'NO_ANSWER' },
-    { id: CALL.sellerInterested, name: 'مكالمة عادل (عينة)', personId: PERSON.seller, calledAt: daysAgo(2), channel: 'WHATSAPP', outcome: 'INTERESTED' },
   ]],
   // #65: the offered log. Hala was offered the land (she bought it) and the house to rent (no). Neither fits her
   // apartment wish, so the sample flat match stays new.

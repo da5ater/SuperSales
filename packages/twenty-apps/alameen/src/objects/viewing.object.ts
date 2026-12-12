@@ -6,7 +6,7 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, manyToOne, options } from 'src/fields';
-import { B8_REVERSE, LISTING, PROPERTY, VIEWING } from 'src/ids';
+import { B8_REVERSE, CALL, CALL_B69, LISTING, PROPERTY, VIEWING } from 'src/ids';
 
 const F = VIEWING.field;
 const PERSON_OBJECT = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier;
@@ -119,6 +119,8 @@ export default defineObject({
       isNullable: true,
       defaultValue: null,
     },
+    // The call the fee was agreed on (#69): the fee is said on the phone before the buyer is shown anything.
+    manyToOne(F.feeCall, 'feeCall', 'مكالمة الاتفاق على العمولة', 'IconPhoneCheck', { object: CALL.object, field: CALL_B69.feeViewings }),
     {
       ...egp,
       universalIdentifier: F.viewingFee,

@@ -7,6 +7,7 @@ import { OURS, workspaceApi } from './api.mjs';
 import { decisionsSteps } from './decisions.mjs';
 import { dealsSteps } from './deals.mjs';
 import { eventsSteps } from './events.mjs';
+import { feeSteps } from './fee.mjs';
 import { brokersSteps } from './brokers.mjs';
 import { leadLifecycleSteps } from './lead-lifecycle.mjs';
 import { leadsSteps } from './leads.mjs';
@@ -92,6 +93,7 @@ const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
 const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
 const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
 const variables = variablesSteps({ FRONT, SERVER, DEV, shot });
+const fee = feeSteps({ FRONT, SERVER, DEV, shot });
 const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
 const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
@@ -216,6 +218,7 @@ const GROUPS = {
   brokers,
   'lead-lifecycle': leadLifecycle,
   deals,
+  fee,
   variables,
   views,
   reports,

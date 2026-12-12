@@ -209,6 +209,7 @@ export const VIEWING = objectIds('viewing', [
   'alsoWent',
   'feePercent',
   'feeAgreedAt',
+  'feeCall',
   'viewingFee',
   'notes',
 ]);
@@ -526,4 +527,6 @@ export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'var
 // The Deal and Call sides of those rows, in their own field files so the shared object files stay as they are.
 export const DEAL_B12 = { variables: uid('deal.variables') };
 export const CALL_B12 = { variables: uid('call.variables') };
+// B8 #69: the viewings whose fee was agreed on a call (Viewing.feeCall's other side).
+export const CALL_B69 = { feeViewings: uid('call.feeViewings') };
 export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };
