@@ -16,6 +16,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [posts.md](posts.md) - the post helper: files dropped on a listing become checked media and draft posts on اليوم, published to the Facebook Page in one click. Driven by `posts.mjs` against a stand-in Graph API.
 - [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 - [deals.md](deals.md) - viewings, deals and their payments: expected vs collected commission per side from the deal-money job, the uncollected view, deals in the area median. Driven by `deals.mjs`.
+- [fee.md](fee.md) - the fee agreed before a viewing (#69): fee %, date and call on the viewing, booked viewings with no fee flagged on اليوم and in معاينات من غير عمولة. Driven by `fee.mjs`.
 - [variables.md](variables.md) - offer variables: the Variable object with its status, keep and drop rules, check-after day and test log; the variables live on a Deal or a Call from their المتغيرات tabs, counted on the variable's page. Driven by `variables.mjs`.
 - [referrals.md](referrals.md) - referral tracking: who sent a lead (جه عن طريق, رشّح لنا on the العميل tab) and the reward owed or paid on a Deal, with the owed view. Driven by `referrals.mjs`.
 - [nurture.md](nurture.md) - تواصل شهري: owners and past clients with no contact in NURTURE_DAYS, from the daily nurture job, for the monthly home-value message. Driven by `nurture.mjs`.

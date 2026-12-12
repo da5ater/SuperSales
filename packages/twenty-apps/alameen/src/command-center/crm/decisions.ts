@@ -3,6 +3,7 @@
 // read in, so two people approving at once, or an approve after an edit, change nothing the second time.
 import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/command-center/contract';
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
+import { readViewingsWithoutFee } from 'src/command-center/crm/fee-decisions';
 import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
 import { isolate } from 'src/command-center/emit';
 import { amount, type Money } from 'src/jobs/api';
@@ -282,6 +283,7 @@ type CrmDecision =
   | 'match.new'
   | 'followUp.due'
   | 'broker.suspected'
+  | 'viewing.noFee'
   | 'lead.nudge'
   | 'lead.escalation'
   | 'lead.close'
@@ -343,6 +345,13 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     label: 'معاد النهارده',
     urgency: 3,
     read: (api, now) => readBookings(api, now),
+    approve: null,
+  },
+  // No approve: filling the fee % on the viewing settles it (#69).
+  'viewing.noFee': {
+    label: 'من غير عمولة',
+    urgency: 2.5,
+    read: (api) => readViewingsWithoutFee(api),
     approve: null,
   },
 };
