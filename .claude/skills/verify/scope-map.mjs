@@ -8,7 +8,7 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BW buyers-waiting, NU nurture.
+// BW buyers-waiting, NU nurture, RF referrals.
 const L = 'listings';
 const O = 'make-it-ours';
 const LD = 'leads';
@@ -27,6 +27,7 @@ const PS = 'posts';
 const PU = 'pulse';
 const BW = 'buyers-waiting';
 const NU = 'nurture';
+const RF = 'referrals';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -46,7 +47,7 @@ const BY_OBJECT = {
   'decision-mark': [DC, PS],
   call: [O, DC, BR, LL, VR, RP, NU],
   viewing: [DL, RP],
-  deal: [DL, VR, RP, NU],
+  deal: [DL, VR, RP, NU, RF],
   'deal-payment': [DL, RP],
   'listing-seen': [PU],
   media: [LM, PS],
@@ -89,7 +90,7 @@ export const RULES = [
   row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
   row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
   row(`${VERIFY}/nurture.mjs`, [NU], 'its own steps'),
-  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyers-waiting'].map((group) =>
+  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyers-waiting', 'referrals'].map((group) =>
     row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
   ),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
@@ -121,7 +122,7 @@ export const RULES = [
   row(`${SRC}/logic-functions/area-price-rollup.logic-function.ts`, [L, DL, VW], 'the area price roll-up'),
   row(`${SRC}/jobs/{broker,broker-run,office,office-run}.ts`, [BR, DC], 'broker and office jobs'),
   row(`${SRC}/logic-functions/{broker-nightly,broker-recent,office-nightly}.logic-function.ts`, [BR, DC], 'broker and office jobs'),
-  row(`${SRC}/jobs/deal-money.ts`, [DL, VR, RP, NU], 'deal money, and the deal object takes its collection options'),
+  row(`${SRC}/jobs/deal-money.ts`, [DL, VR, RP, NU, RF], 'deal money, and the deal object takes its collection options'),
   row(`${SRC}/logic-functions/deal-money.logic-function.ts`, [DL, RP], 'deal money'),
   row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF, NU], 'the reminder chain, its decisions and event lines; nurture reads its lastContact'),
   row(`${SRC}/jobs/nurture.ts`, [NU], 'the nurture list'),
@@ -193,6 +194,7 @@ export const RULES = [
   row(`${SRC}/fields/seen-by-on-listing.field.ts`, [PU], 'who has seen a listing'),
   row(`${SRC}/fields/ops-events-on-person.field.ts`, [EV, PU], 'events of a person'),
   row(`${SRC}/fields/variables-on-{call,deal}.field.ts`, [VR], 'variables on a deal or call'),
+  row(`${SRC}/fields/{person-referred-by,person-referrals,referred-deals-on-person,referrer-on-deal,referral-reward-on-deal,referral-reward-status-on-deal,referral-reward-paid-at-on-deal}.field.ts`, [RF], 'referral fields'),
 
   // Views, by the feature that opens them.
   row(`${SRC}/views/property-media.view.ts`, [L, VW, LM, PS], 'a property\'s media tab'),
@@ -209,6 +211,8 @@ export const RULES = [
   row(`${SRC}/views/{calls-objections,people-bookings,people-lost-reasons,people-reply-speed,tasks-lead-reminders}.view.ts`, [LL], 'lead lifecycle screens'),
   row(`${SRC}/views/people-nurture.view.ts`, [NU], 'تواصل شهري'),
   row(`${SRC}/views/{people-brokers,offices,office-fields}.view.ts`, [BR, O, RTL], 'brokers and offices'),
+  row(`${SRC}/views/deals-referral-owed.view.ts`, [RF], 'referral rewards owed'),
+  row(`${SRC}/views/deal-fields.view.ts`, [DL, VR, RP, RF], 'the deal page fields'),
   row(`${SRC}/views/{deals,deal-*,deals-*,viewings,viewing-fields,viewings-calendar}.view.ts`, [DL, VR, RP], 'deals, payments and viewings'),
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
 
@@ -220,7 +224,7 @@ export const RULES = [
   row(`${SRC}/page-layouts/charts.ts`, [RP, VW], 'chart widgets of الفلوس, القمع and السوق'),
   row(`${SRC}/page-layouts/office-tab.page-layout-tab.ts`, [BR, O, RTL], "the office's tab"),
   row(`${SRC}/page-layouts/person-market-tab.page-layout-tab.ts`, [L, BR, VW], "a person's sightings and listings"),
-  row(`${SRC}/page-layouts/person-wishes-tab.page-layout-tab.ts`, [LD, OF, EV, BR, LL, DC], "a lead's tab"),
+  row(`${SRC}/page-layouts/person-wishes-tab.page-layout-tab.ts`, [LD, OF, EV, BR, LL, DC, RF], "a lead's tab"),
   // The menu: make-it-ours' sidebar-order step reads every item, plus the feature each item opens.
   row(`${SRC}/navigation-menu-items/{areas,listings,properties,sightings,market}.navigation-menu-item.ts`, [O, L, VW], 'the menu'),
   row(`${SRC}/navigation-menu-items/{calls,offices}.navigation-menu-item.ts`, [O, BR, RTL], 'the menu'),
