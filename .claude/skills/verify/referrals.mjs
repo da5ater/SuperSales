@@ -13,6 +13,7 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     referrer: `مرشح${run}`,
     lead: `مترشح${run}`,
     deal: `صفقة ترشيح تجربة ${run}`,
+    stillOwed: `صفقة ترشيح لسه تجربة ${run}`,
   };
   const fullName = (first) => `${first} تجربة`;
   const ids = { referrer: null, lead: null, deal: null };
@@ -58,7 +59,7 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       return found.edges.map((e) => e.node.id);
     };
     const touched = [
-      ...(await remove('deals', 'Deals', `name: { eq: ${JSON.stringify(probe.deal)} }`)),
+      ...(await remove('deals', 'Deals', `name: { in: ${JSON.stringify([probe.deal, probe.stillOwed])} }`)),
       ...(await remove('people', 'People', `name: { firstName: { in: ${JSON.stringify([probe.referrer, probe.lead])} } }`)),
     ];
     await removeEventsAbout(touched);
@@ -88,12 +89,14 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // A deal the referrer brought, its reward owed: it shows on the deal page and in the owed view, whose footer
-      // sums it. Marked paid on the deal page, it leaves the view.
+      // Two deals the referrer brought, their rewards owed: one shows on the deal page and both in the owed view,
+      // whose footer sums them. Marked paid on the deal page, that one leaves the view and the other stays.
       name: 'referrals-reward',
       async run({ page }) {
-        ({ createDeal: { id: ids.deal } } = await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.deal)}, referrerId: "${ids.referrer}",
-          referralReward: { amountMicros: 7000000000, currencyCode: "EGP" }, referralRewardStatus: OWED }) { id } }`));
+        const owedDeal = async (name) => (await gql(`mutation { createDeal(data: { name: ${JSON.stringify(name)}, referrerId: "${ids.referrer}",
+          referralReward: { amountMicros: 7000000000, currencyCode: "EGP" }, referralRewardStatus: OWED }) { id } }`)).createDeal.id;
+        ids.deal = await owedDeal(probe.deal);
+        await owedDeal(probe.stillOwed);
 
         await openDeal(page, ids.deal);
         await expectText(page, fullName(probe.referrer), 'the deal\'s جت عن طريق card names the referrer');
@@ -112,11 +115,9 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const status = field(page, 'referralRewardStatus');
         await status.scrollIntoViewIfNeeded();
         const box = await status.boundingBox();
-        // In Arabic RTL a field's value sits at the right end of its box.
-        const x = box.x + box.width - 30;
-        await page.mouse.move(x, box.y + box.height / 2);
+        await page.mouse.move(box.x + 40, box.y + box.height / 2);
         await page.waitForTimeout(300);
-        await page.mouse.click(x, box.y + box.height / 2);
+        await page.mouse.click(box.x + 40, box.y + box.height / 2);
         await page.getByRole('listbox').getByText('اتدفعت', { exact: true }).click();
         await page.getByRole('listbox').waitFor({ state: 'hidden' });
         await untilSaved('deals', ids.deal, 'referralRewardStatus', { referralRewardStatus: 'PAID' });
@@ -124,7 +125,7 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openDeal(page, ids.deal);
         await expectField(page, 'referralRewardStatus', 'اتدفعت');
         await openOwedView(page);
-        await page.waitForLoadState('networkidle');
+        await expectText(page, probe.stillOwed, 'the owed view still lists the deal not paid yet');
         if (await page.getByText(probe.deal, { exact: true }).count()) throw new Error('the owed view still lists the deal after its reward was paid');
         await shot(page, 'referrals-paid');
       },
@@ -133,6 +134,8 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'cleanup-referrals',
       async run() {
         await removeProbes();
+        const { deals } = await gql(`{ deals(filter: { name: { in: ${JSON.stringify([probe.deal, probe.stillOwed])} } }) { totalCount } }`);
+        if (deals.totalCount) throw new Error(`${deals.totalCount} probe deal(s) still live after cleanup`);
         const { people } = await gql(`{ people(filter: { name: { firstName: { in: ${JSON.stringify([probe.referrer, probe.lead])} } } }) { totalCount } }`);
         if (people.totalCount) throw new Error(`${people.totalCount} probe person(s) still live after cleanup`);
       },

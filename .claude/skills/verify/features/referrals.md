@@ -25,9 +25,9 @@ these fields. Steps live in `referrals.mjs`.
 - **Link.** `referrals-link`: two probe people (API); on the lead's العميل tab the referrer is picked on جه عن
   طريق: the API has the lead's referredById; after a reload the lead's card names the referrer and the
   referrer's رشّح لنا card lists the lead.
-- **Reward.** `referrals-reward`: a probe deal (API) brought by the referrer, reward 7,000 owed: the deal page
-  shows the referrer card, 7k and لسه ما اتدفعتش; the owed view lists it with a Sum footer. Set to اتدفعت on
-  the deal page: the API has PAID, the page reads اتدفعت after a reload, and the owed view no longer lists it.
+- **Reward.** `referrals-reward`: two probe deals (API) brought by the referrer, reward 7,000 owed each: the deal page
+  shows the referrer card, 7k and لسه ما اتدفعتش; the owed view lists them with a Sum footer. One set to اتدفعت on
+  the deal page: the API has PAID, the page reads اتدفعت after a reload, and the owed view lists only the other.
 - **Cleanup.** `cleanup-referrals`: soft-deletes the probe deal and people and their events.
 
 Sample data: هالة (عينة) جه عن طريق أحمد (عينة), and the closed land sale owes أحمد a 5,000 reward.
