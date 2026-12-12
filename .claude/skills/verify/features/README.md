@@ -17,6 +17,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [deals.md](deals.md) - viewings, deals and their payments: expected vs collected commission per side from the deal-money job, the uncollected view, deals in the area median. Driven by `deals.mjs`.
 - [fee.md](fee.md) - the fee agreed before a viewing (#69): fee %, date and call on the viewing, booked viewings with no fee flagged on اليوم and in معاينات من غير عمولة. Driven by `fee.mjs`.
 - [variables.md](variables.md) - offer variables: the Variable object with its status, keep and drop rules, check-after day and test log; the variables live on a Deal or a Call from their المتغيرات tabs, counted on the variable's page. Driven by `variables.mjs`.
+- [nurture.md](nurture.md) - تواصل شهري: owners and past clients with no contact in NURTURE_DAYS, from the daily nurture job, for the monthly home-value message. Driven by `nurture.mjs`.
 - [views.md](views.md) - the salesperson screens: لوحة الحالة on العروض, عروض محتاجة تأكيد, مشترين سخنين, the Property page tabs in call order, and السوق. Driven by `views.mjs`.
 
 - [reports.md](reports.md) - الفلوس and القمع, two pages of chart widgets: money expected, collected and owed; people per stage, calls, viewings, supply and demand per area. Driven by `reports.mjs`.

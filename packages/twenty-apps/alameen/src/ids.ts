@@ -530,3 +530,12 @@ export const CALL_B12 = { variables: uid('call.variables') };
 // B8 #69: the viewings whose fee was agreed on a call (Viewing.feeCall's other side).
 export const CALL_B69 = { feeViewings: uid('call.feeViewings') };
 export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };
+
+// B6 nurture (#68): who gets the monthly home-value message (owners and past clients), when we last talked to
+// them and when they are due again. Written by the nurture job, in their own field files.
+export const PERSON_B68 = {
+  nurtureGroup: uid('person.nurtureGroup'),
+  lastContactAt: uid('person.lastContactAt'),
+  nurtureDueAt: uid('person.nurtureDueAt'),
+};
+export const LOGIC_FUNCTION_B68 = { nurture: uid('logicFunction.nurture') };
