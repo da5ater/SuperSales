@@ -527,3 +527,12 @@ export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'var
 export const DEAL_B12 = { variables: uid('deal.variables') };
 export const CALL_B12 = { variables: uid('call.variables') };
 export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };
+
+// B6 nurture (#68): who gets the monthly home-value message (owners and past clients), when we last talked to
+// them and when they are due again. Written by the nurture job, in their own field files.
+export const PERSON_B68 = {
+  nurtureGroup: uid('person.nurtureGroup'),
+  lastContactAt: uid('person.lastContactAt'),
+  nurtureDueAt: uid('person.nurtureDueAt'),
+};
+export const LOGIC_FUNCTION_B68 = { nurture: uid('logicFunction.nurture') };
