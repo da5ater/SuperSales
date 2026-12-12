@@ -527,3 +527,15 @@ export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'var
 export const DEAL_B12 = { variables: uid('deal.variables') };
 export const CALL_B12 = { variables: uid('call.variables') };
 export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };
+
+// B6 buyer money (#60): whether the buyer's money is ready or tied to a sale, the seller lead that sale is,
+// visit or videos only, and the down payment and installment years they can manage. In their own field files,
+// so the shared object files stay as they are.
+export const PERSON_B60 = {
+  moneyReadiness: uid('person.moneyReadiness'),
+  sellFirstLead: uid('person.sellFirstLead'),
+  buyersWaitingOnSale: uid('person.buyersWaitingOnSale'),
+  viewingMode: uid('person.viewingMode'),
+  downPaymentAffordable: uid('person.downPaymentAffordable'),
+  installmentYearsNeeded: uid('person.installmentYearsNeeded'),
+};

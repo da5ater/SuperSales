@@ -13,8 +13,9 @@ import { PROPERTY_TYPES } from 'src/objects/property.object';
 
 const F = WISH.field;
 
-// What a buyer wants (طلب). A buyer can have several; the money they have lives here, not on the Person,
-// because matching reads the Wish alone. Only an ACTIVE wish with at least one area matches anything.
+// What a buyer wants (طلب). A buyer can have several, each with its own budget; an installments wish whose
+// down payment or years are empty uses the buyer's own from their lead (#60). Only an ACTIVE wish with at
+// least one area matches anything.
 export default defineObject({
   universalIdentifier: WISH.object,
   nameSingular: 'wish',

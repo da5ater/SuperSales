@@ -17,6 +17,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [deals.md](deals.md) - viewings, deals and their payments: expected vs collected commission per side from the deal-money job, the uncollected view, deals in the area median. Driven by `deals.mjs`.
 - [variables.md](variables.md) - offer variables: the Variable object with its status, keep and drop rules, check-after day and test log; the variables live on a Deal or a Call from their المتغيرات tabs, counted on the variable's page. Driven by `variables.mjs`.
 - [views.md](views.md) - the salesperson screens: لوحة الحالة on العروض, عروض محتاجة تأكيد, مشترين سخنين, the Property page tabs in call order, and السوق. Driven by `views.mjs`.
+- [buyer-money.md](buyer-money.md) - a buyer's money: ready or must sell first (linked to the seller lead, both ways), visit or videos only, the down payment and installment years they can manage, which matching reads for an installments wish. Driven by `buyer-money.mjs`.
 
 - [reports.md](reports.md) - الفلوس and القمع, two pages of chart widgets: money expected, collected and owed; people per stage, calls, viewings, supply and demand per area. Driven by `reports.mjs`.
 - [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
