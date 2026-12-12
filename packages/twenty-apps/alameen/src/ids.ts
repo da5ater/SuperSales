@@ -537,6 +537,21 @@ export const PERSON_B68 = {
 };
 export const LOGIC_FUNCTION_B68 = { nurture: uid('logicFunction.nurture') };
 
+// B6 referral tracking (#67): who sent a lead to us, and the reward owed or paid to whoever brought a deal. Both
+// live in their own field files so the shared Person and Deal files stay as they are.
+export const PERSON_B67 = {
+  referredBy: uid('person.referredBy'),
+  referrals: uid('person.referrals'),
+  referredDeals: uid('person.referredDeals'),
+};
+
+export const DEAL_B67 = {
+  referrer: uid('deal.referrer'),
+  referralReward: uid('deal.referralReward'),
+  referralRewardStatus: uid('deal.referralRewardStatus'),
+  referralRewardPaidAt: uid('deal.referralRewardPaidAt'),
+};
+
 // B6 buyer money (#60): whether the buyer's money is ready or tied to a sale, the seller lead that sale is,
 // visit or videos only, and the down payment and installment years they can manage. In their own field files,
 // so the shared object files stay as they are.

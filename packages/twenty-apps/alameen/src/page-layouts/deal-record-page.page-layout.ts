@@ -1,6 +1,6 @@
 import { definePageLayout } from 'twenty-sdk/define';
 
-import { DEAL, DEAL_B12 } from 'src/ids';
+import { DEAL, DEAL_B12, DEAL_B67 } from 'src/ids';
 import { canvasTab, recordPage } from 'src/page-layouts/record-page';
 import { DEAL_FIELDS_VIEW } from 'src/views/deal-fields.view';
 import { PAYMENTS_OF_DEAL_VIEW } from 'src/views/deal-payments-of-deal.view';
@@ -23,6 +23,7 @@ export default definePageLayout(
       [F.seller, 'البايع'],
       [F.realtor, 'الوسيط'],
       [F.partnerOffice, 'المكتب الشريك'],
+      [DEAL_B67.referrer, 'جت عن طريق'],
     ],
     {
       fieldsViewId: DEAL_FIELDS_VIEW,
