@@ -1,7 +1,7 @@
 import { defineModule, event, type Price } from 'src/command-center/contract';
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
 import { about, price, type Side, stage } from 'src/command-center/crm/labels';
-import { LOGIC_FUNCTION, LOGIC_FUNCTION_B6C } from 'src/ids';
+import { LOGIC_FUNCTION, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
 import { type ChainStep, type Reason, REASON_LINE } from 'src/jobs/lead-lifecycle';
 
 // The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
@@ -95,6 +95,7 @@ export const crm = defineModule({
       LOGIC_FUNCTION.brokerNightly,
       LOGIC_FUNCTION_B6C.leadLifecycle,
       LOGIC_FUNCTION.officeNightly,
+      LOGIC_FUNCTION_B68.nurture,
     ],
   },
   // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
@@ -108,6 +109,9 @@ export const crm = defineModule({
     'call.*', // decisions: كلمته and اتابعت log the contact as a Call
     'person.firstReplyAt', // lead-lifecycle, only while empty
     'person.replySpeed', // lead-lifecycle
+    'person.nurtureGroup', // nurture
+    'person.lastContactAt',
+    'person.nurtureDueAt',
     'listing.status', // listing-freshness; decisions: UNCONFIRMED back to AVAILABLE
     'listing.lastConfirmedAt', // decisions: المالك أكد
     'person.followUpAt', // decisions: اتابعت
