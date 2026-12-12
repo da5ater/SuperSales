@@ -552,6 +552,18 @@ export const DEAL_B67 = {
   referralRewardPaidAt: uid('deal.referralRewardPaidAt'),
 };
 
+// B6 buyer money (#60): whether the buyer's money is ready or tied to a sale, the seller lead that sale is,
+// visit or videos only, and the down payment and installment years they can manage. In their own field files,
+// so the shared object files stay as they are.
+export const PERSON_B60 = {
+  moneyReadiness: uid('person.moneyReadiness'),
+  sellFirstLead: uid('person.sellFirstLead'),
+  buyersWaitingOnSale: uid('person.buyersWaitingOnSale'),
+  viewingMode: uid('person.viewingMode'),
+  downPaymentAffordable: uid('person.downPaymentAffordable'),
+  installmentYearsNeeded: uid('person.installmentYearsNeeded'),
+};
+
 // B6 WhatsApp consent (#63): when and how a person agreed to hear from us on WhatsApp, and whether they are in
 // the leads-only group and on the broadcast list. Data only: nothing here sends a message.
 export const PERSON_B63 = {

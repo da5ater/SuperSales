@@ -8,6 +8,7 @@ import { decisionsSteps } from './decisions.mjs';
 import { dealsSteps } from './deals.mjs';
 import { eventsSteps } from './events.mjs';
 import { brokersSteps } from './brokers.mjs';
+import { buyerMoneySteps } from './buyer-money.mjs';
 import { leadLifecycleSteps } from './lead-lifecycle.mjs';
 import { leadsSteps } from './leads.mjs';
 import { listingMediaSteps } from './listing-media.mjs';
@@ -103,6 +104,7 @@ const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
 const views = viewsSteps({ FRONT, SERVER, DEV, shot });
 const posts = postsSteps({ FRONT, SERVER, DEV, shot });
 const nurture = nurtureSteps({ FRONT, SERVER, DEV, shot });
+const buyerMoney = buyerMoneySteps({ FRONT, SERVER, DEV, shot });
 const whatsapp = whatsappSteps({ FRONT, SERVER, DEV, shot });
 // The base steps' probe person (create-person): a failed run before delete-person would leave it behind. Trashing
 // a person that delete-person already trashed is fine: the read sees trashed rows too and the delete repeats.
@@ -231,6 +233,7 @@ const GROUPS = {
   pulse,
   nurture,
   referrals,
+  'buyer-money': buyerMoney,
   whatsapp,
 };
 const STEPS = Object.entries(GROUPS).flatMap(([group, steps]) => steps.map((step) => ({ ...step, group })));
@@ -370,7 +373,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, offered, events, listingMedia, posts, decisions, brokers, deals, variables, leadLifecycle, views, reports, pulse, nurture, referrals, whatsapp]) {
+    for (const steps of [baseProbe, listings, ours, leads, offered, events, listingMedia, posts, decisions, brokers, deals, variables, leadLifecycle, views, reports, pulse, nurture, referrals, buyerMoney, whatsapp]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
