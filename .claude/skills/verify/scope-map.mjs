@@ -8,7 +8,7 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money.
+// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp.
 const L = 'listings';
 const O = 'make-it-ours';
 const LD = 'leads';
@@ -30,6 +30,7 @@ const BW = 'buyers-waiting';
 const NU = 'nurture';
 const RF = 'referrals';
 const BM = 'buyer-money';
+const WA = 'whatsapp';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -92,7 +93,7 @@ export const RULES = [
   row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
   row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
   row(`${VERIFY}/nurture.mjs`, [NU], 'its own steps'),
-  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'fee', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyers-waiting', 'referrals', 'buyer-money'].map((group) =>
+  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'fee', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyers-waiting', 'referrals', 'buyer-money', 'whatsapp'].map((group) =>
     row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
   ),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
@@ -181,6 +182,7 @@ export const RULES = [
   row(`${SRC}/fields/partner-deals-on-company.field.ts`, [DL, BR], 'deals of a partner office'),
   row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW], 'stage lists, whose labels the event lines and decisions read'),
   row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL], 'lead fields'),
+  row(`${SRC}/fields/person-{whatsapp-consent-at,whatsapp-consent-how,in-leads-group,on-broadcast-list}.field.ts`, [WA], 'WhatsApp consent and lists'),
   row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC, NU], 'lead lifecycle fields'),
   row(`${SRC}/fields/person-{nurture-group,last-contact-at,nurture-due-at}.field.ts`, [NU], 'nurture fields'),
   row(`${SRC}/fields/{person-money-readiness,person-sell-first-lead,buyers-waiting-on-sale-on-person,person-viewing-mode,person-down-payment-affordable,person-installment-years-needed}.field.ts`, [BM, LD], 'buyer money fields on the العميل tab'),
@@ -207,7 +209,7 @@ export const RULES = [
   row(`${SRC}/views/{posts,post-stats,listing-photos,listing-videos,listing-posts,listing-post-media,listing-post-upload,listing-questions,listing-questions-table,open-questions,vivia-readiness,media,media-sends}.view.ts`, [LM, PS], 'media and Vivia screens'),
   row(`${SRC}/views/{listing-seens,pulse}.view.ts`, [PU], 'النبض'),
   row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,hot-buyers}.view.ts`, [LD, VW], 'lead boards and wishes'),
-  row(`${SRC}/views/person-lead-fields.view.ts`, [LD, VW, BM], 'the العميل tab fields'),
+  row(`${SRC}/views/person-lead-fields.view.ts`, [LD, VW, BM, WA], 'the العميل tab fields'),
   row(`${SRC}/views/leads-board.ts`, [LD], 'the board both lead views build'),
   row(`${SRC}/views/matches.view.ts`, [LD, OF, VW], 'matches'),
   row(`${SRC}/views/proposals*.view.ts`, [OF], 'the offered log'),
@@ -216,6 +218,7 @@ export const RULES = [
   row(`${SRC}/views/{calls,call-fields}.view.ts`, [O, BR, LL, VR, RP], 'calls'),
   row(`${SRC}/views/{calls-objections,people-bookings,people-lost-reasons,people-reply-speed,tasks-lead-reminders}.view.ts`, [LL], 'lead lifecycle screens'),
   row(`${SRC}/views/people-nurture.view.ts`, [NU], 'تواصل شهري'),
+  row(`${SRC}/views/people-whatsapp.view.ts`, [WA], 'واتساب'),
   row(`${SRC}/views/{people-brokers,offices,office-fields}.view.ts`, [BR, O, RTL], 'brokers and offices'),
   row(`${SRC}/views/deals-referral-owed.view.ts`, [RF], 'referral rewards owed'),
   row(`${SRC}/views/deal-fields.view.ts`, [DL, VR, RP, RF], 'the deal page fields'),

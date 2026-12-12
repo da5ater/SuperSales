@@ -571,3 +571,12 @@ export const PERSON_B60 = {
   downPaymentAffordable: uid('person.downPaymentAffordable'),
   installmentYearsNeeded: uid('person.installmentYearsNeeded'),
 };
+
+// B6 WhatsApp consent (#63): when and how a person agreed to hear from us on WhatsApp, and whether they are in
+// the leads-only group and on the broadcast list. Data only: nothing here sends a message.
+export const PERSON_B63 = {
+  whatsappConsentAt: uid('person.whatsappConsentAt'),
+  whatsappConsentHow: uid('person.whatsappConsentHow'),
+  inLeadsGroup: uid('person.inLeadsGroup'),
+  onBroadcastList: uid('person.onBroadcastList'),
+};

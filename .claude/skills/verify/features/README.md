@@ -24,6 +24,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [buyer-money.md](buyer-money.md) - a buyer's money: ready or must sell first (linked to the seller lead, both ways), visit or videos only, the down payment and installment years they can manage, which matching reads for an installments wish. Driven by `buyer-money.mjs`.
 
 - [reports.md](reports.md) - الفلوس and القمع, two pages of chart widgets: money expected, collected and owed; people per stage, calls, viewings, supply and demand per area. Driven by `reports.mjs`.
+- [whatsapp.md](whatsapp.md) - WhatsApp consent (day and how) and membership of the leads-only group and the broadcast list on a person, and the واتساب view. Driven by `whatsapp.mjs`.
 - [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
 
 Add a file here when a piece adds a feature, and add matching steps to `STEPS` in `verify.mjs`.

@@ -270,7 +270,9 @@ const SAMPLE = [
     // A buyer whose wish (below) the flat listing meets (Ahmed sent her to us, #67), and a seller not listed yet.
     { id: PERSON.buyer, name: { firstName: 'هالة', lastName: '(عينة)' }, phones: phone('14'), buyerStage: 'QUALIFIED', temperature: 'HOT',
       leadSource: 'GROUP', followUpAt: daysAgo(0),
-      referredById: PERSON.owner1 },
+      referredById: PERSON.owner1,
+      // Agreed on WhatsApp five days ago and joined the leads group and the broadcast list (#63).
+      whatsappConsentAt: daysAgo(5).slice(0, 10), whatsappConsentHow: 'WHATSAPP', inLeadsGroup: true, onBroadcastList: true },
     { id: PERSON.seller, name: { firstName: 'عادل', lastName: '(عينة)' }, phones: phone('15'), sellerStage: 'CALL', temperature: 'WARM',
       leadSource: 'SIGN', priceWanted: egp(2_500_000) },
     // A seller who did not list with us, added 45 days ago and never called since: on تواصل شهري once nurture runs.
