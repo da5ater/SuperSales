@@ -14,8 +14,8 @@ How many buyers are looking for exactly this listing or property, and who they a
 
 ## Driving it with verify.mjs
 
-- `buyers-waiting-listing`: a probe property in وسط البلد with a listing and a sighting at 1.5M, three buyers with a wish for it (one lost), match-recent run once. The listing page's headline matches the count of waiting buyers read from the server, the two live probe buyers are listed once each (names in `<bdi>`), the lost one is not; a chip opens the buyer's page.
+- `buyers-waiting-listing`: a probe area of its own (so no sample offer or buyer joins in), a property there with a listing and a sighting at 1.5M, three buyers with a wish for it (one lost), match-recent run once; exactly the two live buyers are matched. The listing page's headline matches the count of waiting buyers read from the server, the two live probe buyers are listed once each (names in `<bdi>`), the lost one is not; a chip opens the buyer's page.
 - `buyers-waiting-property`: the first buyer's Match to the listing turns مش مهتم: they leave the listing's list and count, and stay on the property's, which counts the listing and the sighting with each buyer once. Then the listing is marked SOLD: its page says nobody is waiting, and the property still lists both buyers through its sighting.
-- `cleanup-buyers-waiting`: soft-deletes the probes, their wishes, matches and events. A failed run removes them too.
+- `cleanup-buyers-waiting`: soft-deletes the probes, their area, wishes, every Match of the probe buyers and their events, and checks no probe Match is left (a leftover Match stays in القرارات and crowds out the decisions steps). A failed run removes them too.
 
 `--only sign-in,buyers-waiting-listing,buyers-waiting-property,cleanup-buyers-waiting`.

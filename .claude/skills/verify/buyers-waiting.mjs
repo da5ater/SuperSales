@@ -1,13 +1,13 @@
 // Steps for مستنيين ده (#66, features/buyers-waiting.md): the Listing and Property pages say how many buyers are
-// looking for exactly this, from the Matches the match job made, and name them. Probes: a property of its own in
-// وسط البلد with one listing and one sighting at 1.5M, three buyers with a wish for any type there at 1M to 2M
-// (one of them lost), and the match job run once. Every probe name is unique per run and the last step
-// soft-deletes them.
+// looking for exactly this, from the Matches the match job made, and name them. Probes: an area of their own (so
+// the probe buyers match no sample offer and no sample buyer matches the probe offers), a property there with one
+// listing and one sighting at 1.5M, three buyers with a wish for any type there at 1M to 2M (one of them lost),
+// and the match job run once. Every probe name is unique per run and the last step soft-deletes them with every
+// Match of theirs: a Match left behind stays in القرارات and crowds out other steps' decisions.
 import { OURS, workspaceApi } from './api.mjs';
 
-const SAMPLE = { areaCenter: 'a1a00000-0000-4000-8000-000001000001' };
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
-const PLURAL = { Match: 'Matches', WishArea: 'WishAreas', Wish: 'Wishes', Listing: 'Listings', Sighting: 'Sightings', Property: 'Properties', Person: 'People' };
+const PLURAL = { Match: 'Matches', WishArea: 'WishAreas', Wish: 'Wishes', Listing: 'Listings', Sighting: 'Sightings', Property: 'Properties', Area: 'Areas', Person: 'People' };
 const OPEN = ['NEW', 'OFFERED', 'INTERESTED'];
 
 // The page's headline for a count; the same words as headline() in src/front-components/buyers-waiting.tsx.
@@ -22,6 +22,7 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
   const last = `انتظار تجربة ${run}`;
   const probe = {
+    area: `منطقة مستنيين تجربة ${run}`,
     property: `عقار مستنيينه تجربة ${run}`,
     listing: `عرض مستنيينه تجربة ${run}`,
     sighting: `ظهور مستنيينه تجربة ${run}`,
@@ -29,7 +30,7 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
-  const ids = { property: null, listing: null, sighting: null, buyers: {}, wishes: [] };
+  const ids = { area: null, property: null, listing: null, sighting: null, buyers: {}, wishes: [] };
   const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`;
 
   // The buyers the page should show, read straight from the server: distinct buyers of the offers' open matches
@@ -69,6 +70,7 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const where = async (plural, field, values) => (values.length ? found(plural, `{ ${field}: { in: ${JSON.stringify(values)} }, ${ANY_STATE} }`) : []);
     const people = await found('people', `{ name: { lastName: { eq: ${JSON.stringify(last)} } }, ${ANY_STATE} }`);
     const wishes = await where('wishes', 'buyerId', people);
+    const areas = await found('areas', `{ name: { eq: ${JSON.stringify(probe.area)} }, ${ANY_STATE} }`);
     const properties = await found('properties', `{ name: { eq: ${JSON.stringify(probe.property)} }, ${ANY_STATE} }`);
     const listings = await where('listings', 'propertyId', properties);
     const sightings = await where('sightings', 'propertyId', properties);
@@ -77,11 +79,16 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await remove('WishArea', await where('wishAreas', 'wishId', wishes));
     await remove('Listing', listings);
     await remove('Sighting', sightings);
-    const matches = [...(await where('matches', 'listingId', listings)), ...(await where('matches', 'sightingId', sightings))];
+    const matches = [...new Set([
+      ...(await where('matches', 'listingId', listings)),
+      ...(await where('matches', 'sightingId', sightings)),
+      ...(await where('matches', 'buyerId', people)),
+    ])];
     await remove('Match', matches);
     await remove('Property', properties);
+    await remove('Area', areas);
     await remove('Person', people);
-    await removeEventsAbout([...people, ...wishes, ...listings, ...sightings, ...properties, ...matches]);
+    await removeEventsAbout([...people, ...wishes, ...listings, ...sightings, ...properties, ...areas, ...matches]);
   };
 
   const steps = [
@@ -90,8 +97,9 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // whose wish fits as well, does not. A buyer's chip opens their page.
       name: 'buyers-waiting-listing',
       async run({ page }) {
+        ({ createArea: { id: ids.area } } = await gql(`mutation { createArea(data: { name: ${JSON.stringify(probe.area)} }) { id } }`));
         ({ createProperty: { id: ids.property } } = await gql(`mutation { createProperty(data: { name: ${JSON.stringify(probe.property)},
-          areaId: "${SAMPLE.areaCenter}", propertyType: APARTMENT, sizeM2: 120 }) { id } }`));
+          areaId: "${ids.area}", propertyType: APARTMENT, sizeM2: 120 }) { id } }`));
         ({ createListing: { id: ids.listing } } = await gql(`mutation { createListing(data: { name: ${JSON.stringify(probe.listing)},
           propertyId: "${ids.property}", dealType: SALE, status: AVAILABLE, askingPrice: ${egp(1_500_000)} }) { id } }`));
         ({ createSighting: { id: ids.sighting } } = await gql(`mutation { createSighting(data: { name: ${JSON.stringify(probe.sighting)},
@@ -104,14 +112,14 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
           ids.buyers[key] = buyer;
           const wish = (await gql(`mutation { createWish(data: { name: ${JSON.stringify(`طلب ${first} ${last}`)}, buyerId: "${buyer}", dealType: SALE,
             status: ACTIVE, budgetMin: ${egp(1_000_000)}, budgetMax: ${egp(2_000_000)}, paymentMode: EITHER }) { id } }`)).createWish.id;
-          await gql(`mutation { createWishArea(data: { wishId: "${wish}", areaId: "${SAMPLE.areaCenter}" }) { id } }`);
+          await gql(`mutation { createWishArea(data: { wishId: "${wish}", areaId: "${ids.area}" }) { id } }`);
           ids.wishes.push(wish);
         }
         const summary = await runJob('match-recent', {});
         if (!summary || summary.created === undefined) throw new Error(`match-recent returned ${JSON.stringify(summary)}`);
 
         const waiting = await expectedBuyers('listingId', [ids.listing]);
-        if (!waiting.has(ids.buyers.first) || !waiting.has(ids.buyers.second) || waiting.has(ids.buyers.lost)) {
+        if (waiting.size !== 2 || !waiting.has(ids.buyers.first) || !waiting.has(ids.buyers.second)) {
           throw new Error(`the match job did not match the probe buyers as planned: ${JSON.stringify([...waiting])}`);
         }
         await openWidget(page, 'listing', ids.listing, waiting.size);
@@ -164,6 +172,9 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await removeProbes();
         const left = await gql(`{ people(filter: { name: { lastName: { eq: ${JSON.stringify(last)} } } }) { totalCount } }`);
         if (left.people.totalCount) throw new Error('probe buyers are still live after cleanup');
+        const buyers = Object.values(ids.buyers).filter(Boolean);
+        const matches = buyers.length ? await gql(`{ matches(filter: { buyerId: { in: ${JSON.stringify(buyers)} } }) { totalCount } }`) : { matches: { totalCount: 0 } };
+        if (matches.matches.totalCount) throw new Error(`${matches.matches.totalCount} probe matches are still live after cleanup`);
       },
     },
   ];
