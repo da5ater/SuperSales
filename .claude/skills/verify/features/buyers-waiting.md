@@ -4,7 +4,7 @@ How many buyers are looking for exactly this listing or property, and who they a
 
 ## Sub-features
 
-- `count` a buyer waits on a listing while one of their Matches to it is open (جديدة, اتعرضت عليه or مهتم), its Wish is شغال and the buyer is not lost: the same wish and buyer conditions the match job asks before it makes a Match. مش مهتم and اتشالت close it. Each buyer counts once, whichever of their wishes brought them; their chip shows their best fit (في الميزانية first) and how far it got. The rule is `src/jobs/buyers-waiting.ts`.
+- `count` a buyer waits on a listing while one of their Matches to it is open (جديدة, اتعرضت عليه or مهتم), the offer is still live (an AVAILABLE listing, a sighting seen within 30 days), its Wish is شغال and the buyer is not lost: the same offer, wish and buyer conditions the match job asks before it makes a Match. A sold listing or an old post shows nobody waiting. مش مهتم and اتشالت close it. Each buyer counts once, whichever of their wishes brought them; their chip shows their best fit (في الميزانية first) and how far it got. The rule is `src/jobs/buyers-waiting.ts`.
 - `property` a property counts the buyers waiting on any of its listings or sightings, each once.
 - `widget` مستنيين ده, a front component on the first tab of every Listing page (above شافه) and every Property page, fed by `POST /s/buyers-waiting { kind, recordId }` (`buyers-waiting.logic-function.ts`). Headline in Arabic count forms (مشتري واحد, مشتريين, 3 مشترين, 11 مشتري; "مفيش مشتري مستني حاجة زي دي دلوقتي" for none), then one chip per buyer, name inside `<bdi>`, with فوق الميزانية / السعر مش معروف / بعملة تانية and اتعرضت عليه / مهتم when they apply. A chip opens the buyer. A failed load says so and shows no count.
 
@@ -15,7 +15,7 @@ How many buyers are looking for exactly this listing or property, and who they a
 ## Driving it with verify.mjs
 
 - `buyers-waiting-listing`: a probe property in وسط البلد with a listing and a sighting at 1.5M, three buyers with a wish for it (one lost), match-recent run once. The listing page's headline matches the count of waiting buyers read from the server, the two live probe buyers are listed once each (names in `<bdi>`), the lost one is not; a chip opens the buyer's page.
-- `buyers-waiting-property`: the first buyer's Match to the listing turns مش مهتم: they leave the listing's list and count, and stay on the property's, which counts the listing and the sighting with each buyer once.
+- `buyers-waiting-property`: the first buyer's Match to the listing turns مش مهتم: they leave the listing's list and count, and stay on the property's, which counts the listing and the sighting with each buyer once. Then the listing is marked SOLD: its page says nobody is waiting, and the property still lists both buyers through its sighting.
 - `cleanup-buyers-waiting`: soft-deletes the probes, their wishes, matches and events. A failed run removes them too.
 
 `--only sign-in,buyers-waiting-listing,buyers-waiting-property,cleanup-buyers-waiting`.

@@ -10,6 +10,8 @@ const node = (id: string, firstName: string, overrides: Record<string, unknown> 
   fit: 'EXACT',
   buyer: { id, buyerStage: 'QUALIFIED', name: { firstName, lastName: 'تجربة' } },
   wish: { status: 'ACTIVE' },
+  listing: { status: 'AVAILABLE' },
+  sighting: null,
   ...overrides,
 });
 
@@ -28,7 +30,8 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
     readWhereIn: async (plural: string, _fields: string, field: string, values: readonly string[]) => {
       twenty.reads.push(`${plural} ${field} ${values.join(',')}`);
       if (field === 'listingId') return [node('a', 'أحمد')];
-      return [node('a', 'أحمد', { fit: 'OVER_BUDGET' }), node('b', 'بسمة', { fit: 'PRICE_UNKNOWN' })];
+      const post = { listing: null, sighting: { seenAt: new Date().toISOString() } };
+      return [node('a', 'أحمد', { fit: 'OVER_BUDGET', ...post }), node('b', 'بسمة', { fit: 'PRICE_UNKNOWN', ...post })];
     },
   }),
 }));

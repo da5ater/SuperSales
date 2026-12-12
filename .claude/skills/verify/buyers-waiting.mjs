@@ -33,11 +33,13 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`;
 
   // The buyers the page should show, read straight from the server: distinct buyers of the offers' open matches
-  // whose wish is active and who are not lost.
+  // whose offer is live (an AVAILABLE listing, a sighting seen within 30 days), whose wish is active and who are
+  // not lost.
   const expectedBuyers = async (field, offerIds) => {
     const rows = (await gql(`{ matches(filter: { ${field}: { in: ${JSON.stringify(offerIds)} } }, first: 200) { edges { node {
-      status buyer { id buyerStage } wish { status } } } } }`)).matches.edges.map((e) => e.node);
-    return new Set(rows.filter((m) => m.buyer && m.buyer.buyerStage !== 'LOST' && m.wish?.status === 'ACTIVE' && OPEN.includes(m.status)).map((m) => m.buyer.id));
+      status buyer { id buyerStage } wish { status } listing { status } sighting { seenAt } } } } }`)).matches.edges.map((e) => e.node);
+    const live = (m) => (m.listing ? m.listing.status === 'AVAILABLE' : m.sighting ? Date.now() - Date.parse(m.sighting.seenAt) <= 30 * 86_400_000 : false);
+    return new Set(rows.filter((m) => m.buyer && m.buyer.buyerStage !== 'LOST' && m.wish?.status === 'ACTIVE' && OPEN.includes(m.status) && live(m)).map((m) => m.buyer.id));
   };
   const widget = (page) => page.locator('[data-testid="buyers-waiting"]').filter({ visible: true }).first();
   const chip = (page, first) => widget(page).locator('[data-testid="buyers-waiting-buyer"]').filter({ hasText: `${first} ${last}` });
@@ -145,6 +147,15 @@ export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectChip(page, probe.buyers.second, true, 'property page');
         await expectChip(page, probe.buyers.lost, false, 'property page');
         await shot(page, 'buyers-waiting-property');
+
+        // The listing sells: nobody waits on it any more, while the property still counts its sighting's buyers.
+        await gql(`mutation { updateListing(id: "${ids.listing}", data: { status: SOLD }) { id } }`);
+        if ((await expectedBuyers('listingId', [ids.listing])).size !== 0) throw new Error('the server still has waiting buyers on a sold listing');
+        await openWidget(page, 'listing', ids.listing, 0);
+        const afterSale = await expectedBuyers('sightingId', [ids.sighting]);
+        await openWidget(page, 'property', ids.property, afterSale.size);
+        await expectChip(page, probe.buyers.first, true, 'property page after the sale');
+        await expectChip(page, probe.buyers.second, true, 'property page after the sale');
       },
     },
     {

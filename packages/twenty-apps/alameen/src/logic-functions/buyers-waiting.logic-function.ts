@@ -16,7 +16,7 @@ type MatchRecord = Omit<WaitingMatch, 'buyer'> & {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MATCH_FIELDS = 'status fit buyer { id buyerStage name { firstName lastName } } wish { status }';
+const MATCH_FIELDS = 'status fit buyer { id buyerStage name { firstName lastName } } wish { status } listing { status } sighting { seenAt }';
 
 const toWaiting = (m: MatchRecord): WaitingMatch => ({
   ...m,
@@ -41,7 +41,7 @@ const handler = async (event: RoutePayload<{ kind?: unknown; recordId?: unknown 
   if ((kind !== 'listing' && kind !== 'property') || typeof recordId !== 'string' || !UUID.test(recordId)) {
     return { ok: false, reason: 'الطلب مش مظبوط', buyers: [] };
   }
-  return { ok: true, buyers: waitingBuyers((await readMatches(kind, recordId)).map(toWaiting)) };
+  return { ok: true, buyers: waitingBuyers((await readMatches(kind, recordId)).map(toWaiting), new Date()) };
 };
 
 export default defineLogicFunction({

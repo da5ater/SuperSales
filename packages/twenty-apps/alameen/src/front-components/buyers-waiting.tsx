@@ -40,6 +40,9 @@ export const BuyersWaiting = ({ kind }: { kind: 'listing' | 'property' }) => {
 
   useEffect(() => {
     if (!recordId) return;
+    // Another record, or a retry: nothing from the last answer stays on screen.
+    setBuyers(null);
+    setFailed(false);
     let cancelled = false;
     void (async () => {
       try {
