@@ -7,7 +7,7 @@
 // reach. A shared library is the union of the groups of everything that imports it, and scope.test.mjs checks
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
-// BR brokers, LL lead-lifecycle, DL deals, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
+// BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
 // NU nurture, RF referrals, BM buyer-money.
 const L = 'listings';
 const O = 'make-it-ours';
@@ -18,6 +18,7 @@ const DC = 'decisions';
 const BR = 'brokers';
 const LL = 'lead-lifecycle';
 const DL = 'deals';
+const FE = 'fee';
 const VR = 'variables';
 const VW = 'views';
 const RP = 'reports';
@@ -45,8 +46,8 @@ const BY_OBJECT = {
   match: [LD, OF, EV, DC, VW],
   'ops-event': [EV, LL, PU],
   'decision-mark': [DC, PS],
-  call: [O, DC, BR, LL, VR, RP, NU],
-  viewing: [DL, RP],
+  call: [O, DC, BR, LL, VR, RP, NU, FE],
+  viewing: [DL, RP, FE],
   deal: [DL, VR, RP, NU, RF],
   'deal-payment': [DL, RP],
   'listing-seen': [PU],
@@ -84,13 +85,13 @@ export const RULES = [
   row(`${VERIFY}/scope.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
-  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU], 'the queue helpers those step files import'),
+  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
   row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
   row(`${VERIFY}/nurture.mjs`, [NU], 'its own steps'),
-  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'referrals', 'buyer-money'].map((group) =>
+  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'fee', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'referrals', 'buyer-money'].map((group) =>
     row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
   ),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
@@ -148,10 +149,11 @@ export const RULES = [
   // that piece shows, so the rows below are narrower than the modules that import them.
   { ...row(`${SRC}/command-center/modules/**`, [ALL], 'declares triggers, events and decisions for the manifest'), additiveOnly: true },
   row(`${SRC}/command-center/crm/decisions.ts`, [O, LD, OF, DC], 'the call, match, follow-up and broker decisions'),
+  row(`${SRC}/command-center/crm/fee-decisions.ts`, [O, LD, OF, DC, FE], 'the booked-without-a-fee decision, imported by the CRM decisions'),
   row(`${SRC}/command-center/crm/lead-decisions.ts`, [O, LD, OF, LL, DC], 'the reminder-chain decisions'),
   row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM], 'CRM event lines, reported by matching, freshness and the stage trigger'),
   row(`${SRC}/command-center/crm/lead-events.ts`, [L, O, EV, PU, LL, DC], 'reminder-chain event lines'),
-  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM], 'wording shared by CRM event lines and decisions'),
+  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE], 'wording shared by CRM event lines and decisions'),
   row(`${SRC}/command-center/posts/**`, [PS, DC], 'post decisions'),
   row(`${SRC}/command-center/vivia/**`, [LM, DC], 'readiness decisions'),
   row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU], 'the queue'),
@@ -172,7 +174,7 @@ export const RULES = [
   row(`${SRC}/fields/posted-sightings-on-person.field.ts`, [BR, L], 'sightings a person posted'),
   row(`${SRC}/fields/office-*.field.ts`, [BR, O, RTL], 'office fields'),
   row(`${SRC}/fields/partner-deals-on-company.field.ts`, [DL, BR], 'deals of a partner office'),
-  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM], 'stage lists, whose labels the event lines and decisions read'),
+  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE], 'stage lists, whose labels the event lines and decisions read'),
   row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL], 'lead fields'),
   row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC, NU], 'lead lifecycle fields'),
   row(`${SRC}/fields/person-{nurture-group,last-contact-at,nurture-due-at}.field.ts`, [NU], 'nurture fields'),
@@ -191,6 +193,7 @@ export const RULES = [
   row(`${SRC}/fields/seen-by-on-listing.field.ts`, [PU], 'who has seen a listing'),
   row(`${SRC}/fields/ops-events-on-person.field.ts`, [EV, PU], 'events of a person'),
   row(`${SRC}/fields/variables-on-{call,deal}.field.ts`, [VR], 'variables on a deal or call'),
+  row(`${SRC}/fields/fee-viewings-on-call.field.ts`, [FE, DL, RP], 'viewings whose fee was agreed on a call'),
   row(`${SRC}/fields/{person-referred-by,person-referrals,referred-deals-on-person,referrer-on-deal,referral-reward-on-deal,referral-reward-status-on-deal,referral-reward-paid-at-on-deal}.field.ts`, [RF], 'referral fields'),
 
   // Views, by the feature that opens them.
@@ -211,7 +214,8 @@ export const RULES = [
   row(`${SRC}/views/{people-brokers,offices,office-fields}.view.ts`, [BR, O, RTL], 'brokers and offices'),
   row(`${SRC}/views/deals-referral-owed.view.ts`, [RF], 'referral rewards owed'),
   row(`${SRC}/views/deal-fields.view.ts`, [DL, VR, RP, RF], 'the deal page fields'),
-  row(`${SRC}/views/{deals,deal-*,deals-*,viewings,viewing-fields,viewings-calendar}.view.ts`, [DL, VR, RP], 'deals, payments and viewings'),
+  row(`${SRC}/views/{deals,deal-*,deals-*,viewings,viewing-fields,viewings-calendar}.view.ts`, [DL, VR, RP, FE], 'deals, payments and viewings'),
+  row(`${SRC}/views/viewings-without-fee.view.ts`, [FE], 'viewings booked with no fee agreed'),
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
 
   // Pages, menu.
