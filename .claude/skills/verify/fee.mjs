@@ -17,14 +17,14 @@ export const feeSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const gql = (query) => graphql(OURS, query);
 
   const recordField = (page, field) => page.locator(`[id^="fields-"][id$="-${field}"]`).first();
-  // Twenty mounts a field's editor on hover; in RTL the value sits at the right end of its box.
+  // Twenty mounts a field's editor on hover, so a click lands only after the pointer has rested on it (brokers.mjs).
   const clickRecordField = async (page, field) => {
     const target = recordField(page, field);
     await target.scrollIntoViewIfNeeded();
     const box = await target.boundingBox();
-    await page.mouse.move(box.x + box.width - 30, box.y + box.height / 2);
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
     await page.waitForTimeout(300);
-    await page.mouse.click(box.x + box.width - 30, box.y + box.height / 2);
+    await page.mouse.click(box.x + 40, box.y + box.height / 2);
   };
   const expectText = async (page, text, what) => {
     try { await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
