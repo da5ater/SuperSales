@@ -257,7 +257,9 @@ const uuidV5 = (name, namespace) => {
   const x = h.subarray(0, 16).toString('hex');
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 };
-const MEDIA_FILE_FIELD = uuidV5('media.file', '723f1765-8d4f-4f03-b568-12cbc34d2d2c');
+// The app's universal id, the namespace of every uid() in src/ids.ts.
+const APP_ID = '723f1765-8d4f-4f03-b568-12cbc34d2d2c';
+const MEDIA_FILE_FIELD = uuidV5('media.file', APP_ID);
 const photo = (key, name, shot, rgb, sortOrder = 1, bytes = png(rgb)) => ({
   id: MEDIA[key], name, kind: 'PHOTO', stage: 'EDITED', shot, sortOrder, visibility: 'PUBLIC', listingId: LISTING.flat, png: { bytes, label: `${key}.png` },
 });
@@ -423,7 +425,7 @@ const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
 const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
   'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
   'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method',
-  'referralRewardStatus', 'brokerStatus', 'bumpFrequency']);
+  'referralRewardStatus', 'brokerStatus', 'bumpFrequency', 'action']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -456,5 +458,30 @@ if (created) {
     if (r.status !== 'SUCCESS') throw new Error(`${name} ended ${r.status}: ${JSON.stringify(r.error)}`);
     said.push(`ran ${name}`);
   }
+}
+// The Desouk sample alone puts about 70 items in القرارات (new matches, listings Vivia can't sell yet, calls,
+// brokers), more than the page's top 50, so what a person or a verify step adds there would rank out of sight.
+// Each one is snoozed for ten years, as if someone had looked at it; the rows themselves stay. Every run, so an
+// item the sample grows later (a listing gone stale) is snoozed too. Marks have the id act() would give them.
+const desouqIds = new Set(Object.values(DESOUQ_ROWS).flat().map((row) => row.id));
+const wishIds = DESOUQ_ROWS.wishes.map((row) => row.id);
+const listingIds = DESOUQ_ROWS.listings.map((row) => row.id);
+const { matches } = await gql(`{ matches(filter: { wishId: { in: ${JSON.stringify(wishIds)} }, ${anyState} }, first: 200) { edges { node { id } } } }`);
+const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { in: ${JSON.stringify(listingIds)} } }, first: 200) { edges { node { taskId } } } }`);
+for (const { node } of matches.edges) desouqIds.add(node.id);
+for (const { node } of taskTargets.edges) desouqIds.add(node.taskId);
+const queueRes = await fetch(`${SERVER}/s/decisions`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ limit: 100_000 }) });
+if (!queueRes.ok) throw new Error(`POST /s/decisions answered ${queueRes.status}: ${(await queueRes.text()).slice(0, 300)}`);
+const sampleKeys = (await queueRes.json()).items.filter((item) => desouqIds.has(item.recordId)).map((item) => item.key);
+if (sampleKeys.length) {
+  const { decisionMarks } = await gql(`{ decisionMarks(filter: { name: { in: ${JSON.stringify(sampleKeys)} }, ${anyState} }, first: 200) { edges { node { name } } } }`);
+  const marked = new Set(decisionMarks.edges.map((e) => e.node.name));
+  const marks = sampleKeys.filter((name) => !marked.has(name)).map((name) => ({
+    id: uuidV5(`decisionMark.${name}`, APP_ID), name, action: 'SNOOZED', until: daysAgo(-3650),
+  }));
+  for (let at = 0; at < marks.length; at += 200) {
+    await gql(`mutation { createDecisionMarks(data: [${marks.slice(at, at + 200).map(input).join(', ')}]) { id } }`);
+  }
+  if (marks.length) said.push(`snoozed the Desouk sample's ${marks.length} item(s) in القرارات`);
 }
 console.log(said.length ? said.join('; ') : 'the sample, Dad and the assignee emails are already in place');
