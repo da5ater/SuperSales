@@ -135,3 +135,6 @@ export const whatsappSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'whatsapp', order: 220, steps: whatsappSteps };

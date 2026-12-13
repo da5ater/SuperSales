@@ -5,13 +5,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { MODULES } from './groups.mjs';
 import { RULES } from './scope-map.mjs';
-import { ALL, changedFiles, globToRegExp, onlyAdds, onlyRegisters, selectGroups, stepsFor } from './scope.mjs';
+import { ALL, changedFiles, globToRegExp, mergeParents, onlyAdds, onlyRegisters, overlap, selectGroups, stepsFor } from './scope.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(Boolean);
-const verifyMjs = readFileSync(join(ROOT, '.claude/skills/verify/verify.mjs'), 'utf8');
-const GROUP_NAMES = [...verifyMjs.match(/const GROUPS = \{([^}]*)\}/)[1].matchAll(/^\s*(?:'([^']+)'|(\w+))/gm)].map((m) => m[1] ?? m[2]);
+const GROUP_NAMES = ['people', ...MODULES.map((m) => m.name)];
 
 // jobs/api.ts and jobs/deal-money.ts take only the Amount type and the FOREIGN constant from jobs/match.ts. Following
 // that edge would make every edit of the match job a full pass; an edit of those two is for the full pass before merge.
@@ -123,4 +123,42 @@ test('a file that only gains lines is no change to existing features', () => {
   const rules = [{ glob: 'ids.ts', groups: [ALL], why: 'ids', additiveOnly: true }];
   assert.deepEqual(selectGroups(['ids.ts'], rules, { onlyAdds: () => true }).groups, []);
   assert.equal(selectGroups(['ids.ts'], rules, { onlyAdds: () => false }).full.why, 'shared (ids)');
+});
+
+test('every step module registers itself, each under its own name', () => {
+  const files = tracked.filter((f) => /^\.claude\/skills\/verify\/[^/]+\.mjs$/.test(f) && /^export const \w+Steps = /m.test(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(files.map((f) => f.split('/').pop()).sort(), MODULES.map((m) => m.file).sort());
+  for (const m of MODULES) assert.equal(m.file, `${m.name}.mjs`);
+  assert.deepEqual(selectGroups(['.claude/skills/verify/whatsapp.mjs'], RULES).groups, ['whatsapp']);
+});
+
+test("a module's scope rows add its group to what the first matching row gives", () => {
+  const rules = [
+    { glob: 'shared.ts', groups: ['a'], why: 'shared' },
+    { glob: '**/*.md', groups: [], why: 'docs' },
+    { glob: 'shared.ts', groups: ['b'], why: 'b reads it', adds: true },
+    { glob: 'only-c.ts', groups: ['c'], why: 'c reads it', adds: true },
+    { glob: 'all.ts', groups: [ALL], why: 'all' },
+    { glob: 'all.ts', groups: ['c'], why: 'c reads it', adds: true },
+  ];
+  assert.deepEqual(selectGroups(['shared.ts'], rules).groups.sort(), ['a', 'b']);
+  assert.deepEqual(selectGroups(['only-c.ts'], rules).groups, ['c']);
+  assert.match(selectGroups(['all.ts'], rules).full.why, /^shared/);
+  assert.equal(selectGroups(['other.ts'], rules).full.why, 'unmapped');
+});
+
+test('after a base merge, only groups both sides affect rerun', () => {
+  const all = ['people', 'a', 'b', 'c'];
+  const full = { full: { file: 'x', why: 'unmapped' }, mapped: [], groups: [] };
+  const some = (...groups) => ({ full: null, mapped: [], groups });
+  assert.deepEqual(overlap(some('a', 'b'), some('b', 'c'), all).groups, ['b']);
+  assert.deepEqual(overlap(some('a'), some('c'), all).groups, []);
+  assert.deepEqual(overlap(full, some('c'), all).groups, ['c']);
+  assert.deepEqual(overlap(some('a', 'b'), full, all).groups, ['a', 'b']);
+  assert.ok(overlap(full, full, all).full);
+});
+
+test('mergeParents reads the piece and the merged-in parent, and refuses a plain commit', () => {
+  assert.deepEqual(mergeParents('HEAD', () => 'm p1 p2\n'), ['p1', 'p2']);
+  assert.throws(() => mergeParents('HEAD', () => 'c p1\n'), /not a merge/);
 });
