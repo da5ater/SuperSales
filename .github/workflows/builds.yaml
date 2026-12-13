@@ -26,8 +26,6 @@ jobs:
           - { name: front, project: twenty-front, main: packages/twenty-front/build/index.html }
     env:
       GH_TOKEN: ${{ github.token }}
-      ALAMEEN_TMPDIR: ${{ runner.temp }}/alameen-tmp
-      ALAMEEN_BUILD_CACHE: ${{ runner.temp }}/builds
       ALAMEEN_BUILD_FETCH: '0'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -40,6 +38,8 @@ jobs:
         id: stamp
         shell: bash
         run: |
+          echo "ALAMEEN_TMPDIR=$RUNNER_TEMP/alameen-tmp" >> "$GITHUB_ENV"
+          echo "ALAMEEN_BUILD_CACHE=$RUNNER_TEMP/builds" >> "$GITHUB_ENV"
           cp packages/twenty-front/.env.example packages/twenty-front/.env
           stamp=$(bash -c '. alameen/dev/lib.sh && src_stamp ${{ matrix.name }}')
           echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
