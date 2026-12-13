@@ -394,7 +394,7 @@ describe('command center events', () => {
 
   it('runs every job event source as one of the app\'s functions', () => {
     const functions = new Set(manifest.logicFunctions.map((f) => f.universalIdentifier));
-    const missing = declared.flatMap(({ type, source }) => ('jobs' in source ? source.jobs.filter((id) => !functions.has(id)).map((id) => `${type}: ${id}`) : []));
+    const missing = declared.flatMap(({ type, source }) => ('jobs' in source ? source.jobs.filter((id: string) => !functions.has(id)).map((id: string) => `${type}: ${id}`) : []));
 
     expect(missing).toEqual([]);
   });
@@ -516,7 +516,7 @@ describe('pulse audience', () => {
 });
 
 // Plural object names in mutations, back to the singular the writes list uses.
-const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen' };
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal' };
 
 
 // #82: the team's roles (src/roles). Permissions are the one place a mistake leaks money, so each rule of the design
@@ -613,14 +613,21 @@ describe('roles', () => {
   });
 
   // An app route runs with the app role, which reads everything; only the viewer gate keeps it to the caller's.
-  it('gates every route on the caller\'s role', () => {
+  // Twenty runs every route with the caller's role; a route a person's page calls reads that role first so it can
+  // leave out what the person can't read instead of failing. A route only a machine calls needs no such answer.
+  const MACHINE_ROUTES: Record<string, string> = {
+    'group-posts': 'the group reader posts batches, not a page a person opens; Twenty refuses a role that cannot write groups',
+  };
+  it('gates every route a person calls on the caller\'s role', () => {
     const routes = manifest.logicFunctions.filter((f) => f.httpRouteTriggerSettings);
 
     expect(routes.length).toBeGreaterThan(0);
     for (const route of routes) {
       expect(route.httpRouteTriggerSettings?.isAuthRequired, route.name).toBe(true);
+      if (route.name in MACHINE_ROUTES) continue;
       expect(readFileSync(join(APP_PATH, route.sourceHandlerPath!), 'utf8'), route.name).toContain('readViewerAccess(');
     }
+    expect(Object.keys(MACHINE_ROUTES).filter((name) => !routes.some((route) => route.name === name))).toEqual([]);
   });
 
   // Mohamed's pages: a widget the salesperson can read must say why, or he sees numbers there.

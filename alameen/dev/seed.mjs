@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 import { appUid } from './app-id.mjs';
+import { sampleId } from './sample-id.mjs';
 
 const DEV = dirname(fileURLToPath(import.meta.url));
 // ALAMEEN_BACKEND=native: the desktop shell's env file and state dir (lib.sh); otherwise alameen/dev/.env and .run.
@@ -370,6 +371,16 @@ const SAMPLE = [
     { id: PAYMENT.landSellerFull, name: 'عمولة محمود (عينة)', dealId: DEAL.land, purpose: 'SELLER_COMMISSION', amount: egp(30_000), paidAt: daysAgo(1), method: 'INSTAPAY' },
     { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
     { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
+  ]],
+  // #73: the flat went to the partner office at 50% before it sold; the seller-only deal on it leaves its partner
+  // percent empty, so deal-money fills 50 from here. We paid the office part of its share.
+  ['listingShares', 'ListingShare', [
+    { id: sampleId('splits', 'flatToPartner'), name: 'مكتب النور للعقارات (عينة) ← بيع شقة وسط البلد (عينة)', listingId: LISTING.flat, officeId: OFFICE.partner,
+      sharePercent: 50, sharedAt: daysAgo(20), notes: 'اتفقنا قبل ما نبعته (عينة)' },
+  ]],
+  ['dealPayments', 'DealPayment', [
+    { id: sampleId('splits', 'flatPartnerPayout'), name: 'جزء نصيب مكتب النور (عينة)', dealId: DEAL.flatSellerOnly, purpose: 'PARTNER_PAYOUT',
+      amount: egp(10_000), paidAt: daysAgo(0), method: 'CASH' },
   ]],
   // #65: the offered log. Hala was offered the land (she bought it) and the house to rent (no). Neither fits her
   // apartment wish, so the sample flat match stays new.

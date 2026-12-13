@@ -1,6 +1,6 @@
 import { type STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { APP_OBJECTS, AREA, LISTING, PERSON, PERSON_B60, PROPERTY, VIEWING, WISH } from 'src/ids';
+import { APP_OBJECTS, AREA, LISTING, PERSON, PERSON_B60, PERSON_B73, PROPERTY, VIEWING, WISH } from 'src/ids';
 import { STANDARD } from 'src/make-it-ours/state';
 
 // #82: what each seat of the team may do, one row per object. Mohamed keeps Twenty's built-in Admin role, so he
@@ -41,6 +41,11 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   // الأحداث carries price changes. The queue reads the marks as the caller; only a seat that edits them may skip.
   opsEvent: { salesperson: 'none', partner: 'read' },
   decisionMark: { salesperson: 'read', partner: 'edit' },
+  // A buyer's request in a Facebook group is a lead he answers within two hours (B15); the groups are read-only.
+  groupPost: both('edit'),
+  group: both('read'),
+  // The split agreed with a partner office is our fee.
+  listingShare: { salesperson: 'none', partner: 'edit' },
   // The market and the Facebook posts are Mohamed's.
   sighting: both('none'),
   post: both('none'),
@@ -99,6 +104,7 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
     { object: PROPERTY.object, field: PROPERTY.field.marketEstimate },
     { object: AREA.object, field: AREA.field.medianPricePerM2 },
     { object: PERSON_OBJECT, field: PERSON.priceWanted },
+    { object: PERSON_OBJECT, field: PERSON_B73.realtorSharePercent },
   ],
   partner: [],
 };

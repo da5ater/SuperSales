@@ -612,7 +612,51 @@ export const LOGIC_FUNCTION_B64 = {
   personMergeNightly: uid('logicFunction.personMergeNightly'),
 };
 
-// #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat.
+// B15 (#77): the Facebook groups we read and each post that came in from them. A request post becomes a Wish with
+// no buyer (#49: no Person from a group post); the Wish's list of its posts lives in src/fields. `url`, not
+// `link`: Twenty reserves that field name.
+export const GROUP = objectIds('group', [...DEFAULT, 'url', 'watched', 'weeklyScore', 'replyMode', 'posts']);
+export const GROUP_POST = objectIds('groupPost', [
+  ...DEFAULT,
+  'postId',
+  'group',
+  'authorLink',
+  'text',
+  'postedAt',
+  'label',
+  'extracted',
+  'sortedBy',
+  'sortedAt',
+  'wish',
+  'template',
+  'draftReply',
+  'sourceCode',
+  'topMatches',
+  'replyStatus',
+  'sortFailures',
+  'sortError',
+]);
+export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
+export const LOGIC_FUNCTION_B15 = {
+  groupPostsIngest: uid('logicFunction.groupPostsIngest'),
+  groupSort: uid('logicFunction.groupSort'),
+};
+
+// B8 splits (#73, #71): the split agreed with an office before a listing goes to it (one dated row per office
+// and listing), a realtor's default share on their Person, and what we paid a partner office on each Deal.
+// The other objects' sides live in their own field files.
+export const LISTING_SHARE = objectIds('listingShare', [...DEFAULT, 'listing', 'office', 'sharePercent', 'sharedAt', 'notes']);
+
+export const LISTING_B73 = { shares: uid('listing.shares') };
+export const OFFICE_B73 = { listingShares: uid('company.listingShares') };
+export const PERSON_B73 = { realtorSharePercent: uid('person.realtorSharePercent') };
+export const DEAL_B73 = {
+  partnerPaidAmount: uid('deal.partnerPaidAmount'),
+  partnerOwedAmount: uid('deal.partnerOwedAmount'),
+};
+
+// #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
+// it reads every object above.
 export const APP_OBJECTS = {
   area: AREA,
   property: PROPERTY,
@@ -637,6 +681,9 @@ export const APP_OBJECTS = {
   variable: VARIABLE,
   dealVariable: DEAL_VARIABLE,
   callVariable: CALL_VARIABLE,
+  group: GROUP,
+  groupPost: GROUP_POST,
+  listingShare: LISTING_SHARE,
 } as const;
 
 // #82: the two team roles (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.
