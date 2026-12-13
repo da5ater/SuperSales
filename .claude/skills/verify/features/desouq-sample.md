@@ -19,10 +19,14 @@ with that id exists, live or in the trash, so a rerun creates nothing. Made-up n
 - 4 viewings (done, no-show, booked tomorrow, cancelled), 3 deals: a closed sale where the buyer paid part of
   their commission and the seller none, a signed contract with nothing paid, a rent with only a deposit in.
 
+The sample's own items in القرارات (about 65: new matches, listings Vivia can't sell yet, owner calls, brokers)
+would fill the page's top 50, so `seed.mjs` snoozes each for ten years, as if someone had looked at it, on every
+run; the rows stay. Sample listings are dated to the day they were listed, so the 48-hour جديد strip stays empty.
+
 ## How to get to it (user POV)
 
 Any page of عقارات الأمين after `up.sh`: العقارات, العروض (the stale ones in عروض محتاجة تأكيد, with a call task
-on اليوم), السماسرة (the four brokers, HIGH), a buyer's مطابقات, الصفقات.
+), السماسرة (the four brokers, HIGH), a buyer's مطابقات, الصفقات.
 
 ## Driving it with verify.mjs
 
