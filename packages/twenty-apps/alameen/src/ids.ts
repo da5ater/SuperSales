@@ -655,6 +655,29 @@ export const DEAL_B73 = {
   partnerOwedAmount: uid('deal.partnerOwedAmount'),
 };
 
+// B17 slice 4 (#101): one row per background job run (per record for a per-record trigger), the two routes of
+// شغال دلوقتي on اليوم and its widget.
+export const JOB_RUN = objectIds('jobRun', [
+  ...DEFAULT,
+  'module',
+  'jobKey',
+  'status',
+  'step',
+  'progress',
+  'startedAt',
+  'heartbeatAt',
+  'finishedAt',
+  'stopRequestedAt',
+  'stopRequestedBy',
+  'error',
+  'runId',
+]);
+export const LOGIC_FUNCTION_B17 = {
+  running: uid('logicFunction.running'),
+  runningStop: uid('logicFunction.runningStop'),
+};
+export const RUNNING_NOW_FRONT_COMPONENT = uid('frontComponent.runningNow');
+
 // #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
 // it reads every object above.
 export const APP_OBJECTS = {
@@ -684,6 +707,7 @@ export const APP_OBJECTS = {
   group: GROUP,
   groupPost: GROUP_POST,
   listingShare: LISTING_SHARE,
+  jobRun: JOB_RUN,
 } as const;
 
 // #82: the two team roles (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.

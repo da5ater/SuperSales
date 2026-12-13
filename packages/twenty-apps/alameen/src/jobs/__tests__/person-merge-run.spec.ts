@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { uid } from 'src/ids';
 import { createApi, MAX_ROWS } from 'src/jobs/api';
 import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, noteMarkdown, runPersonMerge } from 'src/jobs/person-merge-run';
+import { type Run } from 'src/running/track';
 
 const NOW = new Date('2026-12-13T12:00:00.000Z');
 
@@ -516,11 +517,31 @@ describe('runPersonMerge', () => {
   });
 
   it('fails the run when every cluster failed, and not when one merged', () => {
-    const base = { clusters: 1, skipped: [], unread: [], written: 0, apiCalls: 0, ms: 0, swept: 0 };
+    const base = { clusters: 1, skipped: [], unread: [], written: 0, apiCalls: 0, ms: 0, swept: 0, stopped: false };
     const failed = [{ keeperId: K, duplicateIds: [D], error: 'x' }];
     expect(() => failWhenNothingMerged({ ...base, merged: 0, failed })).toThrow(/every cluster failed/);
     expect(() => failWhenNothingMerged({ ...base, merged: 1, failed })).not.toThrow();
     expect(() => failWhenNothingMerged({ ...base, merged: 0, failed: [] })).not.toThrow();
+  });
+
+  it('ends a run stopped after a failed cluster and before any merge as stopped, not failed', async () => {
+    const P = 'a0000000-0000-4000-8000-00000000000a';
+    const Q = 'b0000000-0000-4000-8000-00000000000b';
+    addPerson(P, '2026-01-01T00:00:00.000Z', { phones: phones('1099990061') });
+    addPerson(Q, '2026-02-01T00:00:00.000Z', { phones: phones('1099990061') });
+    addPerson(K, '2026-03-01T00:00:00.000Z', { phones: phones('1099990071') });
+    addPerson(D, '2026-04-01T00:00:00.000Z', { phones: phones('1099990071') });
+    add('calls', { id: 'poison', personId: Q });
+    hooks.push({ match: (q, v) => q.includes('updateCalls(') && (v.ids as string[] | undefined)?.includes('poison') === true, failBefore: true, once: false });
+    // أوقف pressed while the first cluster ran.
+    let steps = 0;
+    const run: Run = { step: () => void steps++, get stopRequested() { return steps >= 2; }, throwIfStopped: () => {} };
+
+    const summary = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 }, run);
+
+    expect(summary).toMatchObject({ merged: 0, stopped: true, failed: [{ keeperId: P, duplicateIds: [Q], error: expect.stringMatching(/refused/) }] });
+    expect(tables.people.get(D)!.deletedAt).toBeNull();
+    expect(() => failWhenNothingMerged(summary)).not.toThrow();
   });
 
   it('stops before the trash when the event cannot be written, and the next run writes it once', async () => {

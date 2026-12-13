@@ -58,7 +58,8 @@ export const readSeenBy = async (api: Api, listingId: string): Promise<Viewer[]>
     .sort((a, b) => a.seenAt.localeCompare(b.seenAt));
 };
 
-const userName = async (api: Api, userId: string): Promise<string> => {
+// The signed-in user's name, for a row that says who did something.
+export const userName = async (api: Api, userId: string): Promise<string> => {
   const [member] = await api.readAll<{ name: { firstName: string | null; lastName: string | null } | null }>(
     'workspaceMembers',
     'name { firstName lastName }',

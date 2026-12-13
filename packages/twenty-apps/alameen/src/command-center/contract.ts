@@ -96,6 +96,37 @@ export type DecisionSpec = {
   approve: { label: string; run: (api: Api, recordId: string, now: Date) => Promise<boolean | string> } | null;
 };
 
+// One background job of a module: a logic function that runs on a schedule or a database trigger, or a named
+// process outside Twenty (a box timer, a desktop sidecar). Every such function and process is the job of exactly
+// one module (manifest.spec, src/command-center/jobs.ts), so شغال دلوقتي on اليوم can name and stop it.
+export type JobSpec = {
+  // The Arabic card title.
+  label: string;
+  // A logic function's universalIdentifier, or a process name as src/command-center/processes.ts finds it.
+  runs: { function: string } | { process: string };
+  // hidden: too short to be worth a card (a per-edit trigger); still registered, and never tracked.
+  lane: 'shown' | 'hidden';
+  // True only when the job checks for a stop between its units of work (src/running/track.ts).
+  stop: boolean;
+  // A RUNNING run with no beat for twice this long shows red.
+  heartbeatSeconds: number;
+};
+
+// The beat of a tracked logic function: a killed run shows red 4 to 5 seconds after its last beat (twice this,
+// plus the widget's one-second tick), the bound #101 sets. The tracker writes at most once per this interval.
+export const DEFAULT_HEARTBEAT_SECONDS = 2;
+
+// A job shown on شغال دلوقتي, beating every DEFAULT_HEARTBEAT_SECONDS, with no stop button, unless `more` says
+// otherwise.
+export const job = (label: string, runs: JobSpec['runs'], more: Partial<Pick<JobSpec, 'lane' | 'stop' | 'heartbeatSeconds'>> = {}): JobSpec => ({
+  label,
+  runs,
+  lane: 'shown',
+  stop: false,
+  heartbeatSeconds: DEFAULT_HEARTBEAT_SECONDS,
+  ...more,
+});
+
 export type ModuleContract = {
   id: string;
   label: string;
@@ -110,6 +141,8 @@ export type ModuleContract = {
   reactions: Record<string, Reaction>;
   // The scheduled logic functions whose last run says the module is alive (slice 4 reads them).
   health: { functions: readonly string[] };
+  // Keyed by job: a run's job is `${module.id}.${key}`.
+  jobs: Record<string, JobSpec>;
   // Every object field the module's jobs write. No event trigger may listen to one (manifest.spec).
   writes: readonly Write[];
 };

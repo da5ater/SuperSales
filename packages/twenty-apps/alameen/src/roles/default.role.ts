@@ -1,6 +1,6 @@
 import { defineApplicationRole, SystemPermissionFlag } from 'twenty-sdk/define';
 
-import { DECISION_MARK, LISTING_SEEN, MATCH, MEDIA, uid } from 'src/ids';
+import { DECISION_MARK, JOB_RUN, LISTING_SEEN, MATCH, MEDIA, uid } from 'src/ids';
 import { STANDARD } from 'src/make-it-ours/state';
 
 const DEFAULT_ROLE_UNIVERSAL_IDENTIFIER = uid('role.default');
@@ -11,7 +11,7 @@ const DEFAULT_ROLE_UNIVERSAL_IDENTIFIER = uid('role.default');
 // and billing. VIEWS would not help: Twenty checks view writes against a user or API key, never an app.
 // Soft delete only on the four objects whose sample records make-it-ours moves to the trash on a new
 // workspace (src/make-it-ours/prefill.ts), on Match, which the match jobs take back out of the trash
-// as dismissed (restore needs it), on DecisionMark and ListingSeen (an answer over a row the person trashed restores it first), and on Media. Destroy on Media only: the media-file function
+// as dismissed (restore needs it), on DecisionMark, ListingSeen and JobRun (a write over a row someone trashed restores it first), and on Media. Destroy on Media only: the media-file function
 // destroys a duplicate upload, because only a destroy deletes its stored file (a trash keeps it), and restores
 // a trashed original. UPLOAD_FILE lets that function store a photo's thumbnail. No WORKFLOWS: workflow records follow that flag
 // alone (workspace-roles-permissions-cache.service.ts:145-160), so it would let the app edit every workflow;
@@ -29,7 +29,7 @@ export default defineApplicationRole({
   canBeAssignedToAgents: false,
   canBeAssignedToApiKeys: false,
   objectPermissions: [
-    ...[STANDARD.company, STANDARD.person, STANDARD.opportunity, STANDARD.dashboard, MATCH, DECISION_MARK, LISTING_SEEN].map(({ object }) => ({
+    ...[STANDARD.company, STANDARD.person, STANDARD.opportunity, STANDARD.dashboard, MATCH, DECISION_MARK, LISTING_SEEN, JOB_RUN].map(({ object }) => ({
       objectUniversalIdentifier: object,
       canSoftDeleteObjectRecords: true,
     })),

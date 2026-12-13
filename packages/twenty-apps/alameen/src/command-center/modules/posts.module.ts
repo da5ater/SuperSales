@@ -1,4 +1,4 @@
-import { defineModule } from 'src/command-center/contract';
+import { defineModule, job } from 'src/command-center/contract';
 import { POSTS_DECISIONS } from 'src/command-center/posts/decisions';
 import { LOGIC_FUNCTION_B99 } from 'src/ids';
 
@@ -17,7 +17,7 @@ export const posts = defineModule({
       function: LOGIC_FUNCTION_B99.postUpload,
       trigger: { eventName: 'listing.updated', updatedFields: ['postUpload'] },
       follows: {
-        'listing.postUpload': 'post-upload empties the field once per run, and the run that starts finds nothing to do and writes nothing',
+        'listing.postUpload': 'post-upload rewrites the field at most once per run, never after a stop, and the run that starts handles only the files left',
       },
     },
     postPublish: {
@@ -30,6 +30,11 @@ export const posts = defineModule({
     },
   },
   health: { functions: [] },
+  // One run per listing upload or per published post, each its own card.
+  jobs: {
+    postUpload: job('رفع ملفات البوست', { function: LOGIC_FUNCTION_B99.postUpload }, { stop: true }),
+    postPublish: job('نشر البوست', { function: LOGIC_FUNCTION_B99.postPublish }),
+  },
   writes: [
     'listing.postUpload', // post-upload
     'media.*', // post-upload: one media per uploaded file

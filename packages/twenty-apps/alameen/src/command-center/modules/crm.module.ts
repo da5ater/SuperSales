@@ -1,4 +1,4 @@
-import { defineModule, event, type Price } from 'src/command-center/contract';
+import { defineModule, event, job, type Price } from 'src/command-center/contract';
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
 import { about, price, type Side, stage } from 'src/command-center/crm/labels';
 import { isolate } from 'src/command-center/emit';
@@ -134,6 +134,25 @@ export const crm = defineModule({
       LOGIC_FUNCTION_B64.personMergeRecent,
       LOGIC_FUNCTION_B64.personMergeNightly,
     ],
+  },
+  // The five-minute jobs beat every 15 s, the nightly ones every 30 s; the event triggers run on one edit each.
+  jobs: {
+    matchRecent: job('مطابقة اللي اتغير', { function: LOGIC_FUNCTION.matchRecent }, { stop: true }),
+    matchNightly: job('مطابقة كل العروض بالليل', { function: LOGIC_FUNCTION.matchNightly }, { stop: true }),
+    listingFreshness: job('تأكيد العروض القديمة', { function: LOGIC_FUNCTION.listingFreshness }),
+    areaPriceRollup: job('أسعار المناطق', { function: LOGIC_FUNCTION.areaPriceRollup }),
+    brokerRecent: job('كشف السماسرة', { function: LOGIC_FUNCTION.brokerRecent }, { stop: true }),
+    brokerNightly: job('كشف السماسرة بالليل', { function: LOGIC_FUNCTION.brokerNightly }, { stop: true }),
+    leadLifecycle: job('تذكيرات العملاء الساكتين', { function: LOGIC_FUNCTION_B6C.leadLifecycle }),
+    officeNightly: job('عروض المكاتب', { function: LOGIC_FUNCTION.officeNightly }),
+    nurture: job('تسخين العملاء', { function: LOGIC_FUNCTION_B68.nurture }),
+    personMergeRecent: job('دمج الأرقام المكررة', { function: LOGIC_FUNCTION_B64.personMergeRecent }, { stop: true }),
+    personMergeNightly: job('دمج الأرقام المكررة بالليل', { function: LOGIC_FUNCTION_B64.personMergeNightly }, { stop: true }),
+    personCreated: job('حدث: عميل جديد', { function: LOGIC_FUNCTION.crmPersonCreated }, { lane: 'hidden' }),
+    leadStageChanged: job('حدث: مرحلة عميل', { function: LOGIC_FUNCTION.crmLeadStageChanged }, { lane: 'hidden' }),
+    listingCreated: job('حدث: عرض جديد', { function: LOGIC_FUNCTION.crmListingCreated }, { lane: 'hidden' }),
+    listingPriceChanged: job('حدث: سعر عرض', { function: LOGIC_FUNCTION.crmListingPriceChanged }, { lane: 'hidden' }),
+    wishCreated: job('حدث: طلب جديد', { function: LOGIC_FUNCTION.crmWishCreated }, { lane: 'hidden' }),
   },
   // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
   writes: [

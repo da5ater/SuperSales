@@ -2,9 +2,9 @@ import { defineLogicFunction, type DatabaseEventPayload } from 'twenty-sdk/defin
 
 import { reactionSettings } from 'src/command-center/contract';
 import { posts } from 'src/command-center/modules/posts.module';
-import { LOGIC_FUNCTION_B99 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { handlePublish, isPublishStart, PUBLISH_TIMEOUT_SECONDS } from 'src/posts/publish-run';
+import { trackedFunction } from 'src/running/track';
 
 // When a post moves from DRAFT to PUBLISHING (Mohamed's publish on اليوم): send it to the Facebook Page, then
 // record its link and flip its files to published (src/posts/publish-run.ts). Only that move starts a run, so
@@ -17,10 +17,9 @@ const handler = async (payload: Partial<DatabaseEventPayload>) => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION_B99.postPublish,
+  ...trackedFunction(posts, 'postPublish', handler, { scope: (payload) => payload.recordId }),
   name: 'post-publish',
   description: 'Publish a draft post to the Facebook Page and record its link',
   timeoutSeconds: PUBLISH_TIMEOUT_SECONDS,
-  handler,
   databaseEventTriggerSettings: reactionSettings(posts.reactions.postPublish),
 });

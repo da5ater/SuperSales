@@ -27,6 +27,8 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   call: both('edit'),
   viewing: both('edit'),
   listingSeen: both('edit'),
+  // شغال دلوقتي on اليوم: its stream needs read; the routes write as the app (any signed-in member may press أوقف).
+  jobRun: both('read'),
   area: both('edit'),
   media: both('edit'),
   listingQuestion: both('edit'),

@@ -1,8 +1,9 @@
 // The broker jobs' reads and writes around the pure rules in src/jobs/broker.ts. Every value is derived from
 // the Sightings as they are now, with no state from an earlier run, so a rerun, an overlap of the two jobs or
 // a run killed midway all end in the same counts.
-import { type createApi, WITH_DELETED } from 'src/jobs/api';
+import { chunks, type createApi, WITH_DELETED } from 'src/jobs/api';
 import { BROKER_WINDOW_DAYS, type BrokerCounts, countPosts, planBrokerWrites, type Post, type SightingSource } from 'src/jobs/broker';
+import { NO_RUN, type Run } from 'src/running/track';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -29,9 +30,11 @@ const post = (s: Sighting): Post => ({
 // `since` null: every poster, and every person who still holds counts (so one whose posts all left the window
 // or the trash is reset). Otherwise only the posters of Sightings changed at or after `since`, trashed ones
 // included, so a Sighting put in the trash lowers its poster's counts on the next run. A Sighting moved to
-// another poster is seen for its new poster only; the nightly run corrects the old one.
-export const runBrokers = async (api: Api, { now, since }: { now: Date; since: Date | null }) => {
+// another poster is seen for its new poster only; the nightly run corrects the old one. Writes 200 people at a time
+// and stops between them once someone pressed أوقف; the next run recounts everyone it left.
+export const runBrokers = async (api: Api, { now, since }: { now: Date; since: Date | null }, run: Run = NO_RUN) => {
   const started = Date.now();
+  run.step('بعدّ البوستات');
   const inWindow = `seenAt: { gte: "${new Date(now.getTime() - BROKER_WINDOW_DAYS * 86_400_000).toISOString()}" }`;
 
   let sightings: Sighting[];
@@ -53,6 +56,11 @@ export const runBrokers = async (api: Api, { now, since }: { now: Date; since: D
   }
 
   const writes = planBrokerWrites(people, countPosts(sightings.map(post), now));
-  const written = await api.updateByValue('Person', 'People', writes, (value) => value);
+  let written = 0;
+  for (const batch of chunks(writes)) {
+    if (run.stopRequested) break;
+    run.step(`بحدّث ${written} من ${writes.length} شخص`, (written / writes.length) * 100);
+    written += await api.updateByValue('Person', 'People', batch, (value) => value);
+  }
   return { read: { sightings: sightings.length, people: people.length }, written: { people: written }, apiCalls: api.calls(), ms: Date.now() - started };
 };

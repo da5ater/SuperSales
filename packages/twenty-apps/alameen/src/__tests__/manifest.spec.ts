@@ -6,11 +6,14 @@ import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type Reaction } from 'src/command-center/contract';
+import { allJobs, type LoadedFunction, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
+import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
 import { APP_OBJECTS, MARKET, REPORTS, ROLE, uid } from 'src/ids';
 import { idField } from 'src/page-layouts/charts';
 import { APP_OBJECT_ACCESS, type AppObjectKey, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
 import { seatObjectAccess } from 'src/roles/build-role';
+import { trackedJobOf } from 'src/running/track';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
 const APP_PATH = join(__dirname, '../..');
@@ -31,6 +34,7 @@ type Manifest = {
     universalIdentifier: string;
     labelIdentifierFieldMetadataUniversalIdentifier: string;
     nameSingular: string;
+    namePlural: string;
     labelSingular: string;
     labelPlural: string;
     fields: Field[];
@@ -294,6 +298,21 @@ describe('alameen manifest', () => {
     expect(bad).toEqual([]);
   });
 
+  // Twenty refuses an object or field named one of its reserved words ("This name is reserved") only at install,
+  // so a name like jobRun's `job` passed every check here and failed live. The list is read from the monorepo's
+  // twenty-shared source, since this app installs twenty-sdk from npm and has no twenty-shared of its own.
+  it("names no object or field with a word Twenty reserves", () => {
+    const source = readFileSync(join(APP_PATH, '../../twenty-shared/src/metadata/constants/reserved-metadata-name-keywords.constant.ts'), 'utf8');
+    const reserved = new Set([...source.matchAll(/^\s*'([A-Za-z]+)',$/gm)].map((match) => match[1]));
+    expect(reserved.has('job')).toBe(true);
+
+    const names = [
+      ...manifest.objects.flatMap((o) => [o.nameSingular, o.namePlural]),
+      ...[...manifest.objects.flatMap((o) => o.fields), ...manifest.fields].map((f) => f.name),
+    ];
+    expect(names.filter((name) => reserved.has(name))).toEqual([]);
+  });
+
   // Twenty refuses the whole manifest otherwise (validate-label-identifier-field-metadata-id-flat-view-field.util.ts).
   it("puts an app object's label field first and visible in every view that shows it", () => {
     const labelField = new Map(manifest.objects.map((o) => [o.universalIdentifier, o.labelIdentifierFieldMetadataUniversalIdentifier]));
@@ -409,6 +428,51 @@ describe('command center events', () => {
     expect([...health].sort()).toEqual([...scheduled].sort());
   });
 
+  // شغال دلوقتي names and stops runs by their job, so a background function or process outside every module's
+  // jobs would run unseen (src/command-center/jobs.ts; the planted cases are in jobs.spec.ts).
+  it('registers every cron and trigger function, and every process the repo starts, as exactly one job', () => {
+    expect(unregisteredJobs(manifest.logicFunctions, discoverProcesses(join(APP_PATH, '../../..')), MODULES)).toEqual([]);
+  });
+
+  // Every logic function file of the app, as defineLogicFunction got it, with its source.
+  const loadFunctions = async () => {
+    const dir = join(APP_PATH, 'src/logic-functions');
+    const files = readdirSync(dir).filter((file) => file.endsWith('.logic-function.ts'));
+    return Promise.all(
+      files.map(async (file) => ({
+        file: join(dir, file),
+        config: ((await import(join(dir, file))) as { default: { config: LoadedFunction } }).default.config,
+      })),
+    );
+  };
+
+  // Registration alone passes for a shown job whose function never calls the tracker: its runs would never show.
+  it('builds every shown job\'s function with trackedFunction, as that job', async () => {
+    const functions = await loadFunctions();
+    expect(functions.length).toBeGreaterThan(0);
+    expect(untrackedJobs(functions.map(({ config }) => config), MODULES, trackedJobOf)).toEqual([]);
+  });
+
+  // أوقف on a job that never looks would show بيوقف… until the job ends on its own. A stop: true job's function file,
+  // or a file it imports from src (the run code), must read run.stopRequested or call run.throwIfStopped().
+  it('checks for a stop in the run code of every job that offers أوقف', async () => {
+    const functions = await loadFunctions();
+    const sourceOf = (path: string) => readFileSync(path.endsWith('.ts') ? path : `${path}.ts`, 'utf8');
+    const unchecked = allJobs(MODULES).flatMap(({ ref, spec }) => {
+      if (!spec.stop || !('function' in spec.runs)) return [];
+      const id = spec.runs.function;
+      const found = functions.find(({ config }) => config.universalIdentifier === id);
+      if (!found) return [`${ref}: no file`];
+      const source = readFileSync(found.file, 'utf8');
+      const imported = [...source.matchAll(/from 'src\/([^']+)'/g)]
+        .map((match) => match[1])
+        .filter((path) => !path.startsWith('running/'))
+        .map((path) => sourceOf(join(APP_PATH, 'src', path)));
+      return [source, ...imported].some((text) => /\.(stopRequested|throwIfStopped)\b/.test(text)) ? [] : [ref];
+    });
+    expect(unchecked).toEqual([]);
+  });
+
   // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for
   // 200 rows). Jobs emit their own events instead. A reaction or an event's trigger may follow a write it declares,
   // with the reason one write starts at most one run.
@@ -506,17 +570,17 @@ describe('pulse audience', () => {
     for (const a of MODULES) for (const b of MODULES) if (a !== b) expect(b.id.includes(a.id), `${b.id} contains ${a.id}`).toBe(false);
   });
 
-  it('puts النبض under القرارات on اليوم, and جديد above them', () => {
+  it('puts النبض under القرارات on اليوم, and جديد then شغال دلوقتي above them', () => {
     const today = (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!;
     const widgets = (today.tabs ?? []).flatMap((tab) => tab.widgets ?? []);
     const order = [...widgets].sort((a, b) => a.gridPosition!.row - b.gridPosition!.row).map((w) => w.title);
 
-    expect(order).toEqual(['جديد', 'القرارات', 'النبض']);
+    expect(order).toEqual(['جديد', 'شغال دلوقتي', 'القرارات', 'النبض']);
   });
 });
 
 // Plural object names in mutations, back to the singular the writes list uses.
-const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal' };
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal', jobRuns: 'jobRun' };
 
 
 // #82: the team's roles (src/roles). Permissions are the one place a mistake leaks money, so each rule of the design

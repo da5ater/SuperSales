@@ -141,6 +141,7 @@ describe('the decisions gate', () => {
       'listing.fee': spec(['listing'], [item('l3', 10)], [], [{ object: 'listing', field: 'bottomPrice' }]),
       'deal.money': spec(['deal'], [item('d1', 5000)]),
     },
+    jobs: {},
     health: { functions: [] },
     writes: [],
   });

@@ -22,6 +22,7 @@ import {
   type WishRow,
 } from 'src/jobs/match';
 import { type MatchState, nameProposals, type ProposedPair, proposedPairs, syncProposals } from 'src/jobs/proposals';
+import { NO_RUN, type Run } from 'src/running/track';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -214,12 +215,14 @@ export const readLiveOffers = async (api: Api, now: Date): Promise<OfferRow[]> =
 // or after `since`. A changed offer is a listing or sighting edited, or one whose Property was (its area,
 // type or size); it meets every active wish. A changed wish is a wish edited, one whose areas were, or one
 // whose buyer was (a buyer back from LOST); it meets every live offer. Creates at most `limit` Matches, and
-// starts no batch once `budgetMs` is spent.
+// starts no batch once `budgetMs` is spent, or once someone pressed أوقف on شغال دلوقتي.
 export const runMatch = async (
   api: Api,
   { now, since, budgetMs, limit }: { now: Date; since: Date | null; budgetMs: number; limit: number },
+  run: Run = NO_RUN,
 ) => {
   const started = Date.now();
+  run.step('بقرا العروض والطلبات اللي اتغيرت');
   const changed = since ? `updatedAt: { gte: "${since.toISOString()}" }` : null;
 
   const dismissed = await keepDismissed(api);
@@ -302,15 +305,19 @@ export const runMatch = async (
 
   const taken = new Set([...matchedPairs(known), ...proposedPairs(proposals), ...synced.pairs]);
   let eventsFailed = 0;
+  let matchesSoFar = 0;
+  run.step('بطابق');
   const { created, batches, deferred } = await drainMatches(planMatches(groups, new Set(ids(known)), taken), {
     batch: MATCH_BATCH,
     limit,
     create: async (rows) => {
       const batch = await createMatches(api, rows);
       eventsFailed += batch.eventsFailed;
+      matchesSoFar += batch.created;
+      run.step(`عملت ${matchesSoFar} مطابقة من ${limit} في المرة`, (matchesSoFar / limit) * 100);
       return batch.created;
     },
-    outOfTime: () => Date.now() - started > budgetMs,
+    outOfTime: () => Date.now() - started > budgetMs || run.stopRequested,
   });
   return {
     read,

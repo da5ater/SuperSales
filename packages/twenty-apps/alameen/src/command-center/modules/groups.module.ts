@@ -1,4 +1,4 @@
-import { defineModule } from 'src/command-center/contract';
+import { defineModule, job } from 'src/command-center/contract';
 import { GROUPS_DECISIONS } from 'src/command-center/groups/decisions';
 import { LOGIC_FUNCTION_B15 } from 'src/ids';
 
@@ -15,6 +15,9 @@ export const groups = defineModule({
   decisions: GROUPS_DECISIONS,
   reactions: {},
   health: { functions: [LOGIC_FUNCTION_B15.groupSort] },
+  jobs: {
+    groupSort: job('ترتيب بوستات الجروبات', { function: LOGIC_FUNCTION_B15.groupSort }),
+  },
   writes: [
     'group.*', // group-posts: a group's first post makes it
     'groupPost.*', // group-posts: each post once

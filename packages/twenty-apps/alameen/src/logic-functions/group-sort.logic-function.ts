@@ -1,8 +1,9 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
+import { groups } from 'src/command-center/modules/groups.module';
 import { runGroupSort, SORT_LIMIT } from 'src/groups/sort-run';
-import { LOGIC_FUNCTION_B15 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
+import { trackedFunction } from 'src/running/track';
 
 const TIMEOUT_SECONDS = 240;
 
@@ -20,10 +21,9 @@ const handler = async (payload?: { now?: string; limit?: number }) => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION_B15.groupSort,
+  ...trackedFunction(groups, 'groupSort', handler),
   name: 'group-sort',
   description: 'Every 5 minutes: sort new Facebook group posts; a request becomes a wish with a drafted reply on اليوم',
   timeoutSeconds: TIMEOUT_SECONDS,
-  handler,
   cronTriggerSettings: { pattern: '2-59/5 * * * *' },
 });
