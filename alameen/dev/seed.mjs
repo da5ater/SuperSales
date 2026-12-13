@@ -37,6 +37,11 @@ const call = async (endpoint, token, query, variables) => {
     body: JSON.stringify({ query, variables }),
   });
   const body = await res.json();
+  // A dev API key gets 100 requests a minute: wait the limit out rather than fail the seed.
+  if (body.errors?.some((e) => e.message.startsWith('Limit reached'))) {
+    await new Promise((resolve) => setTimeout(resolve, 61_000));
+    return call(endpoint, token, query, variables);
+  }
   if (body.errors?.length) throw new Error(`${endpoint}: ${body.errors.map((e) => e.message).join(' | ')}`);
   return body.data;
 };
@@ -427,10 +432,18 @@ let created = 0;
 for (const [plural, singular, rows] of SAMPLE) {
   const ids = rows.map((r) => r.id);
   const found = new Set((await gql(`{ ${plural}(filter: { id: { in: ${JSON.stringify(ids)} }, ${anyState} }) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id));
-  for (const { png: file, ...row } of rows.filter((r) => !found.has(r.id))) {
-    await gql(`mutation { create${singular}(data: ${input(file ? { ...row, file: await upload(file) } : row)}) { id } }`);
-    created++;
+  const missing = rows.filter((r) => !found.has(r.id));
+  // A row with a file is uploaded and created alone; the rest go in one request per 200 rows (Twenty's write
+  // limit), so the Desouk sample's few hundred rows stay under the key's 100 requests a minute.
+  for (const { png: file, ...row } of missing.filter((r) => r.png)) {
+    await gql(`mutation { create${singular}(data: ${input({ ...row, file: await upload(file) })}) { id } }`);
   }
+  const plain = missing.filter((r) => !r.png);
+  for (let at = 0; at < plain.length; at += 200) {
+    const chunk = plain.slice(at, at + 200);
+    await gql(`mutation { create${plural[0].toUpperCase()}${plural.slice(1)}(data: [${chunk.map(input).join(', ')}]) { id } }`);
+  }
+  created += missing.length;
 }
 if (created) {
   said.push(`${created} sample row(s) created`);
