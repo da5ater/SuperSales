@@ -1,6 +1,7 @@
 // GraphQL and metadata calls as a workspace, through a dev API key (alameen/dev/workspace-key.sh makes one
 // if needed), and running one of the app's jobs now the way its cron would.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // The dev workspaces (alameen/dev/accounts.json): ours, عقارات الأمين, and the hidden test workspace the
@@ -99,17 +100,49 @@ export const workspaceApi = ({ SERVER, DEV }) => {
       if (found.length < 200) return;
     }
   };
-  // POSTs to one of the app's HTTP routes (/s/<path>) in our workspace, as the key; returns the JSON answer.
-  const route = async (path, body = {}) => {
-    const res = await fetch(`${SERVER}/s${path}`, {
+  // A member's own access token (alameen/dev/accounts.json `ours.<account>`), signed in the way the sign-in page
+  // does, once per run.
+  const signedIn = {};
+  const signIn = async (account) => {
+    if (signedIn[account]) return signedIn[account];
+    const { email, password } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours[account];
+    const env = Object.fromEntries(readFileSync(join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s).slice(0, 2)));
+    const origin = `http://localhost:${env.FRONT_PORT}`;
+    const auth = async (query, variables) => {
+      const body = await (await fetch(`${SERVER}/metadata`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) })).json();
+      if (body.errors?.length) throw new Error(`sign-in as ${email}: ${body.errors.map((e) => e.message).join(' | ')}`);
+      return body.data;
+    };
+    const { getLoginTokenFromCredentials } = await auth(
+      'mutation($e: String!, $p: String!, $o: String!) { getLoginTokenFromCredentials(email: $e, password: $p, origin: $o) { loginToken { token } } }',
+      { e: email, p: password, o: origin },
+    );
+    const { getAuthTokensFromLoginToken } = await auth(
+      'mutation($t: String!, $o: String!) { getAuthTokensFromLoginToken(loginToken: $t, origin: $o) { tokens { accessOrWorkspaceAgnosticToken { token } } } }',
+      { t: getLoginTokenFromCredentials.loginToken.token, o: origin },
+    );
+    signedIn[account] = getAuthTokensFromLoginToken.tokens.accessOrWorkspaceAgnosticToken.token;
+    return signedIn[account];
+  };
+  // POSTs to one of the app's HTTP routes (/s/<path>) in our workspace, as a signed-in member (the verify login, an
+  // Admin, unless `account` names another); returns the JSON answer. Not as the key: a route answers only what the
+  // caller's role may read (#82), and an API key is no member, so it gets nothing.
+  const route = async (path, body = {}, account = 'verify') => {
+    const post = async () => fetch(`${SERVER}/s${path}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${tokenOf(OURS)}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${await signIn(account)}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+    let res = await post();
+    // An access token lasts 30 minutes and a full pass can run longer: sign in again once.
+    if (res.status === 401) {
+      delete signedIn[account];
+      res = await post();
+    }
     if (!res.ok) throw new Error(`POST /s${path} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return res.json();
   };
   // Every key in the queue, not only the top 50 the page shows: absent here is absent.
   const queueKeys = async () => (await route('/decisions', { limit: 100_000 })).items.map((item) => item.key);
-  return { graphql, metadata, untilSaved, runJob, removeEventsAbout, route, queueKeys };
+  return { graphql, metadata, untilSaved, runJob, removeEventsAbout, route, queueKeys, signIn };
 };

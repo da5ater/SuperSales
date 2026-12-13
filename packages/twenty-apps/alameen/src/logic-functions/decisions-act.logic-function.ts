@@ -5,6 +5,7 @@ import { MODULES } from 'src/command-center/registry';
 import { act, type Answer, type Outcome } from 'src/decisions/io';
 import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
+import { readViewerAccess } from 'src/roles/viewer';
 
 type Body = { key?: unknown; action?: unknown; until?: unknown; version?: unknown };
 
@@ -17,12 +18,14 @@ const answerOf = ({ action, until, version }: Body): Answer | null => {
 };
 
 // POST /s/decisions/act: approve, skip or snooze one item of the queue. Answers `{ ok, reason? }`, never an
-// error for an item someone else already settled.
+// error for an item someone else already settled. Only on what the caller's role may see and change (#82).
 const handler = async (event: RoutePayload<Body>): Promise<Outcome> => {
   const key = event.body?.key;
   const answer = event.body ? answerOf(event.body) : null;
   if (typeof key !== 'string' || !answer) return { ok: false, reason: 'الطلب مش مظبوط' };
-  return act(createApi(), MODULES, key, answer, new Date());
+  const api = createApi();
+  const viewer = await readViewerAccess(api);
+  return act(api, MODULES, viewer, key, answer, new Date());
 };
 
 export default defineLogicFunction({

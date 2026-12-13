@@ -24,6 +24,10 @@ export default defineApplicationRole({
   canUpdateAllObjectRecords: true,
   canSoftDeleteAllObjectRecords: false,
   canDestroyAllObjectRecords: false,
+  // Twenty makes an app role assignable to everyone unless it says otherwise; this one is for the app's functions only.
+  canBeAssignedToUsers: false,
+  canBeAssignedToAgents: false,
+  canBeAssignedToApiKeys: false,
   objectPermissions: [
     ...[STANDARD.company, STANDARD.person, STANDARD.opportunity, STANDARD.dashboard, MATCH, DECISION_MARK, LISTING_SEEN, JOB_RUN].map(({ object }) => ({
       objectUniversalIdentifier: object,

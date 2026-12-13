@@ -15,7 +15,7 @@
 // plans the same merge and finishes it. One cluster that fails is reported and the run goes on to the next.
 import { personMerged } from 'src/command-center/crm/merge-events';
 import { emitFromJob, isolate } from 'src/command-center/emit';
-import { uid } from 'src/ids';
+import { PERSON, PERSON_B60, uid } from 'src/ids';
 import { chunks, createOnce, type createApi, MAX_ROWS, WITH_DELETED } from 'src/jobs/api';
 import {
   byAge,
@@ -29,7 +29,14 @@ import {
   planMerges,
 } from 'src/jobs/person-merge';
 import { keySuffixes, phoneKeys, type Phones } from 'src/jobs/phone';
+import { RESTRICTED_FIELDS } from 'src/roles/access';
 import { NO_RUN, type Run } from 'src/running/track';
+
+// Person field names some seat may not read; PERSON and PERSON_B60 are keyed by field name.
+const RESTRICTED_UIDS = new Set(Object.values(RESTRICTED_FIELDS).flatMap((refs) => refs.map((ref) => ref.field)));
+const HIDDEN_PERSON_FIELDS: ReadonlySet<string> = new Set(
+  Object.entries({ ...PERSON, ...PERSON_B60 }).flatMap(([name, id]) => (typeof id === 'string' && RESTRICTED_UIDS.has(id) ? [name] : [])),
+);
 
 type Api = ReturnType<typeof createApi>;
 
@@ -221,11 +228,16 @@ export const noteMarkdown = (input: {
   notCopied: readonly string[];
   labels: ReadonlyMap<string, string>;
   names?: ReadonlyMap<string, string>;
+  hidden?: ReadonlySet<string>;
   clearedSelfLinks: readonly string[];
   moved: readonly { label: string; count: number }[];
 }) => {
   const who = input.duplicateName ? isolate(input.duplicateName) : 'شخص من غير اسم';
   const label = (field: string) => input.labels.get(field) ?? field;
+  // A Note is readable by every role, so a field some role may not read (priceWanted for the مندوب) is named
+  // without its values; they stay on the duplicate in the trash.
+  const isHidden = (field: string) => input.hidden?.has(field) === true;
+  const hiddenLine = (field: string) => `- ${label(field)}: كانت مختلفة (القيمة مش ظاهرة للكل، شوفها في نسخته القديمة)`;
   const show = (value: unknown) => isolate(typeof value === 'string' && input.names?.has(value) ? input.names.get(value)! : describeValue(value));
   const lines = [
     `اتدمج هنا ${who} لأن ليهم نفس رقم التليفون (${input.keys.map(isolate).join('، ')}). نسخته القديمة في سلة المحذوفات 14 يوم بس، وكل اللي كان عنده هنا أو في الملاحظة دي.`,
@@ -234,11 +246,11 @@ export const noteMarkdown = (input: {
   const replaced = input.conflicts.filter((c) => c.replaced);
   if (kept.length) {
     lines.push('', 'قيم كانت مختلفة (فضلت قيمة الشخص ده، ودي اللي كانت عنده):');
-    for (const c of kept) lines.push(`- ${label(c.field)}: هنا ${show(c.keeperValue)}، وعنده ${show(c.value)}`);
+    for (const c of kept) lines.push(isHidden(c.field) ? hiddenLine(c.field) : `- ${label(c.field)}: هنا ${show(c.keeperValue)}، وعنده ${show(c.value)}`);
   }
   if (replaced.length) {
     lines.push('', 'قيم أخدناها منه بدل اللي هنا:');
-    for (const c of replaced) lines.push(`- ${label(c.field)}: بقت ${show(c.keeperValue)}، وكانت هنا ${show(c.value)}`);
+    for (const c of replaced) lines.push(isHidden(c.field) ? hiddenLine(c.field) : `- ${label(c.field)}: بقت ${show(c.keeperValue)}، وكانت هنا ${show(c.value)}`);
   }
   if (input.notCopied.length) lines.push('', `ما اتنقلش (موجود عنده بس، انقله بإيدك لو محتاجه): ${input.notCopied.map(label).join('، ')}`);
   for (const field of input.clearedSelfLinks) lines.push('', `اتشال «${label(field)}» لأنه كان هيشاور على الشخص نفسه بعد الدمج.`);
@@ -382,7 +394,7 @@ const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<s
     for (const ref of ctx.refs) moved.push({ label: ref.label, count: await countRefs(api, ref, duplicateId) });
 
     const notCopied = [...plan.notCopied.filter((n) => n.fromId === duplicateId).map((n) => n.field), ...ctx.unread];
-    const markdown = noteMarkdown({ duplicateName, keys: plan.keys, conflicts, notCopied, labels: ctx.labels, names, clearedSelfLinks, moved });
+    const markdown = noteMarkdown({ duplicateName, keys: plan.keys, conflicts, notCopied, labels: ctx.labels, names, hidden: HIDDEN_PERSON_FIELDS, clearedSelfLinks, moved });
     // The id holds what the Note records (not the moved counts, which shrink on a rerun after a partial move): a
     // rerun of the same plan finds its Note written, and a plan that changed (the keeper was edited and its patch
     // missed the guard) writes its own Note instead of being skipped as done.

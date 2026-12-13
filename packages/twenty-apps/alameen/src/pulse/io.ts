@@ -1,5 +1,6 @@
 import { type Api } from 'src/command-center/contract';
 import { uid } from 'src/ids';
+import { WITH_DELETED } from 'src/jobs/api';
 import { type Card, type ListingRow, NEW_WINDOW_MS, selectNew, toCard } from 'src/pulse/new-listings';
 
 // The جديد strip's I/O: read the candidate listings, what this user has opened and the cover photos; write a
@@ -81,7 +82,10 @@ export const markSeen = async (api: Api, userId: string, listingId: string, now:
     await api.createMany('ListingSeen', 'ListingSeens', [{ id, name: await userName(api, userId), listingId, userId, seenAt: now.toISOString() }]);
   } catch (error) {
     if (!String(error).includes(DUPLICATE)) throw error;
-    await api.gql('mutation($id: UUID!) { restoreListingSeens(filter: { id: { eq: $id } }) { id } }', { id });
+    // Restore only a row that is in the trash: a restore needs soft delete, which no team seat has (#82), and a
+    // live row is already seen.
+    const [row] = await api.readAll<{ deletedAt: string | null }>('listingSeens', 'deletedAt', `{ id: { eq: "${id}" }, ${WITH_DELETED} }`);
+    if (row?.deletedAt) await api.gql('mutation($id: UUID!) { restoreListingSeens(filter: { id: { eq: $id } }) { id } }', { id });
   }
   return { ok: true };
 };

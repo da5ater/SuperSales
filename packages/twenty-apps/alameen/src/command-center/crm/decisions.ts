@@ -1,16 +1,23 @@
 // The CRM's decisions (#85 slice 2): open owner calls, new matches and due follow-ups, each read from the
 // records themselves, so there is no second copy to drift. Approving one is a write guarded on the state it was
 // read in, so two people approving at once, or an approve after an edit, change nothing the second time.
+
 import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/command-center/contract';
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
 import { readViewingsWithoutFee } from 'src/command-center/crm/fee-decisions';
 import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
 import { isolate } from 'src/command-center/emit';
-import { amount, type Money } from 'src/jobs/api';
+import { CALL, LISTING, MATCH, PERSON, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
+import { amount, isPermissionDenied, type Money } from 'src/jobs/api';
 import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'src/jobs/freshness';
 import { FOREIGN, sightingTotal } from 'src/jobs/match';
 import { logProposal } from 'src/jobs/proposals';
 import { type PriceUnit } from 'src/jobs/market';
+import { STANDARD } from 'src/make-it-ours/state';
+
+const PERSON_OBJECT = STANDARD.person.object;
+const TASK_OBJECT = STANDARD.task.object;
+const ASKING_PRICE = { object: LISTING.object, field: LISTING.field.askingPrice };
 
 const UNKNOWN: Price = { amount: null, currency: null };
 const MONEY = '{ amountMicros currencyCode }';
@@ -136,14 +143,20 @@ const sightingPrice = (sighting: NonNullable<MatchRow['sighting']>): Price => {
   return total === FOREIGN ? { amount: null, currency: sighting.price?.currencyCode ?? null } : { amount: total, currency: 'EGP' };
 };
 
+const MATCH_FIELDS = `id fit createdAt updatedAt buyer { ${NAME} } listing { id name askingPrice ${MONEY} }`;
+
+// The read runs with the caller's role: one that can't read sightings (the مندوب, #82) gets the listing matches.
+const readMatchRows = async (api: Api): Promise<MatchRow[]> => {
+  try {
+    return await api.readAll<MatchRow>('matches', `${MATCH_FIELDS} sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`, '{ status: { eq: NEW } }');
+  } catch (error) {
+    if (!isPermissionDenied(error)) throw error;
+    return (await api.readAll<MatchRow>('matches', MATCH_FIELDS, '{ status: { eq: NEW } }')).map((match) => ({ ...match, sighting: null }));
+  }
+};
+
 const readMatches = async (api: Api): Promise<DecisionItem[]> => {
-  const matches = await api.readAll<MatchRow>(
-    'matches',
-    `id fit createdAt updatedAt buyer { ${NAME} }
-     listing { id name askingPrice ${MONEY} }
-     sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`,
-    '{ status: { eq: NEW } }',
-  );
+  const matches = await readMatchRows(api);
   // A trashed buyer, listing or sighting reads back as null: that match has nobody or nothing left to offer.
   const live = matches.filter((match) => match.buyer !== null && (match.listing !== null || match.sighting !== null));
   return live.map((match): DecisionItem => {
@@ -159,6 +172,7 @@ const readMatches = async (api: Api): Promise<DecisionItem[]> => {
       // An untouched match ages into urgency from the day it was made.
       dueAt: match.createdAt,
       open: { subject: 'match', id: match.id },
+      ...(match.listing ? {} : { objects: [SIGHTING.object] }),
     };
   });
 };
@@ -296,30 +310,39 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   'call.due': {
     label: 'مكالمة المالك',
     urgency: 2,
+    access: { objects: [TASK_OBJECT, LISTING.object, PERSON_OBJECT], fields: [], money: [ASKING_PRICE] },
     read: (api, now) => readCalls(api, now, 'call'),
     approve: { label: 'المالك أكد', run: approveCall('call') },
   },
   'call.escalation': {
     label: 'مكالمة تانية للمالك',
     urgency: 3,
+    access: { objects: [TASK_OBJECT, LISTING.object, PERSON_OBJECT], fields: [], money: [ASKING_PRICE] },
     read: (api, now) => readCalls(api, now, 'escalation'),
     approve: { label: 'المالك أكد', run: approveCall('escalation') },
   },
   'match.new': {
     label: 'مطابقة جديدة',
     urgency: 1.5,
+    access: { objects: [MATCH.object, PERSON_OBJECT, LISTING.object, PROPOSAL.object], fields: [], money: [ASKING_PRICE] },
     read: (api) => readMatches(api),
     approve: { label: 'اتعرضت عليه', run: approveMatch },
   },
   'followUp.due': {
     label: 'متابعة',
     urgency: 2,
+    access: {
+      objects: [PERSON_OBJECT, WISH.object, CALL.object],
+      fields: [],
+      money: [{ object: PERSON_OBJECT, field: PERSON.priceWanted }, { object: WISH.object, field: WISH.field.budgetMax }],
+    },
     read: readFollowUps,
     approve: { label: 'اتابعت', run: approveFollowUp },
   },
   'broker.suspected': {
     label: 'شكله سمسار',
     urgency: 1,
+    access: { objects: [PERSON_OBJECT], fields: [], money: [] },
     read: (api) => readBrokers(api),
     approve: { label: 'أيوه سمسار', run: approveBroker },
   },
@@ -327,12 +350,14 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   'lead.nudge': {
     label: 'عميل ساكت',
     urgency: 2,
+    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: [], money: [] },
     read: (api, now) => readLeadReminders(api, now, 'nudge'),
     approve: { label: 'كلمته', run: approveLeadReminder('nudge') },
   },
   'lead.escalation': {
     label: 'لسه ساكت',
     urgency: 3,
+    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: [], money: [] },
     read: (api, now) => readLeadReminders(api, now, 'escalation'),
     approve: { label: 'كلمته', run: approveLeadReminder('escalation') },
   },
@@ -340,12 +365,14 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   'lead.close': {
     label: 'نقفله ضاع؟',
     urgency: 2.5,
+    access: { objects: [TASK_OBJECT, PERSON_OBJECT], fields: [], money: [] },
     read: (api, now) => readLeadReminders(api, now, 'close'),
     approve: null,
   },
   'booking.today': {
     label: 'معاد النهارده',
     urgency: 3,
+    access: { objects: [PERSON_OBJECT], fields: [], money: [] },
     read: (api, now) => readBookings(api, now),
     approve: null,
   },
@@ -353,6 +380,7 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   'viewing.noFee': {
     label: 'من غير عمولة',
     urgency: 2.5,
+    access: { objects: [VIEWING.object, PERSON_OBJECT, LISTING.object], fields: [{ object: VIEWING.object, field: VIEWING.field.feePercent }], money: [ASKING_PRICE] },
     read: (api) => readViewingsWithoutFee(api),
     approve: null,
   },

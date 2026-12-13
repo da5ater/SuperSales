@@ -677,3 +677,41 @@ export const LOGIC_FUNCTION_B17 = {
   runningStop: uid('logicFunction.runningStop'),
 };
 export const RUNNING_NOW_FRONT_COMPONENT = uid('frontComponent.runningNow');
+
+// #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
+// it reads every object above.
+export const APP_OBJECTS = {
+  area: AREA,
+  property: PROPERTY,
+  sighting: SIGHTING,
+  listing: LISTING,
+  wish: WISH,
+  wishArea: WISH_AREA,
+  match: MATCH,
+  opsEvent: OPS_EVENT,
+  decisionMark: DECISION_MARK,
+  call: CALL,
+  viewing: VIEWING,
+  deal: DEAL,
+  dealPayment: DEAL_PAYMENT,
+  listingSeen: LISTING_SEEN,
+  media: MEDIA,
+  post: POST,
+  postStat: POST_STAT,
+  listingQuestion: LISTING_QUESTION,
+  mediaSend: MEDIA_SEND,
+  proposal: PROPOSAL,
+  variable: VARIABLE,
+  dealVariable: DEAL_VARIABLE,
+  callVariable: CALL_VARIABLE,
+  group: GROUP,
+  groupPost: GROUP_POST,
+  listingShare: LISTING_SHARE,
+  jobRun: JOB_RUN,
+} as const;
+
+// #82: the two team roles (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.
+export const ROLE = {
+  salesperson: uid('role.salesperson'),
+  partner: uid('role.partner'),
+};
