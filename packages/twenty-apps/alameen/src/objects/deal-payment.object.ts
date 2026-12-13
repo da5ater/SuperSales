@@ -54,6 +54,8 @@ export default defineObject({
         ['BUYER_COMMISSION', 'عمولة من المشتري', 'blue'],
         ['SELLER_COMMISSION', 'عمولة من البايع', 'green'],
         ['DEPOSIT', 'عربون', 'orange'],
+        // Money going out, not in (#73): never counts as commission collected.
+        ['PARTNER_PAYOUT', 'دفعنا للشريك', 'purple'],
       ]),
     },
     {

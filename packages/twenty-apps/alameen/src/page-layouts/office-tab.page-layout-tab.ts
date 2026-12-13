@@ -1,7 +1,8 @@
 import { definePageLayoutTab, PageLayoutTabLayoutMode, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { OFFICE, uid } from 'src/ids';
-import { relationCard } from 'src/page-layouts/record-page';
+import { OFFICE, OFFICE_B73, uid } from 'src/ids';
+import { relationCard, relationTable } from 'src/page-layouts/record-page';
+import { SHARES_OF_OFFICE_VIEW } from 'src/views/listing-shares-of-office.view';
 import { OFFICE_FIELDS_VIEW } from 'src/views/office-fields.view';
 
 const KEY = 'pageLayout.company.office';
@@ -30,5 +31,8 @@ export default definePageLayoutTab({
     },
     relationCard(KEY, OFFICE.area, 'المنطقة', 1),
     relationCard(KEY, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.fields.people.universalIdentifier, 'السماسرة', 2),
+    // The listings we shared with this office and the split agreed (#73). A table, not a card: a card for a
+    // one-to-many to an object made in the same install fails the whole install on Twenty 2.9.
+    relationTable(KEY, 'listingShares', OFFICE_B73.listingShares, SHARES_OF_OFFICE_VIEW, 'عروض اتشاركت معاه', 3),
   ],
 });

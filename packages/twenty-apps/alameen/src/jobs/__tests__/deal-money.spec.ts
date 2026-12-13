@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { type DealInput, type DealMoney, dealMoney, type PaymentRow, planDealMoney, type StoredMoney } from 'src/jobs/deal-money';
+import {
+  agreedSplits,
+  type DealInput,
+  type DealMoney,
+  dealMoney,
+  type PaymentRow,
+  planDealMoney,
+  type ShareRow,
+  shareNames,
+  splitKey,
+  type StoredMoney,
+} from 'src/jobs/deal-money';
 import { FOREIGN } from 'src/jobs/match';
 
 const deal = (over: Partial<DealInput> = {}): DealInput => ({
@@ -12,6 +23,8 @@ const deal = (over: Partial<DealInput> = {}): DealInput => ({
   partnerSharePercent: null,
   hasPartnerOffice: false,
   realtorSharePercent: null,
+  agreedPartnerPercent: null,
+  realtorDefaultPercent: null,
   agreedAt: '2026-12-01T00:00:00.000Z',
   listedAt: null,
   sizeM2: null,
@@ -35,10 +48,12 @@ const EMPTY: StoredMoney = {
   pricePerM2: null,
   monthsToSell: null,
   partnerShare: null,
+  partnerPaid: null,
+  partnerOwed: null,
   realtorShare: null,
 };
 // A deal storing exactly what the job would write.
-const stored = (money: DealMoney): StoredMoney => money;
+const stored = ({ fill: _fill, ...money }: DealMoney): StoredMoney => money;
 // Runs the planner, then stores what it wrote, the way two job runs in a row would.
 const twoRuns = (input: DealInput, payments: PaymentRow[], before: StoredMoney = EMPTY) => {
   const first = planDealMoney([{ ...input, stored: before }], payments);
@@ -208,5 +223,94 @@ describe('planDealMoney', () => {
     const value = dealMoney(deal(), payments);
 
     expect(planDealMoney([{ ...deal(), stored: { ...value, depositAt: '2026-12-02T10:00:00Z' } }], payments).changes).toEqual([]);
+  });
+});
+
+describe('splits (#73, #71)', () => {
+  const share = (over: Partial<ShareRow> = {}): ShareRow => ({
+    id: 's',
+    name: null,
+    listingId: 'l',
+    officeId: 'o',
+    sharePercent: 40,
+    sharedAt: '2026-11-01T00:00:00.000Z',
+    listingName: 'شقة',
+    officeName: 'مكتب النور',
+    ...over,
+  });
+
+  it("fills an empty partner percent from the split agreed when the listing was shared, and pays the partner's share from it", () => {
+    const money = dealMoney(deal({ hasPartnerOffice: true, agreedPartnerPercent: 40 }), []);
+
+    expect(money.fill).toEqual({ partnerSharePercent: 40 });
+    expect(money.partnerShare).toBe(16_000);
+    expect(money.partnerOwed).toBe(16_000);
+  });
+
+  it("keeps the deal's own percents over the agreed split and the realtor's usual share", () => {
+    const money = dealMoney(
+      deal({ hasPartnerOffice: true, partnerSharePercent: 25, agreedPartnerPercent: 40, realtorSharePercent: 10, realtorDefaultPercent: 30 }),
+      [],
+    );
+
+    expect(money.fill).toEqual({});
+    expect(money.partnerShare).toBe(10_000);
+    expect(money.realtorShare).toBe(3_000);
+  });
+
+  it("fills an empty realtor percent from the realtor's usual share, of what stays after the partner", () => {
+    const money = dealMoney(deal({ hasPartnerOffice: true, partnerSharePercent: 50, realtorDefaultPercent: 30 }), []);
+
+    expect(money.fill).toEqual({ realtorSharePercent: 30 });
+    expect(money.realtorShare).toBe(6_000);
+  });
+
+  it('ignores an agreed split when the deal has no partner office', () => {
+    const money = dealMoney(deal({ agreedPartnerPercent: 40 }), []);
+
+    expect(money.fill).toEqual({});
+    expect(money.partnerShare).toBeNull();
+  });
+
+  it('counts partner payouts against the partner share, never as commission collected', () => {
+    const money = dealMoney(deal({ hasPartnerOffice: true, partnerSharePercent: 50 }), [
+      pay('PARTNER_PAYOUT', 5_000),
+      pay('PARTNER_PAYOUT', 25_000),
+      pay('PARTNER_PAYOUT', 0),
+    ]);
+
+    expect(money.partnerPaid).toBe(30_000);
+    expect(money.partnerOwed).toBe(0);
+    expect(money.buyer.collected).toBe(0);
+    expect(money.seller.collected).toBe(0);
+  });
+
+  it('writes a fill once: the run after it, with the percent stored, writes nothing', () => {
+    const input = deal({ hasPartnerOffice: true, agreedPartnerPercent: 40, realtorDefaultPercent: 30 });
+    const first = planDealMoney([{ ...input, stored: EMPTY }], []);
+    expect(first.changes[0]!.value.fill).toEqual({ partnerSharePercent: 40, realtorSharePercent: 30 });
+
+    const filled = { ...input, partnerSharePercent: 40, realtorSharePercent: 30 };
+    const second = planDealMoney([{ ...filled, stored: stored(first.changes[0]!.value) }], []);
+    expect(second.changes).toEqual([]);
+  });
+
+  it('takes the newest split per listing and office', () => {
+    const splits = agreedSplits([
+      share({ id: 'a', sharePercent: 50, sharedAt: '2026-10-01T00:00:00.000Z' }),
+      share({ id: 'b', sharePercent: 30, sharedAt: '2026-11-15T00:00:00.000Z' }),
+      share({ id: 'c', officeId: 'other', sharePercent: 20 }),
+      share({ id: 'd', listingId: null }),
+    ]);
+
+    expect(splits.get(splitKey('l', 'o'))).toBe(30);
+    expect(splits.get(splitKey('l', 'other'))).toBe(20);
+    expect(splits.size).toBe(2);
+  });
+
+  it('names a share once its office and listing are set, and keeps a typed name', () => {
+    expect(
+      shareNames([share(), share({ id: 'typed', name: 'اتفاق قديم' }), share({ id: 'new', officeName: null, officeId: null })]),
+    ).toEqual([{ id: 's', value: 'مكتب النور ← شقة' }]);
   });
 });
