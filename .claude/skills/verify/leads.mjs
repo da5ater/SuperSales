@@ -355,12 +355,20 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'match-lookback-edge',
       async run() {
         const edge = await createListing(probe.edge, { price: 1_700_000 });
-        // The readiness function (B9) saves the new listing's checklist a moment after create, which moves updatedAt;
-        // read the edge only after that save, or the window edge moves under the step.
-        const at = await readinessSaved(edge);
-        const outside = await runMatch(at + RECENT_MS + 1);
-        if (outside.read.changedOffers !== 0 || outside.read.changedWishes !== 0) {
-          throw new Error(`a run whose window ends a millisecond after the listing saw changes: ${JSON.stringify(outside.read)}`);
+        // The readiness function (B9) saves the new listing's checklist a moment after create, and other functions
+        // may write it again later, each moving updatedAt. A run that saw a change is only wrong if updatedAt stayed
+        // where the window was set; when it moved under the run, set the window again from the new value.
+        const updatedAt = async () => Date.parse((await gql(`{ listings(filter: { id: { eq: "${edge}" } }) { edges { node { updatedAt } } } }`)).listings.edges[0].node.updatedAt);
+        let at = await readinessSaved(edge);
+        for (let attempt = 1; ; attempt++) {
+          const outside = await runMatch(at + RECENT_MS + 1);
+          if (outside.read.changedOffers === 0 && outside.read.changedWishes === 0) break;
+          const now = await updatedAt();
+          if (now === at || attempt === 3) {
+            throw new Error(`a run whose window ends a millisecond after the listing saw changes: ${JSON.stringify(outside.read)} (updatedAt ${new Date(now).toISOString()}, window set from ${new Date(at).toISOString()})`);
+          }
+          console.log(`     the listing was written again after its readiness save (${new Date(at).toISOString()} → ${new Date(now).toISOString()}); window set again`);
+          at = now;
         }
         const inside = await runMatch(at + RECENT_MS);
         if (inside.read.changedOffers !== 1) throw new Error(`a run whose window starts at the listing saw ${inside.read.changedOffers} changed offers, expected 1`);

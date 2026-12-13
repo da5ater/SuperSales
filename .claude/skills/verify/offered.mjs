@@ -95,7 +95,8 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await remove('Wish', wishes);
     await remove('WishArea', await where('wishAreas', 'wishId', wishes));
     await remove('Listing', listings);
-    const matches = await where('matches', 'listingId', listings);
+    // The probe buyer's wishes also match sample offers; leaving those Matches crowds القرارات past the 50 it shows.
+    const matches = [...new Set([...(await where('matches', 'listingId', listings)), ...(await where('matches', 'buyerId', people))])];
     await remove('Match', matches);
     const proposals = [...new Set([...(await where('proposals', 'buyerId', people)), ...(await where('proposals', 'listingId', listings))])];
     await remove('Proposal', proposals);
