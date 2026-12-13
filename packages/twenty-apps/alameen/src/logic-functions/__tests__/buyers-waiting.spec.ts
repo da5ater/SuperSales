@@ -17,18 +17,20 @@ const node = (id: string, firstName: string, overrides: Record<string, unknown> 
 });
 
 // One property with a listing and a sighting; buyer a matches both, b only the sighting.
-const twenty = vi.hoisted(() => ({ reads: [] as string[] }));
+const twenty = vi.hoisted(() => ({ reads: [] as string[], fields: [] as string[] }));
 vi.mock('src/jobs/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('src/jobs/api')>()),
   createApi: () => ({
-    readAll: async (plural: string, _fields: string, filter = '') => {
+    readAll: async (plural: string, fields: string, filter = '') => {
       twenty.reads.push(`${plural} ${filter}`);
+      twenty.fields.push(fields);
       if (plural === 'listings') return [{ id: 'listing-1' }];
       if (plural === 'sightings') return [{ id: 'sighting-1' }];
       if (plural === 'matches') return [node('a', 'أحمد'), node('c', 'كريم', { status: 'DISMISSED' })];
       return [];
     },
-    readWhereIn: async (plural: string, _fields: string, field: string, values: readonly string[]) => {
+    readWhereIn: async (plural: string, fields: string, field: string, values: readonly string[]) => {
+      twenty.fields.push(fields);
       // The real readWhereIn makes no query for no values.
       if (!values.length) return [];
       twenty.reads.push(`${plural} ${field} ${values.join(',')}`);
@@ -52,6 +54,7 @@ const call = (body: unknown) =>
 describe('buyers-waiting route', () => {
   beforeEach(() => {
     twenty.reads = [];
+    twenty.fields = [];
     role.canRead = () => true;
   });
 
@@ -76,6 +79,13 @@ describe('buyers-waiting route', () => {
     const answer = await call({ kind: 'property', recordId: PROPERTY });
     expect(answer.buyers.map((b) => b.id)).toEqual(['a']);
     expect(twenty.reads.some((read) => read.startsWith('sightings'))).toBe(false);
+  });
+
+  it('should not select the sighting of a match for a caller who may not read sightings, since that fails the read', async () => {
+    role.canRead = (object) => object !== SIGHTING.object;
+    expect(await call({ kind: 'listing', recordId: LISTING })).toMatchObject({ ok: true });
+    expect(twenty.fields.length).toBeGreaterThan(0);
+    expect(twenty.fields.some((fields) => fields.includes('sighting'))).toBe(false);
   });
 
   it('should answer nothing to a caller whose role may not read matches, before reading anything', async () => {

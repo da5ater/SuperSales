@@ -56,9 +56,16 @@ describe('markSeen', () => {
   });
 
   it('counts a second open as seen and restores a trashed row', async () => {
-    const { api } = apiWith({ listings: [{ id: LISTING }] }, new Error('A duplicate entry was detected'));
+    const { api } = apiWith({ listings: [{ id: LISTING }], listingSeens: [{ deletedAt: NOW.toISOString() }] }, new Error('A duplicate entry was detected'));
     expect(await markSeen(api, USER, LISTING, NOW)).toEqual({ ok: true });
     expect(api.gql).toHaveBeenCalledWith(expect.stringContaining('restoreListingSeens'), { id: uid(`listingSeen.${LISTING}.${USER}`) });
+  });
+
+  // A restore needs soft delete, which the team seats lack (#82): a live row is left alone.
+  it('counts a second open of a live row as seen without restoring it', async () => {
+    const { api } = apiWith({ listings: [{ id: LISTING }], listingSeens: [{ deletedAt: null }] }, new Error('A duplicate entry was detected'));
+    expect(await markSeen(api, USER, LISTING, NOW)).toEqual({ ok: true });
+    expect(api.gql).not.toHaveBeenCalled();
   });
 
   it('answers ok:false for a listing that is not there and rethrows any other failure', async () => {

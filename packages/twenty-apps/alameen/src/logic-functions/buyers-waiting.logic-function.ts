@@ -18,7 +18,10 @@ type MatchRecord = Omit<WaitingMatch, 'buyer'> & {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MATCH_FIELDS = 'status fit buyer { id buyerStage name { firstName lastName } } wish { status } listing { status } sighting { seenAt }';
+const MATCH_FIELDS = 'status fit buyer { id buyerStage name { firstName lastName } } wish { status } listing { status }';
+// The read runs with the caller's role, and selecting a relation he can't read fails the whole read: a caller
+// who can't read sightings gets the listing matches without it (their offer is the listing).
+const matchFields = (withSightings: boolean) => (withSightings ? `${MATCH_FIELDS} sighting { seenAt }` : MATCH_FIELDS);
 
 const toWaiting = (m: MatchRecord): WaitingMatch => ({
   ...m,
@@ -29,19 +32,22 @@ const toWaiting = (m: MatchRecord): WaitingMatch => ({
 // listing or the property. Matches through a sighting count only for a caller who may read sightings.
 const NEEDS = [MATCH.object, WISH.object, LISTING.object, STANDARD.person.object];
 
+const withNoSighting = (matches: MatchRecord[]) => matches.map((match) => ({ ...match, sighting: match.sighting ?? null }));
+
 // The recordId is checked as a UUID before it goes into a GraphQL literal.
 const readMatches = async (api: ReturnType<typeof createApi>, kind: Kind, recordId: string, withSightings: boolean): Promise<MatchRecord[]> => {
-  if (kind === 'listing') return api.readAll<MatchRecord>('matches', MATCH_FIELDS, `{ listingId: { eq: "${recordId}" } }`);
+  const fields = matchFields(withSightings);
+  if (kind === 'listing') return withNoSighting(await api.readAll<MatchRecord>('matches', fields, `{ listingId: { eq: "${recordId}" } }`));
   const ofProperty = `{ propertyId: { eq: "${recordId}" } }`;
   const [listings, sightings] = await Promise.all([
     api.readAll<{ id: string }>('listings', 'id', ofProperty),
     withSightings ? api.readAll<{ id: string }>('sightings', 'id', ofProperty) : [],
   ]);
   const [viaListings, viaSightings] = await Promise.all([
-    api.readWhereIn<MatchRecord>('matches', MATCH_FIELDS, 'listingId', listings.map((l) => l.id)),
-    api.readWhereIn<MatchRecord>('matches', MATCH_FIELDS, 'sightingId', sightings.map((s) => s.id)),
+    api.readWhereIn<MatchRecord>('matches', fields, 'listingId', listings.map((l) => l.id)),
+    api.readWhereIn<MatchRecord>('matches', fields, 'sightingId', sightings.map((s) => s.id)),
   ]);
-  return [...viaListings, ...viaSightings];
+  return withNoSighting([...viaListings, ...viaSightings]);
 };
 
 const handler = async (event: RoutePayload<{ kind?: unknown; recordId?: unknown }>): Promise<Answer> => {
