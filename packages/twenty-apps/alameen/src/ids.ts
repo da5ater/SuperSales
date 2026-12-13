@@ -641,3 +641,16 @@ export const LOGIC_FUNCTION_B15 = {
   groupPostsIngest: uid('logicFunction.groupPostsIngest'),
   groupSort: uid('logicFunction.groupSort'),
 };
+
+// B8 splits (#73, #71): the split agreed with an office before a listing goes to it (one dated row per office
+// and listing), a realtor's default share on their Person, and what we paid a partner office on each Deal.
+// The other objects' sides live in their own field files.
+export const LISTING_SHARE = objectIds('listingShare', [...DEFAULT, 'listing', 'office', 'sharePercent', 'sharedAt', 'notes']);
+
+export const LISTING_B73 = { shares: uid('listing.shares') };
+export const OFFICE_B73 = { listingShares: uid('company.listingShares') };
+export const PERSON_B73 = { realtorSharePercent: uid('person.realtorSharePercent') };
+export const DEAL_B73 = {
+  partnerPaidAmount: uid('deal.partnerPaidAmount'),
+  partnerOwedAmount: uid('deal.partnerOwedAmount'),
+};

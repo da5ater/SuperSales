@@ -333,6 +333,22 @@ Twenty 2.9 failed the whole install when the Deal page had a relation card for i
 an object created in the same install); the payments are a table tab instead, like the Property's price
 history.
 
+### Splits (#73, #71)
+
+Before a listing goes to another office, the split is agreed and logged as a ListingShare (المشاركات مع
+المكاتب) from the listing's المشاركات tab: the office, its percent of our whole commission (both sides; empty until
+agreed, and an empty one fills nothing), the date and a note. The office's المكتب tab lists them too. When a Deal on that listing names that office as its
+partner and leaves نصيب المكتب الشريك % empty, `deal-money` fills it from the newest share for the pair. The
+same run fills an empty نصيب الوسيط % from the realtor's own نصيبه كوسيط % (on their Person's العميل tab:
+Dad, the friend). Each fill is written once, while the deal's percent is empty, guarded on the deal's updatedAt as it
+was read, so an edit afterwards (or one racing the run) always stays; set 0 to mean "no share" (an empty percent is filled again). The run also names an unnamed share
+"office ← listing".
+
+Money we pay a partner is a payment with purpose دفعنا للشريك. It is never commission collected: it fills
+دفعنا للشريك and leaves باقي للشريك (the partner's share less what we paid, never below 0) on the deal, and
+لسه علينا للشركاء lists the deals still owing a partner with the totals in the footer. Shares are private to
+Vivia (B9's sayable map).
+
 ## Offer variables (المتغيرات)
 
 A Variable (متغير) is one thing we change in the offer or the talk to see if it sells better: a viewing fee,

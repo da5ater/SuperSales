@@ -1,6 +1,6 @@
 import { defineView } from 'twenty-sdk/define';
 
-import { DEAL, DEAL_B59, DEAL_B67, uid } from 'src/ids';
+import { DEAL, DEAL_B59, DEAL_B67, DEAL_B73, uid } from 'src/ids';
 import { groupedFieldsView } from 'src/views/fields';
 
 const F = DEAL.field;
@@ -13,7 +13,7 @@ export default defineView(
     ['buyer', 'جانب المشتري', [F.buyerPercent, F.buyerAgreedAmount, F.buyerExpected, F.buyerCollected, F.buyerUncollected, F.buyerCollection]],
     ['seller', 'جانب البايع', [F.sellerPercent, F.sellerAgreedAmount, F.sellerExpected, F.sellerCollected, F.sellerUncollected, F.sellerCollection]],
     ['referral', 'الترشيح', [DEAL_B67.referralReward, DEAL_B67.referralRewardStatus, DEAL_B67.referralRewardPaidAt]],
-    ['shares', 'الشريك والوسيط', [F.partnerSharePercent, F.partnerShareAmount, F.realtorSharePercent, F.realtorShareAmount]],
+    ['shares', 'الشريك والوسيط', [F.partnerSharePercent, F.partnerShareAmount, DEAL_B73.partnerPaidAmount, DEAL_B73.partnerOwedAmount, F.realtorSharePercent, F.realtorShareAmount]],
     ['derived', 'محسوب', [F.commissionUncollected, F.commissionCollection, F.depositAmount, F.depositAt, F.pricePerM2, F.monthsToSell]],
     ['record', 'السجل', [F.createdAt, F.createdBy, F.updatedAt, F.updatedBy]],
   ]),
