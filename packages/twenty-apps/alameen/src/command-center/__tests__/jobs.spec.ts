@@ -13,10 +13,10 @@ const known = defineModule({
   ...blank,
   id: 'known',
   jobs: {
-    nightly: job('بالليل', { function: 'fn-nightly' }, 30, { stop: true }),
-    backup: job('نسخة', { process: 'box:alameen-backup' }, 600),
-    loopback: job('قفل', { process: 'desktop-sidecar:loopback.cjs' }, 60, { lane: 'hidden' }),
-    postgres: job('قاعدة', { process: 'desktop:postgres' }, 60, { lane: 'hidden' }),
+    nightly: job('بالليل', { function: 'fn-nightly' }, { stop: true, heartbeatSeconds: 30 }),
+    backup: job('نسخة', { process: 'box:alameen-backup' }, { heartbeatSeconds: 600 }),
+    loopback: job('قفل', { process: 'desktop-sidecar:loopback.cjs' }, { lane: 'hidden', heartbeatSeconds: 60 }),
+    postgres: job('قاعدة', { process: 'desktop:postgres' }, { lane: 'hidden', heartbeatSeconds: 60 }),
   },
 });
 
@@ -67,7 +67,7 @@ describe('background jobs check', () => {
   });
 
   it('catches a job whose function or process is gone, and a function two jobs claim', () => {
-    const twice = defineModule({ ...blank, id: 'twice', jobs: { again: job('تاني', { function: 'fn-nightly' }, 30), gone: job('راح', { process: 'box:old' }, 60) } });
+    const twice = defineModule({ ...blank, id: 'twice', jobs: { again: job('تاني', { function: 'fn-nightly' }, { heartbeatSeconds: 30 }), gone: job('راح', { process: 'box:old' }, { heartbeatSeconds: 60 }) } });
 
     expect(unregisteredJobs([nightly], discoverProcesses(repo()), [known, twice])).toEqual([
       'job twice.gone runs process box:old, which nothing in the repo starts',

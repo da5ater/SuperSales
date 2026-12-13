@@ -9,8 +9,8 @@ import { createApi } from 'src/jobs/api';
 
 // What a job sees of its own run.
 export type Run = {
-  // The Arabic line of what it is doing now and, when it knows, how far it is (0..100). At most one write a second;
-  // the last one is always written.
+  // The Arabic line of what it is doing now and, when it knows, how far it is (0..100). At most one write every
+  // STEP_INTERVAL_MS; the last one is always written.
   step: (text: string, progress?: number | null) => void;
   // True once someone pressed أوقف on this run. Reading true counts as the job stopping for it.
   readonly stopRequested: boolean;
@@ -30,7 +30,9 @@ export class JobStopped extends Error {
 export type TrackedJob = { ref: string; module: string; label: string; heartbeatSeconds: number };
 export type RunStatus = 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED';
 
-const STEP_INTERVAL_MS = 1000;
+// Every jobRun write is an event every open اليوم tab hears, so a run writes at most once per interval: steps at
+// most every STEP_INTERVAL_MS, and a beat only when nothing was written for heartbeatSeconds.
+const STEP_INTERVAL_MS = 2000;
 const ERROR_LENGTH = 500;
 
 // One row per job, so a nightly job never piles up rows; a per-record trigger keeps one per record it ran on.
@@ -117,10 +119,21 @@ export const runTracked = async <R>(
       );
       stopRequestedAt = result.updateJobRuns[0]?.stopRequestedAt ?? stopRequestedAt;
     });
+  // Every write carries heartbeatAt, so a step is a beat too and the next beat waits a full interval after it.
+  let beatTimer: ReturnType<typeof setTimeout> | undefined;
+  const beatLater = () => {
+    clearTimeout(beatTimer);
+    // A step waiting for its turn is about to write, and it re-arms the beat.
+    beatTimer = setTimeout(() => stepTimer || write('beat', {}), job.heartbeatSeconds * 1000);
+  };
+  const write = (what: string, data: Record<string, unknown>) => {
+    beatLater();
+    void update(what, { ...data, heartbeatAt: clock().toISOString() });
+  };
   const writeStep = () => {
     stepTimer = undefined;
     lastStepAt = Date.now();
-    void update('write a step', { ...shown, heartbeatAt: clock().toISOString() });
+    write('write a step', { ...shown });
   };
 
   const run: Run = {
@@ -142,7 +155,7 @@ export const runTracked = async <R>(
   };
 
   void queue('start', () => upsert(api, row));
-  const beat = setInterval(() => void update('beat', { heartbeatAt: clock().toISOString() }), job.heartbeatSeconds * 1000);
+  beatLater();
   let ended: { error: unknown } | 'returned' = 'returned';
   let result: R | { stopped: true } = { stopped: true };
   try {
@@ -150,7 +163,7 @@ export const runTracked = async <R>(
   } catch (error) {
     ended = { error };
   } finally {
-    clearInterval(beat);
+    clearTimeout(beatTimer);
     clearTimeout(stepTimer);
   }
   const { status, error } = endStatus(ended, stopSeen);

@@ -47,10 +47,10 @@ export const vivia = defineModule({
   health: { functions: [LOGIC_FUNCTION_B9.listingReadiness, LOGIC_FUNCTION_B9.mediaFile] },
   // listing-readiness and media-file are shown for their nightly run only; their per-edit runs are not tracked.
   jobs: {
-    listingReadiness: job('جاهزية العروض لفيفيا', { function: LOGIC_FUNCTION_B9.listingReadiness }, 30),
-    propertyReadiness: job('جاهزية العقار', { function: LOGIC_FUNCTION_B9.propertyReadiness }, 30, { lane: 'hidden' }),
-    mediaReadiness: job('جاهزية الصور', { function: LOGIC_FUNCTION_B9.mediaReadiness }, 30, { lane: 'hidden' }),
-    mediaFile: job('بصمة الصور والفيديوهات', { function: LOGIC_FUNCTION_B9.mediaFile }, 30),
+    listingReadiness: job('جاهزية العروض لفيفيا', { function: LOGIC_FUNCTION_B9.listingReadiness }),
+    propertyReadiness: job('جاهزية العقار', { function: LOGIC_FUNCTION_B9.propertyReadiness }, { lane: 'hidden' }),
+    mediaReadiness: job('جاهزية الصور', { function: LOGIC_FUNCTION_B9.mediaReadiness }, { lane: 'hidden' }),
+    mediaFile: job('بصمة الصور والفيديوهات', { function: LOGIC_FUNCTION_B9.mediaFile }),
   },
   writes: [
     'listing.viviaReady', // listing-readiness, property-readiness, media-readiness

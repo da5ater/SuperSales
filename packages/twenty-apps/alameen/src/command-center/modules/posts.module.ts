@@ -32,8 +32,8 @@ export const posts = defineModule({
   health: { functions: [] },
   // One run per listing upload or per published post, each its own card.
   jobs: {
-    postUpload: job('رفع ملفات البوست', { function: LOGIC_FUNCTION_B99.postUpload }, 30, { stop: true }),
-    postPublish: job('نشر البوست', { function: LOGIC_FUNCTION_B99.postPublish }, 30),
+    postUpload: job('رفع ملفات البوست', { function: LOGIC_FUNCTION_B99.postUpload }, { stop: true }),
+    postPublish: job('نشر البوست', { function: LOGIC_FUNCTION_B99.postPublish }),
   },
   writes: [
     'listing.postUpload', // post-upload

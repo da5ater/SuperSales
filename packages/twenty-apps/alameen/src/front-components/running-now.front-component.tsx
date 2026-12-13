@@ -8,9 +8,13 @@ import { listenToObject } from 'src/pulse/live';
 import { ageText, canStop, cardState, type CardState, heartbeatAgeSeconds, isListed, type RunCard } from 'src/running/now';
 
 // شغال دلوقتي on اليوم: every background job run going on now, with its step, progress and last heartbeat, and a
-// stop button for a job that stops between its units. Live: it hears Twenty's event stream for jobRun (every beat
-// and step is a write) and reloads on each event and on reconnect; no polling. A one-second tick only ages the
-// heartbeats, so a run that stops beating turns red on its own.
+// stop button for a job that stops between its units. Live, with no polling: it hears Twenty's event stream for
+// jobRun (every beat and step is a write) and reloads after events and on reconnect, at most once every
+// RELOAD_EVERY_MS so a few running jobs cost one route call per 3 s per open tab, never one per write. An event
+// on a run counts as its beat at once, before the reload: a live run never looks dead for the reload's wait. A
+// one-second tick only ages the heartbeats, so a run that stops beating turns red on its own.
+
+const RELOAD_EVERY_MS = 3000;
 
 const COLORS: Record<CardState, { border: string; background: string }> = {
   running: { border: '#e5e5e5', background: '#fff' },
@@ -40,6 +44,8 @@ const RunningNow = () => {
   // The stream is up and listening: verify waits for this instead of a sleep.
   const [live, setLive] = useState(false);
   const reload = useRef<() => void>(() => {});
+  // When this tab last heard an event on each run, on this tab's clock.
+  const [heard, setHeard] = useState<ReadonlyMap<string, number>>(new Map());
 
   const load = useCallback(async () => {
     try {
@@ -54,17 +60,26 @@ const RunningNow = () => {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // A burst of beats from several jobs costs one reload.
+    let lastReloadAt = 0;
+    // A trailing throttle: a reload already waiting reads whatever happened before it runs; otherwise one starts
+    // RELOAD_EVERY_MS after the last, so every event is followed by a reload that started after it.
     const soon = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => reload.current(), 250);
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        lastReloadAt = Date.now();
+        reload.current();
+      }, Math.max(0, lastReloadAt + RELOAD_EVERY_MS - Date.now()));
     };
     const stop = listenToObject({
       url: `${apiUrl()}/metadata`,
       authorization: accessToken,
       refresh: refreshAccessToken,
       objectNames: ['jobRun'],
-      onEvent: soon,
+      onEvent: (event) => {
+        setHeard((current) => new Map(current).set(event.recordId, Date.now()));
+        soon();
+      },
       // Also what happened while the stream was down.
       onConnected: () => {
         setLive(true);
@@ -102,7 +117,10 @@ const RunningNow = () => {
       {shown === null ? <span style={styles.muted}>بحمّل...</span> : null}
       {shown?.length === 0 ? <span style={styles.muted} data-testid="running-now-empty">مفيش حاجة شغالة دلوقتي</span> : null}
       {shown?.map((run) => {
-        const state = cardState(run, at);
+        // The newer of the beat the route read and the last event heard on this run.
+        const beat = Math.max(Date.parse(run.heartbeatAt ?? '') || 0, (heard.get(run.id) ?? 0) + skew);
+        const card = { ...run, heartbeatAt: beat ? new Date(beat).toISOString() : null };
+        const state = cardState(card, at);
         return (
           <div key={run.id} style={{ ...styles.card, borderColor: COLORS[state].border, background: COLORS[state].background }} data-testid={`running-${run.id}-${state}`}>
             <span style={styles.title}>{run.label}</span>
@@ -115,14 +133,14 @@ const RunningNow = () => {
             {state === 'dead' ? <span style={styles.alert}>مش بيرد</span> : null}
             {state === 'failed' ? <span style={styles.alert}>وقع{run.error ? <>: <bdi>{run.error}</bdi></> : null}</span> : null}
             {state === 'stopped' ? <span style={styles.muted}>اتوقف{run.stopRequestedBy ? <> بطلب <bdi>{run.stopRequestedBy}</bdi></> : null}</span> : null}
-            {run.status === 'RUNNING' ? <span style={styles.muted}>آخر نبضة من {ageText(heartbeatAgeSeconds(run, at))}</span> : null}
+            {run.status === 'RUNNING' ? <span style={styles.muted}>آخر نبضة من {ageText(heartbeatAgeSeconds(card, at))}</span> : null}
             <span style={styles.muted}>بدأ {clock(run.startedAt)}</span>
             {state === 'stopping' ? (
               <span style={styles.muted} data-testid={`running-stopping-${run.id}`}>
                 بيوقف…{run.stopRequestedBy ? <> (طلبه <bdi>{run.stopRequestedBy}</bdi>)</> : null}
               </span>
             ) : null}
-            {canStop(run, at) ? (
+            {canStop(card, at) ? (
               <button type="button" style={styles.button} data-testid={`running-stop-${run.id}`} onClick={() => void askStop(run)}>
                 أوقف
               </button>

@@ -48,10 +48,34 @@ describe('tracked runs', () => {
 
     expect(await done).toEqual({ created: 3 });
     expect(state.row).toMatchObject({ id: jobRunId('crm.matchNightly', null), jobKey: 'crm.matchNightly', status: 'DONE', step: 'بطابق 3 من 3', progress: 90, error: null });
-    // The first step at once, the last one after a second, two beats in 61 s, then the end.
+    // The first step at once, the last one 2 s later, a beat 30 s after that (32 s) and again at 62 s, then the end.
     const steps = state.writes.filter((write) => 'step' in write && !('status' in write)).map((write) => write.step);
     expect(steps).toEqual(['بطابق 1 من 3', 'بطابق 3 من 3']);
-    expect(state.writes.filter((write) => Object.keys(write).join() === 'heartbeatAt')).toHaveLength(2);
+    expect(state.writes.filter((write) => Object.keys(write).join() === 'heartbeatAt')).toHaveLength(1);
+  });
+
+  // Each write is an event every open اليوم tab reloads on: at most one write per 2 s, and none skipped for longer
+  // than a beat, so a live run never looks dead.
+  it('writes a step at most every 2 s and beats only after a quiet interval', async () => {
+    const { api, state } = fakeApi();
+    const at: number[] = [];
+    const start = Date.now();
+    const original = (api as { gql: (query: string, variables?: Record<string, unknown>) => Promise<unknown> }).gql;
+    (api as { gql: unknown }).gql = async (query: string, variables?: Record<string, unknown>) => {
+      at.push(Date.now() - start);
+      return original(query, variables);
+    };
+    await runTracked(api, { ...job, heartbeatSeconds: 2 }, null, async (run) => {
+      for (let second = 0; second < 10; second++) {
+        run.step(`خطوة ${second}`);
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    const kinds = state.writes.map((write) => ('status' in write ? 'end' : 'step' in write ? 'step' : 'beat'));
+    expect(kinds).toEqual(['step', 'step', 'step', 'step', 'step', 'step', 'beat', 'beat', 'end']);
+    expect(at).toEqual([0, 2000, 4000, 6000, 8000, 10_000, 12_000, 14_000, 15_000]);
   });
 
   it('overwrites the last run of the job, restoring its row first', async () => {

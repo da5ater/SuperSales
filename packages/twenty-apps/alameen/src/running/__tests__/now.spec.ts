@@ -19,8 +19,8 @@ const crm = defineModule({
   health: { functions: [] },
   writes: [],
   jobs: {
-    matchNightly: job('مطابقة كل العروض بالليل', { function: 'fn-match' }, 30, { stop: true }),
-    officeNightly: job('عروض المكاتب', { function: 'fn-office' }, 30),
+    matchNightly: job('مطابقة كل العروض بالليل', { function: 'fn-match' }, { stop: true, heartbeatSeconds: 30 }),
+    officeNightly: job('عروض المكاتب', { function: 'fn-office' }, { heartbeatSeconds: 30 }),
   },
 });
 

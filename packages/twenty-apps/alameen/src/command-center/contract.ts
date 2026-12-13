@@ -103,13 +103,18 @@ export type JobSpec = {
   heartbeatSeconds: number;
 };
 
-// A job shown on شغال دلوقتي with no stop button, unless `more` says otherwise.
-export const job = (label: string, runs: JobSpec['runs'], heartbeatSeconds: number, more: Partial<Pick<JobSpec, 'lane' | 'stop'>> = {}): JobSpec => ({
+// The beat of a tracked logic function: a killed run shows red 4 to 5 seconds after its last beat (twice this,
+// plus the widget's one-second tick), the bound #101 sets. The tracker writes at most once per this interval.
+export const DEFAULT_HEARTBEAT_SECONDS = 2;
+
+// A job shown on شغال دلوقتي, beating every DEFAULT_HEARTBEAT_SECONDS, with no stop button, unless `more` says
+// otherwise.
+export const job = (label: string, runs: JobSpec['runs'], more: Partial<Pick<JobSpec, 'lane' | 'stop' | 'heartbeatSeconds'>> = {}): JobSpec => ({
   label,
   runs,
   lane: 'shown',
   stop: false,
-  heartbeatSeconds,
+  heartbeatSeconds: DEFAULT_HEARTBEAT_SECONDS,
   ...more,
 });
 

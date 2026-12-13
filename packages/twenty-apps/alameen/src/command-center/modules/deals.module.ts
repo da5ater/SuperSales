@@ -15,8 +15,8 @@ export const deals = defineModule({
   reactions: {},
   health: { functions: [LOGIC_FUNCTION.dealMoney, LOGIC_FUNCTION_B12.variableRows] },
   jobs: {
-    dealMoney: job('حسابات فلوس الصفقات', { function: LOGIC_FUNCTION.dealMoney }, 15),
-    variableRows: job('متغيرات الصفقات والمكالمات', { function: LOGIC_FUNCTION_B12.variableRows }, 15),
+    dealMoney: job('حسابات فلوس الصفقات', { function: LOGIC_FUNCTION.dealMoney }),
+    variableRows: job('متغيرات الصفقات والمكالمات', { function: LOGIC_FUNCTION_B12.variableRows }),
   },
   writes: [
     'deal.buyerExpected',

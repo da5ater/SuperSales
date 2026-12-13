@@ -15,13 +15,13 @@ export const system = defineModule({
   health: { functions: [] },
   // The sidecars run as long as the desktop app does, so a card for each would never leave: hidden.
   jobs: {
-    backup: job('النسخة الاحتياطية بالليل', { process: 'box:alameen-backup' }, 600),
-    desktopPostgres: job('قاعدة البيانات على الجهاز', { process: 'desktop:postgres' }, 60, { lane: 'hidden' }),
-    desktopRedis: job('ريديس على الجهاز', { process: 'desktop:redis' }, 60, { lane: 'hidden' }),
-    desktopServer: job('السيرفر على الجهاز', { process: 'desktop:server' }, 60, { lane: 'hidden' }),
-    desktopWorker: job('الوركر على الجهاز', { process: 'desktop:worker' }, 60, { lane: 'hidden' }),
-    desktopFront: job('الواجهة على الجهاز', { process: 'desktop:front' }, 60, { lane: 'hidden' }),
-    desktopLoopback: job('قفل السيرفر على الجهاز بس', { process: 'desktop-sidecar:loopback.cjs' }, 60, { lane: 'hidden' }),
+    backup: job('النسخة الاحتياطية بالليل', { process: 'box:alameen-backup' }, { heartbeatSeconds: 600 }),
+    desktopPostgres: job('قاعدة البيانات على الجهاز', { process: 'desktop:postgres' }, { lane: 'hidden' }),
+    desktopRedis: job('ريديس على الجهاز', { process: 'desktop:redis' }, { lane: 'hidden' }),
+    desktopServer: job('السيرفر على الجهاز', { process: 'desktop:server' }, { lane: 'hidden' }),
+    desktopWorker: job('الوركر على الجهاز', { process: 'desktop:worker' }, { lane: 'hidden' }),
+    desktopFront: job('الواجهة على الجهاز', { process: 'desktop:front' }, { lane: 'hidden' }),
+    desktopLoopback: job('قفل السيرفر على الجهاز بس', { process: 'desktop-sidecar:loopback.cjs' }, { lane: 'hidden' }),
   },
   writes: [
     'jobRun.*', // src/running: the tracker's row per job, and the stop route
