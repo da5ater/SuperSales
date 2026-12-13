@@ -37,8 +37,8 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.keyboard.press('Enter');
   };
   const expectRecordField = async (page, name, shown) => {
-    const text = await recordField(page, name).innerText();
-    if (!text.includes(shown)) throw new Error(`the ${name} field shows "${text}" after a reload, expected ${shown}`);
+    const text = (await recordField(page, name).innerText()).trim();
+    if (!text.split(/\s+/).includes(shown) && text !== shown) throw new Error(`the ${name} field shows "${text}" after a reload, expected ${shown}`);
   };
   const expectText = async (page, text, what) => {
     try { await page.getByText(text, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 15000 }); }
@@ -68,7 +68,8 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         ids.lead = (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(lead.first)}, lastName: ${JSON.stringify(lead.last)} },
           buyerStage: CALL }) { id } }`)).createPerson.id;
-        ids.call = (await gql(`mutation { createCall(data: { name: ${JSON.stringify(probe.call)}, personId: "${ids.lead}" }) { id ${CALL_FIELDS} } }`)).createCall.id;
+        ids.call = (await gql(`mutation { createCall(data: { name: ${JSON.stringify(probe.call)}, personId: "${ids.lead}",
+          calledAt: "${new Date().toISOString()}" }) { id ${CALL_FIELDS} } }`)).createCall.id;
         const fresh = (await gql(`{ calls(filter: { id: { eq: "${ids.call}" } }) { edges { node { ${CALL_FIELDS} } } } }`)).calls.edges[0].node;
         const empty = { branch: null, leadSource: null, durationMinutes: null, commitment: null, magicStatementHeard: false, recordingConsent: null };
         if (JSON.stringify(fresh) !== JSON.stringify(empty)) throw new Error(`a new call starts with ${JSON.stringify(fresh)}, expected ${JSON.stringify(empty)}`);
@@ -90,13 +91,14 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         await shot(page, 'call-template-fields');
 
+        // Newest call first, so the probe is on the first page. Twenty's table rows are divs keyed by record id.
         await page.goto(`${FRONT}/objects/calls`);
-        await page.reload();
-        const row = page.locator('tr, [role="row"]').filter({ hasText: probe.call }).first();
+        const row = page.locator(`[data-selectable-id="${ids.call}"]`).first();
         try { await row.waitFor({ timeout: 15000 }); }
-        catch { throw new Error('the probe call is not on كل المكالمات after a reload'); }
+        catch { throw new Error('the probe call is not on كل المكالمات'); }
         for (const shown of ['مشتري', 'إعلان', '٨', 'وافق']) {
-          if (!(await row.getByText(shown, { exact: true }).count())) throw new Error(`the probe call's row on كل المكالمات has no ${shown}`);
+          try { await row.getByText(shown, { exact: true }).first().waitFor({ timeout: 10000 }); }
+          catch { throw new Error(`the probe call's row on كل المكالمات has no ${shown}`); }
         }
       },
     },
