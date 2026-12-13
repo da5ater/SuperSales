@@ -26,7 +26,9 @@ const PRIVATE = {
     // B99: the brother's drop zone.
     'postUpload',
     // #65 (full send, a decision to check): which buyers were offered the listing, like matches.
-    'proposals'],
+    'proposals',
+    // #73: the offices the listing was shared with and the split agreed.
+    'shares'],
   property: [
     'coOwners',
     'createdBy',

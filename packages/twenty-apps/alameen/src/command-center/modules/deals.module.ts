@@ -2,8 +2,9 @@ import { defineModule, job } from 'src/command-center/contract';
 import { LOGIC_FUNCTION, LOGIC_FUNCTION_B12 } from 'src/ids';
 
 // Deals and their money (B8). No events yet (B11 adds them); the deal-money job writes each derived field
-// below, one by one, so a later trigger on a deal's terms stays legal. The variable-rows job (B12) writes only
-// whether a variable row of a deal or call is shown.
+// below, one by one, so a later trigger on a deal's terms stays legal. It also fills an empty partner or realtor
+// percent from the listing's agreed split or the realtor's usual share, and names unnamed listing shares (#73).
+// The variable-rows job (B12) writes only whether a variable row of a deal or call is shown.
 export const deals = defineModule({
   id: 'deals',
   label: 'الصفقات والفلوس',
@@ -35,6 +36,11 @@ export const deals = defineModule({
     'deal.monthsToSell',
     'deal.partnerShareAmount',
     'deal.realtorShareAmount',
+    'deal.partnerPaidAmount',
+    'deal.partnerOwedAmount',
+    'deal.partnerSharePercent',
+    'deal.realtorSharePercent',
+    'listingShare.name',
     'dealVariable.shown',
     'callVariable.shown',
   ],

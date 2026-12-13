@@ -205,6 +205,45 @@ back to a draft with Facebook's reason. Vivia reads only published posts. App va
 FB_PAGE_TOKEN connect the Page (empty: publish says so and nothing changes); FB_GRAPH_URL is only for verify's
 stand-in server. A decision's approve may answer a string, the reason it cannot go ahead yet.
 
+## Groups (الجروبات)
+
+B15 slice 1 (#77). Posts from the Facebook groups around Desouk come in through `POST /s/group-posts` with
+`{ group: { link, name? }, posts: [{ postId, text, postedAt?, authorLink? }] }` (`src/groups/ingest.ts`, checked at the
+edge, up to 500 posts). A Group (جروب, الجروبات) is made by its first post, under an id from its link, and each post is a
+Group post (بوست جروب, menu بوستات الجروبات) under an id from Facebook's post id, so the same body sent twice creates
+nothing: the answer is `{ created, skipped }`. A group
+found only in the trash was removed on purpose: none of its posts are kept, and the answer adds `groupTrashed: true`. The only thing kept about a poster is their profile link (#49): no name,
+no phone, and no Person is ever made or linked from a group post. No watcher yet: a later slice reads the groups and
+calls the route; نرد إزاي (رد علني, رسايل بس by default since #100, متردش) and بنتابعه are already on the group.
+
+group-sort (every 5 minutes at minute 2, `src/groups/sort-run.ts`) sorts at most 50 unsorted posts a run, oldest first,
+into طلب, عرض, سمسار or كلام تاني. The sorter is the AI provider when the app variables `AI_BASE_URL`, `AI_API_KEY` and
+`AI_MODEL` are all set (any gateway that speaks OpenAI's `/chat/completions` with a JSON answer, `src/groups/llm.ts`), and
+the local rules otherwise (`src/groups/rules.ts`: Egyptian Arabic phrases, budgets such as ٥ مليون, 5م, مليون ونص and
+500 ألف, types, the Area records' names, cash or installments, size). A model's answer is parsed at the boundary
+(`parseSorted`), and a budget outside 1,000 to 10,000,000,000 EGP is dropped (a reversed range is put in order). Each
+post is sorted and written on its own: one that fails, in the sorter or in its wish's writes, stays unsorted with مرات
+الفرز اللي فشلت one higher and سبب فشل الفرز, is counted as `failed` in the run's summary and is tried again; the third
+failure labels it كلام تاني with sortedBy `failed` (`gaveUp` in the summary), so it leaves the unsorted queue. A
+request becomes a Wish (status شغال, no buyer, notes the post's link, name a short line such as «أرض في شارع الجيش لحد 5
+مليون») with its WishArea rows, under ids from the post id; its top three offers come from `matchFit` against the live
+listings and sightings, and the post gets its reply template (رقم سمسار when it asks for a broker, عندنا مطابق with
+matches, مفيش مطابق without: "هسأل الناس اللي معايا"), the drafted reply with our WhatsApp link (`WHATSAPP_NUMBER`,
+`https://wa.me/<number>?text=كود G-xxxxxxxx`; empty, the draft says the number is missing), its code G- and eight hex
+digits of its id, and الرد مستني رد (مش محتاج when the group is متردش). The CRM's `wish.created` trigger reports each
+wish; the groups module has no event of its own. The group's wishes match nothing in the match jobs: a Wish with no buyer
+never gets a Match. Other labels record only what the sorter said; a listing post becoming a Sighting and a broker's an
+Office come in a later slice.
+
+On اليوم each open request is a طلب من جروب row (the `groups` module, private to النبض): the group and the wish, the
+top matches or مفيش مطابق دلوقتي and the post's link, the budget as its money, due two hours after the post went up.
+انسخ الكلام copies the draft; رديت (a write guarded on مستني رد) marks it اترد.
+
+Plug your key: set the three AI_* variables in Settings, Applications, عقارات الأمين; the next run sorts with the model
+(sortedBy reads `llm:<model>`). To measure first, `AI_BASE_URL=… AI_API_KEY=… AI_MODEL=… yarn groups:eval` runs the
+51 invented posts of `src/groups/test-posts.json` through it and prints the confusion table; without the variables it
+measures the rules (98% of labels, every request field right; `yarn test` fails the rules under 90%).
+
 ## Leads and matches
 
 Person gets buyer and seller stages, source, seriousness, follow-up date, lost reason and a seller's asking
@@ -346,6 +385,22 @@ the deal; without one it is ignored.
 Twenty 2.9 failed the whole install when the Deal page had a relation card for its payments (one-to-many to
 an object created in the same install); the payments are a table tab instead, like the Property's price
 history.
+
+### Splits (#73, #71)
+
+Before a listing goes to another office, the split is agreed and logged as a ListingShare (المشاركات مع
+المكاتب) from the listing's المشاركات tab: the office, its percent of our whole commission (both sides; empty until
+agreed, and an empty one fills nothing), the date and a note. The office's المكتب tab lists them too. When a Deal on that listing names that office as its
+partner and leaves نصيب المكتب الشريك % empty, `deal-money` fills it from the newest share for the pair. The
+same run fills an empty نصيب الوسيط % from the realtor's own نصيبه كوسيط % (on their Person's العميل tab:
+Dad, the friend). Each fill is written once, while the deal's percent is empty, guarded on the deal's updatedAt as it
+was read, so an edit afterwards (or one racing the run) always stays; set 0 to mean "no share" (an empty percent is filled again). The run also names an unnamed share
+"office ← listing".
+
+Money we pay a partner is a payment with purpose دفعنا للشريك. It is never commission collected: it fills
+دفعنا للشريك and leaves باقي للشريك (the partner's share less what we paid, never below 0) on the deal, and
+لسه علينا للشركاء lists the deals still owing a partner with the totals in the footer. Shares are private to
+Vivia (B9's sayable map).
 
 ## Offer variables (المتغيرات)
 

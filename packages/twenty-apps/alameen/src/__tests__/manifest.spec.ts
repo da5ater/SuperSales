@@ -399,7 +399,7 @@ describe('command center events', () => {
 
   it('runs every job event source as one of the app\'s functions', () => {
     const functions = new Set(manifest.logicFunctions.map((f) => f.universalIdentifier));
-    const missing = declared.flatMap(({ type, source }) => ('jobs' in source ? source.jobs.filter((id) => !functions.has(id)).map((id) => `${type}: ${id}`) : []));
+    const missing = declared.flatMap(({ type, source }) => ('jobs' in source ? source.jobs.filter((id: string) => !functions.has(id)).map((id: string) => `${type}: ${id}`) : []));
 
     expect(missing).toEqual([]);
   });
@@ -566,5 +566,5 @@ describe('pulse audience', () => {
 });
 
 // Plural object names in mutations, back to the singular the writes list uses.
-const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', jobRuns: 'jobRun' };
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal', jobRuns: 'jobRun' };
 

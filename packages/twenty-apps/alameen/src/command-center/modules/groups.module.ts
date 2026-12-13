@@ -1,0 +1,40 @@
+import { defineModule, job } from 'src/command-center/contract';
+import { GROUPS_DECISIONS } from 'src/command-center/groups/decisions';
+import { LOGIC_FUNCTION_B15 } from 'src/ids';
+
+// The Facebook groups (B15, #77): posts come in through POST /s/group-posts, group-sort sorts them, and a request
+// becomes a Wish with no buyer and a reply waiting on اليوم. Private until Mohamed says the family feed should see
+// group requests (#49).
+export const groups = defineModule({
+  id: 'groups',
+  label: 'الجروبات',
+  pulse: 'private',
+  // No event of its own: the CRM's wish.created reports each wish group-sort makes.
+  events: {},
+  commands: {},
+  decisions: GROUPS_DECISIONS,
+  reactions: {},
+  health: { functions: [LOGIC_FUNCTION_B15.groupSort] },
+  jobs: {
+    groupSort: job('ترتيب بوستات الجروبات', { function: LOGIC_FUNCTION_B15.groupSort }),
+  },
+  writes: [
+    'group.*', // group-posts: a group's first post makes it
+    'groupPost.*', // group-posts: each post once
+    'groupPost.name', // group-sort, once per post; the rest once too, and replyStatus is then the decision's
+    'groupPost.label',
+    'groupPost.extracted',
+    'groupPost.sortedBy',
+    'groupPost.sortedAt',
+    'groupPost.wish',
+    'groupPost.template',
+    'groupPost.draftReply',
+    'groupPost.sourceCode',
+    'groupPost.topMatches',
+    'groupPost.replyStatus', // group-sort: OPEN or NONE at sort time; decisions: رديت, OPEN to REPLIED
+    'groupPost.sortFailures', // group-sort: a run that failed on the post
+    'groupPost.sortError',
+    'wish.*', // group-sort: a request's wish, with no buyer
+    'wishArea.*', // group-sort: its areas
+  ],
+});
