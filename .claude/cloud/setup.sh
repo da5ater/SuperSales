@@ -13,4 +13,12 @@ link() { [ -e "$2" ] || [ -L "$2" ] || ln -s "$1" "$2"; }
 link "$C/playbooks"                   "$HOME/.agents/playbooks"
 link "$C/pstack-models.md"            "$HOME/.claude/pstack-models.md"
 link "$R/.claude/skills/autopilot"    "$HOME/.claude/skills/autopilot"
+# settings.json enables pstack, but a fresh cloud container never installs it,
+# so autopilot would run without poteto-mode and its playbooks.
+if command -v claude >/dev/null && ! claude plugin list 2>/dev/null | grep -q 'pstack@pstack-claude'; then
+  ( cd "$R" &&
+    timeout 150 claude plugin marketplace add michael-denyer/pstack-claude >/dev/null 2>&1
+    timeout 150 claude plugin install pstack@pstack-claude --scope user >/dev/null 2>&1 ) \
+    || echo "pstack did not install: run 'claude plugin install pstack@pstack-claude --scope user', then /reload-plugins."
+fi
 cat "$C/CLAUDE.md"
