@@ -48,5 +48,31 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
+    // B15 (#77): the AI provider that sorts group posts, any gateway speaking OpenAI's chat completions. With
+    // any of the three empty, the local rules sort instead (src/groups/llm.ts).
+    AI_BASE_URL: {
+      universalIdentifier: uid('applicationVariable.aiBaseUrl'),
+      description: 'عنوان خدمة الذكاء الاصطناعي اللي بتفرز بوستات الجروبات (بتاعة OpenAI أو زيها)، مثلا https://.../v1. فاضي: القواعد المحلية بتفرز',
+      isSecret: false,
+      value: '',
+    },
+    AI_API_KEY: {
+      universalIdentifier: uid('applicationVariable.aiApiKey'),
+      description: 'مفتاح خدمة الذكاء الاصطناعي. فاضي: القواعد المحلية بتفرز',
+      isSecret: true,
+    },
+    AI_MODEL: {
+      universalIdentifier: uid('applicationVariable.aiModel'),
+      description: 'اسم الموديل اللي بيفرز البوستات. فاضي: القواعد المحلية بتفرز',
+      isSecret: false,
+      value: '',
+    },
+    // The number in the wa.me link of every drafted reply to a group request.
+    WHATSAPP_NUMBER: {
+      universalIdentifier: uid('applicationVariable.whatsappNumber'),
+      description: 'رقم الواتساب اللي بيتحط في الرد على طلبات الجروبات، مثلا 01xxxxxxxxx. فاضي: الرد من غير لينك',
+      isSecret: false,
+      value: '',
+    },
   },
 });

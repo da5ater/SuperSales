@@ -3,6 +3,7 @@ import { definePageLayout } from 'twenty-sdk/define';
 import {
   LISTING,
   LISTING_B65,
+  LISTING_B73,
   LISTING_B9,
   LISTING_BUYERS_WAITING_FRONT_COMPONENT,
   LISTING_GALLERY_FRONT_COMPONENT,
@@ -16,6 +17,7 @@ import { LISTING_POST_MEDIA_VIEW } from 'src/views/listing-post-media.view';
 import { LISTING_POST_UPLOAD_VIEW } from 'src/views/listing-post-upload.view';
 import { LISTING_POSTS_VIEW } from 'src/views/listing-posts.view';
 import { LISTING_QUESTIONS_VIEW } from 'src/views/listing-questions-table.view';
+import { SHARES_OF_LISTING_VIEW } from 'src/views/listing-shares-of-listing.view';
 import { LISTING_VIDEOS_VIEW } from 'src/views/listing-videos.view';
 import { PROPOSALS_OF_LISTING_VIEW } from 'src/views/proposals-of-listing.view';
 
@@ -82,6 +84,13 @@ export default definePageLayout(
           fieldMetadataId: LISTING_B65.proposals,
           fieldDisplayMode: 'TABLE',
           viewId: PROPOSALS_OF_LISTING_VIEW,
+        }),
+        // Which offices got the listing and the split agreed before it went (#73); Add New logs one.
+        canvasTab(KEY, 'shares', 'المشاركات', 'IconShare2', 170, 'FIELD', {
+          configurationType: 'FIELD',
+          fieldMetadataId: LISTING_B73.shares,
+          fieldDisplayMode: 'TABLE',
+          viewId: SHARES_OF_LISTING_VIEW,
         }),
       ],
     },

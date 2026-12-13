@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 import { desouqSample } from './desouq-sample.mjs';
+import { sampleId } from './sample-id.mjs';
 
 const DEV = dirname(fileURLToPath(import.meta.url));
 // ALAMEEN_BACKEND=native: the desktop shell's env file and state dir (lib.sh); otherwise alameen/dev/.env and .run.
@@ -378,6 +379,16 @@ const SAMPLE = [
     { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
     { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
   ]],
+  // #73: the flat went to the partner office at 50% before it sold; the seller-only deal on it leaves its partner
+  // percent empty, so deal-money fills 50 from here. We paid the office part of its share.
+  ['listingShares', 'ListingShare', [
+    { id: sampleId('splits', 'flatToPartner'), name: 'مكتب النور للعقارات (عينة) ← بيع شقة وسط البلد (عينة)', listingId: LISTING.flat, officeId: OFFICE.partner,
+      sharePercent: 50, sharedAt: daysAgo(20), notes: 'اتفقنا قبل ما نبعته (عينة)' },
+  ]],
+  ['dealPayments', 'DealPayment', [
+    { id: sampleId('splits', 'flatPartnerPayout'), name: 'جزء نصيب مكتب النور (عينة)', dealId: DEAL.flatSellerOnly, purpose: 'PARTNER_PAYOUT',
+      amount: egp(10_000), paidAt: daysAgo(0), method: 'CASH' },
+  ]],
   // #65: the offered log. Hala was offered the land (she bought it) and the house to rent (no). Neither fits her
   // apartment wish, so the sample flat match stays new.
   ['proposals', 'Proposal', [
@@ -403,8 +414,14 @@ const SAMPLE = [
 // The Desouk sample (desouq-sample.mjs, #37) joins each object's rows, so it is created in the same
 // dependency order and by the same create-once rule.
 const DESOUQ_ROWS = desouqSample({ daysAgo, egp, phone });
-for (const [plural, , rows] of SAMPLE) rows.push(...(DESOUQ_ROWS[plural] ?? []));
-const unplaced = Object.keys(DESOUQ_ROWS).filter((plural) => !SAMPLE.some(([p]) => p === plural));
+// An object can have two groups (rows that link to later ones); the sample's rows go in its first.
+const placed = new Set();
+for (const [plural, , rows] of SAMPLE) {
+  if (placed.has(plural)) continue;
+  rows.push(...(DESOUQ_ROWS[plural] ?? []));
+  placed.add(plural);
+}
+const unplaced = Object.keys(DESOUQ_ROWS).filter((plural) => !placed.has(plural));
 if (unplaced.length) throw new Error(`desouq-sample.mjs has rows for ${unplaced.join(', ')}, which SAMPLE does not seed`);
 
 // Uploads a sample file the way Twenty's own upload does; the record then links it with { fileId, label }.
