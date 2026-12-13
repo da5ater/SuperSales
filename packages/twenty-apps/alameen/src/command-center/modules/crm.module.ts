@@ -51,7 +51,14 @@ export const crm = defineModule({
     'wish.created': event<{ v: 1; name: string }>({
       version: 1,
       subject: 'wish',
-      source: { trigger: { eventName: 'wish.created' } },
+      source: {
+        trigger: {
+          eventName: 'wish.created',
+          follows: {
+            'wish.*': 'group-sort creates one wish per request post, at most 50 posts a run every five minutes, and each is a new wish this event reports',
+          },
+        },
+      },
       line: (p) => about(`طلب جديد`, p.name),
     }),
     'match.created': event<{ v: 1; name: string; fit: string }>({

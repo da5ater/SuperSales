@@ -152,6 +152,41 @@ back to a draft with Facebook's reason. Vivia reads only published posts. App va
 FB_PAGE_TOKEN connect the Page (empty: publish says so and nothing changes); FB_GRAPH_URL is only for verify's
 stand-in server. A decision's approve may answer a string, the reason it cannot go ahead yet.
 
+## Groups (الجروبات)
+
+B15 slice 1 (#77). Posts from the Facebook groups around Desouk come in through `POST /s/group-posts` with
+`{ group: { link, name? }, posts: [{ postId, text, postedAt?, authorLink? }] }` (`src/groups/ingest.ts`, checked at the
+edge, up to 500 posts). A Group (جروب, الجروبات) is made by its first post, under an id from its link, and each post is a
+Group post (بوست جروب, menu بوستات الجروبات) under an id from Facebook's post id, so the same body sent twice creates
+nothing: the answer is `{ created, skipped }`. The only thing kept about a poster is their profile link (#49): no name,
+no phone, and no Person is ever made or linked from a group post. No watcher yet: a later slice reads the groups and
+calls the route; نرد إزاي (رد علني, رسايل بس by default since #100, متردش) and بنتابعه are already on the group.
+
+group-sort (every 5 minutes at minute 2, `src/groups/sort-run.ts`) sorts at most 50 unsorted posts a run, oldest first,
+into طلب, عرض, سمسار or كلام تاني. The sorter is the AI provider when the app variables `AI_BASE_URL`, `AI_API_KEY` and
+`AI_MODEL` are all set (any gateway that speaks OpenAI's `/chat/completions` with a JSON answer, `src/groups/llm.ts`), and
+the local rules otherwise (`src/groups/rules.ts`: Egyptian Arabic phrases, budgets such as ٥ مليون, 5م, مليون ونص and
+500 ألف, types, the Area records' names, cash or installments, size). A model's answer is parsed at the boundary
+(`parseSorted`); a post it fails on stays unsorted, is counted as `failed` in the run's summary and is tried again. A
+request becomes a Wish (status شغال, no buyer, notes the post's link, name a short line such as «أرض في شارع الجيش لحد 5
+مليون») with its WishArea rows, under ids from the post id; its top three offers come from `matchFit` against the live
+listings and sightings, and the post gets its reply template (رقم سمسار when it asks for a broker, عندنا مطابق with
+matches, مفيش مطابق without: "هسأل الناس اللي معايا"), the drafted reply with our WhatsApp link (`WHATSAPP_NUMBER`,
+`https://wa.me/<number>?text=كود G-xxxxxx`; empty, the draft says the number is missing), its code G- and six hex digits
+of its id, and الرد مستني رد (مش محتاج when the group is متردش). The event `groups.request.wished` reports each wish;
+the CRM's `wish.created` trigger reports it too. The group's wishes match nothing in the match jobs: a Wish with no buyer
+never gets a Match. Other labels record only what the sorter said; a listing post becoming a Sighting and a broker's an
+Office come in a later slice.
+
+On اليوم each open request is a طلب من جروب row (the `groups` module, private to النبض): the group and the wish, the
+top matches or مفيش مطابق دلوقتي and the post's link, the budget as its money, due two hours after the post went up.
+انسخ الكلام copies the draft; رديت (a write guarded on مستني رد) marks it اترد.
+
+Plug your key: set the three AI_* variables in Settings, Applications, عقارات الأمين; the next run sorts with the model
+(sortedBy reads `llm:<model>`). To measure first, `AI_BASE_URL=… AI_API_KEY=… AI_MODEL=… yarn groups:eval` runs the
+51 invented posts of `src/groups/test-posts.json` through it and prints the confusion table; without the variables it
+measures the rules (98% of labels, every request field right; `yarn test` fails the rules under 90%).
+
 ## Leads and matches
 
 Person gets buyer and seller stages, source, seriousness, follow-up date, lost reason and a seller's asking

@@ -611,3 +611,31 @@ export const LOGIC_FUNCTION_B64 = {
   personMergeRecent: uid('logicFunction.personMergeRecent'),
   personMergeNightly: uid('logicFunction.personMergeNightly'),
 };
+
+// B15 (#77): the Facebook groups we read and each post that came in from them. A request post becomes a Wish with
+// no buyer (#49: no Person from a group post); the Wish's list of its posts lives in src/fields. `url`, not
+// `link`: Twenty reserves that field name.
+export const GROUP = objectIds('group', [...DEFAULT, 'url', 'watched', 'weeklyScore', 'replyMode', 'posts']);
+export const GROUP_POST = objectIds('groupPost', [
+  ...DEFAULT,
+  'postId',
+  'group',
+  'authorLink',
+  'text',
+  'postedAt',
+  'label',
+  'extracted',
+  'sortedBy',
+  'sortedAt',
+  'wish',
+  'template',
+  'draftReply',
+  'sourceCode',
+  'topMatches',
+  'replyStatus',
+]);
+export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
+export const LOGIC_FUNCTION_B15 = {
+  groupPostsIngest: uid('logicFunction.groupPostsIngest'),
+  groupSort: uid('logicFunction.groupSort'),
+};
