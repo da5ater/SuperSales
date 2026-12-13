@@ -215,3 +215,6 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'make-it-ours', order: 20, steps: makeItOursSteps };

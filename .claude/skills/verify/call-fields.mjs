@@ -145,3 +145,17 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+const SRC = 'packages/twenty-apps/alameen/src';
+export const group = {
+  name: 'call-fields',
+  order: 230,
+  steps: callFieldsSteps,
+  scope: [
+    { glob: `${SRC}/fields/{call-branch,call-lead-source,call-duration-minutes,call-recording-consent,call-commitment,call-magic-statement-heard,person-funnel-version,deal-funnel-version}.field.ts`, why: 'the call template fields' },
+    { glob: `${SRC}/fields/person-lead-source.field.ts`, why: "the call's جه منين copies its options" },
+    { glob: `${SRC}/objects/{call,deal}.object.ts`, why: 'its steps make a call and a deal' },
+    { glob: `${SRC}/jobs/deal-money.ts`, why: 'the deal object takes its collection options' },
+    { glob: `${SRC}/views/{calls,call-fields,person-lead-fields,deal-fields}.view.ts`, why: 'the views that show the fields' },
+  ],
+};
