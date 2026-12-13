@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Cloud-only bootstrap, started by setup.sh. Every cloud piece of 2026-12-12 spent its first
+# ~10 minutes doing this by hand. The quick parts run here; dockerd, the image pulls, the root
+# install and the Playwright alias run detached so the session starts at once.
+#   bootstrap.sh          set up and start the background part (idempotent)
+#   bootstrap.sh --bg     the background part itself (setup.sh never waits on it)
+# Wait for it with: timeout 900 bash -c 'until [ -e ~/.cache/alameen-bootstrap/done ]; do sleep 5; done'
+# then read ~/.cache/alameen-bootstrap/done (per-step exit codes and seconds) and bootstrap.log.
+R="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
+S="$HOME/.cache/alameen-bootstrap"
+mkdir -p "$S" "$HOME/.local/bin"
+
+if [ "${1:-}" != --bg ]; then
+  # Node 24 (.nvmrc) and yarn 4 for every later shell: ~/.local/bin is ahead of /opt/node22 on PATH.
+  N=$(ls -d /opt/node24/bin 2>/dev/null)
+  if [ -n "$N" ]; then
+    for b in node npm npx corepack; do ln -sfn "$N/$b" "$HOME/.local/bin/$b"; done
+  fi
+  printf '#!/bin/sh\nexec node "%s/.yarn/releases/%s" "$@"\n' "$R" "$(cd "$R/.yarn/releases" && ls yarn-*.cjs | tail -1)" > "$HOME/.local/bin/yarn"
+  chmod +x "$HOME/.local/bin/yarn"
+  # Docker Hub answers 429 to these sandboxes; mirror.gcr.io serves the same official images.
+  if [ ! -e /etc/docker/daemon.json ]; then
+    mkdir -p /etc/docker && echo '{ "registry-mirrors": ["https://mirror.gcr.io"] }' > /etc/docker/daemon.json
+  fi
+  if [ -e "$S/started" ]; then
+    echo "bootstrap: already started ($(cat "$S/started")); $( [ -e "$S/done" ] && echo done || echo running)"
+  else
+    date -u +%FT%TZ > "$S/started"
+    setsid nohup "$0" --bg > "$S/bootstrap.log" 2>&1 < /dev/null &
+    echo "bootstrap: node $("$HOME/.local/bin/node" -v), yarn shim, docker mirror set; dockerd, image pulls, yarn install and the Playwright alias run in the background (~/.cache/alameen-bootstrap/done when finished)"
+  fi
+  exit 0
+fi
+
+export PATH="$HOME/.local/bin:$PATH"
+step() {
+  local name=$1 t=$SECONDS; shift
+  echo "== $name"; "$@"; local rc=$?
+  echo "$name rc=$rc ${SECONDS}s-${t}s=$((SECONDS - t))s" >> "$S/steps"
+  return $rc
+}
+start_dockerd() {
+  docker info > /dev/null 2>&1 && return 0
+  setsid nohup dockerd > "$S/dockerd.log" 2>&1 < /dev/null &
+  timeout 60 bash -c 'until docker info > /dev/null 2>&1; do sleep 1; done'
+}
+pull_images() {
+  local rc=0 image
+  for image in $(sed -n 's/^ *image: *//p' "$R/alameen/dev/docker-compose.yml"); do docker pull -q "$image" || rc=1; done
+  return $rc
+}
+# Point the browser revisions this checkout's playwright wants at the pre-installed chromium,
+# so verify.mjs never downloads one (playwright install is slow here and often blocked).
+playwright_alias() {
+  local dir="$HOME/.cache/alameen-playwright" json="$R/node_modules/playwright-core/browsers.json" name rev have
+  [ -e "$json" ] || return 1
+  mkdir -p "$dir"
+  for name in chromium chromium-headless-shell ffmpeg; do
+    rev=$(node -e 'const b = require(process.argv[1]).browsers.find((b) => b.name === process.argv[2]); console.log(b ? b.revision : "")' "$json" "$name")
+    have=$(ls -d /opt/pw-browsers/"${name//-/_}"-[0-9]* 2>/dev/null | sort -V | tail -1)
+    [ -n "$rev" ] && [ -n "$have" ] && ln -sfn "$have" "$dir/${name//-/_}-$rev"
+  done
+  ls "$dir"
+}
+: > "$S/steps"
+( step dockerd start_dockerd && step images pull_images ) &
+step yarn-install bash -c "cd '$R' && yarn install --immutable"
+step playwright playwright_alias
+wait
+cp "$S/steps" "$S/done"
