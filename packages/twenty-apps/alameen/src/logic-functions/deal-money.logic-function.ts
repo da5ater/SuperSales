@@ -1,10 +1,9 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { deals } from 'src/command-center/modules/deals.module';
-import { LOGIC_FUNCTION } from 'src/ids';
 import { amount, createApi, egpMoney, type Money } from 'src/jobs/api';
 import { type Collection, type DealMoney, type DealType, planDealMoney, type Purpose, type Stage } from 'src/jobs/deal-money';
-import { tracked } from 'src/running/track';
+import { trackedFunction } from 'src/running/track';
 
 type SideFields<S extends string> = Record<`${S}Expected` | `${S}Collected` | `${S}Uncollected`, Money> & Record<`${S}Collection`, Collection>;
 type DealRecord = SideFields<'buyer'> &
@@ -125,10 +124,9 @@ const handler = async () => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION.dealMoney,
+  ...trackedFunction(deals, 'dealMoney', handler),
   name: 'deal-money',
   description: 'Every 5 minutes: the commission per side of every deal, expected vs collected, from its payments',
   timeoutSeconds: 120,
-  handler: tracked(deals, 'dealMoney', handler),
   cronTriggerSettings: { pattern: '*/5 * * * *' },
 });

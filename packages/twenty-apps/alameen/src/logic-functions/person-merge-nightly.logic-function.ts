@@ -1,10 +1,9 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { crm } from 'src/command-center/modules/crm.module';
-import { LOGIC_FUNCTION_B64 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { failWhenNothingMerged, runPersonMerge } from 'src/jobs/person-merge-run';
-import { type Run, tracked } from 'src/running/track';
+import { type Run, trackedFunction } from 'src/running/track';
 
 const TIMEOUT_SECONDS = 300;
 
@@ -19,11 +18,10 @@ const handler = async (payload: { now?: string } | undefined, run: Run) => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION_B64.personMergeNightly,
+  ...trackedFunction(crm, 'personMergeNightly', handler),
   name: 'person-merge-nightly',
   description: 'Nightly: merge every set of people sharing a phone number',
   timeoutSeconds: TIMEOUT_SECONDS,
-  handler: tracked(crm, 'personMergeNightly', handler),
   // 03:07 worker local time, before the other nightly jobs (broker 03:17, 03:27, 03:30, match-nightly 03:47), so
   // they count the merged people once.
   cronTriggerSettings: { pattern: '7 3 * * *' },

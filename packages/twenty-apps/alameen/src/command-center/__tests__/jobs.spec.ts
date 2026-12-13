@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { defineModule, job } from 'src/command-center/contract';
-import { jobSpec, unregisteredJobs } from 'src/command-center/jobs';
+import { jobSpec, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
 import { discoverProcesses } from 'src/command-center/processes';
+import { trackedFunction, trackedJobOf } from 'src/running/track';
 
 const blank = { label: 'تجربة', pulse: 'private', events: {}, commands: {}, decisions: {}, reactions: {}, health: { functions: [] }, writes: [] } as const;
 const known = defineModule({
@@ -76,6 +77,22 @@ describe('background jobs check', () => {
     expect(unregisteredJobs([route], [], [known]).filter((line) => line.startsWith('job known.nightly'))).toEqual([
       'job known.nightly runs function fn-nightly, which is not a cron or trigger function of the build',
     ]);
+  });
+
+  // The planted "shown but untracked" job: registered, so every check above passes, yet its runs never show.
+  it('catches a shown job whose function is not built with trackedFunction, or is built as another job', () => {
+    const two = defineModule({ ...blank, id: 'two', jobs: { first: job('أول', { function: 'fn-first' }), second: job('تاني', { function: 'fn-second' }) } });
+    const work = async () => 'ok';
+    const first = trackedFunction(two, 'first', work);
+
+    expect(untrackedJobs([first, { universalIdentifier: 'fn-second', handler: work }], [two], trackedJobOf)).toEqual([
+      'job two.second is shown but its function is not built with trackedFunction',
+    ]);
+    expect(untrackedJobs([first, { universalIdentifier: 'fn-second', handler: first.handler }], [two], trackedJobOf)).toEqual([
+      'job two.second is shown but its function is tracked as two.first',
+    ]);
+    expect(untrackedJobs([first], [two], trackedJobOf)).toEqual(['job two.second is shown but no logic function file defines fn-second']);
+    expect(untrackedJobs([first, trackedFunction(two, 'second', work)], [two], trackedJobOf)).toEqual([]);
   });
 
   it('fails loudly when a place it scans has moved', () => {

@@ -1,10 +1,9 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { crm } from 'src/command-center/modules/crm.module';
-import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { BUDGET_SHARE, RECENT_LIMIT, runMatch } from 'src/jobs/match-run';
-import { type Run, tracked } from 'src/running/track';
+import { type Run, trackedFunction } from 'src/running/track';
 
 // Each run looks back three windows, so a run that was late or failed is covered by the next ones.
 export const RECENT_MINUTES = 15;
@@ -27,10 +26,9 @@ const handler = async (payload: { now?: string } | undefined, run: Run) => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION.matchRecent,
+  ...trackedFunction(crm, 'matchRecent', handler),
   name: 'match-recent',
   description: 'Every 5 minutes: match offers and wishes changed in the last 15 minutes',
   timeoutSeconds: TIMEOUT_SECONDS,
-  handler: tracked(crm, 'matchRecent', handler),
   cronTriggerSettings: { pattern: '*/5 * * * *' },
 });

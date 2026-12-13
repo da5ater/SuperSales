@@ -45,3 +45,24 @@ export const unregisteredJobs = (functions: readonly BuiltFunction[], processesF
   for (const [target, refs] of claims) if (refs.length > 1) problems.push(`${target} is registered by ${refs.length} jobs: ${refs.join(', ')}`);
   return problems;
 };
+
+// A logic function as its file defines it (the config defineLogicFunction got).
+export type LoadedFunction = { universalIdentifier: string; handler: unknown };
+
+// Every shown job that runs a logic function must be built by trackedFunction as that very job, or its runs would
+// never reach شغال دلوقتي while every registration check passes. `trackedJobOf` says which job a handler was
+// built for (src/running/track.ts), or null for a handler trackedFunction did not build.
+export const untrackedJobs = (
+  functions: readonly LoadedFunction[],
+  modules: readonly ModuleContract[],
+  trackedJobOf: (handler: unknown) => string | null,
+): string[] =>
+  allJobs(modules).flatMap(({ ref, spec }) => {
+    if (spec.lane !== 'shown' || !('function' in spec.runs)) return [];
+    const id = spec.runs.function;
+    const loaded = functions.find((f) => f.universalIdentifier === id);
+    if (!loaded) return [`job ${ref} is shown but no logic function file defines ${id}`];
+    const builtAs = trackedJobOf(loaded.handler);
+    if (builtAs === ref) return [];
+    return [`job ${ref} is shown but its function is ${builtAs ? `tracked as ${builtAs}` : 'not built with trackedFunction'}`];
+  });

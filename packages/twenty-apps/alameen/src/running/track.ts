@@ -2,7 +2,7 @@ import { type Api, type ModuleContract } from 'src/command-center/contract';
 import { uid } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 
-// The tracker behind شغال دلوقتي: a logic function wrapped in tracked() keeps one jobRun row current while it runs
+// The tracker behind شغال دلوقتي: a logic function built with trackedFunction() keeps one jobRun row current while it runs
 // (start, a beat every heartbeatSeconds, its step lines, how it ended) and learns from each write whether someone
 // asked it to stop. A job stops only where it looks: between its units of work it reads `run.stopRequested` or
 // calls `run.throwIfStopped()`. The tracker never fails the job: a write that fails is logged and the job goes on.
@@ -20,7 +20,7 @@ export type Run = {
 // The run of a job that is not tracked (a hidden lane, a per-edit trigger run, a test).
 export const NO_RUN: Run = { step: () => {}, stopRequested: false, throwIfStopped: () => {} };
 
-// Thrown by throwIfStopped; tracked() ends the run STOPPED and the function returns { stopped: true }.
+// Thrown by throwIfStopped; the tracker ends the run STOPPED and the function returns { stopped: true }.
 export class JobStopped extends Error {
   constructor() {
     super('stopped on request');
@@ -190,9 +190,17 @@ export const runTracked = async <R>(
   return result;
 };
 
-// Wraps a logic function's handler as job `key` of `module`. A hidden job, or a call `only` turns away (a nightly
-// function's per-edit trigger runs), runs untracked. `scope` names the record of a per-record trigger.
-export const tracked = <M extends ModuleContract, P, R>(
+// Which job each tracked handler runs as, so manifest.spec can check every shown job's function is built by
+// trackedFunction under its own job (src/command-center/jobs.ts untrackedJobs).
+const TRACKED_HANDLERS = new WeakMap<object, string>();
+export const trackedJobOf = (handler: unknown): string | null =>
+  (typeof handler === 'function' && TRACKED_HANDLERS.get(handler)) || null;
+
+// A logic function's identity and handler as job `key` of `module`, to spread into defineLogicFunction: the
+// universalIdentifier comes from the job's contract, so a function cannot be tracked as another job's. A hidden
+// job, or a call `only` turns away (a nightly function's per-edit trigger runs), runs untracked. `scope` names the
+// record of a per-record trigger.
+export const trackedFunction = <M extends ModuleContract, P, R>(
   module: M,
   key: keyof M['jobs'] & string,
   handler: (payload: P, run: Run) => Promise<R>,
@@ -200,8 +208,11 @@ export const tracked = <M extends ModuleContract, P, R>(
 ) => {
   const spec = module.jobs[key];
   const job: TrackedJob = { ref: `${module.id}.${key}`, module: module.id, label: spec.label, heartbeatSeconds: spec.heartbeatSeconds };
-  return async (payload: P): Promise<R | { stopped: true }> => {
+  if (!('function' in spec.runs)) throw new Error(`job ${job.ref} runs a process, not a logic function`);
+  const wrapped = async (payload: P): Promise<R | { stopped: true }> => {
     if (spec.lane === 'hidden' || (only && !only(payload))) return handler(payload, NO_RUN);
     return runTracked(createApi(), job, scope?.(payload) ?? null, (run) => handler(payload, run));
   };
+  TRACKED_HANDLERS.set(wrapped, job.ref);
+  return { universalIdentifier: spec.runs.function, handler: wrapped };
 };

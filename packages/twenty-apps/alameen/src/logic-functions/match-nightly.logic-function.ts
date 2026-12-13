@@ -1,10 +1,9 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { crm } from 'src/command-center/modules/crm.module';
-import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { BUDGET_SHARE, NIGHTLY_LIMIT, runMatch } from 'src/jobs/match-run';
-import { type Run, tracked } from 'src/running/track';
+import { type Run, trackedFunction } from 'src/running/track';
 
 const TIMEOUT_SECONDS = 300;
 const MAX_HOLD_SECONDS = 60;
@@ -27,11 +26,10 @@ const handler = async (payload: { now?: string; holdSeconds?: number } | undefin
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION.matchNightly,
+  ...trackedFunction(crm, 'matchNightly', handler),
   name: 'match-nightly',
   description: 'Nightly: match every live offer against every active wish',
   timeoutSeconds: TIMEOUT_SECONDS,
-  handler: tracked(crm, 'matchNightly', handler),
   // 03:47 worker local time, after the area roll-up. Off the five-minute job's ticks, so the two seldom
   // start together; when they overlap anyway, a create that meets the other's ids counts them as done.
   cronTriggerSettings: { pattern: '47 3 * * *' },

@@ -1,10 +1,9 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { deals } from 'src/command-center/modules/deals.module';
-import { LOGIC_FUNCTION_B12 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { planVariableRows } from 'src/jobs/variable-rows';
-import { tracked } from 'src/running/track';
+import { trackedFunction } from 'src/running/track';
 
 type Row = { id: string; variableId: string | null; shown: boolean } & Record<'dealId' | 'callId', string | null>;
 
@@ -42,10 +41,9 @@ const handler = async () => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION_B12.variableRows,
+  ...trackedFunction(deals, 'variableRows', handler),
   name: 'variable-rows',
   description: 'Every 5 minutes: hide the variable rows of trashed deals, calls and variables, show them again on restore',
   timeoutSeconds: 60,
-  handler: tracked(deals, 'variableRows', handler),
   cronTriggerSettings: { pattern: '*/5 * * * *' },
 });

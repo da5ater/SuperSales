@@ -3,7 +3,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 import { crm } from 'src/command-center/modules/crm.module';
 import { listingsAged } from 'src/command-center/crm/events';
 import { emitFromJob } from 'src/command-center/emit';
-import { LOGIC_FUNCTION, uid } from 'src/ids';
+import { uid } from 'src/ids';
 import { createApi, WITH_DELETED } from 'src/jobs/api';
 import {
   callAssignee,
@@ -17,7 +17,7 @@ import {
   type FreshnessTaskKind,
   type ListingStatus,
 } from 'src/jobs/freshness';
-import { tracked } from 'src/running/track';
+import { trackedFunction } from 'src/running/track';
 
 type Listing = { id: string; name: string | null; status: ListingStatus; lastConfirmedAt: string; ownerId: string | null };
 type Task = { id: string; createdAt: string; deletedAt: string | null };
@@ -178,11 +178,10 @@ const handler = async () => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION.listingFreshness,
+  ...trackedFunction(crm, 'listingFreshness', handler),
   name: 'listing-freshness',
   description: 'Daily: unconfirm, escalate and withdraw listings by how long ago they were last confirmed',
   timeoutSeconds: 120,
-  handler: tracked(crm, 'listingFreshness', handler),
   // 06:00 worker local time: the desktop's own clock, so the call tasks are there in the morning.
   cronTriggerSettings: { pattern: '0 6 * * *' },
 });

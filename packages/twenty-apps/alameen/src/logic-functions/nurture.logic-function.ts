@@ -1,10 +1,9 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { crm } from 'src/command-center/modules/crm.module';
-import { LOGIC_FUNCTION_B68 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { nurtureDays, planNurture, type NurturePerson } from 'src/jobs/nurture';
-import { tracked } from 'src/running/track';
+import { trackedFunction } from 'src/running/track';
 
 type PersonRow = Omit<NurturePerson, 'createdAt' | 'lastContactAt' | 'nurtureDueAt'> & {
   createdAt: string;
@@ -72,11 +71,10 @@ const handler = async (payload?: { now?: string }) => {
 };
 
 export default defineLogicFunction({
-  universalIdentifier: LOGIC_FUNCTION_B68.nurture,
+  ...trackedFunction(crm, 'nurture', handler),
   name: 'nurture',
   description: 'Daily: mark owners and past clients with no contact in NURTURE_DAYS for the monthly home-value message',
   timeoutSeconds: 120,
-  handler: tracked(crm, 'nurture', handler),
   // 06:45 worker local time, after lead-lifecycle: the list is ready in the morning.
   cronTriggerSettings: { pattern: '45 6 * * *' },
 });

@@ -6,10 +6,11 @@ import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type Reaction } from 'src/command-center/contract';
-import { unregisteredJobs } from 'src/command-center/jobs';
+import { allJobs, type LoadedFunction, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
 import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
 import { idField } from 'src/page-layouts/charts';
+import { trackedJobOf } from 'src/running/track';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
 const APP_PATH = join(__dirname, '../..');
@@ -417,6 +418,45 @@ describe('command center events', () => {
   // jobs would run unseen (src/command-center/jobs.ts; the planted cases are in jobs.spec.ts).
   it('registers every cron and trigger function, and every process the repo starts, as exactly one job', () => {
     expect(unregisteredJobs(manifest.logicFunctions, discoverProcesses(join(APP_PATH, '../../..')), MODULES)).toEqual([]);
+  });
+
+  // Every logic function file of the app, as defineLogicFunction got it, with its source.
+  const loadFunctions = async () => {
+    const dir = join(APP_PATH, 'src/logic-functions');
+    const files = readdirSync(dir).filter((file) => file.endsWith('.logic-function.ts'));
+    return Promise.all(
+      files.map(async (file) => ({
+        file: join(dir, file),
+        config: ((await import(join(dir, file))) as { default: { config: LoadedFunction } }).default.config,
+      })),
+    );
+  };
+
+  // Registration alone passes for a shown job whose function never calls the tracker: its runs would never show.
+  it('builds every shown job\'s function with trackedFunction, as that job', async () => {
+    const functions = await loadFunctions();
+    expect(functions.length).toBeGreaterThan(0);
+    expect(untrackedJobs(functions.map(({ config }) => config), MODULES, trackedJobOf)).toEqual([]);
+  });
+
+  // أوقف on a job that never looks would show بيوقف… until the job ends on its own. A stop: true job's function file,
+  // or a file it imports from src (the run code), must read run.stopRequested or call run.throwIfStopped().
+  it('checks for a stop in the run code of every job that offers أوقف', async () => {
+    const functions = await loadFunctions();
+    const sourceOf = (path: string) => readFileSync(path.endsWith('.ts') ? path : `${path}.ts`, 'utf8');
+    const unchecked = allJobs(MODULES).flatMap(({ ref, spec }) => {
+      if (!spec.stop || !('function' in spec.runs)) return [];
+      const id = spec.runs.function;
+      const found = functions.find(({ config }) => config.universalIdentifier === id);
+      if (!found) return [`${ref}: no file`];
+      const source = readFileSync(found.file, 'utf8');
+      const imported = [...source.matchAll(/from 'src\/([^']+)'/g)]
+        .map((match) => match[1])
+        .filter((path) => !path.startsWith('running/'))
+        .map((path) => sourceOf(join(APP_PATH, 'src', path)));
+      return [source, ...imported].some((text) => /\.(stopRequested|throwIfStopped)\b/.test(text)) ? [] : [ref];
+    });
+    expect(unchecked).toEqual([]);
   });
 
   // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for

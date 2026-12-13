@@ -149,7 +149,12 @@ alameen-backup timer and the desktop shell's sidecars. `manifest.spec.ts` runs `
 every job must run something that exists. `jobs.spec.ts` plants an unregistered cron function, sidecar file, timer
 and spawn and sees each caught.
 
-`tracked()` (`src/running/track.ts`) wraps every shown job's function. It keeps one `jobRun` row (التشغيلات, not
+`trackedFunction(module, key, handler)` (`src/running/track.ts`) builds every shown job's function: it returns
+the `universalIdentifier` (from the job's contract) and the wrapped `handler` to spread into
+`defineLogicFunction`, so a function cannot be tracked as another job. manifest.spec loads every logic function
+file and fails when a shown job's function was not built this way (`untrackedJobs()`, planted in `jobs.spec.ts`),
+and when a `stop: true` job's file and the src files it imports never read `stopRequested` or call
+`throwIfStopped`. It keeps one `jobRun` row (التشغيلات, not
 in the menu) per job, or per listing or post for post-upload and post-publish, under an id from the job, so a new
 run overwrites the last one (a nightly job keeps one row; a per-record job keeps one row per listing or post it
 ever ran on, and nothing deletes those): RUNNING at start (restored from the trash first), the job's step line and progress at most once every 2 s (the
