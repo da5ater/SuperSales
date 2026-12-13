@@ -6,6 +6,8 @@ import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type Reaction } from 'src/command-center/contract';
+import { unregisteredJobs } from 'src/command-center/jobs';
+import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
 import { idField } from 'src/page-layouts/charts';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
@@ -393,6 +395,12 @@ describe('command center events', () => {
 
     expect(scheduled.length).toBeGreaterThan(0);
     expect([...health].sort()).toEqual([...scheduled].sort());
+  });
+
+  // شغال دلوقتي names and stops runs by their job, so a background function or process outside every module's
+  // jobs would run unseen (src/command-center/jobs.ts; the planted cases are in jobs.spec.ts).
+  it('registers every cron and trigger function, and every process the repo starts, as exactly one job', () => {
+    expect(unregisteredJobs(manifest.logicFunctions, discoverProcesses(join(APP_PATH, '../../..')), MODULES)).toEqual([]);
   });
 
   // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for

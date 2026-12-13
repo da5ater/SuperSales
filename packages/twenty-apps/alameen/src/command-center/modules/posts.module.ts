@@ -1,4 +1,4 @@
-import { defineModule } from 'src/command-center/contract';
+import { defineModule, job } from 'src/command-center/contract';
 import { POSTS_DECISIONS } from 'src/command-center/posts/decisions';
 import { LOGIC_FUNCTION_B99 } from 'src/ids';
 
@@ -30,6 +30,11 @@ export const posts = defineModule({
     },
   },
   health: { functions: [] },
+  // One run per listing upload or per published post, each its own card.
+  jobs: {
+    postUpload: job('رفع ملفات البوست', { function: LOGIC_FUNCTION_B99.postUpload }, 30, { stop: true }),
+    postPublish: job('نشر البوست', { function: LOGIC_FUNCTION_B99.postPublish }, 30),
+  },
   writes: [
     'listing.postUpload', // post-upload
     'media.*', // post-upload: one media per uploaded file

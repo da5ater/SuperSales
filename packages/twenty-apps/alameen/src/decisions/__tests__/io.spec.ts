@@ -25,6 +25,7 @@ const fake = (approve: boolean | string = true) => {
     reactions: {},
     decisions: { 'thing.open': { label: 'شيء', urgency: 1, read: async () => [item], approve: { label: 'تمام', run: vi.fn(async () => approve) } } },
     health: { functions: [] },
+    jobs: {},
     writes: [],
   });
   const created: unknown[] = [];
