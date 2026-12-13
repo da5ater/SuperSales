@@ -21,6 +21,7 @@ const item = (recordId: string, over: Partial<DecisionItem> = {}): DecisionItem 
 const spec = (urgency: number): DecisionSpec => ({
   label: 'نوع',
   urgency,
+  access: { objects: [], fields: [], money: [] },
   read: async () => [],
   approve: { label: 'تمام', run: async () => true },
 });

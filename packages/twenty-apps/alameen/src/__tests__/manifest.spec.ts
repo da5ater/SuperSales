@@ -7,7 +7,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type Reaction } from 'src/command-center/contract';
 import { MODULES } from 'src/command-center/registry';
+import { APP_OBJECTS, MARKET, REPORTS, ROLE, uid } from 'src/ids';
 import { idField } from 'src/page-layouts/charts';
+import { APP_OBJECT_ACCESS, type AppObjectKey, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
+import { seatObjectAccess } from 'src/roles/build-role';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
 
 const APP_PATH = join(__dirname, '../..');
@@ -46,11 +49,22 @@ type Manifest = {
   logicFunctions: {
     universalIdentifier: string;
     name: string;
+    sourceHandlerPath?: string;
+    httpRouteTriggerSettings?: { path: string; isAuthRequired?: boolean };
     databaseEventTriggerSettings?: { eventName: string; updatedFields?: string[] };
     cronTriggerSettings?: { pattern: string };
   }[];
-  pageLayouts?: { name: string; type: string; objectUniversalIdentifier: string; tabs?: Tab[] }[];
+  pageLayouts?: { universalIdentifier: string; name: string; type: string; objectUniversalIdentifier: string; tabs?: Tab[] }[];
   pageLayoutTabs?: Tab[];
+  roles: Role[];
+};
+type Role = {
+  universalIdentifier: string;
+  label: string;
+  [flag: `can${string}`]: boolean | undefined;
+  objectPermissions?: ({ objectUniversalIdentifier: string } & Record<string, unknown>)[];
+  fieldPermissions?: { objectUniversalIdentifier: string; fieldUniversalIdentifier: string; canReadFieldValue?: boolean; canUpdateFieldValue?: boolean }[];
+  permissionFlagUniversalIdentifiers?: string[];
 };
 type Tab = {
   title: string;
@@ -504,3 +518,143 @@ describe('pulse audience', () => {
 // Plural object names in mutations, back to the singular the writes list uses.
 const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal' };
 
+
+// #82: the team's roles (src/roles). Permissions are the one place a mistake leaks money, so each rule of the design
+// is checked against the built manifest, not the tables alone.
+describe('roles', () => {
+  const SEAT_ROLE: Record<Seat, string> = { salesperson: ROLE.salesperson, partner: ROLE.partner };
+  const roleOf = (seat: Seat) => manifest.roles.find((r) => r.universalIdentifier === SEAT_ROLE[seat])!;
+  const appRole = () => manifest.roles.find((r) => r.universalIdentifier === uid('role.default'))!;
+  // An object's own fields do not repeat its id in the manifest.
+  const allFields = () => [...manifest.objects.flatMap((o) => o.fields.map((f) => ({ ...f, objectUniversalIdentifier: o.universalIdentifier }))), ...manifest.fields];
+  const access = (seat: Seat, object: string) => seatObjectAccess(seat).find((row) => row.object === object)?.access;
+  const restricted = (seat: Seat) => new Set(RESTRICTED_FIELDS[seat].map(({ field }) => field));
+
+  it('classifies every object of the app exactly once', () => {
+    const declared = (Object.keys(APP_OBJECTS) as AppObjectKey[]).map((key) => APP_OBJECTS[key].object);
+
+    expect([...declared].sort()).toEqual(manifest.objects.map((o) => o.universalIdentifier).sort());
+    expect(Object.keys(APP_OBJECT_ACCESS).sort()).toEqual(Object.keys(APP_OBJECTS).sort());
+  });
+
+  it('gives each seat nothing by default and an explicit row with all four rights for every non-system object', () => {
+    for (const seat of SEATS) {
+      const role = roleOf(seat);
+      expect(role, seat).toBeDefined();
+      expect(role, seat).toMatchObject({
+        canReadAllObjectRecords: false,
+        canUpdateAllObjectRecords: false,
+        canSoftDeleteAllObjectRecords: false,
+        canDestroyAllObjectRecords: false,
+        canUpdateAllSettings: false,
+        canAccessAllTools: false,
+        canBeAssignedToUsers: true,
+        canBeAssignedToAgents: false,
+        canBeAssignedToApiKeys: false,
+      });
+      expect(role.permissionFlagUniversalIdentifiers ?? [], seat).toEqual([]);
+      const rows = role.objectPermissions ?? [];
+      const wanted = seatObjectAccess(seat).map(({ object }) => object);
+      expect(rows.map((r) => r.objectUniversalIdentifier).sort(), seat).toEqual([...wanted].sort());
+      expect(wanted, seat).toEqual(expect.arrayContaining(manifest.objects.map((o) => o.universalIdentifier)));
+      for (const row of rows) {
+        for (const right of ['canReadObjectRecords', 'canUpdateObjectRecords', 'canSoftDeleteObjectRecords', 'canDestroyObjectRecords']) {
+          expect(typeof row[right], `${seat} ${row.objectUniversalIdentifier} ${right}`).toBe('boolean');
+        }
+        expect([row.canSoftDeleteObjectRecords, row.canDestroyObjectRecords], `${seat} ${row.objectUniversalIdentifier}`).toEqual([false, false]);
+      }
+    }
+  });
+
+  it('keeps the money objects from the salesperson and gives them to the partner', () => {
+    for (const key of ['deal', 'dealPayment', 'dealVariable', 'sighting', 'post', 'postStat', 'opsEvent'] as const) {
+      expect(access('salesperson', APP_OBJECTS[key].object), key).toBe('none');
+    }
+    for (const key of ['deal', 'dealPayment'] as const) expect(access('partner', APP_OBJECTS[key].object), key).toBe('edit');
+  });
+
+  it('does not let anyone be given the app role', () => {
+    expect(appRole()).toMatchObject({ canBeAssignedToUsers: false, canBeAssignedToAgents: false, canBeAssignedToApiKeys: false });
+  });
+
+  // A new money field on something he reads fails here until someone decides whether he may see it.
+  it('restricts every money field the salesperson can read, or says why he may see it', () => {
+    const MONEY = /price|amount|percent|share|commission|collected|fee|estimate|owed|reward|cost|paid|deposit|balance|profit|discount|budget/i;
+    const maySee = new Set(SALESPERSON_MAY_SEE.map(({ field }) => field));
+    const hidden = restricted('salesperson');
+    const open = allFields()
+      .filter((f) => !['RELATION', 'MORPH_RELATION'].includes(f.type) && (f.type === 'CURRENCY' || MONEY.test(f.name)))
+      .filter((f) => access('salesperson', f.objectUniversalIdentifier) !== 'none')
+      .filter((f) => !hidden.has(f.universalIdentifier) && !maySee.has(f.universalIdentifier))
+      .map((f) => f.name);
+
+    expect(open).toEqual([]);
+    expect(SALESPERSON_MAY_SEE.filter(({ field }) => hidden.has(field))).toEqual([]);
+    const known = new Set(allFields().map((f) => f.universalIdentifier));
+    expect(SALESPERSON_MAY_SEE.filter(({ field }) => !known.has(field))).toEqual([]);
+  });
+
+  it('restricts only fields that exist on their object and that Twenty can hide', () => {
+    const labelFields = new Set([
+      ...manifest.objects.map((o) => o.labelIdentifierFieldMetadataUniversalIdentifier),
+      ...Object.values(STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS).map((o) => (o.fields as Record<string, { universalIdentifier: string }>).name?.universalIdentifier),
+    ]);
+    for (const seat of SEATS) {
+      const role = roleOf(seat);
+      for (const { object, field } of RESTRICTED_FIELDS[seat]) {
+        expect(allFields().some((f) => f.universalIdentifier === field && f.objectUniversalIdentifier === object), `${seat} ${field}`).toBe(true);
+        expect(labelFields.has(field), `${seat} ${field} is a label field`).toBe(false);
+        expect(access(seat, object), `${seat} ${field}: a restriction on an object the seat cannot read`).not.toBe('none');
+      }
+      expect((role.fieldPermissions ?? []).map((f) => [f.fieldUniversalIdentifier, f.canReadFieldValue, f.canUpdateFieldValue])).toEqual(
+        RESTRICTED_FIELDS[seat].map(({ field }) => [field, false, false]),
+      );
+    }
+  });
+
+  // An app route runs with the app role, which reads everything; only the viewer gate keeps it to the caller's.
+  // Twenty runs every route with the caller's role; a route a person's page calls reads that role first so it can
+  // leave out what the person can't read instead of failing. A route only a machine calls needs no such answer.
+  const MACHINE_ROUTES: Record<string, string> = {
+    'group-posts': 'the group reader posts batches, not a page a person opens; Twenty refuses a role that cannot write groups',
+  };
+  it('gates every route a person calls on the caller\'s role', () => {
+    const routes = manifest.logicFunctions.filter((f) => f.httpRouteTriggerSettings);
+
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) {
+      expect(route.httpRouteTriggerSettings?.isAuthRequired, route.name).toBe(true);
+      if (route.name in MACHINE_ROUTES) continue;
+      expect(readFileSync(join(APP_PATH, route.sourceHandlerPath!), 'utf8'), route.name).toContain('readViewerAccess(');
+    }
+    expect(Object.keys(MACHINE_ROUTES).filter((name) => !routes.some((route) => route.name === name))).toEqual([]);
+  });
+
+  // Mohamed's pages: a widget the salesperson can read must say why, or he sees numbers there.
+  it('shows the salesperson only lock cards, or a reason, on the manager\'s pages', () => {
+    const SALESPERSON_MAY_SEE_WIDGET: Record<string, string> = {
+      'عروض متاحة': 'a count of listings, which he sees in the listings table anyway; no money',
+      'عروض محتاجة تأكيد': 'the same, a count of listings',
+      'العروض حسب الحالة': 'the same, listings by status',
+    };
+    const hidden = restricted('salesperson');
+    const fieldsOf = (node: unknown): string[] =>
+      Array.isArray(node) ? node.flatMap(fieldsOf) : node !== null && typeof node === 'object'
+        ? Object.entries(node).flatMap(([key, value]) => (/fieldMetadataUniversalIdentifier$/i.test(key) && typeof value === 'string' ? [value] : fieldsOf(value)))
+        : [];
+    const shown = [MARKET.page, REPORTS.money.page].flatMap((page) =>
+      (manifest.pageLayouts ?? []).find((l) => l.universalIdentifier === page)!.tabs!.flatMap((tab) => tab.widgets ?? []),
+    );
+
+    expect(shown.length).toBeGreaterThan(0);
+    const leaks = shown
+      .filter((w) => access('salesperson', w.objectUniversalIdentifier!) !== 'none')
+      .filter((w) => !fieldsOf(w.configuration).some((field) => hidden.has(field)))
+      .filter((w) => !(w.title in SALESPERSON_MAY_SEE_WIDGET))
+      .map((w) => w.title);
+    expect(leaks).toEqual([]);
+
+    const money = (manifest.pageLayouts ?? []).find((l) => l.universalIdentifier === REPORTS.money.page)!.tabs!.flatMap((tab) => tab.widgets ?? []);
+    for (const widget of money) expect(access('partner', widget.objectUniversalIdentifier!), widget.title).not.toBe('none');
+  });
+});

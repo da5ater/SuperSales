@@ -164,7 +164,7 @@ fi
 "$DEV_DIR/app.sh" || die "alameen app install failed (see above)"
 
 # Our own sample data, Dad's login and CALL_ASSIGNEE_EMAIL. Idempotent: a rerun creates nothing.
-seeded="$(node "$DEV_DIR/seed.mjs" 2>"$RUN_DIR/seed.log")" || { cat "$RUN_DIR/seed.log" >&2; die "seed.mjs failed (log: $RUN_DIR/seed.log)"; }
+seeded="$(ALAMEEN_TEST_LOGINS=1 node "$DEV_DIR/seed.mjs" 2>"$RUN_DIR/seed.log")" || { cat "$RUN_DIR/seed.log" >&2; die "seed.mjs failed (log: $RUN_DIR/seed.log)"; }
 log "sample data: $seeded"
 
 # Twenty's server admin (Settings > Admin Panel) is whoever signed up first, which is the hidden test login.

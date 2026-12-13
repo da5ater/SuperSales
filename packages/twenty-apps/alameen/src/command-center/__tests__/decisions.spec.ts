@@ -187,6 +187,16 @@ describe('match.new', () => {
     expect((await CRM_DECISIONS['match.new'].read(api, NOW)).map((i) => i.recordId)).toEqual(['kept']);
   });
 
+  it('gives a role that cannot read sightings its listing matches, and fails on any other error', async () => {
+    const listing = { id: 'l', name: 'شقة', askingPrice: money(3_000_000) };
+    const rows = [match({ id: 'on-listing', listing }), match({ id: 'on-sighting' })];
+    const refusing = (message: string) =>
+      ({ readAll: vi.fn(async (_plural: string, fields: string) => (fields.includes('sighting') ? Promise.reject(new Error(message)) : rows)) }) as unknown as Api;
+
+    expect((await CRM_DECISIONS['match.new'].read(refusing('GraphQL: PERMISSION_DENIED'), NOW)).map((i) => i.recordId)).toEqual(['on-listing']);
+    await expect(CRM_DECISIONS['match.new'].read(refusing('network down'), NOW)).rejects.toThrow('network down');
+  });
+
   it('offers a match only while it is new, logging a sighting match in no offered log', async () => {
     const { api, written } = fakeApi({ matches: [{ id: 'm', name: 'سمير ← بوست', buyerId: 'b', listingId: null }] });
     expect(await CRM_DECISIONS['match.new'].approve!.run(api, 'm', NOW)).toBe(true);

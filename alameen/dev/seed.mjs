@@ -8,16 +8,18 @@
 // created, so the stale listing gets its call task. Everything after the sign-ups goes through the
 // workspace's dev API key (workspace-key.sh), so a rerun signs nobody in. The English verify login
 // (accounts.json `verify`, an Admin) joins the same way once, so verify runs never touch Mohamed's or Dad's
-// language. Each member starts in its accounts.json locale; a workspace made before Arabic was the default is
-// moved to it once (marker .run/arabic-default-<workspaceId>), so a later English pick in the app stays.
+// language. On a dev stack only (ALAMEEN_TEST_LOGINS=1, set by up.sh) the agent joins too and each joiner gets
+// its accounts.json role: Dad شريك, the agent مندوب (#82).
+// Each member starts in its accounts.json locale; a workspace made before Arabic was the default is moved to it
+// once (marker .run/arabic-default-<workspaceId>), so a later English pick in the app stays.
 // Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs and writes nothing)
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
+import { appUid } from './app-id.mjs';
 import { sampleId } from './sample-id.mjs';
 
 const DEV = dirname(fileURLToPath(import.meta.url));
@@ -128,31 +130,38 @@ const joinByInvite = async (workspace, person) => {
     { e: person.email, p: person.password, h: workspace.inviteHash, w: workspace.id, l: person.locale });
   await finishOnboarding(await tokensFrom(signUpInWorkspace.loginToken.token), person);
 };
+// The desktop app and the server deploy run this script on the family's real workspace: the agent test login (a
+// known password) and the app's team roles are given only on a dev stack, where up.sh sets ALAMEEN_TEST_LOGINS=1.
+// On a real workspace Mohamed gives the roles in Settings > Members (#82).
+const TEST_LOGINS = process.env.ALAMEEN_TEST_LOGINS === '1';
+// Everyone but Mohamed joins through the invite link: Dad, the agent (dev only) and the verify login.
+const JOINERS = [ours.dad, TEST_LOGINS ? ours.agent : null, ours.verify].filter(Boolean);
 let present = await members();
 let ownerToken;
-if (!present.has(ours.dad.email) || !present.has(ours.verify.email)) {
+if (JOINERS.some((person) => !present.has(person.email))) {
   ownerToken = await signIn(ours.owner);
   const workspace = (await finishOnboarding(ownerToken, ours.owner)).currentWorkspace;
   if (workspace.id !== WORKSPACE) throw new Error(`${ours.owner.email} signs into "${workspace.displayName}" ${workspace.id}, expected ${ours.workspace} ${WORKSPACE}`);
-  if (!present.has(ours.dad.email)) {
-    await joinByInvite(workspace, ours.dad);
-    said.push(`${ours.owner.email} finished onboarding, ${ours.dad.email} joined through the invite link`);
-  }
-  if (!present.has(ours.verify.email)) {
-    await joinByInvite(workspace, ours.verify);
-    said.push(`${ours.verify.email} joined, in ${ours.verify.locale}`);
+  for (const person of JOINERS.filter((p) => !present.has(p.email))) {
+    await joinByInvite(workspace, person);
+    said.push(`${person.email} joined through the invite link, in ${person.locale}`);
   }
   present = await members();
 }
 
-// The verify login's role, checked apart from its join, so a grant that failed after the join is retried.
-const role = (await metadata('{ getRoles { id label workspaceMembers { id } } }')).getRoles.find((r) => r.label === ours.verify.role);
-if (!role) throw new Error(`no role "${ours.verify.role}" in ${ours.workspace}`);
-if (!role.workspaceMembers.some((m) => m.id === present.get(ours.verify.email))) {
+// Each account's role, checked apart from its join, so a grant that failed after the join is retried. A role named
+// "role.<key>" is one of the app's (src/roles), found by its universalIdentifier uid(key), since a label can be
+// edited in Settings; any other name is one of Twenty's own roles, by label (Admin).
+const roles = (await metadata('{ getRoles { id label universalIdentifier workspaceMembers { id } } }')).getRoles;
+for (const person of JOINERS.filter((p) => p.role && (TEST_LOGINS || !p.role.startsWith('role.')))) {
+  const role = person.role.startsWith('role.') ? roles.find((r) => r.universalIdentifier === appUid(person.role)) : roles.find((r) => r.label === person.role);
+  if (!role) throw new Error(`no role "${person.role}" in ${ours.workspace}${person.role.startsWith('role.') ? ': is the app installed (alameen/dev/app.sh)?' : ''}`);
+  if (role.workspaceMembers.some((m) => m.id === present.get(person.email))) continue;
   // A role change needs a signed-in user other than the member (role.resolver.ts updateWorkspaceMemberRole).
-  await call('metadata', ownerToken ?? (await signIn(ours.owner)), 'mutation($m: UUID!, $r: UUID!) { updateWorkspaceMemberRole(workspaceMemberId: $m, roleId: $r) { id } }',
-    { m: present.get(ours.verify.email), r: role.id });
-  said.push(`${ours.verify.email} is now ${role.label}`);
+  ownerToken ??= await signIn(ours.owner);
+  await call('metadata', ownerToken, 'mutation($m: UUID!, $r: UUID!) { updateWorkspaceMemberRole(workspaceMemberId: $m, roleId: $r) { id } }',
+    { m: present.get(person.email), r: role.id });
+  said.push(`${person.email} is now ${role.label}`);
 }
 
 // Once per workspace: Mohamed and Dad in their accounts.json language. Never again, so a later pick stays.
@@ -244,15 +253,7 @@ const scene = ([r, g, b]) => {
   header.set([8, 2, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 };
-// The app's universalIdentifier of Media.file: uid('media.file') in src/ids.ts, a UUID v5 under the app's id.
-const uuidV5 = (name, namespace) => {
-  const h = createHash('sha1').update(Buffer.from(namespace.replace(/-/g, ''), 'hex')).update(name).digest();
-  h[6] = (h[6] & 0x0f) | 0x50;
-  h[8] = (h[8] & 0x3f) | 0x80;
-  const x = h.subarray(0, 16).toString('hex');
-  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
-};
-const MEDIA_FILE_FIELD = uuidV5('media.file', '723f1765-8d4f-4f03-b568-12cbc34d2d2c');
+const MEDIA_FILE_FIELD = appUid('media.file');
 const photo = (key, name, shot, rgb, sortOrder = 1, bytes = png(rgb)) => ({
   id: MEDIA[key], name, kind: 'PHOTO', stage: 'EDITED', shot, sortOrder, visibility: 'PUBLIC', listingId: LISTING.flat, png: { bytes, label: `${key}.png` },
 });

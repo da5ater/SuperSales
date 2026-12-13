@@ -4,6 +4,7 @@
 import { type DecisionItem, type DecisionSpec, type Price } from 'src/command-center/contract';
 import { isolate } from 'src/command-center/emit';
 import { postUrl } from 'src/groups/ingest';
+import { GROUP, GROUP_POST, WISH } from 'src/ids';
 import { type Money } from 'src/jobs/api';
 
 const REPLY_WITHIN_MS = 2 * 60 * 60 * 1000;
@@ -61,6 +62,7 @@ export const GROUPS_DECISIONS: Record<'request.nudge', DecisionSpec> = {
   'request.nudge': {
     label: 'طلب من جروب',
     urgency: 3,
+    access: { objects: [GROUP_POST.object, GROUP.object, WISH.object], fields: [], money: [{ object: WISH.object, field: WISH.field.budgetMax }] },
     approve: {
       label: 'رديت',
       // Guarded on the post still waiting: of two clicks, or a click after someone marked it by hand, one writes.
