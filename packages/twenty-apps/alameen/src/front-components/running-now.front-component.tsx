@@ -55,10 +55,14 @@ const RunningNow = () => {
 
   const load = useCallback(async () => {
     const loadId = ++latestLoad.current;
+    const loadStartedAt = Date.now();
     try {
       const answer = await callRoute<{ now: string; runs: RunCard[] }>('/running', {});
       if (loadId !== latestLoad.current) return;
       failing.current = false;
+      // The answer holds every beat written before this load started, so an event heard before then says nothing
+      // more; kept, the event of a write to a dead run (its creation, a stop request) would make it look alive.
+      setHeard((current) => new Map([...current].filter(([, heardAt]) => heardAt >= loadStartedAt)));
       setSkew(Date.parse(answer.now) - Date.now());
       setRuns(answer.runs);
     } catch (error) {
