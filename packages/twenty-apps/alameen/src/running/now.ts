@@ -17,6 +17,7 @@ export type RunRow = {
   status: 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED';
   step: string | null;
   progress: number | null;
+  runId: string | null;
   startedAt: string | null;
   heartbeatAt: string | null;
   finishedAt: string | null;

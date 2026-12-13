@@ -47,6 +47,17 @@ export default defineObject({
     nullable(F.stopRequestedAt, 'stopRequestedAt', FieldType.DATE_TIME, 'اتطلب يقف امتى', 'IconPlayerStop'),
     nullable(F.stopRequestedBy, 'stopRequestedBy', FieldType.TEXT, 'مين طلب يقف', 'IconUser'),
     nullable(F.error, 'error', FieldType.TEXT, 'الغلط', 'IconAlertTriangle'),
+    // Which run holds the row now: every write of a run and every stop is guarded on it. Not startedAt: Twenty 2.9
+    // turns a DATE_TIME eq filter into a range whose table alias is wrong on an app object (missing FROM-clause).
+    {
+      universalIdentifier: F.runId,
+      name: 'runId',
+      type: FieldType.UUID,
+      label: 'رقم التشغيلة',
+      icon: 'IconId',
+      isNullable: true,
+      defaultValue: null,
+    },
     ...arabicDefaultFields(F),
   ],
 });

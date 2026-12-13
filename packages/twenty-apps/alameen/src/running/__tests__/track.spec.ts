@@ -7,7 +7,7 @@ const job: TrackedJob = { ref: 'crm.matchNightly', module: 'crm', label: 'مطا
 // A jobRun table of one row, the way the tracker reaches it: create, restore, guarded update.
 const fakeApi = ({ existing = false, failing = false } = {}) => {
   const state = { row: null as Record<string, unknown> | null, stopRequestedAt: null as string | null, writes: [] as Record<string, unknown>[], restored: 0 };
-  if (existing) state.row = { startedAt: 'old' };
+  if (existing) state.row = { runId: 'old' };
   const api = {
     createMany: vi.fn(async (_singular: string, _plural: string, rows: readonly Record<string, unknown>[]) => {
       if (failing) throw new Error('GraphQL graphql 500: down');
@@ -22,8 +22,8 @@ const fakeApi = ({ existing = false, failing = false } = {}) => {
         return { restoreJobRuns: [] };
       }
       const data = variables.data as Record<string, unknown>;
-      const startedAt = /startedAt: \{ eq: "([^"]+)" \}/.exec(query)?.[1];
-      if (!state.row || (startedAt && state.row.startedAt !== startedAt)) return { updateJobRuns: [] };
+      const runId = /runId: \{ eq: "([^"]+)" \}/.exec(query)?.[1];
+      if (!state.row || (runId && state.row.runId !== runId)) return { updateJobRuns: [] };
       state.row = { ...state.row, ...data };
       state.writes.push(data);
       return { updateJobRuns: [{ id: 'x', stopRequestedAt: state.stopRequestedAt }] };
@@ -154,11 +154,11 @@ describe('tracked runs', () => {
     const { api, state } = fakeApi();
     const done = runTracked(api, job, null, async () => {
       await vi.advanceTimersByTimeAsync(1);
-      state.row = { ...state.row, startedAt: 'newer', status: 'RUNNING' };
+      state.row = { ...state.row, runId: 'newer', status: 'RUNNING' };
       return 'ok';
     });
     await done;
-    expect(state.row).toMatchObject({ startedAt: 'newer', status: 'RUNNING' });
+    expect(state.row).toMatchObject({ runId: 'newer', status: 'RUNNING' });
   });
 });
 

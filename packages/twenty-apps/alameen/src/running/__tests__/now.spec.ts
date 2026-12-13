@@ -24,6 +24,7 @@ const crm = defineModule({
   },
 });
 
+const RUN = '00000000-0000-4000-8000-00000000000a';
 const row = (over: Partial<RunRow> = {}): RunRow => ({
   id: ID,
   name: 'مطابقة كل العروض بالليل',
@@ -32,6 +33,7 @@ const row = (over: Partial<RunRow> = {}): RunRow => ({
   status: 'RUNNING',
   step: 'بطابق 300 من 1200',
   progress: 25,
+  runId: RUN,
   startedAt: ago(120),
   heartbeatAt: ago(10),
   finishedAt: null,
@@ -125,28 +127,28 @@ describe('running now routes', () => {
 
   it('asks only the run the person saw, and writes who asked', async () => {
     const { api, updates } = fakeApi(row());
-    expect(await requestStop(api, [crm], { id: ID, startedAt: ago(120) }, 'محمد', new Date(NOW))).toEqual({ ok: true });
-    expect(updates[0].query).toContain('status: { eq: RUNNING }, stopRequestedAt: { is: NULL }');
+    expect(await requestStop(api, [crm], { id: ID, runId: RUN }, 'محمد', new Date(NOW))).toEqual({ ok: true });
+    expect(updates[0].query).toContain(`runId: { eq: "${RUN}" }, status: { eq: RUNNING }`);
     expect(updates[0].data).toEqual({ stopRequestedAt: new Date(NOW).toISOString(), stopRequestedBy: 'محمد' });
   });
 
   it('answers ok:false for a run that ended or a newer run replaced', async () => {
-    expect(await requestStop(fakeApi(row({ status: 'DONE' })).api, [crm], { id: ID, startedAt: ago(120) }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
-    const replaced = fakeApi(row({ startedAt: ago(5) }));
-    expect(await requestStop(replaced.api, [crm], { id: ID, startedAt: ago(120) }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
+    expect(await requestStop(fakeApi(row({ status: 'DONE' })).api, [crm], { id: ID, runId: RUN }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
+    const replaced = fakeApi(row({ runId: '00000000-0000-4000-8000-00000000000b' }));
+    expect(await requestStop(replaced.api, [crm], { id: ID, runId: RUN }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
     expect(replaced.updates).toEqual([]);
   });
 
   it('refuses a run that stopped beating, since nothing is left to read the stop', async () => {
     const dead = fakeApi(row({ heartbeatAt: ago(61) }));
-    expect(await requestStop(dead.api, [crm], { id: ID, startedAt: ago(120) }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
+    expect(await requestStop(dead.api, [crm], { id: ID, runId: RUN }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
     expect(dead.updates).toEqual([]);
   });
 
   it('refuses a job that cannot stop between its units, and a malformed id', async () => {
     const office = fakeApi(row({ jobKey: 'crm.officeNightly' }));
-    expect(await requestStop(office.api, [crm], { id: ID, startedAt: ago(120) }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
+    expect(await requestStop(office.api, [crm], { id: ID, runId: RUN }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
     expect(office.updates).toEqual([]);
-    expect(await requestStop(fakeApi(row()).api, [crm], { id: 'x") { id } }', startedAt: ago(120) }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
+    expect(await requestStop(fakeApi(row()).api, [crm], { id: 'x") { id } }', runId: RUN }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
   });
 });

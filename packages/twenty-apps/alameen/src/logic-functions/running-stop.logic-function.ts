@@ -8,14 +8,14 @@ import { userName } from 'src/pulse/io';
 import { userIdOfToken } from 'src/pulse/new-listings';
 import { requestStop, type StopAnswer } from 'src/running/io';
 
-// POST /s/running/stop `{ id, startedAt }`: the signed-in user pressed أوقف on that run. The name written as who
+// POST /s/running/stop `{ id, runId }`: the signed-in user pressed أوقف on that run. The name written as who
 // asked comes from the route's own access token, never the body.
-const handler = async (event: RoutePayload<{ id?: unknown; startedAt?: unknown }>): Promise<StopAnswer> => {
-  const { id, startedAt } = event.body ?? {};
+const handler = async (event: RoutePayload<{ id?: unknown; runId?: unknown }>): Promise<StopAnswer> => {
+  const { id, runId } = event.body ?? {};
   const userId = userIdOfToken(process.env.TWENTY_APP_ACCESS_TOKEN);
-  if (typeof id !== 'string' || typeof startedAt !== 'string' || !userId) return { ok: false, reason: 'الطلب مش مظبوط' };
+  if (typeof id !== 'string' || typeof runId !== 'string' || !userId) return { ok: false, reason: 'الطلب مش مظبوط' };
   const api = createApi();
-  return requestStop(api, MODULES, { id, startedAt }, (await userName(api, userId)) || 'حد', new Date());
+  return requestStop(api, MODULES, { id, runId }, (await userName(api, userId)) || 'حد', new Date());
 };
 
 export default defineLogicFunction({

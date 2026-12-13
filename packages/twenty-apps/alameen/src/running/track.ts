@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { type Api, type ModuleContract } from 'src/command-center/contract';
 import { uid } from 'src/ids';
 import { createApi } from 'src/jobs/api';
@@ -49,6 +51,7 @@ export const startRow = (job: TrackedJob, scope: string | null, now: Date) => ({
   status: 'RUNNING' as RunStatus,
   step: null,
   progress: null,
+  runId: randomUUID(),
   startedAt: now.toISOString(),
   heartbeatAt: now.toISOString(),
   finishedAt: null,
@@ -114,11 +117,11 @@ export const runTracked = async <R>(
     });
     return writes;
   };
-  // Guarded on this run's startedAt: once a newer run of the job has taken the row, this one writes nothing.
+  // Guarded on this run's runId: once a newer run of the job has taken the row, this one writes nothing.
   const update = (what: string, data: Record<string, unknown>) =>
     queue(what, async () => {
       const result = await api.gql<{ updateJobRuns: { id: string; stopRequestedAt: string | null }[] }>(
-        `mutation($data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: "${row.id}" }, startedAt: { eq: "${row.startedAt}" } }, data: $data) { id stopRequestedAt } }`,
+        `mutation($data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: "${row.id}" }, runId: { eq: "${row.runId}" } }, data: $data) { id stopRequestedAt } }`,
         { data },
       );
       stopRequestedAt = result.updateJobRuns[0]?.stopRequestedAt ?? stopRequestedAt;

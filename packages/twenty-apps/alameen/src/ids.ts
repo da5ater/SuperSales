@@ -627,6 +627,7 @@ export const JOB_RUN = objectIds('jobRun', [
   'stopRequestedAt',
   'stopRequestedBy',
   'error',
+  'runId',
 ]);
 export const LOGIC_FUNCTION_B17 = {
   running: uid('logicFunction.running'),

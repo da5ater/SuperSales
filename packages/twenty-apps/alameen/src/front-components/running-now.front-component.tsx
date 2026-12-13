@@ -109,7 +109,7 @@ const RunningNow = () => {
   const askStop = async (run: RunCard) => {
     setRuns((current) => current?.map((item) => (item.id === run.id ? { ...item, stopRequestedAt: new Date().toISOString() } : item)) ?? current);
     try {
-      const answer = await callRoute<{ ok: boolean; reason?: string }>('/running/stop', { id: run.id, startedAt: run.startedAt });
+      const answer = await callRoute<{ ok: boolean; reason?: string }>('/running/stop', { id: run.id, runId: run.runId });
       if (!answer.ok) {
         enqueueSnackbar({ message: answer.reason ?? 'مقدرتش أوقفها', variant: 'warning' });
         reload.current();
