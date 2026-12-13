@@ -95,7 +95,7 @@ const PROPERTIES = {
   landMahalla250: ['BUILDING_LAND', 'mahalla', 250, 'SALE', 1_250_000],
   flatGalaaRent: ['APARTMENT', 'galaa', 120, 'RENT', 4_000],
   flatStationRent: ['APARTMENT', 'station', 90, 'RENT', 3_000],
-  flatCornicheRent: ['APARTMENT', 'corniche', 150, 'RENT', 6_500],
+  flatCornicheRent: ['APARTMENT', 'corniche', 145, 'RENT', 6_500],
   shopGalaaRent: ['SHOP', 'galaa', 35, 'RENT', 5_000],
   flatMaahadRent: ['APARTMENT', 'maahad', 110, 'RENT', 3_500],
   houseShabasRent: ['HOUSE', 'shabas', 180, 'RENT', 2_500],
@@ -113,7 +113,7 @@ const PROPERTIES = {
   shopCorniche60: ['SHOP', 'corniche', 60, 'SALE', 1_500_000],
   flatStation120: ['APARTMENT', 'station', 120, 'SALE', 1_550_000],
   flatGalaa160: ['APARTMENT', 'galaa', 160, 'SALE', 2_250_000],
-  flatStationRent2: ['APARTMENT', 'station', 100, 'RENT', 3_200],
+  flatStationRent2: ['APARTMENT', 'station', 105, 'RENT', 3_200],
   buildingGalaa300: ['BUILDING', 'galaa', 300, 'SALE', 6_500_000],
 };
 
@@ -251,7 +251,8 @@ export const desouqSample = ({ daysAgo, egp, phone }) => {
     listings: Object.entries(LISTINGS).map(([key, [propertyKey, owner, listed, confirmed, extra = {}]]) => ({
       id: listing(key), name: listingName(key), propertyId: property(propertyKey), ownerId: person(owner),
       dealType: PROPERTIES[propertyKey][3], status: 'AVAILABLE', askingPrice: egp(PROPERTIES[propertyKey][4]),
-      listedAt: daysAgo(listed), lastConfirmedAt: daysAgo(confirmed), ...extra,
+      // Made the day it was listed, so the 48-hour جديد strip holds only what a test adds, not the whole sample.
+      createdAt: daysAgo(listed), listedAt: daysAgo(listed), lastConfirmedAt: daysAgo(confirmed), ...extra,
     })),
     sightings: [...MESSY, ...SPREAD].map(sighting),
     wishes: Object.entries(WISHES).map(([key, [buyer, dealType, propertyTypes, , min, max, paymentMode, extra = {}]]) => ({

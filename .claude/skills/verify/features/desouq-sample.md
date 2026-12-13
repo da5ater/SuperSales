@@ -10,12 +10,12 @@ with that id exists, live or in the trash, so a rerun creates nothing. Made-up n
 - 7 areas around Desouk (city, two villages, Kafr El-Sheikh city), 2 offices, 30 people: 4 outside brokers (one
   phone each on posts of many properties), 12 owners and 12 buyers across every seller and buyer stage, a neighbour
   who referred a buyer, and one person on both boards.
-- 40 properties, 25 listings (20 sale, 5 rent; one reserved, one sold, one with installments; 5 last confirmed
+- 40 properties, 25 listings (19 sale, 6 rent; one reserved, one sold, one with installments; 5 last confirmed
   33 to 60 days ago), 70 sightings.
 - The messy cases: one flat posted in 3 Facebook groups by 2 offices' brokers at 3 prices; a house whose price
   climbs 3M → 3.5M → 4.5M → 5M over two months; a "للبيع السريع" drop from 2.4M to 1.9M; one land as a sign and
   per m² at another office.
-- 10 wishes (16 wish areas): 8 match a listing or a fresh sighting, a factory and a village rent match nothing.
+- 10 wishes (17 wish areas): 8 match a listing or a fresh sighting, a factory and a village rent match nothing.
 - 4 viewings (done, no-show, booked tomorrow, cancelled), 3 deals: a closed sale where the buyer paid part of
   their commission and the seller none, a signed contract with nothing paid, a rent with only a deposit in.
 
