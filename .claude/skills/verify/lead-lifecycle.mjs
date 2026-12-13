@@ -433,3 +433,6 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'lead-lifecycle', order: 90, steps: leadLifecycleSteps };

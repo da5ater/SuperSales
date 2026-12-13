@@ -364,3 +364,6 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'brokers', order: 80, steps: brokersSteps };

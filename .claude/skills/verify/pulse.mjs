@@ -223,3 +223,6 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
   return Object.assign(steps, { cleanup: removeProbes });
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'pulse', order: 180, steps: pulseSteps };
