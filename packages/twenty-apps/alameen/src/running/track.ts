@@ -1,0 +1,177 @@
+import { type Api, type ModuleContract } from 'src/command-center/contract';
+import { uid } from 'src/ids';
+import { createApi } from 'src/jobs/api';
+
+// The tracker behind شغال دلوقتي: a logic function wrapped in tracked() keeps one jobRun row current while it runs
+// (start, a beat every heartbeatSeconds, its step lines, how it ended) and learns from each write whether someone
+// asked it to stop. A job stops only where it looks: between its units of work it reads `run.stopRequested` or
+// calls `run.throwIfStopped()`. The tracker never fails the job: a write that fails is logged and the job goes on.
+
+// What a job sees of its own run.
+export type Run = {
+  // The Arabic line of what it is doing now and, when it knows, how far it is (0..100). At most one write a second;
+  // the last one is always written.
+  step: (text: string, progress?: number | null) => void;
+  // True once someone pressed أوقف on this run. Reading true counts as the job stopping for it.
+  readonly stopRequested: boolean;
+  throwIfStopped: () => void;
+};
+
+// The run of a job that is not tracked (a hidden lane, a per-edit trigger run, a test).
+export const NO_RUN: Run = { step: () => {}, stopRequested: false, throwIfStopped: () => {} };
+
+// Thrown by throwIfStopped; tracked() ends the run STOPPED and the function returns { stopped: true }.
+export class JobStopped extends Error {
+  constructor() {
+    super('stopped on request');
+  }
+}
+
+export type TrackedJob = { ref: string; module: string; label: string; heartbeatSeconds: number };
+export type RunStatus = 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED';
+
+const STEP_INTERVAL_MS = 1000;
+const ERROR_LENGTH = 500;
+
+// One row per job, and per record for a per-record trigger, so rows never pile up.
+export const jobRunId = (ref: string, scope: string | null) => uid(`jobRun.${ref}${scope ? `.${scope}` : ''}`);
+
+// The row a run starts with; it replaces whatever the job's last run left.
+export const startRow = (job: TrackedJob, scope: string | null, now: Date) => ({
+  id: jobRunId(job.ref, scope),
+  name: job.label,
+  module: job.module,
+  job: job.ref,
+  status: 'RUNNING' as RunStatus,
+  step: null,
+  progress: null,
+  startedAt: now.toISOString(),
+  heartbeatAt: now.toISOString(),
+  finishedAt: null,
+  stopRequestedAt: null,
+  stopRequestedBy: null,
+  error: null,
+});
+
+export const clampProgress = (progress: number | null | undefined): number | null =>
+  progress === null || progress === undefined || !Number.isFinite(progress) ? null : Math.round(Math.min(100, Math.max(0, progress)));
+
+// How a run ended: STOPPED only when the job itself saw the stop (it read stopRequested or threw JobStopped); a job
+// that finished before looking is DONE.
+export const endStatus = (ended: { error: unknown } | 'returned', stopSeen: boolean): { status: Exclude<RunStatus, 'RUNNING'>; error: string | null } => {
+  if (ended === 'returned') return { status: stopSeen ? 'STOPPED' : 'DONE', error: null };
+  if (ended.error instanceof JobStopped) return { status: 'STOPPED', error: null };
+  const message = ended.error instanceof Error ? ended.error.message : String(ended.error);
+  return { status: 'FAILED', error: message.slice(0, ERROR_LENGTH) || 'وقع من غير سبب' };
+};
+
+type TrackApi = Pick<Api, 'gql' | 'createMany'>;
+const DUPLICATE = 'A duplicate entry was detected';
+
+// Writes the start row under its fixed id. A row already there (the last run) is restored from the trash, in case
+// someone deleted it, then overwritten; an overwrite that touches no row fails.
+const upsert = async (api: TrackApi, row: ReturnType<typeof startRow>) => {
+  try {
+    await api.createMany('JobRun', 'JobRuns', [row]);
+  } catch (error) {
+    if (!String(error).includes(DUPLICATE)) throw error;
+    const { id, ...data } = row;
+    await api.gql('mutation($id: UUID!) { restoreJobRuns(filter: { id: { eq: $id } }) { id } }', { id });
+    const result = await api.gql<{ updateJobRuns: { id: string }[] }>(
+      'mutation($id: UUID!, $data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: $id } }, data: $data) { id } }',
+      { id, data },
+    );
+    if (!result.updateJobRuns.length) throw new Error(`jobRun ${id} was not there to overwrite`);
+  }
+};
+
+// Runs `work` as one tracked run of `job`. The clock is a parameter for the tests.
+export const runTracked = async <R>(
+  api: TrackApi,
+  job: TrackedJob,
+  scope: string | null,
+  work: (run: Run) => Promise<R>,
+  clock: () => Date = () => new Date(),
+): Promise<R | { stopped: true }> => {
+  const row = startRow(job, scope, clock());
+  let writes: Promise<void> = Promise.resolve();
+  let stopRequestedAt: string | null = null;
+  let stopSeen = false;
+  const shown: { step: string | null; progress: number | null } = { step: null, progress: null };
+  let lastStepAt = 0;
+  let stepTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // One write at a time, in order, so the end is the last thing written; a failure is logged, never thrown.
+  const queue = (what: string, write: () => Promise<void>) => {
+    writes = writes.then(write).catch((error: unknown) => {
+      console.error(`jobRun ${job.ref}: could not ${what}: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    return writes;
+  };
+  // Guarded on this run's startedAt: once a newer run of the job has taken the row, this one writes nothing.
+  const update = (what: string, data: Record<string, unknown>) =>
+    queue(what, async () => {
+      const result = await api.gql<{ updateJobRuns: { id: string; stopRequestedAt: string | null }[] }>(
+        `mutation($data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: "${row.id}" }, startedAt: { eq: "${row.startedAt}" } }, data: $data) { id stopRequestedAt } }`,
+        { data },
+      );
+      stopRequestedAt = result.updateJobRuns[0]?.stopRequestedAt ?? stopRequestedAt;
+    });
+  const writeStep = () => {
+    stepTimer = undefined;
+    lastStepAt = Date.now();
+    void update('write a step', { ...shown, heartbeatAt: clock().toISOString() });
+  };
+
+  const run: Run = {
+    step: (text, progress) => {
+      shown.step = text;
+      shown.progress = clampProgress(progress);
+      if (stepTimer) return;
+      const wait = lastStepAt + STEP_INTERVAL_MS - Date.now();
+      if (wait <= 0) writeStep();
+      else stepTimer = setTimeout(writeStep, wait);
+    },
+    get stopRequested() {
+      if (stopRequestedAt) stopSeen = true;
+      return stopRequestedAt !== null;
+    },
+    throwIfStopped: () => {
+      if (run.stopRequested) throw new JobStopped();
+    },
+  };
+
+  void queue('start', () => upsert(api, row));
+  const beat = setInterval(() => void update('beat', { heartbeatAt: clock().toISOString() }), job.heartbeatSeconds * 1000);
+  let ended: { error: unknown } | 'returned' = 'returned';
+  let result: R | { stopped: true } = { stopped: true };
+  try {
+    result = await work(run);
+  } catch (error) {
+    ended = { error };
+  } finally {
+    clearInterval(beat);
+    clearTimeout(stepTimer);
+  }
+  const { status, error } = endStatus(ended, stopSeen);
+  const now = clock().toISOString();
+  await update('end the run', { status, finishedAt: now, heartbeatAt: now, ...shown, error });
+  if (status === 'FAILED') throw (ended as { error: unknown }).error;
+  return result;
+};
+
+// Wraps a logic function's handler as job `key` of `module`. A hidden job, or a call `only` turns away (a nightly
+// function's per-edit trigger runs), runs untracked. `scope` names the record of a per-record trigger.
+export const tracked = <M extends ModuleContract, P, R>(
+  module: M,
+  key: keyof M['jobs'] & string,
+  handler: (payload: P, run: Run) => Promise<R>,
+  { scope, only }: { scope?: (payload: P) => string | null | undefined; only?: (payload: P) => boolean } = {},
+) => {
+  const spec = module.jobs[key];
+  const job: TrackedJob = { ref: `${module.id}.${key}`, module: module.id, label: spec.label, heartbeatSeconds: spec.heartbeatSeconds };
+  return async (payload: P): Promise<R | { stopped: true }> => {
+    if (spec.lane === 'hidden' || (only && !only(payload))) return handler(payload, NO_RUN);
+    return runTracked(createApi(), job, scope?.(payload) ?? null, (run) => handler(payload, run));
+  };
+};

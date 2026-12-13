@@ -611,3 +611,25 @@ export const LOGIC_FUNCTION_B64 = {
   personMergeRecent: uid('logicFunction.personMergeRecent'),
   personMergeNightly: uid('logicFunction.personMergeNightly'),
 };
+
+// B17 slice 4 (#101): one row per background job run (per record for a per-record trigger), the two routes of
+// شغال دلوقتي on اليوم and its widget.
+export const JOB_RUN = objectIds('jobRun', [
+  ...DEFAULT,
+  'module',
+  'job',
+  'status',
+  'step',
+  'progress',
+  'startedAt',
+  'heartbeatAt',
+  'finishedAt',
+  'stopRequestedAt',
+  'stopRequestedBy',
+  'error',
+]);
+export const LOGIC_FUNCTION_B17 = {
+  running: uid('logicFunction.running'),
+  runningStop: uid('logicFunction.runningStop'),
+};
+export const RUNNING_NOW_FRONT_COMPONENT = uid('frontComponent.runningNow');
