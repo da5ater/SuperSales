@@ -16,6 +16,7 @@ export default definePageLayout(
       [F.property, 'العقار'],
       [F.listing, 'العرض'],
       [F.realtor, 'الوسيط'],
+      [F.feeCall, 'مكالمة العمولة'],
     ],
     { fieldsViewId: VIEWING_FIELDS_VIEW },
   ),

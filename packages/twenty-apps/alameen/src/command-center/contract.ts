@@ -60,7 +60,7 @@ export type DecisionItem = {
   // ISO; urgency grows once it is past.
   dueAt: string | null;
   // What Edit opens.
-  open: { subject: Subject | 'task' | 'post'; id: string };
+  open: { subject: Subject | 'task' | 'post' | 'viewing'; id: string };
   // Text the row offers to copy (a post's caption, for the Facebook groups), when there is one.
   copy?: string | null;
 };

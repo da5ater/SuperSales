@@ -209,6 +209,7 @@ export const VIEWING = objectIds('viewing', [
   'alsoWent',
   'feePercent',
   'feeAgreedAt',
+  'feeCall',
   'viewingFee',
   'notes',
 ]);
@@ -289,6 +290,7 @@ export const LOGIC_FUNCTION = {
   officeNightly: uid('logicFunction.officeNightly'),
   newListings: uid('logicFunction.newListings'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
+  buyersWaiting: uid('logicFunction.buyersWaiting'),
 };
 
 // The القرارات front component on اليوم.
@@ -300,6 +302,10 @@ export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGaller
 // B17 slice 3: the جديد strip on اليوم, and شافه on a listing's record page.
 export const NEW_LISTINGS_FRONT_COMPONENT = uid('frontComponent.newListings');
 export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
+
+// #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
+export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');
+export const PROPERTY_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.propertyBuyersWaiting');
 
 // One row per (listing, user): the user opened the listing, so it leaves their جديد strip.
 export const LISTING_SEEN = objectIds('listingSeen', [...DEFAULT, 'listing', 'userId', 'seenAt']);
@@ -526,4 +532,71 @@ export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'var
 // The Deal and Call sides of those rows, in their own field files so the shared object files stay as they are.
 export const DEAL_B12 = { variables: uid('deal.variables') };
 export const CALL_B12 = { variables: uid('call.variables') };
+// B8 #69: the viewings whose fee was agreed on a call (Viewing.feeCall's other side).
+export const CALL_B69 = { feeViewings: uid('call.feeViewings') };
 export const LOGIC_FUNCTION_B12 = { variableRows: uid('logicFunction.variableRows') };
+
+// B6 nurture (#68): who gets the monthly home-value message (owners and past clients), when we last talked to
+// them and when they are due again. Written by the nurture job, in their own field files.
+export const PERSON_B68 = {
+  nurtureGroup: uid('person.nurtureGroup'),
+  lastContactAt: uid('person.lastContactAt'),
+  nurtureDueAt: uid('person.nurtureDueAt'),
+};
+export const LOGIC_FUNCTION_B68 = { nurture: uid('logicFunction.nurture') };
+
+// B6 referral tracking (#67): who sent a lead to us, and the reward owed or paid to whoever brought a deal. Both
+// live in their own field files so the shared Person and Deal files stay as they are.
+export const PERSON_B67 = {
+  referredBy: uid('person.referredBy'),
+  referrals: uid('person.referrals'),
+  referredDeals: uid('person.referredDeals'),
+};
+
+export const DEAL_B67 = {
+  referrer: uid('deal.referrer'),
+  referralReward: uid('deal.referralReward'),
+  referralRewardStatus: uid('deal.referralRewardStatus'),
+  referralRewardPaidAt: uid('deal.referralRewardPaidAt'),
+};
+
+// B6 buyer money (#60): whether the buyer's money is ready or tied to a sale, the seller lead that sale is,
+// visit or videos only, and the down payment and installment years they can manage. In their own field files,
+// so the shared object files stay as they are.
+export const PERSON_B60 = {
+  moneyReadiness: uid('person.moneyReadiness'),
+  sellFirstLead: uid('person.sellFirstLead'),
+  buyersWaitingOnSale: uid('person.buyersWaitingOnSale'),
+  viewingMode: uid('person.viewingMode'),
+  downPaymentAffordable: uid('person.downPaymentAffordable'),
+  installmentYearsNeeded: uid('person.installmentYearsNeeded'),
+};
+
+// B6 WhatsApp consent (#63): when and how a person agreed to hear from us on WhatsApp, and whether they are in
+// the leads-only group and on the broadcast list. Data only: nothing here sends a message.
+export const PERSON_B63 = {
+  whatsappConsentAt: uid('person.whatsappConsentAt'),
+  whatsappConsentHow: uid('person.whatsappConsentHow'),
+  inLeadsGroup: uid('person.inLeadsGroup'),
+  onBroadcastList: uid('person.onBroadcastList'),
+};
+
+// B6 call template (#59): what the call template records on each call (seller or buyer side, where the lead came
+// from, length, recording consent, commitment, magic statement heard), and the funnel version on the lead and
+// the deal, so calls, leads and deals can each be grouped by them. In their own field files.
+export const CALL_B59 = {
+  branch: uid('call.branch'),
+  leadSource: uid('call.leadSource'),
+  durationMinutes: uid('call.durationMinutes'),
+  recordingConsent: uid('call.recordingConsent'),
+  commitment: uid('call.commitment'),
+  magicStatementHeard: uid('call.magicStatementHeard'),
+};
+
+export const PERSON_B59 = {
+  funnelVersion: uid('person.funnelVersion'),
+};
+
+export const DEAL_B59 = {
+  funnelVersion: uid('deal.funnelVersion'),
+};

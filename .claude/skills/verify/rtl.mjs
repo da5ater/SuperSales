@@ -77,3 +77,6 @@ export const rtlSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
     },
   ];
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'rtl', order: 150, steps: rtlSteps };

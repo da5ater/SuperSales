@@ -80,12 +80,13 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
     if (body.errors?.length) throw new Error(`upload ${label}: ${body.errors.map((e) => e.message).join(' | ')}`);
     return [{ fileId: body.data.uploadFilesFieldFileByUniversalIdentifier.id, label }];
   };
-  const createMedia = async (fields, bytes = randomPng()) => {
+  // Returns the new media's id, or the fields `select` names.
+  const createMedia = async (fields, bytes = randomPng(), select) => {
     const file = await upload(bytes, `${fields.name ?? 'probe'}.png`);
-    const { createMedia: row } = await graphql(OURS, 'mutation($data: MediaCreateInput!) { createMedia(data: $data) { id } }', {
+    const { createMedia: row } = await graphql(OURS, `mutation($data: MediaCreateInput!) { createMedia(data: $data) { ${select ?? 'id'} } }`, {
       data: { name: probe.media, ...fields, file },
     });
-    return row.id;
+    return select ? row : row.id;
   };
   // Polls `read` until `done` holds of its result (the functions run seconds after a write), else fails.
   const until = (what, read, done, seconds = 60) => untilServer(what, read, done, { seconds });
@@ -293,12 +294,11 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const first = await createMedia({ kind: 'PHOTO' }, bytes);
         await until('the first upload to be hashed', () => mediaRow(first), (m) => m?.checksum === hash);
 
-        const second = await createMedia({ kind: 'PHOTO' }, bytes);
-        const secondUrl = (await mediaRow(second))?.file?.[0]?.url;
-        if (!secondUrl) throw new Error('the second upload was gone before its file url could be read');
+        // The url comes back with the create: the dedupe function can destroy the copy before a later read sees it.
+        const { id: second, file: [{ url: secondUrl }] } = await createMedia({ kind: 'PHOTO' }, bytes, 'id file { url }');
         await until('the second upload to be destroyed', () => mediaRow(second), (m) => m === null);
         if (JSON.stringify(await liveWithChecksum(hash)) !== JSON.stringify([first])) throw new Error('the first upload is not the one media left with these bytes');
-        if ((await fetch(secondUrl)).status !== 404) throw new Error('the destroyed duplicate\'s file is still served');
+        await until('the destroyed duplicate\'s file to stop being served', async () => (await fetch(secondUrl)).status, (status) => status === 404);
         const taskId = uuidV5(`mediaDuplicate.${second}`, APP_ID);
         const { tasks } = await graphql(OURS, `{ tasks(filter: { id: { eq: "${taskId}" } }) { edges { node { title taskKind
           taskTargets { edges { node { targetMediaId } } } } } } }`);
@@ -389,3 +389,6 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'listing-media', order: 160, steps: listingMediaSteps };

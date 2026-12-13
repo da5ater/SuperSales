@@ -5,7 +5,7 @@ description: Opens the latest alameen build as one guided tab per change, so Moh
 
 # Catch-up
 
-Agents build alameen alone. When Mohamed is free he runs `/catch-up`: the latest build opens with one tab per change, each saying what changed, what to do, what he should see and why it matters. Page code is `page/` in this skill's folder; data is the state folder `STATE` (default `~/.claude/orchestrate/alameen/current`: `tabs.json`, `seen.json`, `notes/`, `run/`, `evidence/`, `shots/`).
+Agents build alameen alone. When Mohamed is free he runs `/ketchup-real` (the page plus the calls waiting on him, in pstack's ketchup shape) or `/catch-up` (the page alone): the latest build opens with one tab per change, each saying what changed, what to do, what he should see and why it matters. Page code is `page/` in this skill's folder; data is the state folder `STATE` (default `~/.claude/orchestrate/alameen/current`: `tabs.json`, `seen.json`, `notes/`, `run/`, `evidence/`, `shots/`).
 
 ## Open it
 
@@ -37,11 +37,20 @@ A piece puts one fenced block in its PR body, written after the PR is ready and 
     "do": "Open [[الفلوس]] from the menu.",
     "see": "Eight totals at the top: 58k still owed, 100k in deposits.",
     "why": "You can see what is owed without opening every deal.",
+    "fits": "It adds up the deals' deposits and balances, so a deal you fix shows here the next time you open it.",
     "path": "/page/{page:الفلوس}", "user": "mohamed@alameen.dev", "seed": "three seeded deals" } ] }
 ```
 ````
 
-- One tab per thing Mohamed can open and see. `changed`, `do`, `see`, `why` are required, plain English in the `/bro` way: short words, no internal names (widget, slice, manifest, seed, job).
+- **Journey (the end-to-end walk).** QA calls this an end-to-end scenario, a user journey, or an acceptance walkthrough (the automated version is an end-to-end test). A tab shows one change; the journey follows one real thing through the app from where it starts to where it ends, so he sees the change in context. The record gets `"journey": [ { "label", "do", "see", "means", "path"?, "user"?, "url"? } ]`, 2 to 5 steps, shown on the card as "Follow it through": one button per step that moves the app there, and under it, in the `/pstack:bro` voice, what to do, what you see, and what it means for the next step (what the app did behind the scenes). Take one story, such as a buyer who must sell first: mark the buyer, pick the seller she waits on, open the seller and see her waiting, then see what her money does to the matches. A step with no screen (a message arrives, a reminder is due) gives a `url` to evidence or just the text. A piece that really has one screen and no story writes `"journey_skip": "one plain reason"` instead. The linter requires one or the other on new records.
+- One tab per thing Mohamed can open and see. `changed`, `do`, `see`, `why`, `fits` are required, and each one, plus every line of `decisions`, is written through `/pstack:bro`: the way one person tells another, short words, no internal names (widget, slice, manifest, seed, job). Each section has one job:
+  - `changed` (What changed): what is different for him now, in one sentence.
+  - `do` (What to do): the exact click or place to go, in order.
+  - `see` (What you should see): the exact thing to look at and where it sits on the screen, with the sample names and numbers, so he knows what "working" looks like.
+  - `why` (Why it matters): what he can do now that he could not before.
+  - `fits` (How it connects): the load-bearing part. Which other part of the app feeds this, which reads it, and what else moves when it changes or is wrong. One or two plain sentences. Shown only when present; the linter requires it on new records.
+  - `decisions` (Decisions made without you): the call in plain words and what it would cost to change later, so keep or change is a quick answer.
+  - Before the PR merges, read every section once as `/pstack:bro` would: any sentence a non-engineer would not say out loud gets rewritten.
 - Arabic only inside `[[...]]`, the exact name as it shows in the app. Any Arabic outside is an error. No `look_for`.
 - `path` and `user` follow `page/README.md` (`{view:name}` and `{page:name}` for ids that change, seeded records only). A piece with no screen uses `"url": "/evidence/<piece>/<file>"` instead of `path` and `user`.
 - Keys are `<piece>-<n>` (n = tab index, 1-based). Later PRs of the same piece add tabs after the old ones; never reorder or drop.

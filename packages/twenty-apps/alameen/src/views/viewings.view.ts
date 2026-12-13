@@ -14,6 +14,6 @@ export default defineView({
   type: ViewType.TABLE,
   icon: 'IconEye',
   position: 0,
-  fields: columns(KEY, [F.name, F.startsAt, F.status, F.mode, F.outcome, F.buyer, F.property, F.realtor]),
+  fields: columns(KEY, [F.name, F.startsAt, F.status, F.mode, F.outcome, F.buyer, F.property, F.realtor, F.feePercent]),
   sorts: [{ universalIdentifier: uid(`${KEY}.sort.startsAt`), fieldMetadataUniversalIdentifier: F.startsAt, direction: ViewSortDirection.DESC }],
 });

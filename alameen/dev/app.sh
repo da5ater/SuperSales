@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # The lever for the alameen Twenty app (packages/twenty-apps/alameen): brings every workspace to the
-# app version in its package.json. Each step reads current state first, so a rerun changes nothing.
-#   app.sh          build; publish when the version went up; flag it pre-installed; install it on
+# app built from this checkout. Each step reads current state first, so a rerun changes nothing.
+# Versions (app-version.mjs): package.json carries the released version and only the release bumps it. A dev
+# stack whose app changed since its last publish publishes a derived x.y.z-dev.N above it on its own, so a
+# feature branch never touches the version. Native mode (the box, the desktop shell) takes released versions only.
+#   app.sh          build; publish when the app or its version changed; flag it pre-installed; install it on
 #                   workspaces that lack this version; trash Twenty's sample workflow; fix make-it-ours drift;
 #                   then --check
 #   app.sh --check  read-only (no API key made, nothing written): exit 1 and name each workspace (active or
 #                   suspended, with a schema) without this version or missing an object, field or index of it,
 #                   or whose Twenty objects, fields, cards or menu drifted from src/make-it-ours/state.ts; exit 1
-#                   when the app sources changed since the last build. Only warnings, never a failure: a view a
-#                   user deleted, Twenty's sample records still live, and a workspace with no API key, whose
-#                   drift is then not checked (app.sh makes it a key).
+#                   when the app sources changed since the last build or that build is not the one published.
+#                   Only warnings, never a failure: a view a user deleted, Twenty's sample records still live,
+#                   and a workspace with no API key, whose drift is then not checked (app.sh makes it a key).
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -17,7 +20,8 @@ ensure_dirs
 
 APP_DIR="$REPO_ROOT/packages/twenty-apps/alameen"
 APP_ID="$(grep -oE "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" "$APP_DIR/src/ids.ts" | head -1)"
-VERSION="$(node -p "require('$APP_DIR/package.json').version")"
+BASE_VERSION="$(node -p "require('$APP_DIR/package.json').version")"
+VERSION_MODE=derive; native && VERSION_MODE=strict
 
 sql() { dev_sql "$1"; }
 # Workspaces that hold records: active or suspended, with a schema. A workspace whose sign-up never finished
@@ -140,6 +144,10 @@ check() {
     echo "STALE alameen app: its sources changed since the last build, so this check read an old manifest"
     stale=1
   fi
+  if [ -f "$MANIFEST" ] && [ -f "$RUN_DIR/app-$VERSION.manifest" ] && [ "$(cat "$RUN_DIR/app-$VERSION.manifest")" != "$(sha1sum "$MANIFEST" | cut -d' ' -f1)" ]; then
+    echo "STALE alameen app: the last build is not the one published as $VERSION"
+    stale=1
+  fi
   if [ -n "$ws" ]; then
     for id in $ws; do echo "MISSING alameen app $VERSION (or an object, field or index of it) on workspace $id ($(sql "select \"displayName\" from core.workspace where id = '$id'"))"; done
     echo "fix: alameen/dev/app.sh"
@@ -173,22 +181,27 @@ check() {
   done
   echo "ok   alameen app $VERSION with all its objects, fields and indexes, and Twenty's own metadata as make-it-ours wants it, on all $(sql "select count(*) from core.workspace w where $LIVE") workspaces that hold records$([ "$nokey" = 0 ] || echo " (metadata not checked on $nokey: no key)")"
 }
-# semver_cmp a b prints -1, 0 or 1 (plain x.y.z versions only).
-semver_cmp() {
-  node -e 'const [a, b] = process.argv.slice(1).map((v) => v.split(".").map(Number));
-    const d = a.map((x, i) => x - b[i]).find((x) => x !== 0) ?? 0; console.log(Math.sign(d));' "$1" "$2"
+PUBLISHED="$(sql "select coalesce(\"latestAvailableVersion\", '') from core.\"applicationRegistration\" where \"universalIdentifier\" = '$APP_ID'")"
+# pick_version <same|changed|unknown> prints "<version> <publish|keep>" (app-version.mjs), or fails with its reason.
+pick_version() {
+  node "$DEV_DIR/app-version.mjs" "$BASE_VERSION" "$PUBLISHED" "$1" "$VERSION_MODE" || { echo "FAIL: alameen app version, see above" >&2; return 1; }
 }
 
-if [ "${1:-}" = "--check" ]; then check; exit; fi
+if [ "${1:-}" = "--check" ]; then
+  # The version workspaces should hold: the published one, unless package.json moved past it.
+  picked="$(pick_version same)" || exit 1
+  read -r VERSION _ <<<"$picked"
+  check; exit
+fi
 
 [ -d "$APP_DIR/node_modules" ] || { log "installing app dependencies"; (cd "$APP_DIR" && yarn install --immutable >"$RUN_DIR/app-yarn.log" 2>&1) || die "yarn install failed (log: $RUN_DIR/app-yarn.log)"; }
 
 APP_SRC="$(app_src)"
-TARBALL="$APP_DIR/.twenty/output/alameen-$VERSION.tgz"
+TARBALL="$APP_DIR/.twenty/output/alameen-$BASE_VERSION.tgz"
 if [ "$(cat "$RUN_DIR/app.src" 2>/dev/null)" = "$APP_SRC" ] && [ -f "$TARBALL" ] && [ -f "$MANIFEST" ]; then
-  log "alameen app $VERSION build is current"
+  log "alameen app build is current"
 else
-  log "building alameen app $VERSION"
+  log "building alameen app"
   (cd "$APP_DIR" && node -e '
     const { appBuild } = require("twenty-sdk/cli");
     appBuild({ appPath: process.cwd(), tarball: true }).then((r) => {
@@ -200,16 +213,27 @@ else
 fi
 MANIFEST_HASH="$(sha1sum "$MANIFEST" | cut -d' ' -f1)"
 
-PUBLISHED="$(sql "select coalesce(\"latestAvailableVersion\", '') from core.\"applicationRegistration\" where \"universalIdentifier\" = '$APP_ID'")"
-if [ -n "$PUBLISHED" ] && [ "$(semver_cmp "$VERSION" "$PUBLISHED")" -lt 0 ]; then
-  die "package.json says $VERSION but $PUBLISHED is already published: versions only go up"
-elif [ "$PUBLISHED" = "$VERSION" ]; then
-  # The server refuses to replace a published version, so a changed app with the same version would never reach anyone.
-  if [ -f "$RUN_DIR/app-$VERSION.manifest" ] && [ "$(cat "$RUN_DIR/app-$VERSION.manifest")" != "$MANIFEST_HASH" ]; then
-    die "the app changed since $VERSION was published: bump \"version\" in packages/twenty-apps/alameen/package.json"
-  fi
+# What this stack published last, as the build it was: "same" as now, "changed", or "unknown" without a record.
+PUBLISHED_BUILD=unknown
+if [ -n "$PUBLISHED" ] && [ -f "$RUN_DIR/app-$PUBLISHED.manifest" ]; then
+  PUBLISHED_BUILD=changed; [ "$(cat "$RUN_DIR/app-$PUBLISHED.manifest")" = "$MANIFEST_HASH" ] && PUBLISHED_BUILD=same
+fi
+picked="$(pick_version "$PUBLISHED_BUILD")" || exit 1
+read -r VERSION ACTION <<<"$picked"
+if [ "$ACTION" = keep ]; then
   log "version $VERSION is already published"
 else
+  if [ "$VERSION" != "$BASE_VERSION" ]; then
+    # The server reads the version from the tarball's package.json: repack the build with the derived one.
+    stage="$(mktemp -d)"
+    tar -xzf "$TARBALL" -C "$stage"
+    node -e 'const fs = require("fs"); const [file, version] = process.argv.slice(1);
+      const pkg = JSON.parse(fs.readFileSync(file, "utf8")); pkg.version = version;
+      fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");' "$stage/package/package.json" "$VERSION"
+    TARBALL="$APP_DIR/.twenty/output/alameen-$VERSION.tgz"
+    tar -czf "$TARBALL" -C "$stage" --owner=0 --group=0 --numeric-owner package
+    rm -rf "$stage"
+  fi
   log "publishing $VERSION (registered: ${PUBLISHED:-none})"
   # Our workspace owns the registration: the tarball is uploaded into it.
   OWNER_WORKSPACE="$(dev_workspace_id ours)"
@@ -251,7 +275,7 @@ if [ -n "$ws" ]; then
   # The service swallows per-app failures: read them from the log.
   if grep -q "Failed to install" "$RUN_DIR/app-install.log"; then
     grep "Failed to install" "$RUN_DIR/app-install.log" | sed 's/\x1b\[[0-9;]*m//g' | head -n 5 >&2
-    die "install failed on some workspace (log: $RUN_DIR/app-install.log). A failed upgrade still records the version: fix the app, bump \"version\", rerun"
+    die "install failed on some workspace (log: $RUN_DIR/app-install.log). A failed upgrade still records the version: fix the app and rerun (a dev stack publishes the next dev version on its own)"
   fi
 else
   log "every workspace already has $VERSION"

@@ -362,6 +362,14 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'cleanup-decisions',
       async run({ page }) {
+        // A new match whose buyer, or whose listing, went to the trash leaves the queue with them (#167).
+        const noBuyer = await makeProbes();
+        const noListing = await makeProbes();
+        if ((await probeQueue([noBuyer.keys.match, noListing.keys.match])).length !== 2) throw new Error('the two probe matches are not in the queue before the trash');
+        await gql(`mutation { deletePerson(id: "${noBuyer.buyer}") { id } }`);
+        await gql(`mutation { deleteListing(id: "${noListing.matchListing}") { id } }`);
+        await goneFromServer([noBuyer.keys.match], 'a match whose buyer is trashed');
+        await goneFromServer([noListing.keys.match], 'a match whose listing is trashed');
         await removeProbes();
         await goneFromServer(made.keys, 'after cleanup');
         await openToday(page);
@@ -373,3 +381,6 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'decisions', order: 70, steps: decisionsSteps };

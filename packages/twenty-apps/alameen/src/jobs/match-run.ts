@@ -25,7 +25,7 @@ import { type MatchState, nameProposals, type ProposedPair, proposedPairs, syncP
 
 type Api = ReturnType<typeof createApi>;
 
-type Wish = {
+export type Wish = {
   id: string;
   status: string;
   dealType: DealType;
@@ -35,7 +35,13 @@ type Wish = {
   paymentMode: PaymentMode;
   downPaymentMax: Money;
   installmentYearsMin: number | null;
-  buyer: { id: string; buyerStage: string | null; name: { firstName: string; lastName: string } } | null;
+  buyer: {
+    id: string;
+    buyerStage: string | null;
+    name: { firstName: string; lastName: string };
+    downPaymentAffordable: Money;
+    installmentYearsNeeded: number | null;
+  } | null;
   wishAreas: { edges: { node: { areaId: string | null } }[] };
 };
 type Property = { propertyType: string; areaId: string | null; sizeM2: number | null } | null;
@@ -63,7 +69,7 @@ type Sighting = {
 
 const MONEY = '{ amountMicros currencyCode }';
 const WISH_FIELDS = `id status dealType propertyTypes budgetMin ${MONEY} budgetMax ${MONEY} paymentMode downPaymentMax ${MONEY}
-  installmentYearsMin buyer { id buyerStage name { firstName lastName } } wishAreas(first: 200) { edges { node { areaId } } }`;
+  installmentYearsMin buyer { id buyerStage name { firstName lastName } downPaymentAffordable ${MONEY} installmentYearsNeeded } wishAreas(first: 200) { edges { node { areaId } } }`;
 const PROPERTY = 'property { propertyType areaId sizeM2 }';
 const LISTING_FIELDS = `id name status dealType askingPrice ${MONEY} downPaymentPercent installmentYears ownerId ${PROPERTY}`;
 const SIGHTING_FIELDS = `id name seenAt dealType price ${MONEY} priceUnit posterId ${PROPERTY}`;
@@ -80,7 +86,7 @@ const matchedPairs = (matches: readonly MatchRecord[]) =>
     return m.buyerId && offerId ? [pairKey(m.buyerId, offerId)] : [];
   });
 
-const wishRow = (w: Wish): WishRow => ({
+export const wishRow = (w: Wish): WishRow => ({
   id: w.id,
   buyerId: w.buyer?.id ?? null,
   buyerName: w.buyer ? `${w.buyer.name.firstName} ${w.buyer.name.lastName}`.trim() : '',
@@ -92,8 +98,9 @@ const wishRow = (w: Wish): WishRow => ({
   budgetMin: amount(w.budgetMin),
   budgetMax: amount(w.budgetMax),
   paymentMode: w.paymentMode,
-  downPaymentMax: amount(w.downPaymentMax),
-  installmentYearsMin: w.installmentYearsMin,
+  // A wish's own cap wins; left empty, the buyer's money on their lead stands for it (#60).
+  downPaymentMax: amount(w.downPaymentMax) ?? (w.buyer ? amount(w.buyer.downPaymentAffordable) : null),
+  installmentYearsMin: w.installmentYearsMin ?? w.buyer?.installmentYearsNeeded ?? null,
 });
 
 const listingRow = (l: Listing): OfferRow => {

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 
 import { OURS, untilServer, workspaceApi } from './api.mjs';
 import { png } from './listing-media.mjs';
@@ -18,6 +18,7 @@ const VARIABLES = ['FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL'];
 const PAGE_ID = '4242';
 const TOKEN = 'verify-page-token';
 const NOT_CONNECTED = 'صفحة فيسبوك مش متوصلة: حط FB_PAGE_ID و FB_PAGE_TOKEN في إعدادات التطبيق';
+const lookupType = (path) => ({ '.png': 'image/png', '.mp4': 'video/mp4' })[extname(path)] ?? 'application/octet-stream';
 export const postKey = (postId) => `posts.post.ready.${postId}`;
 
 // A stand-in Graph API on a free local port. It answers the calls src/posts/facebook.ts makes and keeps each
@@ -125,7 +126,22 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await value.waitFor({ state: 'visible', timeout: 15000 });
     const chooser = page.waitForEvent('filechooser', { timeout: 15000 });
     await value.click();
-    await (await chooser).setFiles(paths);
+    // Twenty sends each picked file in its own multipart request; pressing Escape before they are out drops them.
+    let uploaded = 0;
+    const allUploaded = new Promise((resolve) => {
+      const seen = (response) => {
+        if (!/multipart\/form-data/.test(response.request().headers()['content-type'] ?? '')) return;
+        if (++uploaded < paths.length) return;
+        page.off('response', seen);
+        resolve();
+      };
+      page.on('response', seen);
+    });
+    // The files go in as name and bytes, not paths: with a newer Chromium than the one Playwright pins (the cloud
+    // sandbox's) a path with Arabic letters arrives as no file, and a picker given paths fires cancel, which
+    // Twenty takes as the user closing it.
+    await (await chooser).setFiles(paths.map((path) => ({ name: basename(path), mimeType: lookupType(path), buffer: readFileSync(path) })));
+    await Promise.race([allUploaded, new Promise((_, reject) => setTimeout(() => reject(new Error(`${uploaded} of ${paths.length} picked files were uploaded within 60 s`)), 60_000))]);
     await page.keyboard.press('Escape');
   };
 
@@ -307,11 +323,37 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run() {
         const listing = made.listing;
         await removeProbes();
+        if (!listing) return;
         const left = (await gql(`{ listings(filter: { id: { eq: "${listing}" } }) { edges { node { id } } } }`)).listings.edges;
         if (left.length) throw new Error('the probe listing is still live after cleanup');
       },
     },
   ];
+  // The steps make their test videos with ffmpeg. Without it they skip and say so, instead of failing for a tool
+  // the machine lacks; cleanup still runs.
+  let missing;
+  const ffmpegMissing = () => {
+    if (missing === undefined) {
+      try {
+        execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+        missing = null;
+      } catch {
+        missing = 'ffmpeg is not on the PATH';
+      }
+    }
+    return missing;
+  };
+  for (const step of steps.filter((s) => s.name !== 'cleanup-posts')) {
+    const run = step.run;
+    step.run = async (context) => {
+      const why = ffmpegMissing();
+      if (why) return console.log(`     SKIPPED ${step.name}: ${why}`);
+      return run(context);
+    };
+  }
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'posts', order: 170, steps: postsSteps };

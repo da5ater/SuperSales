@@ -3,6 +3,7 @@
 // read in, so two people approving at once, or an approve after an edit, change nothing the second time.
 import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/command-center/contract';
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
+import { readViewingsWithoutFee } from 'src/command-center/crm/fee-decisions';
 import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
 import { isolate } from 'src/command-center/emit';
 import { amount, type Money } from 'src/jobs/api';
@@ -143,7 +144,9 @@ const readMatches = async (api: Api): Promise<DecisionItem[]> => {
      sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`,
     '{ status: { eq: NEW } }',
   );
-  return matches.map((match): DecisionItem => {
+  // A trashed buyer, listing or sighting reads back as null: that match has nobody or nothing left to offer.
+  const live = matches.filter((match) => match.buyer !== null && (match.listing !== null || match.sighting !== null));
+  return live.map((match): DecisionItem => {
     const offer = match.listing?.name ?? match.sighting?.name ?? '';
     const buyer = fullName(match.buyer?.name ?? null);
     return {
@@ -282,6 +285,7 @@ type CrmDecision =
   | 'match.new'
   | 'followUp.due'
   | 'broker.suspected'
+  | 'viewing.noFee'
   | 'lead.nudge'
   | 'lead.escalation'
   | 'lead.close'
@@ -343,6 +347,13 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     label: 'معاد النهارده',
     urgency: 3,
     read: (api, now) => readBookings(api, now),
+    approve: null,
+  },
+  // No approve: filling the fee % on the viewing settles it (#69).
+  'viewing.noFee': {
+    label: 'من غير عمولة',
+    urgency: 2.5,
+    read: (api) => readViewingsWithoutFee(api),
     approve: null,
   },
 };
