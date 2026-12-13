@@ -3,6 +3,7 @@
 // it is alive (health). The command center reads only this, never a module's own code.
 
 import { type createApi } from 'src/jobs/api';
+import { type FieldRef } from 'src/roles/access';
 
 // What an event is about: the record a line links to.
 export type Subject = 'person' | 'listing' | 'property' | 'wish' | 'match';
@@ -71,7 +72,14 @@ export type DecisionItem = {
   open: { subject: Subject | 'task' | 'post' | 'viewing'; id: string };
   // Text the row offers to copy (a post's caption, for the Facebook groups), when there is one.
   copy?: string | null;
+  // Objects this one item shows beyond its type's `access.objects` (a match on a sighting), by universal id.
+  objects?: readonly string[];
 };
+
+// What a decision type reads and writes, by universal id, for the viewer gate (#82, src/decisions/gate.ts): a person
+// who cannot read every object, or every field, never sees the type; approve needs update on every object; money
+// read from a field the person may not read is blanked before ranking.
+export type DecisionAccess = { objects: readonly string[]; fields: readonly FieldRef[]; money: readonly FieldRef[] };
 
 // One type of decision a module asks of a person.
 export type DecisionSpec = {
@@ -79,6 +87,7 @@ export type DecisionSpec = {
   label: string;
   // The type's base urgency.
   urgency: number;
+  access: DecisionAccess;
   // Every open item of this type.
   read: (api: Api, now: Date) => Promise<DecisionItem[]>;
   // The approve button: its Arabic verb and a guarded write (false means the item was already settled, a string

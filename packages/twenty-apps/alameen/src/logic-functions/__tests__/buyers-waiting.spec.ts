@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MATCH, SIGHTING } from 'src/ids';
 import buyersWaiting from 'src/logic-functions/buyers-waiting.logic-function';
 
 const LISTING = '11111111-1111-4111-8111-111111111111';
@@ -28,6 +29,8 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
       return [];
     },
     readWhereIn: async (plural: string, _fields: string, field: string, values: readonly string[]) => {
+      // The real readWhereIn makes no query for no values.
+      if (!values.length) return [];
       twenty.reads.push(`${plural} ${field} ${values.join(',')}`);
       if (field === 'listingId') return [node('a', 'أحمد')];
       const post = { listing: null, sighting: { seenAt: new Date().toISOString() } };
@@ -36,12 +39,20 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
   }),
 }));
 
+// The caller's role (#82): every right unless a test narrows it.
+const role = vi.hoisted(() => ({ canRead: (_object: string): boolean => true }));
+vi.mock('src/roles/viewer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('src/roles/viewer')>()),
+  readViewerAccess: async () => ({ canRead: role.canRead, canUpdate: () => true, canReadField: () => true }),
+}));
+
 const call = (body: unknown) =>
   buyersWaiting.config.handler({ body } as Parameters<typeof buyersWaiting.config.handler>[0]) as Promise<{ ok: boolean; buyers: { id: string; name: string; fit: string }[] }>;
 
 describe('buyers-waiting route', () => {
   beforeEach(() => {
     twenty.reads = [];
+    role.canRead = () => true;
   });
 
   it("should list a listing's waiting buyers from its own matches", async () => {
@@ -58,6 +69,19 @@ describe('buyers-waiting route', () => {
     ]);
     expect(twenty.reads).toContain(`listings { propertyId: { eq: "${PROPERTY}" } }`);
     expect(twenty.reads).toContain('matches sightingId sighting-1');
+  });
+
+  it('should leave out matches through a sighting for a caller who may not read sightings', async () => {
+    role.canRead = (object) => object !== SIGHTING.object;
+    const answer = await call({ kind: 'property', recordId: PROPERTY });
+    expect(answer.buyers.map((b) => b.id)).toEqual(['a']);
+    expect(twenty.reads.some((read) => read.startsWith('sightings'))).toBe(false);
+  });
+
+  it('should answer nothing to a caller whose role may not read matches, before reading anything', async () => {
+    role.canRead = (object) => object !== MATCH.object;
+    expect(await call({ kind: 'listing', recordId: LISTING })).toMatchObject({ ok: false, buyers: [] });
+    expect(twenty.reads).toEqual([]);
   });
 
   it('should refuse a record id that is not a UUID, before reading anything', async () => {

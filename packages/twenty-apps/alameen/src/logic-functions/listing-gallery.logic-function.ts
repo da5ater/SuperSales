@@ -1,9 +1,10 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
-import { LOGIC_FUNCTION } from 'src/ids';
+import { LISTING, LOGIC_FUNCTION, MEDIA } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { type GalleryPhoto, type GalleryRow, galleryPhotos } from 'src/media/gallery';
+import { mayRead, readViewerAccess } from 'src/roles/viewer';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -20,7 +21,12 @@ export const readGallery = async (api: ReturnType<typeof createApi>, listingId: 
   return { photos: galleryPhotos(rows) };
 };
 
-const handler = async (event: RoutePayload<{ listingId?: unknown }>) => readGallery(createApi(), event.body?.listingId);
+// Only for a caller whose role may read listings and their media (#82).
+const handler = async (event: RoutePayload<{ listingId?: unknown }>) => {
+  const api = createApi();
+  if (!mayRead(await readViewerAccess(api), [LISTING.object, MEDIA.object])) return { photos: [], error: 'access' };
+  return readGallery(api, event.body?.listingId);
+};
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION.listingGallery,

@@ -611,3 +611,36 @@ export const LOGIC_FUNCTION_B64 = {
   personMergeRecent: uid('logicFunction.personMergeRecent'),
   personMergeNightly: uid('logicFunction.personMergeNightly'),
 };
+
+// #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat.
+export const APP_OBJECTS = {
+  area: AREA,
+  property: PROPERTY,
+  sighting: SIGHTING,
+  listing: LISTING,
+  wish: WISH,
+  wishArea: WISH_AREA,
+  match: MATCH,
+  opsEvent: OPS_EVENT,
+  decisionMark: DECISION_MARK,
+  call: CALL,
+  viewing: VIEWING,
+  deal: DEAL,
+  dealPayment: DEAL_PAYMENT,
+  listingSeen: LISTING_SEEN,
+  media: MEDIA,
+  post: POST,
+  postStat: POST_STAT,
+  listingQuestion: LISTING_QUESTION,
+  mediaSend: MEDIA_SEND,
+  proposal: PROPOSAL,
+  variable: VARIABLE,
+  dealVariable: DEAL_VARIABLE,
+  callVariable: CALL_VARIABLE,
+} as const;
+
+// #82: the two team roles (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.
+export const ROLE = {
+  salesperson: uid('role.salesperson'),
+  partner: uid('role.partner'),
+};

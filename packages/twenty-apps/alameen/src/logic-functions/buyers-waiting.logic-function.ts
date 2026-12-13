@@ -1,9 +1,10 @@
-import { defineLogicFunction } from 'twenty-sdk/define';
+import { defineLogicFunction, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
-import { LOGIC_FUNCTION } from 'src/ids';
+import { LISTING, LOGIC_FUNCTION, MATCH, PROPERTY, SIGHTING, WISH } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { type WaitingBuyer, type WaitingMatch, waitingBuyers } from 'src/jobs/buyers-waiting';
+import { mayRead, readViewerAccess } from 'src/roles/viewer';
 
 // POST /s/buyers-waiting `{ kind: 'listing' | 'property', recordId }`: the buyers waiting on that listing, or on
 // any listing or sighting of that property (#66). Answers `{ ok, buyers }`; the rule is src/jobs/buyers-waiting.ts.
@@ -23,12 +24,18 @@ const toWaiting = (m: MatchRecord): WaitingMatch => ({
   buyer: m.buyer && { id: m.buyer.id, buyerStage: m.buyer.buyerStage, name: [m.buyer.name?.firstName, m.buyer.name?.lastName].filter(Boolean).join(' ').trim() },
 });
 
+// What a caller must be able to read to see the answer (#82): the matches, their buyers and wishes, and the
+// listing or the property. Matches through a sighting count only for a caller who may read sightings.
+const NEEDS = [MATCH.object, WISH.object, LISTING.object, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier];
+
 // The recordId is checked as a UUID before it goes into a GraphQL literal.
-const readMatches = async (kind: Kind, recordId: string): Promise<MatchRecord[]> => {
-  const api = createApi();
+const readMatches = async (api: ReturnType<typeof createApi>, kind: Kind, recordId: string, withSightings: boolean): Promise<MatchRecord[]> => {
   if (kind === 'listing') return api.readAll<MatchRecord>('matches', MATCH_FIELDS, `{ listingId: { eq: "${recordId}" } }`);
   const ofProperty = `{ propertyId: { eq: "${recordId}" } }`;
-  const [listings, sightings] = await Promise.all([api.readAll<{ id: string }>('listings', 'id', ofProperty), api.readAll<{ id: string }>('sightings', 'id', ofProperty)]);
+  const [listings, sightings] = await Promise.all([
+    api.readAll<{ id: string }>('listings', 'id', ofProperty),
+    withSightings ? api.readAll<{ id: string }>('sightings', 'id', ofProperty) : [],
+  ]);
   const [viaListings, viaSightings] = await Promise.all([
     api.readWhereIn<MatchRecord>('matches', MATCH_FIELDS, 'listingId', listings.map((l) => l.id)),
     api.readWhereIn<MatchRecord>('matches', MATCH_FIELDS, 'sightingId', sightings.map((s) => s.id)),
@@ -41,7 +48,11 @@ const handler = async (event: RoutePayload<{ kind?: unknown; recordId?: unknown 
   if ((kind !== 'listing' && kind !== 'property') || typeof recordId !== 'string' || !UUID.test(recordId)) {
     return { ok: false, reason: 'الطلب مش مظبوط', buyers: [] };
   }
-  return { ok: true, buyers: waitingBuyers((await readMatches(kind, recordId)).map(toWaiting), new Date()) };
+  const api = createApi();
+  const viewer = await readViewerAccess(api);
+  if (!mayRead(viewer, kind === 'listing' ? NEEDS : [...NEEDS, PROPERTY.object])) return { ok: false, reason: 'مش مسموحلك تشوف ده', buyers: [] };
+  const matches = await readMatches(api, kind, recordId, viewer.canRead(SIGHTING.object));
+  return { ok: true, buyers: waitingBuyers(matches.map(toWaiting), new Date()) };
 };
 
 export default defineLogicFunction({

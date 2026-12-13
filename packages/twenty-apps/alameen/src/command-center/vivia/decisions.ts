@@ -2,6 +2,7 @@
 // stored checklist (viviaReady, viviaMissing, kept current by the readiness triggers), never Vivia's events.
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
 import { about, toPrice } from 'src/command-center/crm/labels';
+import { LISTING } from 'src/ids';
 import { type Money } from 'src/jobs/api';
 import { READINESS_ITEMS } from 'src/vivia/readiness';
 
@@ -13,6 +14,7 @@ export const VIVIA_DECISIONS: Record<'listing.notReady', DecisionSpec> = {
   'listing.notReady': {
     label: 'عرض مش جاهز لفيفيا',
     urgency: 1,
+    access: { objects: [LISTING.object], fields: [], money: [{ object: LISTING.object, field: LISTING.field.askingPrice }] },
     // There is nothing to approve: the checklist closes when the missing items are filled in (Edit opens the
     // listing), and the readiness triggers then flip viviaReady. A button that only said "done" would hide
     // a listing that is still not ready, so this type has no approve.

@@ -3,6 +3,7 @@
 // the post-publish function does the rest). Edit opens the post, where Mohamed changes the caption.
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
 import { about, toPrice } from 'src/command-center/crm/labels';
+import { LISTING, MEDIA, POST } from 'src/ids';
 import { type Money } from 'src/jobs/api';
 import { draftVersion } from 'src/posts/draft';
 import { facebookConfig, NOT_CONNECTED } from 'src/posts/facebook';
@@ -51,6 +52,7 @@ export const POSTS_DECISIONS: Record<'post.ready', DecisionSpec> = {
   'post.ready': {
     label: 'بوست جاهز',
     urgency: 2,
+    access: { objects: [POST.object, MEDIA.object, LISTING.object], fields: [], money: [{ object: LISTING.object, field: LISTING.field.askingPrice }] },
     approve: {
       label: 'انشر على الصفحة',
       // Checked here too, so a page that is not connected answers at the click and the post stays a draft.

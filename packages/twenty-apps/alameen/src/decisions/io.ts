@@ -1,6 +1,8 @@
 import { type Api, type ModuleContract } from 'src/command-center/contract';
+import { mayApprove, maySeeItem, maySeeType, withVisibleMoney } from 'src/decisions/gate';
 import { type Mark, parseKey, type Queue, buildQueue, type Source } from 'src/decisions/queue';
 import { uid } from 'src/ids';
+import { type ViewerAccess } from 'src/roles/viewer';
 
 // The decisions queue's I/O: read every module's items and the marks on them, and write an answer. The rules
 // (merge, hide, rank) are pure, in queue.ts and rank.ts.
@@ -8,13 +10,19 @@ import { uid } from 'src/ids';
 const MARK_FIELDS = 'id name action until version';
 const DUPLICATE = 'A duplicate entry was detected';
 
-export const readQueue = async (api: Api, modules: readonly ModuleContract[], now: Date, limit?: number): Promise<Queue> => {
-  const sources: Source[] = (
-    await Promise.all(
-      modules.flatMap((module) =>
-        Object.entries(module.decisions).map(async ([type, spec]) => ({ module, type, spec, items: await spec.read(api, now) })),
-      ),
-    )
+// Only what `viewer` may see (src/decisions/gate.ts): a type they cannot read is never read at all.
+export const readQueue = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, now: Date, limit?: number): Promise<Queue> => {
+  const sources: Source[] = await Promise.all(
+    modules.flatMap((module) =>
+      Object.entries(module.decisions)
+        .filter(([, spec]) => maySeeType(viewer, spec))
+        .map(async ([type, spec]) => ({
+          module,
+          type,
+          spec,
+          items: (await spec.read(api, now)).filter((item) => maySeeItem(viewer, spec, item)).map((item) => withVisibleMoney(viewer, spec, item)),
+        })),
+    ),
   );
   const keys = sources.flatMap(({ module, type, items }) => items.map((item) => `${module.id}.${type}.${item.recordId}`));
   // Marks of items that are no longer open are left alone: they cost nothing and a returning item meets its own.
@@ -44,17 +52,22 @@ const writeMark = async (api: Api, key: string, mark: Pick<Mark, 'action' | 'unt
 
 const NOT_SAVED: Outcome = { ok: false, reason: 'مقدرتش أحفظ الإجابة، جرّب تاني' };
 
+const UNKNOWN_KEY: Outcome = { ok: false, reason: 'القرار ده مش معروف' };
+
 // Answers one item: re-reads it first, so a key that no longer names an open item (settled by someone else, or
-// never there) answers ok:false rather than failing.
-export const act = async (api: Api, modules: readonly ModuleContract[], key: string, answer: Answer, now: Date): Promise<Outcome> => {
+// never there) answers ok:false rather than failing. An item `viewer` may not see answers as an unknown key, so
+// the answer says nothing of what is behind it; approve also needs update on what it writes.
+export const act = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, key: string, answer: Answer, now: Date): Promise<Outcome> => {
   const found = parseKey(modules, key);
-  if (!found) return { ok: false, reason: 'القرار ده مش معروف' };
+  if (!found || !maySeeType(viewer, found.spec)) return UNKNOWN_KEY;
   const item = (await found.spec.read(api, now)).find((candidate) => candidate.recordId === found.recordId);
+  if (item && !maySeeItem(viewer, found.spec, item)) return UNKNOWN_KEY;
   if (!item) return { ok: false, reason: 'القرار ده اتحل قبل كده' };
   if (item.version !== answer.version) return { ok: false, reason: 'القرار اتغير، اتحدث' };
 
   if (answer.action === 'approve') {
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
+    if (!mayApprove(viewer, found.spec, item)) return { ok: false, reason: 'مش مسموحلك توافق على القرار ده' };
     const approved = await found.spec.approve.run(api, found.recordId, now);
     if (typeof approved === 'string') return { ok: false, reason: approved };
     return approved ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
