@@ -22,12 +22,15 @@ if [ "${1:-}" != --bg ]; then
   if [ ! -e /etc/docker/daemon.json ]; then
     mkdir -p /etc/docker && echo '{ "registry-mirrors": ["https://mirror.gcr.io"] }' > /etc/docker/daemon.json
   fi
-  if [ -e "$S/started" ]; then
-    echo "bootstrap: already started ($(cat "$S/started")); $( [ -e "$S/done" ] && echo done || echo running)"
+  read -r _ pid < "$S/started" 2>/dev/null
+  if [ -e "$S/done" ]; then
+    echo "bootstrap: done ($(tr '\n' ';' < "$S/done"))"
+  elif [ -n "$pid" ] && grep -qa bootstrap.sh "/proc/$pid/cmdline" 2>/dev/null; then
+    echo "bootstrap: still running (pid $pid); wait for ~/.cache/alameen-bootstrap/done"
   else
-    date -u +%FT%TZ > "$S/started"
     setsid nohup "$0" --bg > "$S/bootstrap.log" 2>&1 < /dev/null &
-    echo "bootstrap: node $("$HOME/.local/bin/node" -v), yarn shim, docker mirror set; dockerd, image pulls, yarn install and the Playwright alias run in the background (~/.cache/alameen-bootstrap/done when finished)"
+    echo "$(date -u +%FT%TZ) $!" > "$S/started"
+    echo "bootstrap: node $("$HOME/.local/bin/node" -v), yarn shim, docker mirror set; dockerd, image pulls, yarn install and the Playwright alias run in the background. Before any yarn, docker or verify command wait for ~/.cache/alameen-bootstrap/done (it lists each step's exit code)"
   fi
   exit 0
 fi
@@ -36,7 +39,7 @@ export PATH="$HOME/.local/bin:$PATH"
 step() {
   local name=$1 t=$SECONDS; shift
   echo "== $name"; "$@"; local rc=$?
-  echo "$name rc=$rc ${SECONDS}s-${t}s=$((SECONDS - t))s" >> "$S/steps"
+  echo "$name rc=$rc $((SECONDS - t))s" >> "$S/steps"
   return $rc
 }
 start_dockerd() {
