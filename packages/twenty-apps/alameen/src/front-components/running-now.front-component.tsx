@@ -122,7 +122,7 @@ const RunningNow = () => {
                 بيوقف…{run.stopRequestedBy ? <> (طلبه <bdi>{run.stopRequestedBy}</bdi>)</> : null}
               </span>
             ) : null}
-            {canStop(run) ? (
+            {canStop(run, at) ? (
               <button type="button" style={styles.button} data-testid={`running-stop-${run.id}`} onClick={() => void askStop(run)}>
                 أوقف
               </button>

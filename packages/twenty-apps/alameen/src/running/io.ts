@@ -1,6 +1,6 @@
 import { type Api, type ModuleContract } from 'src/command-center/contract';
 import { jobSpec } from 'src/command-center/jobs';
-import { ENDED_SHOWN_MS, isListed, orderCards, type RunCard, type RunRow, toCard } from 'src/running/now';
+import { cardState, ENDED_SHOWN_MS, isListed, orderCards, type RunCard, type RunRow, toCard } from 'src/running/now';
 
 // شغال دلوقتي's I/O: read the listed runs, and ask one run to stop. The rules are pure, in now.ts.
 
@@ -32,13 +32,11 @@ export const requestStop = async (
   now: Date,
 ): Promise<StopAnswer> => {
   if (!UUID.test(id) || Number.isNaN(Date.parse(startedAt))) return { ok: false, reason: 'الطلب مش مظبوط' };
-  const [row] = await api.readAll<Pick<RunRow, 'id' | 'jobKey' | 'status' | 'startedAt' | 'stopRequestedAt'>>(
-    'jobRuns',
-    'id jobKey status startedAt stopRequestedAt',
-    `{ id: { eq: "${id}" } }`,
-  );
+  const [row] = await api.readAll<RunRow>('jobRuns', FIELDS, `{ id: { eq: "${id}" } }`);
   if (!row?.startedAt || row.status !== 'RUNNING' || Date.parse(row.startedAt) !== Date.parse(startedAt)) return ENDED;
-  if (!(row.jobKey && jobSpec(modules, row.jobKey)?.stop)) return { ok: false, reason: 'الشغلانة دي مبتقفش في النص' };
+  const card = toCard(row, row.jobKey ? jobSpec(modules, row.jobKey) : null);
+  if (!card.stop) return { ok: false, reason: 'الشغلانة دي مبتقفش في النص' };
+  if (cardState(card, now.getTime()) === 'dead') return { ok: false, reason: 'التشغيلة دي مش بترد، محدش هيقرا طلب الوقوف' };
   if (row.stopRequestedAt) return { ok: true };
   const result = await api.gql<{ updateJobRuns: { id: string }[] }>(
     `mutation($data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: "${id}" }, startedAt: { eq: ${JSON.stringify(row.startedAt)} }, status: { eq: RUNNING }, stopRequestedAt: { is: NULL } }, data: $data) { id } }`,

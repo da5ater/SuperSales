@@ -6,8 +6,9 @@ import { JOB_RUN } from 'src/ids';
 const F = JOB_RUN.field;
 
 // The latest run of one background job (one per record for a per-record trigger): what شغال دلوقتي on اليوم shows
-// and where its stop button writes. The id comes from the job, so a new run overwrites the row and rows never pile
-// up. Written only by src/running; not in the menu. Its updatedAt moves on every beat: nothing reads it as a change.
+// and where its stop button writes. The id comes from the job, so a new run overwrites the row: a nightly job has
+// one row, a per-record job one per record it ran on. Written only by src/running; not in the menu. Its updatedAt
+// moves on every beat: nothing reads it as a change.
 export default defineObject({
   universalIdentifier: JOB_RUN.object,
   nameSingular: 'jobRun',

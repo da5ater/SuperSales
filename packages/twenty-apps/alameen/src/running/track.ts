@@ -33,7 +33,7 @@ export type RunStatus = 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED';
 const STEP_INTERVAL_MS = 1000;
 const ERROR_LENGTH = 500;
 
-// One row per job, and per record for a per-record trigger, so rows never pile up.
+// One row per job, so a nightly job never piles up rows; a per-record trigger keeps one per record it ran on.
 export const jobRunId = (ref: string, scope: string | null) => uid(`jobRun.${ref}${scope ? `.${scope}` : ''}`);
 
 // The row a run starts with; it replaces whatever the job's last run left.

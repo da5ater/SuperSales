@@ -151,7 +151,8 @@ and spawn and sees each caught.
 
 `tracked()` (`src/running/track.ts`) wraps every shown job's function. It keeps one `jobRun` row (التشغيلات, not
 in the menu) per job, or per listing or post for post-upload and post-publish, under an id from the job, so a new
-run overwrites the last one: RUNNING at start (restored from the trash first), `heartbeatAt` every
+run overwrites the last one (a nightly job keeps one row; a per-record job keeps one row per listing or post it
+ever ran on, and nothing deletes those): RUNNING at start (restored from the trash first), `heartbeatAt` every
 heartbeatSeconds, the job's step line and progress at most once a second (the last one always written), then
 DONE, STOPPED or FAILED with the error, which is rethrown. Every write after the start is guarded on the run's
 startedAt, so an older overlapping run never writes over a newer one. A tracker write that fails is logged and
@@ -161,7 +162,9 @@ The widget `running-now.front-component.tsx` sits between جديد and القر�
 RUNNING row and the FAILED or STOPPED ones of the last 10 minutes, each with its job's spec; a row of a job no
 module declares is still shown, under its own name. The widget hears jobRun on Twenty's event stream and reloads
 on each event and on reconnect; a one-second tick only ages the heartbeats. A RUNNING run with no beat for twice
-its heartbeat shows red (مش بيرد). Stop is cooperative and for this run only: أوقف shows on a job with
+its heartbeat shows red (مش بيرد), with no أوقف (the stop route refuses it too): its process was killed or the
+function hit its timeoutSeconds, so it never wrote how it ended and its row says RUNNING for good. It leaves the
+lane 10 minutes after its last beat, like a FAILED or STOPPED run after it ends. Stop is cooperative and for this run only: أوقف shows on a job with
 `stop: true` (match between batches, person-merge between clusters, broker between 200-person writes,
 post-upload between files), `POST /s/running/stop { id, startedAt }` writes stopRequestedAt and the user's name
 on that run only if it is the run the person saw and still running, and the job ends STOPPED at its next check.
