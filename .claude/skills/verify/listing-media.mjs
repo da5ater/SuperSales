@@ -389,3 +389,6 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'listing-media', order: 160, steps: listingMediaSteps };
