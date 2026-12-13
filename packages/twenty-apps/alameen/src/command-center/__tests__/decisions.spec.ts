@@ -174,6 +174,19 @@ describe('match.new', () => {
     expect(items[0]).toMatchObject({ dueAt: '2026-12-01T00:00:00.000Z', version: '2026-12-02T00:00:00.000Z', detail: 'فوق الميزانية', open: { subject: 'match', id: 'a' }, line: 'مطابقة جديدة: ⁨سمير⁩ ← ⁨شقة⁩' });
   });
 
+  it('leaves out a match whose buyer, or whose listing or sighting, is trashed', async () => {
+    const listing = { id: 'l', name: 'شقة', askingPrice: money(3_000_000) };
+    const { api } = fakeApi({
+      matches: [
+        match({ id: 'kept', listing }),
+        match({ id: 'no-buyer', buyer: null, listing }),
+        match({ id: 'no-offer' }),
+      ],
+    });
+
+    expect((await CRM_DECISIONS['match.new'].read(api, NOW)).map((i) => i.recordId)).toEqual(['kept']);
+  });
+
   it('offers a match only while it is new, logging a sighting match in no offered log', async () => {
     const { api, written } = fakeApi({ matches: [{ id: 'm', name: 'سمير ← بوست', buyerId: 'b', listingId: null }] });
     expect(await CRM_DECISIONS['match.new'].approve!.run(api, 'm', NOW)).toBe(true);
