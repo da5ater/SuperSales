@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clampProgress, endStatus, JobStopped, jobRunId, runTracked, type TrackedJob } from 'src/running/track';
+import { clampProgress, endStatus, JobStopped, jobRunId, type Run, runTracked, type TrackedJob } from 'src/running/track';
 
 const job: TrackedJob = { ref: 'crm.matchNightly', module: 'crm', label: 'مطابقة', heartbeatSeconds: 30 };
 
@@ -129,6 +129,24 @@ describe('tracked runs', () => {
     });
     expect(await done).toBe('finished');
     expect(errors).toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it('returns the job\'s result 5 s after it ends when Twenty never answers', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const hanging = { createMany: vi.fn(() => new Promise(() => {})), gql: vi.fn(() => new Promise(() => {})) };
+    let late: Run | null = null;
+    const done = runTracked(hanging as never, job, null, async (run) => {
+      late = run;
+      return 'finished';
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(await done).toBe('finished');
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('did not answer'));
+    // A step after the end writes nothing and arms no timer.
+    late!.step('بعد ما خلص');
+    expect(vi.getTimerCount()).toBe(0);
     errors.mockRestore();
   });
 

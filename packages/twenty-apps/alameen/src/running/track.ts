@@ -34,6 +34,8 @@ export type RunStatus = 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED';
 // most every STEP_INTERVAL_MS, and a beat only when nothing was written for heartbeatSeconds.
 const STEP_INTERVAL_MS = 2000;
 const ERROR_LENGTH = 500;
+// api.gql has no timeout of its own: the job waits this long at most for its run's writes to land.
+const END_WRITE_TIMEOUT_MS = 5000;
 
 // One row per job, so a nightly job never piles up rows; a per-record trigger keeps one per record it ran on.
 export const jobRunId = (ref: string, scope: string | null) => uid(`jobRun.${ref}${scope ? `.${scope}` : ''}`);
@@ -102,6 +104,8 @@ export const runTracked = async <R>(
   const shown: { step: string | null; progress: number | null } = { step: null, progress: null };
   let lastStepAt = 0;
   let stepTimer: ReturnType<typeof setTimeout> | undefined;
+  // Set once the job returned or threw: a step or beat after that would re-arm a timer that outlives the run.
+  let finished = false;
 
   // One write at a time, in order, so the end is the last thing written; a failure is logged, never thrown.
   const queue = (what: string, write: () => Promise<void>) => {
@@ -123,6 +127,7 @@ export const runTracked = async <R>(
   let beatTimer: ReturnType<typeof setTimeout> | undefined;
   const beatLater = () => {
     clearTimeout(beatTimer);
+    if (finished) return;
     // A step waiting for its turn is about to write, and it re-arms the beat.
     beatTimer = setTimeout(() => stepTimer || write('beat', {}), job.heartbeatSeconds * 1000);
   };
@@ -138,6 +143,7 @@ export const runTracked = async <R>(
 
   const run: Run = {
     step: (text, progress) => {
+      if (finished) return;
       shown.step = text;
       shown.progress = clampProgress(progress);
       if (stepTimer) return;
@@ -163,12 +169,23 @@ export const runTracked = async <R>(
   } catch (error) {
     ended = { error };
   } finally {
+    finished = true;
     clearTimeout(beatTimer);
     clearTimeout(stepTimer);
   }
   const { status, error } = endStatus(ended, stopSeen);
   const now = clock().toISOString();
-  await update('end the run', { status, finishedAt: now, heartbeatAt: now, ...shown, error });
+  // A write that never answers must not hold the job's own result: past the timeout the row stays RUNNING, stops
+  // beating and shows dead, which is what it is to the lane.
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = await Promise.race([
+    update('end the run', { status, finishedAt: now, heartbeatAt: now, ...shown, error }).then(() => false),
+    new Promise<true>((resolve) => {
+      timeout = setTimeout(() => resolve(true), END_WRITE_TIMEOUT_MS);
+    }),
+  ]);
+  clearTimeout(timeout);
+  if (timedOut) console.error(`jobRun ${job.ref}: its writes did not answer in ${END_WRITE_TIMEOUT_MS} ms; the job returns without them`);
   if (status === 'FAILED') throw (ended as { error: unknown }).error;
   return result;
 };
