@@ -50,7 +50,7 @@ cache_fetch() {
   tmp="$base/.tmp-$stamp-$$"
   rm -rf "$tmp"; mkdir -p "$tmp"
   if gh api "repos/$BUILD_REPO/actions/artifacts/$id/zip" >"$tmp.zip" 2>/dev/null \
-     && unzip -p "$tmp.zip" build.tar.gz | tar -xz -C "$tmp" && [ -f "$tmp/outputs" ] && [ -d "$tmp/files" ]; then
+     && unzip -p "$tmp.zip" build.tar.gz | tar -xz --no-same-owner -C "$tmp" && [ -f "$tmp/outputs" ] && [ -d "$tmp/files" ]; then
     rm -f "$tmp.zip"
     exec {fd}>>"$base/$stamp.lock" && flock -x "$fd" || { rm -rf "$tmp"; return 1; }
     [ -d "$base/$stamp" ] || mv "$tmp" "$base/$stamp"

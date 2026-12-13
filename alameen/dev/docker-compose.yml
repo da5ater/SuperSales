@@ -1,4 +1,4 @@
-# Images come from Google's Docker Hub mirror by default: Docker Hub rate-limits anonymous pulls, and cloud
+# Images come from Google's Docker Hub mirror: Docker Hub rate-limits anonymous pulls, and cloud
 # sessions share egress IPs.
 services:
   db:
