@@ -25,6 +25,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 
 - [reports.md](reports.md) - الفلوس and القمع, two pages of chart widgets: money expected, collected and owed; people per stage, calls, viewings, supply and demand per area. Driven by `reports.mjs`.
 - [whatsapp.md](whatsapp.md) - WhatsApp consent (day and how) and membership of the leads-only group and the broadcast list on a person, and the واتساب view. Driven by `whatsapp.mjs`.
+- [call-fields.md](call-fields.md) - the call template's fields on a Call (seller or buyer, lead source, length, commitment 1-10, magic statement heard, recording consent) and the funnel version on the lead and the deal. Driven by `call-fields.mjs`.
 - [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
 
 Add a file here when a piece adds a feature, with its steps in a new step module that registers itself (`export const group`, see the verify SKILL.md).
