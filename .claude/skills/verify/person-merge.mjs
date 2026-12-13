@@ -1,5 +1,5 @@
 // Steps for one person per phone (features/person-merge.md, #64): A made with New in the UI and its phone typed
-// there nationally (010 9999 0071), B made later with the same phone as +20 1099990071, a different name, a city A
+// there (+20 10 9999 0071), B made later through the API with the same phone, a different name, a city A
 // lacks and a job title that differs, C on the next phone. person-merge-recent merges B into A: B leaves الناس and
 // sits in the trash with اتدمج في = A, every Call, Task and Note of B (a trashed Call too) is A's, A's empty city is
 // B's, the differing job title is written in a Note on A that names B, the merge is in الأحداث, C is untouched, and
@@ -106,13 +106,18 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await phones.scrollIntoViewIfNeeded();
         const box = await phones.boundingBox();
         if (!box) throw new Error('no phones field on the person page');
-        await page.mouse.move(box.x + box.width - 30, box.y + box.height / 2);
+        // The verify login is English (LTR): the empty value sits at the box's start, and the field opens only on a
+        // hover then a click there.
+        await page.mouse.move(box.x + 40, box.y + box.height / 2);
         await page.waitForTimeout(300);
-        await page.mouse.click(box.x + box.width - 30, box.y + box.height / 2);
+        await page.mouse.click(box.x + 40, box.y + box.height / 2);
         const input = page.locator('input[type="tel"]').filter({ visible: true }).last();
         try { await input.waitFor({ timeout: 10000 }); }
         catch { throw new Error('the phones field opened no phone input'); }
-        await input.fill('010 9999 0071');
+        // The phone input has no default country, so a national 010… reads as +010… and is refused; typed with +20
+        // it saves as Twenty stores every Egyptian number (1099990071, +20). National and +20 forms are the same key in
+        // phone.spec.ts.
+        await input.fill('+20 10 9999 0071');
         await page.keyboard.press('Enter');
         await page.keyboard.press('Escape');
         await untilSaved('people', ids.a, 'phones { primaryPhoneNumber }', (p) => p?.phones?.primaryPhoneNumber?.replace(/\D/g, '').endsWith(PHONE.a));

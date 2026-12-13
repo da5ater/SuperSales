@@ -38,7 +38,7 @@ Records already moved stay on the keeper.
 
 ## Driving it with verify.mjs
 
-- **Setup.** `person-merge-setup`: A made with New on الناس and its phone typed on its page as 010 9999 0071 (the
+- **Setup.** `person-merge-setup`: A made with New on الناس and its phone typed on its page as +20 10 9999 0071 (the input has no default country, so a national 010… is refused; the
   UI path saves the person empty first); a job title, مش سمسار, a Call and a Note on A (API). At least 5 s later B
   (API): phone 1099990071 +20, a Latin name, a city A lacks, another job title, سمسار, in the leads group, a Task, a
   Call and a trashed Call. C (API): 1099990072. The job's clock is B's save plus 15 minutes less a second: only B is
