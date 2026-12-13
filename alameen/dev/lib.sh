@@ -135,7 +135,8 @@ stop_service() {
 #    there and ships through alameen/dev/app.sh, not through these builds.
 #  - the root files that decide what gets installed and how nx and tsc build: package.json, yarn.lock, nx.json,
 #    tsconfig.base.json, .yarnrc.yml, .nvmrc and .yarn/patches.
-#  - the node version and CPU architecture.
+#  - the node major version and CPU architecture (major only: CI, cloud sessions and laptops run different 24.x
+#    patches, and the shared builds from CI must match all of them).
 #  - for the front, the active lines of packages/twenty-front/.env without REACT_APP_PORT and REACT_APP_SERVER_BASE_URL
 #    (up.sh's set_env can glue REACT_APP_PORT onto the example's last comment line, so comments are left out too): vite exposes
 #    REACT_APP_* only through import.meta.env, which no source reads (the server URL arrives at run time through
@@ -149,7 +150,7 @@ src_stamp() {
     git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum)
     (cd "$REPO_ROOT" && for f in package.json yarn.lock nx.json tsconfig.base.json .yarnrc.yml .nvmrc .yarn/patches/*; do
       [ -f "$f" ] && sha1sum "$f"; done)
-    echo "node $(node -v) $(uname -m)"
+    echo "node $(node -v | cut -d. -f1) $(uname -m)"
     if [ "$1" = front ]; then grep -E '^[A-Z_]+=' "$FRONT_DIR/.env" 2>/dev/null | grep -Ev '^REACT_APP_(PORT|SERVER_BASE_URL)=' || true; fi; } | sha1sum | cut -d' ' -f1
 }
 stale_build() {

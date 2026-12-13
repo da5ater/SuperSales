@@ -1,0 +1,81 @@
+name: Shared builds
+# Builds Twenty's server and front once per develop source stamp (alameen/dev/lib.sh src_stamp) and publishes each
+# as an artifact build-<name>-<stamp> in the build cache's own entry layout. alameen/dev/build-cache.sh fetches it
+# on a miss, so a fresh cloud session restores the builds instead of spending ~10 min on each. A push whose stamp
+# already has an artifact (most merges touch only our app, alameen/ or .claude/) skips the build.
+on:
+  push:
+    branches: [develop, claude/shared-builds] # TEMP: branch trigger for the end-to-end test, removed before review
+  workflow_dispatch:
+concurrency:
+  group: builds-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
+jobs:
+  build:
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/claude/shared-builds' # TEMP
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: server, project: twenty-server, main: packages/twenty-server/dist/main.js }
+          - { name: front, project: twenty-front, main: packages/twenty-front/build/index.html }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ALAMEEN_TMPDIR: ${{ runner.temp }}/alameen-tmp
+      ALAMEEN_BUILD_CACHE: ${{ runner.temp }}/builds
+      ALAMEEN_BUILD_FETCH: '0'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      # The stamp must be taken the way up.sh takes it: the front's .env is .env.example plus the two keys the
+      # stamp leaves out, and nothing the install or build writes yet.
+      - name: Source stamp
+        id: stamp
+        shell: bash
+        run: |
+          cp packages/twenty-front/.env.example packages/twenty-front/.env
+          stamp=$(bash -c '. alameen/dev/lib.sh && src_stamp ${{ matrix.name }}')
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+          have=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=build-${{ matrix.name }}-$stamp&per_page=20" \
+            --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_branch == \"$GITHUB_REF_NAME\")] | length")
+          echo "have=$have" >> "$GITHUB_OUTPUT"
+          echo "${{ matrix.name }} stamp $stamp, published artifacts: $have"
+      - if: steps.stamp.outputs.have == '0'
+        uses: ./.github/actions/yarn-install
+      - name: Build
+        if: steps.stamp.outputs.have == '0'
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npx nx build ${{ matrix.project }} --skip-nx-cache
+      - name: Package as a build cache entry
+        if: steps.stamp.outputs.have == '0'
+        shell: bash
+        run: |
+          stamp=${{ steps.stamp.outputs.stamp }}
+          bash -c '. alameen/dev/lib.sh && ensure_dirs && cache_store ${{ matrix.name }} ${{ matrix.project }} '"$stamp"' "$REPO_ROOT/${{ matrix.main }}"'
+          entry="$ALAMEEN_BUILD_CACHE/${{ matrix.name }}/$stamp"
+          test -f "$entry/outputs"
+          tar -C "$entry" -czf "$RUNNER_TEMP/build.tar.gz" outputs files
+          ls -lh "$RUNNER_TEMP/build.tar.gz"
+      - if: steps.stamp.outputs.have == '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: build-${{ matrix.name }}-${{ steps.stamp.outputs.stamp }}
+          path: ${{ runner.temp }}/build.tar.gz
+          compression-level: 0
+          retention-days: 14
+      # Artifact storage on this private repo is small: keep this build and the one before it, drop the rest.
+      - name: Drop older builds
+        if: steps.stamp.outputs.have == '0'
+        shell: bash
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq "[.artifacts[] | select((.name | startswith(\"build-${{ matrix.name }}-\")) and .workflow_run.head_branch == \"$GITHUB_REF_NAME\")] | sort_by(.created_at) | reverse | .[2:][] | .id" \
+            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done
