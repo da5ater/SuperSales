@@ -41,6 +41,13 @@
   .part.see { background: var(--accent-soft); border-radius: 6px; padding: 5px 8px; }
   .part.see h5 { color: var(--accent); }
   .piecetitle { color: var(--muted); font-size: 11px; margin-block-end: 6px; }
+  ol.journey { list-style: none; margin: 4px 0 0; padding: 0; }
+  ol.journey li { margin: 0 0 4px; }
+  ol.journey button { width: 100%; text-align: start; cursor: pointer; border: 1px solid var(--accent-soft); background: #fff; border-radius: 6px; padding: 5px 8px; font: inherit; }
+  ol.journey li.on button { background: var(--accent-soft); font-weight: 600; }
+  ol.journey .stepbody { display: none; padding: 4px 8px 2px; }
+  ol.journey li.on .stepbody { display: block; }
+  ol.journey .stepbody p { margin: 2px 0; }
   ul.decisions { margin: 2px 0 0; padding-inline-start: 16px; }
   .notes label { display: block; font-weight: 600; margin-block-end: 3px; }
   .notes textarea { width: 100%; min-height: 60px; resize: vertical; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: #fffdf8; }
@@ -91,6 +98,7 @@
     <div class="part see" id="pSee"><h5>You should see</h5><div class="body"></div></div>
     <div class="part" id="pWhy"><h5>Why it matters</h5><div class="body"></div></div>
     <div class="part" id="pFits"><h5>How it connects</h5><div class="body"></div></div>
+    <div class="part" id="pJourney"><h5>Follow it through</h5><ol class="journey" id="journeyList"></ol></div>
     <div class="part" id="pDecisions"><h5>Decisions made without you</h5><ul class="decisions" id="decisionList"></ul></div>
     <div class="where" id="activeWhere"></div>
     <div class="notes">
@@ -223,6 +231,7 @@ const showActive = (change) => {
   $('pDo').lastElementChild.innerHTML = chips(change.do);
   $('pSee').lastElementChild.innerHTML = chips(change.see);
   $('pWhy').lastElementChild.innerHTML = chips(change.why);
+  renderJourney(entry);
   $('pFits').hidden = !change.fits;
   $('pFits').lastElementChild.innerHTML = chips(change.fits ?? '');
   $('activeWhere').innerHTML = change.url
@@ -234,6 +243,34 @@ const showActive = (change) => {
   $('note').value = state.notes[change.key] ?? '';
   $('noteState').textContent = '';
   $('active').scrollTop = 0;
+};
+
+// The end-to-end walk of a piece (record.journey): one button per step; a step with a path or url moves the app frame there.
+const renderJourney = (entry) => {
+  const steps = Array.isArray(entry.journey) ? entry.journey : [];
+  $('pJourney').hidden = !steps.length;
+  $('journeyList').innerHTML = steps.map((s, i) => `<li data-i="${i}"><button type="button">${i + 1}. ${chips(s.label)}</button>
+    <div class="stepbody"><p><b>Do:</b> ${chips(s.do)}</p><p><b>You see:</b> ${chips(s.see)}</p><p><b>It means:</b> ${chips(s.means)}</p></div></li>`).join('');
+  $('journeyList').onclick = async (e) => {
+    const li = e.target.closest('li');
+    if (!li) return;
+    const s = steps[Number(li.dataset.i)];
+    const change = state.active;
+    $('journeyList').querySelectorAll('li').forEach((x) => x.classList.toggle('on', x === li));
+    if (!s.path && !s.url) return;
+    try {
+      let src;
+      if (s.url) src = s.url;
+      else {
+        flash(`Signing in as ${s.user ?? change.user}\u2026`);
+        const body = await signIn({ user: s.user ?? change.user, path: s.path });
+        if (state.active !== change) return;
+        setSession(body.tokens); src = body.src;
+      }
+      $('frame').contentWindow.location.replace(src);
+      flash('');
+    } catch (error) { flash(`Could not open the step: ${error.message}`, true); }
+  };
 };
 
 // push: a click or arrow adds a history entry; Back/Forward (popstate) show the entry they land on without adding one.

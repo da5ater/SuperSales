@@ -38,7 +38,9 @@ export const upsert = (cache, incoming) => {
     let n = nextNumber(out, fresh.piece);
     // A `fits` written into the cache later (a backfill) survives when the PR body has none.
     const tabs = fresh.tabs.map((t, i) => ({ ...t, ...(t.fits || !old.tabs[i]?.fits ? {} : { fits: old.tabs[i].fits }), key: before[i] ?? `${fresh.piece}-${n++}` }));
-    if (at >= 0) out[at] = { ...fresh, tabs }; else out.push({ ...fresh, tabs });
+    const journey = fresh.journey ?? old.journey;
+    const merged = { ...fresh, ...(journey ? { journey } : {}), tabs };
+    if (at >= 0) out[at] = merged; else out.push(merged);
   }
   return { out, warnings };
 };

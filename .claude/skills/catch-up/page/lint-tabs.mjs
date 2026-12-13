@@ -14,7 +14,7 @@ const TEXT_FIELDS = ['label', 'changed', 'do', 'see', 'why'];
 const filled = (v) => typeof v === 'string' && v.trim() !== '';
 const outsideChips = (s) => s.replace(/\[\[.*?\]\]/gs, '');
 
-export const lint = (records, { requireFits = false } = {}) => {
+export const lint = (records, { requireFits = false, requireJourney = false } = {}) => {
   const out = [];
   if (!Array.isArray(records)) return ['tabs file is not a JSON array'];
   const arabic = (where, v) => { if (typeof v === 'string' && ARABIC.test(outsideChips(v))) out.push(`${where}: Arabic outside [[ ]]`); };
@@ -26,6 +26,16 @@ export const lint = (records, { requireFits = false } = {}) => {
     if (!filled(r?.title)) out.push(`${at}: title missing`); else arabic(`${at} title`, r.title);
     if (!Array.isArray(r?.decisions)) out.push(`${at}: decisions must be an array`);
     else r.decisions.forEach((d, n) => { if (!filled(d)) out.push(`${at} decisions[${n}]: empty`); else arabic(`${at} decisions[${n}]`, d); });
+    const steps = r?.journey;
+    if (steps === undefined) { if (requireJourney && !filled(r?.journey_skip)) out.push(`${at}: journey missing (2 or more steps, or journey_skip with one plain reason)`); }
+    else if (!Array.isArray(steps) || steps.length < 2) out.push(`${at}: journey needs 2 or more steps`);
+    else steps.forEach((s, n) => {
+      for (const f of ['label', 'do', 'see', 'means']) {
+        if (!filled(s?.[f])) out.push(`${at} journey step ${n + 1} ${f}: missing`); else arabic(`${at} journey step ${n + 1} ${f}`, s[f]);
+      }
+      if (filled(s?.url) && !s.url.startsWith('/evidence/')) out.push(`${at} journey step ${n + 1} url: must start with /evidence/`);
+      if (filled(s?.path) && !s.path.startsWith('/')) out.push(`${at} journey step ${n + 1} path: must start with /`);
+    });
     if (!Array.isArray(r?.tabs) || !r.tabs.length) { out.push(`${at}: tabs must be a non-empty array`); return; }
     r.tabs.forEach((t, n) => {
       const w = `${at} tab ${n + 1}`;
@@ -54,7 +64,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { console.error(`${f}: ${e.message}`); process.exit(1); } };
   if (ai >= 0 && !existsSync(against)) { console.error(`--against ${against}: no such file`); process.exit(1); }
   const records = read(file);
-  const problems = lint(records, { requireFits: Boolean(against) });
+  const problems = lint(records, { requireFits: Boolean(against), requireJourney: Boolean(against) });
   if (against && Array.isArray(records) && records.every((r) => Array.isArray(r?.tabs))) {
     const old = read(against);
     const { out, warnings } = upsert(old, records);
