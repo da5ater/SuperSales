@@ -384,8 +384,19 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const old = await createSighting(probe.oldPost, { price: 1_800_000, unit: 'TOTAL', seenAt: new Date(seenAt).toISOString() });
         await runJob('match-nightly');
         if ((await matchesOf(old)).length) throw new Error('a post seen 40 days ago matched');
+        // The clock set back also makes every other old post live, so the run matches the sample's old posts too
+        // (#37). Those matches the real clock never makes are trashed with their events, or their decisions fill
+        // القرارات past its top 50 for the steps after this one.
+        const startedAt = new Date().toISOString();
         const summary = await runJob('match-nightly', { now: new Date(seenAt + DAY).toISOString() });
         if (summary.created < 1 || summary.deferred !== 0) throw new Error(`the nightly run created ${summary.created} and deferred ${summary.deferred}`);
+        const own = new Set((await matchesOf(old)).map((m) => m.id));
+        const made = await gql(`{ matches(filter: { createdAt: { gte: "${startedAt}" } }, first: 200) { edges { node { id } } } }`);
+        const strays = made.matches.edges.map((e) => e.node.id).filter((id) => !own.has(id));
+        if (strays.length) {
+          await gql(`mutation { deleteMatches(filter: { id: { in: ${JSON.stringify(strays)} } }) { id } }`);
+          await removeEventsAbout(strays);
+        }
         const found = await matchesOf(old);
         if (found.length !== 1 || found[0].fit !== 'EXACT') throw new Error(`the nightly run's match for the old post: ${JSON.stringify(found)}`);
       },
