@@ -138,6 +138,7 @@ export const buildDrafts = async (api: Api, listingId: string) => {
 // Stops between files once someone pressed أوقف, and then writes nothing more: rewriting the field would be a
 // listing.updated on postUpload, which starts a new run that picks the rest up, undoing the stop. The whole field
 // stays as it was; the next upload finds the media this run made by their ids (outcome existed) and takes them out.
+// The media made before the stop are still drafted: buildDrafts writes only Media and Posts, so it starts no run.
 export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RUN) => {
   const started = Date.now();
   const read = async () =>
@@ -164,7 +165,8 @@ export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RU
   }
 
   if (stopped) {
-    const summary = { listingId, files: outcomes, stopped: true, ms: Date.now() - started };
+    const drafts = outcomes.some((o) => o.outcome !== 'failed') ? await buildDrafts(api, listingId) : { created: 0, extended: 0 };
+    const summary = { listingId, files: outcomes, drafts, stopped: true, ms: Date.now() - started };
     console.log(JSON.stringify(summary));
     return summary;
   }

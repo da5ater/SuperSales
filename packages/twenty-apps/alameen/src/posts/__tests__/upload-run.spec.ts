@@ -41,14 +41,15 @@ const stoppedAfterFirstFile = () => {
 };
 
 describe('handleUpload', () => {
-  it('writes nothing back to the field after a stop, so no new run starts', async () => {
+  it('writes nothing back to the field after a stop, so no new run starts, and still drafts what it made', async () => {
     const { api, queries } = fakeApi();
 
     const summary = await handleUpload(api, LISTING, stoppedAfterFirstFile());
 
     expect(summary.files).toEqual([{ fileId: 'f1', outcome: 'existed', mediaId: uploadedMediaId(LISTING, 'f1') }]);
     expect(queries.filter((query) => query.includes('updateListing'))).toEqual([]);
-    expect(queries).toEqual([]);
+    expect(summary.drafts).toEqual({ created: 0, extended: 0 });
+    expect(api.readAll).toHaveBeenCalled();
   });
 
   it('takes the handled files out of the field when it runs to the end', async () => {

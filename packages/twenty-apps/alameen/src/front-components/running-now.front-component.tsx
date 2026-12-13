@@ -49,10 +49,15 @@ const RunningNow = () => {
 
   // Reloads follow events, so a route that keeps failing would raise a snackbar per beat: one per streak.
   const failing = useRef(false);
+  // Reloads can overlap when the route is slow; only the latest one started may set the cards, or an older answer
+  // still saying RUNNING would show a finished run red once its last heard event ages out.
+  const latestLoad = useRef(0);
 
   const load = useCallback(async () => {
+    const loadId = ++latestLoad.current;
     try {
       const answer = await callRoute<{ now: string; runs: RunCard[] }>('/running', {});
+      if (loadId !== latestLoad.current) return;
       failing.current = false;
       setSkew(Date.parse(answer.now) - Date.now());
       setRuns(answer.runs);
