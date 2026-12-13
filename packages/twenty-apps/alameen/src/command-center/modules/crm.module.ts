@@ -1,7 +1,8 @@
 import { defineModule, event, type Price } from 'src/command-center/contract';
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
 import { about, price, type Side, stage } from 'src/command-center/crm/labels';
-import { LOGIC_FUNCTION, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
+import { isolate } from 'src/command-center/emit';
+import { LOGIC_FUNCTION, LOGIC_FUNCTION_B64, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
 import { type ChainStep, type Reason, REASON_LINE } from 'src/jobs/lead-lifecycle';
 
 // The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
@@ -20,7 +21,18 @@ export const crm = defineModule({
     'lead.stage_changed': event<{ v: 1; name: string; side: Side; from: string | null; to: string | null }>({
       version: 1,
       subject: 'person',
-      source: { trigger: { eventName: 'person.updated', updatedFields: ['buyerStage', 'sellerStage'] } },
+      source: {
+        trigger: {
+          eventName: 'person.updated',
+          updatedFields: ['buyerStage', 'sellerStage'],
+          follows: {
+            'person.buyerStage':
+              'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), which is a real stage change',
+            'person.sellerStage':
+              'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), which is a real stage change',
+          },
+        },
+      },
       line: (p) =>
         about(`${p.side === 'buyer' ? 'مشتري' : 'بايع'} اتنقل من ${stage(p.side, p.from)} لـ ${stage(p.side, p.to)}`, p.name),
     }),
@@ -80,6 +92,22 @@ export const crm = defineModule({
       source: { jobs: [LOGIC_FUNCTION_B6C.leadLifecycle] },
       line: (p) => about(p.kept ? `اترد عليه في ${p.minutes} دقيقة` : `اترد عليه متأخر: بعد ${p.minutes} دقيقة`, p.name),
     }),
+    'person.merged': event<{
+      v: 1;
+      name: string;
+      duplicateId: string;
+      duplicateName: string;
+      conflicts: { field: string; keeperValue: unknown; value: unknown }[];
+    }>({
+      version: 1,
+      subject: 'person',
+      source: { jobs: [LOGIC_FUNCTION_B64.personMergeRecent, LOGIC_FUNCTION_B64.personMergeNightly] },
+      line: (p) =>
+        about(
+          `اتدمج فيه ${p.duplicateName.trim() ? isolate(p.duplicateName) : 'شخص من غير اسم'} (نفس الرقم)${p.conflicts.length ? `، ${p.conflicts.length} قيمة مختلفة في الملاحظة` : ''}`,
+          p.name,
+        ),
+    }),
   },
   commands: {},
   decisions: CRM_DECISIONS,
@@ -96,6 +124,8 @@ export const crm = defineModule({
       LOGIC_FUNCTION_B6C.leadLifecycle,
       LOGIC_FUNCTION.officeNightly,
       LOGIC_FUNCTION_B68.nurture,
+      LOGIC_FUNCTION_B64.personMergeRecent,
+      LOGIC_FUNCTION_B64.personMergeNightly,
     ],
   },
   // What the app's jobs and its post-install hook write (src/jobs, src/logic-functions, src/make-it-ours).
@@ -131,5 +161,14 @@ export const crm = defineModule({
     'opsEvent.*', // emit()
     'decisionMark.*', // decisions: skip and snooze
     'listingSeen.*', // new-listings routes: a user opened a listing
+    'person.mergedInto', // person-merge-recent, person-merge-nightly: on a duplicate, then it goes to the trash
+    // person-merge also fills any empty Person field of the keeper from a duplicate (the fields come from the
+    // metadata); the stages are listed because lead.stage_changed listens to them, and follows them.
+    'person.buyerStage',
+    'person.sellerStage',
+    'note.*', // person-merge: the merge Note on the keeper
+    'noteTarget.*',
+    // person-merge also moves every reference to a duplicate (any object's relation to Person, found in the
+    // metadata) to the keeper; no trigger listens to a relation column.
   ],
 });

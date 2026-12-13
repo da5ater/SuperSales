@@ -580,3 +580,14 @@ export const PERSON_B63 = {
   inLeadsGroup: uid('person.inLeadsGroup'),
   onBroadcastList: uid('person.onBroadcastList'),
 };
+
+// B6 one person per phone (#64): the person a duplicate was merged into (and the keeper's list of who was merged
+// into it), and the two jobs that merge people sharing a phone. In their own field files.
+export const PERSON_B64 = {
+  mergedInto: uid('person.mergedInto'),
+  mergedFrom: uid('person.mergedFrom'),
+};
+export const LOGIC_FUNCTION_B64 = {
+  personMergeRecent: uid('logicFunction.personMergeRecent'),
+  personMergeNightly: uid('logicFunction.personMergeNightly'),
+};

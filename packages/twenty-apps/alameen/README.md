@@ -235,6 +235,26 @@ The view السماسرة on الناس lists people marked سمسار and the u
 `onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then
 عالي.
 
+## One person per phone (#64)
+
+People who share a phone are one person. `src/jobs/phone.ts` turns a phone into a key (`+20` and the national
+number; Arabic-Indic digits, spaces, a trunk 0, 00 or + read the same; a number that is not a plausible phone has
+no key and never merges). `src/jobs/person-merge.ts` (pure) clusters live people by any shared key, keeps the
+oldest (smallest id on a tie), and plans what the keeper takes: an empty field filled from the oldest duplicate
+that has it, phones, emails (into additionalEmails only), lists and links unioned, and every other differing value
+reported as a conflict. Fields any module lists in `writes` are left for their jobs to recompute. More than five
+people on one phone are reported, not merged. `src/jobs/person-merge-run.ts` does it, one cluster at a time:
+the keeper patch guarded on the updatedAt it read (a person edited meanwhile waits for the next run), a Note on
+the keeper under a fixed id with the conflicts, every reference to the duplicate moved to the keeper 200 rows at
+a time (trashed rows too; the relation list is read from the metadata, so the Timeline, Notes, Tasks and Files
+morph targets and any new relation are covered), a re-read that throws if anything still points at it, the
+crm.person.merged event, then اتدمج في on the duplicate and the trash. Nothing is destroyed, and a run killed at
+any step finishes on the next one. Twenty's own mergePeople is not used: it skips the morph relations and
+destroys the duplicate. person-merge-recent (every 5 minutes at minute 3, 8, …) covers people changed in the last
+15 minutes and whoever shares a phone with them; person-merge-nightly (03:07) covers everyone and moves anything
+that reached an already merged person to the person it went into. Undo by hand: take the shared phone off the
+keeper, restore the duplicate from the trash and clear its اتدمج في.
+
 ## Deals and viewings
 
 A Viewing (معاينة) is a buyer seeing a property, in person or by video, with one realtor; anyone else who
