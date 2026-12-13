@@ -90,6 +90,7 @@
     <div class="part" id="pDo"><h5>Do this</h5><div class="body"></div></div>
     <div class="part see" id="pSee"><h5>You should see</h5><div class="body"></div></div>
     <div class="part" id="pWhy"><h5>Why it matters</h5><div class="body"></div></div>
+    <div class="part" id="pFits"><h5>How it connects</h5><div class="body"></div></div>
     <div class="part" id="pDecisions"><h5>Decisions made without you</h5><ul class="decisions" id="decisionList"></ul></div>
     <div class="where" id="activeWhere"></div>
     <div class="notes">
@@ -222,6 +223,8 @@ const showActive = (change) => {
   $('pDo').lastElementChild.innerHTML = chips(change.do);
   $('pSee').lastElementChild.innerHTML = chips(change.see);
   $('pWhy').lastElementChild.innerHTML = chips(change.why);
+  $('pFits').hidden = !change.fits;
+  $('pFits').lastElementChild.innerHTML = chips(change.fits ?? '');
   $('activeWhere').innerHTML = change.url
     ? `Evidence page: <code>${esc(change.url)}</code>`
     : `Signed in as <code>${esc(change.user)}</code> at <code>${esc(change.path)}</code>`;

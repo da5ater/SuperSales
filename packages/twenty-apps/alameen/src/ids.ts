@@ -581,6 +581,26 @@ export const PERSON_B63 = {
   onBroadcastList: uid('person.onBroadcastList'),
 };
 
+// B6 call template (#59): what the call template records on each call (seller or buyer side, where the lead came
+// from, length, recording consent, commitment, magic statement heard), and the funnel version on the lead and
+// the deal, so calls, leads and deals can each be grouped by them. In their own field files.
+export const CALL_B59 = {
+  branch: uid('call.branch'),
+  leadSource: uid('call.leadSource'),
+  durationMinutes: uid('call.durationMinutes'),
+  recordingConsent: uid('call.recordingConsent'),
+  commitment: uid('call.commitment'),
+  magicStatementHeard: uid('call.magicStatementHeard'),
+};
+
+export const PERSON_B59 = {
+  funnelVersion: uid('person.funnelVersion'),
+};
+
+export const DEAL_B59 = {
+  funnelVersion: uid('deal.funnelVersion'),
+};
+
 // B6 one person per phone (#64): the person a duplicate was merged into (and the keeper's list of who was merged
 // into it), and the two jobs that merge people sharing a phone. In their own field files.
 export const PERSON_B64 = {
