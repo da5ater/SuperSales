@@ -430,7 +430,12 @@ const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<s
       `mutation($ids: [UUID!]) { deletePeople(filter: { id: { in: $ids }, ${guardOn(marked.updatePeople[0].updatedAt)} }) { id } }`,
       { ids: [duplicateId] },
     );
-    if (!trashed.deletePeople.length) throw new Error(`person ${duplicateId} changed before its trash; the next run retries`);
+    // Twenty answers a guarded soft delete with no rows even when it trashed the row: the trash moves updatedAt, so
+    // its re-read no longer matches the guard (seen live, #64). Only a re-read tells a trash from a refusal.
+    if (!trashed.deletePeople.length) {
+      const [row] = await api.readWhereIn<{ id: string; deletedAt: string | null }>('people', 'id deletedAt', 'id', [duplicateId], WITH_DELETED);
+      if (!row?.deletedAt) throw new Error(`person ${duplicateId} changed before its trash; the next run retries`);
+    }
     ctx.counter.written += 2;
   }
   return true;

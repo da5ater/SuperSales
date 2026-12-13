@@ -131,6 +131,7 @@ let hooks: {
   before?: () => void;
   failAfter?: boolean;
   failBefore?: boolean;
+  emptyAnswer?: boolean;
   once?: boolean;
   done?: boolean;
 }[];
@@ -232,17 +233,20 @@ const twenty = async (_url: string, init: { body: string }) => {
   requests.push({ query, variables });
   let failAfter = false;
   let failBefore = false;
+  let emptyAnswer = false;
   for (const hook of hooks) {
     if (hook.done || !hook.match(query, variables)) continue;
     if (hook.once !== false) hook.done = true;
     hook.before?.();
     failAfter ||= !!hook.failAfter;
     failBefore ||= !!hook.failBefore;
+    emptyAnswer ||= !!hook.emptyAnswer;
   }
   if (failBefore) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'refused' }] }) };
   try {
     const data = answer(query, variables);
     if (failAfter) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'killed' }] }) };
+    if (emptyAnswer) return { ok: true, status: 200, json: async () => ({ data: Object.fromEntries(Object.keys(data).map((k) => [k, []])) }) };
     return { ok: true, status: 200, json: async () => ({ data }) };
   } catch (error) {
     return { ok: true, status: 200, json: async () => ({ errors: [{ message: (error as Error).message }] }) };
@@ -465,6 +469,15 @@ describe('runPersonMerge', () => {
     expect(tables.people.get(K)!.brokerStatus).toBe('BROKER');
     await nightly();
     expect(mergeNotes().map((n) => (n.bodyV2 as { markdown: string }).markdown).join('\n')).toContain('NOT_BROKER');
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it('counts a trash Twenty answers with no rows as done, as live Twenty does', async () => {
+    sample();
+    hooks.push({ match: (q) => q.includes('deletePeople('), emptyAnswer: true });
+    const summary = await nightly();
+    expect(summary.failed).toEqual([]);
+    expect(summary.merged).toBe(1);
     expect(tables.people.get(D)!.deletedAt).toBeTruthy();
   });
 
