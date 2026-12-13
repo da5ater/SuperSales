@@ -248,8 +248,9 @@ export const noteMarkdown = (input: {
 };
 
 // A run where every cluster failed (an expired token, the API down) must show as failed, not as a quiet log line.
+// A run someone stopped ends STOPPED, whatever failed before the stop.
 export const failWhenNothingMerged = (summary: MergeSummary) => {
-  if (summary.merged === 0 && summary.failed.length) throw new Error(`person-merge: every cluster failed: ${JSON.stringify(summary.failed)}`);
+  if (!summary.stopped && summary.merged === 0 && summary.failed.length) throw new Error(`person-merge: every cluster failed: ${JSON.stringify(summary.failed)}`);
 };
 
 export type MergeSummary = {
@@ -260,6 +261,8 @@ export type MergeSummary = {
   unread: string[];
   written: number;
   apiCalls: number;
+  // True when the run saw أوقف and merged no more clusters.
+  stopped: boolean;
   ms: number;
   swept: number;
 };
@@ -558,8 +561,11 @@ export const runPersonMerge = async (
   const settledBefore = now.getTime() - SETTLE_MINUTES * 60_000;
   let merged = 0;
   let done = 0;
+  let stopped = false;
   for (const [index, plan] of plans.entries()) {
-    if (done >= maxClusters || Date.now() - started > budgetMs || run.stopRequested) break;
+    if (done >= maxClusters || Date.now() - started > budgetMs) break;
+    stopped = run.stopRequested;
+    if (stopped) break;
     run.step(`بدمج ${index + 1} من ${plans.length}`, (index / plans.length) * 100);
     const members = [plan.keeperId, ...plan.duplicateIds];
     if (members.some((id) => Date.parse(people.get(id)!.updatedAt) > settledBefore)) {
@@ -573,7 +579,8 @@ export const runPersonMerge = async (
       failed.push({ keeperId: plan.keeperId, duplicateIds: plan.duplicateIds, error: error instanceof Error ? error.message : String(error) });
     }
   }
-  const swept = Date.now() - started > budgetMs || run.stopRequested ? 0 : await sweep(ctx, failed);
+  stopped ||= run.stopRequested;
+  const swept = Date.now() - started > budgetMs || stopped ? 0 : await sweep(ctx, failed);
 
   return {
     clusters: plans.length,
@@ -585,5 +592,6 @@ export const runPersonMerge = async (
     apiCalls: api.calls(),
     ms: Date.now() - started,
     swept,
+    stopped,
   };
 };
