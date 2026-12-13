@@ -36,7 +36,8 @@ export const upsert = (cache, incoming) => {
       if (fresh.tabs.length > before.length && out.findLastIndex((r) => r.piece === old.piece) !== at) { refuse('it adds tabs but is not its piece\'s last record'); continue; }
     }
     let n = nextNumber(out, fresh.piece);
-    const tabs = fresh.tabs.map((t, i) => ({ ...t, key: before[i] ?? `${fresh.piece}-${n++}` }));
+    // A `fits` written into the cache later (a backfill) survives when the PR body has none.
+    const tabs = fresh.tabs.map((t, i) => ({ ...t, ...(t.fits || !old.tabs[i]?.fits ? {} : { fits: old.tabs[i].fits }), key: before[i] ?? `${fresh.piece}-${n++}` }));
     if (at >= 0) out[at] = { ...fresh, tabs }; else out.push({ ...fresh, tabs });
   }
   return { out, warnings };

@@ -14,7 +14,7 @@ const TEXT_FIELDS = ['label', 'changed', 'do', 'see', 'why'];
 const filled = (v) => typeof v === 'string' && v.trim() !== '';
 const outsideChips = (s) => s.replace(/\[\[.*?\]\]/gs, '');
 
-export const lint = (records) => {
+export const lint = (records, { requireFits = false } = {}) => {
   const out = [];
   if (!Array.isArray(records)) return ['tabs file is not a JSON array'];
   const arabic = (where, v) => { if (typeof v === 'string' && ARABIC.test(outsideChips(v))) out.push(`${where}: Arabic outside [[ ]]`); };
@@ -34,6 +34,8 @@ export const lint = (records) => {
         if (!filled(t[f])) out.push(`${w} ${f}: missing`);
         else arabic(`${w} ${f}`, t[f]);
       }
+      if (filled(t.fits)) arabic(`${w} fits`, t.fits);
+      else if (requireFits) out.push(`${w} fits: missing`);
       if (filled(t.url)) { if (!t.url.startsWith('/evidence/')) out.push(`${w} url: must start with /evidence/`); }
       else {
         if (!filled(t.path) || !t.path.startsWith('/')) out.push(`${w} path: must start with / (or give url)`);
@@ -52,7 +54,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { console.error(`${f}: ${e.message}`); process.exit(1); } };
   if (ai >= 0 && !existsSync(against)) { console.error(`--against ${against}: no such file`); process.exit(1); }
   const records = read(file);
-  const problems = lint(records);
+  const problems = lint(records, { requireFits: Boolean(against) });
   if (against && Array.isArray(records) && records.every((r) => Array.isArray(r?.tabs))) {
     const old = read(against);
     const { out, warnings } = upsert(old, records);
