@@ -8,7 +8,19 @@ export type PhoneParts = { number: string | null | undefined; callingCode?: stri
 const DEFAULT_CALLING_CODE = '20';
 const EGYPT = '20';
 const EGYPT_MOBILE = /^1[0125]\d{8}$/;
-const EGYPT_LANDLINE = /^[2-9]\d{7,8}$/;
+// A landline only with its area code, 9 digits: Cairo and Giza 2 + 8, every governorate's two-digit code (Desouk 47)
+// + 7. A local number typed without its code (8 digits in Cairo, 7 elsewhere) would collide across areas, so it has
+// no key. Alexandria (3 + 7 = 8 digits) is left out with them: its full numbers have the length of a Cairo local.
+const EGYPT_LANDLINE = /^[2-9]\d{8}$/;
+
+// A placeholder typed to get past a required field: the last 8 digits all one digit (01000000000), or a run up or
+// down (01234567890, 9876…).
+export const isPlaceholder = (digits: string) => {
+  const tail = digits.slice(-8);
+  if (/^(\d)\1+$/.test(tail)) return true;
+  const steps = [...digits].slice(1).map((d, i) => (Number(d) - Number(digits[i]) + 10) % 10);
+  return steps.length >= 7 && (steps.every((step) => step === 1) || steps.every((step) => step === 9));
+};
 
 // Arabic-Indic (٠-٩) and Eastern Arabic-Indic (۰-۹) digits to ASCII.
 export const asciiDigits = (text: string) =>
@@ -30,15 +42,19 @@ export const phoneKey = ({ number, callingCode }: PhoneParts): string | null => 
 
   if (full.startsWith(EGYPT)) {
     const national = full.slice(EGYPT.length).replace(/^0/, '');
+    if (isPlaceholder(national) || isPlaceholder(national.slice(2))) return null;
     return EGYPT_MOBILE.test(national) || EGYPT_LANDLINE.test(national) ? `+${EGYPT}${national}` : null;
   }
-  return full.length >= 8 && full.length <= 15 ? `+${full}` : null;
+  return full.length >= 8 && full.length <= 15 && !isPlaceholder(full.slice(-8)) ? `+${full}` : null;
 };
 
-// What a stored number of this key ends with, for a `like "%…"` search: the national number of an Egyptian key
-// (Twenty stores the national number), the last 8 digits of any other. The search only finds candidates; their
-// keys are compared exactly in code.
-export const keySuffix = (key: string) => (key.startsWith(`+${EGYPT}`) ? key.slice(1 + EGYPT.length) : key.slice(-8));
+// What a stored number of this key ends with, for a `like "%…"` search: its last 4 digits, in ASCII and in
+// Arabic-Indic, so a number stored formatted ("010 9999 0071") or in Arabic digits is found too. The search only
+// finds candidates; their keys are compared exactly in code.
+export const keySuffixes = (key: string) => {
+  const last = key.slice(-4);
+  return [last, last.replace(/\d/g, (d) => String.fromCharCode(0x0660 + Number(d)))];
+};
 
 export type Phones = {
   primaryPhoneNumber: string | null;

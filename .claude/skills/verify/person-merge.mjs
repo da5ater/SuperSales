@@ -3,14 +3,22 @@
 // lacks and a job title that differs, C on the next phone. person-merge-recent merges B into A: B leaves الناس and
 // sits in the trash with اتدمج في = A, every Call, Task and Note of B (a trashed Call too) is A's, A's empty city is
 // B's, the differing job title is written in a Note on A that names B, the merge is in الأحداث, C is untouched, and
-// a second run writes nothing. Probe phones are +2010999900 71 and 72; every probe name is unique per run and the
-// last step soft-deletes the probes and their events.
+// a second run changes none of the probes. A is saved well before B and the job runs with payload.now set so that
+// only B is in its 15-minute window and settled (SETTLE_MINUTES): A is found by the phone search, not by the window.
+// Probe phones are +2010999900 71 and 72; every probe name is unique per run, every probe id is tracked, and the last
+// step soft-deletes the probes and their events.
 import { newRecord } from './new-record.mjs';
 import { OURS, untilServer, workspaceApi } from './api.mjs';
 import { openTab } from './tabs.mjs';
 
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 const PHONE = { a: '1099990071', c: '1099990072' };
+// person-merge-recent's window and settle time (src/logic-functions/person-merge-recent.logic-function.ts,
+// src/jobs/person-merge-run.ts).
+const RECENT_MINUTES = 15;
+
+// Twenty hides zero-width characters inside some UI strings (placeholders); match through them (as verify.mjs).
+const zw = (text) => new RegExp([...text].join('[\\u200b-\\u200d]*'));
 
 export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -28,6 +36,12 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
     taskB: `مهمة دمج ب ${run}`,
   };
   const ids = { a: null, b: null, c: null, callTrashed: null };
+  // Every record the steps make, by plural, so cleanup finds a probe that never got its name.
+  const created = { people: [], calls: [], tasks: [], notes: [] };
+  const track = (plural, id) => { if (id) created[plural].push(id); return id; };
+  // The clock the job runs at: B's save plus the window less a second, so B (settled for 14 minutes) is in the
+  // window and A, saved at least 5 s before B, is not.
+  let jobNow = null;
   const { graphql, untilSaved, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
 
@@ -37,12 +51,14 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const personAnyState = async (id) =>
     (await gql(`{ people(filter: { id: { eq: "${id}" }, ${ANY_STATE} }) { edges { node { id deletedAt mergedIntoId city jobTitle
-      phones { primaryPhoneNumber additionalPhones } } } } }`)).people.edges[0]?.node ?? null;
+      brokerStatus inLeadsGroup updatedAt phones { primaryPhoneNumber additionalPhones } } } } }`)).people.edges[0]?.node ?? null;
   const createPerson = async (key, phone, extra = {}) =>
-    (await gql('mutation($data: PersonCreateInput!) { createPerson(data: $data) { id } }', {
+    track('people', (await gql('mutation($data: PersonCreateInput!) { createPerson(data: $data) { id } }', {
       data: { name: names[key], phones: { primaryPhoneNumber: phone, primaryPhoneCallingCode: '+20', primaryPhoneCountryCode: 'EG' }, ...extra },
-    })).createPerson.id;
-  const mergeRecent = () => runJob('person-merge-recent', { now: new Date().toISOString() });
+    })).createPerson.id);
+  const create = async (singular, plural, data) =>
+    track(plural, (await gql(`mutation($data: ${singular}CreateInput!) { create${singular}(data: $data) { id } }`, { data }))[`create${singular}`].id);
+  const mergeRecent = () => runJob('person-merge-recent', { now: jobNow });
 
   // Soft-deletes the probes, their calls, tasks and notes (the merge Note too) and their events; safe to run twice.
   const removeProbes = async () => {
@@ -53,10 +69,13 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
       return found.edges.map((e) => e.node.id);
     };
     const stamp = JSON.stringify(`%${run}%`);
-    await remove('calls', 'Calls', `name: { like: ${stamp} }`);
-    await remove('tasks', 'Tasks', `title: { like: ${stamp} }`);
-    await remove('notes', 'Notes', `title: { like: ${stamp} }`);
-    const people = await remove('people', 'People', `name: { lastName: { like: ${stamp} } }`);
+    const byId = (plural) => (created[plural].length ? `or: [{ id: { in: ${JSON.stringify(created[plural])} } }, ` : null);
+    const either = (plural, byName) => (byId(plural) ? `${byId(plural)}{ ${byName} }]` : byName);
+    await remove('calls', 'Calls', either('calls', `name: { like: ${stamp} }`));
+    await remove('tasks', 'Tasks', either('tasks', `title: { like: ${stamp} }`));
+    // The merge Note is titled with B's name, which holds the stamp.
+    await remove('notes', 'Notes', either('notes', `title: { like: ${stamp} }`));
+    const people = await remove('people', 'People', either('people', `name: { lastName: { like: ${stamp} } }`));
     await removeEventsAbout(people);
   };
 
@@ -74,8 +93,8 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         await page.getByText('الناس', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/people/);
-        ids.a = await newRecord(page, () => page.getByRole('button', { name: 'Create new شخص' }).click());
-        await page.getByPlaceholder(/First name/).fill(names.a.firstName);
+        ids.a = track('people', await newRecord(page, () => page.getByRole('button', { name: 'Create new شخص' }).click()));
+        await page.getByPlaceholder(zw('First name')).fill(names.a.firstName);
         await page.keyboard.press('Tab');
         await page.keyboard.type(names.a.lastName);
         await page.keyboard.press('Enter');
@@ -98,20 +117,29 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.press('Escape');
         await untilSaved('people', ids.a, 'phones { primaryPhoneNumber }', (p) => p?.phones?.primaryPhoneNumber?.replace(/\D/g, '').endsWith(PHONE.a));
 
-        await gql('mutation($data: PersonUpdateInput!) { updatePerson(id: "' + ids.a + '", data: $data) { id } }', { data: { jobTitle: 'مهندس تجربة' } });
-        await gql('mutation($data: CallCreateInput!) { createCall(data: $data) { id } }', { data: { name: titles.callA, personId: ids.a } });
-        const noteA = (await gql('mutation($data: NoteCreateInput!) { createNote(data: $data) { id } }', { data: { title: titles.noteA } })).createNote.id;
+        // A's last own change; its Call and Note change other records, not A.
+        await gql('mutation($data: PersonUpdateInput!) { updatePerson(id: "' + ids.a + '", data: $data) { id } }', {
+          data: { jobTitle: 'مهندس تجربة', brokerStatus: 'NOT_BROKER' },
+        });
+        await create('Call', 'calls', { name: titles.callA, personId: ids.a });
+        const noteA = await create('Note', 'notes', { title: titles.noteA });
         await gql('mutation($data: NoteTargetCreateInput!) { createNoteTarget(data: $data) { id } }', { data: { noteId: noteA, targetPersonId: ids.a } });
 
-        // B: the same phone with +20, another name, a city A lacks, another job title; a Task, a Call, and a Call
-        // that is then trashed. C: the next phone.
-        ids.b = await createPerson('b', PHONE.a, { city: `دسوق ${run}`, jobTitle: 'محاسب تجربة' });
-        const task = (await gql('mutation($data: TaskCreateInput!) { createTask(data: $data) { id } }', { data: { title: titles.taskB } })).createTask.id;
+        // B at least 5 s after A's last change, so a window can hold B and not A.
+        await page.waitForTimeout(5000);
+        // B: the same phone with +20, another name, a city A lacks, another job title, marked سمسار and in the leads
+        // group; a Task, a Call, and a Call that is then trashed. C: the next phone.
+        ids.b = await createPerson('b', PHONE.a, { city: `دسوق ${run}`, jobTitle: 'محاسب تجربة', brokerStatus: 'BROKER', inLeadsGroup: true });
+        const task = await create('Task', 'tasks', { title: titles.taskB });
         await gql('mutation($data: TaskTargetCreateInput!) { createTaskTarget(data: $data) { id } }', { data: { taskId: task, targetPersonId: ids.b } });
-        await gql('mutation($data: CallCreateInput!) { createCall(data: $data) { id } }', { data: { name: titles.callB, personId: ids.b } });
-        ids.callTrashed = (await gql('mutation($data: CallCreateInput!) { createCall(data: $data) { id } }', { data: { name: titles.callTrashed, personId: ids.b } })).createCall.id;
+        await create('Call', 'calls', { name: titles.callB, personId: ids.b });
+        ids.callTrashed = await create('Call', 'calls', { name: titles.callTrashed, personId: ids.b });
         await gql(`mutation { deleteCalls(filter: { id: { in: ["${ids.callTrashed}"] } }) { id } }`);
         ids.c = await createPerson('c', PHONE.c);
+        const { people: saved } = await gql(`{ people(filter: { id: { in: ${JSON.stringify([ids.a, ids.b])} } }) { edges { node { id updatedAt } } } }`);
+        const at = Object.fromEntries(saved.edges.map((e) => [e.node.id, Date.parse(e.node.updatedAt)]));
+        if (!(at[ids.b] - at[ids.a] >= 2000)) throw new Error(`A was saved too close to B (${at[ids.b] - at[ids.a]} ms) for the window to tell them apart`);
+        jobNow = new Date(at[ids.b] + RECENT_MINUTES * 60_000 - 1000).toISOString();
         await shot(page, 'person-merge-setup');
       },
     },
@@ -119,6 +147,8 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'person-merge-run',
       async run({ page }) {
         const summary = await mergeRecent();
+        const ours = (list) => (list ?? []).filter((c) => [c.keeperId, ...(c.duplicateIds ?? c.ids ?? [])].some((id) => [ids.a, ids.b, ids.c].includes(id)));
+        if (ours(summary?.failed).length || ours(summary?.skipped).length) throw new Error(`person-merge-recent did not merge the probes: ${JSON.stringify(summary)}`);
         if (!(summary?.merged >= 1)) throw new Error(`person-merge-recent merged nothing: ${JSON.stringify(summary)}`);
 
         // B: in the trash, merged into A. C: live and untouched.
@@ -131,6 +161,8 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const a = await personAnyState(ids.a);
         if (a.city !== `دسوق ${run}`) throw new Error(`A's city is ${a.city}, expected B's`);
         if (a.jobTitle !== 'مهندس تجربة') throw new Error(`A's job title is ${a.jobTitle}, expected A's own`);
+        if (a.brokerStatus !== 'BROKER') throw new Error(`A's brokerStatus is ${a.brokerStatus}, expected B's BROKER (a broker stays one)`);
+        if (a.inLeadsGroup !== true) throw new Error('A is not in the leads group, though B was');
 
         // Every reference of B is A's, the trashed Call included (read with trashed rows).
         const { calls } = await gql(`{ calls(filter: { name: { in: ${JSON.stringify([titles.callA, titles.callB, titles.callTrashed])} }, ${ANY_STATE} }) { edges { node { name personId deletedAt } } } }`);
@@ -144,7 +176,9 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const merge = noteTargets.edges.map((e) => e.node.note).find((n) => n?.title?.startsWith('اتدمج'));
         if (!merge) throw new Error(`no merge Note on A: ${JSON.stringify(noteTargets.edges)}`);
         if (!merge.title.includes(full('b'))) throw new Error(`the merge Note's title "${merge.title}" does not name B`);
-        if (!merge.bodyV2?.markdown?.includes('محاسب تجربة')) throw new Error(`the merge Note does not hold B's job title: ${merge.bodyV2?.markdown}`);
+        for (const text of ['محاسب تجربة', '14 يوم', 'اتنقل للشخص ده']) {
+          if (!merge.bodyV2?.markdown?.includes(text)) throw new Error(`the merge Note does not hold "${text}": ${merge.bodyV2?.markdown}`);
+        }
 
         // A's page after a reload: both live Calls on its card, B's Task, both Notes.
         await page.goto(`${FRONT}/object/person/${ids.a}`);
@@ -180,10 +214,18 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // Scoped to the probes: other records of the workspace may be merged by the same run.
       name: 'person-merge-rerun',
       async run() {
-        const summary = await mergeRecent();
-        if (summary?.written !== 0) throw new Error(`a second person-merge-recent wrote ${summary?.written} rows: ${JSON.stringify(summary)}`);
+        const before = await Promise.all([ids.a, ids.b, ids.c].map(personAnyState));
+        const merges = async () => (await gql(`{ opsEvents(filter: { eventType: { eq: "crm.person.merged" }, subjectId: { eq: "${ids.a}" } }) { totalCount } }`)).opsEvents.totalCount;
+        const notes = async () => (await gql(`{ notes(filter: { title: { like: ${JSON.stringify(`اتدمج%${run}%`)} } }) { totalCount } }`)).notes.totalCount;
+        await mergeRecent();
+        const after = await Promise.all([ids.a, ids.b, ids.c].map(personAnyState));
+        const changed = after.filter((p, i) => JSON.stringify(p) !== JSON.stringify(before[i]));
+        if (changed.length) throw new Error(`a second person-merge-recent changed probes: ${JSON.stringify(changed)}`);
+        if ((await merges()) !== 1) throw new Error('a second run wrote another merge event');
+        if ((await notes()) !== 1) throw new Error('a second run wrote another merge Note');
       },
     },
     {

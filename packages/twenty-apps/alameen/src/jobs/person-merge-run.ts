@@ -4,25 +4,37 @@
 //
 // 1. The keeper takes what it lacks, guarded on the updatedAt it was read with (a person edited meanwhile is left
 //    for the next run).
-// 2. A Note on the keeper, under a fixed id, lists the duplicate's name and every value that differed.
+// 2. A Note on the keeper, under a fixed id, lists the duplicate's name, every value that differed or could not be
+//    copied, and how many rows of each kind move.
 // 3. Every row of every object that points at the duplicate, trashed rows included, is moved to the keeper, 200 at
 //    a time. The relations come from the metadata API, so a new relation field is covered with no code change.
-// 4. A re-read finds none left, or the run throws and the duplicate stays live.
-// 5. The duplicate gets mergedInto and goes to the trash.
+// 4. A re-read finds none left, or the cluster stops there and the duplicate stays live.
+// 5. The merge event, then the duplicate gets mergedInto and goes to the trash, both guarded on its updatedAt.
 //
 // Each step repeats safely: a run killed after any of them still sees the duplicate live and sharing the phone,
-// plans the same merge and finishes it.
+// plans the same merge and finishes it. One cluster that fails is reported and the run goes on to the next.
 import { personMerged } from 'src/command-center/crm/merge-events';
 import { emitFromJob, isolate } from 'src/command-center/emit';
-import { MODULES } from 'src/command-center/registry';
 import { uid } from 'src/ids';
 import { chunks, createOnce, type createApi, MAX_ROWS, WITH_DELETED } from 'src/jobs/api';
-import { byAge, type Conflict, clusters, describeValue, MAX_CLUSTER, type MergePlan, type PersonIn, planMerges } from 'src/jobs/person-merge';
-import { keySuffix, phoneKeys, type Phones } from 'src/jobs/phone';
+import {
+  byAge,
+  type Conflict,
+  clusters,
+  describeValue,
+  type FieldKind,
+  MAX_CLUSTER,
+  type MergePlan,
+  type PersonIn,
+  planMerges,
+} from 'src/jobs/person-merge';
+import { keySuffixes, phoneKeys, type Phones } from 'src/jobs/phone';
 
 type Api = ReturnType<typeof createApi>;
 
-// The metadata this job reads: every object with its full field list (nested `fields` pages cap at a few).
+// The metadata this job reads: every object with its full field list (nested `fields` pages cap at a few). A morph
+// group (attachment.target, noteTarget.target, …) is one MORPH_RELATION field whose morphRelations list a member
+// per target object, each with its own join column (targetPersonId).
 export type MetaField = {
   name: string;
   label?: string;
@@ -35,18 +47,33 @@ export type MetaField = {
     targetObjectMetadata: { nameSingular: string; namePlural: string };
     targetFieldMetadata: { name: string };
   } | null;
+  morphRelations?:
+    | {
+        type: string;
+        targetObjectMetadata: { nameSingular: string };
+        sourceFieldMetadata: { name: string; settings?: { joinColumnName?: string } | null };
+      }[]
+    | null;
 };
-export type MetaObject = { nameSingular: string; namePlural: string; isActive: boolean | null; fieldsList: MetaField[] };
+export type MetaObject = {
+  nameSingular: string;
+  namePlural: string;
+  labelPlural?: string;
+  isActive: boolean | null;
+  fieldsList: MetaField[];
+};
 
-export const META_QUERY = `{ objects(paging: { first: 1000 }, filter: {}) { edges { node { nameSingular namePlural isActive
+export const META_QUERY = `{ objects(paging: { first: 1000 }, filter: {}) { edges { node { nameSingular namePlural labelPlural isActive
   fieldsList { name label type isActive isSystem settings
-    relation { type targetObjectMetadata { nameSingular namePlural } targetFieldMetadata { name } } } } } } }`;
+    relation { type targetObjectMetadata { nameSingular namePlural } targetFieldMetadata { name } }
+    morphRelations { type targetObjectMetadata { nameSingular } sourceFieldMetadata { name settings } } } } } } }`;
 
-// A field of some object that points at one Person: rows are found and moved by its join column.
-export type PersonRef = { singular: string; plural: string; field: string; joinColumn: string };
+// A field of some object that points at one Person: rows are found and moved by its join column. `label` names
+// the rows in the Note.
+export type PersonRef = { singular: string; plural: string; field: string; joinColumn: string; label: string };
 
-// References that stay on the duplicate (in the trash) because the app cannot update them. Empty: the live check
-// (#64) found every referencing object writable. An entry here is reported, never skipped silently.
+// References that stay on the duplicate because the app cannot update them. Empty: the live check (#64) found
+// every referencing object writable. An entry here is reported, never skipped silently.
 export const STAYS_ON_DUPLICATE = new Set<string>();
 
 // Person self-relations that may point a person at themselves after a merge. sellFirstLead is "often the buyer
@@ -54,11 +81,31 @@ export const STAYS_ON_DUPLICATE = new Set<string>();
 // (referredBy, mergedInto) is cleared and the Note says so.
 export const SELF_LOOP_ALLOWED = new Set(['sellFirstLead']);
 
+// A cluster with anyone saved this recently waits: a person made with New is saved empty and typed in over the next
+// minutes. person-merge-recent looks back 15 minutes every 5, so a person settled at 3 minutes is still in the
+// window for two more runs, and the nightly run catches anything later.
+export const SETTLE_MINUTES = 3;
+
+// The Person fields the app's jobs recompute from other records, which the merge neither copies nor reports:
+// broker-run (likelihood and the three counts, from the Sightings), lead-lifecycle (replySpeed, from the reply
+// times), nurture (group, last contact, due, from Calls and stages). firstReplyAt is not here: lead-lifecycle only
+// fills it while empty and a typed time wins, so it merges as a person's value.
+export const COMPUTED_BY_JOBS = new Set([
+  'brokerLikelihood',
+  'postsSeen',
+  'propertiesSeen',
+  'groupsSeen',
+  'replySpeed',
+  'nurtureGroup',
+  'lastContactAt',
+  'nurtureDueAt',
+]);
+
 const capitalize = (name: string) => name[0].toUpperCase() + name.slice(1);
 
 // Every active relation that points at a Person, from Person's own one-to-many fields: each names the object and
-// the field on the other side. A morph group (the Timeline, Notes, Tasks, Files targets) names its group (`target`);
-// its Person member is Twenty's morph name `<group>Person`, which must exist as a MORPH_RELATION there.
+// the field on the other side. That field is a plain RELATION, or a morph group whose Person member's join column
+// comes from its morphRelations. Anything else throws: a reference is never skipped.
 export const discoverPersonRefs = (objects: readonly MetaObject[]): PersonRef[] => {
   const byName = new Map(objects.map((o) => [o.nameSingular, o]));
   const person = byName.get('person');
@@ -71,20 +118,31 @@ export const discoverPersonRefs = (objects: readonly MetaObject[]): PersonRef[] 
     if (!object) throw new Error(`person.${field.name} points at ${nameSingular}, which the metadata does not list`);
     if (object.isActive === false) return [];
     const group = field.relation.targetFieldMetadata.name;
-    const plain = object.fieldsList.find((f) => f.name === group && f.type === 'RELATION');
-    const morph = object.fieldsList.find((f) => f.name === `${group}Person` && f.type === 'MORPH_RELATION');
-    const target = plain ?? morph;
-    if (!target) throw new Error(`person.${field.name}: ${nameSingular} has no relation ${group} or morph ${group}Person`);
+    const target = object.fieldsList.find((f) => f.name === group);
+    if (!target) throw new Error(`person.${field.name}: ${nameSingular} has no field ${group}`);
     if (target.isActive === false) return [];
-    return [{ singular: nameSingular, plural: namePlural, field: target.name, joinColumn: target.settings?.joinColumnName ?? `${target.name}Id` }];
+    const objectLabel = object.labelPlural ?? namePlural;
+    const label = nameSingular === 'person' ? `${objectLabel} (${target.label ?? target.name})` : objectLabel;
+    if (target.type === 'RELATION') {
+      const joinColumn = target.settings?.joinColumnName ?? `${target.name}Id`;
+      return [{ singular: nameSingular, plural: namePlural, field: target.name, joinColumn, label }];
+    }
+    if (target.type === 'MORPH_RELATION') {
+      const member = target.morphRelations?.find((m) => m.targetObjectMetadata.nameSingular === 'person');
+      const joinColumn = member?.sourceFieldMetadata.settings?.joinColumnName;
+      if (!joinColumn) throw new Error(`person.${field.name}: ${nameSingular}.${group} lists no Person member with a join column`);
+      return [{ singular: nameSingular, plural: namePlural, field: joinColumn.replace(/Id$/, ''), joinColumn, label }];
+    }
+    throw new Error(`person.${field.name}: ${nameSingular}.${group} is a ${target.type}, not a relation`);
   });
   return [...new Map(refs.map((r) => [`${r.plural}.${r.joinColumn}`, r])).values()].sort((a, b) =>
     `${a.plural}.${a.joinColumn}` < `${b.plural}.${b.joinColumn}` ? -1 : 1,
   );
 };
 
-// What a Person field is read as, by type. A type not here (files, actor, position, search vector) is not
-// merged: it stays on the duplicate in the trash.
+const PHONES_SELECTION = '{ primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }';
+
+// What a Person field is read as, by type.
 const SELECTION: Record<string, string> = {
   TEXT: '',
   NUMBER: '',
@@ -102,48 +160,48 @@ const SELECTION: Record<string, string> = {
   ADDRESS: '{ addressStreet1 addressStreet2 addressCity addressState addressCountry addressPostcode addressLat addressLng }',
   RICH_TEXT: '{ blocknote markdown }',
   RICH_TEXT_V2: '{ blocknote markdown }',
+  PHONES: PHONES_SELECTION,
+  EMAILS: '{ primaryEmail additionalEmails }',
 };
+// Types the merge reads but cannot copy: a duplicate's value is listed in the Note.
+const NOTE_ONLY: Record<string, string> = { FILES: '{ fileId label extension }', RAW_JSON: '', UUID: '' };
 // Read and written apart from the planner's fields, or never merged.
-const OWN_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'createdBy', 'updatedBy', 'position', 'searchVector', 'phones', 'emails']);
+const OWN_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'createdBy', 'updatedBy', 'position', 'searchVector', 'phones', 'emails', 'mergedInto']);
 
-// A Person field the planner merges: its name in the patch, what to select, and its Arabic label for the Note.
-export type PersonField = { name: string; select: string; label: string };
+// A Person field the planner merges: its name in the patch, what to select, its Arabic label for the Note, and how
+// it merges when its value's shape does not say.
+export type PersonField = { name: string; select: string; label: string; kind?: FieldKind };
 
-// Person's own fields to merge, from the metadata: every active non-system field of a known type, and each
-// link to one record of another object (company, office...) by its id column. Links to another person are the
-// duplicate's own (who referred them): they stay on it in the trash.
-export const personFields = (objects: readonly MetaObject[]): PersonField[] => {
+// Person's own fields to merge, from the metadata: every active non-system field of a known type, each link to
+// one record (another person by PERSON_LINK, any other object as a value) by its id column. `unread` are fields of
+// a type the job does not know how to read: the summary names them.
+export const personFields = (objects: readonly MetaObject[]): { fields: PersonField[]; unread: string[] } => {
   const person = objects.find((o) => o.nameSingular === 'person');
   if (!person) throw new Error('the metadata has no person object');
-  return person.fieldsList
+  const unread: string[] = [];
+  const fields = person.fieldsList
     .flatMap((f): PersonField[] => {
       if (!f.isActive || f.isSystem || OWN_FIELDS.has(f.name)) return [];
       const label = f.label ?? f.name;
       if (f.type === 'RELATION') {
-        const toOne = f.relation?.type === 'MANY_TO_ONE' && f.relation.targetObjectMetadata.nameSingular !== 'person';
+        if (f.relation?.type !== 'MANY_TO_ONE') return [];
         const column = f.settings?.joinColumnName ?? `${f.name}Id`;
-        return toOne ? [{ name: column, select: column, label }] : [];
+        const toPerson = f.relation.targetObjectMetadata.nameSingular === 'person';
+        const kind: FieldKind | undefined = toPerson ? (SELF_LOOP_ALLOWED.has(f.name) ? 'PERSON_LINK_SELF' : 'PERSON_LINK') : undefined;
+        return [{ name: column, select: column, label, kind }];
       }
-      return f.type in SELECTION ? [{ name: f.name, select: `${f.name} ${SELECTION[f.type]}`.trim(), label }] : [];
+      if (f.type in SELECTION) {
+        return [{ name: f.name, select: `${f.name} ${SELECTION[f.type]}`.trim(), label, kind: f.type === 'BOOLEAN' ? 'BOOLEAN' : undefined }];
+      }
+      if (f.type in NOTE_ONLY) return [{ name: f.name, select: `${f.name} ${NOTE_ONLY[f.type]}`.trim(), label, kind: 'NOTE_ONLY' }];
+      if (f.type !== 'MORPH_RELATION') unread.push(f.name);
+      return [];
     })
     .sort((a, b) => (a.name < b.name ? -1 : 1));
+  return { fields, unread };
 };
 
-// The Person fields the merge fills although crm.module lists them as writes: they are a person's stages, set by
-// hand. crm.module lists them so the lead.stage_changed trigger declares that it follows them (manifest.spec).
-export const MERGE_FILLS = new Set(['buyerStage', 'sellerStage']);
-
-// Fields the app's jobs compute (any module's `person.*` writes, minus what the merge itself fills): never
-// copied or reported, the jobs recompute them for the keeper.
-export const jobFields = (): Set<string> =>
-  new Set(
-    MODULES.flatMap((m) => m.writes as readonly string[])
-      .filter((w) => w.startsWith('person.'))
-      .map((w) => w.slice('person.'.length))
-      .filter((field) => field !== '*' && !MERGE_FILLS.has(field)),
-  );
-
-const PHONES = 'phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }';
+const PHONES = `phones ${PHONES_SELECTION}`;
 const LIGHT = `id createdAt updatedAt ${PHONES}`;
 type Light = { id: string; createdAt: string; updatedAt: string; phones: Phones };
 
@@ -152,37 +210,51 @@ const fullName = (name: unknown) => {
   return `${n.firstName ?? ''} ${n.lastName ?? ''}`.trim();
 };
 
-// The merge Note on the keeper: the duplicate's name and phone, each value that differed (the keeper's stayed),
-// and each self-link cleared. Names inside isolate(), so a Latin name keeps its place in the Arabic line.
+// The merge Note on the keeper: the duplicate's name and phone, each value that differed, each value that could not
+// be copied, each self-link cleared and how many rows of each kind moved. Names inside isolate(), so a Latin name
+// keeps its place in the Arabic line. `names` gives the people a link field points at.
 export const noteMarkdown = (input: {
   duplicateName: string;
   keys: readonly string[];
   conflicts: readonly Conflict[];
+  notCopied: readonly string[];
   labels: ReadonlyMap<string, string>;
+  names?: ReadonlyMap<string, string>;
   clearedSelfLinks: readonly string[];
+  moved: readonly { label: string; count: number }[];
 }) => {
   const who = input.duplicateName ? isolate(input.duplicateName) : 'شخص من غير اسم';
-  const lines = [`اتدمج هنا ${who} لأن ليهم نفس رقم التليفون (${input.keys.map(isolate).join('، ')}). نسخته القديمة في سلة المحذوفات.`];
-  if (input.conflicts.length) {
+  const label = (field: string) => input.labels.get(field) ?? field;
+  const show = (value: unknown) => isolate(typeof value === 'string' && input.names?.has(value) ? input.names.get(value)! : describeValue(value));
+  const lines = [
+    `اتدمج هنا ${who} لأن ليهم نفس رقم التليفون (${input.keys.map(isolate).join('، ')}). نسخته القديمة في سلة المحذوفات 14 يوم بس، وكل اللي كان عنده هنا أو في الملاحظة دي.`,
+  ];
+  const kept = input.conflicts.filter((c) => !c.replaced);
+  const replaced = input.conflicts.filter((c) => c.replaced);
+  if (kept.length) {
     lines.push('', 'قيم كانت مختلفة (فضلت قيمة الشخص ده، ودي اللي كانت عنده):');
-    for (const c of input.conflicts) {
-      lines.push(`- ${input.labels.get(c.field) ?? c.field}: هنا ${isolate(describeValue(c.keeperValue))}، وعنده ${isolate(describeValue(c.value))}`);
-    }
+    for (const c of kept) lines.push(`- ${label(c.field)}: هنا ${show(c.keeperValue)}، وعنده ${show(c.value)}`);
   }
-  for (const field of input.clearedSelfLinks) {
-    lines.push('', `اتشال «${input.labels.get(field) ?? field}» لأنه كان هيشاور على الشخص نفسه بعد الدمج.`);
+  if (replaced.length) {
+    lines.push('', 'قيم أخدناها منه بدل اللي هنا:');
+    for (const c of replaced) lines.push(`- ${label(c.field)}: بقت ${show(c.keeperValue)}، وكانت هنا ${show(c.value)}`);
   }
+  if (input.notCopied.length) lines.push('', `ما اتنقلش (موجود عنده بس، انقله بإيدك لو محتاجه): ${input.notCopied.map(label).join('، ')}`);
+  for (const field of input.clearedSelfLinks) lines.push('', `اتشال «${label(field)}» لأنه كان هيشاور على الشخص نفسه بعد الدمج.`);
+  const moved = input.moved.filter((m) => m.count > 0);
+  if (moved.length) lines.push('', `اتنقل للشخص ده: ${moved.map((m) => `${m.count} ${m.label}`).join('، ')}`);
   return lines.join('\n');
 };
 
 export type MergeSummary = {
   clusters: number;
   merged: number;
-  skipped: { ids: string[]; keys: string[]; reason: string }[];
+  skipped: { ids: string[]; keys: string[]; reason: 'too-big' | 'settling' }[];
+  failed: { keeperId: string; duplicateIds: string[]; error: string }[];
+  unread: string[];
   written: number;
   apiCalls: number;
   ms: number;
-  eventsFailed: number;
   swept: number;
 };
 
@@ -191,15 +263,26 @@ type Context = {
   refs: PersonRef[];
   now: Date;
   labels: Map<string, string>;
-  counter: { written: number; eventsFailed: number };
+  kinds: Record<string, FieldKind>;
+  counter: { written: number };
+  // The updatedAt of each person this run wrote itself, so its own writes never trip a guard.
+  ownWrites: Map<string, string>;
 };
 
-const readRefs = async (api: Api, ref: PersonRef, column: string, ids: readonly string[], excludeSelf: string | null) =>
-  api.readAll<{ id: string }>(
-    ref.plural,
-    'id',
-    `{ ${column}: { in: ${JSON.stringify(ids)} }${excludeSelf ? `, id: { neq: "${excludeSelf}" }` : ''}, ${WITH_DELETED} }`,
-  );
+// The updatedAt guard of one record: the millisecond it was read at (it may be stored finer).
+const guardOn = (updatedAt: string) => {
+  const read = new Date(updatedAt);
+  return `and: [{ updatedAt: { gte: "${read.toISOString()}" } }, { updatedAt: { lt: "${new Date(read.getTime() + 1).toISOString()}" } }]`;
+};
+
+const refFilter = (ref: PersonRef, ids: readonly string[], excludeSelf: string | null) =>
+  `{ ${ref.joinColumn}: { in: ${JSON.stringify(ids)} }${excludeSelf ? `, id: { neq: "${excludeSelf}" }` : ''}, ${WITH_DELETED} }`;
+
+// How many rows of `ref` point at `id` (trashed rows included; a person's own links excluded).
+const countRefs = async (api: Api, ref: PersonRef, id: string) =>
+  (await api.gql<Record<string, { totalCount: number }>>(`{ ${ref.plural}(filter: ${refFilter(ref, [id], ref.singular === 'person' ? id : null)}) { totalCount } }`))[
+    ref.plural
+  ].totalCount;
 
 // Moves every row of `ref` that points at `from` to `to`, trashed rows too, 200 per update, until a read finds
 // none. A person row that would point at itself (`to` is its own id) is cleared instead, unless SELF_LOOP_ALLOWED;
@@ -207,7 +290,7 @@ const readRefs = async (api: Api, ref: PersonRef, column: string, ids: readonly 
 const repoint = async (ctx: Context, ref: PersonRef, from: string, to: string) => {
   const isPerson = ref.singular === 'person';
   const mutation = `mutation($ids: [UUID!], $data: ${capitalize(ref.singular)}UpdateInput!) {
-    update${capitalize(ref.plural)}(filter: { id: { in: $ids }, ${ref.joinColumn}: { eq: "${from}" } }, data: $data) { id } }`;
+    update${capitalize(ref.plural)}(filter: { id: { in: $ids }, ${ref.joinColumn}: { eq: "${from}" } }, data: $data) { id updatedAt } }`;
   let previous = '';
   for (;;) {
     const page = await ctx.api.gql<Record<string, { edges: { node: { id: string } }[] }>>(
@@ -225,8 +308,10 @@ const repoint = async (ctx: Context, ref: PersonRef, from: string, to: string) =
     let moved = 0;
     for (const [group, value] of groups) {
       for (const chunk of chunks(group)) {
-        const result = await ctx.api.gql<Record<string, { id: string }[]>>(mutation, { ids: chunk, data: { [ref.joinColumn]: value } });
-        moved += result[`update${capitalize(ref.plural)}`].length;
+        const result = await ctx.api.gql<Record<string, { id: string; updatedAt: string }[]>>(mutation, { ids: chunk, data: { [ref.joinColumn]: value } });
+        const rows = result[`update${capitalize(ref.plural)}`];
+        if (isPerson) for (const row of rows) ctx.ownWrites.set(row.id, row.updatedAt);
+        moved += rows.length;
       }
     }
     if (!moved) throw new Error(`could not move ${ref.plural}.${ref.joinColumn} rows ${ids.join(',')} from ${from} to ${to}`);
@@ -238,44 +323,72 @@ const repoint = async (ctx: Context, ref: PersonRef, from: string, to: string) =
 const leftovers = async (ctx: Context, id: string) => {
   const left: string[] = [];
   for (const ref of ctx.refs) {
-    const rows = await readRefs(ctx.api, ref, ref.joinColumn, [id], ref.singular === 'person' ? id : null);
-    if (rows.length) left.push(`${ref.plural}.${ref.joinColumn} (${rows.length})`);
+    if (STAYS_ON_DUPLICATE.has(`${ref.plural}.${ref.joinColumn}`)) continue;
+    const count = await countRefs(ctx.api, ref, id);
+    if (count) left.push(`${ref.plural}.${ref.joinColumn} (${count})`);
   }
   return left;
 };
 
 type Full = PersonIn & { raw: Record<string, unknown> };
 
+// The names of the people link fields point at in these conflicts, for the Note.
+const linkedNames = async (ctx: Context, conflicts: readonly Conflict[]) => {
+  const ids = [
+    ...new Set(
+      conflicts
+        .filter((c) => ctx.kinds[c.field] === 'PERSON_LINK' || ctx.kinds[c.field] === 'PERSON_LINK_SELF')
+        .flatMap((c) => [c.keeperValue, c.value])
+        .filter((v): v is string => typeof v === 'string'),
+    ),
+  ];
+  const rows = await ctx.api.readWhereIn<{ id: string; name: unknown }>('people', 'id name { firstName lastName }', 'id', ids, WITH_DELETED);
+  return new Map(rows.map((r) => [r.id, fullName(r.name) || r.id]));
+};
+
 // One cluster, as planned. Returns false when the keeper changed since it was read (the guarded patch wrote
-// nothing): the cluster waits for the next run.
+// nothing): the cluster waits for the next run. Throws when a step fails: the run reports it and goes on.
 const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<string, Full>, selfFields: readonly PersonRef[]) => {
   const keeper = people.get(plan.keeperId)!;
   const { api } = ctx;
 
   if (Object.keys(plan.patch).length) {
-    // updatedAt is read to the millisecond and may be stored finer, so the guard is that millisecond.
-    const read = new Date(keeper.updatedAt);
-    const guard = `and: [{ updatedAt: { gte: "${read.toISOString()}" } }, { updatedAt: { lt: "${new Date(read.getTime() + 1).toISOString()}" } }]`;
-    const result = await api.gql<{ updatePeople: { id: string }[] }>(
-      `mutation($ids: [UUID!], $data: PersonUpdateInput!) { updatePeople(filter: { id: { in: $ids }, ${guard} }, data: $data) { id } }`,
+    const result = await api.gql<{ updatePeople: { id: string; updatedAt: string }[] }>(
+      `mutation($ids: [UUID!], $data: PersonUpdateInput!) { updatePeople(filter: { id: { in: $ids }, ${guardOn(keeper.updatedAt)} }, data: $data) { id updatedAt } }`,
       { ids: [keeper.id], data: plan.patch },
     );
     if (!result.updatePeople.length) return false;
+    ctx.ownWrites.set(keeper.id, result.updatePeople[0].updatedAt);
     ctx.counter.written += result.updatePeople.length;
   }
   const keeperName = fullName(plan.patch.name ?? keeper.fields.name);
+  const names = await linkedNames(ctx, plan.conflicts);
 
   for (const duplicateId of plan.duplicateIds) {
     const duplicate = people.get(duplicateId)!;
     const duplicateName = fullName(duplicate.fields.name);
     const conflicts = plan.conflicts.filter((c) => c.fromId === duplicateId);
-    // The keeper's own self-links to this duplicate that would point at the keeper itself.
+    // The keeper's own self-links to this duplicate that would point at the keeper itself, unless the patch gave
+    // the link another value.
     const clearedSelfLinks = selfFields
-      .filter((ref) => !SELF_LOOP_ALLOWED.has(ref.field) && keeper.raw[ref.joinColumn] === duplicateId)
+      .filter((ref) => !SELF_LOOP_ALLOWED.has(ref.field) && keeper.raw[ref.joinColumn] === duplicateId && !(ref.joinColumn in plan.patch))
       .map((ref) => ref.field);
 
+    // Counted before anything moves: a rerun after a partial move finds the Note already written.
+    const moved: { label: string; count: number }[] = [];
+    for (const ref of ctx.refs) moved.push({ label: ref.label, count: await countRefs(api, ref, duplicateId) });
+
     const noteId = uid(`merge.note.${keeper.id}.${duplicateId}`);
-    const markdown = noteMarkdown({ duplicateName, keys: plan.keys, conflicts, labels: ctx.labels, clearedSelfLinks });
+    const markdown = noteMarkdown({
+      duplicateName,
+      keys: plan.keys,
+      conflicts,
+      notCopied: plan.notCopied.filter((n) => n.fromId === duplicateId).map((n) => n.field),
+      labels: ctx.labels,
+      names,
+      clearedSelfLinks,
+      moved,
+    });
     const note = { id: noteId, title: `اتدمج: ${duplicateName || 'شخص من غير اسم'}`, bodyV2: { markdown } };
     const noteTarget = { id: uid(`merge.noteTarget.${keeper.id}.${duplicateId}`), noteId, targetPersonId: keeper.id };
     ctx.counter.written += await createOnce(api, 'Note', 'Notes', [note]);
@@ -285,31 +398,35 @@ const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<s
       if (STAYS_ON_DUPLICATE.has(`${ref.plural}.${ref.joinColumn}`)) continue;
       await repoint(ctx, ref, duplicateId, keeper.id);
     }
-    const left = (await leftovers(ctx, duplicateId)).filter((l) => ![...STAYS_ON_DUPLICATE].some((s) => l.startsWith(`${s} `)));
+    const left = await leftovers(ctx, duplicateId);
     if (left.length) throw new Error(`person ${duplicateId} is still referenced after the merge into ${keeper.id}: ${left.join(', ')}`);
 
-    // Before the trash: a run killed after it still finds the duplicate live and writes the event again under the
-    // same id, which counts as done.
+    // Before the trash, and a failed write stops the cluster: the next run finds the duplicate live and writes the
+    // event again under the same id.
     const { failed } = await emitFromJob(api, personMerged({ keeperId: keeper.id, keeperName, duplicateId, duplicateName, conflicts, at: ctx.now }));
-    ctx.counter.eventsFailed += failed;
+    if (failed) throw new Error(`could not write the merge event of ${duplicateId}`);
 
-    const marked = await api.gql<{ updatePeople: { id: string }[] }>(
-      `mutation($ids: [UUID!], $data: PersonUpdateInput!) { updatePeople(filter: { id: { in: $ids } }, data: $data) { id } }`,
+    // Guarded like the keeper: a duplicate someone edited since it was read (other than by this run's own moves) is
+    // left live for the next run, which plans again from what it holds now.
+    const readAt = ctx.ownWrites.get(duplicateId) ?? duplicate.updatedAt;
+    const marked = await api.gql<{ updatePeople: { id: string; updatedAt: string }[] }>(
+      `mutation($ids: [UUID!], $data: PersonUpdateInput!) { updatePeople(filter: { id: { in: $ids }, ${guardOn(readAt)} }, data: $data) { id updatedAt } }`,
       { ids: [duplicateId], data: { mergedIntoId: keeper.id } },
     );
-    if (!marked.updatePeople.length) throw new Error(`could not set mergedInto on ${duplicateId}`);
+    if (!marked.updatePeople.length) throw new Error(`person ${duplicateId} changed while it was merged; the next run retries`);
     const trashed = await api.gql<{ deletePeople: { id: string }[] }>(
-      `mutation($ids: [UUID!]) { deletePeople(filter: { id: { in: $ids } }) { id } }`,
+      `mutation($ids: [UUID!]) { deletePeople(filter: { id: { in: $ids }, ${guardOn(marked.updatePeople[0].updatedAt)} }) { id } }`,
       { ids: [duplicateId] },
     );
-    if (!trashed.deletePeople.length) throw new Error(`could not trash ${duplicateId}`);
+    if (!trashed.deletePeople.length) throw new Error(`person ${duplicateId} changed before its trash; the next run retries`);
     ctx.counter.written += 2;
   }
   return true;
 };
 
-// The live people sharing a phone with anyone changed since `since`, found by the national-number suffix and
-// checked by key, following each found person's other phones until no new key turns up or `cap` people.
+// The live people sharing a phone with anyone changed since `since`: candidates by the last 4 digits (so a number
+// stored formatted or in Arabic digits is found), checked by key, following each found person's other phones until
+// no new key turns up or `cap` people.
 const recentCandidates = async (api: Api, since: Date, cap: number): Promise<Light[]> => {
   const found = new Map<string, Light>();
   for (const p of await api.readAll<Light>('people', LIGHT, `{ updatedAt: { gte: "${since.toISOString()}" } }`)) found.set(p.id, p);
@@ -317,11 +434,11 @@ const recentCandidates = async (api: Api, since: Date, cap: number): Promise<Lig
   for (;;) {
     const keys = [...new Set([...found.values()].flatMap((p) => phoneKeys(p.phones)))].filter((k) => !searched.has(k));
     if (!keys.length || found.size > cap) break;
-    for (const batch of chunks(keys, 10)) {
+    for (const batch of chunks(keys, 5)) {
       batch.forEach((k) => searched.add(k));
-      const or = batch.flatMap((k) => [
-        `{ phones: { primaryPhoneNumber: { like: ${JSON.stringify(`%${keySuffix(k)}`)} } } }`,
-        `{ phones: { additionalPhones: { like: ${JSON.stringify(`%${keySuffix(k)}%`)} } } }`,
+      const or = batch.flatMap(keySuffixes).flatMap((digits) => [
+        `{ phones: { primaryPhoneNumber: { like: ${JSON.stringify(`%${digits}`)} } } }`,
+        `{ phones: { additionalPhones: { like: ${JSON.stringify(`%${digits}%`)} } } }`,
       ]);
       for (const p of await api.readAll<Light>('people', LIGHT, `{ or: [${or.join(', ')}] }`)) {
         if (phoneKeys(p.phones).some((k) => batch.includes(k))) found.set(p.id, p);
@@ -332,8 +449,8 @@ const recentCandidates = async (api: Api, since: Date, cap: number): Promise<Lig
 };
 
 // Trashed people already merged whose references came back (a row attached to them after the merge): moved to
-// the person they were merged into, following a chain to its live end.
-const sweep = async (ctx: Context) => {
+// the person they were merged into, following a chain to its live end. One that fails is reported.
+const sweep = async (ctx: Context, failed: MergeSummary['failed']) => {
   const merged = await ctx.api.readAll<{ id: string; mergedIntoId: string }>(
     'people',
     'id mergedIntoId',
@@ -350,14 +467,18 @@ const sweep = async (ctx: Context) => {
   for (const ref of ctx.refs) {
     if (STAYS_ON_DUPLICATE.has(`${ref.plural}.${ref.joinColumn}`)) continue;
     for (const chunk of chunks([...into.keys()])) {
-      const rows = await ctx.api.readAll<Record<string, string>>(ref.plural, `id ${ref.joinColumn}`, `{ ${ref.joinColumn}: { in: ${JSON.stringify(chunk)} }, ${WITH_DELETED} }`);
+      const rows = await ctx.api.readAll<Record<string, string>>(ref.plural, `id ${ref.joinColumn}`, refFilter(ref, chunk, null));
       // As in a merge, every row moves but a person's link to itself (repoint leaves those).
       for (const row of rows) if (!(ref.singular === 'person' && row.id === row[ref.joinColumn])) referenced.add(row[ref.joinColumn]);
     }
   }
   const before = ctx.counter.written;
   for (const id of [...referenced].sort()) {
-    for (const ref of ctx.refs) if (!STAYS_ON_DUPLICATE.has(`${ref.plural}.${ref.joinColumn}`)) await repoint(ctx, ref, id, finalOf(id));
+    try {
+      for (const ref of ctx.refs) if (!STAYS_ON_DUPLICATE.has(`${ref.plural}.${ref.joinColumn}`)) await repoint(ctx, ref, id, finalOf(id));
+    } catch (error) {
+      failed.push({ keeperId: finalOf(id), duplicateIds: [id], error: error instanceof Error ? error.message : String(error) });
+    }
   }
   return ctx.counter.written - before;
 };
@@ -371,8 +492,9 @@ export const runPersonMerge = async (
   const started = Date.now();
   const objects = (await api.metadata<{ objects: { edges: { node: MetaObject }[] } }>(META_QUERY)).objects.edges.map((e) => e.node);
   const refs = discoverPersonRefs(objects);
-  const fields = personFields(objects);
+  const { fields, unread } = personFields(objects);
   const selfFields = refs.filter((r) => r.singular === 'person');
+  const kinds = Object.fromEntries(fields.flatMap((f) => (f.kind ? [[f.name, f.kind] as const] : [])));
   const ctx: Context = {
     api,
     refs,
@@ -383,7 +505,9 @@ export const runPersonMerge = async (
         .find((o) => o.nameSingular === 'person')!
         .fieldsList.flatMap((f) => [[f.name, f.label ?? f.name] as const, ...(f.settings?.joinColumnName ? [[f.settings.joinColumnName, f.label ?? f.name] as const] : [])]),
     ),
-    counter: { written: 0, eventsFailed: 0 },
+    kinds,
+    counter: { written: 0 },
+    ownWrites: new Map(),
   };
 
   const light =
@@ -406,24 +530,37 @@ export const runPersonMerge = async (
     ]),
   );
 
-  const { plans, skipped } = planMerges([...people.values()].sort(byAge), { jobFields: jobFields() });
+  const { plans, skipped } = planMerges([...people.values()].sort(byAge), { skip: COMPUTED_BY_JOBS, kinds });
+  const summarySkipped: MergeSummary['skipped'] = [...skipped];
+  const failed: MergeSummary['failed'] = [];
+  const settledBefore = now.getTime() - SETTLE_MINUTES * 60_000;
   let merged = 0;
   let done = 0;
   for (const plan of plans) {
     if (done >= maxClusters || Date.now() - started > budgetMs) break;
+    const members = [plan.keeperId, ...plan.duplicateIds];
+    if (members.some((id) => Date.parse(people.get(id)!.updatedAt) > settledBefore)) {
+      summarySkipped.push({ ids: members, keys: plan.keys, reason: 'settling' });
+      continue;
+    }
     done++;
-    if (await mergeCluster(ctx, plan, people, selfFields)) merged += plan.duplicateIds.length;
+    try {
+      if (await mergeCluster(ctx, plan, people, selfFields)) merged += plan.duplicateIds.length;
+    } catch (error) {
+      failed.push({ keeperId: plan.keeperId, duplicateIds: plan.duplicateIds, error: error instanceof Error ? error.message : String(error) });
+    }
   }
-  const swept = Date.now() - started > budgetMs ? 0 : await sweep(ctx);
+  const swept = Date.now() - started > budgetMs ? 0 : await sweep(ctx, failed);
 
   return {
     clusters: plans.length,
     merged,
-    skipped,
+    skipped: summarySkipped,
+    failed,
+    unread,
     written: ctx.counter.written,
     apiCalls: api.calls(),
     ms: Date.now() - started,
-    eventsFailed: ctx.counter.eventsFailed,
     swept,
   };
 };

@@ -3,7 +3,8 @@
 //
 // Nothing a duplicate holds is dropped: a value the keeper lacks is copied onto the keeper, a list is unioned, and
 // a value that differs from the keeper's is a Conflict, which the run writes into a Note on the keeper and into the
-// merge event. The duplicate itself only goes to the trash, with every value it had.
+// merge event, as it does every value of a kind it cannot copy. The duplicate then goes to the trash, which Twenty
+// empties after 14 days, so the keeper and the Note must hold everything.
 import { phoneEntries, phoneKeys, type Phones } from 'src/jobs/phone';
 
 export type Emails = { primaryEmail: string | null; additionalEmails: string[] | null } | null;
@@ -18,7 +19,22 @@ export type PersonIn = {
   fields: Record<string, unknown>;
 };
 
-export type Conflict = { field: string; keeperValue: unknown; fromId: string; value: unknown };
+// keeperValue is what the keeper holds after the merge and value the other one. `replaced`: a rule (WINS) gave
+// the keeper the duplicate's value, and `value` is the keeper's own old one.
+export type Conflict = { field: string; keeperValue: unknown; fromId: string; value: unknown; replaced?: boolean };
+
+// How a field merges, from its metadata type, when its value's shape does not say:
+// - BOOLEAN: false is empty, true wins (a yes is a fact someone recorded; Twenty stores no as the default).
+// - PERSON_LINK: a link to another person (referredBy). A link to someone in the cluster would point the keeper at
+//   itself after the merge and counts as empty; PERSON_LINK_SELF (sellFirstLead) may, and becomes the keeper.
+// - NOTE_ONLY: a value the merge cannot copy (files, raw JSON): a duplicate's non-empty one is listed in the Note.
+export type FieldKind = 'BOOLEAN' | 'PERSON_LINK' | 'PERSON_LINK_SELF' | 'NOTE_ONLY';
+
+// A value that wins over the keeper's, field by field. brokerStatus: a person someone marked سمسار stays one, so
+// Vivia never answers a broker because the other record said otherwise.
+export const WINS: Record<string, (value: unknown) => boolean> = {
+  brokerStatus: (value) => value === 'BROKER',
+};
 
 export type MergePlan = {
   keeperId: string;
@@ -28,6 +44,8 @@ export type MergePlan = {
   // Only what changes on the keeper.
   patch: Record<string, unknown>;
   conflicts: Conflict[];
+  // Values the keeper could not take (NOTE_ONLY fields), per duplicate.
+  notCopied: { fromId: string; field: string }[];
 };
 
 export type Skipped = { ids: string[]; keys: string[]; reason: 'too-big' };
@@ -99,9 +117,17 @@ const linkKey = (link: Link) => link.url.trim().toLowerCase().replace(/\/+$/, ''
 // One field's merged value: a list is unioned, links too (the keeper's primary stays first), and a single value
 // is the keeper's, filled from the oldest duplicate when the keeper's is empty. Every other value that differs is
 // a conflict.
-const mergeField = (field: string, keeper: unknown, duplicates: readonly { id: string; value: unknown }[]) => {
+const mergeField = (field: string, keeper: unknown, duplicates: readonly { id: string; value: unknown }[], kind?: FieldKind) => {
   const conflicts: Conflict[] = [];
   const all = [keeper, ...duplicates.map((d) => d.value)];
+
+  if (kind === 'BOOLEAN') return { value: all.some((v) => v === true) ? true : keeper, conflicts };
+  if (all.some((v) => isObject(v) && 'primaryPhoneNumber' in v)) {
+    return { value: mergePhones(keeper as Phones, duplicates.map((d) => d.value as Phones)), conflicts };
+  }
+  if (all.some((v) => isObject(v) && 'primaryEmail' in v)) {
+    return { value: mergeEmails(keeper as Emails, duplicates.map((d) => d.value as Emails)), conflicts };
+  }
 
   if (all.some(Array.isArray)) {
     const items = all.flatMap((v) => (Array.isArray(v) ? v : isEmpty(v) ? [] : [v]));
@@ -119,10 +145,14 @@ const mergeField = (field: string, keeper: unknown, duplicates: readonly { id: s
   }
 
   let value = keeper;
+  const wins = WINS[field];
   for (const duplicate of duplicates) {
     if (isEmpty(duplicate.value) || same(value, duplicate.value)) continue;
     if (isEmpty(value)) value = duplicate.value;
-    else conflicts.push({ field, keeperValue: value, fromId: duplicate.id, value: duplicate.value });
+    else if (wins?.(duplicate.value) && !wins(value)) {
+      conflicts.push({ field, keeperValue: duplicate.value, fromId: duplicate.id, value, replaced: true });
+      value = duplicate.value;
+    } else conflicts.push({ field, keeperValue: value, fromId: duplicate.id, value: duplicate.value });
   }
   return { value, conflicts };
 };
@@ -194,11 +224,15 @@ export const clusters = <P extends Pick<PersonIn, 'id' | 'phones'>>(people: read
     .map((members) => ({ members, keys: [...new Set(members.flatMap((m) => phoneKeys(m.phones)))].sort() }));
 };
 
-// The merge of every cluster of live people sharing a phone. `jobFields` are fields the app's jobs compute
-// (module `writes`): they are neither copied nor reported, the jobs recompute them for the keeper.
+// The merge of every cluster of live people sharing a phone. `skip` are fields the app's jobs recompute: never
+// copied or reported. `kinds` says how a field merges when its value's shape does not (FieldKind).
 export const planMerges = (
   people: readonly PersonIn[],
-  { maxCluster = MAX_CLUSTER, jobFields = new Set<string>() }: { maxCluster?: number; jobFields?: ReadonlySet<string> } = {},
+  {
+    maxCluster = MAX_CLUSTER,
+    skip = new Set<string>(),
+    kinds = {},
+  }: { maxCluster?: number; skip?: ReadonlySet<string>; kinds?: Readonly<Record<string, FieldKind>> } = {},
 ): { plans: MergePlan[]; skipped: Skipped[] } => {
   const plans: MergePlan[] = [];
   const skipped: Skipped[] = [];
@@ -211,16 +245,26 @@ export const planMerges = (
     }
     const patch: Record<string, unknown> = {};
     const conflicts: Conflict[] = [];
+    const notCopied: MergePlan['notCopied'] = [];
+    const inCluster = new Set(members.map((m) => m.id));
 
-    const names = [...new Set([keeper, ...duplicates].flatMap((p) => Object.keys(p.fields)))].filter((f) => !jobFields.has(f)).sort();
+    const names = [...new Set([keeper, ...duplicates].flatMap((p) => Object.keys(p.fields)))].filter((f) => !skip.has(f)).sort();
     for (const field of names) {
-      const merged = mergeField(
-        field,
-        keeper.fields[field] ?? null,
-        duplicates.map((d) => ({ id: d.id, value: d.fields[field] ?? null })),
-      );
+      const kind = kinds[field];
+      if (kind === 'NOTE_ONLY') {
+        for (const d of duplicates) if (!isEmpty(d.fields[field]) && !same(d.fields[field], keeper.fields[field])) notCopied.push({ fromId: d.id, field });
+        continue;
+      }
+      // A link to someone in the cluster: the keeper itself once merged.
+      const read = (value: unknown) =>
+        (kind === 'PERSON_LINK' || kind === 'PERSON_LINK_SELF') && typeof value === 'string' && inCluster.has(value)
+          ? kind === 'PERSON_LINK_SELF' ? keeper.id : null
+          : (value ?? null);
+      const before = read(keeper.fields[field]);
+      const merged = mergeField(field, before, duplicates.map((d) => ({ id: d.id, value: read(d.fields[field]) })), kind);
       conflicts.push(...merged.conflicts);
-      if (!same(merged.value, keeper.fields[field] ?? null)) patch[field] = merged.value;
+      // Compared with what the keeper holds after its links to the cluster are moved (the run moves them).
+      if (!same(merged.value, before)) patch[field] = merged.value;
     }
 
     const phones = mergePhones(keeper.phones, duplicates.map((d) => d.phones));
@@ -228,7 +272,7 @@ export const planMerges = (
     const emails = mergeEmails(keeper.emails, duplicates.map((d) => d.emails));
     if (!same(emails.additionalEmails, keeper.emails?.additionalEmails ?? [])) patch.emails = emails;
 
-    plans.push({ keeperId: keeper.id, duplicateIds: duplicates.map((d) => d.id), keys, patch, conflicts });
+    plans.push({ keeperId: keeper.id, duplicateIds: duplicates.map((d) => d.id), keys, patch, conflicts, notCopied });
   }
 
   return { plans: plans.sort((a, b) => (a.keeperId < b.keeperId ? -1 : 1)), skipped };

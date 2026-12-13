@@ -28,7 +28,17 @@ const manyToOne = (name: string, singular: string, plural: string, inverse: stri
     settings: { relationType: 'MANY_TO_ONE', joinColumnName: `${name}Id` },
     relation: { type: 'MANY_TO_ONE', targetObjectMetadata: { nameSingular: singular, namePlural: plural }, targetFieldMetadata: { name: inverse } },
   });
-const morph = (name: string) => field(name, 'MORPH_RELATION', { settings: { relationType: 'MANY_TO_ONE', joinColumnName: `${name}Id` } });
+// A morph group as fieldsList returns it: one field, its own joinColumnName an arbitrary member's, and one
+// morphRelations entry per target with that member's join column.
+const morph = (name: string, targets: readonly string[]) =>
+  field(name, 'MORPH_RELATION', {
+    settings: { relationType: 'MANY_TO_ONE', joinColumnName: `${name}${targets[0][0].toUpperCase()}${targets[0].slice(1)}Id` },
+    morphRelations: targets.map((target) => ({
+      type: 'MANY_TO_ONE',
+      targetObjectMetadata: { nameSingular: target },
+      sourceFieldMetadata: { name, settings: { joinColumnName: `${name}${target[0].toUpperCase()}${target.slice(1)}Id` } },
+    })),
+  });
 
 const baseObjects = (): MetaObject[] => [
   {
@@ -48,6 +58,8 @@ const baseObjects = (): MetaObject[] => [
       field('buyerStage', 'SELECT'),
       field('brokerLikelihood', 'SELECT'),
       field('avatarFile', 'FILES'),
+      field('inLeadsGroup', 'BOOLEAN'),
+      field('brokerStatus', 'SELECT'),
       manyToOne('company', 'company', 'companies', 'people'),
       manyToOne('referredBy', 'person', 'people', 'referrals'),
       oneToMany('referrals', 'person', 'people', 'referredBy'),
@@ -62,10 +74,16 @@ const baseObjects = (): MetaObject[] => [
       oneToMany('pointOfContactForOpportunities', 'opportunity', 'opportunities', 'pointOfContact', { isActive: false }),
     ],
   },
-  { nameSingular: 'call', namePlural: 'calls', isActive: true, fieldsList: [manyToOne('person', 'person', 'people', 'calls')] },
+  { nameSingular: 'call', namePlural: 'calls', labelPlural: 'مكالمات', isActive: true, fieldsList: [manyToOne('person', 'person', 'people', 'calls')] },
   { nameSingular: 'opsEvent', namePlural: 'opsEvents', isActive: true, fieldsList: [manyToOne('person', 'person', 'people', 'opsEvents')] },
-  { nameSingular: 'noteTarget', namePlural: 'noteTargets', isActive: true, fieldsList: [morph('targetPerson'), morph('targetCompany')] },
-  { nameSingular: 'timelineActivity', namePlural: 'timelineActivities', isActive: true, fieldsList: [morph('targetPerson')] },
+  {
+    nameSingular: 'noteTarget',
+    namePlural: 'noteTargets',
+    labelPlural: 'ملاحظات',
+    isActive: true,
+    fieldsList: [manyToOne('note', 'note', 'notes', 'noteTargets'), morph('target', ['company', 'person', 'listing'])],
+  },
+  { nameSingular: 'timelineActivity', namePlural: 'timelineActivities', isActive: true, fieldsList: [morph('target', ['variable', 'person'])] },
   { nameSingular: 'opportunity', namePlural: 'opportunities', isActive: false, fieldsList: [manyToOne('pointOfContact', 'person', 'people', 'x')] },
   { nameSingular: 'company', namePlural: 'companies', isActive: true, fieldsList: [] },
   { nameSingular: 'note', namePlural: 'notes', isActive: true, fieldsList: [] },
@@ -92,9 +110,12 @@ describe('discoverPersonRefs', () => {
   });
 
   it('throws on a relation whose other side it cannot find, never skipping it', () => {
-    const objects = baseObjects();
-    objects.find((o) => o.nameSingular === 'timelineActivity')!.fieldsList = [];
-    expect(() => discoverPersonRefs(objects)).toThrow(/timelineActivity has no relation target or morph targetPerson/);
+    const missing = baseObjects();
+    missing.find((o) => o.nameSingular === 'timelineActivity')!.fieldsList = [];
+    expect(() => discoverPersonRefs(missing)).toThrow(/timelineActivity has no field target/);
+    const noMember = baseObjects();
+    noMember.find((o) => o.nameSingular === 'timelineActivity')!.fieldsList = [morph('target', ['variable'])];
+    expect(() => discoverPersonRefs(noMember)).toThrow(/timelineActivity.target lists no Person member/);
   });
 });
 
@@ -105,7 +126,14 @@ let tables: Record<string, Map<string, Row>>;
 let clock: number;
 let requests: { query: string; variables: Record<string, unknown> }[];
 // Runs before a request is answered; may throw to fail it after it was applied (`after: true`) or before.
-let hooks: { match: (query: string) => boolean; before?: () => void; failAfter?: boolean; once?: boolean; done?: boolean }[];
+let hooks: {
+  match: (query: string, variables: Record<string, unknown>) => boolean;
+  before?: () => void;
+  failAfter?: boolean;
+  failBefore?: boolean;
+  once?: boolean;
+  done?: boolean;
+}[];
 
 const tick = () => new Date((clock += 1000)).toISOString();
 
@@ -182,8 +210,10 @@ const answer = (query: string, variables: Record<string, unknown>) => {
       if (m[1] === 'delete') row.deletedAt = tick();
       else Object.assign(row, variables.data, { updatedAt: tick() });
     }
-    return { [`${m[1]}${m[2]}`]: rows.map((r) => ({ id: r.id })) };
+    return { [`${m[1]}${m[2]}`]: rows.map((r) => ({ id: r.id, updatedAt: r.updatedAt })) };
   }
+  m = /^\{\s*(\w+)\(filter:/.exec(query.trim());
+  if (m && query.includes('totalCount')) return { [m[1]]: { totalCount: find(m[1], filterOf(query, m.index), variables, true).length } };
   m = /\{\s*(\w+)\(first: (\d+)/.exec(query);
   if (!m) throw new Error(`unknown query ${query}`);
   const found = find(m[1], filterOf(query, m.index), variables, true);
@@ -201,12 +231,15 @@ const twenty = async (_url: string, init: { body: string }) => {
   const { query, variables = {} } = JSON.parse(init.body);
   requests.push({ query, variables });
   let failAfter = false;
+  let failBefore = false;
   for (const hook of hooks) {
-    if (hook.done || !hook.match(query)) continue;
+    if (hook.done || !hook.match(query, variables)) continue;
     if (hook.once !== false) hook.done = true;
     hook.before?.();
     failAfter ||= !!hook.failAfter;
+    failBefore ||= !!hook.failBefore;
   }
+  if (failBefore) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'refused' }] }) };
   try {
     const data = answer(query, variables);
     if (failAfter) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'killed' }] }) };
@@ -239,6 +272,9 @@ const addPerson = (id: string, createdAt: string, over: Record<string, unknown> 
     referredById: null,
     sellFirstLeadId: null,
     mergedIntoId: null,
+    inLeadsGroup: false,
+    brokerStatus: null,
+    avatarFile: [],
     ...over,
   });
 const add = (plural: string, row: Row) => (tables[plural] ??= new Map()).set(row.id, { deletedAt: null, updatedAt: '2026-01-01T00:00:00.000Z', ...row });
@@ -342,6 +378,97 @@ describe('runPersonMerge', () => {
     expect(state()).toEqual(after);
   });
 
+  it('writes in the Note how many rows of each kind moved, what it could not copy, and that the trash keeps 14 days', async () => {
+    sample();
+    Object.assign(tables.people.get(D)!, { avatarFile: [{ fileId: 'f1', label: 'وش.jpg', extension: 'jpg' }] });
+    await nightly();
+    const markdown = (tables.notes.get(uid(`merge.note.${K}.${D}`))!.bodyV2 as { markdown: string }).markdown;
+    expect(markdown).toContain('اتنقل للشخص ده: 2 مكالمات، 1 ملاحظات');
+    expect(markdown).toContain('ما اتنقلش (موجود عنده بس، انقله بإيدك لو محتاجه): لavatarFile');
+    expect(markdown).toContain('14 يوم');
+  });
+
+  it('takes BROKER and a yes from the duplicate, and fills a referrer the keeper lacks', async () => {
+    sample();
+    Object.assign(tables.people.get(K)!, { brokerStatus: 'NOT_BROKER' });
+    Object.assign(tables.people.get(D)!, { brokerStatus: 'BROKER', inLeadsGroup: true, referredById: C });
+    await nightly();
+    expect(tables.people.get(K)).toMatchObject({ brokerStatus: 'BROKER', inLeadsGroup: true, referredById: C });
+    const markdown = (tables.notes.get(uid(`merge.note.${K}.${D}`))!.bodyV2 as { markdown: string }).markdown;
+    expect(markdown).toContain('لbrokerStatus: بقت ⁨BROKER⁩، وكانت هنا ⁨NOT_BROKER⁩');
+  });
+
+  it('goes on to the next cluster when one fails, and reports it', async () => {
+    sample();
+    const P = 'a0000000-0000-4000-8000-00000000000a';
+    const Q = 'b0000000-0000-4000-8000-00000000000b';
+    addPerson(P, '2026-01-01T00:00:00.000Z', { phones: phones('1099990061') });
+    addPerson(Q, '2026-02-01T00:00:00.000Z', { phones: phones('1099990061') });
+    add('calls', { id: 'poison', personId: Q });
+    hooks.push({ match: (q, v) => q.includes('updateCalls(') && (v.ids as string[] | undefined)?.includes('poison') === true, failBefore: true, once: false });
+    const summary = await nightly();
+    expect(summary.failed).toEqual([{ keeperId: P, duplicateIds: [Q], error: expect.stringMatching(/refused/) }]);
+    expect(tables.people.get(Q)!.deletedAt).toBeNull();
+    expect(summary.merged).toBe(1);
+    expect(tables.people.get(D)).toMatchObject({ mergedIntoId: K });
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it('waits on a cluster where someone was saved in the last minutes', async () => {
+    sample();
+    tables.people.get(D)!.updatedAt = new Date(NOW.getTime() - 60_000).toISOString();
+    const summary = await nightly();
+    expect(summary.skipped).toEqual([{ ids: [K, D], keys: ['+201099990071'], reason: 'settling' }]);
+    expect(summary.written).toBe(0);
+    expect(tables.people.get(D)!.deletedAt).toBeNull();
+  });
+
+  it('leaves a duplicate edited during the merge live, and the next run finishes it', async () => {
+    sample();
+    hooks.push({
+      match: (q, v) => q.includes('updatePeople(') && (v.data as Record<string, unknown> | undefined)?.mergedIntoId === K,
+      before: () => Object.assign(tables.people.get(D)!, { city: 'طنطا', updatedAt: tick() }),
+    });
+    const first = await nightly();
+    expect(first.failed).toEqual([expect.objectContaining({ duplicateIds: [D], error: expect.stringMatching(/changed while it was merged/) })]);
+    expect(tables.people.get(D)).toMatchObject({ deletedAt: null, mergedIntoId: null });
+    const second = await nightly();
+    expect(second.failed).toEqual([]);
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it("does not trip a duplicate's guard with the run's own moves", async () => {
+    sample();
+    const D2 = 'e0000000-0000-4000-8000-00000000000e';
+    addPerson(D2, '2026-08-01T00:00:00.000Z', { phones: phones('1099990071'), referredById: D });
+    const summary = await nightly();
+    expect(summary.failed).toEqual([]);
+    expect(tables.people.get(D2)).toMatchObject({ mergedIntoId: K, referredById: K });
+    expect(tables.people.get(D2)!.deletedAt).toBeTruthy();
+  });
+
+  it('stops before the trash when the event cannot be written, and the next run writes it once', async () => {
+    sample();
+    hooks.push({ match: (q) => q.includes('createOpsEvents('), failBefore: true });
+    const first = await nightly();
+    expect(first.failed).toEqual([expect.objectContaining({ error: expect.stringMatching(/merge event/) })]);
+    expect(tables.people.get(D)).toMatchObject({ deletedAt: null, mergedIntoId: null });
+    await nightly();
+    expect([...tables.opsEvents.values()].filter((e) => e.eventType === 'crm.person.merged')).toHaveLength(1);
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it.each([
+    ['formatted', '010 9999 0071'],
+    ['in Arabic digits', '٠١٠٩٩٩٩٠٠٧١'],
+  ])('finds an old person whose phone is stored %s', async (_, stored) => {
+    addPerson(K, '2025-01-01T00:00:00.000Z', { phones: { ...phones(null), primaryPhoneNumber: stored, primaryPhoneCallingCode: '+20' } });
+    addPerson(D, '2026-12-13T11:50:00.000Z', { phones: phones('1099990071'), updatedAt: '2026-12-13T11:50:00.000Z' });
+    const summary = await recent();
+    expect(summary.merged).toBe(1);
+    expect(tables.people.get(D)!.mergedIntoId).toBe(K);
+  });
+
   it('moves 450 references 200 at a time', async () => {
     sample();
     for (let i = 0; i < 450; i++) add('calls', { id: `bulk-${i}`, personId: D });
@@ -356,8 +483,11 @@ describe('runPersonMerge', () => {
   it('leaves the duplicate live when a reference is still there after moving them', async () => {
     sample();
     // A call attached to the duplicate between the move and the re-read.
-    hooks.push({ match: (q) => q.includes('personId: { in: ["d0000000'), before: () => add('calls', { id: 'late', personId: D }) });
-    await expect(nightly()).rejects.toThrow(/still referenced.*calls\.personId \(1\)/);
+    // The first count is the Note's, before the move; the second is the re-read after it.
+    let counts = 0;
+    hooks.push({ match: (q) => q.includes('calls(filter: { personId: { in: ["d0000000') && ++counts === 2, before: () => add('calls', { id: 'late', personId: D }) });
+    const summary = await nightly();
+    expect(summary.failed).toEqual([{ keeperId: K, duplicateIds: [D], error: expect.stringMatching(/still referenced.*calls\.personId \(1\)/) }]);
     expect(tables.people.get(D)!.deletedAt).toBeNull();
     expect(tables.people.get(D)!.mergedIntoId).toBeNull();
     // The next run finishes it.
@@ -380,13 +510,13 @@ describe('runPersonMerge', () => {
     expect(tables.calls.get('call-d')!.personId).toBe(D);
   });
 
-  const steps: [string, (q: string) => boolean][] = [
+  const steps: [string, (q: string, v: Record<string, unknown>) => boolean][] = [
     ['the keeper patch', (q) => q.includes('updatePeople(filter: { id: { in: $ids }, and:')],
     ['the note', (q) => q.includes('createNotes(')],
     ['the note target', (q) => q.includes('createNoteTargets(')],
     ['moving calls', (q) => q.includes('updateCalls(')],
     ['moving morph targets', (q) => q.includes('updateTimelineActivities(')],
-    ['setting mergedInto', (q) => q.includes('updatePeople(filter: { id: { in: $ids } }')],
+    ['setting mergedInto', (q, v) => q.includes('updatePeople(') && (v.data as Record<string, unknown> | undefined)?.mergedIntoId !== undefined],
     ['the trash', (q) => q.includes('deletePeople(')],
   ];
   it.each(steps)('ends in the same state when killed after %s and run again', async (_, match) => {
@@ -397,7 +527,7 @@ describe('runPersonMerge', () => {
     tables = { people: new Map(), calls: new Map(), noteTargets: new Map(), timelineActivities: new Map(), opsEvents: new Map(), notes: new Map() };
     sample();
     hooks = [{ match, failAfter: true }];
-    await expect(nightly()).rejects.toThrow(/killed/);
+    expect((await nightly()).failed).toEqual([expect.objectContaining({ error: expect.stringMatching(/killed/) })]);
     await nightly();
     const end = state();
     expect(end).toEqual(clean);
@@ -422,7 +552,7 @@ describe('runPersonMerge', () => {
     expect(tables.people.get('x0000000-0000-4000-8000-000000000009')!.referredById).toBe(K);
     const markdown = (tables.notes.get(uid(`merge.note.${K}.${D}`))!.bodyV2 as { markdown: string }).markdown;
     expect(markdown).toContain('اتشال «لreferredBy»');
-    expect(markdown).not.toContain('sellFirstLead');
+    expect(markdown).not.toContain('اتشال «لsellFirstLead»');
   });
 
   it("leaves the duplicate's own links on it, and collapses earlier merges into the keeper", async () => {

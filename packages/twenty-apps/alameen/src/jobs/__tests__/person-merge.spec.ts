@@ -152,9 +152,84 @@ describe('planMerges', () => {
         person('k', '2026-01-01T00:00:00Z', { fields: { brokerLikelihood: 'LOW', postsSeen: null } }),
         person('d', '2026-02-01T00:00:00Z', { fields: { brokerLikelihood: 'HIGH', postsSeen: 4 } }),
       ],
-      { jobFields: new Set(['brokerLikelihood', 'postsSeen']) },
+      { skip: new Set(['brokerLikelihood', 'postsSeen']) },
     );
     expect(plans[0]).toMatchObject({ patch: {}, conflicts: [] });
+  });
+
+  it('gives the keeper BROKER when either record says so, and notes the value it replaced', () => {
+    const { plans } = planMerges([
+      person('k', '2026-01-01T00:00:00Z', { fields: { brokerStatus: 'NOT_BROKER' } }),
+      person('d', '2026-02-01T00:00:00Z', { fields: { brokerStatus: 'BROKER' } }),
+    ]);
+    expect(plans[0].patch).toEqual({ brokerStatus: 'BROKER' });
+    expect(plans[0].conflicts).toEqual([{ field: 'brokerStatus', keeperValue: 'BROKER', fromId: 'd', value: 'NOT_BROKER', replaced: true }]);
+    const kept = planMerges([
+      person('k', '2026-01-01T00:00:00Z', { fields: { brokerStatus: 'BROKER' } }),
+      person('d', '2026-02-01T00:00:00Z', { fields: { brokerStatus: 'OUR_REALTOR' } }),
+    ]);
+    expect(kept.plans[0].patch).toEqual({});
+    expect(kept.plans[0].conflicts).toEqual([{ field: 'brokerStatus', keeperValue: 'BROKER', fromId: 'd', value: 'OUR_REALTOR' }]);
+  });
+
+  it('ORs booleans: false is empty, true wins, never a conflict', () => {
+    const kinds = { inLeadsGroup: 'BOOLEAN', onBroadcastList: 'BOOLEAN' } as const;
+    const { plans } = planMerges(
+      [
+        person('k', '2026-01-01T00:00:00Z', { fields: { inLeadsGroup: false, onBroadcastList: true } }),
+        person('d', '2026-02-01T00:00:00Z', { fields: { inLeadsGroup: true, onBroadcastList: false } }),
+      ],
+      { kinds },
+    );
+    expect(plans[0]).toMatchObject({ patch: { inLeadsGroup: true }, conflicts: [] });
+  });
+
+  it('fills a person link from the duplicate, never pointing the keeper at itself except where allowed', () => {
+    const kinds = { referredById: 'PERSON_LINK', sellFirstLeadId: 'PERSON_LINK_SELF' } as const;
+    const fill = planMerges(
+      [
+        person('k', '2026-01-01T00:00:00Z', { fields: { referredById: 'd', sellFirstLeadId: null } }),
+        person('d', '2026-02-01T00:00:00Z', { fields: { referredById: 'x', sellFirstLeadId: 'd' } }),
+      ],
+      { kinds },
+    );
+    // k's referredBy was d (itself, once merged): it takes d's referrer. d's sellFirstLead was d: k's own.
+    expect(fill.plans[0].patch).toEqual({ referredById: 'x', sellFirstLeadId: 'k' });
+    const loop = planMerges(
+      [person('k', '2026-01-01T00:00:00Z', { fields: { referredById: null } }), person('d', '2026-02-01T00:00:00Z', { fields: { referredById: 'k' } })],
+      { kinds },
+    );
+    expect(loop.plans[0]).toMatchObject({ patch: {}, conflicts: [] });
+    const differ = planMerges(
+      [person('k', '2026-01-01T00:00:00Z', { fields: { referredById: 'x' } }), person('d', '2026-02-01T00:00:00Z', { fields: { referredById: 'y' } })],
+      { kinds },
+    );
+    expect(differ.plans[0].conflicts).toEqual([{ field: 'referredById', keeperValue: 'x', fromId: 'd', value: 'y' }]);
+  });
+
+  it('unions any other phones or emails field like the main ones', () => {
+    const { plans } = planMerges([
+      person('k', '2026-01-01T00:00:00Z', {
+        fields: { workPhones: phones('1099990081'), otherEmails: { primaryEmail: 'k@x.example', additionalEmails: null } },
+      }),
+      person('d', '2026-02-01T00:00:00Z', {
+        fields: { workPhones: phones('1099990082'), otherEmails: { primaryEmail: 'd@x.example', additionalEmails: null } },
+      }),
+    ]);
+    expect(plans[0].patch.workPhones).toMatchObject({ primaryPhoneNumber: '1099990081', additionalPhones: [{ number: '1099990082' }] });
+    expect(plans[0].patch.otherEmails).toEqual({ primaryEmail: 'k@x.example', additionalEmails: ['d@x.example'] });
+    expect(plans[0].conflicts).toEqual([]);
+  });
+
+  it('lists a value it cannot copy instead of dropping it', () => {
+    const { plans } = planMerges(
+      [
+        person('k', '2026-01-01T00:00:00Z', { fields: { avatarFile: [] } }),
+        person('d', '2026-02-01T00:00:00Z', { fields: { avatarFile: [{ fileId: 'f', label: 'me.jpg' }] } }),
+      ],
+      { kinds: { avatarFile: 'NOTE_ONLY' } },
+    );
+    expect(plans[0]).toMatchObject({ patch: {}, notCopied: [{ fromId: 'd', field: 'avatarFile' }] });
   });
 
   it('plans nothing a second time once the duplicates are gone', () => {
