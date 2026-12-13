@@ -1,7 +1,6 @@
 // The CRM's decisions (#85 slice 2): open owner calls, new matches and due follow-ups, each read from the
 // records themselves, so there is no second copy to drift. Approving one is a write guarded on the state it was
 // read in, so two people approving at once, or an approve after an edit, change nothing the second time.
-import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
 import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/command-center/contract';
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
@@ -14,9 +13,10 @@ import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'sr
 import { FOREIGN, sightingTotal } from 'src/jobs/match';
 import { logProposal } from 'src/jobs/proposals';
 import { type PriceUnit } from 'src/jobs/market';
+import { STANDARD } from 'src/make-it-ours/state';
 
-const PERSON_OBJECT = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier;
-const TASK_OBJECT = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.task.universalIdentifier;
+const PERSON_OBJECT = STANDARD.person.object;
+const TASK_OBJECT = STANDARD.task.object;
 const ASKING_PRICE = { object: LISTING.object, field: LISTING.field.askingPrice };
 
 const UNKNOWN: Price = { amount: null, currency: null };

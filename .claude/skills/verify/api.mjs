@@ -128,11 +128,17 @@ export const workspaceApi = ({ SERVER, DEV }) => {
   // Admin, unless `account` names another); returns the JSON answer. Not as the key: a route answers only what the
   // caller's role may read (#82), and an API key is no member, so it gets nothing.
   const route = async (path, body = {}, account = 'verify') => {
-    const res = await fetch(`${SERVER}/s${path}`, {
+    const post = async () => fetch(`${SERVER}/s${path}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${await signIn(account)}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+    let res = await post();
+    // An access token lasts 30 minutes and a full pass can run longer: sign in again once.
+    if (res.status === 401) {
+      delete signedIn[account];
+      res = await post();
+    }
     if (!res.ok) throw new Error(`POST /s${path} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return res.json();
   };

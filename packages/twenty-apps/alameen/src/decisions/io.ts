@@ -1,7 +1,7 @@
-import { type Api, type ModuleContract } from 'src/command-center/contract';
-import { mayApprove, maySeeItem, maySeeType, withVisibleMoney } from 'src/decisions/gate';
+import { type Api, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
+import { mayApprove, maySeeItem, maySeeType } from 'src/decisions/gate';
 import { type Mark, parseKey, type Queue, buildQueue, type Source } from 'src/decisions/queue';
-import { uid } from 'src/ids';
+import { DECISION_MARK, uid } from 'src/ids';
 import { type ViewerAccess } from 'src/roles/viewer';
 
 // The decisions queue's I/O: read every module's items and the marks on them, and write an answer. The rules
@@ -9,6 +9,19 @@ import { type ViewerAccess } from 'src/roles/viewer';
 
 const MARK_FIELDS = 'id name action until version';
 const DUPLICATE = 'A duplicate entry was detected';
+
+const DENIED = 'PERMISSION_DENIED';
+
+// The read runs with the caller's role: a type whose declared access missed something the role can't read is
+// left out for that caller rather than failing the whole queue.
+const readVisible = async (api: Api, spec: DecisionSpec, now: Date) => {
+  try {
+    return await spec.read(api, now);
+  } catch (error) {
+    if (String(error).includes(DENIED)) return [];
+    throw error;
+  }
+};
 
 // Only what `viewer` may see (src/decisions/gate.ts): a type they cannot read is never read at all.
 export const readQueue = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, now: Date, limit?: number): Promise<Queue> => {
@@ -20,7 +33,7 @@ export const readQueue = async (api: Api, modules: readonly ModuleContract[], vi
           module,
           type,
           spec,
-          items: (await spec.read(api, now)).filter((item) => maySeeItem(viewer, spec, item)).map((item) => withVisibleMoney(viewer, spec, item)),
+          items: (await readVisible(api, spec, now)).filter((item) => maySeeItem(viewer, spec, item)),
         })),
     ),
   );
@@ -72,6 +85,8 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
     if (typeof approved === 'string') return { ok: false, reason: approved };
     return approved ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
   }
+  // A skip or snooze is one mark for everyone, so only a seat that may edit the marks hides an item from the rest.
+  if (!viewer.canUpdate(DECISION_MARK.object)) return { ok: false, reason: 'مش مسموحلك تأجل أو تتخطى القرار ده' };
   if (answer.action === 'skip') {
     return (await writeMark(api, key, { action: 'SKIPPED', until: null, version: item.version })) ? { ok: true } : NOT_SAVED;
   }

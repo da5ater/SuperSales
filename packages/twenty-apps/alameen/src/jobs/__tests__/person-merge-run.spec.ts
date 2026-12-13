@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uid } from 'src/ids';
 import { createApi, MAX_ROWS } from 'src/jobs/api';
-import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, runPersonMerge } from 'src/jobs/person-merge-run';
+import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, noteMarkdown, runPersonMerge } from 'src/jobs/person-merge-run';
 
 const NOW = new Date('2026-12-13T12:00:00.000Z');
 
@@ -674,5 +674,26 @@ describe('runPersonMerge', () => {
     expect(summary.merged).toBe(1);
     expect(tables.people.get(D)!.mergedIntoId).toBe(K);
     expect(tables.people.get(C)!.deletedAt).toBeNull();
+  });
+});
+
+describe('noteMarkdown', () => {
+  it('should name a field some role may not read without its values', () => {
+    const markdown = noteMarkdown({
+      duplicateName: 'Hala',
+      keys: ['+201099990001'],
+      conflicts: [
+        { field: 'priceWanted', keeperValue: { amountMicros: 2_000_000_000_000, currencyCode: 'EGP' }, fromId: 'd', value: { amountMicros: 1_500_000_000_000, currencyCode: 'EGP' } },
+        { field: 'jobTitle', keeperValue: 'a', fromId: 'd', value: 'b', replaced: true },
+      ],
+      notCopied: [],
+      labels: new Map([['priceWanted', 'السعر اللي عايزه']]),
+      hidden: new Set(['priceWanted']),
+      clearedSelfLinks: [],
+      moved: [],
+    });
+    expect(markdown).toContain('السعر اللي عايزه: كانت مختلفة');
+    expect(markdown).not.toMatch(/2,000,000|1,500,000|2000000|1500000/);
+    expect(markdown).toContain('jobTitle: بقت');
   });
 });

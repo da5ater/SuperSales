@@ -1,10 +1,11 @@
-import { defineLogicFunction, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
+import { defineLogicFunction } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
 import { LISTING, LOGIC_FUNCTION, MATCH, PROPERTY, SIGHTING, WISH } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { type WaitingBuyer, type WaitingMatch, waitingBuyers } from 'src/jobs/buyers-waiting';
 import { mayRead, readViewerAccess } from 'src/roles/viewer';
+import { STANDARD } from 'src/make-it-ours/state';
 
 // POST /s/buyers-waiting `{ kind: 'listing' | 'property', recordId }`: the buyers waiting on that listing, or on
 // any listing or sighting of that property (#66). Answers `{ ok, buyers }`; the rule is src/jobs/buyers-waiting.ts.
@@ -26,7 +27,7 @@ const toWaiting = (m: MatchRecord): WaitingMatch => ({
 
 // What a caller must be able to read to see the answer (#82): the matches, their buyers and wishes, and the
 // listing or the property. Matches through a sighting count only for a caller who may read sightings.
-const NEEDS = [MATCH.object, WISH.object, LISTING.object, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier];
+const NEEDS = [MATCH.object, WISH.object, LISTING.object, STANDARD.person.object];
 
 // The recordId is checked as a UUID before it goes into a GraphQL literal.
 const readMatches = async (api: ReturnType<typeof createApi>, kind: Kind, recordId: string, withSightings: boolean): Promise<MatchRecord[]> => {

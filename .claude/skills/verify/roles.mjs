@@ -12,6 +12,10 @@ const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`
 const SAMPLE_LISTING = 'a1a00000-0000-4000-8000-000003000001';
 const SAMPLE_DEAL = 'a1a00000-0000-4000-8000-000013000001';
 const BOTTOM_PRICE = 'أقل سعر';
+// A bottom price no other step writes, set on the sample listing for these steps and put back by the cleanup: a
+// restricted field shows as an empty locked row, so the check is that this value never reaches the agent.
+const PROBE_BOTTOM_PRICE = 7_654_321;
+const PROBE_TEXTS = ['7,654,321', '7.65', '٧٬٦٥٤٬٣٢١'];
 // Queue keys, as today.mjs builds them (not imported: that would tie its groups to this one, scope.test.mjs).
 const followUpKey = (personId) => `crm.followUp.due.${personId}`;
 const matchKey = (matchId) => `crm.match.new.${matchId}`;
@@ -21,7 +25,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, route, removeEventsAbout, signIn } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const accounts = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours;
-  const made = { people: [], sightings: [], matches: [] };
+  const made = { people: [], sightings: [], matches: [], bottomPrice: undefined };
   const contexts = {};
 
   // A second signed-in user in a browser context of its own. Signed in means the password field is gone and the
@@ -85,6 +89,11 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await remove('Sightings', made.sightings);
     await remove('People', made.people);
     await removeEventsAbout([...made.people, ...made.sightings, ...made.matches]);
+    if (made.bottomPrice !== undefined) {
+      const original = made.bottomPrice;
+      await gql(`mutation { updateListing(id: "${SAMPLE_LISTING}", data: { bottomPrice: ${original ? `{ amountMicros: ${original.amountMicros}, currencyCode: "${original.currencyCode}" }` : '{ amountMicros: null, currencyCode: "EGP" }'} }) { id } }`);
+      made.bottomPrice = undefined;
+    }
     await closeContexts();
   };
 
@@ -108,12 +117,18 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'roles-agent-no-bottom-price',
       async run({ page }) {
+        const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros currencyCode } } } } }`);
+        const original = listings.edges[0]?.node.bottomPrice;
+        made.bottomPrice = original?.amountMicros ? original : null;
+        await gql(`mutation { updateListing(id: "${SAMPLE_LISTING}", data: { bottomPrice: ${egp(PROBE_BOTTOM_PRICE)} }) { id } }`);
         const agent = await pageOf(page, 'agent');
         await agent.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await agent.reload();
         await agent.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
         await agent.getByText('السعر المطلوب').first().waitFor({ state: 'visible' });
-        if (await agent.getByText(BOTTOM_PRICE, { exact: true }).filter({ visible: true }).count()) throw new Error(`the listing page shows ${BOTTOM_PRICE} to the agent`);
+        const text = await agent.locator('body').innerText();
+        const leaked = PROBE_TEXTS.find((probe) => text.includes(probe));
+        if (leaked) throw new Error(`the listing page shows the bottom price (${leaked}) to the agent`);
         await shot(agent, 'roles-agent-listing');
         await menuItem(agent, 'العروض').first().click();
         await agent.waitForURL(/\/objects\/listings/);
@@ -145,7 +160,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // The routes run as the app, which reads everything; each answers the caller's role only. A seller probe's
+      // The routes run with the caller's role; each leaves out what that role can't read instead of failing. A seller probe's
       // follow-up (money from priceWanted, which the agent may not read) and a match on a sighting (which he may not
       // read at all), checked against the verify login (an Admin).
       name: 'roles-agent-routes',
@@ -170,9 +185,10 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const adminFollowUp = admin.find((item) => item.key === followUp);
         if (adminFollowUp?.money?.amount !== 2_000_000) throw new Error(`the Admin's queue should hold the probe follow-up at 2,000,000: ${JSON.stringify(adminFollowUp)}`);
         if (!admin.some((item) => item.key === hidden)) throw new Error('the Admin\'s queue should hold the match on a sighting');
-        const agentFollowUp = agent.find((item) => item.key === followUp);
-        if (!agentFollowUp) throw new Error('the agent\'s queue should hold the probe follow-up');
-        if (agentFollowUp.money.amount !== null) throw new Error(`the agent sees the seller's wanted price: ${JSON.stringify(agentFollowUp.money)}`);
+        // A follow-up reads the seller's wanted price, which he may not read, so the whole type stays out of his
+        // queue; the stale sample listing's owner call (asking price only) stays in, so his queue is not just empty.
+        if (agent.some((item) => item.key === followUp)) throw new Error('the agent\'s queue holds a follow-up, which carries the seller\'s wanted price');
+        if (!agent.some((item) => item.key.startsWith('crm.call.'))) throw new Error(`the agent's queue has no owner call: ${agent.map((item) => item.key).join(', ') || 'empty'}`);
         const adminKeys = new Set(admin.map((item) => item.key));
         const extra = agent.filter((item) => !adminKeys.has(item.key)).map((item) => item.key);
         if (extra.length) throw new Error(`the agent's queue holds items the Admin's does not: ${extra.join(', ')}`);
@@ -180,6 +196,11 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (item.key === hidden || item.key.startsWith('posts.')) throw new Error(`the agent's queue holds ${item.key}`);
         }
 
+        // A skip is one mark for everyone: he may not hide an item from Mohamed and Dad.
+        const call = agent.find((item) => item.key.startsWith('crm.call.'));
+        const skipped = await route('/decisions/act', { key: call.key, action: 'skip', version: call.version }, 'agent');
+        if (skipped.ok !== false) throw new Error(`the agent skipped ${call.key} for everyone: ${JSON.stringify(skipped)}`);
+        if (!(await queue('verify')).some((item) => item.key === call.key)) throw new Error(`${call.key} left the Admin's queue after the agent's refused skip`);
         const refused = await route('/decisions/act', { key: hidden, action: 'approve', version: admin.find((item) => item.key === hidden).version }, 'agent');
         if (refused.ok !== false) throw new Error(`the agent approved a decision he cannot see: ${JSON.stringify(refused)}`);
         const still = (await gql(`{ matches(filter: { id: { eq: "${match}" } }) { edges { node { status } } } }`)).matches.edges[0]?.node.status;
@@ -193,10 +214,15 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'roles-agent-no-settings',
       async run({ page }) {
         const agent = await pageOf(page, 'agent');
-        for (const path of ['/settings/objects', '/settings/roles']) {
+        // Twenty sends him away from some settings pages and renders others with the settings menu only: either way
+        // he never sees the data model or the roles. What each page lists for an Admin must be absent.
+        for (const [path, adminOnly] of [['/settings/objects', 'العروض'], ['/settings/roles', 'شريك']]) {
           await agent.goto(`${FRONT}${path}`);
-          try { await agent.waitForURL((url) => !url.pathname.startsWith(path), { timeout: 15000 }); }
-          catch { throw new Error(`the agent stays on ${path}`); }
+          await agent.reload();
+          await agent.getByText('Profile', { exact: true }).first().waitFor({ state: 'visible' });
+          if (new URL(agent.url()).pathname.startsWith(path) && (await agent.getByText(adminOnly, { exact: true }).filter({ visible: true }).count())) {
+            throw new Error(`the agent sees ${path} (it lists ${adminOnly})`);
+          }
         }
         await shot(agent, 'roles-agent-no-settings');
       },
@@ -220,6 +246,10 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await dad.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await dad.reload();
         await dad.getByText(BOTTOM_PRICE, { exact: true }).first().waitFor({ state: 'visible' });
+        const floor = await asMember('dad', `{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros } } } } }`);
+        if (made.bottomPrice !== undefined && Number(floor.data?.listings?.edges?.[0]?.node.bottomPrice?.amountMicros) !== PROBE_BOTTOM_PRICE * 1e6) {
+          throw new Error(`Dad cannot read the bottom price: ${JSON.stringify(floor).slice(0, 300)}`);
+        }
         await shot(dad, 'roles-partner-listing');
       },
     },

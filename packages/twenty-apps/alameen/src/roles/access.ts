@@ -1,6 +1,7 @@
-import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
+import { type STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
 import { APP_OBJECTS, AREA, LISTING, PERSON, PERSON_B60, PROPERTY, VIEWING, WISH } from 'src/ids';
+import { STANDARD } from 'src/make-it-ours/state';
 
 // #82: what each seat of the team may do, one row per object. Mohamed keeps Twenty's built-in Admin role, so he
 // has no seat here. Outreach and content become one more Seat later; typecheck then asks for their column in
@@ -37,9 +38,9 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   dealVariable: { salesperson: 'none', partner: 'edit' },
   variable: both('read'),
   callVariable: both('read'),
-  // الأحداث carries price changes, and the marks are only the queue's bookkeeping.
+  // الأحداث carries price changes. The queue reads the marks as the caller; only a seat that edits them may skip.
   opsEvent: { salesperson: 'none', partner: 'read' },
-  decisionMark: { salesperson: 'none', partner: 'read' },
+  decisionMark: { salesperson: 'read', partner: 'edit' },
   // The market and the Facebook posts are Mohamed's.
   sighting: both('none'),
   post: both('none'),
@@ -78,7 +79,9 @@ export const STANDARD_OBJECT_ACCESS: Record<StandardObjectKey, SeatAccess | 'sys
 
 export type FieldRef = { object: string; field: string };
 
-const PERSON_OBJECT = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier;
+// A literal, not the twenty-sdk constant: the build stubs twenty-sdk/define in logic functions, and the person
+// merge job reads this list at run time.
+const PERSON_OBJECT = STANDARD.person.object;
 
 // Fields a seat can neither read nor write, on objects it can read. Twenty applies these everywhere it reads a
 // record for that role: select, filter, sort, group by and aggregate.
@@ -95,14 +98,12 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
     { object: PROPERTY.object, field: PROPERTY.field.ourEstimateAt },
     { object: PROPERTY.object, field: PROPERTY.field.marketEstimate },
     { object: AREA.object, field: AREA.field.medianPricePerM2 },
-    { object: VIEWING.object, field: VIEWING.field.feePercent },
-    { object: VIEWING.object, field: VIEWING.field.viewingFee },
     { object: PERSON_OBJECT, field: PERSON.priceWanted },
   ],
   partner: [],
 };
 
-// Money-looking fields the salesperson may read, each with why (src/roles/__tests__/roles.spec.ts makes every
+// Money-looking fields the salesperson may read, each with why (src/__tests__/manifest.spec.ts makes every
 // other one restricted).
 export const SALESPERSON_MAY_SEE: readonly (FieldRef & { why: string })[] = [
   { object: LISTING.object, field: LISTING.field.askingPrice, why: 'the price he quotes to buyers' },
@@ -113,5 +114,7 @@ export const SALESPERSON_MAY_SEE: readonly (FieldRef & { why: string })[] = [
   { object: WISH.object, field: WISH.field.budgetMax, why: "the buyer's budget, which he matches listings to" },
   { object: WISH.object, field: WISH.field.downPaymentMax, why: "the buyer's budget, which he matches listings to" },
   { object: PERSON_OBJECT, field: PERSON_B60.downPaymentAffordable, why: 'what the buyer can put down, for the same matching' },
-  { object: VIEWING.object, field: VIEWING.field.feeAgreedAt, why: 'only whether the fee is settled before he books (#69), not the fee' },
+  { object: VIEWING.object, field: VIEWING.field.feeAgreedAt, why: 'whether the fee is settled before he books (#69)' },
+  { object: VIEWING.object, field: VIEWING.field.feePercent, why: "the buyer's viewing fee, which he agrees before booking (#69); not the owner's money" },
+  { object: VIEWING.object, field: VIEWING.field.viewingFee, why: "the buyer's viewing fee, which he agrees before booking (#69); not the owner's money" },
 ];

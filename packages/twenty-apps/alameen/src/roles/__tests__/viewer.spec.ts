@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type DecisionItem, type DecisionSpec, defineModule } from 'src/command-center/contract';
 import { act, readQueue } from 'src/decisions/io';
+import { DECISION_MARK } from 'src/ids';
 import { NO_ACCESS, readViewerAccess, toViewerAccess, userWorkspaceIdOfToken, type ViewerAccess, type ViewerData } from 'src/roles/viewer';
 
 const token = (payload: object) => `x.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.y`;
@@ -150,14 +151,19 @@ describe('the decisions gate', () => {
   };
   const api = { readWhereIn: vi.fn(async () => []), createMany: vi.fn(async () => 1) } as never;
 
-  it('drops what he cannot read and blanks money from a field he cannot read', async () => {
+  it('drops what he cannot read, including a type whose money field he cannot read', async () => {
     const queue = await readQueue(api, [module], salesperson, NOW);
 
-    expect(queue.items.map((entry) => [entry.key, entry.money.amount])).toEqual([
-      ['m.listing.open.l1', 100],
-      ['m.listing.floor.l2', null],
-    ]);
-    expect(queue.total).toBe(2);
+    expect(queue.items.map((entry) => [entry.key, entry.money.amount])).toEqual([['m.listing.open.l1', 100]]);
+    expect(queue.total).toBe(1);
+  });
+
+  it('leaves out a type whose read his role refuses, and still fails on any other error', async () => {
+    const refused = (message: string) =>
+      defineModule({ ...module, decisions: { 'listing.open': { ...spec(['listing'], []), read: async () => { throw new Error(message); } } } });
+
+    expect(await readQueue(api, [refused('GraphQL: PERMISSION_DENIED')], salesperson, NOW)).toEqual({ items: [], total: 0 });
+    await expect(readQueue(api, [refused('network down')], salesperson, NOW)).rejects.toThrow('network down');
   });
 
   it('gives nobody anything when the role could not be read', async () => {
@@ -169,6 +175,11 @@ describe('the decisions gate', () => {
     expect(await act(api, [module], salesperson, 'm.listing.open.s1', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: false, reason: 'القرار ده مش معروف' });
     expect(await act(api, [module], salesperson, 'm.listing.open.l1', { action: 'approve', version: 'v1' }, NOW)).toMatchObject({ ok: false });
     expect(approve).not.toHaveBeenCalled();
-    expect(await act(api, [module], salesperson, 'm.listing.open.l1', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: true });
+  });
+
+  it('lets only a seat that edits the marks skip or snooze, since a mark hides the item from everyone', async () => {
+    expect(await act(api, [module], salesperson, 'm.listing.open.l1', { action: 'skip', version: 'v1' }, NOW)).toMatchObject({ ok: false });
+    const markEditor: ViewerAccess = { ...salesperson, canUpdate: (object) => object === DECISION_MARK.object };
+    expect(await act(api, [module], markEditor, 'm.listing.open.l1', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: true });
   });
 });

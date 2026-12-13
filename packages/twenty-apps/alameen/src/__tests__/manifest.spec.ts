@@ -579,7 +579,7 @@ describe('roles', () => {
 
   // A new money field on something he reads fails here until someone decides whether he may see it.
   it('restricts every money field the salesperson can read, or says why he may see it', () => {
-    const MONEY = /price|amount|percent|share|commission|collected|fee|estimate|owed|reward/i;
+    const MONEY = /price|amount|percent|share|commission|collected|fee|estimate|owed|reward|cost|paid|deposit|balance|profit|discount|budget/i;
     const maySee = new Set(SALESPERSON_MAY_SEE.map(({ field }) => field));
     const hidden = restricted('salesperson');
     const open = allFields()
@@ -590,6 +590,8 @@ describe('roles', () => {
 
     expect(open).toEqual([]);
     expect(SALESPERSON_MAY_SEE.filter(({ field }) => hidden.has(field))).toEqual([]);
+    const known = new Set(allFields().map((f) => f.universalIdentifier));
+    expect(SALESPERSON_MAY_SEE.filter(({ field }) => !known.has(field))).toEqual([]);
   });
 
   it('restricts only fields that exist on their object and that Twenty can hide', () => {

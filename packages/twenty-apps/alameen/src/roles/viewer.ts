@@ -1,11 +1,12 @@
 import { type createApi } from 'src/jobs/api';
 import { type FieldRef } from 'src/roles/access';
 
-// #82: what the person calling one of the app's routes (/s/*) may read and write. A route runs with the app's own
-// role, which reads everything (resolve-role-permission-config.util.ts picks the application before the user),
-// so each route asks this before it answers. Its token names the caller (logic-function-executor.service.ts mints
-// it with their userId and userWorkspaceId), and currentUser with that token answers the caller's own role, the
-// same rights the record API applies to them (user.resolver.ts currentUser).
+// #82: what the person calling one of the app's routes (/s/*) may read and write. A route's token names the caller
+// (logic-function-executor.service.ts mints it with their userId and userWorkspaceId), and Twenty runs its reads
+// and writes with the caller's own role (workspace-auth-context.middleware.ts takes the user before the app), so a
+// read of anything the role can't see fails the whole request. Each route asks this first and leaves out what the
+// caller can't read, so a salesperson gets a smaller answer, not an error. currentUser with the same token answers
+// that role (user.resolver.ts currentUser).
 export type ViewerAccess = {
   canRead: (object: string) => boolean;
   canUpdate: (object: string) => boolean;
