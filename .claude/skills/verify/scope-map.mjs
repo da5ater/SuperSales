@@ -8,7 +8,7 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, SP splits.
+// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, GP group-posts, SP splits.
 import { MODULES } from './groups.mjs';
 
 const L = 'listings';
@@ -33,6 +33,7 @@ const NU = 'nurture';
 const RF = 'referrals';
 const BM = 'buyer-money';
 const WA = 'whatsapp';
+const GP = 'group-posts';
 const SP = 'splits';
 const ALL = '*';
 
@@ -43,7 +44,7 @@ const VERIFY = '.claude/skills/verify';
 // Groups per Twenty object of the app: who creates, reads or opens it.
 const BY_OBJECT = {
   area: [L, LD, DL, VW],
-  property: [L, LD, BR, DL, RP, LM, PS, VW, DC, BW],
+  property: [L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP],
   sighting: [L, LD, BR, DL, VW, BW],
   listing: [L, O, LD, OF, EV, DC, BR, DL, VW, LM, PS, PU, NU, BW],
   wish: [LD, OF, EV, BW],
@@ -92,7 +93,7 @@ export const RULES = [
   row(`${VERIFY}/scope.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
-  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE], 'the queue helpers those step files import'),
+  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   // Each step module registered in groups.mjs runs its own group.
@@ -122,7 +123,7 @@ export const RULES = [
   // Jobs and the logic functions that run them.
   row(`${SRC}/jobs/freshness.ts`, [L, O, LD, OF, DC, LL, EV, PU, DL, VW, LM, PS], 'listing freshness, and the call decision that reads it'),
   row(`${SRC}/logic-functions/listing-freshness.logic-function.ts`, [L, O, DC, LL, LD, OF], 'listing freshness'),
-  row(`${SRC}/jobs/market.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW], 'area medians, read by matching and the match decision'),
+  row(`${SRC}/jobs/market.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP], 'area medians, read by matching and the match decision'),
   row(`${SRC}/logic-functions/area-price-rollup.logic-function.ts`, [L, DL, VW], 'the area price roll-up'),
   row(`${SRC}/jobs/{broker,broker-run,office,office-run}.ts`, [BR, DC], 'broker and office jobs'),
   row(`${SRC}/logic-functions/{broker-nightly,broker-recent,office-nightly}.logic-function.ts`, [BR, DC], 'broker and office jobs'),
@@ -132,7 +133,7 @@ export const RULES = [
   row(`${SRC}/jobs/nurture.ts`, [NU], 'the nurture list'),
   row(`${SRC}/logic-functions/nurture.logic-function.ts`, [NU], 'the nurture list'),
   row(`${SRC}/logic-functions/lead-lifecycle.logic-function.ts`, [LL, DC, EV, PU, L, O], 'the reminder chain'),
-  row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW], 'matching, and the decision and event lines it feeds'),
+  row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP], 'matching, and the decision and event lines it feeds'),
   row(`${SRC}/jobs/buyers-waiting.ts`, [BW], 'who waits on a listing or property'),
   row(`${SRC}/logic-functions/match-{recent,nightly}.logic-function.ts`, [LD, OF, EV, DC, VW, BM, BW], 'matching'),
   row(`${SRC}/logic-functions/buyers-waiting.logic-function.ts`, [BW], 'the مستنيين ده route'),
@@ -156,9 +157,9 @@ export const RULES = [
   row(`${SRC}/command-center/crm/decisions.ts`, [O, LD, OF, DC], 'the call, match, follow-up and broker decisions'),
   row(`${SRC}/command-center/crm/fee-decisions.ts`, [O, LD, OF, DC, FE], 'the booked-without-a-fee decision, imported by the CRM decisions'),
   row(`${SRC}/command-center/crm/lead-decisions.ts`, [O, LD, OF, LL, DC], 'the reminder-chain decisions'),
-  row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW], 'CRM event lines, reported by matching, freshness and the stage trigger'),
+  row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP], 'CRM event lines, reported by matching, freshness and the stage trigger'),
   row(`${SRC}/command-center/crm/lead-events.ts`, [L, O, EV, PU, LL, DC], 'reminder-chain event lines'),
-  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW], 'wording shared by CRM event lines and decisions'),
+  row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP], 'wording shared by CRM event lines and decisions'),
   row(`${SRC}/command-center/posts/**`, [PS, DC], 'post decisions'),
   row(`${SRC}/command-center/vivia/**`, [LM, DC], 'readiness decisions'),
   row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU], 'the queue'),
@@ -181,7 +182,7 @@ export const RULES = [
   row(`${SRC}/fields/posted-sightings-on-person.field.ts`, [BR, L], 'sightings a person posted'),
   row(`${SRC}/fields/office-*.field.ts`, [BR, O, RTL], 'office fields'),
   row(`${SRC}/fields/partner-deals-on-company.field.ts`, [DL, BR], 'deals of a partner office'),
-  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW], 'stage lists, whose labels the event lines and decisions read'),
+  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP], 'stage lists, whose labels the event lines and decisions read'),
   row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL], 'lead fields'),
   row(`${SRC}/fields/person-{whatsapp-consent-at,whatsapp-consent-how,in-leads-group,on-broadcast-list}.field.ts`, [WA], 'WhatsApp consent and lists'),
   row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC, NU], 'lead lifecycle fields'),

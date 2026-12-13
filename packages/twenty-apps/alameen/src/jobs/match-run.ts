@@ -200,6 +200,16 @@ const nameWishAreas = async (api: Api): Promise<number> => {
 const ids = (rows: readonly { id: string }[]) => rows.map((r) => r.id);
 const unique = <T extends { id: string }>(rows: readonly T[]) => [...new Map(rows.map((r) => [r.id, r])).values()];
 
+// Every AVAILABLE listing and every sighting seen within SIGHTING_DAYS, as offers. group-sort reads them too, to
+// give a group's request its top matches.
+export const readLiveOffers = async (api: Api, now: Date): Promise<OfferRow[]> => {
+  const fresh = new Date(now.getTime() - SIGHTING_DAYS * 86_400_000).toISOString();
+  return [
+    ...(await api.readAll<Listing>('listings', LISTING_FIELDS, '{ status: { eq: AVAILABLE } }')).map(listingRow),
+    ...(await api.readAll<Sighting>('sightings', SIGHTING_FIELDS, `{ seenAt: { gte: "${fresh}" } }`)).map((s) => sightingRow(s, now)),
+  ];
+};
+
 // `since` null: every live offer against every active wish. Otherwise only pairs where one side changed at
 // or after `since`. A changed offer is a listing or sighting edited, or one whose Property was (its area,
 // type or size); it meets every active wish. A changed wish is a wish edited, one whose areas were, or one
@@ -210,17 +220,13 @@ export const runMatch = async (
   { now, since, budgetMs, limit }: { now: Date; since: Date | null; budgetMs: number; limit: number },
 ) => {
   const started = Date.now();
-  const fresh = new Date(now.getTime() - SIGHTING_DAYS * 86_400_000).toISOString();
   const changed = since ? `updatedAt: { gte: "${since.toISOString()}" }` : null;
 
   const dismissed = await keepDismissed(api);
   const areasNamed = await nameWishAreas(api);
   const proposalsNamed = await nameProposals(api);
 
-  const liveOffers = async () => [
-    ...(await api.readAll<Listing>('listings', LISTING_FIELDS, '{ status: { eq: AVAILABLE } }')).map(listingRow),
-    ...(await api.readAll<Sighting>('sightings', SIGHTING_FIELDS, `{ seenAt: { gte: "${fresh}" } }`)).map((s) => sightingRow(s, now)),
-  ];
+  const liveOffers = () => readLiveOffers(api, now);
   const activeWishes = async () => (await api.readAll<Wish>('wishes', WISH_FIELDS, '{ status: { eq: ACTIVE } }')).map(wishRow);
   const matchesWhereIn = (field: string, values: readonly string[], extra = WITH_DELETED) => api.readWhereIn<MatchRecord>('matches', MATCH_FIELDS, field, values, extra);
   const proposalsWhereIn = (field: string, values: readonly string[]) => api.readWhereIn<ProposedPair>('proposals', PROPOSAL_FIELDS, field, values);

@@ -15,6 +15,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [pulse.md](pulse.md) - النبض and جديد on اليوم: the live event feed (a private module's events never show) and the strip of listings made or listed in the last 48 h, live, per-user seen, with شافه on a listing. Driven by `pulse.mjs`.
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
 - [posts.md](posts.md) - the post helper: files dropped on a listing become checked media and draft posts on اليوم, published to the Facebook Page in one click. Driven by `posts.mjs` against a stand-in Graph API.
+- [group-posts.md](group-posts.md) - the Facebook groups: posts in through /s/group-posts, sorted by the AI provider or the local rules, a request becomes a Wish with no buyer and a nudge with a drafted reply on اليوم. Driven by `group-posts.mjs`.
 - [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.
 - [deals.md](deals.md) - viewings, deals and their payments: expected vs collected commission per side from the deal-money job, the uncollected view, deals in the area median. Driven by `deals.mjs`.
 - [fee.md](fee.md) - the fee agreed before a viewing (#69): fee %, date and call on the viewing, booked viewings with no fee flagged on اليوم and in معاينات من غير عمولة. Driven by `fee.mjs`.
