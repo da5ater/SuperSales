@@ -31,10 +31,11 @@ export default defineObject({
       name: 'sharePercent',
       type: FieldType.NUMBER,
       label: 'نصيب المكتب %',
-      description: 'من عمولتنا كلها (المشتري والبايع)',
+      // No default: a share someone has not filled in yet fills no deal.
+      description: 'من عمولتنا كلها (المشتري والبايع). فاضية = لسه متفقناش',
       icon: 'IconPercentage',
-      isNullable: false,
-      defaultValue: 50,
+      isNullable: true,
+      defaultValue: null,
       universalSettings: { dataType: NumberDataType.FLOAT, decimals: 1 },
     },
     {

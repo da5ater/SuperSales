@@ -8,7 +8,7 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp.
+// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, SP splits.
 import { MODULES } from './groups.mjs';
 
 const L = 'listings';
@@ -33,6 +33,7 @@ const NU = 'nurture';
 const RF = 'referrals';
 const BM = 'buyer-money';
 const WA = 'whatsapp';
+const SP = 'splits';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -92,7 +93,7 @@ export const RULES = [
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
   row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE], 'the queue helpers those step files import'),
-  row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM], 'the record-tab helpers those step files import'),
+  row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   // Each step module registered in groups.mjs runs its own group.
   ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),

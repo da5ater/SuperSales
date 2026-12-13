@@ -285,6 +285,13 @@ describe('splits (#73, #71)', () => {
     expect(money.seller.collected).toBe(0);
   });
 
+  it('leaves what we owe the partner unknown when a payout is in another currency', () => {
+    const money = dealMoney(deal({ hasPartnerOffice: true, partnerSharePercent: 50 }), [pay('PARTNER_PAYOUT', 5_000), pay('PARTNER_PAYOUT', FOREIGN)]);
+
+    expect(money.partnerPaid).toBe(5_000);
+    expect(money.partnerOwed).toBeNull();
+  });
+
   it('writes a fill once: the run after it, with the percent stored, writes nothing', () => {
     const input = deal({ hasPartnerOffice: true, agreedPartnerPercent: 40, realtorDefaultPercent: 30 });
     const first = planDealMoney([{ ...input, stored: EMPTY }], []);
@@ -301,6 +308,8 @@ describe('splits (#73, #71)', () => {
       share({ id: 'b', sharePercent: 30, sharedAt: '2026-11-15T00:00:00.000Z' }),
       share({ id: 'c', officeId: 'other', sharePercent: 20 }),
       share({ id: 'd', listingId: null }),
+      share({ id: 'e', listingId: 'unset', sharePercent: 30, sharedAt: '2026-10-01T00:00:00.000Z' }),
+      share({ id: 'f', listingId: 'unset', sharePercent: null, sharedAt: '2026-11-01T00:00:00.000Z' }),
     ]);
 
     expect(splits.get(splitKey('l', 'o'))).toBe(30);

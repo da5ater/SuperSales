@@ -1,6 +1,6 @@
 import { defineView, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { PERSON, PERSON_B59, PERSON_B60, PERSON_B6C, PERSON_B63, uid } from 'src/ids';
+import { PERSON, PERSON_B59, PERSON_B60, PERSON_B6C, PERSON_B63, PERSON_B73, uid } from 'src/ids';
 import { fieldsView } from 'src/views/fields';
 
 export const PERSON_LEAD_FIELDS_VIEW = uid('view.person.leadFields');
@@ -38,5 +38,7 @@ export default defineView(
     PERSON_B63.whatsappConsentHow,
     PERSON_B63.inLeadsGroup,
     PERSON_B63.onBroadcastList,
+    // #71: when this person is one of our realtors (Dad, the friend), their usual share of a deal.
+    PERSON_B73.realtorSharePercent,
   ]),
 );

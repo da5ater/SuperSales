@@ -148,7 +148,9 @@ export const dealMoney = (deal: DealInput, payments: readonly PaymentRow[]): Dea
   const realtorShare = total !== null && realtorPercent ? pounds(((total - (partnerShare ?? 0)) * realtorPercent) / 100) : null;
   const payouts = payments.filter((p) => p.purpose === 'PARTNER_PAYOUT' && typeof p.amount === 'number' && p.amount > 0);
   const partnerPaid = payouts.length ? pounds(payouts.reduce((sum, p) => sum + (p.amount as number), 0)) : null;
-  const partnerOwed = partnerShare === null ? null : Math.max(partnerShare - (partnerPaid ?? 0), 0);
+  // A payout in another currency can't be set against an EGP share: what we still owe is unknown, not the whole.
+  const foreignPayout = payments.some((p) => p.purpose === 'PARTNER_PAYOUT' && p.amount === FOREIGN);
+  const partnerOwed = partnerShare === null || foreignPayout ? null : Math.max(partnerShare - (partnerPaid ?? 0), 0);
 
   const months = deal.listedAt === null ? null : (Date.parse(deal.agreedAt) - Date.parse(deal.listedAt)) / MONTH_MS;
 
@@ -224,14 +226,14 @@ export type ShareRow = {
   name: string | null;
   listingId: string | null;
   officeId: string | null;
-  sharePercent: number;
+  sharePercent: number | null;
   sharedAt: string;
   listingName: string | null;
   officeName: string | null;
 };
 
 // The split agreed per listing and office: the newest row by sharedAt wins, so a split agreed again replaces
-// the old one for deals whose percent is still empty.
+// the old one for deals whose percent is still empty. A newest row with no percent yet means nothing is agreed.
 export const agreedSplits = (shares: readonly ShareRow[]): Map<string, number> => {
   const newest = new Map<string, ShareRow>();
   for (const share of shares) {
@@ -240,7 +242,7 @@ export const agreedSplits = (shares: readonly ShareRow[]): Map<string, number> =
     const seen = newest.get(key);
     if (!seen || Date.parse(share.sharedAt) > Date.parse(seen.sharedAt)) newest.set(key, share);
   }
-  return new Map([...newest].map(([key, share]) => [key, share.sharePercent]));
+  return new Map([...newest].flatMap(([key, share]) => (share.sharePercent === null ? [] : [[key, share.sharePercent] as const])));
 };
 export const splitKey = (listingId: string, officeId: string) => `${listingId}:${officeId}`;
 
