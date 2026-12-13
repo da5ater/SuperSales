@@ -17,7 +17,7 @@ export const posts = defineModule({
       function: LOGIC_FUNCTION_B99.postUpload,
       trigger: { eventName: 'listing.updated', updatedFields: ['postUpload'] },
       follows: {
-        'listing.postUpload': 'post-upload empties the field once per run, and the run that starts finds nothing to do and writes nothing',
+        'listing.postUpload': 'post-upload rewrites the field at most once per run, never after a stop, and the run that starts handles only the files left',
       },
     },
     postPublish: {

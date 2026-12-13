@@ -135,7 +135,9 @@ export const buildDrafts = async (api: Api, listingId: string) => {
   return { created: plan.create.length, extended: extended.length };
 };
 
-// Stops between files once someone pressed أوقف: the files not reached stay in the field for the next upload.
+// Stops between files once someone pressed أوقف, and then writes nothing more: rewriting the field would be a
+// listing.updated on postUpload, which starts a new run that picks the rest up, undoing the stop. The whole field
+// stays as it was; the next upload finds the media this run made by their ids (outcome existed) and takes them out.
 export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RUN) => {
   const started = Date.now();
   const read = async () =>
@@ -146,8 +148,12 @@ export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RU
   const staged = listing?.postUpload ?? [];
 
   const outcomes: FileOutcome[] = [];
+  let stopped = false;
   for (const [index, file] of staged.entries()) {
-    if (run.stopRequested) break;
+    if (run.stopRequested) {
+      stopped = true;
+      break;
+    }
     run.step(`بجهز ملف ${index + 1} من ${staged.length}`, (index / staged.length) * 100);
     try {
       outcomes.push(await ingestFile(api, listingId, file));
@@ -155,6 +161,12 @@ export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RU
       // Left in the field: the next upload there retries it, and the log line says why it failed.
       outcomes.push({ fileId: file.fileId, outcome: 'failed', error: String(error).slice(0, 200) });
     }
+  }
+
+  if (stopped) {
+    const summary = { listingId, files: outcomes, stopped: true, ms: Date.now() - started };
+    console.log(JSON.stringify(summary));
+    return summary;
   }
 
   // Takes out only what this run handled, re-read just before, so a file the brother added meanwhile stays
