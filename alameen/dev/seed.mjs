@@ -18,6 +18,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
+import { desouqSample } from './desouq-sample.mjs';
+
 const DEV = dirname(fileURLToPath(import.meta.url));
 // ALAMEEN_BACKEND=native: the desktop shell's env file and state dir (lib.sh); otherwise alameen/dev/.env and .run.
 const NATIVE = process.env.ALAMEEN_BACKEND === 'native';
@@ -391,6 +393,13 @@ const SAMPLE = [
   ]],
 ];
 
+// The Desouk sample (desouq-sample.mjs, #37) joins each object's rows, so it is created in the same
+// dependency order and by the same create-once rule.
+const DESOUQ_ROWS = desouqSample({ daysAgo, egp, phone });
+for (const [plural, , rows] of SAMPLE) rows.push(...(DESOUQ_ROWS[plural] ?? []));
+const unplaced = Object.keys(DESOUQ_ROWS).filter((plural) => !SAMPLE.some(([p]) => p === plural));
+if (unplaced.length) throw new Error(`desouq-sample.mjs has rows for ${unplaced.join(', ')}, which SAMPLE does not seed`);
+
 // Uploads a sample file the way Twenty's own upload does; the record then links it with { fileId, label }.
 const upload = async ({ bytes, label }) => {
   const form = new FormData();
@@ -409,7 +418,7 @@ const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
 const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
   'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
   'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method',
-  'referralRewardStatus']);
+  'referralRewardStatus', 'brokerStatus', 'bumpFrequency']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -426,7 +435,7 @@ for (const [plural, singular, rows] of SAMPLE) {
 if (created) {
   said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
-  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture']) {
+  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture', 'broker-nightly']) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',
