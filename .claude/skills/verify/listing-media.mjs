@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
+import { appUid } from '../../../alameen/dev/app-id.mjs';
 import { OURS, untilServer, workspaceApi } from './api.mjs';
 
 // The seed's fixed ids: the flat listing and its media, post and questions.
@@ -47,16 +48,7 @@ const randomPng = () => {
   return Buffer.concat([image.subarray(0, 33), length, text, crc, image.subarray(33)]);
 };
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const uuidV5 = (name, namespace) => {
-  const h = createHash('sha1').update(Buffer.from(namespace.replace(/-/g, ''), 'hex')).update(name).digest();
-  h[6] = (h[6] & 0x0f) | 0x50;
-  h[8] = (h[8] & 0x3f) | 0x80;
-  const x = h.subarray(0, 16).toString('hex');
-  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
-};
-// uid('media.file') in the app's src/ids.ts.
-const APP_ID = '723f1765-8d4f-4f03-b568-12cbc34d2d2c';
-const MEDIA_FILE_FIELD = uuidV5('media.file', APP_ID);
+const MEDIA_FILE_FIELD = appUid('media.file');
 
 export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const APP = join(DEV, '../../packages/twenty-apps/alameen');
@@ -299,7 +291,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await until('the second upload to be destroyed', () => mediaRow(second), (m) => m === null);
         if (JSON.stringify(await liveWithChecksum(hash)) !== JSON.stringify([first])) throw new Error('the first upload is not the one media left with these bytes');
         await until('the destroyed duplicate\'s file to stop being served', async () => (await fetch(secondUrl)).status, (status) => status === 404);
-        const taskId = uuidV5(`mediaDuplicate.${second}`, APP_ID);
+        const taskId = appUid(`mediaDuplicate.${second}`);
         const { tasks } = await graphql(OURS, `{ tasks(filter: { id: { eq: "${taskId}" } }) { edges { node { title taskKind
           taskTargets { edges { node { targetMediaId } } } } } } }`);
         const task = tasks.edges[0]?.node;

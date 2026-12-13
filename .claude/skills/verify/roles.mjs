@@ -1,0 +1,239 @@
+// Steps for the team's roles (features/roles.md, #82): the agent (مندوب) and Dad (شريك) each signed in in their own
+// browser context, what their menu, record pages, the record API and the app's routes give them. A state is proved
+// after a reload or by the server's own answer, never by what the client cache shows.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { OURS, workspaceApi } from './api.mjs';
+
+const DAY = 86_400_000;
+const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`;
+// The sample of alameen/dev/seed.mjs: id(3, 1) the flat listing, id(13, 1) the closed land deal.
+const SAMPLE_LISTING = 'a1a00000-0000-4000-8000-000003000001';
+const SAMPLE_DEAL = 'a1a00000-0000-4000-8000-000013000001';
+const BOTTOM_PRICE = 'أقل سعر';
+// Queue keys, as today.mjs builds them (not imported: that would tie its groups to this one, scope.test.mjs).
+const followUpKey = (personId) => `crm.followUp.due.${personId}`;
+const matchKey = (matchId) => `crm.match.new.${matchId}`;
+
+export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
+  const run = Date.now();
+  const { graphql, route, removeEventsAbout, signIn } = workspaceApi({ SERVER, DEV });
+  const gql = (query) => graphql(OURS, query);
+  const accounts = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours;
+  const made = { people: [], sightings: [], matches: [] };
+  const contexts = {};
+
+  // A second signed-in user in a browser context of its own. Signed in means the password field is gone and the
+  // menu shows اليوم, which renders only in the signed-in shell (the app's own label, the same in both languages:
+  // Dad's Twenty is Arabic).
+  const pageOf = async (page, account) => {
+    if (contexts[account]) return contexts[account].page;
+    const context = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+    const other = await context.newPage();
+    other.setDefaultTimeout(20000);
+    contexts[account] = { context, page: other };
+    await other.goto(`${FRONT}/welcome?locale=en`);
+    const email = other.getByPlaceholder('Email');
+    const viaEmail = other.getByRole('button', { name: 'Continue with Email' });
+    await email.or(viaEmail).first().waitFor();
+    if (await viaEmail.isVisible()) await viaEmail.click();
+    await email.fill(accounts[account].email);
+    await other.getByRole('button', { name: 'Continue', exact: true }).click();
+    await other.getByPlaceholder('Password').fill(accounts[account].password);
+    await other.getByRole('button', { name: 'Sign in' }).click();
+    try { await other.getByPlaceholder('Password').waitFor({ state: 'hidden', timeout: 15000 }); }
+    catch { throw new Error(`${accounts[account].email} did not sign in (is the account seeded? alameen/dev/seed.mjs)`); }
+    await signedIn(other);
+    return other;
+  };
+  const signedIn = (other) => other.getByText('اليوم', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
+  const closeContexts = async () => {
+    for (const account of Object.keys(contexts)) {
+      await contexts[account].context.close().catch(() => {});
+      delete contexts[account];
+    }
+  };
+
+  // GraphQL as a member, answering errors too: a refused read is what the steps look for.
+  const asMember = async (account, query) => {
+    const res = await fetch(`${SERVER}/graphql`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await signIn(account)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+    });
+    return res.json();
+  };
+  // Refused (an error) or answered with nothing in it: never a value. The same query must work for the verify login
+  // (an Admin), so a refusal is the role's and not a mistyped query.
+  const expectNoValue = async (account, query, what, pick) => {
+    const admin = await asMember('verify', query);
+    if (admin.errors?.length) throw new Error(`${what}: the query fails for the Admin too: ${admin.errors.map((e) => e.message).join(' | ')}`);
+    const body = await asMember(account, query);
+    if (body.errors?.length) return;
+    const value = pick(body.data);
+    if (value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0)) throw new Error(`${what}: answered ${JSON.stringify(value).slice(0, 200)}`);
+  };
+
+  const menuItem = (page, label) => page.getByText(label, { exact: true });
+
+  const removeProbes = async () => {
+    const remove = async (plural, ids) => {
+      if (ids.length) await gql(`mutation { delete${plural}(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
+    };
+    await remove('Matches', made.matches);
+    await remove('Sightings', made.sightings);
+    await remove('People', made.people);
+    await removeEventsAbout([...made.people, ...made.sightings, ...made.matches]);
+    await closeContexts();
+  };
+
+  const steps = [
+    {
+      name: 'roles-agent-menu',
+      async run({ page }) {
+        const agent = await pageOf(page, 'agent');
+        await agent.reload();
+        await signedIn(agent);
+        for (const label of ['العروض', 'الناس', 'المعاينات', 'المكالمات']) {
+          try { await menuItem(agent, label).first().waitFor({ state: 'visible', timeout: 15000 }); }
+          catch { throw new Error(`the agent's menu does not show ${label}`); }
+        }
+        for (const label of ['الصفقات', 'الظهورات']) {
+          if (await menuItem(agent, label).filter({ visible: true }).count()) throw new Error(`the agent's menu shows ${label} after a reload`);
+        }
+        await shot(agent, 'roles-agent-menu');
+      },
+    },
+    {
+      name: 'roles-agent-no-bottom-price',
+      async run({ page }) {
+        const agent = await pageOf(page, 'agent');
+        await agent.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
+        await agent.reload();
+        await agent.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
+        await agent.getByText('السعر المطلوب').first().waitFor({ state: 'visible' });
+        if (await agent.getByText(BOTTOM_PRICE, { exact: true }).filter({ visible: true }).count()) throw new Error(`the listing page shows ${BOTTOM_PRICE} to the agent`);
+        await shot(agent, 'roles-agent-listing');
+        await menuItem(agent, 'العروض').first().click();
+        await agent.waitForURL(/\/objects\/listings/);
+        await agent.reload();
+        await agent.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
+        if (await agent.getByText(BOTTOM_PRICE, { exact: true }).filter({ visible: true }).count()) throw new Error(`the listings table shows ${BOTTOM_PRICE} to the agent`);
+        await shot(agent, 'roles-agent-listings');
+      },
+    },
+    {
+      // The record API applies the role whatever the screen: a select, a filter and a sort on the bottom price, the
+      // deals behind a listing and the deals themselves are refused or empty.
+      name: 'roles-agent-api',
+      async run() {
+        const one = `filter: { id: { eq: "${SAMPLE_LISTING}" } }`;
+        const node = (data) => data?.listings?.edges?.[0]?.node;
+        // The agent reads the listing itself.
+        const own = await asMember('agent', `{ listings(${one}) { edges { node { id askingPrice { amountMicros } } } } }`);
+        if (own.errors?.length || !node(own.data)) throw new Error(`the agent cannot read the sample listing: ${JSON.stringify(own.errors ?? own.data).slice(0, 300)}`);
+        await expectNoValue('agent', `{ listings(${one}) { edges { node { id bottomPrice { amountMicros } } } } }`, 'select bottomPrice', (d) => node(d)?.bottomPrice?.amountMicros);
+        await expectNoValue('agent', `{ listings(filter: { bottomPrice: { amountMicros: { gte: 0 } } }) { edges { node { id } } } }`, 'filter on bottomPrice', (d) => d?.listings?.edges);
+        await expectNoValue('agent', `{ listings(orderBy: [{ bottomPrice: { amountMicros: AscNullsLast } }]) { edges { node { id } } } }`, 'sort on bottomPrice', (d) => d?.listings?.edges);
+        await expectNoValue('agent', `{ listings(${one}) { edges { node { id netPriceToSeller { amountMicros } } } } }`, 'select netPriceToSeller', (d) => node(d)?.netPriceToSeller?.amountMicros);
+        await expectNoValue('agent', `{ listings(${one}) { edges { node { id deals { edges { node { id soldPrice { amountMicros } } } } } } } }`, 'listing.deals', (d) => node(d)?.deals?.edges);
+        await expectNoValue('agent', `{ deals { edges { node { id soldPrice { amountMicros } } } } }`, 'deals', (d) => d?.deals?.edges);
+        await expectNoValue('agent', `{ dealPayments { edges { node { id amount { amountMicros } } } } }`, 'deal payments', (d) => d?.dealPayments?.edges);
+        await expectNoValue('agent', `{ sightings { edges { node { id price { amountMicros } } } } }`, 'sightings', (d) => d?.sightings?.edges);
+        await expectNoValue('agent', `{ opsEvents { edges { node { id } } } }`, 'events', (d) => d?.opsEvents?.edges);
+      },
+    },
+    {
+      // The routes run as the app, which reads everything; each answers the caller's role only. A seller probe's
+      // follow-up (money from priceWanted, which the agent may not read) and a match on a sighting (which he may not
+      // read at all), checked against the verify login (an Admin).
+      name: 'roles-agent-routes',
+      async run() {
+        const tag = `${run}`;
+        const at = (days) => new Date(Date.now() - days * DAY).toISOString();
+        const seller = (await gql(`mutation { createPerson(data: { name: { firstName: "بايع", lastName: ${JSON.stringify(`صلاحيات تجربة ${tag}`)} },
+          sellerStage: CALL, priceWanted: ${egp(2_000_000)}, followUpAt: "${at(1)}" }) { id } }`)).createPerson.id;
+        const buyer = (await gql(`mutation { createPerson(data: { name: { firstName: "مشتري", lastName: ${JSON.stringify(`صلاحيات تجربة ${tag}`)} } }) { id } }`)).createPerson.id;
+        made.people.push(seller, buyer);
+        const sighting = (await gql(`mutation { createSighting(data: { name: ${JSON.stringify(`ظهور صلاحيات تجربة ${tag}`)}, price: ${egp(900_000)} }) { id } }`)).createSighting.id;
+        made.sightings.push(sighting);
+        const match = (await gql(`mutation { createMatch(data: { name: ${JSON.stringify(`صلاحيات تجربة ${tag}`)}, buyerId: "${buyer}", sightingId: "${sighting}",
+          fit: EXACT, status: NEW }) { id } }`)).createMatch.id;
+        made.matches.push(match);
+        const followUp = followUpKey(seller);
+        const hidden = matchKey(match);
+
+        const queue = async (account) => (await route('/decisions', { limit: 100_000 }, account)).items;
+        const admin = await queue('verify');
+        const agent = await queue('agent');
+        const adminFollowUp = admin.find((item) => item.key === followUp);
+        if (adminFollowUp?.money?.amount !== 2_000_000) throw new Error(`the Admin's queue should hold the probe follow-up at 2,000,000: ${JSON.stringify(adminFollowUp)}`);
+        if (!admin.some((item) => item.key === hidden)) throw new Error('the Admin\'s queue should hold the match on a sighting');
+        const agentFollowUp = agent.find((item) => item.key === followUp);
+        if (!agentFollowUp) throw new Error('the agent\'s queue should hold the probe follow-up');
+        if (agentFollowUp.money.amount !== null) throw new Error(`the agent sees the seller's wanted price: ${JSON.stringify(agentFollowUp.money)}`);
+        const adminKeys = new Set(admin.map((item) => item.key));
+        const extra = agent.filter((item) => !adminKeys.has(item.key)).map((item) => item.key);
+        if (extra.length) throw new Error(`the agent's queue holds items the Admin's does not: ${extra.join(', ')}`);
+        for (const item of agent) {
+          if (item.key === hidden || item.key.startsWith('posts.')) throw new Error(`the agent's queue holds ${item.key}`);
+        }
+
+        const refused = await route('/decisions/act', { key: hidden, action: 'approve', version: admin.find((item) => item.key === hidden).version }, 'agent');
+        if (refused.ok !== false) throw new Error(`the agent approved a decision he cannot see: ${JSON.stringify(refused)}`);
+        const still = (await gql(`{ matches(filter: { id: { eq: "${match}" } }) { edges { node { status } } } }`)).matches.edges[0]?.node.status;
+        if (still !== 'NEW') throw new Error(`the match is ${still} after the agent's refused approve`);
+
+        const waiting = await route('/buyers-waiting', { kind: 'listing', recordId: SAMPLE_LISTING }, 'agent');
+        if (waiting.ok !== true) throw new Error(`مستنيين ده refuses the agent on a listing he can read: ${JSON.stringify(waiting)}`);
+      },
+    },
+    {
+      name: 'roles-agent-no-settings',
+      async run({ page }) {
+        const agent = await pageOf(page, 'agent');
+        for (const path of ['/settings/objects', '/settings/roles']) {
+          await agent.goto(`${FRONT}${path}`);
+          try { await agent.waitForURL((url) => !url.pathname.startsWith(path), { timeout: 15000 }); }
+          catch { throw new Error(`the agent stays on ${path}`); }
+        }
+        await shot(agent, 'roles-agent-no-settings');
+      },
+    },
+    {
+      // Dad works deals: الصفقات in his menu, a deal page with its money, and the bottom price on a listing.
+      name: 'roles-partner-deals',
+      async run({ page }) {
+        const dad = await pageOf(page, 'dad');
+        await dad.reload();
+        await signedIn(dad);
+        try { await menuItem(dad, 'الصفقات').first().waitFor({ state: 'visible', timeout: 15000 }); }
+        catch { throw new Error('Dad\'s menu does not show الصفقات'); }
+        await dad.goto(`${FRONT}/object/deal/${SAMPLE_DEAL}`);
+        await dad.reload();
+        await dad.getByText('بيع الأرض لهالة (عينة)').first().waitFor({ state: 'visible' });
+        await dad.getByText('اتباع بكام', { exact: true }).first().waitFor({ state: 'visible' });
+        const deal = await asMember('dad', `{ deals(filter: { id: { eq: "${SAMPLE_DEAL}" } }) { edges { node { soldPrice { amountMicros } } } } }`);
+        if (Number(deal.data?.deals?.edges?.[0]?.node.soldPrice?.amountMicros) !== 3_000_000e6) throw new Error(`Dad cannot read the deal's money: ${JSON.stringify(deal).slice(0, 300)}`);
+        await shot(dad, 'roles-partner-deal');
+        await dad.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
+        await dad.reload();
+        await dad.getByText(BOTTOM_PRICE, { exact: true }).first().waitFor({ state: 'visible' });
+        await shot(dad, 'roles-partner-listing');
+      },
+    },
+    {
+      name: 'cleanup-roles',
+      async run() {
+        await removeProbes();
+      },
+    },
+  ];
+
+  return Object.assign(steps, { cleanup: removeProbes });
+};
+
+// Registers this module's steps with verify.mjs (groups.mjs). No `scope` of its own: src/roles/** is shared in
+// scope-map.mjs, and alameen/dev's accounts and seed have no row, so a change to any of them runs the full pass.
+export const group = { name: 'roles', order: 230, steps: rolesSteps };

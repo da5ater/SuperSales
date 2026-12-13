@@ -14,7 +14,16 @@
       "password": "dad@alameen.dev",
       "firstName": "الحاج",
       "lastName": "الأمين",
-      "locale": "ar-SA"
+      "locale": "ar-SA",
+      "role": "role.partner"
+    },
+    "agent": {
+      "email": "agent@alameen.dev",
+      "password": "agent@alameen.dev",
+      "firstName": "مندوب",
+      "lastName": "الأمين",
+      "locale": "en",
+      "role": "role.salesperson"
     },
     "verify": {
       "email": "verify@alameen.dev",
