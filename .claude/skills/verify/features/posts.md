@@ -18,7 +18,7 @@
 
 ## Driving it with verify.mjs
 
-Preconditions: `up.sh` finished; `ffmpeg` on the PATH (the steps make their test videos). The steps run a stand-in Graph API on a free local port and point FB_GRAPH_URL at it; cleanup puts the three variables back.
+Preconditions: `up.sh` finished; `ffmpeg` on the PATH (the steps make their test videos; without it every post step logs `SKIPPED <step>: ffmpeg is not on the PATH` and does nothing, and cleanup still runs). The files go to Twenty's picker as name and bytes, not paths: with a newer Chromium than Playwright pins (the cloud sandbox's) a path with Arabic letters arrives as no file and a picker given paths fires `cancel`, so every cloud run lost the five files before #167. The steps run a stand-in Graph API on a free local port and point FB_GRAPH_URL at it; cleanup puts the three variables back.
 
 - **Upload.** `post-upload`: a probe listing with every fact and a private bottom price; on its البوست tab three PNGs, a 1080x1920 H.264/AAC clip of 4 s and a 1280x720 clip at 15 fps go through Twenty's file picker. Within 90 s: five Media, all متعدل, داخلي and hashed, the field empty; the vertical clip has no problems and reads 1080x1920, 4 s; the landscape one says مش طولي 9:16 and الفريمات 15; three drafts (CAROUSEL of the three photos, REEL, VIDEO), the caption holds the facts and the keyword and no bottom price; the tab shows the problem after a reload. The same photo dropped again makes no sixth Media.
 - **Today.** `post-ready-on-today`: the three drafts are بوست جاهز rows with انشر على الصفحة; the plain video's row shows its problem; انسخ الكلام puts exactly the caption on the clipboard.
