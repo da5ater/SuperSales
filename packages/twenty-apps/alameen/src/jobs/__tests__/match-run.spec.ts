@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { type createApi } from 'src/jobs/api';
-import { type NewMatch } from 'src/jobs/match';
-import { createMatches } from 'src/jobs/match-run';
+import { matchFit, type NewMatch, type OfferRow } from 'src/jobs/match';
+import { createMatches, type Wish, wishRow } from 'src/jobs/match-run';
 
 const match = (id: string): NewMatch => ({ id, name: id, wishId: 'w', buyerId: 'b', listingId: id, sightingId: null, fit: 'EXACT' });
 
@@ -66,5 +66,66 @@ describe('createMatches', () => {
       throw new Error('GraphQL graphql 500: boom');
     };
     await expect(createMatches(api, [match('m1')])).rejects.toThrow('boom');
+  });
+});
+
+const egp = (amount: number | null, currencyCode = 'EGP') => ({ amountMicros: amount === null ? null : amount * 1_000_000, currencyCode });
+
+// An installments wish in one area with no caps of its own, for a buyer whose lead carries their money (#60).
+const wish = (overrides: Partial<Wish> = {}, buyerMoney: { down: number | null; years: number | null; currency?: string } = { down: null, years: null }): Wish => ({
+  id: 'w',
+  status: 'ACTIVE',
+  dealType: 'SALE',
+  propertyTypes: [],
+  budgetMin: egp(null),
+  budgetMax: egp(2_000_000),
+  paymentMode: 'INSTALLMENTS',
+  downPaymentMax: egp(null),
+  installmentYearsMin: null,
+  buyer: {
+    id: 'b',
+    buyerStage: 'QUALIFIED',
+    name: { firstName: 'مشتري', lastName: 'تجربة' },
+    downPaymentAffordable: egp(buyerMoney.down, buyerMoney.currency),
+    installmentYearsNeeded: buyerMoney.years,
+  },
+  wishAreas: { edges: [{ node: { areaId: 'a' } }] },
+  ...overrides,
+});
+
+// A 1M flat offered at 20% down over 5 years.
+const listing: OfferRow = {
+  kind: 'listing',
+  id: 'l',
+  name: 'l',
+  live: true,
+  dealType: 'SALE',
+  personId: 'owner',
+  propertyType: 'APARTMENT',
+  areaId: 'a',
+  total: 1_000_000,
+  downPaymentShare: 0.2,
+  installmentYears: 5,
+};
+
+describe('wishRow, with the buyer money on the lead', () => {
+  it("takes the buyer's down payment and installment years when the wish leaves them empty", () => {
+    expect(wishRow(wish({}, { down: 150_000, years: 7 }))).toMatchObject({ downPaymentMax: 150_000, installmentYearsMin: 7 });
+  });
+  it("keeps the wish's own caps over the buyer's", () => {
+    const row = wishRow(wish({ downPaymentMax: egp(300_000), installmentYearsMin: 3 }, { down: 150_000, years: 7 }));
+    expect(row).toMatchObject({ downPaymentMax: 300_000, installmentYearsMin: 3 });
+  });
+  it('leaves both empty when neither the wish nor the buyer has them, or the wish has no buyer', () => {
+    expect(wishRow(wish())).toMatchObject({ downPaymentMax: null, installmentYearsMin: null });
+    expect(wishRow(wish({ buyer: null }))).toMatchObject({ downPaymentMax: null, installmentYearsMin: null });
+  });
+  it("matches a listing only when its down payment and years fit the buyer's money", () => {
+    expect(matchFit(wishRow(wish({}, { down: 200_000, years: 5 })), listing)).toBe('EXACT');
+    expect(matchFit(wishRow(wish({}, { down: 150_000, years: null })), listing)).toBeNull();
+    expect(matchFit(wishRow(wish({}, { down: null, years: 7 })), listing)).toBeNull();
+  });
+  it("matches nothing while the buyer's down payment is in another currency, as with the wish's own", () => {
+    expect(matchFit(wishRow(wish({}, { down: 10_000, years: null, currency: 'USD' })), listing)).toBeNull();
   });
 });

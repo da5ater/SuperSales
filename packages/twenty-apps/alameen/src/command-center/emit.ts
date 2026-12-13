@@ -64,8 +64,9 @@ export const eventsOf =
     };
   };
 
-// Writes events, 200 per request; one already there (a replay, a rerun) counts as done. The only writer of
-// opsEvent: events are never updated or deleted.
+// Writes events, 200 per request; one already there (a replay, a rerun) counts as done. The only creator of
+// opsEvent; an event is never edited or deleted, except that person-merge moves its person link (personId) from a
+// merged duplicate to the keeper, as it does every reference. subjectId keeps the id the event was about.
 export const emit = (api: Pick<ReturnType<typeof createApi>, 'createMany' | 'readWhereIn'>, rows: readonly OpsEventRow[]) =>
   createOnce(api, 'OpsEvent', 'OpsEvents', rows);
 

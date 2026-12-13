@@ -8,9 +8,32 @@ C="$R/.claude/cloud"
 if [ "${CLAUDE_CODE_REMOTE:-}" != true ] && [ -e "$HOME/.agents/playbooks/autopilot.md" ]; then
   exit 0
 fi
+# A cloud session's branch is cut from the default branch, which can lag
+# develop's skills and tooling by a release. Merge develop before anything
+# reads them; skip a dirty tree and back out of a conflict.
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ] && cd "$R" 2>/dev/null &&
+   [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] &&
+   timeout 60 git fetch -q origin develop 2>/dev/null &&
+   [ -n "$(git rev-list -1 HEAD..FETCH_HEAD 2>/dev/null)" ]; then
+  git merge -q --no-edit FETCH_HEAD >/dev/null 2>&1 \
+    && echo "setup: merged origin/develop into $(git branch --show-current)." \
+    || { git merge --abort 2>/dev/null; echo "setup: merging origin/develop failed (conflict or git error); merge it by hand before other work."; }
+fi
 mkdir -p "$HOME/.agents" "$HOME/.claude/skills"
 link() { [ -e "$2" ] || [ -L "$2" ] || ln -s "$1" "$2"; }
 link "$C/playbooks"                   "$HOME/.agents/playbooks"
 link "$C/pstack-models.md"            "$HOME/.claude/pstack-models.md"
 link "$R/.claude/skills/autopilot"    "$HOME/.claude/skills/autopilot"
+# settings.json enables pstack, but a fresh cloud container never installs it,
+# so autopilot would run without poteto-mode and its playbooks.
+if command -v claude >/dev/null && ! claude plugin list 2>/dev/null | grep -q 'pstack@pstack-claude'; then
+  ( cd "$R" &&
+    timeout 150 claude plugin marketplace add michael-denyer/pstack-claude >/dev/null 2>&1
+    timeout 150 claude plugin install pstack@pstack-claude --scope user >/dev/null 2>&1 ) \
+    || echo "pstack did not install: run 'claude plugin install pstack@pstack-claude --scope user', then /reload-plugins."
+fi
+# Node 24, yarn, docker and the root install for cloud sessions (#164); never on a laptop.
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+  "$C/bootstrap.sh"
+fi
 cat "$C/CLAUDE.md"

@@ -63,12 +63,16 @@ export const fileChecks = (base, git = (args) => execFileSync('git', args, { enc
 };
 
 // What to run for `files`: each file's first matching rule gives its groups; no rule or a rule of ALL means the
-// full pass. Returns { full: { file, why } | null, mapped: [{ file, groups, why }], groups: [name] }.
+// full pass. A rule with `adds` (a step module's own `scope`, groups.mjs) is not a first match: every one that
+// matches adds its groups to the file's. Returns { full: { file, why } | null, mapped: [{ file, groups, why }], groups: [name] }.
 export const selectGroups = (files, rules, checks = {}) => {
   const compiled = rules.map((rule) => ({ ...rule, re: globToRegExp(rule.glob) }));
   const mapped = [];
   for (const file of files) {
-    const rule = compiled.find((r) => r.re.test(file));
+    const added = compiled.filter((r) => r.adds && r.re.test(file));
+    if (added.length) mapped.push({ file, groups: [...new Set(added.flatMap((r) => r.groups))], why: added.map((r) => r.why).join('; ') });
+    const rule = compiled.find((r) => !r.adds && r.re.test(file));
+    if (!rule && added.length) continue;
     if (!rule) return { full: { file, why: 'unmapped' }, mapped, groups: [] };
     if (rule.ignoreKeys && checks.sameIgnoring?.(file, rule.ignoreKeys)) {
       mapped.push({ file, groups: [], why: `only ${rule.ignoreKeys.join(', ')} changed` });
@@ -102,4 +106,18 @@ export const describePlan = (selection, base) => {
   for (const m of selection.mapped) lines.push(`  ${m.file} -> ${m.groups.length ? m.groups.join(', ') : '(no step)'}  [${m.why}]`);
   lines.push(selection.groups.length ? `groups: ${selection.groups.join(', ')}` : 'no step group is affected: running sign-in only');
   return lines;
+};
+
+// The two parents of a merge commit: the piece before the merge, then what was merged in (develop).
+export const mergeParents = (merge, git = (args) => execFileSync('git', args, { encoding: 'utf8' })) => {
+  const [, ...parents] = git(['rev-list', '--parents', '-n', '1', merge]).trim().split(' ');
+  if (parents.length !== 2) throw new Error(`${merge} is not a merge of two parents; --after-base-merge takes the commit that merged develop in`);
+  return parents;
+};
+
+// The groups both selections can affect, as a selection: the full pass only when both sides need it.
+export const overlap = (piece, brought, allGroups) => {
+  if (piece.full && brought.full) return { full: piece.full, mapped: [], groups: [] };
+  const groupsOf = (selection) => (selection.full ? allGroups : selection.groups);
+  return { full: null, mapped: [], groups: groupsOf(piece).filter((g) => groupsOf(brought).includes(g)) };
 };

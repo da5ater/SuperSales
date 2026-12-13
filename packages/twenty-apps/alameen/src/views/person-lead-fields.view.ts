@@ -1,6 +1,6 @@
 import { defineView, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { PERSON, PERSON_B6C, uid } from 'src/ids';
+import { PERSON, PERSON_B59, PERSON_B60, PERSON_B6C, PERSON_B63, uid } from 'src/ids';
 import { fieldsView } from 'src/views/fields';
 
 export const PERSON_LEAD_FIELDS_VIEW = uid('view.person.leadFields');
@@ -15,6 +15,7 @@ export default defineView(
     PERSON_B6C.bookedAt,
     PERSON.temperature,
     PERSON.leadSource,
+    PERSON_B59.funnelVersion,
     PERSON_B6C.firstMessageAt,
     PERSON_B6C.firstReplyAt,
     PERSON_B6C.replySpeed,
@@ -22,6 +23,10 @@ export default defineView(
     PERSON.priceWanted,
     PERSON.moneyNeededBy,
     PERSON.residence,
+    PERSON_B60.moneyReadiness,
+    PERSON_B60.viewingMode,
+    PERSON_B60.downPaymentAffordable,
+    PERSON_B60.installmentYearsNeeded,
     PERSON.sourceWarmth,
     PERSON.asksALot,
     PERSON.brokerStatus,
@@ -29,5 +34,9 @@ export default defineView(
     PERSON.propertiesSeen,
     PERSON.postsSeen,
     PERSON.groupsSeen,
+    PERSON_B63.whatsappConsentAt,
+    PERSON_B63.whatsappConsentHow,
+    PERSON_B63.inLeadsGroup,
+    PERSON_B63.onBroadcastList,
   ]),
 );

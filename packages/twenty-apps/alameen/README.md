@@ -4,9 +4,12 @@ The Al-Amin Twenty app: the Desouk real-estate objects (Property, Sighting, List
 (Wish, WishArea, Match, buyer and seller stages on Person) with Arabic labels, built with `twenty-sdk` so Twenty's core stays untouched. A standalone yarn project, not part of
 the root workspaces.
 
-- Ship a change: bump `version` in `package.json`, then run `alameen/dev/app.sh` from the repo root. It
-  builds, publishes the new version, flags the app pre-installed (new workspaces get it on creation) and
-  installs it on every workspace still on an older version. `alameen/dev/app.sh --check` only reports.
+- Ship a change: run `alameen/dev/app.sh` from the repo root. It builds, publishes when the app changed,
+  flags the app pre-installed (new workspaces get it on creation) and installs it on every workspace still
+  on an older version. `alameen/dev/app.sh --check` only reports. A feature PR leaves `version` in
+  `package.json` alone: a dev stack publishes a derived `x.y.z-dev.N` above the last version it published
+  (`alameen/dev/app-version.mjs`), and only the release bumps `version`, once. The box and the desktop shell
+  take released versions only.
 - Never change a key passed to `uid()` in `src/ids.ts`, and never rename or remove a field in one version
   (add, migrate, then drop in a later version). `yarn test` snapshots every id and fails on a change.
 - Checks: `yarn lint`, `yarn typecheck`, `yarn test` (CI job `alameen-app`).
@@ -234,6 +237,29 @@ reads that today.
 The view السماسرة on الناس lists people marked سمسار and the undecided ones at عالي. Vivia will call
 `onBrokerList()`: the person's decision first, then the office's relationship (شريك never, محظور always), then
 عالي.
+
+## One person per phone (#64)
+
+People who share a phone are one person. `src/jobs/phone.ts` turns a phone into a key (`+20` and the national
+number; Arabic-Indic digits, spaces, a trunk 0, 00 or + read the same; a number that is not a plausible phone, a
+landline without its area code or a placeholder has no key and never merges). `src/jobs/person-merge.ts` (pure) clusters live people by any shared key, keeps the
+oldest (smallest id on a tie), and plans what the keeper takes: an empty field filled from the oldest duplicate
+that has it, phones, emails (into additionalEmails only), lists and links unioned, true over false, سمسار over any
+other broker decision, and every other differing value reported as a conflict. The fields jobs recompute
+(COMPUTED_BY_JOBS) are left to them. More than five
+people on one phone are reported, not merged. `src/jobs/person-merge-run.ts` does it, one cluster at a time:
+the keeper patch guarded on the updatedAt it read (a person edited meanwhile waits for the next run), a Note on
+the keeper under a fixed id with the conflicts, every reference to the duplicate moved to the keeper 200 rows at
+a time (trashed rows too; the relation list is read from the metadata, so the Timeline, Notes, Tasks and Files
+morph targets and any new relation are covered), a re-read that throws if anything still points at it, the
+crm.person.merged event (a failed write stops the cluster), then اتدمج في on the duplicate and the trash, both
+guarded on its updatedAt. A cluster with anyone saved in the last 3 minutes waits; one that fails is reported and
+the run goes on. Twenty empties the trash after 14 days, so the keeper and the Note hold every value. Nothing is
+destroyed by the merge, and a run killed at any step finishes on the next one. Twenty's own mergePeople is not used: it skips the morph relations and
+destroys the duplicate. person-merge-recent (every 5 minutes at minute 3, 8, …) covers people changed in the last
+15 minutes and whoever shares a phone with them; person-merge-nightly (03:07) covers everyone and moves anything
+that reached an already merged person to the person it went into. Undo by hand: take the shared phone off the
+keeper, restore the duplicate from the trash and clear its اتدمج في.
 
 ## Deals and viewings
 

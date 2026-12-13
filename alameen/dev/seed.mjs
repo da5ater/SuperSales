@@ -73,7 +73,11 @@ const key = execFileSync(join(DEV, 'workspace-key.sh'), [WORKSPACE], { encoding:
 const gql = (query, variables) => call('graphql', key, query, variables);
 const metadata = (query, variables) => call('metadata', key, query, variables);
 
-// The sample. Ids: a1a00000-0000-4000-8000-<object code><row>. Times are relative to the run that creates the row.
+// The sample. Times are relative to the run that creates the row. The rows below keep their numbered ids,
+// a1a00000-0000-4000-8000-<object code><row>: a changed id would seed the row twice. A new row takes
+// sampleId('<feature>', '<row>') from sample-id.mjs, never a new id(<block>, <row>) number (two pieces picked
+// the same block at once, #166), declared beside the code that seeds it rather than at the end of this list,
+// so pieces built in parallel touch different lines.
 const id = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
 const AREA = { center: id(1, 1), army: id(1, 2) };
 const OFFICE = { partner: id(5, 1), plain: id(5, 2), latin: id(5, 3) };
@@ -95,6 +99,7 @@ const PROPOSAL = { land: id(16, 1), house: id(16, 2) };
 const VARIABLE = { viewingFee: id(21, 1), freePhotos: id(21, 2) };
 const DEAL_VARIABLE = { landFee: id(22, 1), rentFee: id(22, 2) };
 const CALL_VARIABLE = { buyerFee: id(23, 1) };
+const NURTURE = { quietOwner: id(24, 1) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
   const { taskTargets } = await gql(`{ taskTargets(filter: { targetListingId: { eq: "${LISTING.stale}" } }) { edges { node { task { id title dueAt } } } } }`);
@@ -265,11 +270,16 @@ const SAMPLE = [
     { id: PERSON.owner1, name: { firstName: 'أحمد', lastName: '(عينة)' }, phones: phone('11') },
     { id: PERSON.agent, name: { firstName: 'سعيد', lastName: '(عينة)' }, phones: phone('12'), companyId: OFFICE.partner },
     { id: PERSON.owner2, name: { firstName: 'محمود', lastName: '(عينة)' }, phones: phone('13') },
-    // A buyer whose wish (below) the flat listing meets, and a seller not listed yet.
+    // A buyer whose wish (below) the flat listing meets (Ahmed sent her to us, #67), and a seller not listed yet.
     { id: PERSON.buyer, name: { firstName: 'هالة', lastName: '(عينة)' }, phones: phone('14'), buyerStage: 'QUALIFIED', temperature: 'HOT',
-      leadSource: 'GROUP', followUpAt: daysAgo(0) },
+      leadSource: 'GROUP', followUpAt: daysAgo(0),
+      referredById: PERSON.owner1,
+      // Agreed on WhatsApp five days ago and joined the leads group and the broadcast list (#63).
+      whatsappConsentAt: daysAgo(5).slice(0, 10), whatsappConsentHow: 'WHATSAPP', inLeadsGroup: true, onBroadcastList: true },
     { id: PERSON.seller, name: { firstName: 'عادل', lastName: '(عينة)' }, phones: phone('15'), sellerStage: 'CALL', temperature: 'WARM',
       leadSource: 'SIGN', priceWanted: egp(2_500_000) },
+    // A seller who did not list with us, added 45 days ago and never called since: on تواصل شهري once nurture runs.
+    { id: NURTURE.quietOwner, name: { firstName: 'سامي', lastName: '(عينة)' }, phones: phone('68'), sellerStage: 'LOST', createdAt: daysAgo(45) },
   ]],
   ['properties', 'Property', [
     { id: PROPERTY.flat, name: 'شقة ١٢٠ متر - وسط البلد (عينة)', propertyType: 'APARTMENT', areaId: AREA.center, sizeM2: 120, finishing: 'LUX', licenceStatus: 'LICENSED' },
@@ -326,10 +336,17 @@ const SAMPLE = [
     { id: QUESTION.answered, listingId: LISTING.flat, question: 'الشقة فيها عداد غاز؟ (عينة)', answer: 'أيوه، عداد غاز متركب', askedAt: daysAgo(1) },
     { id: QUESTION.open, listingId: LISTING.flat, question: 'ينفع تقسيط على ٥ سنين؟ (عينة)', askedAt: daysAgo(1) },
   ]],
-  // One in person, done; one by video, booked for tomorrow.
+  // B11 (before the viewings, which link the call a fee was agreed on, #69): two calls to the buyer (one unanswered) and one to the seller, so the funnel's call chart has something to count.
+  ['calls', 'Call', [
+    { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: daysAgo(4), channel: 'PHONE', outcome: 'INTERESTED' },
+    { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: daysAgo(5), channel: 'PHONE', outcome: 'NO_ANSWER' },
+    { id: CALL.sellerInterested, name: 'مكالمة عادل (عينة)', personId: PERSON.seller, calledAt: daysAgo(2), channel: 'WHATSAPP', outcome: 'INTERESTED' },
+  ]],
+  // One in person, done, its 1% fee agreed on Hala's call the day before; one by video, booked for tomorrow with
+  // no fee agreed yet, so اليوم and معاينات من غير عمولة flag it (#69).
   ['viewings', 'Viewing', [
     { id: VIEWING.flat, name: 'هالة تعاين شقة وسط البلد (عينة)', startsAt: daysAgo(3), status: 'DONE', mode: 'IN_PERSON', outcome: 'INTERESTED',
-      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat },
+      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat, feePercent: 1, feeAgreedAt: daysAgo(4), feeCallId: CALL.buyerAnswered },
     { id: VIEWING.landVideo, name: 'هالة تشوف الأرض فيديو (عينة)', startsAt: daysAgo(-1), status: 'BOOKED', mode: 'VIDEO',
       buyerId: PERSON.buyer, propertyId: PROPERTY.land, listingId: LISTING.stale },
   ]],
@@ -338,7 +355,8 @@ const SAMPLE = [
   ['deals', 'Deal', [
     { id: DEAL.land, name: 'بيع الأرض لهالة (عينة)', stage: 'CLOSED', dealType: 'SALE', propertyId: PROPERTY.land, listingId: LISTING.stale,
       buyerId: PERSON.buyer, sellerId: PERSON.owner2, soldPrice: egp(3_000_000), askingPrice: egp(3_000_000), agreedAt: daysAgo(2),
-      buyerFoundVia: 'GROUP', propertyFoundVia: 'SIGN' },
+      buyerFoundVia: 'GROUP', propertyFoundVia: 'SIGN',
+      referrerId: PERSON.owner1, referralReward: egp(5_000), referralRewardStatus: 'OWED' },
     { id: DEAL.flatSellerOnly, name: 'بيع الشقة لمشتري مكتب النور (عينة)', stage: 'CONTRACT_SIGNED', dealType: 'SALE', propertyId: PROPERTY.flat,
       listingId: LISTING.flat, sellerId: PERSON.owner1, partnerOfficeId: OFFICE.partner, soldPrice: egp(1_750_000), agreedAt: daysAgo(1),
       buyerPercent: 0, sellerPercent: 2 },
@@ -350,12 +368,6 @@ const SAMPLE = [
     { id: PAYMENT.landSellerFull, name: 'عمولة محمود (عينة)', dealId: DEAL.land, purpose: 'SELLER_COMMISSION', amount: egp(30_000), paidAt: daysAgo(1), method: 'INSTAPAY' },
     { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
     { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
-  ]],
-  // B11: two calls to the buyer (one unanswered) and one to the seller, so the funnel's call chart has something to count.
-  ['calls', 'Call', [
-    { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: daysAgo(4), channel: 'PHONE', outcome: 'INTERESTED' },
-    { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: daysAgo(5), channel: 'PHONE', outcome: 'NO_ANSWER' },
-    { id: CALL.sellerInterested, name: 'مكالمة عادل (عينة)', personId: PERSON.seller, calledAt: daysAgo(2), channel: 'WHATSAPP', outcome: 'INTERESTED' },
   ]],
   // #65: the offered log. Hala was offered the land (she bought it) and the house to rent (no). Neither fits her
   // apartment wish, so the sample flat match stays new.
@@ -396,7 +408,8 @@ const upload = async ({ bytes, label }) => {
 const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
 const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
   'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
-  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method']);
+  'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method',
+  'referralRewardStatus']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -413,7 +426,7 @@ for (const [plural, singular, rows] of SAMPLE) {
 if (created) {
   said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
-  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly']) {
+  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture']) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',

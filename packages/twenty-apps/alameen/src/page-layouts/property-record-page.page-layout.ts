@@ -1,6 +1,6 @@
 import { definePageLayout } from 'twenty-sdk/define';
 
-import { PROPERTY, PROPERTY_B9 } from 'src/ids';
+import { PROPERTY, PROPERTY_B9, PROPERTY_BUYERS_WAITING_FRONT_COMPONENT, uid } from 'src/ids';
 import { canvasTab, fieldsTab, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
 import { PRICE_HISTORY_VIEW } from 'src/views/price-history.view';
 import { PROPERTY_FIELDS_VIEW } from 'src/views/property-fields.view';
@@ -18,6 +18,15 @@ export default definePageLayout(
   recordPage(KEY, 'صفحة العقار', PROPERTY.object, [[PROPERTY.field.area, 'المنطقة']], {
     fieldsViewId: PROPERTY_FIELDS_VIEW,
     homeTitle: 'العقار',
+    // مستنيين ده (#66): the buyers whose open Matches wait on any listing or sighting of this property.
+    homeWidgets: [
+      {
+        universalIdentifier: uid(`${KEY}.widget.buyersWaiting`),
+        title: 'مستنيين ده',
+        type: 'FRONT_COMPONENT',
+        configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: PROPERTY_BUYERS_WAITING_FRONT_COMPONENT } as never,
+      },
+    ],
     extraTabs: [
       fieldsTab(KEY, 'papers', 'الورق', 'IconFileCertificate', 110, PROPERTY_PAPERS_FIELDS_VIEW),
       fieldsTab(KEY, 'price', 'السعر', 'IconCash', 120, PROPERTY_PRICE_FIELDS_VIEW, [[PROPERTY.field.listings, 'عروضنا']]),
