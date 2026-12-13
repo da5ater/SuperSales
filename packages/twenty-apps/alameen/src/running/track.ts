@@ -41,7 +41,7 @@ export const startRow = (job: TrackedJob, scope: string | null, now: Date) => ({
   id: jobRunId(job.ref, scope),
   name: job.label,
   module: job.module,
-  job: job.ref,
+  jobKey: job.ref,
   status: 'RUNNING' as RunStatus,
   step: null,
   progress: null,

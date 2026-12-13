@@ -30,6 +30,7 @@ type Manifest = {
     universalIdentifier: string;
     labelIdentifierFieldMetadataUniversalIdentifier: string;
     nameSingular: string;
+    namePlural: string;
     labelSingular: string;
     labelPlural: string;
     fields: Field[];
@@ -280,6 +281,21 @@ describe('alameen manifest', () => {
     }
 
     expect(bad).toEqual([]);
+  });
+
+  // Twenty refuses an object or field named one of its reserved words ("This name is reserved") only at install,
+  // so a name like jobRun's `job` passed every check here and failed live. The list is read from the monorepo's
+  // twenty-shared source, since this app installs twenty-sdk from npm and has no twenty-shared of its own.
+  it("names no object or field with a word Twenty reserves", () => {
+    const source = readFileSync(join(APP_PATH, '../../twenty-shared/src/metadata/constants/reserved-metadata-name-keywords.constant.ts'), 'utf8');
+    const reserved = new Set([...source.matchAll(/^\s*'([A-Za-z]+)',$/gm)].map((match) => match[1]));
+    expect(reserved.has('job')).toBe(true);
+
+    const names = [
+      ...manifest.objects.flatMap((o) => [o.nameSingular, o.namePlural]),
+      ...[...manifest.objects.flatMap((o) => o.fields), ...manifest.fields].map((f) => f.name),
+    ];
+    expect(names.filter((name) => reserved.has(name))).toEqual([]);
   });
 
   // Twenty refuses the whole manifest otherwise (validate-label-identifier-field-metadata-id-flat-view-field.util.ts).

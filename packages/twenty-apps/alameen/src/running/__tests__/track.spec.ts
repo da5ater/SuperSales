@@ -47,7 +47,7 @@ describe('tracked runs', () => {
     });
 
     expect(await done).toEqual({ created: 3 });
-    expect(state.row).toMatchObject({ id: jobRunId('crm.matchNightly', null), job: 'crm.matchNightly', status: 'DONE', step: 'بطابق 3 من 3', progress: 90, error: null });
+    expect(state.row).toMatchObject({ id: jobRunId('crm.matchNightly', null), jobKey: 'crm.matchNightly', status: 'DONE', step: 'بطابق 3 من 3', progress: 90, error: null });
     // The first step at once, the last one after a second, two beats in 61 s, then the end.
     const steps = state.writes.filter((write) => 'step' in write && !('status' in write)).map((write) => write.step);
     expect(steps).toEqual(['بطابق 1 من 3', 'بطابق 3 من 3']);

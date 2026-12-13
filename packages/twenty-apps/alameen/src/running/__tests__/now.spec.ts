@@ -28,7 +28,7 @@ const row = (over: Partial<RunRow> = {}): RunRow => ({
   id: ID,
   name: 'مطابقة كل العروض بالليل',
   module: 'crm',
-  job: 'crm.matchNightly',
+  jobKey: 'crm.matchNightly',
   status: 'RUNNING',
   step: 'بطابق 300 من 1200',
   progress: 25,
@@ -62,11 +62,11 @@ describe('running now rules', () => {
   it('offers أوقف only on a stoppable job, still running and not asked yet', () => {
     expect(canStop(toCard(row(), crm.jobs.matchNightly))).toBe(true);
     expect(canStop(toCard(row({ stopRequestedAt: ago(1) }), crm.jobs.matchNightly))).toBe(false);
-    expect(canStop(toCard(row({ job: 'crm.officeNightly' }), crm.jobs.officeNightly))).toBe(false);
+    expect(canStop(toCard(row({ jobKey: 'crm.officeNightly' }), crm.jobs.officeNightly))).toBe(false);
   });
 
   it('still shows a run of a job no module declares, under its own name', () => {
-    expect(toCard(row({ job: 'crm.gone', name: 'شغلانة قديمة' }), null)).toMatchObject({ label: 'شغلانة قديمة', stop: false, heartbeatSeconds: 60 });
+    expect(toCard(row({ jobKey: 'crm.gone', name: 'شغلانة قديمة' }), null)).toMatchObject({ label: 'شغلانة قديمة', stop: false, heartbeatSeconds: 60 });
   });
 
   it('puts running runs first, newest start on top, then the ended ones', () => {
@@ -118,7 +118,7 @@ describe('running now routes', () => {
   });
 
   it('refuses a job that cannot stop between its units, and a malformed id', async () => {
-    const office = fakeApi(row({ job: 'crm.officeNightly' }));
+    const office = fakeApi(row({ jobKey: 'crm.officeNightly' }));
     expect(await requestStop(office.api, [crm], { id: ID, startedAt: ago(120) }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });
     expect(office.updates).toEqual([]);
     expect(await requestStop(fakeApi(row()).api, [crm], { id: 'x") { id } }', startedAt: ago(120) }, 'محمد', new Date(NOW))).toMatchObject({ ok: false });

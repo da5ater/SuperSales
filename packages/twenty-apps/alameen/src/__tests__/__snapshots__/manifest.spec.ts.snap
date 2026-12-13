@@ -779,7 +779,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".objects/jobRun.fields/finishedAt d2e1dd8d-d1ae-52ad-9a98-a7ae95ee747b",
   ".objects/jobRun.fields/heartbeatAt 64323c72-464e-5529-b800-20c50ead0de9",
   ".objects/jobRun.fields/id 197e9327-401a-5289-b322-9c762d02ff11",
-  ".objects/jobRun.fields/job 190dcb6d-1fca-559b-90f0-1b5860522b62",
+  ".objects/jobRun.fields/jobKey 24d09d9e-bc48-5ba0-8ba3-4795d91426cb",
   ".objects/jobRun.fields/module 0388a7bc-8f4c-51af-b55a-ab69b091b6ba",
   ".objects/jobRun.fields/name 845d73bd-3a2c-51e8-aff6-5eacc633e5f3",
   ".objects/jobRun.fields/noteTargets 165457c9-0b04-503c-839b-3172e1b75840",

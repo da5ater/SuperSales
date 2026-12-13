@@ -617,7 +617,7 @@ export const LOGIC_FUNCTION_B64 = {
 export const JOB_RUN = objectIds('jobRun', [
   ...DEFAULT,
   'module',
-  'job',
+  'jobKey',
   'status',
   'step',
   'progress',

@@ -30,7 +30,7 @@ export const runningSteps = ({ SERVER, DEV, shot }) => {
     catch { throw new Error(`${what} did not show within ${timeout} ms with no reload`); }
   };
   const nightlyRow = async () =>
-    (await gql('{ jobRuns(filter: { job: { eq: "crm.matchNightly" } }, first: 1) { edges { node { id status startedAt stopRequestedBy } } } }')).jobRuns.edges[0]?.node ?? null;
+    (await gql('{ jobRuns(filter: { jobKey: { eq: "crm.matchNightly" } }, first: 1) { edges { node { id status startedAt stopRequestedBy } } } }')).jobRuns.edges[0]?.node ?? null;
 
   const removeProbes = async () => {
     if (probes.length) await gql(`mutation { deleteJobRuns(filter: { id: { in: ${JSON.stringify(probes)} }, ${ANY_STATE} }) { id } }`);
@@ -76,7 +76,7 @@ export const runningSteps = ({ SERVER, DEV, shot }) => {
         await openLive(page);
         const ago = new Date(Date.now() - 5 * 60_000).toISOString();
         const name = `شغلانة تجربة ${run}`;
-        const { createJobRun } = await gql(`mutation { createJobRun(data: { name: ${JSON.stringify(name)}, module: "crm", job: "crm.verifyProbe", status: RUNNING,
+        const { createJobRun } = await gql(`mutation { createJobRun(data: { name: ${JSON.stringify(name)}, module: "crm", jobKey: "crm.verifyProbe", status: RUNNING,
           startedAt: "${ago}", heartbeatAt: "${ago}" }) { id } }`);
         probes.push(createJobRun.id);
         await shows(card(page, createJobRun.id, 'dead'), 'the red card of a run that stopped beating');

@@ -4,7 +4,7 @@ import { ENDED_SHOWN_MS, isListed, orderCards, type RunCard, type RunRow, toCard
 
 // شغال دلوقتي's I/O: read the listed runs, and ask one run to stop. The rules are pure, in now.ts.
 
-const FIELDS = 'id name module job status step progress startedAt heartbeatAt finishedAt stopRequestedAt stopRequestedBy error';
+const FIELDS = 'id name module jobKey status step progress startedAt heartbeatAt finishedAt stopRequestedAt stopRequestedBy error';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const readRunning = async (api: Api, modules: readonly ModuleContract[], now: Date): Promise<RunCard[]> => {
@@ -14,7 +14,7 @@ export const readRunning = async (api: Api, modules: readonly ModuleContract[], 
     FIELDS,
     `{ or: [{ status: { eq: RUNNING } }, { and: [{ status: { in: [FAILED, STOPPED] } }, { finishedAt: { gte: "${cutoff}" } }] }] }`,
   );
-  return orderCards(rows.filter((row) => isListed(row, now.getTime())).map((row) => toCard(row, row.job ? jobSpec(modules, row.job) : null)));
+  return orderCards(rows.filter((row) => isListed(row, now.getTime())).map((row) => toCard(row, row.jobKey ? jobSpec(modules, row.jobKey) : null)));
 };
 
 export type StopAnswer = { ok: true } | { ok: false; reason: string };
@@ -32,13 +32,13 @@ export const requestStop = async (
   now: Date,
 ): Promise<StopAnswer> => {
   if (!UUID.test(id) || Number.isNaN(Date.parse(startedAt))) return { ok: false, reason: 'الطلب مش مظبوط' };
-  const [row] = await api.readAll<Pick<RunRow, 'id' | 'job' | 'status' | 'startedAt' | 'stopRequestedAt'>>(
+  const [row] = await api.readAll<Pick<RunRow, 'id' | 'jobKey' | 'status' | 'startedAt' | 'stopRequestedAt'>>(
     'jobRuns',
-    'id job status startedAt stopRequestedAt',
+    'id jobKey status startedAt stopRequestedAt',
     `{ id: { eq: "${id}" } }`,
   );
   if (!row?.startedAt || row.status !== 'RUNNING' || Date.parse(row.startedAt) !== Date.parse(startedAt)) return ENDED;
-  if (!(row.job && jobSpec(modules, row.job)?.stop)) return { ok: false, reason: 'الشغلانة دي مبتقفش في النص' };
+  if (!(row.jobKey && jobSpec(modules, row.jobKey)?.stop)) return { ok: false, reason: 'الشغلانة دي مبتقفش في النص' };
   if (row.stopRequestedAt) return { ok: true };
   const result = await api.gql<{ updateJobRuns: { id: string }[] }>(
     `mutation($data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: "${id}" }, startedAt: { eq: ${JSON.stringify(row.startedAt)} }, status: { eq: RUNNING }, stopRequestedAt: { is: NULL } }, data: $data) { id } }`,

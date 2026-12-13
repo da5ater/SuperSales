@@ -12,7 +12,7 @@ export type RunRow = {
   id: string;
   name: string | null;
   module: string | null;
-  job: string | null;
+  jobKey: string | null;
   status: 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED';
   step: string | null;
   progress: number | null;
@@ -36,7 +36,7 @@ export const isListed = (row: Pick<RunRow, 'status' | 'finishedAt'>, now: number
 // A run of a job no module declares (an old row, a renamed job) is still shown, under its own name, never hidden.
 export const toCard = (row: RunRow, spec: JobSpec | null): RunCard => ({
   ...row,
-  label: spec?.label ?? (row.name?.trim() || row.job || 'شغلانة مش معروفة'),
+  label: spec?.label ?? (row.name?.trim() || row.jobKey || 'شغلانة مش معروفة'),
   stop: spec?.stop ?? false,
   heartbeatSeconds: spec?.heartbeatSeconds ?? UNKNOWN_HEARTBEAT_SECONDS,
 });

@@ -22,7 +22,7 @@ export default defineObject({
     nullable(F.name, 'name', FieldType.TEXT, 'الشغلانة', 'IconAbc'),
     nullable(F.module, 'module', FieldType.TEXT, 'القسم', 'IconBox'),
     // `module.jobKey` in the module contract (src/command-center/contract.ts).
-    nullable(F.job, 'job', FieldType.TEXT, 'مفتاح الشغلانة', 'IconKey'),
+    nullable(F.jobKey, 'jobKey', FieldType.TEXT, 'مفتاح الشغلانة', 'IconKey'),
     {
       universalIdentifier: F.status,
       name: 'status',
