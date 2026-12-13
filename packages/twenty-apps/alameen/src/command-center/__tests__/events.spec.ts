@@ -71,6 +71,13 @@ const SAMPLES: { [K in EventKey<typeof crm>]: PayloadOf<typeof crm, K> } = {
   'listing.withdrawn': { v: 1, name: 'شقة وسط البلد (عينة)' },
   'lead.reminded': { v: 1, name: 'هالة (عينة)', side: 'buyer', stage: 'STARTED', step: 'nudge', reason: 'quiet', silentDays: 2 },
   'lead.first_reply': { v: 1, name: 'هالة (عينة)', minutes: 3, kept: true },
+  'person.merged': {
+    v: 1,
+    name: 'هالة (عينة)',
+    duplicateId: '7f000000-0000-4000-8000-000000000002',
+    duplicateName: 'Hala',
+    conflicts: [{ field: 'city', keeperValue: 'دسوق', value: 'طنطا' }],
+  },
 };
 
 describe('the module contract', () => {
@@ -86,6 +93,7 @@ describe('the module contract', () => {
         "crm.listing.withdrawn": 1,
         "crm.match.created": 1,
         "crm.person.created": 1,
+        "crm.person.merged": 1,
         "crm.wish.created": 1,
       }
     `);
@@ -108,6 +116,7 @@ describe('the module contract', () => {
       expect(line, key).toContain(`⁨${payload.name}⁩`);
     }
     expect(crm.events['lead.stage_changed'].line(SAMPLES['lead.stage_changed'])).toBe('مشتري اتنقل من مؤهل لـ معاينة: ⁨هالة (عينة)⁩');
+    expect(crm.events['person.merged'].line(SAMPLES['person.merged'])).toBe('اتدمج فيه ⁨Hala⁩ (نفس الرقم)، 1 قيمة مختلفة في الملاحظة: ⁨هالة (عينة)⁩');
     expect(crm.events['listing.price_changed'].line(SAMPLES['listing.price_changed'])).toBe(
       'سعر العرض اتغير من 1,500,000 ج لـ من غير سعر: ⁨Delta Homes (عينة)⁩',
     );

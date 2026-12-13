@@ -396,12 +396,13 @@ describe('command center events', () => {
   });
 
   // A trigger on something a job writes would start a node process per row of a job's burst (B6a: +720 MB for
-  // 200 rows). Jobs emit their own events instead. A reaction may follow a write it declares, with the reason
-  // one write starts at most one run.
+  // 200 rows). Jobs emit their own events instead. A reaction or an event's trigger may follow a write it declares,
+  // with the reason one write starts at most one run.
   it('never listens to an object or field the jobs write, unless a reaction declares it follows it', () => {
     const clashes = triggers().flatMap((f) => {
-      const follows: Readonly<Record<string, string | undefined>> = reactionOf(f)?.follows ?? {};
       const { eventName, updatedFields } = f.databaseEventTriggerSettings!;
+      const declaredTrigger = declaredTriggers.find(({ trigger }) => sameTrigger(trigger, eventName, updatedFields ?? []));
+      const follows: Readonly<Record<string, string | undefined>> = reactionOf(f)?.follows ?? declaredTrigger?.trigger.follows ?? {};
       const [object, operation] = eventName.split('.');
       const listens = (write: string) => {
         const [writeObject, writeField] = write.split('.');
@@ -415,7 +416,7 @@ describe('command center events', () => {
       return writes.filter((w) => listens(w) && !follows[w]).map((w) => `${f.name} listens to ${w}`);
     });
 
-    const stale = reactions.flatMap((r) =>
+    const stale = [...reactions.map((r) => ({ type: r.type, follows: r.follows })), ...declaredTriggers.map((t) => ({ type: t.type, follows: t.trigger.follows }))].flatMap((r) =>
       Object.keys(r.follows ?? {})
         .filter((w) => !writes.includes(w))
         .map((w) => `${r.type} follows ${w}, which no module writes`),

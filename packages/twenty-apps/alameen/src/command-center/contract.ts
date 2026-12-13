@@ -13,8 +13,16 @@ export type Write = `${string}.${string}`;
 // Where an event comes from. A trigger is a database-event logic function on exactly this event and these
 // fields, for what people change by hand. A job emits its own events in the run that made the change, so a
 // burst of job writes costs one create, not a node process per row.
+// A trigger may follow a write of the app's jobs on purpose, with why one write starts at most one run (as a
+// reaction's `follows`).
 export type Source =
-  | { trigger: { eventName: `${string}.${'created' | 'updated'}`; updatedFields?: readonly string[] } }
+  | {
+      trigger: {
+        eventName: `${string}.${'created' | 'updated'}`;
+        updatedFields?: readonly string[];
+        follows?: Readonly<Partial<Record<Write, string>>>;
+      };
+    }
   | { jobs: readonly string[] };
 
 // Every payload carries its version as `v`, so a stored row says which shape it holds.
