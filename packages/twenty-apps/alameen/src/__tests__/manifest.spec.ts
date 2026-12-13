@@ -500,12 +500,12 @@ describe('pulse audience', () => {
     for (const a of MODULES) for (const b of MODULES) if (a !== b) expect(b.id.includes(a.id), `${b.id} contains ${a.id}`).toBe(false);
   });
 
-  it('puts النبض under القرارات on اليوم, and جديد above them', () => {
+  it('puts النبض under القرارات on اليوم, and جديد then شغال دلوقتي above them', () => {
     const today = (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!;
     const widgets = (today.tabs ?? []).flatMap((tab) => tab.widgets ?? []);
     const order = [...widgets].sort((a, b) => a.gridPosition!.row - b.gridPosition!.row).map((w) => w.title);
 
-    expect(order).toEqual(['جديد', 'القرارات', 'النبض']);
+    expect(order).toEqual(['جديد', 'شغال دلوقتي', 'القرارات', 'النبض']);
   });
 });
 
