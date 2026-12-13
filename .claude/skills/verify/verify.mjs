@@ -255,7 +255,9 @@ function selectSteps(args) {
   // own changes and what the merge brought in can affect needs a rerun; each side alone was verified before.
   if (args.includes('--after-base-merge')) {
     const merge = argument('--after-base-merge', 'HEAD');
-    const [mine, theirs] = mergeParents(merge);
+    let mine, theirs;
+    try { [mine, theirs] = mergeParents(merge); }
+    catch (e) { console.error(`FAIL: ${e.message}`); process.exit(2); }
     const piece = select(`${theirs}..${merge}`);
     const brought = select(`${mine}..${merge}`);
     console.log('the piece:');
