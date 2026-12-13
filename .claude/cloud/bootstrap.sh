@@ -55,13 +55,14 @@ pull_images() {
 # Point the browser revisions this checkout's playwright wants at the pre-installed chromium,
 # so verify.mjs never downloads one (playwright install is slow here and often blocked).
 playwright_alias() {
-  local dir="$HOME/.cache/alameen-playwright" json="$R/node_modules/playwright-core/browsers.json" name rev have
+  # The cloud image sets PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers, which verify.mjs keeps (it only fills it when unset).
+  local dir="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/alameen-playwright}" json="$R/node_modules/playwright-core/browsers.json" name rev have
   [ -e "$json" ] || return 1
   mkdir -p "$dir"
   for name in chromium chromium-headless-shell ffmpeg; do
     rev=$(node -e 'const b = require(process.argv[1]).browsers.find((b) => b.name === process.argv[2]); console.log(b ? b.revision : "")' "$json" "$name")
     have=$(ls -d /opt/pw-browsers/"${name//-/_}"-[0-9]* 2>/dev/null | sort -V | tail -1)
-    [ -n "$rev" ] && [ -n "$have" ] && ln -sfn "$have" "$dir/${name//-/_}-$rev"
+    [ -n "$rev" ] && [ -n "$have" ] && [ ! -e "$dir/${name//-/_}-$rev" ] && ln -sn "$have" "$dir/${name//-/_}-$rev"
   done
   ls "$dir"
 }
