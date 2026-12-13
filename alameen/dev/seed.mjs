@@ -8,7 +8,8 @@
 // created, so the stale listing gets its call task. Everything after the sign-ups goes through the
 // workspace's dev API key (workspace-key.sh), so a rerun signs nobody in. The English verify login
 // (accounts.json `verify`, an Admin) joins the same way once, so verify runs never touch Mohamed's or Dad's
-// language, and so does the agent (#82). Each joiner gets its accounts.json role: Dad شريك, the agent مندوب.
+// language. On a dev stack only (ALAMEEN_TEST_LOGINS=1, set by up.sh) the agent joins too and each joiner gets
+// its accounts.json role: Dad شريك, the agent مندوب (#82).
 // Each member starts in its accounts.json locale; a workspace made before Arabic was the default is moved to it
 // once (marker .run/arabic-default-<workspaceId>), so a later English pick in the app stays.
 // Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs and writes nothing)
@@ -128,9 +129,12 @@ const joinByInvite = async (workspace, person) => {
     { e: person.email, p: person.password, h: workspace.inviteHash, w: workspace.id, l: person.locale });
   await finishOnboarding(await tokensFrom(signUpInWorkspace.loginToken.token), person);
 };
-// Everyone but Mohamed joins through the invite link: Dad, the agent (#82; a box's own accounts may have none) and
-// the verify login.
-const JOINERS = [ours.dad, ours.agent, ours.verify].filter(Boolean);
+// The desktop app and the server deploy run this script on the family's real workspace: the agent test login (a
+// known password) and the app's team roles are given only on a dev stack, where up.sh sets ALAMEEN_TEST_LOGINS=1.
+// On a real workspace Mohamed gives the roles in Settings > Members (#82).
+const TEST_LOGINS = process.env.ALAMEEN_TEST_LOGINS === '1';
+// Everyone but Mohamed joins through the invite link: Dad, the agent (dev only) and the verify login.
+const JOINERS = [ours.dad, TEST_LOGINS ? ours.agent : null, ours.verify].filter(Boolean);
 let present = await members();
 let ownerToken;
 if (JOINERS.some((person) => !present.has(person.email))) {
@@ -148,7 +152,7 @@ if (JOINERS.some((person) => !present.has(person.email))) {
 // "role.<key>" is one of the app's (src/roles), found by its universalIdentifier uid(key), since a label can be
 // edited in Settings; any other name is one of Twenty's own roles, by label (Admin).
 const roles = (await metadata('{ getRoles { id label universalIdentifier workspaceMembers { id } } }')).getRoles;
-for (const person of JOINERS.filter((p) => p.role)) {
+for (const person of JOINERS.filter((p) => p.role && (TEST_LOGINS || !p.role.startsWith('role.')))) {
   const role = person.role.startsWith('role.') ? roles.find((r) => r.universalIdentifier === appUid(person.role)) : roles.find((r) => r.label === person.role);
   if (!role) throw new Error(`no role "${person.role}" in ${ours.workspace}${person.role.startsWith('role.') ? ': is the app installed (alameen/dev/app.sh)?' : ''}`);
   if (role.workspaceMembers.some((m) => m.id === present.get(person.email))) continue;
