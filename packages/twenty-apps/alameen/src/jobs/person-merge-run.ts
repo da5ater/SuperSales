@@ -246,6 +246,11 @@ export const noteMarkdown = (input: {
   return lines.join('\n');
 };
 
+// A run where every cluster failed (an expired token, the API down) must show as failed, not as a quiet log line.
+export const failWhenNothingMerged = (summary: MergeSummary) => {
+  if (summary.merged === 0 && summary.failed.length) throw new Error(`person-merge: every cluster failed: ${JSON.stringify(summary.failed)}`);
+};
+
 export type MergeSummary = {
   clusters: number;
   merged: number;
@@ -267,6 +272,9 @@ type Context = {
   counter: { written: number };
   // The updatedAt of each person this run wrote itself, so its own writes never trip a guard.
   ownWrites: Map<string, string>;
+  // Person fields of a type this job cannot read: every Note names them, so a value only the duplicate held is
+  // never lost without a word when the trash empties.
+  unread: string[];
 };
 
 // The updatedAt guard of one record: the millisecond it was read at (it may be stored finer).
@@ -351,19 +359,10 @@ const linkedNames = async (ctx: Context, conflicts: readonly Conflict[]) => {
 const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<string, Full>, selfFields: readonly PersonRef[]) => {
   const keeper = people.get(plan.keeperId)!;
   const { api } = ctx;
-
-  if (Object.keys(plan.patch).length) {
-    const result = await api.gql<{ updatePeople: { id: string; updatedAt: string }[] }>(
-      `mutation($ids: [UUID!], $data: PersonUpdateInput!) { updatePeople(filter: { id: { in: $ids }, ${guardOn(keeper.updatedAt)} }, data: $data) { id updatedAt } }`,
-      { ids: [keeper.id], data: plan.patch },
-    );
-    if (!result.updatePeople.length) return false;
-    ctx.ownWrites.set(keeper.id, result.updatePeople[0].updatedAt);
-    ctx.counter.written += result.updatePeople.length;
-  }
-  const keeperName = fullName(plan.patch.name ?? keeper.fields.name);
   const names = await linkedNames(ctx, plan.conflicts);
 
+  // Every Note first, before anything is written: a run killed after the keeper patch would plan again from the
+  // patched keeper, where a value the patch replaced (brokerStatus BROKER over the keeper's own) no longer differs.
   for (const duplicateId of plan.duplicateIds) {
     const duplicate = people.get(duplicateId)!;
     const duplicateName = fullName(duplicate.fields.name);
@@ -378,21 +377,34 @@ const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<s
     const moved: { label: string; count: number }[] = [];
     for (const ref of ctx.refs) moved.push({ label: ref.label, count: await countRefs(api, ref, duplicateId) });
 
-    const noteId = uid(`merge.note.${keeper.id}.${duplicateId}`);
-    const markdown = noteMarkdown({
-      duplicateName,
-      keys: plan.keys,
-      conflicts,
-      notCopied: plan.notCopied.filter((n) => n.fromId === duplicateId).map((n) => n.field),
-      labels: ctx.labels,
-      names,
-      clearedSelfLinks,
-      moved,
-    });
+    const notCopied = [...plan.notCopied.filter((n) => n.fromId === duplicateId).map((n) => n.field), ...ctx.unread];
+    const markdown = noteMarkdown({ duplicateName, keys: plan.keys, conflicts, notCopied, labels: ctx.labels, names, clearedSelfLinks, moved });
+    // The id holds what the Note records (not the moved counts, which shrink on a rerun after a partial move): a
+    // rerun of the same plan finds its Note written, and a plan that changed (the keeper was edited and its patch
+    // missed the guard) writes its own Note instead of being skipped as done.
+    const recorded = JSON.stringify({ duplicateName, keys: plan.keys, conflicts, notCopied, clearedSelfLinks });
+    const noteId = uid(`merge.note.${keeper.id}.${duplicateId}.${recorded}`);
     const note = { id: noteId, title: `اتدمج: ${duplicateName || 'شخص من غير اسم'}`, bodyV2: { markdown } };
-    const noteTarget = { id: uid(`merge.noteTarget.${keeper.id}.${duplicateId}`), noteId, targetPersonId: keeper.id };
+    const noteTarget = { id: uid(`merge.noteTarget.${noteId}`), noteId, targetPersonId: keeper.id };
     ctx.counter.written += await createOnce(api, 'Note', 'Notes', [note]);
     ctx.counter.written += await createOnce(api, 'NoteTarget', 'NoteTargets', [noteTarget]);
+  }
+
+  if (Object.keys(plan.patch).length) {
+    const result = await api.gql<{ updatePeople: { id: string; updatedAt: string }[] }>(
+      `mutation($ids: [UUID!], $data: PersonUpdateInput!) { updatePeople(filter: { id: { in: $ids }, ${guardOn(ctx.ownWrites.get(keeper.id) ?? keeper.updatedAt)} }, data: $data) { id updatedAt } }`,
+      { ids: [keeper.id], data: plan.patch },
+    );
+    if (!result.updatePeople.length) return false;
+    ctx.ownWrites.set(keeper.id, result.updatePeople[0].updatedAt);
+    ctx.counter.written += result.updatePeople.length;
+  }
+  const keeperName = fullName(plan.patch.name ?? keeper.fields.name);
+
+  for (const duplicateId of plan.duplicateIds) {
+    const duplicate = people.get(duplicateId)!;
+    const duplicateName = fullName(duplicate.fields.name);
+    const conflicts = plan.conflicts.filter((c) => c.fromId === duplicateId);
 
     for (const ref of ctx.refs) {
       if (STAYS_ON_DUPLICATE.has(`${ref.plural}.${ref.joinColumn}`)) continue;
@@ -508,6 +520,7 @@ export const runPersonMerge = async (
     kinds,
     counter: { written: 0 },
     ownWrites: new Map(),
+    unread,
   };
 
   const light =

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uid } from 'src/ids';
 import { createApi, MAX_ROWS } from 'src/jobs/api';
-import { discoverPersonRefs, type MetaField, type MetaObject, runPersonMerge } from 'src/jobs/person-merge-run';
+import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, runPersonMerge } from 'src/jobs/person-merge-run';
 
 const NOW = new Date('2026-12-13T12:00:00.000Z');
 
@@ -332,6 +332,14 @@ const state = () =>
     ]),
   );
 
+// The merge Note about a duplicate (its id also holds what it records), failing when there is not exactly one.
+const mergeNotes = () => [...tables.notes.values()].filter((n) => String(n.title).startsWith('اتدمج'));
+const noteOf = (_duplicateId: string) => {
+  const found = mergeNotes();
+  if (found.length !== 1) throw new Error(`expected one merge Note, found ${found.length}`);
+  return found[0];
+};
+
 describe('runPersonMerge', () => {
   it('merges two people on one phone: references moved, keeper filled, note and event, duplicate trashed', async () => {
     sample();
@@ -352,13 +360,13 @@ describe('runPersonMerge', () => {
     expect(k).toMatchObject({ city: 'دسوق', buyerStage: 'QUALIFIED', jobTitle: 'مهندسة', brokerLikelihood: 'LOW' });
     expect(k.emails).toEqual({ primaryEmail: '', additionalEmails: ['hala@probe.example'] });
 
-    const note = tables.notes.get(uid(`merge.note.${K}.${D}`))!;
+    const note = noteOf(D);
     expect(note.title).toBe('اتدمج: Hala Probe');
     const markdown = (note.bodyV2 as { markdown: string }).markdown;
     expect(markdown).toContain('⁨Hala Probe⁩');
     expect(markdown).toContain('لjobTitle: هنا ⁨مهندسة⁩، وعنده ⁨محاسبة⁩');
     expect(markdown).not.toContain('brokerLikelihood');
-    expect(tables.noteTargets.get(uid(`merge.noteTarget.${K}.${D}`))).toMatchObject({ targetPersonId: K, noteId: note.id });
+    expect(tables.noteTargets.get(uid(`merge.noteTarget.${note.id}`))).toMatchObject({ targetPersonId: K, noteId: note.id });
 
     const events = [...tables.opsEvents.values()].filter((e) => e.eventType === 'crm.person.merged');
     expect(events).toHaveLength(1);
@@ -382,7 +390,7 @@ describe('runPersonMerge', () => {
     sample();
     Object.assign(tables.people.get(D)!, { avatarFile: [{ fileId: 'f1', label: 'وش.jpg', extension: 'jpg' }] });
     await nightly();
-    const markdown = (tables.notes.get(uid(`merge.note.${K}.${D}`))!.bodyV2 as { markdown: string }).markdown;
+    const markdown = (noteOf(D).bodyV2 as { markdown: string }).markdown;
     expect(markdown).toContain('اتنقل للشخص ده: 2 مكالمات، 1 ملاحظات');
     expect(markdown).toContain('ما اتنقلش (موجود عنده بس، انقله بإيدك لو محتاجه): لavatarFile');
     expect(markdown).toContain('14 يوم');
@@ -394,7 +402,7 @@ describe('runPersonMerge', () => {
     Object.assign(tables.people.get(D)!, { brokerStatus: 'BROKER', inLeadsGroup: true, referredById: C });
     await nightly();
     expect(tables.people.get(K)).toMatchObject({ brokerStatus: 'BROKER', inLeadsGroup: true, referredById: C });
-    const markdown = (tables.notes.get(uid(`merge.note.${K}.${D}`))!.bodyV2 as { markdown: string }).markdown;
+    const markdown = (noteOf(D).bodyV2 as { markdown: string }).markdown;
     expect(markdown).toContain('لbrokerStatus: بقت ⁨BROKER⁩، وكانت هنا ⁨NOT_BROKER⁩');
   });
 
@@ -445,6 +453,61 @@ describe('runPersonMerge', () => {
     expect(summary.failed).toEqual([]);
     expect(tables.people.get(D2)).toMatchObject({ mergedIntoId: K, referredById: K });
     expect(tables.people.get(D2)!.deletedAt).toBeTruthy();
+  });
+
+  it('keeps a value the patch replaced in the Note when the run is killed right after the keeper patch', async () => {
+    sample();
+    Object.assign(tables.people.get(K)!, { brokerStatus: 'NOT_BROKER' });
+    Object.assign(tables.people.get(D)!, { brokerStatus: 'BROKER' });
+    hooks.push({ match: (q, v) => q.includes('updatePeople(') && (v.ids as string[] | undefined)?.[0] === K, failAfter: true });
+    const first = await nightly();
+    expect(first.failed).toHaveLength(1);
+    expect(tables.people.get(K)!.brokerStatus).toBe('BROKER');
+    await nightly();
+    expect(mergeNotes().map((n) => (n.bodyV2 as { markdown: string }).markdown).join('\n')).toContain('NOT_BROKER');
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it('leaves a duplicate edited between its mergedInto and its trash live', async () => {
+    sample();
+    hooks.push({ match: (q) => q.includes('deletePeople('), before: () => Object.assign(tables.people.get(D)!, { city: 'طنطا', updatedAt: tick() }) });
+    const first = await nightly();
+    expect(first.failed).toEqual([expect.objectContaining({ duplicateIds: [D], error: expect.stringMatching(/changed before its trash/) })]);
+    expect(tables.people.get(D)!.deletedAt).toBeNull();
+    await nightly();
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it("merges a keeper whose row an earlier cluster's moves touched in the same run", async () => {
+    sample();
+    const P = 'm0000000-0000-4000-8000-00000000000f';
+    const Q = 'n1000000-0000-4000-8000-0000000000f1';
+    // P sorts after K, and its referrer is the duplicate D of the first cluster, so that cluster's moves write P.
+    addPerson(P, '2026-01-01T00:00:00.000Z', { phones: phones('1099990061'), referredById: D });
+    addPerson(Q, '2026-02-01T00:00:00.000Z', { phones: phones('1099990061'), city: 'كفر الشيخ' });
+    const summary = await nightly();
+    expect(summary.failed).toEqual([]);
+    expect(summary.merged).toBe(2);
+    expect(tables.people.get(P)).toMatchObject({ referredById: K, city: 'كفر الشيخ' });
+    expect(tables.people.get(Q)!.deletedAt).toBeTruthy();
+  });
+
+  it('names in the Note the fields it cannot read', async () => {
+    sample();
+    objects = objects.map((o) =>
+      o.nameSingular === 'person' ? { ...o, fieldsList: [...o.fieldsList, { name: 'mood', label: 'المزاج', type: 'ACTOR', isActive: true, relation: null }] } : o,
+    );
+    await nightly();
+    const markdown = (noteOf(D).bodyV2 as { markdown: string }).markdown;
+    expect(markdown).toContain('المزاج');
+  });
+
+  it('fails the run when every cluster failed, and not when one merged', () => {
+    const base = { clusters: 1, skipped: [], unread: [], written: 0, apiCalls: 0, ms: 0, swept: 0 };
+    const failed = [{ keeperId: K, duplicateIds: [D], error: 'x' }];
+    expect(() => failWhenNothingMerged({ ...base, merged: 0, failed })).toThrow(/every cluster failed/);
+    expect(() => failWhenNothingMerged({ ...base, merged: 1, failed })).not.toThrow();
+    expect(() => failWhenNothingMerged({ ...base, merged: 0, failed: [] })).not.toThrow();
   });
 
   it('stops before the trash when the event cannot be written, and the next run writes it once', async () => {
@@ -506,8 +569,12 @@ describe('runPersonMerge', () => {
     expect(summary.merged).toBe(0);
     expect(tables.people.get(K)!.city).toBe('طنطا');
     expect(tables.people.get(D)!.deletedAt).toBeNull();
-    expect(tables.notes.size).toBe(0);
     expect(tables.calls.get('call-d')!.personId).toBe(D);
+    // The next run plans from the edit: city now differs, so its own Note records the duplicate's city.
+    await nightly();
+    expect(tables.people.get(K)!.city).toBe('طنطا');
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+    expect(mergeNotes().some((n) => (n.bodyV2 as { markdown: string }).markdown.includes('دسوق'))).toBe(true);
   });
 
   const steps: [string, (q: string, v: Record<string, unknown>) => boolean][] = [
@@ -550,7 +617,7 @@ describe('runPersonMerge', () => {
     await nightly();
     expect(tables.people.get(K)).toMatchObject({ referredById: null, sellFirstLeadId: K });
     expect(tables.people.get('x0000000-0000-4000-8000-000000000009')!.referredById).toBe(K);
-    const markdown = (tables.notes.get(uid(`merge.note.${K}.${D}`))!.bodyV2 as { markdown: string }).markdown;
+    const markdown = (noteOf(D).bodyV2 as { markdown: string }).markdown;
     expect(markdown).toContain('اتشال «لreferredBy»');
     expect(markdown).not.toContain('اتشال «لsellFirstLead»');
   });

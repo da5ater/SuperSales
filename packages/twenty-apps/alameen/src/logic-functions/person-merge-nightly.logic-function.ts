@@ -2,7 +2,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { LOGIC_FUNCTION_B64 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
-import { runPersonMerge } from 'src/jobs/person-merge-run';
+import { failWhenNothingMerged, runPersonMerge } from 'src/jobs/person-merge-run';
 
 const TIMEOUT_SECONDS = 300;
 
@@ -12,6 +12,7 @@ const handler = async (payload?: { now?: string }) => {
   const now = payload?.now ? new Date(payload.now) : new Date();
   const summary = await runPersonMerge(createApi(), { now, since: null, maxClusters: 200, budgetMs: TIMEOUT_SECONDS * 1000 * 0.8 });
   console.log(JSON.stringify(summary));
+  failWhenNothingMerged(summary);
   return summary;
 };
 

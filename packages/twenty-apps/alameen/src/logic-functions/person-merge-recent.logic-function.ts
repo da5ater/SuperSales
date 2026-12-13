@@ -2,7 +2,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { LOGIC_FUNCTION_B64 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
-import { runPersonMerge } from 'src/jobs/person-merge-run';
+import { failWhenNothingMerged, runPersonMerge } from 'src/jobs/person-merge-run';
 
 // Each run looks back three windows, so a run that was late or failed is covered by the next ones.
 export const RECENT_MINUTES = 15;
@@ -21,6 +21,7 @@ const handler = async (payload?: { now?: string }) => {
     budgetMs: TIMEOUT_SECONDS * 1000 * 0.8,
   });
   console.log(JSON.stringify(summary));
+  failWhenNothingMerged(summary);
   return summary;
 };
 
