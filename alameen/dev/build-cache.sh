@@ -10,10 +10,11 @@
 BUILD_CACHE="${ALAMEEN_BUILD_CACHE:-$HOME/.cache/alameen-builds}"
 BUILD_CACHE_KEEP=3
 
-# cache_restore <name> <stamp>: copy a stored build into the repo. Returns 1 on a miss.
+# cache_restore <name> <stamp>: copy a stored build into the repo, fetching it from CI first when this machine has
+# none. Returns 1 on a miss.
 cache_restore() {
   local name="$1" stamp="$2" dir="$BUILD_CACHE/$1/$2" fd rc=1 p tmp
-  [ -d "$dir" ] || return 1
+  [ -d "$dir" ] || cache_fetch "$name" "$stamp" || return 1
   exec {fd}>>"$dir.lock" && flock -s "$fd" || return 1
   if [ -f "$dir/outputs" ]; then
     rc=0
@@ -28,6 +29,37 @@ cache_restore() {
   fi
   exec {fd}>&-
   return $rc
+}
+
+# cache_fetch <name> <stamp>: on a miss, download the entry CI's "Shared builds" workflow published for this stamp
+# (an artifact build-<name>-<stamp> holding this cache's own entry layout) with the gh token. Cloud sessions are
+# fresh machines, so without it each one rebuilt Twenty (~10 min per package). Only artifacts from develop runs
+# are trusted (ALAMEEN_BUILD_BRANCH names another, for testing the workflow on a branch). ALAMEEN_BUILD_FETCH=0
+# turns it off; any failure is a plain miss and the caller builds.
+BUILD_REPO="${ALAMEEN_BUILD_REPO:-da5ater/alameen}"
+BUILD_BRANCH="${ALAMEEN_BUILD_BRANCH:-develop}"
+cache_fetch() {
+  local name="$1" stamp="$2" base="$BUILD_CACHE/$1" id tmp fd
+  [ "${ALAMEEN_BUILD_FETCH:-1}" != 0 ] && command -v gh >/dev/null && command -v unzip >/dev/null || return 1
+  [[ "$BUILD_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || return 1
+  id="$(gh api "repos/$BUILD_REPO/actions/artifacts?name=build-$name-$stamp&per_page=20" \
+    --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_branch == \"$BUILD_BRANCH\")][0].id // empty" 2>/dev/null)"
+  [ -n "$id" ] || return 1
+  log "fetching $name build $stamp from CI (artifact $id)"
+  mkdir -p "$base"
+  tmp="$base/.tmp-$stamp-$$"
+  rm -rf "$tmp"; mkdir -p "$tmp"
+  if gh api "repos/$BUILD_REPO/actions/artifacts/$id/zip" >"$tmp.zip" 2>/dev/null \
+     && unzip -p "$tmp.zip" build.tar.gz | tar -xz --no-same-owner -C "$tmp" && [ -f "$tmp/outputs" ] && [ -d "$tmp/files" ]; then
+    rm -f "$tmp.zip"
+    exec {fd}>>"$base/$stamp.lock" && flock -x "$fd" || { rm -rf "$tmp"; return 1; }
+    [ -d "$base/$stamp" ] || mv "$tmp" "$base/$stamp"
+    rm -rf "$tmp"; exec {fd}>&-
+    return 0
+  fi
+  rm -rf "$tmp" "$tmp.zip"
+  log "build cache: fetching the $name build from CI failed, building it"
+  return 1
 }
 
 # cache_store <name> <nx-project> <stamp> <main-output>: copy the build the repo holds now into the cache, then prune.
