@@ -21,4 +21,8 @@ if command -v claude >/dev/null && ! claude plugin list 2>/dev/null | grep -q 'p
     timeout 150 claude plugin install pstack@pstack-claude --scope user >/dev/null 2>&1 ) \
     || echo "pstack did not install: run 'claude plugin install pstack@pstack-claude --scope user', then /reload-plugins."
 fi
+# Node 24, yarn, docker and the root install for cloud sessions (#164); never on a laptop.
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+  "$C/bootstrap.sh"
+fi
 cat "$C/CLAUDE.md"
