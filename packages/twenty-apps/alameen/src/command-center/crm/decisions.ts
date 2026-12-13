@@ -8,7 +8,7 @@ import { readViewingsWithoutFee } from 'src/command-center/crm/fee-decisions';
 import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
 import { isolate } from 'src/command-center/emit';
 import { CALL, LISTING, MATCH, PERSON, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
-import { amount, type Money } from 'src/jobs/api';
+import { amount, isPermissionDenied, type Money } from 'src/jobs/api';
 import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'src/jobs/freshness';
 import { FOREIGN, sightingTotal } from 'src/jobs/match';
 import { logProposal } from 'src/jobs/proposals';
@@ -143,14 +143,20 @@ const sightingPrice = (sighting: NonNullable<MatchRow['sighting']>): Price => {
   return total === FOREIGN ? { amount: null, currency: sighting.price?.currencyCode ?? null } : { amount: total, currency: 'EGP' };
 };
 
+const MATCH_FIELDS = `id fit createdAt updatedAt buyer { ${NAME} } listing { id name askingPrice ${MONEY} }`;
+
+// The read runs with the caller's role: one that can't read sightings (the مندوب, #82) gets the listing matches.
+const readMatchRows = async (api: Api): Promise<MatchRow[]> => {
+  try {
+    return await api.readAll<MatchRow>('matches', `${MATCH_FIELDS} sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`, '{ status: { eq: NEW } }');
+  } catch (error) {
+    if (!isPermissionDenied(error)) throw error;
+    return (await api.readAll<MatchRow>('matches', MATCH_FIELDS, '{ status: { eq: NEW } }')).map((match) => ({ ...match, sighting: null }));
+  }
+};
+
 const readMatches = async (api: Api): Promise<DecisionItem[]> => {
-  const matches = await api.readAll<MatchRow>(
-    'matches',
-    `id fit createdAt updatedAt buyer { ${NAME} }
-     listing { id name askingPrice ${MONEY} }
-     sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`,
-    '{ status: { eq: NEW } }',
-  );
+  const matches = await readMatchRows(api);
   // A trashed buyer, listing or sighting reads back as null: that match has nobody or nothing left to offer.
   const live = matches.filter((match) => match.buyer !== null && (match.listing !== null || match.sighting !== null));
   return live.map((match): DecisionItem => {

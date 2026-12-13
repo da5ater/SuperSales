@@ -7,6 +7,9 @@ export type Money = { amountMicros: number | string | null; currencyCode: string
 
 // Twenty's QUERY_MAX_RECORDS: a read page, a create and an update each take at most this many rows.
 export const MAX_ROWS = 200;
+
+// A route's reads run with the caller's role (#82): this is Twenty refusing one for that role.
+export const isPermissionDenied = (error: unknown) => String(error).includes('PERMISSION_DENIED');
 // Writes in flight at once. Twenty refuses two of the same mutation in one document, so rows that each
 // need their own value cost one request each; running them side by side keeps a big night inside the timeout.
 export const WRITE_CONCURRENCY = 8;

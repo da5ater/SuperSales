@@ -2,6 +2,7 @@ import { type Api, type DecisionSpec, type ModuleContract } from 'src/command-ce
 import { mayApprove, maySeeItem, maySeeType } from 'src/decisions/gate';
 import { type Mark, parseKey, type Queue, buildQueue, type Source } from 'src/decisions/queue';
 import { DECISION_MARK, uid } from 'src/ids';
+import { isPermissionDenied } from 'src/jobs/api';
 import { type ViewerAccess } from 'src/roles/viewer';
 
 // The decisions queue's I/O: read every module's items and the marks on them, and write an answer. The rules
@@ -10,15 +11,13 @@ import { type ViewerAccess } from 'src/roles/viewer';
 const MARK_FIELDS = 'id name action until version';
 const DUPLICATE = 'A duplicate entry was detected';
 
-const DENIED = 'PERMISSION_DENIED';
-
 // The read runs with the caller's role: a type whose declared access missed something the role can't read is
 // left out for that caller rather than failing the whole queue.
 const readVisible = async (api: Api, spec: DecisionSpec, now: Date) => {
   try {
     return await spec.read(api, now);
   } catch (error) {
-    if (String(error).includes(DENIED)) return [];
+    if (isPermissionDenied(error)) return [];
     throw error;
   }
 };
@@ -73,7 +72,7 @@ const UNKNOWN_KEY: Outcome = { ok: false, reason: 'القرار ده مش معر
 export const act = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, key: string, answer: Answer, now: Date): Promise<Outcome> => {
   const found = parseKey(modules, key);
   if (!found || !maySeeType(viewer, found.spec)) return UNKNOWN_KEY;
-  const item = (await found.spec.read(api, now)).find((candidate) => candidate.recordId === found.recordId);
+  const item = (await readVisible(api, found.spec, now)).find((candidate) => candidate.recordId === found.recordId);
   if (item && !maySeeItem(viewer, found.spec, item)) return UNKNOWN_KEY;
   if (!item) return { ok: false, reason: 'القرار ده اتحل قبل كده' };
   if (item.version !== answer.version) return { ok: false, reason: 'القرار اتغير، اتحدث' };
