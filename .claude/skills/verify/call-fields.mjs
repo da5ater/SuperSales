@@ -36,9 +36,15 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.keyboard.type(text);
     await page.keyboard.press('Enter');
   };
+  // A field renders its label first and its value a moment later, so wait for the value, as a whole word.
   const expectRecordField = async (page, name, shown) => {
-    const text = (await recordField(page, name).innerText()).trim();
-    if (!text.split(/\s+/).includes(shown) && text !== shown) throw new Error(`the ${name} field shows "${text}" after a reload, expected ${shown}`);
+    const field = recordField(page, name);
+    let text = '';
+    for (const end = Date.now() + 15000; Date.now() < end; await page.waitForTimeout(250)) {
+      text = (await field.innerText()).trim();
+      if (text.split(/\s+/).includes(shown)) return;
+    }
+    throw new Error(`the ${name} field shows "${text}" after a reload, expected ${shown}`);
   };
   const expectText = async (page, text, what) => {
     try { await page.getByText(text, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 15000 }); }
