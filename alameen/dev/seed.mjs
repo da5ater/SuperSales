@@ -73,7 +73,11 @@ const key = execFileSync(join(DEV, 'workspace-key.sh'), [WORKSPACE], { encoding:
 const gql = (query, variables) => call('graphql', key, query, variables);
 const metadata = (query, variables) => call('metadata', key, query, variables);
 
-// The sample. Ids: a1a00000-0000-4000-8000-<object code><row>. Times are relative to the run that creates the row.
+// The sample. Times are relative to the run that creates the row. The rows below keep their numbered ids,
+// a1a00000-0000-4000-8000-<object code><row>: a changed id would seed the row twice. A new row takes
+// sampleId('<feature>', '<row>') from sample-id.mjs, never a new id(<block>, <row>) number (two pieces picked
+// the same block at once, #166), declared beside the code that seeds it rather than at the end of this list,
+// so pieces built in parallel touch different lines.
 const id = (object, row) => `a1a00000-0000-4000-8000-${String(object).padStart(6, '0')}${String(row).padStart(6, '0')}`;
 const AREA = { center: id(1, 1), army: id(1, 2) };
 const OFFICE = { partner: id(5, 1), plain: id(5, 2), latin: id(5, 3) };
@@ -95,7 +99,6 @@ const PROPOSAL = { land: id(16, 1), house: id(16, 2) };
 const VARIABLE = { viewingFee: id(21, 1), freePhotos: id(21, 2) };
 const DEAL_VARIABLE = { landFee: id(22, 1), rentFee: id(22, 2) };
 const CALL_VARIABLE = { buyerFee: id(23, 1) };
-// A person row in its own block (#68), so other pieces' people keep their numbers.
 const NURTURE = { quietOwner: id(24, 1) };
 // --ids reads and prints, then exits before anything below writes.
 if (process.argv.includes('--ids')) {
