@@ -1,5 +1,5 @@
 // What `verify.mjs --changed` runs: each changed path's first matching row gives the step groups it can affect.
-// Groups are the keys of GROUPS in verify.mjs (one per features/*.md). `'*'` means the full pass, for code every
+// Groups are `people` and the modules groups.mjs finds (one per features/*.md). `'*'` means the full pass, for code every
 // group stands on. A path no row matches also means the full pass, so a new file is never silently skipped.
 //
 // How the rows were made: each feature's step file says which objects it writes and reads, which jobs it runs,
@@ -9,6 +9,8 @@
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
 // BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp.
+import { MODULES } from './groups.mjs';
+
 const L = 'listings';
 const O = 'make-it-ours';
 const LD = 'leads';
@@ -81,8 +83,10 @@ export const RULES = [
   row('**/.gitignore', [], 'ignore list'),
 
   // The verify skill. verify.mjs and api.mjs sit under every step.
-  // A new feature adds a step module, its import and its entry in GROUPS; that registration alone changes no other group.
+  // A new feature's step module registers itself (groups.mjs); older branches that still register in verify.mjs
+  // change no other group by that alone.
   { ...row(`${VERIFY}/verify.mjs`, [ALL], 'runs every step'), registersOnly: true },
+  row(`${VERIFY}/groups.mjs`, [ALL], 'finds every step module'),
   row(`${VERIFY}/api.mjs`, [ALL], 'every step file imports it'),
   row(`${VERIFY}/scope.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
@@ -90,12 +94,8 @@ export const RULES = [
   row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
-  row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
-  row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
-  row(`${VERIFY}/nurture.mjs`, [NU], 'its own steps'),
-  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'fee', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyers-waiting', 'referrals', 'buyer-money', 'whatsapp'].map((group) =>
-    row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
-  ),
+  // Each step module registered in groups.mjs runs its own group.
+  ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
   row('.claude/**', [], 'agent config and other skills'),
 
@@ -245,3 +245,7 @@ export const RULES = [
   row(`${SRC}/navigation-menu-items/{proposals,wishes}.navigation-menu-item.ts`, [O, OF, LD], 'the menu'),
   row(`${SRC}/navigation-menu-items/variables.navigation-menu-item.ts`, [O, VR], 'the menu'),
 ];
+
+// A step module's own `scope` rows (groups.mjs): files that can affect its group, added to what the rows above give.
+// A new feature puts the files only it reads there, so it edits no line of this map.
+RULES.push(...MODULES.flatMap((m) => (m.scope ?? []).map(({ glob, why }) => ({ glob, groups: [m.name], why, adds: true }))));

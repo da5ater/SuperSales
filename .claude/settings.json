@@ -5,17 +5,10 @@
         "source": "github",
         "repo": "michael-denyer/pstack-claude"
       }
-    },
-    "byox": {
-      "source": {
-        "source": "github",
-        "repo": "da5ater/byox"
-      }
     }
   },
   "enabledPlugins": {
-    "pstack@pstack-claude": true,
-    "byox@byox": true
+    "pstack@pstack-claude": true
   },
   "hooks": {
     "SessionStart": [

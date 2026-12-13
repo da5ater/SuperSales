@@ -4,31 +4,10 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OURS, workspaceApi } from './api.mjs';
-import { decisionsSteps } from './decisions.mjs';
-import { dealsSteps } from './deals.mjs';
-import { eventsSteps } from './events.mjs';
-import { feeSteps } from './fee.mjs';
-import { brokersSteps } from './brokers.mjs';
-import { buyersWaitingSteps } from './buyers-waiting.mjs';
-import { buyerMoneySteps } from './buyer-money.mjs';
-import { leadLifecycleSteps } from './lead-lifecycle.mjs';
-import { leadsSteps } from './leads.mjs';
-import { listingMediaSteps } from './listing-media.mjs';
-import { postsSteps } from './posts.mjs';
-import { listingsSteps } from './listings.mjs';
-import { makeItOursSteps } from './make-it-ours.mjs';
+import { MODULES } from './groups.mjs';
 import { newRecord } from './new-record.mjs';
-import { nurtureSteps } from './nurture.mjs';
-import { offeredSteps } from './offered.mjs';
-import { reportsSteps } from './reports.mjs';
-import { pulseSteps } from './pulse.mjs';
-import { referralsSteps } from './referrals.mjs';
-import { rtlSteps } from './rtl.mjs';
-import { variablesSteps } from './variables.mjs';
-import { viewsSteps } from './views.mjs';
-import { whatsappSteps } from './whatsapp.mjs';
 import { RULES } from './scope-map.mjs';
-import { changedFiles, describePlan, fileChecks, selectGroups, stepsFor } from './scope.mjs';
+import { changedFiles, describePlan, fileChecks, mergeParents, overlap, selectGroups, stepsFor } from './scope.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEV = join(REPO, 'alameen/dev');
@@ -87,29 +66,7 @@ const fullName = `${person.first} ${person.last}`;
 const consoleErrors = [];
 const shot = (page, name) => page.screenshot({ path: join(ART, `${name}.png`), fullPage: true });
 
-const listings = listingsSteps({ FRONT, SERVER, DEV, shot });
-const ours = makeItOursSteps({ FRONT, SERVER, DEV, shot });
-const leads = leadsSteps({ FRONT, SERVER, DEV, shot });
-const offered = offeredSteps({ FRONT, SERVER, DEV, shot });
-const buyersWaiting = buyersWaitingSteps({ FRONT, SERVER, DEV, shot });
-const brokers = brokersSteps({ FRONT, SERVER, DEV, shot });
-const rtl = rtlSteps({ FRONT, SERVER, DEV, shot, zw });
-const events = eventsSteps({ FRONT, SERVER, DEV, shot });
-const decisions = decisionsSteps({ FRONT, SERVER, DEV, shot });
-const leadLifecycle = leadLifecycleSteps({ FRONT, SERVER, DEV, shot });
-const deals = dealsSteps({ FRONT, SERVER, DEV, shot });
-const variables = variablesSteps({ FRONT, SERVER, DEV, shot });
-const fee = feeSteps({ FRONT, SERVER, DEV, shot });
-const reports = reportsSteps({ FRONT, SERVER, DEV, shot });
-const pulse = pulseSteps({ FRONT, SERVER, DEV, shot });
-const referrals = referralsSteps({ FRONT, SERVER, DEV, shot });
 const { graphql, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
-const listingMedia = listingMediaSteps({ FRONT, SERVER, DEV, shot });
-const views = viewsSteps({ FRONT, SERVER, DEV, shot });
-const posts = postsSteps({ FRONT, SERVER, DEV, shot });
-const nurture = nurtureSteps({ FRONT, SERVER, DEV, shot });
-const buyerMoney = buyerMoneySteps({ FRONT, SERVER, DEV, shot });
-const whatsapp = whatsappSteps({ FRONT, SERVER, DEV, shot });
 // The base steps' probe person (create-person): a failed run before delete-person would leave it behind. Trashing
 // a person that delete-person already trashed is fine: the read sees trashed rows too and the delete repeats.
 const baseProbe = {
@@ -215,33 +172,9 @@ const people = [
   },
 ];
 
-// Step groups in run order. A group is a feature of features/ (the name scope-map.mjs uses); `--changed` runs the
-// groups a change can affect, and the full pass runs them all.
-const GROUPS = {
-  people,
-  listings,
-  'make-it-ours': ours,
-  leads,
-  offered,
-  'buyers-waiting': buyersWaiting,
-  events,
-  decisions,
-  brokers,
-  'lead-lifecycle': leadLifecycle,
-  deals,
-  fee,
-  variables,
-  views,
-  reports,
-  rtl,
-  'listing-media': listingMedia,
-  posts,
-  pulse,
-  nurture,
-  referrals,
-  'buyer-money': buyerMoney,
-  whatsapp,
-};
+// Step groups in run order: people, then every module that registers itself in groups.mjs. A group is a feature of
+// features/ (the name scope-map.mjs uses); `--changed` runs the groups a change can affect, and the full pass runs them all.
+const GROUPS = { people, ...Object.fromEntries(MODULES.map((m) => [m.name, m.steps({ FRONT, SERVER, DEV, shot, zw })])) };
 const STEPS = Object.entries(GROUPS).flatMap(([group, steps]) => steps.map((step) => ({ ...step, group })));
 
 // Twenty hides zero-width characters inside some UI strings (placeholders); match through them.
@@ -289,27 +222,51 @@ async function doctor() {
   }
 }
 
-// Which steps this run takes: all, `--only a,b`, or `--changed [<base>]` (the groups the changed files can affect).
-// Prints why for --changed; `--plan` stops after that.
+// Which steps this run takes: all, `--only a,b`, `--changed [<base>]` (the groups the changed files can affect) or
+// `--after-base-merge [<merge>]`. Prints why for the last two; `--plan` stops after that.
 function selectSteps(args) {
   const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-  if (args.includes('--only') && args.includes('--changed')) {
-    console.error('FAIL: --only and --changed pick steps two ways; use one');
+  const pickers = ['--only', '--changed', '--after-base-merge'].filter((flag) => args.includes(flag));
+  if (pickers.length > 1) {
+    console.error(`FAIL: ${pickers.join(' and ')} pick steps different ways; use one`);
     process.exit(2);
   }
-  if (args.includes('--changed')) {
+  const argument = (flag, fallback) => { const next = value(flag); return next && !next.startsWith('--') ? next : fallback; };
+  const select = (range) => selectGroups(changedFiles(range), RULES, fileChecks(range));
+  const run = (selection) => {
+    const names = selection.full ? STEPS.map((s) => s.name) : stepsFor(STEPS, selection.groups);
+    console.log(`${names.length} of ${STEPS.length} steps: ${names.join(', ')}`);
+    return STEPS.filter((s) => names.includes(s.name));
+  };
+  if (pickers.length) {
     for (const rule of RULES) {
       for (const group of rule.groups) {
         if (group !== '*' && !(group in GROUPS)) throw new Error(`scope-map.mjs: "${rule.glob}" names unknown group "${group}". Groups: ${Object.keys(GROUPS).join(', ')}`);
       }
     }
-    const next = value('--changed');
-    const base = next && !next.startsWith('--') ? next : 'origin/develop';
-    const selection = selectGroups(changedFiles(base), RULES, fileChecks(base));
+  }
+  if (args.includes('--changed')) {
+    const base = argument('--changed', 'origin/develop');
+    const selection = select(base);
     for (const line of describePlan(selection, base)) console.log(line);
-    const names = selection.full ? STEPS.map((s) => s.name) : stepsFor(STEPS, selection.groups);
-    console.log(`${names.length} of ${STEPS.length} steps: ${names.join(', ')}`);
-    return STEPS.filter((s) => names.includes(s.name));
+    return run(selection);
+  }
+  // --after-base-merge [<merge commit>]: after a clean merge of develop into the piece, only a group that both the piece's
+  // own changes and what the merge brought in can affect needs a rerun; each side alone was verified before.
+  if (args.includes('--after-base-merge')) {
+    const merge = argument('--after-base-merge', 'HEAD');
+    let mine, theirs;
+    try { [mine, theirs] = mergeParents(merge); }
+    catch (e) { console.error(`FAIL: ${e.message}`); process.exit(2); }
+    const piece = select(`${theirs}..${merge}`);
+    const brought = select(`${mine}..${merge}`);
+    console.log('the piece:');
+    for (const line of describePlan(piece, `${theirs.slice(0, 9)}..${merge}`)) console.log(`  ${line}`);
+    console.log('what the merge brought in:');
+    for (const line of describePlan(brought, `${mine.slice(0, 9)}..${merge}`)) console.log(`  ${line}`);
+    const selection = overlap(piece, brought, Object.keys(GROUPS));
+    console.log(selection.full ? 'both sides need the full pass' : `groups both sides affect: ${selection.groups.join(', ') || '(none): running sign-in only'}`);
+    return run(selection);
   }
   // --only a,b runs those steps in list order, e.g. --only sign-in,sidebar-order.
   const only = value('--only') ?? null;
@@ -326,8 +283,8 @@ async function main() {
   const args = process.argv.slice(2);
   // --plan needs no stack: it prints the selection and stops (--plan alone means --changed).
   if (args.includes('--plan')) {
-    const planned = selectSteps(args.includes('--changed') || args.includes('--only') ? args : [...args, '--changed']);
-    if (!args.includes('--changed')) console.log(`${planned.length} of ${STEPS.length} steps: ${planned.map((s) => s.name).join(', ')}`);
+    const planned = selectSteps(['--changed', '--only', '--after-base-merge'].some((f) => args.includes(f)) ? args : [...args, '--changed']);
+    if (args.includes('--only')) console.log(`${planned.length} of ${STEPS.length} steps: ${planned.map((s) => s.name).join(', ')}`);
     return;
   }
   await doctor();
@@ -379,7 +336,7 @@ async function main() {
   }
 
   if (failed) {
-    for (const steps of [baseProbe, listings, ours, leads, offered, buyersWaiting, events, listingMedia, posts, decisions, brokers, deals, fee, variables, leadLifecycle, views, reports, pulse, nurture, referrals, buyerMoney, whatsapp]) {
+    for (const steps of [baseProbe, ...Object.values(GROUPS).filter((g) => g.cleanup)]) {
       await steps.cleanup().then(() => console.log('     removed the probe records of the failed run'), (e) => console.log(`     could not remove the probe records: ${e.message}`));
     }
   }
