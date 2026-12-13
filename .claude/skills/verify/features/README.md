@@ -12,6 +12,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [offered.md](offered.md) - الترشيحات: which listing was proposed to which buyer, when, and the answer; a buyer is never matched again to a listing proposed to them. Driven by `offered.mjs`.
 - [buyers-waiting.md](buyers-waiting.md) - مستنيين ده: how many buyers wait on a listing or property, from their open matches, on its page. Driven by `buyers-waiting.mjs`.
 - [pulse.md](pulse.md) - النبض and جديد on اليوم: the live event feed (a private module's events never show) and the strip of listings made or listed in the last 48 h, live, per-user seen, with شافه on a listing. Driven by `pulse.mjs`.
+- [running.md](running.md) - شغال دلوقتي on اليوم: every background job run going on now, live, with its step, progress and heartbeat, red when it stops beating, and أوقف on the jobs that stop between their units; every job registered in the module contract. Driven by `running.mjs`.
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
 - [posts.md](posts.md) - the post helper: files dropped on a listing become checked media and draft posts on اليوم, published to the Facebook Page in one click. Driven by `posts.mjs` against a stand-in Graph API.
 - [brokers.md](brokers.md) - calls on a person, broker likelihood from the different flats a poster posts, the السماسرة view, the person role fields and جابه on a listing. Driven by `brokers.mjs`.

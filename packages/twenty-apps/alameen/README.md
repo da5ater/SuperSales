@@ -136,6 +136,45 @@ badge on the board is not built (it needs a field a job flips).
 Hooks, not built: a desktop notification for a listing from the realtor line (#90, B18) reads the same
 `listing.created` events and plugs in next to the strip; the morning brief (slice 7) reads the strip's route.
 
+## Running now (شغال دلوقتي)
+
+B17 slice 4's "Now" list (#101). Every module's contract declares its `jobs` (`src/command-center/contract.ts`):
+an Arabic label, what it runs (a logic function's universalIdentifier, or a named process outside Twenty), its
+lane (`hidden` for the per-edit triggers: too short for a card, and never tracked), whether it can `stop`, and
+its `heartbeatSeconds`. The `system` module (النظام, private) holds what runs outside Twenty: the box's
+alameen-backup timer and the desktop shell's sidecars. `manifest.spec.ts` runs `unregisteredJobs()`
+(`src/command-center/jobs.ts`) on the real build and repo: every cron or trigger function and every process that
+`src/command-center/processes.ts` finds (systemd units written by `alameen/server/*.sh`, the files in
+`packages/alameen-desktop/sidecar/`, the sidecars `src-tauri/src/sidecar.rs` spawns) must be exactly one job, and
+every job must run something that exists. `jobs.spec.ts` plants an unregistered cron function, sidecar file, timer
+and spawn and sees each caught.
+
+`tracked()` (`src/running/track.ts`) wraps every shown job's function. It keeps one `jobRun` row (التشغيلات, not
+in the menu) per job, or per listing or post for post-upload and post-publish, under an id from the job, so a new
+run overwrites the last one: RUNNING at start (restored from the trash first), `heartbeatAt` every
+heartbeatSeconds, the job's step line and progress at most once a second (the last one always written), then
+DONE, STOPPED or FAILED with the error, which is rethrown. Every write after the start is guarded on the run's
+startedAt, so an older overlapping run never writes over a newer one. A tracker write that fails is logged and
+never fails the job. listing-readiness and media-file are tracked on their nightly run only.
+
+The widget `running-now.front-component.tsx` sits between جديد and القرارات. `POST /s/running` answers every
+RUNNING row and the FAILED or STOPPED ones of the last 10 minutes, each with its job's spec; a row of a job no
+module declares is still shown, under its own name. The widget hears jobRun on Twenty's event stream and reloads
+on each event and on reconnect; a one-second tick only ages the heartbeats. A RUNNING run with no beat for twice
+its heartbeat shows red (مش بيرد). Stop is cooperative and for this run only: أوقف shows on a job with
+`stop: true` (match between batches, person-merge between clusters, broker between 200-person writes,
+post-upload between files), `POST /s/running/stop { id, startedAt }` writes stopRequestedAt and the user's name
+on that run only if it is the run the person saw and still running, and the job ends STOPPED at its next check.
+The next scheduled tick runs again as usual; kill switches that keep a job off are slice 4's later part. A job
+that finished before it looked is DONE. match-nightly takes `holdSeconds` (at most 60) for verify.
+
+A process outside Twenty plugs in the same way: register it as a `{ process: '<name>' }` job (in `system`, or its
+own module), and have it write its jobRun row through the REST API in the same shape: id uuidv5 of
+`jobRun.<module>.<jobKey>` under the app id, status RUNNING with startedAt and heartbeatAt, a beat every
+heartbeatSeconds that reads back stopRequestedAt, then DONE, FAILED or STOPPED with finishedAt. The group watcher
+and Vivia's chat are not built and not registered; each lands with its job entry and the discovery path that
+finds it.
+
 ## Post helper (البوست)
 
 #99: the brother drops his edited photos and videos on a listing's ارفع ملفات البوست field (its البيانات card and
