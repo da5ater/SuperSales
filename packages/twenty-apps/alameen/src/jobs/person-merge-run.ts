@@ -29,6 +29,7 @@ import {
   planMerges,
 } from 'src/jobs/person-merge';
 import { keySuffixes, phoneKeys, type Phones } from 'src/jobs/phone';
+import { NO_RUN, type Run } from 'src/running/track';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -501,12 +502,15 @@ const sweep = async (ctx: Context, failed: MergeSummary['failed']) => {
 };
 
 // `since` null: every live person (nightly). Otherwise people changed since then and whoever shares a phone with
-// them. At most `maxClusters` merges per run, and none started after `budgetMs`.
+// them. At most `maxClusters` merges per run, and none started after `budgetMs` or once someone pressed أوقف on
+// شغال دلوقتي (a cluster in flight finishes; its steps repeat safely anyway).
 export const runPersonMerge = async (
   api: Api,
   { now, since, maxClusters, budgetMs }: { now: Date; since: Date | null; maxClusters: number; budgetMs: number },
+  run: Run = NO_RUN,
 ): Promise<MergeSummary> => {
   const started = Date.now();
+  run.step('بدور على الأرقام المكررة');
   const objects = (await api.metadata<{ objects: { edges: { node: MetaObject }[] } }>(META_QUERY)).objects.edges.map((e) => e.node);
   const refs = discoverPersonRefs(objects);
   const { fields, unread } = personFields(objects);
@@ -554,8 +558,9 @@ export const runPersonMerge = async (
   const settledBefore = now.getTime() - SETTLE_MINUTES * 60_000;
   let merged = 0;
   let done = 0;
-  for (const plan of plans) {
-    if (done >= maxClusters || Date.now() - started > budgetMs) break;
+  for (const [index, plan] of plans.entries()) {
+    if (done >= maxClusters || Date.now() - started > budgetMs || run.stopRequested) break;
+    run.step(`بدمج ${index + 1} من ${plans.length}`, (index / plans.length) * 100);
     const members = [plan.keeperId, ...plan.duplicateIds];
     if (members.some((id) => Date.parse(people.get(id)!.updatedAt) > settledBefore)) {
       summarySkipped.push({ ids: members, keys: plan.keys, reason: 'settling' });
@@ -568,7 +573,7 @@ export const runPersonMerge = async (
       failed.push({ keeperId: plan.keeperId, duplicateIds: plan.duplicateIds, error: error instanceof Error ? error.message : String(error) });
     }
   }
-  const swept = Date.now() - started > budgetMs ? 0 : await sweep(ctx, failed);
+  const swept = Date.now() - started > budgetMs || run.stopRequested ? 0 : await sweep(ctx, failed);
 
   return {
     clusters: plans.length,

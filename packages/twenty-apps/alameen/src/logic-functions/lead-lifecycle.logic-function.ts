@@ -1,5 +1,6 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
+import { crm } from 'src/command-center/modules/crm.module';
 import { firstReplies, leadsReminded, type RemindedRow } from 'src/command-center/crm/lead-events';
 import { emitFromJob } from 'src/command-center/emit';
 import { LOGIC_FUNCTION_B6C, uid } from 'src/ids';
@@ -16,6 +17,7 @@ import {
   silentDays,
   type LeadPerson,
 } from 'src/jobs/lead-lifecycle';
+import { tracked } from 'src/running/track';
 
 type PersonRow = {
   id: string;
@@ -188,7 +190,7 @@ export default defineLogicFunction({
   name: 'lead-lifecycle',
   description: 'Daily: remind about quiet leads (nudge, escalation, close), settle old reminders, fill first-reply times',
   timeoutSeconds: 120,
-  handler,
+  handler: tracked(crm, 'leadLifecycle', handler),
   // 06:15 worker local time, 15 minutes after listing-freshness: the reminders are there in the morning.
   cronTriggerSettings: { pattern: '15 6 * * *' },
 });

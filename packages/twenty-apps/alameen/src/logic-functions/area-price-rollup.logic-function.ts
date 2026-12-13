@@ -1,8 +1,10 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
+import { crm } from 'src/command-center/modules/crm.module';
 import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi, egpAmount, egpMoney, type Money } from 'src/jobs/api';
 import { planRollup, WINDOW_DAYS, type DealType, type PriceUnit } from 'src/jobs/market';
+import { tracked } from 'src/running/track';
 
 // Nightly: each Area's median sale price per m² over the last 180 days (sightings and our own sales), then each Property's market
 // estimate (median × size) and each sale Listing's gap to it. Writes only values that changed.
@@ -88,7 +90,7 @@ export default defineLogicFunction({
   // update, so a first run over thousands of rows can pass two minutes. 900 s is Twenty's maximum; a run
   // cut short still converges, since the next one writes only what is still out of date.
   timeoutSeconds: 900,
-  handler,
+  handler: tracked(crm, 'areaPriceRollup', handler),
   // 01:00 worker local time: the desktop's own clock.
   cronTriggerSettings: { pattern: '0 1 * * *' },
 });

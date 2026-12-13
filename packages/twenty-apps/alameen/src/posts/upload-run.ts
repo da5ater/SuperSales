@@ -8,6 +8,7 @@ import { type NewMedia, type OpenDraft, planDrafts } from 'src/posts/draft';
 import { fileType, mediaName, openFile, uploadStream } from 'src/posts/files';
 import { createMp4Probe } from 'src/posts/mp4-probe';
 import { photoIssues, videoIssues } from 'src/posts/specs';
+import { NO_RUN, type Run } from 'src/running/track';
 import { buildViviaContext, viviaInput, viviaQuery } from 'src/vivia/context';
 
 // The brother's upload (#99): files dropped on a listing's ارفع ملفات البوست field become Media (edited,
@@ -134,7 +135,8 @@ export const buildDrafts = async (api: Api, listingId: string) => {
   return { created: plan.create.length, extended: extended.length };
 };
 
-export const handleUpload = async (api: Api, listingId: string) => {
+// Stops between files once someone pressed أوقف: the files not reached stay in the field for the next upload.
+export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RUN) => {
   const started = Date.now();
   const read = async () =>
     (
@@ -144,7 +146,9 @@ export const handleUpload = async (api: Api, listingId: string) => {
   const staged = listing?.postUpload ?? [];
 
   const outcomes: FileOutcome[] = [];
-  for (const file of staged) {
+  for (const [index, file] of staged.entries()) {
+    if (run.stopRequested) break;
+    run.step(`بجهز ملف ${index + 1} من ${staged.length}`, (index / staged.length) * 100);
     try {
       outcomes.push(await ingestFile(api, listingId, file));
     } catch (error) {

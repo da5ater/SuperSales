@@ -5,6 +5,7 @@ import { vivia } from 'src/command-center/modules/vivia.module';
 import { LOGIC_FUNCTION_B9 } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { runReadiness } from 'src/jobs/readiness-run';
+import { tracked } from 'src/running/track';
 
 // Readiness of a listing whose own inputs changed, and nightly of every listing: the night run is what marks
 // a listing unconfirmed when its 30 days pass with no event, and repairs any missed one.
@@ -23,7 +24,7 @@ export default defineLogicFunction({
   name: 'listing-readiness',
   description: 'Recompute a listing\'s Vivia readiness when its price, property or confirmation changes, and every listing nightly',
   timeoutSeconds: 120,
-  handler,
+  handler: tracked(vivia, 'listingReadiness', handler, { only: (payload) => !payload.recordId }),
   databaseEventTriggerSettings: reactionSettings(vivia.reactions.listingReadiness),
   // 06:10 worker local time, after listing-freshness.
   cronTriggerSettings: { pattern: '10 6 * * *' },
