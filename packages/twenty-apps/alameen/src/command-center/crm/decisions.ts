@@ -144,7 +144,9 @@ const readMatches = async (api: Api): Promise<DecisionItem[]> => {
      sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`,
     '{ status: { eq: NEW } }',
   );
-  return matches.map((match): DecisionItem => {
+  // A trashed buyer, listing or sighting reads back as null: that match has nobody or nothing left to offer.
+  const live = matches.filter((match) => match.buyer !== null && (match.listing !== null || match.sighting !== null));
+  return live.map((match): DecisionItem => {
     const offer = match.listing?.name ?? match.sighting?.name ?? '';
     const buyer = fullName(match.buyer?.name ?? null);
     return {

@@ -240,3 +240,18 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs), with the app files only this feature reads.
+const APP = 'packages/twenty-apps/alameen/src';
+export const group = {
+  name: 'person-merge',
+  order: 230,
+  steps: personMergeSteps,
+  scope: [
+    { glob: `${APP}/jobs/{phone,person-merge,person-merge-run}.ts`, why: 'one person per phone' },
+    { glob: `${APP}/logic-functions/person-merge-{recent,nightly}.logic-function.ts`, why: 'the merge jobs' },
+    { glob: `${APP}/command-center/crm/merge-events.ts`, why: 'the merge event line' },
+    { glob: `${APP}/fields/person-merged-{into,from}.field.ts`, why: 'the merged-into link' },
+    { glob: '.claude/skills/verify/tabs.mjs', why: 'person-merge.mjs imports the record-tab helpers' },
+  ],
+};

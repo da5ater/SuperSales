@@ -46,4 +46,4 @@ Preconditions: `up.sh` finished (it runs `alameen/dev/app.sh`), `verify.mjs --do
 - Twenty's own UI strings (New, Add New, Filter, True) stay English for a user whose locale is English; every label of our objects is Arabic whatever the locale.
 - Names mix Arabic and digits, so they render with the digits on the left; that is Twenty's rendering, not ours.
 - A job's result reaches the UI only after it runs: on the dev stack wait for its cron or run it now (SKILL.md, "The app's jobs"). The verify steps run it now.
-- A changed app needs a version bump in `packages/twenty-apps/alameen/package.json`; `app.sh` refuses to republish the same version with different content.
+- A changed app needs no version bump: on a dev stack `app.sh` publishes the next `x.y.z-dev.N` itself (`alameen/dev/app-version.mjs`). Only the release bumps `version` in `packages/twenty-apps/alameen/package.json`; the box refuses a changed app at the same version.

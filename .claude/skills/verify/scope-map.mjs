@@ -1,5 +1,5 @@
 // What `verify.mjs --changed` runs: each changed path's first matching row gives the step groups it can affect.
-// Groups are the keys of GROUPS in verify.mjs (one per features/*.md). `'*'` means the full pass, for code every
+// Groups are `people` and the modules groups.mjs finds (one per features/*.md). `'*'` means the full pass, for code every
 // group stands on. A path no row matches also means the full pass, so a new file is never silently skipped.
 //
 // How the rows were made: each feature's step file says which objects it writes and reads, which jobs it runs,
@@ -8,7 +8,9 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, PM person-merge.
+// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp.
+import { MODULES } from './groups.mjs';
+
 const L = 'listings';
 const O = 'make-it-ours';
 const LD = 'leads';
@@ -31,7 +33,6 @@ const NU = 'nurture';
 const RF = 'referrals';
 const BM = 'buyer-money';
 const WA = 'whatsapp';
-const PM = 'person-merge';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -82,21 +83,19 @@ export const RULES = [
   row('**/.gitignore', [], 'ignore list'),
 
   // The verify skill. verify.mjs and api.mjs sit under every step.
-  // A new feature adds a step module, its import and its entry in GROUPS; that registration alone changes no other group.
+  // A new feature's step module registers itself (groups.mjs); older branches that still register in verify.mjs
+  // change no other group by that alone.
   { ...row(`${VERIFY}/verify.mjs`, [ALL], 'runs every step'), registersOnly: true },
+  row(`${VERIFY}/groups.mjs`, [ALL], 'finds every step module'),
   row(`${VERIFY}/api.mjs`, [ALL], 'every step file imports it'),
   row(`${VERIFY}/scope.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
   row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE], 'the queue helpers those step files import'),
-  row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, PM], 'the record-tab helpers those step files import'),
+  row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
-  row(`${VERIFY}/make-it-ours.mjs`, [O], 'its own steps'),
-  row(`${VERIFY}/lead-lifecycle.mjs`, [LL], 'its own steps'),
-  row(`${VERIFY}/nurture.mjs`, [NU], 'its own steps'),
-  ...['listings', 'leads', 'offered', 'events', 'decisions', 'brokers', 'deals', 'fee', 'variables', 'views', 'reports', 'rtl', 'posts', 'pulse', 'buyers-waiting', 'referrals', 'buyer-money', 'whatsapp', 'person-merge'].map((group) =>
-    row(`${VERIFY}/${group}.mjs`, [group], 'its own steps'),
-  ),
+  // Each step module registered in groups.mjs runs its own group.
+  ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
   row('.claude/**', [], 'agent config and other skills'),
 
@@ -134,8 +133,6 @@ export const RULES = [
   row(`${SRC}/logic-functions/lead-lifecycle.logic-function.ts`, [LL, DC, EV, PU, L, O], 'the reminder chain'),
   row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW], 'matching, and the decision and event lines it feeds'),
   row(`${SRC}/jobs/buyers-waiting.ts`, [BW], 'who waits on a listing or property'),
-  row(`${SRC}/jobs/{phone,person-merge,person-merge-run}.ts`, [PM], 'one person per phone'),
-  row(`${SRC}/logic-functions/person-merge-{recent,nightly}.logic-function.ts`, [PM], 'one person per phone'),
   row(`${SRC}/logic-functions/match-{recent,nightly}.logic-function.ts`, [LD, OF, EV, DC, VW, BM, BW], 'matching'),
   row(`${SRC}/logic-functions/buyers-waiting.logic-function.ts`, [BW], 'the مستنيين ده route'),
   row(`${SRC}/jobs/readiness-run.ts`, [LM, DC, PS], 'the readiness checklist'),
@@ -159,7 +156,6 @@ export const RULES = [
   row(`${SRC}/command-center/crm/fee-decisions.ts`, [O, LD, OF, DC, FE], 'the booked-without-a-fee decision, imported by the CRM decisions'),
   row(`${SRC}/command-center/crm/lead-decisions.ts`, [O, LD, OF, LL, DC], 'the reminder-chain decisions'),
   row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW], 'CRM event lines, reported by matching, freshness and the stage trigger'),
-  row(`${SRC}/command-center/crm/merge-events.ts`, [PM], 'the person merge event line, reported by the merge jobs'),
   row(`${SRC}/command-center/crm/lead-events.ts`, [L, O, EV, PU, LL, DC], 'reminder-chain event lines'),
   row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW], 'wording shared by CRM event lines and decisions'),
   row(`${SRC}/command-center/posts/**`, [PS, DC], 'post decisions'),
@@ -189,7 +185,6 @@ export const RULES = [
   row(`${SRC}/fields/person-{whatsapp-consent-at,whatsapp-consent-how,in-leads-group,on-broadcast-list}.field.ts`, [WA], 'WhatsApp consent and lists'),
   row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC, NU], 'lead lifecycle fields'),
   row(`${SRC}/fields/person-{nurture-group,last-contact-at,nurture-due-at}.field.ts`, [NU], 'nurture fields'),
-  row(`${SRC}/fields/person-merged-{into,from}.field.ts`, [PM], 'the merged-into link'),
   row(`${SRC}/fields/{person-money-readiness,person-sell-first-lead,buyers-waiting-on-sale-on-person,person-viewing-mode,person-down-payment-affordable,person-installment-years-needed}.field.ts`, [BM, LD], 'buyer money fields on the العميل tab'),
   row(`${SRC}/fields/call-objections.field.ts`, [LL, DC, LD], 'objections on a call'),
   row(`${SRC}/fields/task-kind.field.ts`, [L, O, DC, LL], 'what a task is for'),
@@ -250,3 +245,7 @@ export const RULES = [
   row(`${SRC}/navigation-menu-items/{proposals,wishes}.navigation-menu-item.ts`, [O, OF, LD], 'the menu'),
   row(`${SRC}/navigation-menu-items/variables.navigation-menu-item.ts`, [O, VR], 'the menu'),
 ];
+
+// A step module's own `scope` rows (groups.mjs): files that can affect its group, added to what the rows above give.
+// A new feature puts the files only it reads there, so it edits no line of this map.
+RULES.push(...MODULES.flatMap((m) => (m.scope ?? []).map(({ glob, why }) => ({ glob, groups: [m.name], why, adds: true }))));

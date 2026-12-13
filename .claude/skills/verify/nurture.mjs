@@ -142,3 +142,6 @@ export const nurtureSteps = ({ FRONT, SERVER, DEV, shot }) => {
   steps.cleanup = removeProbes;
   return steps;
 };
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+export const group = { name: 'nurture', order: 190, steps: nurtureSteps };

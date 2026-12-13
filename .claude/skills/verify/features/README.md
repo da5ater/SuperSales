@@ -28,4 +28,4 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [whatsapp.md](whatsapp.md) - WhatsApp consent (day and how) and membership of the leads-only group and the broadcast list on a person, and the واتساب view. Driven by `whatsapp.mjs`.
 - [rtl.md](rtl.md) - Arabic by default, right to left, `<bdi>` around names, the English verify login. Driven by `rtl.mjs`; screenshots by `rtl-shots.mjs`.
 
-Add a file here when a piece adds a feature, and add matching steps to `STEPS` in `verify.mjs`.
+Add a file here when a piece adds a feature, with its steps in a new step module that registers itself (`export const group`, see the verify SKILL.md).
