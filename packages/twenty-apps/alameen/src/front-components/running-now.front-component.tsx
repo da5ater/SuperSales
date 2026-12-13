@@ -47,12 +47,18 @@ const RunningNow = () => {
   // When this tab last heard an event on each run, on this tab's clock.
   const [heard, setHeard] = useState<ReadonlyMap<string, number>>(new Map());
 
+  // Reloads follow events, so a route that keeps failing would raise a snackbar per beat: one per streak.
+  const failing = useRef(false);
+
   const load = useCallback(async () => {
     try {
       const answer = await callRoute<{ now: string; runs: RunCard[] }>('/running', {});
+      failing.current = false;
       setSkew(Date.parse(answer.now) - Date.now());
       setRuns(answer.runs);
     } catch (error) {
+      if (failing.current) return;
+      failing.current = true;
       enqueueSnackbar({ message: `مقدرتش أحمل اللي شغال: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
     }
   }, []);
