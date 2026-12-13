@@ -1,7 +1,7 @@
 // The local sorter: phrase rules over Egyptian Arabic, no network. It stands in for the AI provider when no key
 // is set, and is the yardstick the provider is measured against (src/groups/eval.ts). Every phrase below is
 // written as people write it and normalised the same way as the post, so spelling variants meet.
-import { type PaymentMode, type PostLabel, type PropertyType, type Sorted, type Sorter, type WishFields } from 'src/groups/sort';
+import { budgetRange, type PaymentMode, type PostLabel, type PropertyType, type Sorted, type Sorter, type WishFields } from 'src/groups/sort';
 import { QIRAT_M2 } from 'src/jobs/market';
 
 const FEDDAN_M2 = 24 * QIRAT_M2;
@@ -23,9 +23,11 @@ export const normalize = (text: string): string =>
     .trim();
 
 const LETTER = '\\u0600-\\u06FFa-z0-9';
+// An Area's name is data: a bracket or a dot in it matches itself.
+const escape = (form: string) => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // One of `forms` as a word: an Arabic prefix (و ف ب ل ال لل بال وال) may lead it, no letter may follow.
 const words = (...forms: string[]) =>
-  new RegExp(`(?:^|[^${LETTER}])(?:و|ف|ب|ل|ال|لل|بال|وال|فال)?(?:${forms.map(normalize).join('|')})(?![${LETTER}])`);
+  new RegExp(`(?:^|[^${LETTER}])(?:و|ف|ب|ل|ال|لل|بال|وال|فال)?(?:${forms.map((form) => escape(normalize(form))).join('|')})(?![${LETTER}])`);
 // A phrase anywhere, as written.
 const phrase = (...forms: string[]) => new RegExp(forms.map(normalize).join('|'));
 
@@ -184,7 +186,8 @@ export const wishOf = (raw: string, areaNames: readonly string[]): WishFields | 
   const text = normalize(raw);
   const types = propertyTypes(text);
   const areas = areasIn(text, areaNames);
-  const money = budget(text);
+  const found = budget(text);
+  const money = budgetRange(found.budgetMin, found.budgetMax);
   // A post that only asks for a broker's number names nothing to look for.
   if (!types.length && !areas.length && money.budgetMax === null) return null;
   return {

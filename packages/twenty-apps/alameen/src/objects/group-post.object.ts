@@ -1,4 +1,4 @@
-import { defineObject, FieldType } from 'twenty-sdk/define';
+import { defineObject, FieldType, NumberDataType } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, manyToOne, nullable, options } from 'src/fields';
 import { GROUP, GROUP_POST, WISH, WISH_B15 } from 'src/ids';
@@ -91,6 +91,18 @@ export default defineObject({
         ['NONE', 'مش محتاج', 'gray'],
       ]),
     },
+    {
+      // group-sort counts the runs that failed on this post; the third labels it كلام تاني with sortedBy `failed`.
+      universalIdentifier: F.sortFailures,
+      name: 'sortFailures',
+      type: FieldType.NUMBER,
+      label: 'مرات الفرز اللي فشلت',
+      icon: 'IconAlertTriangle',
+      isNullable: false,
+      defaultValue: 0,
+      universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
+    },
+    nullable(F.sortError, 'sortError', FieldType.TEXT, 'سبب فشل الفرز', 'IconBug'),
     ...arabicDefaultFields(F),
   ],
 });

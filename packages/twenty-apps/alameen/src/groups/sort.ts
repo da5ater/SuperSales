@@ -47,6 +47,15 @@ const amount = (value: unknown, field: string): number | null => {
   return number > 0 ? number : null;
 };
 
+// A budget outside 1,000 to 10,000,000,000 EGP is a misread (a phone number, a typo), not a budget: dropped, so the
+// wish matches more widely and its money still fits Twenty's amountMicros. A reversed range is put in order.
+export const MIN_BUDGET = 1_000;
+export const MAX_BUDGET = 10_000_000_000;
+export const budgetRange = (budgetMin: number | null, budgetMax: number | null): { budgetMin: number | null; budgetMax: number | null } => {
+  const [min, max] = [budgetMin, budgetMax].map((value) => (value !== null && value >= MIN_BUDGET && value <= MAX_BUDGET ? value : null));
+  return min !== null && max !== null && min > max ? { budgetMin: max, budgetMax: min } : { budgetMin: min, budgetMax: max };
+};
+
 const strings = (value: unknown, field: string): string[] => {
   if (value === null || value === undefined) return [];
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) return fail(`${field} is not a list of strings`);
@@ -67,8 +76,7 @@ const parseWish = (raw: unknown, areaNames: readonly string[] | null): WishField
     dealType,
     propertyTypes: [...new Set(propertyTypes)],
     areaNames: [...new Set(areaNames ? names.filter((name) => areaNames.includes(name)) : names)],
-    budgetMax: amount(raw.budgetMax, 'budgetMax'),
-    budgetMin: amount(raw.budgetMin, 'budgetMin'),
+    ...budgetRange(amount(raw.budgetMin, 'budgetMin'), amount(raw.budgetMax, 'budgetMax')),
     paymentMode,
     sizeM2: amount(raw.sizeM2, 'sizeM2'),
   };

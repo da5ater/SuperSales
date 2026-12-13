@@ -158,7 +158,8 @@ B15 slice 1 (#77). Posts from the Facebook groups around Desouk come in through 
 `{ group: { link, name? }, posts: [{ postId, text, postedAt?, authorLink? }] }` (`src/groups/ingest.ts`, checked at the
 edge, up to 500 posts). A Group (جروب, الجروبات) is made by its first post, under an id from its link, and each post is a
 Group post (بوست جروب, menu بوستات الجروبات) under an id from Facebook's post id, so the same body sent twice creates
-nothing: the answer is `{ created, skipped }`. The only thing kept about a poster is their profile link (#49): no name,
+nothing: the answer is `{ created, skipped }`. A group
+found only in the trash was removed on purpose: none of its posts are kept, and the answer adds `groupTrashed: true`. The only thing kept about a poster is their profile link (#49): no name,
 no phone, and no Person is ever made or linked from a group post. No watcher yet: a later slice reads the groups and
 calls the route; نرد إزاي (رد علني, رسايل بس by default since #100, متردش) and بنتابعه are already on the group.
 
@@ -167,14 +168,17 @@ into طلب, عرض, سمسار or كلام تاني. The sorter is the AI provi
 `AI_MODEL` are all set (any gateway that speaks OpenAI's `/chat/completions` with a JSON answer, `src/groups/llm.ts`), and
 the local rules otherwise (`src/groups/rules.ts`: Egyptian Arabic phrases, budgets such as ٥ مليون, 5م, مليون ونص and
 500 ألف, types, the Area records' names, cash or installments, size). A model's answer is parsed at the boundary
-(`parseSorted`); a post it fails on stays unsorted, is counted as `failed` in the run's summary and is tried again. A
+(`parseSorted`), and a budget outside 1,000 to 10,000,000,000 EGP is dropped (a reversed range is put in order). Each
+post is sorted and written on its own: one that fails, in the sorter or in its wish's writes, stays unsorted with مرات
+الفرز اللي فشلت one higher and سبب فشل الفرز, is counted as `failed` in the run's summary and is tried again; the third
+failure labels it كلام تاني with sortedBy `failed` (`gaveUp` in the summary), so it leaves the unsorted queue. A
 request becomes a Wish (status شغال, no buyer, notes the post's link, name a short line such as «أرض في شارع الجيش لحد 5
 مليون») with its WishArea rows, under ids from the post id; its top three offers come from `matchFit` against the live
 listings and sightings, and the post gets its reply template (رقم سمسار when it asks for a broker, عندنا مطابق with
 matches, مفيش مطابق without: "هسأل الناس اللي معايا"), the drafted reply with our WhatsApp link (`WHATSAPP_NUMBER`,
-`https://wa.me/<number>?text=كود G-xxxxxx`; empty, the draft says the number is missing), its code G- and six hex digits
-of its id, and الرد مستني رد (مش محتاج when the group is متردش). The event `groups.request.wished` reports each wish;
-the CRM's `wish.created` trigger reports it too. The group's wishes match nothing in the match jobs: a Wish with no buyer
+`https://wa.me/<number>?text=كود G-xxxxxxxx`; empty, the draft says the number is missing), its code G- and eight hex
+digits of its id, and الرد مستني رد (مش محتاج when the group is متردش). The CRM's `wish.created` trigger reports each
+wish; the groups module has no event of its own. The group's wishes match nothing in the match jobs: a Wish with no buyer
 never gets a Match. Other labels record only what the sorter said; a listing post becoming a Sighting and a broker's an
 Office come in a later slice.
 

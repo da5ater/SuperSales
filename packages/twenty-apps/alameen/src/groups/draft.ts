@@ -9,8 +9,9 @@ export type ReplyTemplate = 'MATCH' | 'BROKER' | 'NO_MATCH';
 export const chooseTemplate = (sorted: Pick<Sorted, 'wantsBroker'>, matches: number): ReplyTemplate =>
   sorted.wantsBroker ? 'BROKER' : matches > 0 ? 'MATCH' : 'NO_MATCH';
 
-// G- and the first six hex digits of the post's row id: short enough to type into WhatsApp.
-export const sourceCode = (postRowId: string) => `G-${postRowId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+// G- and the first eight hex digits of the post's row id: short enough to type into WhatsApp, and four billion
+// codes, so two posts sharing one is not a worry.
+export const sourceCode = (postRowId: string) => `G-${postRowId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 
 // A WhatsApp number as wa.me takes it: digits only, an Egyptian 01xxxxxxxxx with its country code. Null when empty.
 export const whatsappDigits = (number: string | null | undefined): string | null => {

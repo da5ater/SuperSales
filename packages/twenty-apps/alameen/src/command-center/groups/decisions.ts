@@ -35,13 +35,21 @@ const fingerprint = (text: string) => {
   return (hash >>> 0).toString(16);
 };
 
+// A top-match line is "name · price · fit" (sort-run's topMatches); the name is the offer's own and is isolated so
+// its direction cannot reorder the rest. The name may hold " · " itself, so the last two parts are ours.
+const matchLine = (line: string) => {
+  const parts = line.split(' · ');
+  return parts.length < 3 ? isolate(line) : [isolate(parts.slice(0, -2).join(' · ')), ...parts.slice(-2)].join(' · ');
+};
+
 export const requestItem = (post: OpenRequest): DecisionItem => {
   const link = postUrl(post.group?.url?.primaryLinkUrl, post.postId);
+  const wish = (post.wish?.name ?? post.name ?? '').trim();
   return {
     recordId: post.id,
     version: `${post.replyStatus}-${post.template ?? 'none'}-${fingerprint(`${post.draftReply ?? ''}\n${post.topMatches ?? ''}`)}`,
-    line: `طلب في ${isolate(post.group?.name?.trim() || 'جروب')}: ${post.wish?.name ?? post.name ?? ''}`,
-    detail: [...(post.topMatches ? post.topMatches.split('\n') : ['مفيش مطابق دلوقتي']), ...(link ? [link] : [])].join(' · '),
+    line: `طلب في ${isolate(post.group?.name?.trim() || 'جروب')}${wish ? `: ${isolate(wish)}` : ''}`,
+    detail: [...(post.topMatches ? post.topMatches.split('\n').map(matchLine) : ['مفيش مطابق دلوقتي']), ...(link ? [link] : [])].join(' · '),
     money: budget(post.wish?.budgetMax ?? null),
     dueAt: new Date(new Date(post.postedAt ?? post.createdAt).getTime() + REPLY_WITHIN_MS).toISOString(),
     open: { subject: 'groupPost', id: post.id },

@@ -115,7 +115,7 @@ export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
           const broker = await postOf(BROKER);
           if (broker?.template !== 'BROKER' || broker.wishId) throw new Error(`the broker request reads ${JSON.stringify(broker)}`);
           const want = `https://wa.me/2${WHATSAPP}?text=${encodeURIComponent(`كود ${broker.sourceCode}`)}`;
-          if (!/^G-[0-9A-F]{6}$/.test(broker.sourceCode) || !broker.draftReply.includes(want)) throw new Error(`the broker draft reads ${broker.draftReply}`);
+          if (!/^G-[0-9A-F]{8}$/.test(broker.sourceCode) || !broker.draftReply.includes(want)) throw new Error(`the broker draft reads ${broker.draftReply}`);
         },
       },
       {

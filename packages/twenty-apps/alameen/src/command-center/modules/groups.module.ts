@@ -1,4 +1,4 @@
-import { defineModule, event } from 'src/command-center/contract';
+import { defineModule } from 'src/command-center/contract';
 import { GROUPS_DECISIONS } from 'src/command-center/groups/decisions';
 import { LOGIC_FUNCTION_B15 } from 'src/ids';
 
@@ -9,14 +9,8 @@ export const groups = defineModule({
   id: 'groups',
   label: 'الجروبات',
   pulse: 'private',
-  events: {
-    'request.wished': event<{ v: 1; name: string; group: string }>({
-      version: 1,
-      subject: 'wish',
-      source: { jobs: [LOGIC_FUNCTION_B15.groupSort] },
-      line: (p) => `طلب من جروب: ${p.name}`,
-    }),
-  },
+  // No event of its own: the CRM's wish.created reports each wish group-sort makes.
+  events: {},
   commands: {},
   decisions: GROUPS_DECISIONS,
   reactions: {},
@@ -35,8 +29,9 @@ export const groups = defineModule({
     'groupPost.sourceCode',
     'groupPost.topMatches',
     'groupPost.replyStatus', // group-sort: OPEN or NONE at sort time; decisions: رديت, OPEN to REPLIED
+    'groupPost.sortFailures', // group-sort: a run that failed on the post
+    'groupPost.sortError',
     'wish.*', // group-sort: a request's wish, with no buyer
     'wishArea.*', // group-sort: its areas
-    'opsEvent.*', // emit()
   ],
 });

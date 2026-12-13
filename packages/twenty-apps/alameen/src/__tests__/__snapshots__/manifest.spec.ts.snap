@@ -830,6 +830,8 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".objects/groupPost.fields/replyStatus.options/OPEN a6a8988d-9623-5ce0-8aeb-e6d93d639bac",
   ".objects/groupPost.fields/replyStatus.options/REPLIED f56b9641-56ae-55f5-a8ad-ca5cae0c84d8",
   ".objects/groupPost.fields/searchVector cbb21cc6-dc36-5f19-83a8-2cad585e3248",
+  ".objects/groupPost.fields/sortError 355bfc77-c5b6-5ad4-8671-bebd0dc4fdc7",
+  ".objects/groupPost.fields/sortFailures 0479ab4b-5fbb-5235-9b87-82015ff3d894",
   ".objects/groupPost.fields/sortedAt 6902a207-521c-553c-a887-124fcd7522c0",
   ".objects/groupPost.fields/sortedBy 44b29e6a-8fe2-5369-83e5-6d5f9da10cb4",
   ".objects/groupPost.fields/sourceCode 491677e3-ec0d-5a8a-bd8d-cbfeed82f792",

@@ -1,10 +1,10 @@
 // group-sort (B15, #77): the posts not sorted yet, oldest first, through the sorter the AI_* settings select. A
 // request becomes a Wish with no buyer (#49: no Person from a group post) and its areas, gets its top three offers
 // and a drafted reply, and waits on اليوم as a nudge. Other labels only record what the sorter said (a listing
-// becoming a Sighting and a broker an Office come in a later slice). A post the sorter fails on stays unsorted
-// and is tried again next run. Every id comes from Facebook's post id, so a rerun converges.
-import { emitFromJob, eventsOf } from 'src/command-center/emit';
-import { groups } from 'src/command-center/modules/groups.module';
+// becoming a Sighting and a broker an Office come in a later slice). Each post is sorted and written on its own:
+// one that fails, in the sorter or in its writes, keeps its failure count and reason and is tried again next run,
+// and the third failure labels it NOISE (sortedBy `failed`) so it leaves the unsorted queue. Every id comes from
+// Facebook's post id, so a rerun converges.
 import { chooseTemplate, draftReply, egpWords, type ReplyTemplate, sourceCode, wishLine } from 'src/groups/draft';
 import { postUrl } from 'src/groups/ingest';
 import { sorterFromEnv, type AiEnv } from 'src/groups/llm';
@@ -20,11 +20,13 @@ export const SORT_LIMIT = 50;
 // Posts sorted at once: a model takes seconds per post.
 const SORT_CONCURRENCY = 5;
 const TOP_MATCHES = 3;
+export const MAX_SORT_FAILURES = 3;
 
 export type UnsortedPost = {
   id: string;
   postId: string;
   text: string | null;
+  sortFailures: number | null;
   group: { name: string | null; url: { primaryLinkUrl: string | null } | null; replyMode: string } | null;
 };
 
@@ -131,7 +133,14 @@ export const planPost = (
   };
 };
 
-const groupEvent = eventsOf(groups);
+// What a failed post gets: one more failure and why. The last allowed failure takes it off the unsorted queue.
+export const failedUpdate = (post: Pick<UnsortedPost, 'sortFailures'>, error: unknown, now: Date): Record<string, unknown> => {
+  const sortFailures = (post.sortFailures ?? 0) + 1;
+  const sortError = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+  return sortFailures >= MAX_SORT_FAILURES
+    ? { sortFailures, sortError, label: 'NOISE', sortedBy: 'failed', sortedAt: now.toISOString() }
+    : { sortFailures, sortError };
+};
 
 export const runGroupSort = async (
   api: Api,
@@ -141,18 +150,48 @@ export const runGroupSort = async (
   const started = Date.now();
   const { groupPosts } = await api.gql<{ groupPosts: { edges: { node: UnsortedPost }[] } }>(
     `query { groupPosts(first: ${Math.min(Math.max(1, Math.floor(limit)), 200)}, filter: { label: { is: NULL } }, orderBy: [{ postedAt: AscNullsFirst }]) {
-      edges { node { id postId text group { name url { primaryLinkUrl } replyMode } } } } }`,
+      edges { node { id postId text sortFailures group { name url { primaryLinkUrl } replyMode } } } } }`,
   );
   const posts = groupPosts.edges.map((e) => e.node);
-  const summary = { read: posts.length, sorter: '', labels: {} as Record<string, number>, failed: 0, deferred: 0, wishes: 0, wishAreas: 0, eventsFailed: 0, updated: 0 };
+  const summary = { read: posts.length, sorter: '', labels: {} as Record<string, number>, failed: 0, gaveUp: 0, deferred: 0, wishes: 0, wishAreas: 0, updated: 0 };
   if (!posts.length) return { ...summary, apiCalls: api.calls(), ms: Date.now() - started };
 
   const areas = await api.readAll<{ id: string; name: string | null }>('areas', 'id name');
   const areaIds = new Map(areas.flatMap((a) => (a.name ? [[a.name, a.id] as const] : [])));
   const sorter = makeSorter(env, [...areaIds.keys()]);
   summary.sorter = sorter.id;
+  let offers: readonly OfferRow[] | null = null;
 
-  const results: { post: UnsortedPost; sorted: Sorted }[] = [];
+  // The wish and its areas first, the post's label last: a run that stops in between sorts the post again, and
+  // the wish's id is already there.
+  const land = async (post: UnsortedPost, sorted: Sorted) => {
+    const plan = planPost(post, sorted, { sortedBy: sorter.id, now, areaIds, offers: offers ?? [], whatsapp: env.WHATSAPP_NUMBER });
+    // Five posts land at once: each count is added after its await, never read across one.
+    if (plan.planned) {
+      const wishes = await createOnce(api, 'Wish', 'Wishes', [plan.planned.wish]);
+      summary.wishes += wishes;
+      const wishAreas = await createOnce(api, 'WishArea', 'WishAreas', plan.planned.wishAreas);
+      summary.wishAreas += wishAreas;
+    }
+    // No guard on label being empty: Twenty 2.9 builds an `is NULL` filter on an app object's update against the
+    // wrong table (see match-run's nameWishAreas), and two runs at once write the same values.
+    const updated = await api.updateByValue('GroupPost', 'GroupPosts', [{ id: plan.id, value: plan.update }], (data) => data);
+    summary.updated += updated;
+    summary.labels[plan.label] = (summary.labels[plan.label] ?? 0) + 1;
+  };
+
+  const recordFailure = async (post: UnsortedPost, error: unknown) => {
+    summary.failed++;
+    console.error(`group-sort could not sort ${post.postId}: ${error instanceof Error ? error.message : String(error)}`);
+    const update = failedUpdate(post, error, now);
+    try {
+      await api.updateByValue('GroupPost', 'GroupPosts', [{ id: post.id, value: update }], (data) => data);
+      if (update.label) summary.gaveUp++;
+    } catch (writeError) {
+      console.error(`group-sort could not record the failure on ${post.postId}: ${writeError instanceof Error ? writeError.message : String(writeError)}`);
+    }
+  };
+
   for (let i = 0; i < posts.length; i += SORT_CONCURRENCY) {
     // The rest wait for the next run rather than run past the timeout.
     if (Date.now() - started > budgetMs) {
@@ -160,38 +199,20 @@ export const runGroupSort = async (
       break;
     }
     const batch = posts.slice(i, i + SORT_CONCURRENCY);
-    const sorted = await Promise.allSettled(batch.map((post) => sorter.sort(post.text ?? '')));
-    sorted.forEach((result, index) => {
-      if (result.status === 'fulfilled') results.push({ post: batch[index], sorted: result.value });
-      else {
-        summary.failed++;
-        console.error(`group-sort could not sort ${batch[index].postId}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
-      }
-    });
+    const results = await Promise.allSettled(batch.map((post) => sorter.sort(post.text ?? '')));
+    // Read once, when the first wish needs them; a failure here is the run's, not a post's.
+    if (offers === null && results.some((r) => r.status === 'fulfilled' && r.value.label === 'REQUEST' && r.value.wish)) offers = await readLiveOffers(api, now);
+    await Promise.all(
+      batch.map(async (post, index) => {
+        const result = results[index];
+        try {
+          if (result.status === 'rejected') throw result.reason;
+          await land(post, result.value);
+        } catch (error) {
+          await recordFailure(post, error);
+        }
+      }),
+    );
   }
-
-  const offers = results.some((r) => r.sorted.wish) ? await readLiveOffers(api, now) : [];
-  const plans = results.map(({ post, sorted }) => planPost(post, sorted, { sortedBy: sorter.id, now, areaIds, offers, whatsapp: env.WHATSAPP_NUMBER }));
-  const planned = plans.flatMap((plan) => (plan.planned ? [plan.planned] : []));
-
-  // The wish and its areas first, the post's label last: a run that stops in between sorts the post again, and
-  // the wish's id is already there.
-  summary.wishes = await createOnce(api, 'Wish', 'Wishes', planned.map((p) => p.wish));
-  summary.wishAreas = await createOnce(api, 'WishArea', 'WishAreas', planned.flatMap((p) => p.wishAreas));
-  const groupOf = new Map(results.map(({ post }) => [post.id, post.group?.name ?? '']));
-  const { failed } = await emitFromJob(
-    api,
-    plans.flatMap((plan) =>
-      plan.planned
-        ? [groupEvent('request.wished', { subjectId: plan.planned.wish.id, occurredAt: now, dedupeKey: 'groupPost', payload: { v: 1, name: plan.planned.line, group: groupOf.get(plan.id) ?? '' } })]
-        : [],
-    ),
-  );
-  summary.eventsFailed = failed;
-  // Each post has its own values, so one write each (eight at a time). No guard on label being empty: Twenty 2.9
-  // builds an `is NULL` filter on an app object's update against the wrong table (see match-run's nameWishAreas),
-  // and two runs at once write the same values.
-  summary.updated = await api.updateByValue('GroupPost', 'GroupPosts', plans.map((plan) => ({ id: plan.id, value: plan.update })), (data) => data);
-  for (const plan of plans) summary.labels[plan.label] = (summary.labels[plan.label] ?? 0) + 1;
   return { ...summary, apiCalls: api.calls(), ms: Date.now() - started };
 };

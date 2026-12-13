@@ -83,15 +83,20 @@ export const postRows = (body: IngestBody, group: string) =>
     ...(post.authorLink ? { authorLink: { primaryLinkUrl: post.authorLink } } : {}),
   }));
 
-export const runIngest = async (api: Api, raw: unknown, now = new Date()): Promise<{ created: number; skipped: number } | { error: string }> => {
+export type IngestResult = { created: number; skipped: number; groupTrashed?: true } | { error: string };
+
+export const runIngest = async (api: Api, raw: unknown, now = new Date()): Promise<IngestResult> => {
   const body = parseIngest(raw, now);
   if ('error' in body) return body;
   // A group someone made by hand with this link is that group; else the one whose id comes from the link.
   const filter = `{ url: { primaryLinkUrl: { eq: ${JSON.stringify(body.group.url)} } }, ${WITH_DELETED} }`;
-  const [found] = await api.readAll<{ id: string }>('groups', 'id', filter);
-  const group = found?.id ?? groupId(body.group.url);
+  const found = await api.readAll<{ id: string; deletedAt: string | null }>('groups', 'id deletedAt', filter);
+  // Found only in the trash: Mohamed removed the group, so none of its posts are kept.
+  if (found.length && found.every((g) => g.deletedAt)) return { created: 0, skipped: body.posts.length, groupTrashed: true };
+  const live = found.find((g) => !g.deletedAt);
+  const group = live?.id ?? groupId(body.group.url);
   const groupRow = { id: group, name: body.group.name ?? body.group.url, url: { primaryLinkUrl: body.group.url } };
-  if (!found) await createOnce(api, 'Group', 'Groups', [groupRow]);
+  if (!live) await createOnce(api, 'Group', 'Groups', [groupRow]);
   const rows = postRows(body, group);
   const created = await createOnce(api, 'GroupPost', 'GroupPosts', rows);
   return { created, skipped: rows.length - created };

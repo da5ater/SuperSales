@@ -633,6 +633,8 @@ export const GROUP_POST = objectIds('groupPost', [
   'sourceCode',
   'topMatches',
   'replyStatus',
+  'sortFailures',
+  'sortError',
 ]);
 export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
 export const LOGIC_FUNCTION_B15 = {

@@ -4,12 +4,13 @@ import { type Api } from 'src/command-center/contract';
 import { GROUPS_DECISIONS } from 'src/command-center/groups/decisions';
 import { groupId, groupPostId, parseIngest, runIngest } from 'src/groups/ingest';
 import { rulesSorter } from 'src/groups/rules';
-import { runGroupSort } from 'src/groups/sort-run';
+import { MAX_SORT_FAILURES, runGroupSort } from 'src/groups/sort-run';
 import { uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 
 const NOW = new Date('2026-12-13T10:00:00Z');
 const ARMY = 'a1a00000-0000-4000-8000-000001000002';
+const ARMY_NAME = 'شارع الجيش - دسوق (عينة)';
 const GROUP_URL = 'https://www.facebook.com/groups/desouk-akarat';
 
 // A Twenty that keeps created rows per plural, refuses a create that repeats an id (whole, as Twenty does), and
@@ -67,6 +68,16 @@ describe('POST /s/group-posts', () => {
     expect(post).toMatchObject({ postId: '9001', groupId: groupId(GROUP_URL), postedAt: NOW.toISOString() });
     expect(post).not.toHaveProperty('authorLink');
   });
+
+  it('keeps no post of a group Mohamed put in the trash', async () => {
+    const { api, table } = twenty({ groups: [{ id: groupId(GROUP_URL), name: 'عقارات دسوق', deletedAt: '2026-12-01T00:00:00Z' }] });
+    const posts = [
+      { postId: '9001', text: 'مطلوب أرض في شارع الجيش بـ ٥ مليون' },
+      { postId: '9002', text: 'صباح الخير' },
+    ];
+    expect(await runIngest(api, body(posts), NOW)).toEqual({ created: 0, skipped: 2, groupTrashed: true });
+    expect(table('groupPosts').size).toBe(0);
+  });
 });
 
 describe('group-sort', () => {
@@ -112,7 +123,8 @@ describe('group-sort', () => {
     const listing = table('groupPosts').get(groupPostId('9003'))!;
     expect(listing).toMatchObject({ label: 'LISTING', sortedBy: 'rules' });
     expect(listing).not.toHaveProperty('replyStatus');
-    expect([...table('opsEvents').values()]).toHaveLength(1);
+    // The CRM's wish.created trigger reports the wish; group-sort emits nothing of its own.
+    expect(table('opsEvents').size).toBe(0);
   });
 
   it('converges on a rerun and leaves a SKIP group\'s requests unanswered', async () => {
@@ -124,11 +136,41 @@ describe('group-sort', () => {
     expect(table('groupPosts').get(groupPostId('9001'))).toMatchObject({ replyStatus: 'NONE' });
   });
 
-  it('leaves a post the sorter fails on unsorted and counts it', async () => {
+  it('counts a failure on the post and leaves it unsorted; the third failure takes it off the queue', async () => {
     const { api, table } = setup();
-    const summary = await runGroupSort(api, { now: NOW, env: {}, budgetMs: 60_000 }, () => ({ id: 'llm:x', sort: async () => Promise.reject(new Error('sorter answer: not JSON')) }));
-    expect(summary).toMatchObject({ failed: 4, updated: 0, wishes: 0 });
-    expect([...table('groupPosts').values()].every((p) => !p.label)).toBe(true);
+    const failing = () => ({ id: 'llm:x', sort: async () => Promise.reject(new Error('sorter answer: not JSON')) });
+    const summary = await runGroupSort(api, { now: NOW, env: {}, budgetMs: 60_000 }, failing);
+    expect(summary).toMatchObject({ failed: 4, gaveUp: 0, wishes: 0 });
+    const land = table('groupPosts').get(groupPostId('9001'))!;
+    expect(land).toMatchObject({ label: null, sortFailures: 1, sortError: 'sorter answer: not JSON' });
+
+    for (let run = 2; run <= MAX_SORT_FAILURES; run++) await runGroupSort(api, { now: NOW, env: {}, budgetMs: 60_000 }, failing);
+    expect(land).toMatchObject({ label: 'NOISE', sortedBy: 'failed', sortFailures: MAX_SORT_FAILURES });
+    expect(await runGroupSort(api, { now: NOW, env: {}, budgetMs: 60_000 }, failing)).toMatchObject({ read: 0 });
+  });
+
+  it('lands every other post when one post\'s sorter or wish write throws', async () => {
+    const { api, table } = setup();
+    const createMany = api.createMany;
+    api.createMany = vi.fn(async (singular: string, plural: string, rows: readonly Record<string, unknown>[]) => {
+      if (plural === 'Wishes') throw new Error('amountMicros out of range');
+      return createMany(singular, plural, rows);
+    }) as typeof api.createMany;
+    const rules = rulesSorter([ARMY_NAME]);
+    const sorter = { id: 'rules', sort: async (text: string) => (text.startsWith('صباح') ? Promise.reject(new Error('timeout')) : rules.sort(text)) };
+
+    const summary = await runGroupSort(api, { now: NOW, env: {}, budgetMs: 60_000 }, () => sorter);
+    expect(summary).toMatchObject({ read: 4, failed: 2, wishes: 0, updated: 2, labels: { REQUEST: 1, LISTING: 1 } });
+    expect(table('groupPosts').get(groupPostId('9001'))).toMatchObject({ label: null, sortFailures: 1, sortError: 'amountMicros out of range' });
+    expect(table('groupPosts').get(groupPostId('9004'))).toMatchObject({ label: null, sortFailures: 1, sortError: 'timeout' });
+    expect(table('groupPosts').get(groupPostId('9002'))).toMatchObject({ label: 'REQUEST', template: 'BROKER' });
+    expect(table('groupPosts').get(groupPostId('9003'))).toMatchObject({ label: 'LISTING' });
+  });
+
+  it('reads the unsorted posts oldest first', async () => {
+    const { api } = setup();
+    await run(api as unknown as Api);
+    expect((api.gql as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]).toContain('orderBy: [{ postedAt: AscNullsFirst }]');
   });
 });
 
@@ -152,8 +194,8 @@ describe('request.nudge on اليوم', () => {
     const [item, bare] = await GROUPS_DECISIONS['request.nudge'].read(api, NOW);
     expect(item).toMatchObject({
       recordId: 'gp1',
-      line: 'طلب في ⁨Desouk (عقارات)⁩: أرض في شارع الجيش لحد 5 مليون',
-      detail: `بيع أرض مباني (عينة) · 3 مليون · في الميزانية · ${GROUP_URL}/posts/9001`,
+      line: 'طلب في ⁨Desouk (عقارات)⁩: ⁨أرض في شارع الجيش لحد 5 مليون⁩',
+      detail: `⁨بيع أرض مباني (عينة)⁩ · 3 مليون · في الميزانية · ${GROUP_URL}/posts/9001`,
       money: { amount: 5_000_000, currency: 'EGP' },
       dueAt: '2026-12-13T10:00:00.000Z',
       open: { subject: 'groupPost', id: 'gp1' },
@@ -161,6 +203,14 @@ describe('request.nudge on اليوم', () => {
     });
     expect(item.version).not.toBe(bare.version);
     expect(bare.detail).toMatch(/^مفيش مطابق دلوقتي · /);
+    expect(bare.line).toBe('طلب في ⁨Desouk (عقارات)⁩: ⁨مطلوب أرض⁩');
+  });
+
+  it('isolates an offer name that holds the separator, and leaves an empty wish out of the line', async () => {
+    const api = { readAll: vi.fn(async () => [{ ...post, name: null, wish: null, topMatches: 'شقة · دور تاني · 2 مليون · في الميزانية' }]) } as unknown as Api;
+    const [item] = await GROUPS_DECISIONS['request.nudge'].read(api, NOW);
+    expect(item.line).toBe('طلب في ⁨Desouk (عقارات)⁩');
+    expect(item.detail?.startsWith('⁨شقة · دور تاني⁩ · 2 مليون · في الميزانية · ')).toBe(true);
   });
 
   it('closes it with رديت once: a second click finds it settled', async () => {

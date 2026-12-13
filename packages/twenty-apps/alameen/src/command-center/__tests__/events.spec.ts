@@ -95,7 +95,6 @@ describe('the module contract', () => {
         "crm.person.created": 1,
         "crm.person.merged": 1,
         "crm.wish.created": 1,
-        "groups.request.wished": 1,
       }
     `);
   });
