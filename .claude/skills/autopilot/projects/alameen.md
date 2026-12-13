@@ -37,7 +37,7 @@ traps:     builders handle these up front, reviewers check them first
   - (B16) a new app object or money field needs a row in src/roles/access.ts (typecheck and manifest.spec force it); a new person-facing route needs readViewerAccess, a machine-only route an entry in MACHINE_ROUTES
   - (B16) the seed's test logins and app-role assignments run only with ALAMEEN_TEST_LOGINS=1 (set by up.sh); never add a known-password account or a role change that runs without it
   - (B17) Twenty 2.9 turns a DATE_TIME `eq` filter on an app object into a range query with a wrong table alias ("missing FROM-clause entry"): guard on a UUID or TEXT field instead
-  - (B17) Twenty reserves the field name `job` (and `url`-style names): manifest.spec checks every name against twenty-shared's reserved list
+  - (B17) Twenty reserves the field name `job`: manifest.spec checks every name against twenty-shared's reserved list
   - (B17) a live widget that treats any stream event as a heartbeat makes a dead row look alive: a reload drops the events heard before it started
   - test data never uses real people's names or phone numbers from the Facebook research; sample phones use +2010999900xx
 - The dev stack has no Twenty dev seed (no Apple, tim@apple.dev, jony). It has عقارات الأمين (mohamed@alameen.dev = server admin, dad@alameen.dev) plus a hidden test workspace (boundary@alameen.dev). Ids of workspaces, pages and views change on every wipe; `node alameen/dev/seed.mjs --ids` prints them; sample ids `a1a00000-…` are fixed.
