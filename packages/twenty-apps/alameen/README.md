@@ -433,5 +433,11 @@ order), calls by outcome, viewings by status, and wishes and properties per area
 `src/page-layouts/money.page-layout.ts` and `funnel.page-layout.ts`; `charts.ts` holds the chart helpers.
 `manifest.spec.ts` checks that every chart names only fields of its own object.
 
-Not here yet: close rate and rate per step (a chart cannot divide), monthly target against actual, per-ad
+The النسب widget on القمع does the division: `POST /s/funnel-rates` counts people per stage and calls by outcome
+(one request of aliased `totalCount`s, with the caller's role) and the front component shows the close rate (booked
+over booked plus not interested, marked as thin under 30 decided calls) and the share who moved on from each step.
+There is no stage history, so a person counts as having reached every step up to their current stage; lost people
+count only toward the first step (`src/jobs/funnel-rates.ts`).
+
+Not here yet: monthly target against actual, per-ad
 results and who handled a lead. See `.claude/skills/verify/features/reports.md`.
