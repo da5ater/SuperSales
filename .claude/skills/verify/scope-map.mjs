@@ -95,7 +95,7 @@ export const RULES = [
   row(`${VERIFY}/scope.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
-  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN], 'the queue helpers those step files import'),
+  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN, VW], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   // Each step module registered in groups.mjs runs its own group.
@@ -219,6 +219,7 @@ export const RULES = [
   row(`${SRC}/views/{posts,post-stats,listing-photos,listing-videos,listing-posts,listing-post-media,listing-post-upload,listing-questions,listing-questions-table,open-questions,vivia-readiness,media,media-sends}.view.ts`, [LM, PS], 'media and Vivia screens'),
   row(`${SRC}/views/{listing-seens,pulse}.view.ts`, [PU], 'النبض'),
   row(`${SRC}/views/job-runs.view.ts`, [RN], 'every job run'),
+  row(`${SRC}/views/today-*.view.ts`, [VW], 'the lists beside القرارات on اليوم'),
   row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,hot-buyers}.view.ts`, [LD, VW], 'lead boards and wishes'),
   row(`${SRC}/views/person-lead-fields.view.ts`, [LD, VW, BM, WA], 'the العميل tab fields'),
   row(`${SRC}/views/leads-board.ts`, [LD], 'the board both lead views build'),
@@ -227,7 +228,8 @@ export const RULES = [
   row(`${SRC}/views/ops-events.view.ts`, [EV, LL], 'الأحداث'),
   row(`${SRC}/views/decision-marks.view.ts`, [DC, PS], 'decision marks'),
   row(`${SRC}/views/{calls,call-fields}.view.ts`, [O, BR, LL, VR, RP], 'calls'),
-  row(`${SRC}/views/{calls-objections,people-bookings,people-lost-reasons,people-reply-speed,tasks-lead-reminders}.view.ts`, [LL], 'lead lifecycle screens'),
+  row(`${SRC}/views/{calls-objections,people-bookings,people-reply-speed,tasks-lead-reminders}.view.ts`, [LL], 'lead lifecycle screens'),
+  row(`${SRC}/views/people-lost-reasons.view.ts`, [LL, VW], 'lost reasons, and the lost filter of مكالمات النهارده'),
   row(`${SRC}/views/people-nurture.view.ts`, [NU], 'تواصل شهري'),
   row(`${SRC}/views/people-whatsapp.view.ts`, [WA], 'واتساب'),
   row(`${SRC}/views/{people-brokers,offices,office-fields}.view.ts`, [BR, O, RTL], 'brokers and offices'),
@@ -238,7 +240,7 @@ export const RULES = [
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
 
   // Pages, menu.
-  row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN], 'اليوم'),
+  row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN, VW], 'اليوم'),
   row(`${SRC}/page-layouts/market.page-layout.ts`, [VW, L], 'السوق'),
   row(`${SRC}/page-layouts/money.page-layout.ts`, [RP, RTL], 'الفلوس'),
   row(`${SRC}/page-layouts/funnel.page-layout.ts`, [RP], 'القمع'),
