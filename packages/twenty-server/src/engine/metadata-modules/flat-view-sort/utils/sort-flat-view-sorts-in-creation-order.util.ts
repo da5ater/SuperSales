@@ -6,9 +6,14 @@ import { type FlatViewSort } from 'src/engine/metadata-modules/flat-view-sort/ty
 export const sortFlatViewSortsInCreationOrder = (
   flatViewSorts: FlatViewSort[],
 ): FlatViewSort[] =>
-  [...flatViewSorts].sort(
-    (first, second) =>
+  [...flatViewSorts].sort((first, second) => {
+    const createdAtDifference =
       new Date(first.createdAt).getTime() -
-        new Date(second.createdAt).getTime() ||
-      first.id.localeCompare(second.id),
-  );
+      new Date(second.createdAt).getTime();
+
+    if (createdAtDifference !== 0) {
+      return createdAtDifference;
+    }
+
+    return first.id < second.id ? -1 : first.id > second.id ? 1 : 0;
+  });
