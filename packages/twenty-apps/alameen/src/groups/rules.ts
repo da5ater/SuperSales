@@ -22,7 +22,9 @@ export const normalize = (text: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const LETTER = '\\u0600-\\u06FFa-z0-9';
+// The Arabic block's letters, marks and digits, without its punctuation (؟ ؛ ٪ ۔ ...), so a name ends at a
+// question mark the way it ends at a space.
+const LETTER = '\\u0610-\\u061A\\u0620-\\u0669\\u066E-\\u06D3\\u06D5-\\u06DC\\u06DF-\\u06E8\\u06EA-\\u06FC\\u06FFa-z0-9';
 // An Area's name is data: a bracket or a dot in it matches itself.
 const escape = (form: string) => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // One of `forms` as a word: an Arabic prefix (و ف ب ل ال لل بال وال) may lead it, no letter may follow.

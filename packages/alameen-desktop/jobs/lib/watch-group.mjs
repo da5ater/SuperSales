@@ -73,10 +73,13 @@ export const watchGroup = async (page, group, { origin, seen, backlog = false, m
     return await readFeed();
   } catch (error) {
     // A redirect to a checkpoint mid-read destroys the page under us: that is the blocked path, not a crash. The
-    // new page may not have committed yet, so let it settle before reading its URL.
-    await page.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
-    const stopped = await blocked();
-    if (stopped) return stopped;
-    throw error;
+    // new page may not have committed yet (waitForLoadState returns at once on the old page), so keep checking.
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const stopped = await blocked();
+      if (stopped) return stopped;
+      if (Date.now() >= deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
   }
 };
