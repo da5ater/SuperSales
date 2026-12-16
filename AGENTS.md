@@ -1,5 +1,5 @@
 <!-- BEGIN claude-config baseline (generated; edit ~/claude-config, not this block) -->
-baseline-id: 6b18038
+baseline-id: c9c11fb
 # Mohamed's agent instructions
 
 One file, shared by Claude Code, Codex and T3 Code (T3 Code runs those two). Tool names below are Claude Code's; use the nearest equivalent in another agent. Agent-only additions live in `codex/AGENTS.codex.md` and in `CLAUDE.md`.
@@ -57,6 +57,7 @@ Work in `~/claude-config` (clone it and run `bootstrap.sh` if it is not there). 
 | A change to how autopilot builds | `agents-playbooks/autopilot.md`, quoting the pstack step it changes |
 | Something that differs between laptop and cloud | one row in `agents-playbooks/environments.md`, never a second copy |
 | A project's autopilot settings and traps | `skills/autopilot/projects/<project>.md` |
+| A project to carry the baseline (rules for cloud, Codex, a clean laptop) | `bin/baseline.sh <checkout> --project <name>`, commit the result in the project; `sync.sh` keeps it current |
 | A project's verifier, catch-up ledger or private scripts | that project's home: branch `home/<project>` of this repo (`node bin/project-home.mjs path <project>` gives the folder, `push <project> "msg"` saves it). A verifier goes in `verify/` there |
 | To drop a skill | delete its folder; `link.sh` removes the dead links |
 
