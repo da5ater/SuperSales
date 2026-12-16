@@ -5,6 +5,7 @@ repo:      da5ater/alameen
 profile:   personal
 base:      develop
 release:   main
+cloud:     clone     # cloud sessions clone claude-config at start (.claude/cloud/setup.sh); cloud-sync.sh pushes no copy
 core:      Twenty's data model and workspace setup (standard objects, metadata, seeds), auth and sessions, the Tauri shell and its backend sidecar, anything that touches the tenant (workspace) boundary
 verify:    project verify skill at .claude/skills/verify/ once B2 lands; until then: docker compose (postgres + redis), `npx nx start twenty-server` and `npx nx start twenty-front`, headless Playwright on the front, `npx nx lint` and `npx nx test` on touched projects
 handoff:   full send only for now: handoff pages in ~/.claude/orchestrate/alameen/handoffs/<piece>.html (read in the morning, not gated)
@@ -15,7 +16,7 @@ sources:
 schedule:  manual
 state:     ~/.claude/orchestrate/alameen
 traps:     builders handle these up front, reviewers check them first
-  - product rules (Mohamed, 2026-12-15): alameen is a one-person business that must run without an engineer, so (1) a value that follows from another is computed, never typed: change the partner % and the partner amount and our cut move with it; (2) stop a bad input with a rule at entry before building a job that repairs it later (a duplicate phone gets refused or offered as a merge on save, not merged by a 5-minute worker); (3) every new screen must make sense to someone who did not build it: its place in the app and each new word explained on the catch-up card
+traps:     builders handle these up front, reviewers check them first
   - /tmp is a 3.9 GB RAM disk: run yarn, nx and builds with TMPDIR=~/.cache/alameen-tmp or they fail with ENOSPC
   - memory budget: WSL has 7.6 GB of a 15.7 GB laptop and Mohamed works on it too; keep >= 2.5 GB available; at the end of every piece run down.sh unless it is the handoff stack, rm -rf ~/.cache/alameen-tmp/* and /tmp/node-compile-cache, and stop any Playwright/chrome you started
   - this laptop has 7 GB RAM: one piece at a time, one dev server, stop it when done; never run two Twenty builds at once
@@ -31,6 +32,18 @@ traps:     builders handle these up front, reviewers check them first
   - app cron functions fire only after Twenty's cron trigger is scheduled (up.sh does it) and their patterns run in worker local time, not UTC
   - the twenty-front vite build peaks at 4.75-5 GB RSS (measured B3, 2026-12-09) and pushed the machine into 5 GB swap next to a running stack: build the front before up.sh starts the server, or with `NODE_OPTIONS=--max-old-space-size=3072`; never rebuild the front while your stack is up
   - alameen/dev/seed.mjs and app.sh are not dev-only: the desktop app's provisioning (provision.rs) and the server's deploy.sh run them too, so every row or setting added there ships to the real workspace (B7, 2026-12-13)
+  - (B16) twenty-sdk/define is stubbed in every logic-function and front-component bundle: any non-define* value from it (STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS, generateDefaultFieldUniversalIdentifier, idField) is an empty proxy at run time and never matches. Runtime code takes standard ids from src/make-it-ours/state.ts (runtime-imports.spec.ts guards it)
+  - (B16) an app route (/s/*) runs with the CALLER's role, not the app role: a read that selects anything the role can't read fails the whole request with PERMISSION_DENIED. Read src/roles/viewer.ts first and leave out what the role can't see
+  - (B16) a restore needs soft-delete permission, which the team seats lack: a fixed-id upsert restores only a row that is actually in the trash
+  - (B16) a field restriction isn't airtight against the raw API: Twenty answers a filter on a hidden field, and timelineActivity returns raw diffs of hidden fields (#187)
+  - (B16) a new app object or money field needs a row in src/roles/access.ts (typecheck and manifest.spec force it); a new person-facing route needs readViewerAccess, a machine-only route an entry in MACHINE_ROUTES
+  - (B16) the seed's test logins and app-role assignments run only with ALAMEEN_TEST_LOGINS=1 (set by up.sh); never add a known-password account or a role change that runs without it
+  - (B17) Twenty 2.9 turns a DATE_TIME `eq` filter on an app object into a range query with a wrong table alias ("missing FROM-clause entry"): guard on a UUID or TEXT field instead
+  - (B17) Twenty reserves the field name `job`: manifest.spec checks every name against twenty-shared's reserved list
+  - (B17) a live widget that treats any stream event as a heartbeat makes a dead row look alive: a reload drops the events heard before it started
+  - (B18) Twenty reads an app secret variable back masked (`********`, plus up to 5 leading characters for a secret of 10+), and an API-set '' is stored encrypted and reads as the mask too: a verify step can never save and restore a secret, so it refuses to run over a real one and resets its own to ''
+  - (B18) Arabic punctuation (؟ U+061F, ، U+060C) sits in the Arabic letter block, so a word-end check like (?![؀-ۿ]) fails on a name right before it: strip it before matching (src/groups/rules.ts still has this)
+  - (B18) a phrase parser must not search on a bare noun ("أخبار الشقة؟" answered with the 5 cheapest flats): require a real filter or an explicit ask word, and test each done-when phrasing verbatim
   - test data never uses real people's names or phone numbers from the Facebook research; sample phones use +2010999900xx
   - (B16) twenty-sdk/define is stubbed in every logic-function and front-component bundle: any non-define* value from it (STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS, generateDefaultFieldUniversalIdentifier, idField) is an empty proxy at run time and never matches. Runtime code takes standard ids from src/make-it-ours/state.ts (runtime-imports.spec.ts guards it)
   - (B16) an app route (/s/*) runs with the CALLER's role, not the app role: a read that selects anything the role can't read fails the whole request with PERMISSION_DENIED. Read src/roles/viewer.ts first and leave out what the role can't see
