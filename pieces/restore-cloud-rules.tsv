@@ -7,3 +7,4 @@
 2026-12-16T15:30:48Z	restore-cloud-rules	fix	skip		laptop	claude-code		upkeep: revert of 198, no product code
 2026-12-16T15:30:52Z	restore-cloud-rules	handoff	skip		laptop	claude-code		upkeep: revert of 198, no product code
 2026-12-16T15:30:54Z	restore-cloud-rules	catchup	skip		laptop	claude-code		upkeep: revert of 198, no product code
+2026-12-16T15:31:01Z	restore-cloud-rules	ready	point		laptop	claude-code		
