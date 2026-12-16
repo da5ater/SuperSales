@@ -154,5 +154,6 @@ export const group = {
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/owner-called.logic-function.ts', why: 'its route' },
     { glob: 'packages/twenty-apps/alameen/src/front-components/owner-called.front-component.tsx', why: 'its form' },
     { glob: 'packages/twenty-apps/alameen/src/command-menu-items/**', why: 'the command menu item that opens it' },
+    { glob: 'packages/twenty-apps/alameen/src/jobs/phone.ts', why: 'the phone key that finds an owner already saved' },
   ],
 };

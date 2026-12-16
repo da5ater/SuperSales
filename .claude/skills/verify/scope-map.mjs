@@ -37,6 +37,7 @@ const GP = 'group-posts';
 const SP = 'splits';
 const RN = 'running';
 const HL = 'health';
+const OC = 'owner-called';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -179,7 +180,9 @@ export const RULES = [
   row(`${SRC}/command-center/jobs.ts`, [ALL], 'the job and switch lookup every tracked job imports'),
   row(`${SRC}/command-center/processes.ts`, [RN], 'the jobs check'),
   row(`${SRC}/vivia/**`, [LM, DC, PS], 'what Vivia answers from'),
-  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL], 'every front component imports it'),
+  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC], 'every front component imports it'),
+  row(`${SRC}/front-components/serialized-value.ts`, [OC], "reads an input's value from the sandbox's events"),
+  row(`${SRC}/fields/property-types.ts`, [L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
   row(`${SRC}/front-components/{new-listings,seen-by}.front-component.tsx`, [PU], 'the جديد strip'),
