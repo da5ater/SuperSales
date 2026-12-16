@@ -59,6 +59,28 @@ jobs:
       - name: Lint and typecheck affected projects
         if: steps.scope.outputs.root == 'true'
         run: npx nx affected -t lint,typecheck --parallel=2 --nxBail
+  # The desktop shell's Facebook group watcher (jobs/) is its own yarn project too, tested against a fake Facebook.
+  alameen-desktop-jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/alameen-desktop
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: yarn install --immutable
+      # The runner ships Chrome; playwright's own Chromium download refuses newer Ubuntu images.
+      - name: Use the runner's Chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          test -n "$chrome" || { echo "no Chrome on this runner" >&2; exit 1; }
+          echo "WATCHER_CHROME=$chrome" >> "$GITHUB_ENV"
+      - name: Watcher unit and CLI tests
+        run: yarn test:jobs
   # The alameen Twenty app is its own yarn project outside the root workspaces, so nx affected never sees it.
   alameen-app:
     runs-on: ubuntu-latest

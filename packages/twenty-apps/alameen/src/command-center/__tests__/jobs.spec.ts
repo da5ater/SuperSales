@@ -18,15 +18,19 @@ const known = defineModule({
     backup: job('نسخة', { process: 'box:alameen-backup' }, { heartbeatSeconds: 600 }),
     loopback: job('قفل', { process: 'desktop-sidecar:loopback.cjs' }, { lane: 'hidden', heartbeatSeconds: 60 }),
     postgres: job('قاعدة', { process: 'desktop:postgres' }, { lane: 'hidden', heartbeatSeconds: 60 }),
+    watcher: job('قراية', { process: 'desktop-job:group-watcher.mjs' }, { stop: true, heartbeatSeconds: 60 }),
   },
 });
 
-// A repo with the three places discovery reads, the way the real one has them.
+// A repo with the four places discovery reads, the way the real one has them.
 const repo = (extra: (root: string) => void = () => {}) => {
   const root = mkdtempSync(join(tmpdir(), 'alameen-processes-'));
   mkdirSync(join(root, 'alameen/server'), { recursive: true });
   mkdirSync(join(root, 'packages/alameen-desktop/sidecar'), { recursive: true });
   mkdirSync(join(root, 'packages/alameen-desktop/src-tauri/src'), { recursive: true });
+  mkdirSync(join(root, 'packages/alameen-desktop/jobs/lib'), { recursive: true });
+  writeFileSync(join(root, 'packages/alameen-desktop/jobs/group-watcher.mjs'), '');
+  writeFileSync(join(root, 'packages/alameen-desktop/jobs/lib/helper.mjs'), '');
   writeFileSync(join(root, 'alameen/server/box-setup.sh'), "cat >/etc/systemd/system/alameen-backup.service.new <<'UNIT'\ncat >/etc/systemd/system/alameen-backup.timer.new\n");
   writeFileSync(join(root, 'alameen/server/deploy.sh'), 'echo by hand\n');
   writeFileSync(join(root, 'packages/alameen-desktop/sidecar/loopback.cjs'), '');
@@ -43,12 +47,19 @@ describe('background jobs check', () => {
     expect(unregisteredJobs([nightly, route], discoverProcesses(repo()), [known])).toEqual([]);
   });
 
-  it('catches a planted cron function and a planted sidecar file that no module registers', () => {
+  it('catches a planted cron function, sidecar file and desktop job that no module registers', () => {
     const planted = { universalIdentifier: 'fn-planted', name: 'planted-cron', cronTriggerSettings: { pattern: '*/5 * * * *' } };
-    const root = repo((r) => writeFileSync(join(r, 'packages/alameen-desktop/sidecar/watcher.cjs'), ''));
+    const root = repo((r) => {
+      writeFileSync(join(r, 'packages/alameen-desktop/sidecar/watcher.cjs'), '');
+      writeFileSync(join(r, 'packages/alameen-desktop/jobs/sneaky.mjs'), '');
+      writeFileSync(join(r, 'packages/alameen-desktop/jobs/quiet.cjs'), '');
+    });
 
+    // jobs/lib/helper.mjs is not an entry point, so only the files directly in jobs/ are caught.
     expect(unregisteredJobs([nightly, planted], discoverProcesses(root), [known])).toEqual([
       "function planted-cron runs in the background but no module's jobs register it",
+      "process desktop-job:quiet.cjs is started by the repo but no module's jobs register it",
+      "process desktop-job:sneaky.mjs is started by the repo but no module's jobs register it",
       "process desktop-sidecar:watcher.cjs is started by the repo but no module's jobs register it",
     ]);
   });

@@ -2,8 +2,8 @@ import { defineModule, job } from 'src/command-center/contract';
 
 // What runs outside Twenty: the box's timers and the desktop shell's sidecars, as src/command-center/processes.ts
 // finds them. None of them writes a jobRun row yet; one that does writes the same shape through the REST API under
-// its job key here (README, Running now). Not-yet-built processes (the group watcher, Vivia's chat) are registered
-// when they land. Also the module that owns the tracker's own writes.
+// its job key here (README, Running now). The group watcher is the groups module's job; Vivia's chat, not yet built, is registered
+// when it lands. Also the module that owns the tracker's own writes.
 export const system = defineModule({
   id: 'system',
   label: 'النظام',
