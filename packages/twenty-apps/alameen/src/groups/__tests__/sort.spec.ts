@@ -17,6 +17,8 @@ describe('budget', () => {
     ['مليون و٢٠٠ ألف', 1_200_000],
     ['٣٠٠٠ في الشهر', 3_000],
     ['الميزانية ١٬٢٠٠٬٠٠٠', 1_200_000],
+    ['في حدود 5م؟', 5_000_000],
+    ['500ك؛ كاش', 500_000],
   ])('reads %s as %d', (text, want) => {
     expect(budget(text)).toEqual({ budgetMin: null, budgetMax: want });
   });
