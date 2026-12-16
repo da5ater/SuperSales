@@ -228,6 +228,6 @@ export const group = {
     { glob: 'packages/twenty-apps/alameen/src/command-center/modules/realtor.module.ts', why: 'the asked event' },
     { glob: 'packages/twenty-apps/alameen/src/groups/{rules,sort}.ts', why: 'the phrase rules the question parser reuses' },
     { glob: 'packages/twenty-apps/alameen/src/jobs/{phone,market}.ts', why: 'the phone key that finds the realtor; the rules\' land units' },
-    { glob: 'packages/twenty-apps/alameen/src/objects/property.object.ts', why: 'the property type labels on the cards' },
+    { glob: 'packages/twenty-apps/alameen/src/fields/property-types.ts', why: 'the property type labels on the cards' },
   ],
 };

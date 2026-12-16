@@ -10,7 +10,7 @@ import { OWNER_CALLED_FRONT_COMPONENT } from 'src/ids';
 // مالك كلمنا: one form from the command menu (Ctrl K) that makes the owner, the property and the listing.
 
 type Area = { id: string; name: string };
-type Saved = { ok: true; listingId: string } | { ok: false; reason: string };
+type Saved = { ok: true; listingId: string; reusedPerson: boolean } | { ok: false; reason: string };
 
 const styles = {
   root: { direction: 'rtl', fontFamily: 'inherit', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box', width: '100%' },
@@ -46,24 +46,33 @@ const OwnerCalled = () => {
 
   const onSave = async () => {
     setSaving(true);
+    let listingId: string;
     try {
       const answer = await callRoute<Saved>('/owner-called', { action: 'save', ...form });
       if (!answer.ok) {
         enqueueSnackbar({ message: answer.reason, variant: 'warning' });
         return;
       }
-      enqueueSnackbar({ message: 'اتسجل', variant: 'success' });
-      await navigate(AppPath.RecordShowPage, { objectNameSingular: 'listing', objectRecordId: answer.listingId });
-      unmountFrontComponent();
-      closeSidePanel();
+      // Saved: the form empties at once, so a failed move to the listing never invites a second save.
+      listingId = answer.listingId;
+      setForm(EMPTY);
+      enqueueSnackbar({ message: answer.reusedPerson ? 'اتسجل على المالك اللي عندنا بنفس الرقم' : 'اتسجل', variant: 'success' });
     } catch (error) {
       enqueueSnackbar({ message: `مقدرتش أسجّل: ${errorText(error)}`, variant: 'error' });
+      return;
     } finally {
       setSaving(false);
     }
+    try {
+      await navigate(AppPath.RecordShowPage, { objectNameSingular: 'listing', objectRecordId: listingId });
+      unmountFrontComponent();
+      closeSidePanel();
+    } catch (error) {
+      enqueueSnackbar({ message: `اتسجل، بس مقدرتش أفتح العرض: ${errorText(error)}`, variant: 'warning' });
+    }
   };
 
-  const text = (field: keyof Form, label: string, extra: { ltr?: boolean; inputMode?: 'numeric' | 'decimal' } = {}) => (
+  const text = (field: keyof Form, label: string, extra: { ltr?: boolean; inputMode?: 'numeric' | 'decimal' | 'tel' } = {}) => (
     <label style={styles.field}>
       <span style={styles.label}>{label}</span>
       <input
@@ -94,7 +103,7 @@ const OwnerCalled = () => {
       <h2 style={styles.title}>مالك كلمنا</h2>
       <span style={styles.muted}>فورم واحد. بيعمل العقار والعرض والمالك مرة واحدة.</span>
       {text('ownerName', 'اسم المالك')}
-      {text('phone', 'التليفون', { ltr: true, inputMode: 'numeric' })}
+      {text('phone', 'التليفون', { ltr: true, inputMode: 'tel' })}
       <div style={styles.row}>
         {select('propertyType', 'النوع', PROPERTY_TYPES.map(([key, label]) => [key, label] as const))}
         {select('areaId', 'المنطقة', [['', ''] as const, ...areas.map(({ id, name }) => [id, name] as const)])}

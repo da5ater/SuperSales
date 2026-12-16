@@ -76,12 +76,16 @@ describe('planOwnerCalled', () => {
     expect('create' in plan.person && plan.person.create.name).toEqual({ firstName: 'سعيد', lastName: '' });
   });
 
-  it.each([null, 'STARTED', 'QUALIFIED'])('moves a reused owner at stage %s to CALL', (sellerStage) => {
+  it.each([null, 'STARTED', 'QUALIFIED', 'LOST'])('moves a reused owner at stage %s to CALL', (sellerStage) => {
     expect(planOwnerCalled(input, { id: 'p1', sellerStage }).person).toEqual({ reuse: 'p1', sellerStage: 'CALL' });
   });
 
-  it.each(['CALL', 'SHOOT_BOOKED', 'LISTED', 'LOST'])('leaves a reused owner at stage %s alone', (sellerStage) => {
+  it.each(['CALL', 'SHOOT_BOOKED', 'LISTED'])('leaves a reused owner at stage %s alone', (sellerStage) => {
     expect(planOwnerCalled(input, { id: 'p1', sellerStage }).person).toEqual({ reuse: 'p1' });
+  });
+
+  it('leaves an owner lost as spam lost when they call again', () => {
+    expect(planOwnerCalled(input, { id: 'p1', sellerStage: 'LOST', lostReason: 'SPAM' }).person).toEqual({ reuse: 'p1' });
   });
 
   it('names property and listing "<type> - <area> - <street>", skipping missing parts', () => {

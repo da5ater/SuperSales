@@ -14,7 +14,7 @@ import { readViewerAccess } from 'src/roles/viewer';
 
 type Api = ReturnType<typeof createApi>;
 type Body = Record<string, unknown> & { action?: unknown };
-type Found = { id: string; sellerStage: string | null; phones: Phones };
+type Found = { id: string; sellerStage: string | null; lostReason: string | null; phones: Phones };
 
 const PERSON_OBJECT = STANDARD.person.object;
 const NOT_ALLOWED = { ok: false, reason: 'مش مسموحلك تسجّل مالك وعقار وعرض' } as const;
@@ -34,7 +34,7 @@ const findOwner = async (api: Api, key: string): Promise<Found | null> => {
   ]);
   const people = await api.readAll<Found>(
     'people',
-    'id sellerStage phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }',
+    'id sellerStage lostReason phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }',
     `{ deletedAt: { is: NULL }, or: [${or.join(', ')}] }`,
   );
   return people.find((person) => phoneKeys(person.phones).includes(key)) ?? null;
@@ -53,6 +53,7 @@ const handler = async (event: RoutePayload<Body>) => {
   if (body.action === 'form') {
     return { areas: viewer.canRead(AREA.object) ? await readAreas(api).catch((error) => (isPermissionDenied(error) ? [] : Promise.reject(error))) : [] };
   }
+  if (body.action !== 'save') return { ok: false, reason: 'الطلب مش مظبوط' };
 
   const parsed = parseOwnerCalled(body);
   if (!parsed.ok) return parsed;
@@ -66,9 +67,9 @@ const handler = async (event: RoutePayload<Body>) => {
   let reusedPerson = false;
   try {
     const existing = await findOwner(api, phoneKey({ number: input.phone }) as string);
-    const areaName = input.areaId ? ((await readAreas(api)).find((area) => area.id === input.areaId)?.name ?? null) : null;
+    const areaName = input.areaId ? ((await api.readAll<{ id: string; name: string | null }>('areas', 'id name', `{ id: { eq: ${JSON.stringify(input.areaId)} } }`))[0]?.name ?? null) : null;
     if (input.areaId && areaName === null) return { ok: false, reason: 'المنطقة مش موجودة' };
-    const plan = planOwnerCalled(input, existing && { id: existing.id, sellerStage: existing.sellerStage }, areaName);
+    const plan = planOwnerCalled(input, existing && { id: existing.id, sellerStage: existing.sellerStage, lostReason: existing.lostReason }, areaName);
 
     if ('reuse' in plan.person) {
       saved.personId = plan.person.reuse;

@@ -23,8 +23,9 @@ export type ParseResult = { ok: true; input: OwnerCalledInput } | { ok: false; r
 const TYPE_KEYS: readonly string[] = PROPERTY_TYPES.map(([key]) => key);
 const TYPE_LABEL = new Map<string, string>(PROPERTY_TYPES.map(([key, label]) => [key, label]));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Stages that come before the call: a call moves them to CALL. Later stages are never moved back.
-const BEFORE_CALL: readonly (string | null)[] = [null, 'STARTED', 'QUALIFIED'];
+// Stages that come before the call: a call moves them to CALL. Later stages are never moved back. A lost owner
+// who calls back with a flat is talking to us again, unless they were lost as spam.
+const BEFORE_CALL: readonly (string | null)[] = [null, 'STARTED', 'QUALIFIED', 'LOST'];
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const optionalText = (value: unknown) => text(value) || null;
@@ -70,7 +71,7 @@ export const parseOwnerCalled = (body: unknown): ParseResult => {
   };
 };
 
-export type ExistingOwner = { id: string; sellerStage: string | null };
+export type ExistingOwner = { id: string; sellerStage: string | null; lostReason?: string | null };
 
 export type PlannedPerson =
   | { reuse: string; sellerStage?: 'CALL' }
@@ -105,7 +106,7 @@ export const planOwnerCalled = (input: OwnerCalledInput, existing: ExistingOwner
   const key = phoneKey({ number: input.phone }) as string;
 
   const person: PlannedPerson = existing
-    ? BEFORE_CALL.includes(existing.sellerStage)
+    ? BEFORE_CALL.includes(existing.sellerStage) && existing.lostReason !== 'SPAM'
       ? { reuse: existing.id, sellerStage: 'CALL' }
       : { reuse: existing.id }
     : {

@@ -10,8 +10,9 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, route, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const made = { listings: [], properties: [], people: [] };
-  // A sample phone in the +2010999900xx block, different on every run so it never matches a seeded person.
-  const phone = (n) => `010999900${String((Math.floor(run / 1000) + n) % 100).padStart(2, '0')}`;
+  // A sample phone in the +2010999900xx block, from 90-99, which no seed row or other step uses (the seed's people
+  // are 01-03, 11-15 and 68). The form step also checks nobody holds it before it saves.
+  const phone = (n) => `0109999009${(Math.floor(run / 1000) + n) % 10}`;
   let probePhone = null;
 
   const remember = (answer) => {
@@ -42,6 +43,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         const owner = `مالك تجربة ${run}`;
         probePhone = phone(1);
+        if ((await peopleWithPhone(probePhone)).length) throw new Error(`a live person already has the probe phone ${probePhone}: a probe left by a run that died? Remove it first`);
         const form = await route('/owner-called', { action: 'form' });
         const area = form.areas.find((a) => a.name.startsWith('شارع الجيش'));
         if (!area) throw new Error(`the form offers no شارع الجيش area: ${JSON.stringify(form.areas)}`);
@@ -56,6 +58,8 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByText('مالك كلمنا', { exact: true }).last().click();
         const field = (name) => page.getByTestId(`owner-called-${name}`);
         await field('ownerName').waitFor({ timeout: 20000 });
+        // The area choices arrive from the route after the form draws; a person picks one once they show.
+        await field('areaId').locator(`option[value="${area.id}"]`).waitFor({ state: 'attached', timeout: 20000 });
         await shot(page, 'owner-called-open');
         await field('ownerName').fill(owner);
         await field('phone').fill(probePhone);
@@ -74,26 +78,30 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const listing = await readListing(listingId);
         if (!listing) throw new Error(`the page opened listing ${listingId}, which the server does not have`);
         made.properties.push(listing.property?.id);
-        made.people.push(listing.owner?.id);
+        // Only the owner this step made: a person found by the phone (not ours) is never removed.
+        const ownerName = `${listing.owner?.name?.firstName} ${listing.owner?.name?.lastName}`.trim();
+        if (ownerName === owner) made.people.push(listing.owner?.id);
         const got = {
           dealType: listing.dealType,
           price: listing.askingPrice,
           type: listing.property?.propertyType,
           area: listing.property?.area?.name,
           size: listing.property?.sizeM2,
+          street: listing.property?.street,
+          names: [listing.name, listing.property?.name],
           floor: listing.property?.floor,
           owner: `${listing.owner?.name?.firstName} ${listing.owner?.name?.lastName}`.trim(),
           stage: listing.owner?.sellerStage,
           phone: listing.owner?.phones?.primaryPhoneNumber,
         };
-        const want = { dealType: 'SALE', price: { amountMicros: 1_850_000_000_000, currencyCode: 'EGP' }, type: 'HOUSE', area: area.name, size: 140, floor: 4, owner, stage: 'CALL' };
+        const want = { dealType: 'SALE', price: { amountMicros: 1_850_000_000_000, currencyCode: 'EGP' }, type: 'HOUSE', area: area.name, size: 140, street: `جنب مسجد تجربة ${run}`,
+          names: Array(2).fill(`بيت - ${area.name} - جنب مسجد تجربة ${run}`), floor: 4, owner, stage: 'CALL' };
         for (const [key, value] of Object.entries(want)) {
           if (JSON.stringify(got[key]) !== JSON.stringify(value) && !(key === 'price' && Number(got.price?.amountMicros) === value.amountMicros && got.price?.currencyCode === 'EGP')) {
             throw new Error(`the saved listing's ${key} is ${JSON.stringify(got[key])}, expected ${JSON.stringify(value)} (${JSON.stringify(got)})`);
           }
         }
         if (!String(got.phone ?? '').replace(/\D/g, '').endsWith(probePhone.slice(-10))) throw new Error(`the owner's phone is ${got.phone}, typed ${probePhone}`);
-        if (!listing.name || !listing.property?.name) throw new Error(`the listing or property has no name: ${JSON.stringify({ listing: listing.name, property: listing.property?.name })}`);
         await shot(page, 'owner-called-listing');
       },
     },
@@ -111,7 +119,9 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const people = await peopleWithPhone(probePhone);
         if (people.length !== 1) throw new Error(`${people.length} people have the probe phone, expected 1`);
         const listing = await readListing(answer.listingId);
-        if (listing?.owner?.id !== people[0] || listing?.dealType !== 'RENT') throw new Error(`the second listing is ${JSON.stringify(listing)}`);
+        if (listing?.owner?.id !== people[0] || listing?.dealType !== 'RENT' || Number(listing?.askingPrice?.amountMicros) !== 5_000_000_000 || listing?.owner?.sellerStage !== 'CALL') {
+          throw new Error(`the second listing is ${JSON.stringify(listing)}, expected the same owner (still CALL), RENT at 5,000 a month`);
+        }
       },
     },
     {
@@ -119,6 +129,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'owner-called-refused',
       async run() {
         const before = (await gql('{ listings(first: 1) { totalCount } }')).listings.totalCount;
+        if ((await peopleWithPhone(phone(2))).length) throw new Error(`a live person already has the probe phone ${phone(2)}`);
         for (const body of [
           { ownerName: '', phone: phone(2), propertyType: 'APARTMENT', dealType: 'SALE' },
           { ownerName: `مالك تجربة ${run}`, phone: '123', propertyType: 'APARTMENT', dealType: 'SALE' },
@@ -131,6 +142,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         const after = (await gql('{ listings(first: 1) { totalCount } }')).listings.totalCount;
         if (after !== before) throw new Error(`a refused save wrote listings (${before} -> ${after})`);
+        if ((await peopleWithPhone(phone(2))).length) throw new Error('a refused save wrote a person');
       },
     },
     {
