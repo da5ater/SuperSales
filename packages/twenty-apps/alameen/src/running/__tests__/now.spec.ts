@@ -16,7 +16,8 @@ const crm = defineModule({
   commands: {},
   decisions: {},
   reactions: {},
-  health: { functions: [] },
+  health: { jobs: {} },
+  switches: {},
   writes: [],
   jobs: {
     matchNightly: job('مطابقة كل العروض بالليل', { function: 'fn-match' }, { stop: true, heartbeatSeconds: 30 }),

@@ -8,7 +8,7 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, GP group-posts, SP splits, RN running.
+// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, GP group-posts, SP splits, RN running, HL health.
 import { MODULES } from './groups.mjs';
 
 const L = 'listings';
@@ -36,6 +36,7 @@ const WA = 'whatsapp';
 const GP = 'group-posts';
 const SP = 'splits';
 const RN = 'running';
+const HL = 'health';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -61,7 +62,8 @@ const BY_OBJECT = {
   media: [LM, PS],
   'media-send': [LM, PS],
   post: [PS],
-  'job-run': [RN],
+  'job-run': [RN, HL],
+  'ops-switch': [HL],
   'post-stat': [PS],
   'listing-question': [LM, NU],
   proposal: [OF],
@@ -95,7 +97,7 @@ export const RULES = [
   row(`${VERIFY}/scope.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
-  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN, VW], 'the queue helpers those step files import'),
+  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN, VW, HL], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   // Each step module registered in groups.mjs runs its own group.
@@ -149,6 +151,7 @@ export const RULES = [
   row(`${SRC}/logic-functions/decisions{,-act}.logic-function.ts`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/logic-functions/{new-listings,new-listings-seen}.logic-function.ts`, [PU], 'the جديد strip'),
   row(`${SRC}/logic-functions/running{,-stop}.logic-function.ts`, [RN], 'the شغال دلوقتي routes'),
+  row(`${SRC}/logic-functions/{health,switch-set}.logic-function.ts`, [HL], 'the صحة الأقسام routes'),
   row(`${SRC}/logic-functions/listing-gallery.logic-function.ts`, [LM], 'the listing gallery'),
   row(`${SRC}/logic-functions/media-file.logic-function.ts`, [LM, PS], 'media files'),
   row(`${SRC}/logic-functions/post-{upload,publish}.logic-function.ts`, [PS], 'the post helper'),
@@ -165,20 +168,23 @@ export const RULES = [
   row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP], 'wording shared by CRM event lines and decisions'),
   row(`${SRC}/command-center/posts/**`, [PS, DC], 'post decisions'),
   row(`${SRC}/command-center/vivia/**`, [LM, DC], 'readiness decisions'),
-  row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU, RN], 'the queue; جديد and شغال دلوقتي import its wording'),
+  row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU, RN, HL], 'the queue; جديد, شغال دلوقتي and صحة الأقسام import its wording'),
   row(`${SRC}/media/**`, [LM, PS], 'media files and the gallery'),
   row(`${SRC}/posts/**`, [PS, LM, DC], 'the post helper'),
-  row(`${SRC}/pulse/**`, [PU, RN], 'النبض and جديد; شغال دلوقتي imports the live feed and the user lookup'),
+  row(`${SRC}/pulse/**`, [PU, RN, HL], 'النبض and جديد; شغال دلوقتي and صحة الأقسام import the live feed and the user lookup'),
   // Every tracked job imports the tracker.
   row(`${SRC}/running/track.ts`, [ALL], 'every job imports it'),
-  row(`${SRC}/running/**`, [RN], 'شغال دلوقتي'),
-  row(`${SRC}/command-center/{jobs,processes}.ts`, [RN], 'the jobs check and the job lookup of شغال دلوقتي'),
+  row(`${SRC}/running/**`, [RN, HL], 'شغال دلوقتي; صحة الأقسام reads its run rules'),
+  row(`${SRC}/health/**`, [HL], 'صحة الأقسام'),
+  row(`${SRC}/command-center/jobs.ts`, [ALL], 'the job and switch lookup every tracked job imports'),
+  row(`${SRC}/command-center/processes.ts`, [RN], 'the jobs check'),
   row(`${SRC}/vivia/**`, [LM, DC, PS], 'what Vivia answers from'),
-  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP], 'every front component imports it'),
+  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL], 'every front component imports it'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
   row(`${SRC}/front-components/{new-listings,seen-by}.front-component.tsx`, [PU], 'the جديد strip'),
   row(`${SRC}/front-components/running-now.front-component.tsx`, [RN], 'شغال دلوقتي'),
+  row(`${SRC}/front-components/health.front-component.tsx`, [HL], 'صحة الأقسام'),
   row(`${SRC}/front-components/buyers-waiting.tsx`, [BW], 'مستنيين ده'),
   row(`${SRC}/front-components/{listing,property}-buyers-waiting.front-component.tsx`, [BW], 'مستنيين ده'),
 
@@ -221,6 +227,7 @@ export const RULES = [
   row(`${SRC}/views/{listing-seens,pulse}.view.ts`, [PU], 'النبض'),
   row(`${SRC}/views/job-runs.view.ts`, [RN], 'every job run'),
   row(`${SRC}/views/today-*.view.ts`, [VW], 'the lists beside القرارات on اليوم'),
+  row(`${SRC}/views/ops-switches.view.ts`, [HL], 'every switch flipped'),
   row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,hot-buyers}.view.ts`, [LD, VW], 'lead boards and wishes'),
   row(`${SRC}/views/person-lead-fields.view.ts`, [LD, VW, BM, WA], 'the العميل tab fields'),
   row(`${SRC}/views/leads-board.ts`, [LD], 'the board both lead views build'),
@@ -241,7 +248,7 @@ export const RULES = [
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
 
   // Pages, menu.
-  row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN, VW], 'اليوم'),
+  row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN, VW, HL], 'اليوم'),
   row(`${SRC}/page-layouts/market.page-layout.ts`, [VW, L], 'السوق'),
   row(`${SRC}/page-layouts/money.page-layout.ts`, [RP, RTL], 'الفلوس'),
   row(`${SRC}/page-layouts/funnel.page-layout.ts`, [RP], 'القمع'),

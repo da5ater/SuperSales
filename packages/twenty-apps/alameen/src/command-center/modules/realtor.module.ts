@@ -39,7 +39,9 @@ export const realtor = defineModule({
   commands: {},
   decisions: {},
   reactions: {},
-  health: { functions: [] },
+  // A webhook route, not a scheduled job: its silence says nothing, so no health job and no switch yet.
+  health: { jobs: {} },
+  switches: {},
   jobs: {},
   // Read-only: its one write is the asked event, through emit() (crm's opsEvent.*).
   writes: [],

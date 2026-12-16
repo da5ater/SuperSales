@@ -61,7 +61,7 @@ export const heartbeatAgeSeconds = (card: Pick<RunRow, 'heartbeatAt'>, now: numb
 // row says RUNNING for good, since the run never got to write how it ended.
 export type CardState = 'running' | 'stopping' | 'dead' | 'failed' | 'stopped';
 
-export const cardState = (card: RunCard, now: number): CardState => {
+export const cardState = (card: Pick<RunCard, 'status' | 'heartbeatAt' | 'heartbeatSeconds' | 'stopRequestedAt'>, now: number): CardState => {
   if (card.status === 'FAILED') return 'failed';
   if (card.status !== 'RUNNING') return 'stopped';
   if (!card.heartbeatAt || heartbeatAgeSeconds(card, now) > 2 * card.heartbeatSeconds) return 'dead';

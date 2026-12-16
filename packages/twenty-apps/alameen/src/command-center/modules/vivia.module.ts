@@ -44,7 +44,11 @@ export const vivia = defineModule({
     },
   },
   // Their nightly runs, which mark listings unconfirmed after 30 days and repair missed events.
-  health: { functions: [LOGIC_FUNCTION_B9.listingReadiness, LOGIC_FUNCTION_B9.mediaFile] },
+  health: { jobs: { listingReadiness: { quietMinutes: 1560 }, mediaFile: { quietMinutes: 1560 } } },
+  // Every Vivia job: what an edit missed while off, the nightly runs repair once it is back on.
+  switches: {
+    vivia: { label: 'فيفيا', jobs: ['listingReadiness', 'propertyReadiness', 'mediaReadiness', 'mediaFile'] },
+  },
   // listing-readiness and media-file are shown for their nightly run only; their per-edit runs are not tracked.
   jobs: {
     listingReadiness: job('جاهزية العروض لفيفيا', { function: LOGIC_FUNCTION_B9.listingReadiness }),
