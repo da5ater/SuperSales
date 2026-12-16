@@ -17,3 +17,4 @@
 2026-12-16T17:11:00Z	autopilot-b18-next-slice	catchup	skip		cloud	claude-code		skip line in ledger for #205
 2026-12-16T17:11:15Z	autopilot-b18-next-slice	fix	end	f1	cloud	claude-code		
 2026-12-16T17:11:18Z	autopilot-b18-next-slice	ready	point		cloud	claude-code		
+2026-12-16T17:11:31Z	autopilot-b18-next-slice	ready	point		cloud	claude-code		pr=205
