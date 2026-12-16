@@ -33,13 +33,17 @@ const Row = ({ id, label, value }: { id: string; label: string; value: string })
 
 const Report = ({ report }: { report: MonthlyTarget }) => {
   const { plan, target } = report;
+  // equal to the pace counts as on time
+  const ahead = report.pace !== null && report.collected >= report.pace;
   return (
     <>
       <div data-testid="monthly-target-headline">
         {target === null ? (
           <>
             <span style={styles.headline}>اتحصّل الشهر ده {egp(report.collected)}</span>
-            <div style={styles.muted}>مفيش هدف شهري. حطه في إعدادات التطبيق: MONTHLY_TARGET</div>
+            <div style={styles.muted}>
+              {report.targetInvalid ? 'الهدف الشهري مكتوب غلط، اكتبه رقم بالجنيه' : 'مفيش هدف شهري'}. حطه في إعدادات التطبيق: MONTHLY_TARGET
+            </div>
           </>
         ) : (
           <>
@@ -48,7 +52,7 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
             </span>
             <div style={styles.muted}>
               يوم {report.day} من {report.days}: المفروض نكون وصلنا {egp(report.pace)}
-              {report.pace !== null && report.collected >= report.pace ? '، إحنا قبل الميعاد' : '، إحنا ورا'}
+              {ahead ? '، إحنا ماشيين صح' : '، إحنا ورا'}
             </div>
           </>
         )}
@@ -64,7 +68,7 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
         <div style={styles.column}>
           <span style={styles.heading}>الهدف محتاج كل شهر</span>
           <Row id="deals-needed" label={`صفقات (متوسط العمولة ${egp(plan.averageCommission)})`} value={whole(plan.dealsNeeded)} />
-          <Row id="booked-needed" label={`مواعيد (${ratio(plan.bookingsPerDeal)} معاد لكل صفقة)`} value={whole(plan.bookedNeeded)} />
+          <Row id="booked-needed" label={`مواعيد (حوالي ${ratio(plan.bookingsPerDeal)} معاد لكل صفقة لحد دلوقتي)`} value={whole(plan.bookedNeeded)} />
           <Row id="decided-needed" label={`مكالمات تتحسم (نسبة القفل ${percent(plan.closeRate)})`} value={whole(plan.decidedNeeded)} />
         </div>
       </div>

@@ -3,16 +3,19 @@ import { WON_OUTCOME, closeRate } from 'src/jobs/funnel-rates';
 // الهدف الشهري on الفلوس (B11, #50): this month's commission target worked back into the deals and calls it takes,
 // next to what this month actually brought. The target is the MONTHLY_TARGET setting (EGP of commission a month).
 
-// The setting as typed in Settings: a whole or decimal number of EGP, commas, spaces and Arabic digits allowed.
-// Empty, zero or not a number: no target. Above ten billion is a typo, not a target.
+// The setting as typed in Settings: a whole or decimal number of EGP, with thousands commas, spaces and Arabic
+// digits allowed. Empty: no target. Anything else (zero, words, 200k, 1e5) is written wrong, and the widget says so
+// rather than quietly showing no target. Above ten billion is a typo, not a target.
 export const MAX_TARGET = 10_000_000_000;
-export const monthlyTarget = (raw: string | undefined): number | null => {
+export type TargetSetting = { target: number | null; invalid: boolean };
+export const monthlyTarget = (raw: string | undefined): TargetSetting => {
   const text = (raw ?? '')
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
     .replace(/[,\s٬]/g, '');
-  if (text === '') return null;
-  const value = Number(text);
-  return Number.isFinite(value) && value > 0 && value <= MAX_TARGET ? value : null;
+  if (text === '') return { target: null, invalid: false };
+  const value = /^\d+(\.\d+)?$/.test(text) ? Number(text) : Number.NaN;
+  return value > 0 && value <= MAX_TARGET ? { target: value, invalid: false } : { target: null, invalid: true };
 };
 
 // The office works on Cairo time, so "this month" starts at midnight on the 1st there, whatever the worker's clock.
@@ -54,15 +57,19 @@ export const COMMISSION_PURPOSES = ['BUYER_COMMISSION', 'SELLER_COMMISSION'] as 
 // payments; outcomes count every call ever made, and monthOutcomes this month's calls.
 export type TargetInput = {
   target: number | null;
+  targetInvalid: boolean;
   month: Month;
   deals: readonly { agreedAt: string; expected: number }[];
+  // every deal ever made, fell-through ones too: a booking that led to a deal that later fell through was still
+  // a booking that made a deal
+  allDealCount: number;
   monthCollected: number;
   outcomes: Record<string, number>;
   monthOutcomes: Record<string, number>;
 };
 
-// The way back from the target: commission → deals (at the average commission a deal brings) → booked calls (at
-// how many bookings a deal has taken so far) → decided calls (at the close rate). A step is null while the history
+// The way back from the target: commission → deals (at the average commission a live deal brings) → booked calls
+// (at bookings per deal made, fell-through deals included) → decided calls (at the close rate). A step is null while the history
 // it divides by is empty, and so is everything after it.
 export type TargetPlan = {
   averageCommission: number | null;
@@ -78,6 +85,8 @@ export type MonthlyTarget = {
   day: number;
   days: number;
   target: number | null;
+  // MONTHLY_TARGET has something in it that is not a number
+  targetInvalid: boolean;
   // where collected should be by today if the month went evenly; null without a target
   pace: number | null;
   collected: number;
@@ -93,12 +102,12 @@ const divide = (top: number, bottom: number) => (bottom > 0 ? top / bottom : nul
 // Rounded to a millionth first, so a float like 4.0000000001 stays 4.
 const roundUp = (value: number | null) => (value === null ? null : Math.ceil(Math.round(value * 1e6) / 1e6));
 
-export const targetPlan = (target: number | null, input: Pick<TargetInput, 'deals' | 'outcomes'>): TargetPlan => {
+export const targetPlan = (target: number | null, input: Pick<TargetInput, 'deals' | 'allDealCount' | 'outcomes'>): TargetPlan => {
   const dealCount = input.deals.length;
   const averageCommission = divide(input.deals.reduce((sum, deal) => sum + deal.expected, 0), dealCount);
   // No booking recorded yet says nothing about how many a deal takes.
   const booked = input.outcomes[WON_OUTCOME] ?? 0;
-  const bookingsPerDeal = booked > 0 ? divide(booked, dealCount) : null;
+  const bookingsPerDeal = booked > 0 ? divide(booked, Math.max(input.allDealCount, dealCount)) : null;
   const close = closeRate(input.outcomes).rate;
   const dealsNeeded = target === null || averageCommission === null || averageCommission === 0 ? null : roundUp(target / averageCommission);
   const bookedNeeded = dealsNeeded === null || bookingsPerDeal === null ? null : roundUp(dealsNeeded * bookingsPerDeal);
@@ -119,6 +128,7 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
     day: month.day,
     days: month.days,
     target,
+    targetInvalid: input.targetInvalid,
     pace: target === null ? null : (target * month.day) / month.days,
     collected: input.monthCollected,
     agreedExpected: inMonth.reduce((sum, deal) => sum + deal.expected, 0),

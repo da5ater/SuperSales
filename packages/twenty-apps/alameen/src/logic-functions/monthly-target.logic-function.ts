@@ -29,8 +29,10 @@ const handler = async () => {
   if (!mayRead(await readViewerAccess(api), OBJECTS, FIELDS)) return { report: null };
   const month = cairoMonth(new Date());
   const inMonth = (field: string) => `${field}: { gte: "${month.start}", lt: "${month.end}" }`;
-  const [deals, payments, outcomes, monthCalls] = await Promise.all([
+  const setting = monthlyTarget(process.env.MONTHLY_TARGET);
+  const [deals, allDeals, payments, outcomes, monthCalls] = await Promise.all([
     api.readAll<DealRow>('deals', `agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}`, '{ stage: { neq: FELL_THROUGH } }'),
+    api.gql<{ deals: { totalCount: number } }>('{ deals { totalCount } }'),
     api.readAll<{ amount: Money }>('dealPayments', `amount ${MONEY}`, `{ ${inMonth('paidAt')}, purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     api.gql<{ callsGroupBy: GroupRow[] }>(groupByQuery('calls', 'outcome')),
     api.readAll<{ outcome: string | null }>('calls', 'outcome', `{ ${inMonth('calledAt')} }`),
@@ -39,9 +41,11 @@ const handler = async () => {
   for (const { outcome } of monthCalls) if (outcome) monthOutcomes[outcome] = (monthOutcomes[outcome] ?? 0) + 1;
   return {
     report: monthlyTargetReport({
-      target: monthlyTarget(process.env.MONTHLY_TARGET),
+      target: setting.target,
+      targetInvalid: setting.invalid,
       month,
       deals: deals.map((deal) => ({ agreedAt: deal.agreedAt, expected: (egpAmount(deal.buyerExpected) ?? 0) + (egpAmount(deal.sellerExpected) ?? 0) })),
+      allDealCount: allDeals.deals.totalCount,
       monthCollected: payments.reduce((sum, payment) => sum + (egpAmount(payment.amount) ?? 0), 0),
       outcomes: countsFromGroups(outcomes.callsGroupBy ?? []),
       monthOutcomes,
