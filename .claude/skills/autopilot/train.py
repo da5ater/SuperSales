@@ -23,8 +23,9 @@ def setting(project, key):
     sys.exit(f'{project}: no {key}: line')
 
 
-def gh(*args):
-    return json.loads(subprocess.run(['gh', *args], check=True, capture_output=True, text=True).stdout)
+def rest(path):
+    # REST only: cloud sessions refuse GraphQL, which `gh pr list|view` and `gh issue view` use (2026-12-16).
+    return json.loads(subprocess.run(['gh', 'api', path], check=True, capture_output=True, text=True).stdout)
 
 
 def ts(s):
@@ -55,79 +56,32 @@ def piece_state(pr):
 
 
 def status(project):
-    repo, base = setting(project, 'repo'), setting(project, 'base')
-    now = dt.datetime.now(dt.timezone.utc)
-    prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--base', base, '--limit', '20', '--json',
-             'number,title,isDraft,headRefName,files,statusCheckRollup,commits,author,mergeable')
-    prs = [p for p in prs if not p['author'].get('is_bot') and 'dependabot' not in p['author']['login']]
-    if not prs:
-        print('no open pieces')
-        return
-    for p in prs:
-        p['paths'] = {f['path'] for f in p['files']}
-        p['ci'] = ci(p)
-        p['pushed'] = ts(p['commits'][-1]['committedDate'])
-        p['ready'] = not p['isDraft'] and p['ci'] == 'green' and p['mergeable'] != 'CONFLICTING'
-    for p in sorted(prs, key=lambda p: p['number']):
-        state = piece_state(p)
-        idle = mins(p['pushed'], now)
-        stuck = f'  STUCK: no push for {idle} min' if not p['ready'] and idle >= STUCK_MIN else ''
-        try:
-            gaps = events.gate_pr(repo, p['number'], 'ready')[0]
-        except Exception:
-            gaps = ['unreadable']
-        record = 'record ok' if not gaps else f'RECORD: {gaps[0]}'
-        print(f"#{p['number']:<4} {state:<8} ci:{p['ci']:<7} last push {idle:>3} min ago  {p['headRefName']}  {record}{stuck}")
-
-    ready = [p for p in prs if p['ready'] and not p['headRefName'].startswith('batch/')]
-    groups = []
-    for p in sorted(ready, key=lambda p: p['number']):
-        hit = [g for g in groups if any(p['paths'] & q['paths'] for q in g)]
-        for g in hit:
-            groups.remove(g)
-        groups.append(sum(hit, []) + [p])
-    print()
-    for p in prs:
-        if p['ready'] and p['headRefName'].startswith('batch/'):
-            print(f"merge batch PR #{p['number']} with --merge once its full verify is green")
-    for g in groups:
-        g.sort(key=lambda p: p['number'])
-        nums = ' '.join(f"#{p['number']}" for p in g)
-        if len(g) == 1:
-            p = g[0]
-            coming = [q for q in prs if not q['ready'] and q['paths'] & p['paths']]
-            waited = mins(p['pushed'], now)
-            if coming and waited < BATCH_WAIT_MIN:
-                print(f"hold {nums} up to {BATCH_WAIT_MIN - waited} more min: " + ' '.join(f"#{q['number']}" for q in coming) + ' shares files and is not ready yet')
-            else:
-                print(f'merge alone: {nums}')
-            continue
-        shared = sorted(set.union(*[a['paths'] & b['paths'] for a in g for b in g if a is not b]))
-        print(f"batch: {' '.join(f'#' + str(p['number']) for p in g[:BATCH_MAX])}  ({len(shared)} shared files: {', '.join(os.path.basename(s) for s in shared[:8])})")
-        if len(g) > BATCH_MAX:
-            print(f"next batch: {' '.join(f'#' + str(p['number']) for p in g[BATCH_MAX:])}")
-    if not ready:
-        print('nothing ready to merge')
+    # train.mjs holds the one REST implementation of the train; keep a single copy of its rules.
+    sys.exit(subprocess.run(['node', os.path.join(HERE, 'train.mjs'), 'status', project]).returncode)
 
 
 def report(project, hours):
     repo, base = setting(project, 'repo'), setting(project, 'base')
     since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
-    prs = gh('pr', 'list', '-R', repo, '--state', 'merged', '--base', base, '--limit', '20', '--json',
-             'number,title,body,createdAt,mergedAt,commits,additions,deletions,author')
+    prs = [p for p in rest(f'repos/{repo}/pulls?state=closed&base={base}&sort=updated&direction=desc&per_page=30')
+           if p['merged_at']]
     rows = []
     for p in prs:
-        if ts(p['mergedAt']) < since or 'dependabot' in p['author']['login'] or p['title'].startswith('claude:'):
+        if ts(p['merged_at']) < since or 'dependabot' in p['user']['login'] or p['title'].startswith('claude:'):
             continue
-        start = ts(p['commits'][0]['committedDate'])
+        commits = rest(f"repos/{repo}/pulls/{p['number']}/commits?per_page=100")
+        detail = rest(f"repos/{repo}/pulls/{p['number']}")
+        start = ts(commits[0]['commit']['committer']['date'])
         # A PR into a non-default base gets no linked issues from GitHub, so read the numbers from its text.
-        for issue in set(re.findall(r'(?:[Cc]loses|[Ff]ixes) #(\d+)', p['body'])):
-            for c in gh('issue', 'view', issue, '-R', repo, '--json', 'comments')['comments']:
-                if c['body'].startswith('Autopilot: building'):
-                    start = min(start, ts(c['createdAt']))
-        merges = sum(1 for c in p['commits'] if c['messageHeadline'].startswith('Merge'))
-        rows.append((ts(p['mergedAt']), p['number'], mins(start, ts(p['createdAt'])), mins(start, ts(p['mergedAt'])),
-                     merges, p['additions'] + p['deletions'], p['title'][:44]))
+        for issue in set(re.findall(r'(?:[Cc]loses|[Ff]ixes|Part of) #(\d+)', p['body'] or '')):
+            # An issue built in slices has one such comment per slice: the last one before this PR is its start.
+            claims = [ts(c['created_at']) for c in rest(f'repos/{repo}/issues/{issue}/comments?per_page=100')
+                      if c['body'].startswith('Autopilot: building') and ts(c['created_at']) <= ts(p['created_at'])]
+            if claims:
+                start = min(start, max(claims))
+        merges = sum(1 for c in commits if c['commit']['message'].startswith('Merge'))
+        rows.append((ts(p['merged_at']), p['number'], mins(start, ts(p['created_at'])), mins(start, ts(p['merged_at'])),
+                     merges, detail['additions'] + detail['deletions'], p['title'][:44]))
     if not rows:
         print(f'no pieces merged into {base} in the last {hours} h')
         return
