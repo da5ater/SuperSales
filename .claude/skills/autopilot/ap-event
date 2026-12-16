@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# One short command to write a run event: ap-event build start. See events.py.
-exec python3 "$(dirname "$(readlink -f "$0")")/events.py" "$@"

@@ -19,11 +19,14 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = true ] && cd "$R" 2>/dev/null &&
     && echo "setup: merged origin/develop into $(git branch --show-current)." \
     || { git merge --abort 2>/dev/null; echo "setup: merging origin/develop failed (conflict or git error); merge it by hand before other work."; }
 fi
-mkdir -p "$HOME/.agents" "$HOME/.claude/skills"
-link() { [ -e "$2" ] || [ -L "$2" ] || ln -s "$1" "$2"; }
-link "$C/playbooks"                   "$HOME/.agents/playbooks"
-link "$C/pstack-models.md"            "$HOME/.claude/pstack-models.md"
-link "$R/.claude/skills/autopilot"    "$HOME/.claude/skills/autopilot"
+# Rules, skills, playbooks and the model sheet come from da5ater/claude-config, the same files the laptop uses.
+# claude-config-setup.sh finds the claude-config checkout the environment attaches (or clones it) and runs its bootstrap.sh; this repo keeps no copy.
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+  "$C/claude-config-setup.sh" || echo "setup: claude-config did not load: autopilot and the other skills are missing. Add da5ater/claude-config to the cloud environment's repositories and restart the session."
+  # The project's own autopilot settings file (traps cloud pieces add to it) is the one thing that stays in this repo.
+  mkdir -p "$HOME/.claude/skills/autopilot/projects" 2>/dev/null
+  for f in "$R"/.claude/skills/autopilot/projects/*.md; do ln -sf "$f" "$HOME/.claude/skills/autopilot/projects/$(basename "$f")"; done
+fi
 # settings.json enables pstack, but a fresh cloud container never installs it,
 # so autopilot would run without poteto-mode and its playbooks.
 if command -v claude >/dev/null && ! claude plugin list 2>/dev/null | grep -q 'pstack@pstack-claude'; then
@@ -37,3 +40,7 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
   "$C/bootstrap.sh"
 fi
 cat "$C/CLAUDE.md"
+# This session started before the clone existed, so hand it the rules now instead of waiting for the next session.
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+  for f in "$HOME/.claude/AGENTS.md" "$HOME/.agents/playbooks/environments.md" "$HOME/.claude/pstack-models.md"; do [ -r "$f" ] && { echo; cat "$f"; }; done
+fi
