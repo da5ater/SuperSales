@@ -1,0 +1,63 @@
+== 1. fake piece, written with one command per event (t N = N minutes after 10:00)
+intake point -> spool
+design skip -> spool
+build start -> spool
+build end -> spool
+review start -> spool
+review end -> spool
+verify start v1 -> spool
+verify end v1 -> spool
+fix start f1 -> spool
+fix end f1 -> spool
+verify start v2 -> spool
+verify end v2 -> spool
+wait start q1 -> spool
+decision point -> spool
+wait end q1 -> spool
+== 2. the gate on a complete record
+record complete for ready
+ready point -> spool
+record complete for merge
+merge point -> spool
+piece                     where    intake  design   build  review  verify     fix      ci    base handoff catchup    wait machine   tail  total  notes
+claude-fake-piece         laptop        -       -      40       3      13      10       -       -       -       -      15       -     27     90  
+
+Five sinks, from the records alone (1 merged of 1 pieces, minutes):
+  1 tail after the last code push (build/fix end to merge): 27 of 90 (30%)
+  2 verify and fix: verify 13 in 2 runs, fix 10, base merges 0 costing 0
+  3 machine contention: waits 0, incidents (kills, disk, reboots) 0
+  4 upkeep run as pieces: 0 in 0 pieces
+  5 waiting on Mohamed or a relay: 15 in wait spans; 1 questions taken by default after 15 min of waiting
+  runs: laptop / claude-code / claude-opus-5-5
+
+== 3. the gate on a record with a missing phase and an open wait (must fail)
+intake point -> spool
+build start -> spool
+build end -> spool
+review start -> spool
+review end -> spool
+wait start q9 -> spool
+record incomplete for ready:
+  design: no events
+  verify: no events
+  wait/q9: started 12:47Z and never ended
+ap-event ready exit=1
+record incomplete for merge:
+  design: no events
+  verify: no events
+  wait/q9: started 12:47Z and never ended
+  ready: no ready event (run `ap-event ready` first)
+ap-event check merge exit=1
+
+== 4. two real pieces replayed from the audit (laptop B6c, cloud PR 185)
+piece                     where    intake  design   build  review  verify     fix      ci    base handoff catchup    wait machine   tail  total  notes
+b6c-leads-574720          laptop        -      11     213       2      91       -       -      33       -       -       -       -    126    350  
+claude-b17-running-now    cloud         -       -      12       -       -      43       -      40       -       -       -       -     59    126  
+
+Five sinks, from the records alone (2 merged of 2 pieces, minutes):
+  1 tail after the last code push (build/fix end to merge): 185 of 476 (39%)
+  2 verify and fix: verify 91 in 1 runs, fix 43, base merges 3 costing 73
+  3 machine contention: waits 0, incidents (kills, disk, reboots) 2
+  4 upkeep run as pieces: 0 in 0 pieces
+  5 waiting on Mohamed or a relay: 0 in wait spans; 0 questions taken by default after 0 min of waiting
+  runs: cloud / claude-code / ?; laptop / claude-code / ?

@@ -1,0 +1,118 @@
+[
+ {
+  "slug": "buyer-money-and-waiting",
+  "title": "Buyers: who can pay, and who is waiting",
+  "prs": [
+   158,
+   161
+  ],
+  "what_is": "A lead is a person who wants to buy or sell with you. [[العميل]] is the tab on a person's page where a lead's details live. [[الناس]] is only the list of every person, with no lead details.",
+  "where": "[[الناس]] > one person > tab [[العميل]] (the money fields). The waiting box is on a listing or property page, first tab.",
+  "before": [
+   "A person who is a buyer, with one wish (what they look for). The sample is [[هالة (عينة)]], who wants installments.",
+   "A second person to be the seller she waits on. The sample is [[عادل (عينة)]].",
+   "For the waiting box: the sample flat for sale below. Her sample wish fits it, and a background job turns that into a match within 5 minutes."
+  ],
+  "changed": "A lead now says if the buyer's money is ready or waits on a sale, if they will come and see or only watch videos, and the down payment and years of installments they can manage. A listing or property page now says how many buyers look for exactly that place. Before this you offered flats to buyers who could not pay yet.",
+  "steps": [
+   {
+    "do": "Open [[الناس]], click [[هالة (عينة)]], open tab [[العميل]]. Set [[الفلوس]] to [[لازم يبيع الأول]].",
+    "see": "It saves by itself, and a new field [[البيعة اللي مستنيها]] shows under it.",
+    "path": "/object/person/a1a00000-0000-4000-8000-000006000004",
+    "user": "mohamed@alameen.dev",
+    "label": "Mark the buyer"
+   },
+   {
+    "do": "Pick [[عادل (عينة)]] in [[البيعة اللي مستنيها]].",
+    "see": "His name sits in the field.",
+    "label": "Say whose sale she waits on"
+   },
+   {
+    "do": "Go back to [[الناس]], open [[عادل (عينة)]], tab [[العميل]].",
+    "see": "[[مشترين مستنيين بيعته]] lists [[هالة (عينة)]].",
+    "path": "/object/person/a1a00000-0000-4000-8000-000006000005",
+    "user": "mohamed@alameen.dev",
+    "label": "See it from the seller"
+   },
+   {
+    "do": "Open [[العروض]], click [[بيع شقة وسط البلد (عينة)]]. Stay on its first tab and look under the cards. The sample wish of [[هالة (عينة)]] already fits this listing; if the box is empty, wait 5 minutes for the match job and reload.",
+    "see": "Box [[مستنيين ده]] says one buyer wants exactly this, and shows [[هالة (عينة)]]. Click her name to open her.",
+    "path": "/object/listing/a1a00000-0000-4000-8000-000003000001",
+    "user": "mohamed@alameen.dev",
+    "label": "See who waits on a listing"
+   }
+  ],
+  "moves": [
+   "Her matches read the down payment and years from here when her wish has none, so a change shows in her matches within 5 minutes.",
+   "Selling [[عادل (عينة)]] frees her money, so he is worth calling first.",
+   "The waiting count comes from the same matches: a lost buyer or a sold listing drops out of it."
+  ],
+  "decisions": [
+   "The money sits on the lead, and a wish's own down payment still wins when filled in. Copying it onto every wish would go stale.",
+   "The count is worked out when the page opens, so it is never out of date."
+  ],
+  "words": {
+   "العميل": "The tab on a person's page for lead details: what they want, their money, their stage. Different from [[الناس]], which is only the list.",
+   "الناس": "The list of every person you know: buyers, sellers, owners, brokers. Open one to see their page.",
+   "الفلوس": "A lead's money: ready now, or must sell something first.",
+   "البيعة اللي مستنيها": "The seller lead whose sale frees this buyer's money.",
+   "مشترين مستنيين بيعته": "On the seller: the buyers who wait for his sale.",
+   "مستنيين ده": "On a listing or property: how many buyers look for exactly this.",
+   "العروض": "The list of listings you can sell or rent. Different from a post, which is only an ad.",
+   "هالة (عينة)": "A made-up buyer used to try things.",
+   "عادل (عينة)": "A made-up seller used to try things.",
+   "لازم يبيع الأول": "Money answer: the buyer must sell something first.",
+   "بيع شقة وسط البلد (عينة)": "The made-up flat for sale that [[هالة (عينة)]]'s wish fits."
+  },
+  "feature": "Leads and buyers"
+ },
+ {
+  "slug": "one-person-per-phone",
+  "title": "One person per phone number",
+  "prs": [
+   178
+  ],
+  "what_is": "[[الناس]] is the list of everyone you know. Two rows with the same phone number are the same human typed twice. This change makes the app notice and join them.",
+  "where": "[[الناس]] > one person > the phone field. The change has no screen of its own: you see its result on the person who is kept.",
+  "before": [
+   "Two people with the same phone, typed two ways (010 9999 0071 and +20 1099990071). Make them with New in [[الناس]].",
+   "Give the older one a call or a note, so you can see history move.",
+   "Wait up to 5 minutes: the app looks every 5 minutes at people changed in the last 15, and again at 03:07 every night."
+  ],
+  "changed": "The app now joins people who share a phone into the oldest one. Their calls, notes, tasks and timeline move across, empty fields are filled, and anything that differed goes in a note. The joined one goes to the trash and is marked [[اتدمج في]]. Before this you got two rows for one buyer and split history.",
+  "steps": [
+   {
+    "do": "In [[الناس]] press New twice. Give both the phone 010 9999 0071, one typed with +20.",
+    "see": "Two rows, same number.",
+    "label": "Make two people with one phone"
+   },
+   {
+    "do": "Add a note to the newer one. Wait 5 minutes, then open [[الناس]] again.",
+    "see": "One row is left, the older. Its page has your note and a new note listing what differed.",
+    "label": "Wait for the join"
+   },
+   {
+    "do": "Open the trash.",
+    "see": "The newer person is there, with [[اتدمج في]] pointing at the older.",
+    "label": "See the one left, and the trash"
+   }
+  ],
+  "moves": [
+   "Calls, notes, tasks and timeline of the joined person now show on the kept one, so counts on [[اليوم]] can change.",
+   "A phone shared by more than 5 people (an office line) is left alone and reported."
+  ],
+  "decisions": [
+   "Twenty's own merge is not used: it would delete the joined person's timeline.",
+   "Nothing is destroyed: the joined person is soft-deleted. The trash empties after 14 days."
+  ],
+  "words": {
+   "الناس": "The list of every person you know: buyers, sellers, owners, brokers. Open one to see their page.",
+   "اتدمج في": "On a joined person: points to the person they were joined into.",
+   "اليوم": "Your daily page: what needs a call today.",
+   "هالة (عينة)": "A made-up buyer used to try things.",
+   "عادل (عينة)": "A made-up seller used to try things.",
+   "لازم يبيع الأول": "Money answer: the buyer must sell something first."
+  },
+  "feature": "Leads and buyers"
+ }
+]
