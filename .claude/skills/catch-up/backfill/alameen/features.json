@@ -1,0 +1,43 @@
+{
+ "_note": "Piece to feature, and the order of features by what depends on what. Cards inside a feature are ordered by the order of their pieces below.",
+ "order": [
+  "Workspace and roles",
+  "Properties and prices",
+  "Listing media and Vivia",
+  "Leads and buyers",
+  "Deals and fees",
+  "Operations room",
+  "Facebook groups",
+  "Reports",
+  "Desktop app and server"
+ ],
+ "pieces": {
+  "B3": "Workspace and roles",
+  "B10": "Workspace and roles",
+  "B16": "Workspace and roles",
+  "B5": "Properties and prices",
+  "B97": "Properties and prices",
+  "B9": "Listing media and Vivia",
+  "B95": "Listing media and Vivia",
+  "B96": "Listing media and Vivia",
+  "B99": "Listing media and Vivia",
+  "B6a": "Leads and buyers",
+  "B6b": "Leads and buyers",
+  "B6c": "Leads and buyers",
+  "B6-money": "Leads and buyers",
+  "B6-66": "Leads and buyers",
+  "B6-nurture": "Leads and buyers",
+  "B6-referrals": "Leads and buyers",
+  "B8": "Deals and fees",
+  "B8-fee": "Deals and fees",
+  "B17": "Operations room",
+  "B17-s2": "Operations room",
+  "B17-s3": "Operations room",
+  "B11": "Reports",
+  "B4": "Desktop app and server",
+  "B98": "Desktop app and server",
+  "B8-73": "Deals and fees",
+  "B6-call-fields": "Leads and buyers",
+  "B6-whatsapp": "Leads and buyers"
+ }
+}

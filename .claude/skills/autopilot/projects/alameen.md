@@ -5,7 +5,6 @@ repo:      da5ater/alameen
 profile:   personal
 base:      develop
 release:   main
-cloud:     clone     # cloud sessions clone claude-config at start (.claude/cloud/setup.sh); cloud-sync.sh pushes no copy
 core:      Twenty's data model and workspace setup (standard objects, metadata, seeds), auth and sessions, the Tauri shell and its backend sidecar, anything that touches the tenant (workspace) boundary
 verify:    project verify skill at .claude/skills/verify/ once B2 lands; until then: docker compose (postgres + redis), `npx nx start twenty-server` and `npx nx start twenty-front`, headless Playwright on the front, `npx nx lint` and `npx nx test` on touched projects
 handoff:   full send only for now: handoff pages in ~/.claude/orchestrate/alameen/handoffs/<piece>.html (read in the morning, not gated)

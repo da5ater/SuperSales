@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catch-up: three card forms</title>
+<style>
+:root{--bg:#f6f4ef;--ink:#1d1b16;--mute:#6b665b;--line:#ddd8cb;--card:#fff;--acc:#1f5f4a;--warn:#a4452c;--new:#c8791a}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0;flex:1}header small{color:var(--mute)}
+.forms button{font:inherit;border:1px solid var(--line);background:#fff;padding:6px 12px;border-radius:8px;cursor:pointer}
+.forms button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+main{padding:20px;max-width:1180px;margin:auto}
+.chip{background:#eef3ef;border:1px solid #cfdcd3;border-radius:5px;padding:0 5px;font-family:inherit;cursor:help;unicode-bidi:isolate}
+.note{color:var(--mute);font-size:13px}
+.badge{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.badge.new{color:#fff;background:var(--new);border-color:var(--new)}.badge.works{color:#fff;background:var(--acc);border-color:var(--acc)}.badge.broken{color:#fff;background:var(--warn);border-color:var(--warn)}
+h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:20px 0 6px}
+.verdict{display:flex;gap:8px;margin-top:18px;align-items:flex-start;flex-wrap:wrap}.verdict button{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.verdict .ok{border-color:var(--acc);color:var(--acc)}.verdict .bad{border-color:var(--warn);color:var(--warn)}
+textarea{font:inherit;width:100%;min-height:54px;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:6px}
+.minutes{margin-top:14px;font-size:12px;color:var(--mute)}
+/* A: rail + stacked sections */
+.A{display:grid;grid-template-columns:230px 1fr;gap:20px}.rail button{display:block;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;cursor:pointer}
+.rail button.on{border-color:var(--ink)}.rail .prs{font-size:12px;color:var(--mute)}
+.paper{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px 26px}
+.paper h1{margin:0 0 4px;font-size:22px}.crumb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}.crumb i{color:var(--mute);font-style:normal}
+table.steps{width:100%;border-collapse:collapse}table.steps td{vertical-align:top;padding:9px 10px;border-top:1px solid var(--line)}table.steps td:first-child{width:46%}
+.n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;margin-right:8px}
+.paper li{margin:3px 0}
+/* B: film strip */
+.panels{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}.panel h2{margin-top:0}
+.strip{display:flex;gap:14px;overflow-x:auto;padding:10px 2px 16px;scroll-snap-type:x mandatory}
+.frame{flex:0 0 300px;scroll-snap-align:start;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.screen{height:150px;background:#232a2f;color:#cfe;padding:10px;font-size:12px;position:relative}
+.screen .bar{height:8px;width:60%;background:#3a444b;border-radius:4px;margin:5px 0}.screen .hot{position:absolute;left:10px;right:10px;bottom:12px;border:2px solid #f0b43c;border-radius:8px;padding:6px 8px;color:#fff;background:#0007;font-size:12px}
+.screen em{position:absolute;top:6px;right:8px;font-size:10px;color:#9ab}
+.frame .tx{padding:10px 12px;font-size:14px}.frame .tx b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-top:6px}
+.frame label{display:flex;gap:6px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+.ripple{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.ripple span{background:#fff;border:1px dashed var(--mute);border-radius:20px;padding:4px 12px;font-size:13px}.ripple span:before{content:"→ ";color:var(--acc)}
+.cardsbar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}.cardsbar button{font:inherit;border:1px solid var(--line);background:#fff;padding:6px 12px;border-radius:20px;cursor:pointer}.cardsbar button.on{border-color:var(--ink);font-weight:600}
+/* C: menu map */
+.C{display:grid;grid-template-columns:340px 1fr;gap:20px}.tree{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.tree ul{list-style:none;margin:0;padding-left:18px;border-left:2px solid var(--line)}.tree>ul{border:0;padding:0}.tree li{margin:4px 0}
+.tree .node{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border-radius:7px;border:1px solid transparent}.tree .node.pin{background:#fff6e5;border-color:#e6c27a;cursor:pointer}.tree .node.pin.on{background:var(--ink);color:#fff}
+.check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.check input{margin-top:5px}.check.done span{opacity:.5}
+</style></head><body>
+<header><h1>Catch-up cards: three forms, same two features, sample data <small>(design only. Recommended for the real thing: the live app on one side, the journey on the other, as form A beside the app)</small></h1>
+<div class="forms"><button data-f="A">A · Page with rail</button> <button data-f="B">B · Film strip</button> <button data-f="C">C · Menu map</button></div></header>
+<main id="root"></main>
+<script>
+let cards=[],form=localStorage.form||'A',cur=null,tStart=Date.now(),words={};
+const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const chip=(s)=>esc(s).replace(/\[\[(.+?)\]\]/g,(m,n)=>`<bdi class="chip" title="${esc(words[n]||'')}">${n}</bdi>`);
+const post=async(e)=>{const r=await fetch('/api/event',{method:'POST',body:JSON.stringify(e)});cards=await r.json();};
+const flush=async()=>{if(!cur)return;const s=Math.round((Date.now()-tStart)/1000);tStart=Date.now();if(s>0&&!document.hidden)await post({k:'read',c:cur,seconds:s,form});};
+const open=async(slug)=>{await flush();cur=slug;tStart=Date.now();const c=cards.find(x=>x.slug===slug);if(!c.seen)await post({k:'seen',c:slug});render();};
+setInterval(()=>flush().then(()=>cur&&paintMinutes()),10000);addEventListener('pagehide',()=>{if(cur)navigator.sendBeacon('/api/event',JSON.stringify({k:'read',c:cur,seconds:Math.round((Date.now()-tStart)/1000),form}));});
+const state=c=>c.verdict?`<span class="badge ${c.verdict.v}">${c.verdict.v}</span>`:c.seen?'<span class="badge">seen</span>':'<span class="badge new">new</span>';
+const paintMinutes=()=>{const c=cards.find(x=>x.slug===cur);const el=$('#min');if(el&&c)el.textContent=`Time on this card so far: ${c.readMinutes} min (all forms). Saved to the ledger.`};
+const verdictBox=(c)=>`<div class="verdict"><button class="ok" data-v="works">Works</button><button class="bad" data-v="broken">Broken</button><div style="flex:1;min-width:240px"><textarea id="nt" placeholder="A note: what is wrong or unclear"></textarea><button data-v="note" style="margin-top:6px">Save note</button></div></div>
+${c.notes.map(n=>`<p class="note">Note (${esc(n.by)}): ${esc(n.text)}</p>`).join('')}<div class="minutes" id="min"></div>`;
+const wireVerdict=(c)=>document.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{const v=b.dataset.v;if(v==='note'){const t=$('#nt').value.trim();if(!t)return;await post({k:'note',c:c.slug,text:t});await post({k:'verdict',c:c.slug,v:'note',text:t})}else await post({k:'verdict',c:c.slug,v});render();});
+const steps=c=>c.steps;
+const chain=c=>`<div class="ripple" style="margin:10px 0">${c.steps.map((s,i)=>`<span style="border-style:solid"><b>${i+1}</b> ${esc(s.label||'')}</span>`).join('')}</div>`;
+function viewA(c){return `<div class="A"><div class="rail">${cards.map(x=>`<button class="${x.slug===c.slug?'on':''}" data-o="${x.slug}">${esc(x.title)}<div class="prs">PR ${x.prs.join(', ')} ${state(x)}</div></button>`).join('')}</div>
+<div class="paper"><h1>${esc(c.title)}</h1>${state(c)}${chain(c)}
+<h2>What this is</h2><p>${chip(c.what_is)}</p>
+<h2>Where it sits</h2><div class="crumb">${c.where.split('>').map(p=>`<span>${chip(p.trim())}</span>`).join('<i>›</i>')}</div>
+<h2>What must exist first</h2><ul>${c.before.map(b=>`<li>${chip(b)}</li>`).join('')}</ul>
+<h2>What changed, and why</h2><p>${chip(c.changed)}</p>
+<h2>Click through</h2><table class="steps"><tr><td class="note">Click</td><td class="note">You should see</td></tr>${steps(c).map((s,i)=>`<tr><td><span class="n">${i+1}</span>${chip(s.do)}</td><td>${chip(s.see)}</td></tr>`).join('')}</table>
+<h2>What else moves</h2><ul>${c.moves.map(b=>`<li>${chip(b)}</li>`).join('')}</ul>
+${c.decisions.length?`<h2>Calls made without you</h2><ul>${c.decisions.map(b=>`<li>${chip(b)}</li>`).join('')}</ul>`:''}
+${verdictBox(c)}</div></div>`}
+function viewB(c){return `<div class="cardsbar">${cards.map(x=>`<button class="${x.slug===c.slug?'on':''}" data-o="${x.slug}">${esc(x.title)} ${state(x)}</button>`).join('')}</div>
+<div class="panels"><div class="panel"><h2>What it is</h2>${chip(c.what_is)}</div><div class="panel"><h2>Where it sits</h2><div class="crumb">${c.where.split('>').map(p=>`<span>${chip(p.trim())}</span>`).join('<i>›</i>')}</div><h2>Comes first</h2><ul style="margin:0;padding-left:18px">${c.before.map(b=>`<li>${chip(b)}</li>`).join('')}</ul></div><div class="panel"><h2>What changed, and why</h2>${chip(c.changed)}</div></div>
+<h2>The journey, from the start</h2>${chain(c)}<div class="strip">${steps(c).map((s,i)=>`<div class="frame"><div class="screen"><em>sample frame</em><div class="bar"></div><div class="bar" style="width:40%"></div><div class="bar" style="width:75%"></div><div class="hot">${chip(s.see)}</div></div><div class="tx"><b>${i+1} · ${esc(s.label||'')}</b>${chip(s.do)}</div><label><input type="checkbox"> done</label></div>`).join('')}</div>
+<h2>What else moves</h2><div class="ripple">${c.moves.map(m=>`<span>${chip(m)}</span>`).join('')}</div>${verdictBox(c)}`}
+function tree(){const root={k:{},pin:[]};for(const c of cards){let n=root;for(const seg of c.where.split('.')[0].split('>').map(s=>s.trim())){const key=seg.replace(/\[\[|\]\]/g,'');n=n.k[key]??=(n.k[key]={k:{},pin:[],raw:seg});}n.pin.push(c.slug);}return root}
+function viewC(c){const t=tree();const node=(n)=>Object.entries(n.k).map(([name,ch])=>`<li><span class="node ${ch.pin.length?'pin':''} ${ch.pin.includes(cur)?'on':''}" ${ch.pin.length?`data-o="${ch.pin[0]}"`:''}>${chip(ch.raw)}${ch.pin.map(p=>state(cards.find(x=>x.slug===p))).join('')}</span>${Object.keys(ch.k).length?`<ul>${node(ch)}</ul>`:''}</li>`).join('');
+return `<div class="C"><div class="tree"><h2 style="margin-top:0">The app's menu, with where each card sits</h2><ul><li><span class="node">App menu</span><ul>${node(t)}</ul></li></ul><p class="note">Highlighted places have a card. Words show their meaning on hover.</p></div>
+<div class="paper"><h1>${esc(c.title)}</h1>${chain(c)}<p>${chip(c.what_is)}</p><h2>Before you start</h2>${c.before.map(b=>`<label class="check"><input type="checkbox"><span>${chip(b)}</span></label>`).join('')}<h2>Why</h2><p>${chip(c.changed)}</p>
+<h2>Do and check</h2>${steps(c).map((s,i)=>`<label class="check"><input type="checkbox"><span><b>${i+1}. ${esc(s.label||'')}</b><br>${chip(s.do)}<br><span class="note">Expect: ${chip(s.see)}</span></span></label>`).join('')}
+<h2>If it moves</h2><ul>${c.moves.map(m=>`<li>${chip(m)}</li>`).join('')}</ul>${verdictBox(c)}</div></div>`}
+function render(){document.querySelectorAll('.forms button').forEach(b=>b.classList.toggle('on',b.dataset.f===form));const c=cards.find(x=>x.slug===cur)||cards[0];if(!cur)cur=c.slug;
+words={};cards.forEach(x=>Object.assign(words,x.words));const f={A:viewA,B:viewB,C:viewC}[form];$('#root').innerHTML=f(c);
+document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>open(b.dataset.o));wireVerdict(c);document.querySelectorAll('.check input').forEach(i=>i.onchange=()=>i.closest('.check').classList.toggle('done',i.checked));paintMinutes();}
+document.querySelectorAll('.forms button').forEach(b=>b.onclick=async()=>{await flush();form=b.dataset.f;localStorage.form=form;render()});
+fetch('/api/cards').then(r=>r.json()).then(async d=>{cards=d;cur=cards[0].slug;await open(cur)});
+</script></body></html>
