@@ -46,6 +46,18 @@ describe('areas', () => {
     expect(areasIn('مطلوب محل في سوق (الخميس', names)).toEqual(['سوق (الخميس']);
     expect(areasIn('مطلوب محل في شX الجيش', names)).toEqual([]);
   });
+
+  it('reads an area name that Arabic punctuation follows', () => {
+    const names = ['المنشية', 'دسوق'];
+    expect(areasIn('مطلوب شقة في المنشية؟', names)).toEqual(['المنشية']);
+    expect(areasIn('مطلوب شقة في المنشية، ميزانية ٢ مليون', names)).toEqual(['المنشية']);
+    expect(areasIn('عايز محل في دسوق؛ كاش', names)).toEqual(['دسوق']);
+    expect(areasIn('مطلوب شقة في المنشيةالجديدة', names)).toEqual([]);
+  });
+
+  it('gives a wish the area its name ends the question with', () => {
+    expect(sortByRules('مطلوب شقة في المنشية؟', ['المنشية']).wish?.areaNames).toEqual(['المنشية']);
+  });
 });
 
 describe('size and normalising', () => {
