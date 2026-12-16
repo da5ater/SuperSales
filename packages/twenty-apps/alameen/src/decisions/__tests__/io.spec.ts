@@ -27,7 +27,8 @@ const fake = (approve: boolean | string = true) => {
     commands: {},
     reactions: {},
     decisions: { 'thing.open': { label: 'شيء', urgency: 1, access: { objects: ['thing'], fields: [], money: [] }, read: async () => [item], approve: { label: 'تمام', run: vi.fn(async () => approve) } } },
-    health: { functions: [] },
+    health: { jobs: {} },
+    switches: {},
     jobs: {},
     writes: [],
   });

@@ -120,20 +120,24 @@ export const crm = defineModule({
   decisions: CRM_DECISIONS,
   reactions: {},
   // The cron jobs only: the trigger functions run on human edits, so their silence says nothing (manifest.spec).
+  // Every five minutes: 30 minutes quiet; nightly: 26 hours.
   health: {
-    functions: [
-      LOGIC_FUNCTION.matchRecent,
-      LOGIC_FUNCTION.matchNightly,
-      LOGIC_FUNCTION.listingFreshness,
-      LOGIC_FUNCTION.areaPriceRollup,
-      LOGIC_FUNCTION.brokerRecent,
-      LOGIC_FUNCTION.brokerNightly,
-      LOGIC_FUNCTION_B6C.leadLifecycle,
-      LOGIC_FUNCTION.officeNightly,
-      LOGIC_FUNCTION_B68.nurture,
-      LOGIC_FUNCTION_B64.personMergeRecent,
-      LOGIC_FUNCTION_B64.personMergeNightly,
-    ],
+    jobs: {
+      matchRecent: { quietMinutes: 30 },
+      matchNightly: { quietMinutes: 1560 },
+      listingFreshness: { quietMinutes: 1560 },
+      areaPriceRollup: { quietMinutes: 1560 },
+      brokerRecent: { quietMinutes: 30 },
+      brokerNightly: { quietMinutes: 1560 },
+      leadLifecycle: { quietMinutes: 1560 },
+      officeNightly: { quietMinutes: 1560 },
+      nurture: { quietMinutes: 1560 },
+      personMergeRecent: { quietMinutes: 30 },
+      personMergeNightly: { quietMinutes: 1560 },
+    },
+  },
+  switches: {
+    matching: { label: 'المطابقة', jobs: ['matchRecent', 'matchNightly'] },
   },
   // The five-minute jobs beat every 15 s, the nightly ones every 30 s; the event triggers run on one edit each.
   jobs: {

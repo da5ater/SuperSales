@@ -1,4 +1,5 @@
 import { type JobSpec, type ModuleContract } from 'src/command-center/contract';
+import { uid } from 'src/ids';
 
 // The conformance rule for background jobs: every logic function on a schedule or a database trigger, and every
 // process outside Twenty that src/command-center/processes.ts finds, is the job of exactly one module, and every
@@ -18,6 +19,33 @@ export const allJobs = (modules: readonly ModuleContract[]) =>
 // The spec of `module.key`, or null for a job no module declares (an old row, a renamed job).
 export const jobSpec = (modules: readonly ModuleContract[], ref: string): JobSpec | null =>
   allJobs(modules).find((job) => job.ref === ref)?.spec ?? null;
+
+// The fixed id of a switch's opsSwitch row; a switch with no row is on.
+export const switchId = (module: string, key: string) => uid(`opsSwitch.${module}.${key}`);
+
+export type SwitchRef = { ref: string; module: string; key: string; label: string; id: string };
+
+// The switches of `module` that cover its job `jobKey`: off, any one of them keeps the job from running.
+export const switchesCovering = (module: ModuleContract, jobKey: string): SwitchRef[] =>
+  Object.entries(module.switches)
+    .filter(([, spec]) => spec.jobs.includes(jobKey))
+    .map(([key, spec]) => ({ ref: `${module.id}.${key}`, module: module.id, key, label: spec.label, id: switchId(module.id, key) }));
+
+// Every health or switch entry that names no job of its own module, and every switch job that is not a logic
+// function (the tracker enforces a switch, and only a logic function runs through it). manifest.spec expects [].
+export const contractProblems = (modules: readonly ModuleContract[]): string[] =>
+  modules.flatMap((module) => [
+    ...Object.keys(module.health.jobs)
+      .filter((key) => !module.jobs[key])
+      .map((key) => `health ${module.id}.${key} names no job of ${module.id}`),
+    ...Object.entries(module.switches).flatMap(([name, spec]) =>
+      spec.jobs.flatMap((key) => {
+        const job = module.jobs[key];
+        if (!job) return [`switch ${module.id}.${name} names ${key}, no job of ${module.id}`];
+        return 'function' in job.runs ? [] : [`switch ${module.id}.${name} names ${key}, which runs a process, not a logic function`];
+      }),
+    ),
+  ]);
 
 // Every way the build, the repo and the modules disagree, one line each.
 export const unregisteredJobs = (functions: readonly BuiltFunction[], processesFound: readonly string[], modules: readonly ModuleContract[]): string[] => {
