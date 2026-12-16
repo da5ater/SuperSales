@@ -18,6 +18,7 @@ export const posts = defineModule({
       trigger: { eventName: 'listing.updated', updatedFields: ['postUpload'] },
       follows: {
         'listing.postUpload': 'post-upload rewrites the field at most once per run, never after a stop, and the run that starts handles only the files left',
+        'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), and a create is not an update',
       },
     },
     postPublish: {

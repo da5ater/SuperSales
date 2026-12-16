@@ -1,21 +1,25 @@
 // One signed webhook body on the realtor line (B18, #90), after the route checked Meta's signature. Per text
-// message: our number → a realtor of ours → parse → one read-only tool → the reply → the event → the send. The
-// event's id comes from WhatsApp's message id, so a webhook retry creates no row and sends nothing: at most one
-// reply per message, and a send that fails is logged, not retried.
+// message: our number → a realtor of ours → his draft (the fold of his intake events) → an intake step, or else a
+// question for one read-only tool → the event → the send. Event ids come from WhatsApp's message id, so a webhook
+// retry creates no row and sends nothing: at most one reply per message, and a send that fails is logged, not retried.
 import { eventsOf, type OpsEventRow } from 'src/command-center/emit';
 import { realtor as realtorModule } from 'src/command-center/modules/realtor.module';
 import { egpAmount, type Money } from 'src/jobs/api';
+import { phoneKey } from 'src/jobs/phone';
 import { answerText } from 'src/realtor-line/answer';
 import { parseQuestion } from 'src/realtor-line/ask';
-import { findRealtor } from 'src/realtor-line/realtor';
+import { readDupeIndex } from 'src/realtor-line/dupes';
+import { foldDraft, GONE_REPLY, intake, type IntakeEvent, isAddPhrase, publishedReply, type RealtorIntake } from 'src/realtor-line/intake';
+import { publishDraft, type PublishApi } from 'src/realtor-line/publish';
+import { findRealtor, type Realtor } from 'src/realtor-line/realtor';
 import { type Area, AREA_FIELDS, type ReadApi, runTool } from 'src/realtor-line/tools';
-import { graphBase, parseInbound, sendText } from 'src/realtor-line/whatsapp';
+import { graphBase, type InboundText, parseInbound, sendText } from 'src/realtor-line/whatsapp';
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
 export type LineDeps = {
-  api: ReadApi;
-  // Writes the asked event; returns rows created (0: this message was answered before).
+  api: ReadApi & PublishApi;
+  // Writes one event; returns rows created (0: it was written before).
   record: (row: OpsEventRow) => Promise<number>;
   fetch: typeof fetch;
   env: Env;
@@ -29,6 +33,52 @@ const realtorEvent = eventsOf(realtorModule);
 export const appUrl = (env: Env) => {
   const value = env.APP_URL?.trim().replace(/\/+$/, '');
   return value && /^https?:\/\//.test(value) ? value : null;
+};
+const PHONE_LIKE = /[+\d٠-٩][\d٠-٩ -]{7,}[\d٠-٩]/g;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// This realtor's intake events only: filtered on his id (a UUID) and the type, never on a date (Twenty 2.9's
+// DATE_TIME eq bug). A realtor's drafts are a few rows a day, so all of them are read.
+const intakeEvents = async (api: ReadApi, realtor: Realtor): Promise<IntakeEvent[]> =>
+  UUID.test(realtor.personId)
+    ? api.readAll<IntakeEvent>('opsEvents', 'occurredAt payload', `{ eventType: { eq: "realtor.intake" }, subjectId: { eq: ${JSON.stringify(realtor.personId)} } }`)
+    : [];
+
+// The intake side of one message, or 'pass' when it is not intake (slice 1 then answers it). A publish writes the
+// records first, then its listed event; the caller writes the intake step and only then sends.
+const handleIntake = async (
+  deps: LineDeps,
+  message: InboundText,
+  asker: Realtor,
+  areas: Area[],
+  events: IntakeEvent[],
+): Promise<{ row: OpsEventRow; reply: string } | 'pass'> => {
+  const state = foldDraft(events, deps.now);
+  // The open listings are read only for a draft; a plain question never reads them.
+  if (state.kind === 'none' && !isAddPhrase(message.text)) return 'pass';
+  const url = appUrl(deps.env);
+  const dupes = await readDupeIndex(deps.api);
+  const move = intake(state, message.text, { messageId: message.id, areas, dupes, realtorPhone: phoneKey({ number: `+${message.from}` }), appUrl: url });
+  if (move.kind === 'pass') return 'pass';
+  const intakeRow = (payload: RealtorIntake) =>
+    realtorEvent('intake', { subjectId: asker.personId, occurredAt: message.sentAt ?? deps.now, refs: { personId: asker.personId }, dedupeKey: message.id, payload });
+  if (move.kind === 'step') return { row: intakeRow(move.payload), reply: move.reply };
+
+  const published = await publishDraft(deps.api, { draftId: move.draftId, facts: move.facts, realtorId: asker.personId, areas, now: deps.now });
+  const base = { v: 1 as const, messageId: message.id, draftId: move.draftId, delta: {} };
+  if (!published.live) return { row: intakeRow({ ...base, step: 'cancelled' }), reply: GONE_REPLY };
+  const { listingId, propertyId, ownerId, ownerReused } = published;
+  // Its id comes from the draft: a retry after a crash writes it once.
+  await deps.record(
+    realtorEvent('listed', {
+      subjectId: listingId,
+      occurredAt: deps.now,
+      refs: { personId: asker.personId, propertyId, listingId },
+      dedupeKey: move.draftId,
+      payload: { v: 1, draftId: move.draftId, listingId, propertyId, ownerId, ownerReused, sourcedById: asker.personId, channel: 'realtor_line' },
+    }),
+  );
+  return { row: intakeRow({ ...base, step: 'published', listingId }), reply: publishedReply(move.facts, areas, url, listingId) };
 };
 
 export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<LineResult> => {
@@ -54,24 +104,14 @@ export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<Li
       name: area.name,
       medianPerM2: egpAmount(area.medianPricePerM2),
     }));
-    const ask = parseQuestion(message.text, areas);
-    const result = await runTool({ api: deps.api, realtor: asker, areas, appUrl: appUrl(deps.env), now: deps.now }, ask);
-    const reply = answerText(result);
-    const row = realtorEvent('asked', {
-      subjectId: asker.personId,
-      occurredAt: deps.now,
-      refs: { personId: asker.personId },
-      dedupeKey: message.id,
-      payload: {
-        v: 1,
-        messageId: message.id,
-        question: message.text.slice(0, 500),
-        kind: ask.kind,
-        tools: result ? [result.tool] : [],
-        recordIds: result?.recordIds ?? [],
-        answered: result !== null,
-      },
-    });
+    const events = await intakeEvents(deps.api, asker);
+    // A message whose intake step is on record was handled; a retry of it does nothing.
+    if (events.some((event) => event.payload?.messageId === message.id)) {
+      skipped++;
+      continue;
+    }
+    const handled = await handleIntake(deps, message, asker, areas, events);
+    const { row, reply } = handled === 'pass' ? await answerQuestion(deps, message, asker, areas) : handled;
     if ((await deps.record(row)) === 0) {
       skipped++;
       continue;
@@ -87,4 +127,27 @@ export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<Li
     }
   }
   return { ok: true, answered, skipped };
+};
+
+// Slice 1: one read-only tool for a question.
+const answerQuestion = async (deps: LineDeps, message: InboundText, asker: Realtor, areas: Area[]): Promise<{ row: OpsEventRow; reply: string }> => {
+  const ask = parseQuestion(message.text, areas);
+  const result = await runTool({ api: deps.api, realtor: asker, areas, appUrl: appUrl(deps.env), now: deps.now }, ask);
+  const row = realtorEvent('asked', {
+    subjectId: asker.personId,
+    occurredAt: deps.now,
+    refs: { personId: asker.personId },
+    dedupeKey: message.id,
+    payload: {
+      v: 1,
+      messageId: message.id,
+      // A phone in a question (an owner's, typed without an add phrase) is not kept.
+      question: message.text.slice(0, 500).replace(PHONE_LIKE, '…'),
+      kind: ask.kind,
+      tools: result ? [result.tool] : [],
+      recordIds: result?.recordIds ?? [],
+      answered: result !== null,
+    },
+  });
+  return { row, reply: answerText(result) };
 };
