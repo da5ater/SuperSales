@@ -20,9 +20,10 @@ Phases: intake design build review verify fix ci base ready merge handoff catchu
 Home: the orphan branch `autopilot-log` of the project repo, file pieces/<piece>.tsv, written through
 the GitHub contents API (works wherever `gh` or GH_TOKEN works, no PR needed, no CI runs). Every line is
 spooled first to ~/.cache/autopilot/log/ (or $AP_LOG_DIR) and flushed on the next call, so a dropped
-connection loses nothing. AP_LOG=local makes the spool the only home (tests, offline).
+connection loses nothing. AP_LOG=local makes the spool the only home (tests, offline). When the API refuses a write (a cloud
+session's proxy does), the same lines go by git push from the clone; AP_LOG=git forces that channel.
 """
-import base64, datetime as dt, json, os, re, socket, subprocess, sys
+import base64, datetime as dt, json, os, re, socket, subprocess, sys, tempfile
 
 PHASES = ['intake', 'design', 'build', 'review', 'verify', 'fix', 'ci', 'base', 'ready', 'merge',
           'handoff', 'catchup', 'wait', 'machine', 'decision', 'incident']
@@ -149,6 +150,59 @@ def remote_append(repo, piece, lines):
     raise RuntimeError('too many write races')
 
 
+def git_append(piece, lines):
+    """Second channel, for places where the API refuses writes (a cloud session's proxy): build the commit with
+    git plumbing in the current clone and push it to the log branch. No checkout, no working-tree change."""
+    def g(*a, inp=None, env=None):
+        r = subprocess.run(('git',) + a, capture_output=True, text=True, input=inp, env=env)
+        if r.returncode != 0:
+            raise RuntimeError(f'git {a[0]}: {r.stderr.strip()[:160]}')
+        return r.stdout.strip()
+    path, last = f'pieces/{piece}.tsv', ''
+    for _ in range(3):
+        parent = text = ''
+        if sh('git', 'fetch', '-q', 'origin', BRANCH).returncode == 0:
+            parent = g('rev-parse', 'FETCH_HEAD')
+            r = sh('git', 'show', f'{parent}:{path}')
+            text = r.stdout if r.returncode == 0 else ''
+        have = set(text.splitlines())
+        new = [l for l in lines if l not in have]
+        if not new:
+            return 0
+        blob = g('hash-object', '-w', '--stdin', inp=text + '\n'.join(new) + '\n')
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, GIT_INDEX_FILE=os.path.join(d, 'index'),
+                       GIT_AUTHOR_NAME='autopilot', GIT_AUTHOR_EMAIL='autopilot@users.noreply.github.com',
+                       GIT_COMMITTER_NAME='autopilot', GIT_COMMITTER_EMAIL='autopilot@users.noreply.github.com')
+            if parent:
+                g('read-tree', parent, env=env)
+            g('update-index', '--add', '--cacheinfo', f'100644,{blob},{path}', env=env)
+            tree = g('write-tree', env=env)
+            commit = g('commit-tree', tree, *(['-p', parent] if parent else []), '-m', f'event: {piece}', env=env)
+        r = sh('git', 'push', '-q', 'origin', f'{commit}:refs/heads/{BRANCH}')
+        if r.returncode == 0:
+            return len(new)
+        last = r.stderr.strip()[:200]
+        if 'fetch first' not in last and 'non-fast-forward' not in last and 'rejected' not in last:
+            break
+    raise RuntimeError('git push: ' + last)
+
+
+def write_remote(repo, piece, lines):
+    """API first; when it fails, git push from the clone. Returns (lines written, channel)."""
+    if os.environ.get('AP_LOG') != 'git':
+        try:
+            return remote_append(repo, piece, lines), 'api'
+        except Exception as e:
+            api_err = str(e)
+    else:
+        api_err = 'skipped (AP_LOG=git)'
+    try:
+        return git_append(piece, lines), 'git'
+    except Exception as e:
+        raise RuntimeError(f'api: {api_err}; {e}')
+
+
 def append(piece, line):
     """Spool the line, then flush the whole spool to the remote. Never raises: a run must not stop on a log."""
     p = spool_path(piece)
@@ -163,7 +217,7 @@ def flush(piece):
     if os.environ.get('AP_LOG') == 'local' or not repo:
         return 'spool'
     try:
-        remote_append(repo, piece, open(spool_path(piece)).read().splitlines())
+        write_remote(repo, piece, open(spool_path(piece)).read().splitlines())
         return f'{repo}@{BRANCH}'
     except Exception as e:
         sys.stderr.write(f'ap-event: kept in spool, remote write failed: {e}\n')
@@ -414,12 +468,18 @@ def selftest():
         return 1
     rc, out, err = gh_api(f'repos/{repo}', '--jq', '.permissions.push')
     print(f'gh api reads the repo: {"ok" if rc == 0 else "FAIL " + err.strip()[:100]}')
+    line = f'{now()}\tselftest\tintake\tpoint\t\t{env_name()}\t{agent_name()}\t{model_name()}\tselftest'
     try:
-        n = remote_append(repo, 'selftest', [f'{now()}\tselftest\tintake\tpoint\t\t{env_name()}\t{agent_name()}\t{model_name()}\tselftest'])
+        n = remote_append(repo, 'selftest', [line])
         print(f'write to {BRANCH} through the contents API: ok ({n} line)')
     except Exception as e:
-        ok = False
         print(f'write to {BRANCH} through the contents API: FAIL {e}')
+        try:
+            n = git_append('selftest', [line])
+            print(f'write to {BRANCH} by git push: ok ({n} line)')
+        except Exception as e2:
+            ok = False
+            print(f'write to {BRANCH} by git push: FAIL {e2}')
     return 0 if ok else 1
 
 

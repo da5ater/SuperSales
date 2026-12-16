@@ -1,6 +1,6 @@
-id f890b41
+id c55d315
 project alameen
-block	AGENTS.md	27560894e9a00db8660c6bdb1487d92cc8f18f32f21836d0e406ff5f29b65fd7
+block	AGENTS.md	31fcdb88547446958fb14e437f887a61999a40c7e0d18f23fe148b0680cc7f8e
 block	.claude/CLAUDE.md	f8984a63f76604ba4122cf5e8fbc2aaa7701c4af8c5548ec8791387a114d0cfc
 link	.agents/skills	../.claude/skills
 file	.claude/baseline/bin/project-home.mjs	32bf5a2f876ed65cd1f42bea54ea5ad2c01f232497fd9c7839e0e839364b19ca
@@ -20,7 +20,7 @@ file	.claude/skills/ask-sonner/API.md	4bb06f482c5757529e3d7a672a30fbeed42d24919a
 file	.claude/skills/ask-sonner/SKILL.md	be1b04511aadb4d7d81aa8cd2b55c260a626aae534983bc8ae3fbe26bbf48632
 file	.claude/skills/autopilot/ap-event	8d174ac66d7f5fe9611ef573d25aca85e6115b30ec272e5baeea63f8c29b4d68
 file	.claude/skills/autopilot/ci/autopilot-record.yml	c26752fd0725897d1d7add3e4cdbe7638249f47d5b0468dd1371d86cfbfeb13d
-file	.claude/skills/autopilot/events.py	bb91dea41908921742e252dc705356df1209bf023b9a6e9f0c7dc2802cd43ebf
+file	.claude/skills/autopilot/events.py	83b04abaa9b791faf0bcc4109dc9fb5872e12553d35d02ffd1ef2095f5f3d30e
 file	.claude/skills/autopilot/handoff-template.html	b4aa73df1de0bc741a3f9c1e081985f5852214c492fe1401fda9e486150c1926
 file	.claude/skills/autopilot/heavy.sh	09bebb44bad1190c7a162e13770f4e7895f005ddd84a95ec022267c8f397c846
 file	.claude/skills/autopilot/owner-brief.md	3be6f6d5373e4f2aa3f87e0384245efae684910d73df7c0daf3c172b2aae73dc
