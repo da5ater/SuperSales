@@ -59,6 +59,7 @@ traps:     builders handle these up front, reviewers check them first
   - (B16, 2026-12-16) a new widget, view, field or route changes the manifest identity snapshot: run `npx vitest run src/__tests__/manifest.spec.ts -u` in the app and commit the .snap before reporting ready (the B16 builder skipped it and CI failed)
   - (B16, cloud) the app's node_modules installed without yarn has no yarn state file, so `yarn vitest` refuses to start mid-verify; run `yarn install --immutable` in packages/twenty-apps/alameen first (app.sh only checks that node_modules exists; cost 10 min)
   - (B11) Twenty refuses a GraphQL document that names the same root field twice, even under aliases: read several groups with one group-by query instead
+  - (B11, slice 3) Twenty takes exactly one operator per field in a filter (INVALID_ARGS_FILTER): a date range is `and: [{ f: { gte } }, { f: { lt } }]`, never `{ f: { gte, lt } }`; unit tests cannot see it, only a live call
   - (B15) a change to the build stamp in alameen/dev/lib.sh makes every stack's server and front builds stale (a ~7 min rebuild); say so in the ready report so the root rebuilds before the batch verify, not after a refused run
   - (B15) a browser test that triggers a navigation must poll for the end state with a deadline; `waitForLoadState` returns at once on the old page (develop CI went red after #193)
   - (B17/B18) a piece that changes src/command-center/contract.ts must update every module in registry.ts, including ones open PRs add; the root's batch typecheck catches the rest
