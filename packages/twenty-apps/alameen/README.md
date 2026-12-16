@@ -228,7 +228,10 @@ beating, late when no run finished within quietMinutes (a running, beating run c
 never ran, paused when an off switch covers it; a module is the worst of its jobs, or paused when every one is. A
 module with switches and no health job (posts) reads paused or ok. `POST /s/switches/set { module, key, off,
 version }` flips one, writing the caller's name from the route token. Both routes need the caller's role to read
-jobRun and opsSwitch: whoever may see the lane may flip, as whoever may see it may stop a run.
+jobRun and opsSwitch. A route writes with the caller's own role, so only a role that may update opsSwitch and jobRun
+flips (`mayFlip`; the Admin today): `/s/health` answers `canFlip`, and the seats see each switch's state and
+'المفاتيح دي لصاحب الحساب بس' instead of a button. A run that read its switch as on a moment before the flip, and
+had not written its jobRun row yet, misses the flip's stop request and finishes that one run.
 
 The widget `health.front-component.tsx` sits under شغال دلوقتي: one card per module with its chip, each health
 job's 'آخر تشغيلة من …', and each switch as a شغّال / موقوف button. Turning one off asks a confirm in the card

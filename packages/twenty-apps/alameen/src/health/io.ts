@@ -5,6 +5,8 @@ import { switchId } from 'src/command-center/jobs';
 import { allHealth, type ModuleHealth, type SwitchRow } from 'src/health/health';
 import { WITH_DELETED } from 'src/jobs/api';
 import { type RunRow } from 'src/running/now';
+import { JOB_RUN, OPS_SWITCH } from 'src/ids';
+import { type ViewerAccess } from 'src/roles/viewer';
 import { type StopAnswer } from 'src/running/io';
 
 // صحة الأقسام's I/O: read every module's health jobs and switches, and flip one switch. The rules are pure, in
@@ -33,6 +35,11 @@ const CHANGED: StopAnswer = { ok: false, reason: 'حد غيّر المفتاح �
 // restored first, and an update that touches no row is refused. Off also asks every RUNNING run of its jobs that
 // stop between their units to stop now, named by the switch; the other jobs finish the run they are in, and the
 // next one is refused (src/running/track.ts).
+// A flip writes the switch row and stop requests on running jobRuns with the caller's own role, so the role must
+// update both (restoring a trashed row also needs soft delete, which only the Admin holds; a seat reads only).
+export const mayFlip = (viewer: ViewerAccess) => viewer.canUpdate(OPS_SWITCH.object) && viewer.canUpdate(JOB_RUN.object);
+export const NOT_ALLOWED = 'المفاتيح دي لصاحب الحساب بس';
+
 export const setSwitch = async (
   api: Api,
   modules: readonly ModuleContract[],

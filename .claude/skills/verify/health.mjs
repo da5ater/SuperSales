@@ -14,7 +14,7 @@ const MATCHING = 'crm.matching';
 
 export const healthSteps = ({ SERVER, DEV, shot }) => {
   const run = Date.now();
-  const { graphql, runJob } = workspaceApi({ SERVER, DEV });
+  const { graphql, route, runJob } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
   const marker = async (page) => page.evaluate((value) => { window.__healthMarker = value; }, run);
@@ -90,6 +90,22 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
           await button.click();
           await shows(reads('شغّال'), 'المطابقة back on');
           await markerKept(page, 'صحة الأقسام');
+        },
+      },
+      {
+        // A seat reads the switches but may not flip them: /s/health answers canFlip false with every card, and a flip
+        // is refused with why, leaving the row as it was. The Admin gets canFlip.
+        name: 'health-seat-no-flip',
+        async run() {
+          const admin = await route('/health');
+          if (admin.canFlip !== true) throw new Error(`the Admin's /s/health answered canFlip ${admin.canFlip}`);
+          const seat = await route('/health', {}, 'agent');
+          if (seat.canFlip !== false || seat.modules?.length !== MODULES.length) throw new Error(`the salesperson's /s/health answered canFlip ${seat.canFlip} with ${seat.modules?.length} modules`);
+          const matching = seat.modules.find((module) => module.module === 'crm').switches.find((item) => item.key === 'matching');
+          const answer = await route('/switches/set', { module: 'crm', key: 'matching', off: true, version: matching.version }, 'agent');
+          if (answer.ok !== false || answer.reason !== 'المفاتيح دي لصاحب الحساب بس') throw new Error(`the salesperson's flip answered ${JSON.stringify(answer)}`);
+          const after = (await route('/health')).modules.find((module) => module.module === 'crm').switches.find((item) => item.key === 'matching');
+          if (after.off || after.version !== matching.version) throw new Error(`the refused flip changed the switch: ${JSON.stringify(after)}`);
         },
       },
       {

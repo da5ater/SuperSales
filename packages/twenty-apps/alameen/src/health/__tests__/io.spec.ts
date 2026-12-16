@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { defineModule, job } from 'src/command-center/contract';
 import { switchId } from 'src/command-center/jobs';
-import { readHealth, setSwitch } from 'src/health/io';
+import { mayFlip, readHealth, setSwitch } from 'src/health/io';
+import { JOB_RUN, OPS_SWITCH } from 'src/ids';
+import { NO_ACCESS } from 'src/roles/viewer';
 
 const NOW = new Date('2026-12-16T10:00:00Z');
 
@@ -142,3 +144,17 @@ describe('readHealth', () => {
 function ago() {
   return new Date(NOW.getTime() - 60_000).toISOString();
 }
+
+describe('mayFlip', () => {
+  const updates = (objects: string[]) => ({ ...NO_ACCESS, canRead: () => true, canUpdate: (object: string) => objects.includes(object) });
+
+  it('lets a role that updates both opsSwitch and jobRun flip', () => {
+    expect(mayFlip(updates([OPS_SWITCH.object, JOB_RUN.object]))).toBe(true);
+  });
+
+  it('refuses a seat that only reads them, or updates one of the two', () => {
+    expect(mayFlip(updates([]))).toBe(false);
+    expect(mayFlip(updates([OPS_SWITCH.object]))).toBe(false);
+    expect(mayFlip(updates([JOB_RUN.object]))).toBe(false);
+  });
+});

@@ -12,12 +12,13 @@ B17 slice 5 (#85): whether each module ran lately, and the kill switches that ke
 
 ## How to get to it (user POV)
 
-- Sign in, open اليوم. Under شغال دلوقتي, صحة الأقسام shows a card per module. Press شغّال next to المطابقة, confirm, and matching stops until you press موقوف again.
+- Sign in, open اليوم. Under شغال دلوقتي, صحة الأقسام shows a card per module. Press شغّال next to المطابقة, confirm, and matching stops until you press موقوف again. Only the Admin gets the buttons; a seat sees each switch's state and 'المفاتيح دي لصاحب الحساب بس'.
 
 ## Driving it with verify.mjs
 
 - `health-card`: اليوم open and live; a card with a known chip for each of the six modules, the backup's "لسه مبتبلغش", and the المطابقة switch.
 - `switch-stops-run`: match-nightly run through the API with `holdSeconds: 30`; المطابقة off in the widget through its confirm; the run ends STOPPED with stopRequestedBy "مفتاح: المطابقة" and the function answers `{ stopped: true }`; match-nightly run again answers `{ paused: 'crm.matching' }`; المطابقة back on in the widget, with no reload.
+- `health-seat-no-flip`: the Admin's `/s/health` answers `canFlip: true`; the salesperson (`agent`) gets every card with `canFlip: false`, and their flip of المطابقة is refused with 'المفاتيح دي لصاحب الحساب بس', leaving the switch and its version as they were. Needs the seeded seats (`ALAMEEN_TEST_LOGINS=1`, set by up.sh).
 - `cleanup-health`: turns المطابقة back on through GraphQL if a step left it off; the widget shows it on.
 
-`--only sign-in,health-card,switch-stops-run,cleanup-health`.
+`--only sign-in,health-card,switch-stops-run,health-seat-no-flip,cleanup-health`.

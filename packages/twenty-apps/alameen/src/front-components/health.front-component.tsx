@@ -60,6 +60,7 @@ const Health = () => {
   // The switch whose off is waiting for the person's confirm, as `module.key`.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [canFlip, setCanFlip] = useState(false);
   const reload = useRef<() => void>(() => {});
   const failing = useRef(false);
   const latestLoad = useRef(0);
@@ -67,11 +68,12 @@ const Health = () => {
   const load = useCallback(async () => {
     const loadId = ++latestLoad.current;
     try {
-      const answer = await callRoute<{ now: string; modules: ModuleHealth[] }>('/health', {});
+      const answer = await callRoute<{ now: string; modules: ModuleHealth[]; canFlip: boolean }>('/health', {});
       if (loadId !== latestLoad.current) return;
       failing.current = false;
       setSkew(Date.parse(answer.now) - Date.now());
       setModules(answer.modules);
+      setCanFlip(answer.canFlip === true);
     } catch (error) {
       if (failing.current) return;
       failing.current = true;
@@ -153,15 +155,21 @@ const Health = () => {
                 <div key={item.key} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <div style={styles.row}>
                     <span style={{ fontSize: 13 }}>{item.label}</span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      style={{ ...styles.button, ...(item.off ? { color: '#991b1b', borderColor: '#f87171' } : { color: '#166534', borderColor: '#4ade80' }) }}
-                      data-testid={`switch-${ref}`}
-                      onClick={() => (item.off ? void flip(module, item, false) : setConfirming(ref))}
-                    >
-                      {item.off ? 'موقوف' : 'شغّال'}
-                    </button>
+                    {canFlip ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        style={{ ...styles.button, ...(item.off ? { color: '#991b1b', borderColor: '#f87171' } : { color: '#166534', borderColor: '#4ade80' }) }}
+                        data-testid={`switch-${ref}`}
+                        onClick={() => (item.off ? void flip(module, item, false) : setConfirming(ref))}
+                      >
+                        {item.off ? 'موقوف' : 'شغّال'}
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 13, color: item.off ? '#991b1b' : '#166534' }} data-testid={`switch-state-${ref}`}>
+                        {item.off ? 'موقوف' : 'شغّال'}
+                      </span>
+                    )}
                   </div>
                   {item.changedAt ? (
                     <span style={styles.muted}>
@@ -179,7 +187,9 @@ const Health = () => {
                       </button>
                     </div>
                   ) : null}
-                  <span style={styles.muted}>لما يقف: اللي بيقف في النص بيقف على طول، والباقي بيكمل التشغيلة اللي هو فيها</span>
+                  <span style={styles.muted}>
+                    {canFlip ? 'لما يقف: اللي بيقف في النص بيقف على طول، والباقي بيكمل التشغيلة اللي هو فيها' : 'المفاتيح دي لصاحب الحساب بس'}
+                  </span>
                 </div>
               );
             })}
