@@ -46,7 +46,7 @@ type Manifest = {
     type?: string;
     objectUniversalIdentifier: string;
     fields?: { fieldMetadataUniversalIdentifier: string; isVisible: boolean; position: number }[];
-    sorts?: { fieldMetadataUniversalIdentifier: string; direction: string }[];
+    sorts?: { universalIdentifier: string; fieldMetadataUniversalIdentifier: string; direction: string }[];
     filters?: { fieldMetadataUniversalIdentifier: string; operand: string; value: unknown }[];
   }[];
   navigationMenuItems?: { name?: string }[];
@@ -311,6 +311,18 @@ describe('alameen manifest', () => {
       ...[...manifest.objects.flatMap((o) => o.fields), ...manifest.fields].map((f) => f.name),
     ];
     expect(names.filter((name) => reserved.has(name))).toEqual([]);
+  });
+
+  // Twenty applies a view's sorts in creation order (#196): a multi-sort view keys each sort by its position.
+  it('keys every sort of a view with more than one sort by its position (sortsInOrder)', () => {
+    const wrong = (manifest.views ?? []).flatMap((view) =>
+      (view.sorts ?? []).length < 2
+        ? []
+        : (view.sorts ?? [])
+            .filter((sort, position) => sort.universalIdentifier !== uid(`${view.universalIdentifier}.sort.${position}.${sort.fieldMetadataUniversalIdentifier}`))
+            .map((sort) => `${view.name}: ${sort.fieldMetadataUniversalIdentifier}`),
+    );
+    expect(wrong).toEqual([]);
   });
 
   // Twenty refuses the whole manifest otherwise (validate-label-identifier-field-metadata-id-flat-view-field.util.ts).

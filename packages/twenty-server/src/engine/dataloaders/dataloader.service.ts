@@ -32,6 +32,7 @@ import { fromFlatViewFieldToViewFieldDto } from 'src/engine/metadata-modules/vie
 import { fromFlatViewFilterToViewFilterDto } from 'src/engine/metadata-modules/view-filter/utils/from-flat-view-filter-to-view-filter-dto.util';
 import { fromFlatViewFilterGroupToViewFilterGroupDto } from 'src/engine/metadata-modules/view-filter-group/utils/from-flat-view-filter-group-to-view-filter-group-dto.util';
 import { fromFlatViewGroupToViewGroupDto } from 'src/engine/metadata-modules/view-group/utils/from-flat-view-group-to-view-group-dto.util';
+import { sortFlatViewSortsInCreationOrder } from 'src/engine/metadata-modules/flat-view-sort/utils/sort-flat-view-sorts-in-creation-order.util';
 import { fromFlatViewSortToViewSortDto } from 'src/engine/metadata-modules/view-sort/utils/from-flat-view-sort-to-view-sort-dto.util';
 import { type IndexFieldMetadataDTO } from 'src/engine/metadata-modules/index-metadata/dtos/index-field-metadata.dto';
 import { type IndexMetadataDTO } from 'src/engine/metadata-modules/index-metadata/dtos/index-metadata.dto';
@@ -661,12 +662,12 @@ export class DataloaderService {
           return [];
         }
 
-        return findManyFlatEntityByIdInFlatEntityMaps({
-          flatEntityIds: flatView.viewSortIds,
-          flatEntityMaps: flatViewSortMaps,
-        })
-          .filter((flatViewSort) => flatViewSort.deletedAt === null)
-          .map(fromFlatViewSortToViewSortDto);
+        return sortFlatViewSortsInCreationOrder(
+          findManyFlatEntityByIdInFlatEntityMaps({
+            flatEntityIds: flatView.viewSortIds,
+            flatEntityMaps: flatViewSortMaps,
+          }).filter((flatViewSort) => flatViewSort.deletedAt === null),
+        ).map(fromFlatViewSortToViewSortDto);
       });
     });
   }

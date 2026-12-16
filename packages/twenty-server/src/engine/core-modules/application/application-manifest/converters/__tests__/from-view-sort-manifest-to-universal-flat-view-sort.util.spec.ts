@@ -45,4 +45,21 @@ describe('fromViewSortManifestToUniversalFlatViewSort', () => {
 
     expect(result.direction).toBe(ViewSortDirection.DESC);
   });
+
+  it('should create each sort one millisecond after the one before it', () => {
+    const result = fromViewSortManifestToUniversalFlatViewSort({
+      viewSortManifest: {
+        universalIdentifier: 'vsort-uuid-3',
+        fieldMetadataUniversalIdentifier: 'field-uuid-3',
+        direction: ViewSortDirection.ASC,
+      },
+      viewUniversalIdentifier,
+      applicationUniversalIdentifier,
+      now,
+      position: 2,
+    });
+
+    expect(result.createdAt).toBe('2026-01-01T00:00:00.002Z');
+    expect(result.updatedAt).toBe(now);
+  });
 });
