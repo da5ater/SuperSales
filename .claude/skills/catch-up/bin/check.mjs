@@ -4,12 +4,12 @@
 //   check.mjs lint [--store dir] [--strict]             cards have the shape in SKILL.md; legacy cards only warn unless --strict
 //   check.mjs gate [--pr N]... [--since ISO] [--hook]   the end-of-piece and end-of-run check autopilot runs
 // --store <dir> reads a ledger folder directly (offline); without it the project's ledger is pulled first.
-// gate --hook is for an agent's Stop hook: it does nothing unless the project folder holds .catch-up-run (autopilot writes
-// it at the start of a run; its content is the run's start time) and then blocks the stop while a PR is uncovered.
+// gate --hook is for an agent's Stop hook: it does nothing unless the repo's git folder holds catch-up-run (autopilot writes
+// it with `start-run` inside the repo's git folder; its content is the run's start time) and then blocks the stop while a PR is uncovered.
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sh, loadSettings, readEvents, fold, mergedPrs, openPrsSince, autoSkip } from './lib.mjs';
+import { sh, runMarker, loadSettings, readEvents, fold, mergedPrs, openPrsSince, autoSkip } from './lib.mjs';
 
 const args = process.argv.slice(2); const cmd = args.shift();
 const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
@@ -22,8 +22,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 let S;
 try { S = loadSettings(project); } catch (e) { if (hook) process.exit(0); throw e; }
 if (hook) {
-  const marker = join(S.dir, '.catch-up-run');
-  if (!existsSync(marker)) process.exit(0);
+  const marker = runMarker();
+  if (!marker || !existsSync(marker)) process.exit(0);
   since = readFileSync(marker, 'utf8').trim() || since;
 }
 const state = () => {
@@ -84,11 +84,15 @@ if (cmd === 'coverage') {
   lines.push(...bad);
   if (lines.length && hook) {
     // Block the stop up to three times, then let it go so a gh outage cannot trap a session. The marker says what failed.
-    const tries = join(S.dir, '.catch-up-run.tries'); const n = existsSync(tries) ? Number(readFileSync(tries, 'utf8')) || 0 : 0;
+    const tries = `${runMarker()}.tries`; const n = existsSync(tries) ? Number(readFileSync(tries, 'utf8')) || 0 : 0;
     if (n >= 3) { console.error('catch-up: gave up after 3 blocks; the run ends with these uncovered:\n' + lines.join('\n')); process.exit(0); }
     writeFileSync(tries, String(n + 1));
     console.error(`catch-up: this run is not finished.\n${lines.join('\n')}`); process.exit(2); }
-  if (!lines.length && hook) rmSync(join(S.dir, '.catch-up-run.tries'), { force: true });
+  if (!lines.length && hook) rmSync(`${runMarker()}.tries`, { force: true });
   if (!lines.length) console.log(`catch-up gate: ${list.length} PR(s) covered`);
   fail(lines);
-} else { console.error('check.mjs coverage|lint|gate'); process.exit(2); }
+} else if (cmd === 'start-run') { // autopilot calls this first: the Stop hook then guards the run
+  const m = runMarker(); if (!m) { console.error('not in a git folder'); process.exit(2); }
+  writeFileSync(m, new Date().toISOString() + '\n'); rmSync(`${m}.tries`, { force: true }); console.log(`run started: ${m}`);
+} else if (cmd === 'end-run') { const m = runMarker(); if (m) { rmSync(m, { force: true }); rmSync(`${m}.tries`, { force: true }); } console.log('run ended');
+} else { console.error('check.mjs coverage|lint|gate|start-run|end-run'); process.exit(2); }

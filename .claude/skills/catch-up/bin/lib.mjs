@@ -3,24 +3,38 @@ import { existsSync, readFileSync, readdirSync, mkdirSync, appendFileSync } from
 import { dirname, join, resolve } from 'node:path';
 import { homedir, hostname } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 export const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 export const expand = (p) => (p ?? '').replace(/^~(?=\/|$)/, homedir());
 
 // The project settings file: .catch-up.json in the project folder (or any folder above the cwd), --project <file>, or $CATCH_UP_PROJECT.
+// Order: --project, $CATCH_UP_PROJECT, a .catch-up.json in the project folder or above it, then the homes kept in this
+// skill (projects/<name>/catch-up.json) matched by the repo's origin address. The last one means a project we may not
+// write to (alameen) needs no file in its own repo.
+const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const findSettings = (explicit) => {
   const given = explicit ?? process.env.CATCH_UP_PROJECT;
   if (given) return resolve(expand(given));
   for (let d = process.cwd(); ; d = dirname(d)) {
     for (const rel of ['.catch-up.json', '.claude/catch-up.json']) if (existsSync(join(d, rel))) return join(d, rel);
-    if (dirname(d) === d) throw new Error('no .catch-up.json here or above; give --project <file> or set CATCH_UP_PROJECT');
+    if (dirname(d) === d) break;
   }
+  let origin = ''; try { origin = sh('git', ['remote', 'get-url', 'origin']).trim(); } catch { /* not a git folder */ }
+  const homes = join(SKILL, 'projects');
+  if (origin && existsSync(homes)) for (const n of readdirSync(homes)) {
+    const f = join(homes, n, 'catch-up.json');
+    if (existsSync(f)) { const repo = JSON.parse(readFileSync(f, 'utf8')).repo; if (repo && origin.replace(/\.git$/, '').endsWith(repo)) return f; }
+  }
+  throw new Error('no project settings: no .catch-up.json here or above, and no projects/*/catch-up.json matches this repo; give --project <file>');
 };
+// The run marker lives in the repo's git folder, so no project repo needs a file added or ignored.
+export const runMarker = () => { try { return join(resolve(sh('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim()), 'catch-up-run'); } catch { return null; } };
 export const loadSettings = (explicit) => {
   const file = findSettings(explicit);
   const s = JSON.parse(readFileSync(file, 'utf8'));
   s.file = file; s.dir = dirname(file);
-  s.ledger = { type: 'git', branch: 'catch-up-ledger', ...s.ledger };
+  s.ledger = { type: 'git', branch: `home/${s.project}`, ...s.ledger };
   s.cache = expand(s.ledger.cache ?? `~/.cache/catch-up/${s.project}`);
   return s;
 };

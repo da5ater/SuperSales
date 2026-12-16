@@ -20,8 +20,9 @@ const pi = args.indexOf('--project'); const project = pi >= 0 ? args.splice(pi, 
 const json = args.includes('--json') && args.splice(args.indexOf('--json'), 1);
 const S = loadSettings(project);
 
-// Events live in <clone>/<project>/ledger/, so one branch of the config repo holds every project.
-const ROOT = join(S.cache, S.project);
+// Each project has its own branch of the config repo (home/<project>): its home for the ledger (catch-up/), a verifier,
+// scripts, anything the project's own repo or team does not want. The ledger lives in the catch-up/ folder of it.
+const ROOT = join(S.cache, 'catch-up');
 const git = (...a) => sh('git', ['-C', S.cache, ...a]);
 // The store is a git branch (or a folder in any repo) cloned to a cache folder. type "dir" is a plain folder, no network.
 const open = () => {

@@ -20,11 +20,11 @@ node bin/ledger.mjs skip 143 "fix, no screen change"
 node bin/ledger.mjs seen|verdict|note <slug> ...
 ```
 
-It is one branch, `catch-up-ledger`, of the Claude config repo (`da5ater/claude-config`), cloned to a cache folder, with one folder per project (`alameen/ledger/`). It is not in the project's repo: the project repo is not ours to write to. Each writer appends only to its own file, so two machines never edit the same line and there are no conflicts to resolve. `$CATCH_UP_BY` names the writer (default: the machine). Plain node and git, nothing else: Claude Code, Codex and T3 Code run the same commands.
+It is a branch of the Claude config repo (`da5ater/claude-config`), one branch per project, `home/<project>` (alameen: `home/alameen`), cloned to a cache folder. The branch is the project's personal home, not only for catch-up: the ledger is its `catch-up/` folder, and a verifier or script you use on a work project but your colleagues do not want goes in its own folder (`verify/`, `scripts/`). `node ~/claude-config/bin/project-home.mjs path <project>` prints the pulled folder and `push <project> "msg"` saves it. Nothing is written to the project's own repo. Each writer appends only to its own file, so two machines never edit the same line and there are no conflicts to resolve. `$CATCH_UP_BY` names the writer (default: the machine). Plain node and git, nothing else: Claude Code, Codex and T3 Code run the same commands.
 
 ## The project settings file
 
-`.catch-up.json` in the project folder: repo, base branch, the date to count from, where the ledger lives, rules that skip upkeep, how to open the app. `projects/alameen/catch-up.json` is the example and the only place alameen is named. Without a file here or above the current folder, nothing runs.
+The settings are found in this order: `--project`, `$CATCH_UP_PROJECT`, a `.catch-up.json` in the project folder or above it, then `projects/<name>/catch-up.json` in this skill, matched by the repo's origin. They hold the repo, base branch, the date to count from, where the ledger lives, rules that skip upkeep, and how to open the app. `projects/alameen/catch-up.json` is the only place alameen is named, so alameen's own repo needs no file. Without any match, nothing runs.
 
 ## Open it
 
@@ -73,7 +73,7 @@ Say each fact once. Everything is written the way `pstack:bro` would say it: sho
 
 A piece that changes what a person sees writes its card (or adds to its feature's card) and `ledger.mjs card`s it before it asks for his OK. A piece that changes nothing he sees writes one line: `ledger.mjs skip <pr> "<why>"`. Upkeep never gets a card, but it gets that line, so a missing one is never silent.
 
-This is a check, not a request. Autopilot runs `node bin/check.mjs gate --pr <n>` at the end of a piece and `gate --since <run start>` at the end of a run; both exit 1 with one line per PR that has neither a card nor a skip. On Claude Code a Stop hook runs the same gate whenever the project folder holds `.catch-up-run` (autopilot writes the run's start time into it) and blocks the stop up to three times. Codex and T3 Code have no such hook: they run the gate command, and a run is not done until it exits 0.
+This is a check, not a request. Autopilot runs `node bin/check.mjs gate --pr <n>` at the end of a piece and `gate --since <run start>` at the end of a run; both exit 1 with one line per PR that has neither a card nor a skip. On Claude Code a Stop hook runs the same gate whenever the repo's git folder holds `catch-up-run` (autopilot runs `check.mjs start-run`, which writes the run's start time there) and blocks the stop up to three times. Codex and T3 Code have no such hook: they run the gate command, and a run is not done until it exits 0.
 
 ## Notes become issues
 
