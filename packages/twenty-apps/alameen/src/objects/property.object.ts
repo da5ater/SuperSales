@@ -7,20 +7,10 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, type ObjectField, options } from 'src/fields';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { AREA, DEAL, LISTING, OPS_EVENT, PROPERTY, SIGHTING, VIEWING } from 'src/ids';
 
 const F = PROPERTY.field;
-
-// Also the choices of a Wish's propertyTypes, so a wish names types by the same keys.
-export const PROPERTY_TYPES = [
-  ['APARTMENT', 'شقة', 'blue'],
-  ['HOUSE', 'بيت', 'turquoise'],
-  ['BUILDING_LAND', 'أرض مباني', 'orange'],
-  ['AGRICULTURAL_LAND', 'أرض زراعية', 'green'],
-  ['SHOP', 'محل', 'purple'],
-  ['BUILDING', 'عمارة', 'sky'],
-  ['FACTORY', 'مصنع', 'gray'],
-] as const;
 
 const flag = (
   universalIdentifier: string,
