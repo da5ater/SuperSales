@@ -59,7 +59,9 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
       </div>
       <div style={styles.columns}>
         <div style={styles.column}>
-          <span style={styles.heading}>الشهر ده ({report.month})</span>
+          <span style={styles.heading}>
+            الشهر ده (<bdi>{report.month}</bdi>)
+          </span>
           <Row id="deals" label="صفقات اتفقنا عليها" value={whole(report.deals)} />
           <Row id="agreed-expected" label="عمولتها المتوقعة" value={egp(report.agreedExpected)} />
           <Row id="booked" label="مكالمات اتحجز فيها معاد" value={whole(report.booked)} />
@@ -67,9 +69,9 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
         </div>
         <div style={styles.column}>
           <span style={styles.heading}>الهدف محتاج كل شهر</span>
-          <Row id="deals-needed" label={`صفقات (متوسط العمولة ${egp(plan.averageCommission)})`} value={whole(plan.dealsNeeded)} />
-          <Row id="booked-needed" label={`مواعيد (حوالي ${ratio(plan.bookingsPerDeal)} معاد لكل صفقة لحد دلوقتي)`} value={whole(plan.bookedNeeded)} />
-          <Row id="decided-needed" label={`مكالمات تتحسم (نسبة القفل ${percent(plan.closeRate)})`} value={whole(plan.decidedNeeded)} />
+          <Row id="deals-needed" label={plan.averageCommission === null ? 'صفقات' : `صفقات (متوسط العمولة ${egp(plan.averageCommission)})`} value={whole(plan.dealsNeeded)} />
+          <Row id="booked-needed" label={plan.bookingsPerDeal === null ? 'مواعيد' : `مواعيد (حوالي ${ratio(plan.bookingsPerDeal)} معاد لكل صفقة لحد دلوقتي)`} value={whole(plan.bookedNeeded)} />
+          <Row id="decided-needed" label={plan.closeRate === null ? 'مكالمات تتحسم' : `مكالمات تتحسم (نسبة القفل ${percent(plan.closeRate)})`} value={whole(plan.decidedNeeded)} />
         </div>
       </div>
     </>
