@@ -240,7 +240,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           amount: ${egp(12_345)}, paidAt: "${new Date().toISOString()}" }) { id } }`);
         await setTarget(TEST_TARGET);
         const { start, end } = cairoMonth(new Date());
-        const range = (field) => `${field}: { gte: "${start}", lt: "${end}" }`;
+        const range = (field) => `and: [{ ${field}: { gte: "${start}" } }, { ${field}: { lt: "${end}" } }]`;
         const { dealPayments } = await gql(`{ dealPayments(filter: { ${range('paidAt')}, purpose: { in: [BUYER_COMMISSION, SELLER_COMMISSION] } }) { sumAmountAmountMicros } }`);
         const collected = Math.round((dealPayments.sumAmountAmountMicros ?? 0) / 1e6);
         const deals = await count('deals', `{ ${range('agreedAt')}, stage: { neq: FELL_THROUGH } }`);

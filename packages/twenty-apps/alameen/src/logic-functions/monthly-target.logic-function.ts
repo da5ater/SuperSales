@@ -28,7 +28,8 @@ const handler = async () => {
   const api = createApi();
   if (!mayRead(await readViewerAccess(api), OBJECTS, FIELDS)) return { report: null };
   const month = cairoMonth(new Date());
-  const inMonth = (field: string) => `${field}: { gte: "${month.start}", lt: "${month.end}" }`;
+  // Twenty takes one operator per field in a filter, so the month is two filters on the same field.
+  const inMonth = (field: string) => `and: [{ ${field}: { gte: "${month.start}" } }, { ${field}: { lt: "${month.end}" } }]`;
   const setting = monthlyTarget(process.env.MONTHLY_TARGET);
   const [deals, allDeals, payments, outcomes, monthCalls] = await Promise.all([
     api.readAll<DealRow>('deals', `agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}`, '{ stage: { neq: FELL_THROUGH } }'),
