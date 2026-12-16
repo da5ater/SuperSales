@@ -88,7 +88,7 @@ export const parseRelativeTime = (text, now) => {
 
 // Clicks only "See more" buttons inside a message: with scrolling, the watcher's only interaction.
 const expandMessages = async (page) => {
-  const buttons = page.locator(`${SELECTORS.message.split(', ').map((selector) => `${selector} ${SELECTORS.seeMoreButton}`).join(', ')}`).filter({ hasText: SEE_MORE_TEXT });
+  const buttons = page.locator(SELECTORS.message.split(', ').map((selector) => `${selector} ${SELECTORS.seeMoreButton}`).join(', ')).filter({ hasText: SEE_MORE_TEXT });
   for (const button of await buttons.all()) await button.click({ timeout: 2000 }).catch(() => {});
 };
 
