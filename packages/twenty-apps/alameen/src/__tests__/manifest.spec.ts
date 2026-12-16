@@ -570,11 +570,17 @@ describe('pulse audience', () => {
     for (const a of MODULES) for (const b of MODULES) if (a !== b) expect(b.id.includes(a.id), `${b.id} contains ${a.id}`).toBe(false);
   });
 
-  const todayWidgets = () => (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!.tabs!.flatMap((tab) => tab.widgets ?? []);
+  type Grid = { row: number; column: number; rowSpan: number; columnSpan: number };
+  // The manifest types a widget's gridPosition as { row } only; the layout file sets all four.
+  const todayWidgets = () =>
+    (manifest.pageLayouts ?? [])
+      .find((layout) => layout.name === 'اليوم')!
+      .tabs!.flatMap((tab) => tab.widgets ?? [])
+      .map((widget) => ({ title: widget.title, gridPosition: widget.gridPosition as Grid }));
 
   it('puts النبض under القرارات on اليوم, and جديد then شغال دلوقتي above them', () => {
     const order = [...todayWidgets()]
-      .sort((a, b) => a.gridPosition!.row - b.gridPosition!.row || a.gridPosition!.column - b.gridPosition!.column)
+      .sort((a, b) => a.gridPosition.row - b.gridPosition.row || a.gridPosition.column - b.gridPosition.column)
       .map((w) => w.title);
 
     expect(order).toEqual(['جديد', 'شغال دلوقتي', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'النبض']);
@@ -583,7 +589,7 @@ describe('pulse audience', () => {
   // B16: the two lists share القرارات's rows in the columns it leaves, and no two widgets overlap.
   it('sets مكالمات النهارده and عروض ناقصها حاجة لفيفيا beside القرارات without overlapping it', () => {
     const widgets = todayWidgets();
-    const at = (title: string) => widgets.find((w) => w.title === title)!.gridPosition!;
+    const at = (title: string) => widgets.find((w) => w.title === title)!.gridPosition;
     const decisions = at('القرارات');
     for (const title of ['مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا']) {
       const side = at(title);
@@ -594,8 +600,8 @@ describe('pulse audience', () => {
     }
     const cells = new Set<string>();
     for (const { title, gridPosition: g } of widgets)
-      for (let row = g!.row; row < g!.row + g!.rowSpan; row++)
-        for (let column = g!.column; column < g!.column + g!.columnSpan; column++) {
+      for (let row = g.row; row < g.row + g.rowSpan; row++)
+        for (let column = g.column; column < g.column + g.columnSpan; column++) {
           expect(cells.has(`${row}:${column}`), `${title} overlaps at ${row}:${column}`).toBe(false);
           cells.add(`${row}:${column}`);
         }
