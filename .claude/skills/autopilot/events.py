@@ -483,6 +483,19 @@ def selftest():
     return 0 if ok else 1
 
 
+def pr_rest(repo, n, stage, flags):
+    """`gh pr ready|merge` through REST: cloud sessions refuse GraphQL (alameen, 2026-12-16)."""
+    if stage == 'ready':
+        return sh('gh', 'api', '-X', 'POST', f'repos/{repo}/pulls/{n}/ccr/ready_for_review')
+    method = next((m for m in ('merge', 'rebase', 'squash') if f'--{m}' in flags), 'squash')
+    pr = json.loads(sh('gh', 'api', f'repos/{repo}/pulls/{n}').stdout)
+    r = sh('gh', 'api', '-X', 'PUT', f'repos/{repo}/pulls/{n}/merge', '-f', f'merge_method={method}',
+           '-f', f"sha={pr['head']['sha']}")
+    if r.returncode == 0 and '--delete-branch' in flags and pr['head']['repo']['full_name'] == repo:
+        sh('gh', 'api', '-X', 'DELETE', f"repos/{repo}/git/refs/heads/{pr['head']['ref']}")
+    return r
+
+
 def main(a):
     if not a or a[0] in ('-h', '--help'):
         print(__doc__)
@@ -527,6 +540,8 @@ def main(a):
         if stage == 'ready':
             write('ready', 'point', '', f'pr={n}', pieces[0])
         r = sh('gh', 'pr', 'ready' if stage == 'ready' else 'merge', n, '-R', repo, *a[2:])
+        if r.returncode != 0 and 'GraphQL' in r.stderr:
+            r = pr_rest(repo, n, stage, a[2:])
         sys.stdout.write(r.stdout)
         sys.stderr.write(r.stderr)
         if r.returncode == 0 and stage == 'merge':
