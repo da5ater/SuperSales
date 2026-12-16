@@ -531,5 +531,11 @@ over booked plus not interested, marked as thin under 30 decided calls) and the 
 There is no stage history, so a person counts as having reached every step up to their current stage; lost people
 count only toward the first step (`src/jobs/funnel-rates.ts`).
 
-Not here yet: monthly target against actual, per-ad
-results and who handled a lead. See `.claude/skills/verify/features/reports.md`.
+The الهدف الشهري widget at the bottom of الفلوس sets this month against the MONTHLY_TARGET setting (commission in
+EGP a month; empty means no target): `POST /s/monthly-target` reads, with the caller's role, live deals, this
+month's commission payments and calls, and the front component shows what came in against the target and the pace
+it needs by today, this month's deals and calls, and the target worked back into deals (at the average expected
+commission of a live deal), booked calls (at bookings per deal so far) and decided calls (at the close rate). The
+month is the calendar month in Cairo time (`src/jobs/monthly-target.ts`).
+
+Not here yet: per-ad results and who handled a lead. See `.claude/skills/verify/features/reports.md`.
