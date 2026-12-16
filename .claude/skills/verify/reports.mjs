@@ -166,6 +166,32 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // النسب on القمع: the close rate line and a buyer step row are the API's counts put through the same rules
+      // (reached = people at that stage or later, lost people only in the first step; close = booked over booked
+      // plus not interested).
+      name: 'reports-funnel-rates',
+      async run({ page }) {
+        const stages = ['STARTED', 'QUALIFIED', 'CALL_BOOKED', 'CALL', 'FEE_AGREED', 'VIEWING', 'DEAL'];
+        const at = {};
+        for (const stage of [...stages, 'LOST']) at[stage] = await count('people', `{ buyerStage: { eq: ${stage} } }`);
+        const reached = (index) => stages.slice(index).reduce((sum, stage) => sum + at[stage], 0) + (index === 0 ? at.LOST : 0);
+        const won = await count('calls', '{ outcome: { eq: BOOKED } }');
+        const lost = await count('calls', '{ outcome: { eq: NOT_INTERESTED } }');
+        const percent = (advanced, total) => (total ? `${Math.round((advanced / total) * 100)}%` : '-');
+
+        await openReport(page, 'القمع', 'كل المكالمات');
+        await page.getByTestId('funnel-rates').waitFor();
+        const close = `نسبة القفل ${percent(won, won + lost)} (${won} من ${won + lost} مكالمات)`;
+        await page.getByTestId('funnel-rates-close').getByText(close).waitFor();
+        const row = `${reached(1)}/${reached(0)}`;
+        const text = await page.getByTestId('funnel-rate-buyer-STARTED').innerText();
+        if (!text.includes(row) || !text.includes(percent(reached(1), reached(0)))) {
+          throw new Error(`the first buyer step reads "${text}"; the API counts ${row} (${percent(reached(1), reached(0))})`);
+        }
+        await shot(page, 'reports-funnel-rates');
+      },
+    },
+    {
       name: 'cleanup-reports',
       async run() {
         await removeProbes();
