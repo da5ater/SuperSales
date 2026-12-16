@@ -149,6 +149,25 @@ export const missingFacts = (facts: DraftFacts): Fact[] => {
   return needed.filter((fact) => facts[fact] === undefined);
 };
 
+// A lone value answering the question the line just asked ("كام أوضة؟" → "٣", "الدور الكام؟" → "الرابع"): it fills
+// that fact only, so "1200" after "المساحة كام متر؟" is a size, never a price.
+const LONE_NUMBER = /^(\d{1,12}(?:\.\d+)?)$/;
+export const loneAnswer = (asked: Fact | undefined, raw: string): DraftFacts | null => {
+  const text = asciiDigits(normalize(raw.replace(/[؟?!،,؛:\n]/g, ' '))).trim();
+  if (asked === 'floor') {
+    if (['ارضي', 'الارضي'].includes(text)) return { floor: 0 };
+    const at = ORDINALS.indexOf(ORDINAL_VARIANTS[text] ?? text);
+    if (at !== -1) return { floor: at + 1 };
+  }
+  const value = Number(text.match(LONE_NUMBER)?.[1] ?? NaN);
+  if (!Number.isFinite(value)) return null;
+  if (asked === 'rooms' && Number.isInteger(value) && value >= 1 && value <= 20) return { rooms: value };
+  if (asked === 'floor' && Number.isInteger(value) && value >= 0 && value <= 60) return { floor: value };
+  if (asked === 'sizeM2' && value >= 10 && value < 1_000_000) return { sizeM2: Math.round(value) };
+  if (asked === 'price' && value >= 1_000 && value <= 10_000_000_000) return { price: Math.round(value) };
+  return null;
+};
+
 export const QUESTION: Record<Exclude<Fact, 'street' | 'ownerName'>, string> = {
   propertyType: 'نوعها إيه؟ شقة، بيت، أرض مباني، أرض زراعية، محل، عمارة ولا مصنع؟',
   dealType: 'للبيع ولا للإيجار؟',

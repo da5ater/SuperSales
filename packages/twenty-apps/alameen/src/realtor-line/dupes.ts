@@ -43,8 +43,9 @@ export const readDupeIndex = async (api: ReadApi): Promise<DupeRow[]> =>
 const sameWhenBoth = (a: number | null | undefined, b: number | null | undefined) => a === undefined || a === null || b === null || b === undefined || a === b;
 
 // Same area, type and size within 5%, and the same rooms and floor where both are known; or the same owner phone.
-export const isDupe = (row: DupeRow, facts: DraftFacts) => {
-  if (facts.ownerPhone && row.ownerKeys.includes(facts.ownerPhone)) return true;
+// After one "لا" the owner phone alone stops counting: an owner with three listings would otherwise ask once per listing.
+export const isDupe = (row: DupeRow, facts: DraftFacts, byPhone = true) => {
+  if (byPhone && facts.ownerPhone && row.ownerKeys.includes(facts.ownerPhone)) return true;
   if (!facts.areaId || !facts.propertyType || !facts.sizeM2 || !row.sizeM2) return false;
   return (
     row.areaId === facts.areaId &&
@@ -57,4 +58,4 @@ export const isDupe = (row: DupeRow, facts: DraftFacts) => {
 
 // The first open listing the draft may be, skipping the ones the realtor already said it is not.
 export const findDupe = (index: readonly DupeRow[], facts: DraftFacts, rejected: readonly string[]): DupeRow | null =>
-  index.find((row) => !rejected.includes(row.listingId) && isDupe(row, facts)) ?? null;
+  index.find((row) => !rejected.includes(row.listingId) && isDupe(row, facts, rejected.length === 0)) ?? null;

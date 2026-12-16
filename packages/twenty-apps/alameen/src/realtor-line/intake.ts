@@ -8,7 +8,7 @@ import { normalize } from 'src/groups/rules';
 import { money } from 'src/realtor-line/answer';
 import { type AreaRef, parseQuestion } from 'src/realtor-line/ask';
 import { type DupeRow, findDupe } from 'src/realtor-line/dupes';
-import { type DraftFacts, extractFacts, type Fact, missingFacts, QUESTION } from 'src/realtor-line/facts';
+import { type DraftFacts, extractFacts, type Fact, loneAnswer, missingFacts, QUESTION } from 'src/realtor-line/facts';
 import { FINISHINGS, LICENCE_STATUSES, PROPERTY_TYPES } from 'src/objects/property.object';
 
 export type IntakeStep = 'opened' | 'facts' | 'dupAsked' | 'dupNo' | 'summarized' | 'cancelled' | 'duplicate' | 'published';
@@ -51,7 +51,11 @@ export const factsKey = (facts: DraftFacts) =>
 
 // The realtor's draft now: his intake events in the order he sent them (WhatsApp's timestamp, then message id).
 export const foldDraft = (events: readonly IntakeEvent[], now: Date): DraftState => {
-  const ordered = [...events].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.payload.messageId.localeCompare(b.payload.messageId));
+  // Same second: the opener first, so a facts message whose id sorts before it still folds in.
+  const opener = (event: IntakeEvent) => (event.payload.draftId === event.payload.messageId ? 0 : 1);
+  const ordered = [...events].sort(
+    (a, b) => a.occurredAt.localeCompare(b.occurredAt) || opener(a) - opener(b) || a.payload.messageId.localeCompare(b.payload.messageId),
+  );
   let state: DraftState = { kind: 'none' };
   let lastAt = 0;
   for (const { occurredAt, payload } of ordered) {
@@ -197,7 +201,7 @@ const advance = (ctx: IntakeContext, open: Open, delta: DraftFacts, incomplete: 
 
 export const intake = (state: DraftState, text: string, ctx: IntakeContext): IntakeMove => {
   if (state.kind === 'none') {
-    if (!isAddPhrase(text)) return { kind: 'pass' };
+    if (!isAddPhrase(text) || (/[?؟]\s*$/.test(text) && isStrongAsk(text, ctx.areas))) return { kind: 'pass' };
     const { delta, note } = ownFacts(text, ctx);
     return advance(ctx, { draftId: ctx.messageId, facts: {}, rejected: [] }, delta, 'opened', note);
   }
@@ -205,7 +209,9 @@ export const intake = (state: DraftState, text: string, ctx: IntakeContext): Int
   const t = clean(text);
   const open: Open = { draftId: state.draftId, facts: state.facts, rejected: state.rejected };
   if (word(t, CANCEL)) return step(ctx, open.draftId, 'cancelled', {}, 'تمام، لغيت العرض ده.');
-  const { delta, note } = ownFacts(text, ctx);
+  // A lone value answers the question just asked, before the general rules read "1200" as a price.
+  const lone = state.kind === 'collecting' ? loneAnswer(missingFacts(open.facts)[0], text) : null;
+  const { delta, note } = lone ? { delta: lone, note: null } : ownFacts(text, ctx);
   const merged = mergeFacts(open.facts, delta);
 
   if (state.kind === 'confirmDup') {

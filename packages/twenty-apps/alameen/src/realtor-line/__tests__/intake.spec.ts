@@ -142,6 +142,32 @@ describe('the duplicate check', () => {
   });
 });
 
+describe('fixes from review', () => {
+  it('takes a lone value as the answer to the question just asked', () => {
+    const { send, state } = chat();
+    expect(reply(send('عندي شقة للبيع في المنشية ب ٢ مليون'))).toContain('المساحة كام متر؟');
+    send('1200');
+    expect(state()).toMatchObject({ facts: { sizeM2: 1200, price: 2_000_000 } });
+    expect(reply(send('٣'))).toContain('في الدور الكام؟');
+    send('الرابع');
+    expect(state()).toMatchObject({ facts: { rooms: 3, floor: 4 } });
+  });
+
+  it('after one no, an owner with several listings is not asked about each by phone', () => {
+    const a: DupeRow = { ...sameFlat, listingId: 'a', areaId: 'elsewhere', ownerKeys: [OWNER_PHONE] };
+    const b: DupeRow = { ...a, listingId: 'b' };
+    const { send } = chat([a, b]);
+    send(FULL);
+    expect(payload(send(`رقم المالك ${OWNER_PHONE}`))).toMatchObject({ step: 'dupAsked', listingId: 'a' });
+    expect(payload(send('لا'))).toMatchObject({ step: 'dupNo' });
+    expect(payload(send('السعر ٢٫١ مليون'))).toMatchObject({ step: 'summarized' });
+  });
+
+  it('leaves a search question with an add phrase and a question mark to slice 1', () => {
+    expect(intake({ kind: 'none' }, 'عندي شقة ٣ أوض في المنشية؟', { messageId: 'q', areas, dupes: [], realtorPhone: REALTOR_PHONE, appUrl: null })).toEqual({ kind: 'pass' });
+  });
+});
+
 describe('foldDraft', () => {
   const step = (messageId: string, draftId: string, kind: RealtorIntake['step'], at: string, delta = {}): IntakeEvent => ({
     occurredAt: at,
@@ -150,6 +176,11 @@ describe('foldDraft', () => {
 
   it('folds by the time WhatsApp says each was sent, not the order they arrived in', () => {
     const events = [step('m2', 'm1', 'facts', '2026-12-16T09:02:00Z', { price: 2 }), step('m1', 'm1', 'opened', '2026-12-16T09:01:00Z', { rooms: 3 })];
+    expect(foldDraft(events, NOW)).toMatchObject({ kind: 'collecting', facts: { rooms: 3, price: 2 } });
+  });
+
+  it('folds the opener first when a facts message has the same second and a lower id', () => {
+    const events = [step('a', 'z', 'facts', '2026-12-16T09:01:00Z', { price: 2 }), step('z', 'z', 'opened', '2026-12-16T09:01:00Z', { rooms: 3 })];
     expect(foldDraft(events, NOW)).toMatchObject({ kind: 'collecting', facts: { rooms: 3, price: 2 } });
   });
 
