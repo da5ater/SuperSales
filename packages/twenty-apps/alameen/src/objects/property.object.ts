@@ -7,19 +7,29 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, type ObjectField, options } from 'src/fields';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { AREA, DEAL, LISTING, OPS_EVENT, PROPERTY, SIGHTING, VIEWING } from 'src/ids';
 
 const F = PROPERTY.field;
 
-// Also the choices of a Wish's propertyTypes, so a wish names types by the same keys.
-export const PROPERTY_TYPES = [
-  ['APARTMENT', 'شقة', 'blue'],
-  ['HOUSE', 'بيت', 'turquoise'],
-  ['BUILDING_LAND', 'أرض مباني', 'orange'],
-  ['AGRICULTURAL_LAND', 'أرض زراعية', 'green'],
-  ['SHOP', 'محل', 'purple'],
-  ['BUILDING', 'عمارة', 'sky'],
-  ['FACTORY', 'مصنع', 'gray'],
+// Also what the realtor line reads from a realtor's text and shows on its summary card.
+export const LICENCE_STATUSES = [
+  ['LICENSED', 'رخصة', 'green'],
+  ['INSIDE_LICENCE', 'داخل الرخصة', 'turquoise'],
+  ['RECONCILED', 'خالصة التصالح', 'green'],
+  ['URBAN_BOUNDARY', 'حيز عمراني', 'sky'],
+  ['REMOVAL_ORDER', 'رخصة إزالة', 'red'],
+  ['NONE', 'بدون ترخيص', 'gray'],
+] as const;
+export const FINISHINGS = [
+  ['ON_BRICK', 'على الطوب', 'gray'],
+  ['HALF', 'نص تشطيب', 'orange'],
+  ['THREE_QUARTERS', 'تلت تربع', 'yellow'],
+  ['LUX', 'لوكس', 'sky'],
+  ['SUPER_LUX', 'سوبر لوكس', 'blue'],
+  ['ULTRA_LUX', 'ألترا لوكس', 'purple'],
+  ['KEY_READY', 'ع المفتاح', 'turquoise'],
+  ['FIRST_OCCUPANT', 'أول ساكن / غير مجروحة', 'green'],
 ] as const;
 
 const flag = (
@@ -184,14 +194,7 @@ export default defineObject({
       label: 'الترخيص',
       icon: 'IconLicense',
       isNullable: true,
-      options: options(F.licenceStatus, [
-        ['LICENSED', 'رخصة', 'green'],
-        ['INSIDE_LICENCE', 'داخل الرخصة', 'turquoise'],
-        ['RECONCILED', 'خالصة التصالح', 'green'],
-        ['URBAN_BOUNDARY', 'حيز عمراني', 'sky'],
-        ['REMOVAL_ORDER', 'رخصة إزالة', 'red'],
-        ['NONE', 'بدون ترخيص', 'gray'],
-      ]),
+      options: options(F.licenceStatus, LICENCE_STATUSES),
     },
     {
       universalIdentifier: F.titleHolder,
@@ -259,16 +262,7 @@ export default defineObject({
       label: 'التشطيب',
       icon: 'IconPaint',
       isNullable: true,
-      options: options(F.finishing, [
-        ['ON_BRICK', 'على الطوب', 'gray'],
-        ['HALF', 'نص تشطيب', 'orange'],
-        ['THREE_QUARTERS', 'تلت تربع', 'yellow'],
-        ['LUX', 'لوكس', 'sky'],
-        ['SUPER_LUX', 'سوبر لوكس', 'blue'],
-        ['ULTRA_LUX', 'ألترا لوكس', 'purple'],
-        ['KEY_READY', 'ع المفتاح', 'turquoise'],
-        ['FIRST_OCCUPANT', 'أول ساكن / غير مجروحة', 'green'],
-      ]),
+      options: options(F.finishing, FINISHINGS),
     },
     flag(F.isNewTower, 'isNewTower', 'برج جديد', 'IconBuildingSkyscraper'),
     {

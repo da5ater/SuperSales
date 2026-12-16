@@ -18,11 +18,15 @@ export const vivia = defineModule({
       trigger: { eventName: 'listing.*', updatedFields: ['property', 'askingPrice', 'lastConfirmedAt'] },
       follows: {
         'listing.lastConfirmedAt': 'the القرارات approve المالك أكد writes it for one listing per click, which is the CONFIRMED item turning true',
+        'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), whose checklist is then worked out once',
       },
     },
     propertyReadiness: {
       function: LOGIC_FUNCTION_B9.propertyReadiness,
       trigger: { eventName: 'property.*', updatedFields: ['area', 'sizeM2', 'rooms', 'floor', 'finishing', 'licenceStatus'] },
+      follows: {
+        'property.*': 'the realtor line creates one property per confirmed draft (one تمام), whose listing checklist is then worked out once',
+      },
     },
     // checksum is listened to because a media counts only once media-file has hashed it.
     mediaReadiness: {

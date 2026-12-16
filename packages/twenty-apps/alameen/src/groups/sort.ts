@@ -1,6 +1,6 @@
 // What the sorter says about one Facebook group post (B15, #77), and the parser every answer from a model goes
 // through. The rules sorter (src/groups/rules.ts) and the AI provider's (src/groups/llm.ts) return the same shape.
-import { PROPERTY_TYPES } from 'src/objects/property.object';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
 
 export const POST_LABELS = ['REQUEST', 'LISTING', 'BROKER', 'NOISE'] as const;
 export type PostLabel = (typeof POST_LABELS)[number];

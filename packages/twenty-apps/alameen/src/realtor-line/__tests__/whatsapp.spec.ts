@@ -10,7 +10,7 @@ const SECRET = 'test-app-secret';
 const sign = (body: string, secret = SECRET) => `sha256=${createHmac('sha256', secret).update(body, 'utf8').digest('hex')}`;
 const BODY = JSON.stringify({
   object: 'whatsapp_business_account',
-  entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '555' }, messages: [{ id: 'wamid.A1==', from: '201099990081', type: 'text', text: { body: 'عندنا شقة؟' } }] } }] }],
+  entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '555' }, messages: [{ id: 'wamid.A1==', from: '201099990081', timestamp: '1797415200', type: 'text', text: { body: 'عندنا شقة؟' } }] } }] }],
 });
 
 describe('verifySignature', () => {
@@ -33,7 +33,9 @@ describe('verifySignature', () => {
 
 describe('parseInbound', () => {
   it('keeps text messages with their number id, id and sender', () => {
-    expect(parseInbound(JSON.parse(BODY))).toEqual([{ phoneNumberId: '555', id: 'wamid.A1==', from: '201099990081', text: 'عندنا شقة؟' }]);
+    expect(parseInbound(JSON.parse(BODY))).toEqual([
+      { phoneNumberId: '555', id: 'wamid.A1==', from: '201099990081', text: 'عندنا شقة؟', sentAt: new Date('2026-12-16T10:00:00Z') },
+    ]);
   });
 
   it('drops statuses, media and malformed messages', () => {
@@ -44,6 +46,8 @@ describe('parseInbound', () => {
     expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'text', text: { body: '  ' } }]))).toEqual([]);
     expect(parseInbound({ entry: [{ changes: [{ field: 'statuses', value: {} }] }] })).toEqual([]);
     expect(parseInbound(null)).toEqual([]);
+    // No timestamp, or not one: the message is kept, its time unknown.
+    expect(parseInbound(value([{ id: 'x', from: '201099990081', timestamp: 'soon', type: 'text', text: { body: 'hi' } }]))[0].sentAt).toBeNull();
   });
 });
 

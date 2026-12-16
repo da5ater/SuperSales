@@ -37,6 +37,7 @@ const GP = 'group-posts';
 const SP = 'splits';
 const RN = 'running';
 const HL = 'health';
+const OC = 'owner-called';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -86,6 +87,7 @@ export const RULES = [
   row(`${VERIFY}/*.test.mjs`, [], 'unit tests, no stack'),
   row(`${APP}/{.oxlintrc.json,vitest.config.ts,tsconfig.spec.json,.gitignore}`, [], 'lint and test config'),
   row('.github/**', [], 'CI config'),
+  row('packages/alameen-desktop/{src-tauri,scripts,ui,sidecar}/**', [], 'the desktop shell: cargo test and its own scripts/verify.mjs'),
   row('**/.gitignore', [], 'ignore list'),
 
   // The verify skill. verify.mjs and api.mjs sit under every step.
@@ -179,7 +181,9 @@ export const RULES = [
   row(`${SRC}/command-center/jobs.ts`, [ALL], 'the job and switch lookup every tracked job imports'),
   row(`${SRC}/command-center/processes.ts`, [RN], 'the jobs check'),
   row(`${SRC}/vivia/**`, [LM, DC, PS], 'what Vivia answers from'),
-  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL], 'every front component imports it'),
+  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC], 'every front component imports it'),
+  row(`${SRC}/front-components/serialized-value.ts`, [OC], "reads an input's value from the sandbox's events"),
+  row(`${SRC}/fields/property-types.ts`, [L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
   row(`${SRC}/front-components/{new-listings,seen-by}.front-component.tsx`, [PU], 'the جديد strip'),
@@ -255,6 +259,9 @@ export const RULES = [
   row(`${SRC}/jobs/funnel-rates.ts`, [RP], 'the close rate and rate per step on القمع'),
   row(`${SRC}/logic-functions/funnel-rates.logic-function.ts`, [RP], 'the النسب route'),
   row(`${SRC}/front-components/funnel-rates.front-component.tsx`, [RP], 'the النسب widget'),
+  row(`${SRC}/jobs/monthly-target.ts`, [RP], 'the monthly target math on الفلوس'),
+  row(`${SRC}/logic-functions/monthly-target.logic-function.ts`, [RP], 'the الهدف الشهري route'),
+  row(`${SRC}/front-components/monthly-target.front-component.tsx`, [RP], 'the الهدف الشهري widget'),
   row(`${SRC}/page-layouts/charts.ts`, [RP, VW], 'chart widgets of الفلوس, القمع and السوق'),
   row(`${SRC}/page-layouts/office-tab.page-layout-tab.ts`, [BR, O, RTL], "the office's tab"),
   row(`${SRC}/page-layouts/person-market-tab.page-layout-tab.ts`, [L, BR, VW], "a person's sightings and listings"),

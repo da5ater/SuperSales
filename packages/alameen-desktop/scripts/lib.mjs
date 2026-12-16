@@ -25,6 +25,8 @@ export function launch({ binary, dataDir, portBase, args = ['--backend-only'], e
       ALAMEEN_DESKTOP_DATA_DIR: dataDir,
       ALAMEEN_DESKTOP_PORT_BASE: String(portBase),
       ALAMEEN_REPO: REPO_ROOT,
+      // The test shells never start the Facebook group watcher on their own.
+      ALAMEEN_DESKTOP_GROUP_WATCHER: '0',
       ...env,
     },
     stdio: ['ignore', out, out],

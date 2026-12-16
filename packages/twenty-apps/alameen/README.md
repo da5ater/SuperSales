@@ -326,6 +326,26 @@ message id: a webhook retry writes nothing and sends nothing. The event is writt
 send is logged and not retried. `GET /s/realtor-line` answers Meta's subscribe challenge for WA_VERIFY_TOKEN.
 The card names are built from type, area and size; no record name, note or private price is ever selected.
 
+B18 slice 2, listing intake by text. A realtor adds a flat on the same line, over one or more messages:
+
+- A draft opens only on an add phrase: "عندي شقة للبيع", "معايا عرض", "ضيف شقة", "عايز أضيف". A flat described
+  with no add phrase ("شقة ١٢٠م المنشية ٣ أوض ٢ مليون") is still a search. With a draft open, every message is
+  facts unless it is plainly a question (عروضي, سعر المتر, or a search ending in ؟).
+- The facts (`src/realtor-line/facts.ts`): deal, type, area, street, size, rooms, floor (الدور الرابع, دور ٤, أرضي),
+  finishing, papers, price, owner name and phone. Each reply says what it got and asks the next missing one in the
+  #44 checklist order (type, deal, area, price, size, rooms, floor, finishing, papers), then the owner's phone.
+  Land skips rooms, floor and finishing. The realtor's own phone is refused as the owner's.
+- Complete, it is checked against open listings (`dupes.ts`): same area and type, size within 5%, same rooms and
+  floor where both are known, or the same owner phone. "هي دي نفس الشقة؟" names that listing as the listings tool
+  shows it (type, area, size, price, link) and never why it matched; أيوه closes the draft, لا shows the card.
+- The summary card, then "تمام": the owner (the one live person with that phone, linked and never edited; else a
+  new person), the Property and an AVAILABLE Listing sourced by the realtor, each under an id made from the draft
+  (`publish.ts`), then a `realtor.listed` event. A retry after a crash at any point creates nothing twice. "الغي"
+  cancels; a draft idle 7 days is dropped.
+- The draft is no record: it is the fold of the realtor's `realtor.intake` events, one per message, in the order
+  WhatsApp says he sent them (`intake.ts`). Each holds the facts that message added, never the text. No reply or
+  event line carries an owner's name or phone.
+
 Plug your key here (Settings, Applications, عقارات الأمين):
 
 - WA_REALTOR_PHONE_NUMBER_ID: WhatsApp Manager, the line's number, its Phone number ID.
@@ -531,5 +551,11 @@ over booked plus not interested, marked as thin under 30 decided calls) and the 
 There is no stage history, so a person counts as having reached every step up to their current stage; lost people
 count only toward the first step (`src/jobs/funnel-rates.ts`).
 
-Not here yet: monthly target against actual, per-ad
-results and who handled a lead. See `.claude/skills/verify/features/reports.md`.
+The الهدف الشهري widget at the bottom of الفلوس sets this month against the MONTHLY_TARGET setting (commission in
+EGP a month; empty means no target): `POST /s/monthly-target` reads, with the caller's role, live deals, this
+month's commission payments and calls, and the front component shows what came in against the target and the pace
+it needs by today, this month's deals and calls, and the target worked back into deals (at the average expected
+commission of a live deal), booked calls (at bookings per deal so far) and decided calls (at the close rate). The
+month is the calendar month in Cairo time (`src/jobs/monthly-target.ts`).
+
+Not here yet: per-ad results and who handled a lead. See `.claude/skills/verify/features/reports.md`.
