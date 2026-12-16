@@ -137,6 +137,7 @@ createServer(async (req, res) => {
     }
     if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, TYPES['.html'], readFileSync(join(HERE, 'index.html')));
     if (url.pathname === '/tabs.json') return send(res, 200, TYPES['.json'], existsSync(TABS) ? readFileSync(TABS) : '[]');
+    if (url.pathname === '/glossary.json') { const g = join(STATE, 'glossary.json'); return send(res, 200, TYPES['.json'], existsSync(g) ? readFileSync(g) : '{}'); }
     if (url.pathname === '/build') return json(res, 200, buildInfo());
     if (url.pathname === '/open' && req.method === 'POST') {
       const { user, path } = JSON.parse(await readBody(req));

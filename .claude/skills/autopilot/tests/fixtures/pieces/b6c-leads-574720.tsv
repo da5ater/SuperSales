@@ -1,0 +1,15 @@
+2026-12-10T17:38:08Z	b6c-leads-574720	intake	point		laptop	claude-code		replayed from trail/B6c.tsv: claimed, full send
+2026-12-10T17:38:08Z	b6c-leads-574720	design	start		laptop	claude-code		architect panel opus+sonnet
+2026-12-10T17:49:09Z	b6c-leads-574720	design	end		laptop	claude-code		
+2026-12-10T17:49:09Z	b6c-leads-574720	build	start		laptop	claude-code		opus builder, agent 3 of 6
+2026-12-10T19:55:49Z	b6c-leads-574720	incident	point		laptop	claude-code		app restart killed the builder mid-verify
+2026-12-10T21:16:00Z	b6c-leads-574720	incident	point		laptop	claude-code		OOM kill
+2026-12-10T21:22:23Z	b6c-leads-574720	build	end		laptop	claude-code		
+2026-12-10T21:22:23Z	b6c-leads-574720	review	start		laptop	claude-code		sonnet thermo-nuclear
+2026-12-10T21:24:09Z	b6c-leads-574720	review	end		laptop	claude-code		CLEAN
+2026-12-10T21:24:09Z	b6c-leads-574720	verify	start	v1	laptop	claude-code		verifier waited for 6 GB RAM, 89 steps
+2026-12-10T22:55:02Z	b6c-leads-574720	verify	end	v1	laptop	claude-code		all pass
+2026-12-10T22:55:02Z	b6c-leads-574720	base	start	m1	laptop	claude-code		develop moved: B96, B97, #95; verifier 2
+2026-12-10T23:27:54Z	b6c-leads-574720	base	end	m1	laptop	claude-code		
+2026-12-10T23:27:00Z	b6c-leads-574720	ready	point		laptop	claude-code		verifier2 clean
+2026-12-10T23:27:54Z	b6c-leads-574720	merge	point		laptop	claude-code		PR 127 squash 19b39284

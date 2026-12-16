@@ -93,12 +93,14 @@
       </div>
     </div>
     <div class="piecetitle" id="pieceTitle"></div>
+    <div class="part" id="pPlace"><h5>Where this lives</h5><div class="body"></div></div>
     <div class="part" id="pChanged"><h5>What changed</h5><div class="body"></div></div>
     <div class="part" id="pDo"><h5>Do this</h5><div class="body"></div></div>
     <div class="part see" id="pSee"><h5>You should see</h5><div class="body"></div></div>
     <div class="part" id="pWhy"><h5>Why it matters</h5><div class="body"></div></div>
     <div class="part" id="pFits"><h5>How it connects</h5><div class="body"></div></div>
     <div class="part" id="pJourney"><h5>Follow it through</h5><ol class="journey" id="journeyList"></ol></div>
+    <div class="part" id="pWords"><h5>Words on this card</h5><ul class="decisions" id="wordList"></ul></div>
     <div class="part" id="pDecisions"><h5>Decisions made without you</h5><ul class="decisions" id="decisionList"></ul></div>
     <div class="where" id="activeWhere"></div>
     <div class="notes">
@@ -128,15 +130,17 @@
 </dialog>
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { entries: [], changes: [], notes: {}, seen: {}, active: null, build: null, dirty: false, saveTimer: null };
+const state = { entries: [], changes: [], notes: {}, seen: {}, active: null, build: null, glossary: {}, dirty: false, saveTimer: null };
 const HOME = { user: 'mohamed@alameen.dev', path: '/page/{page:اليوم}' };
 // What the server's /open used to set as a header: the front on 3901 reads this cookie (cookies ignore the port).
-const setSession = (tokens) => { document.cookie = `tokenPair=${encodeURIComponent(JSON.stringify(tokens))}; Path=/; SameSite=Lax; Max-Age=86400`; };
+const setSession = (tokens) => { if (!tokens) return; document.cookie = tokens.cookie ? `${tokens.cookie}; Path=/; SameSite=Lax; Max-Age=86400` : `tokenPair=${encodeURIComponent(JSON.stringify(tokens))}; Path=/; SameSite=Lax; Max-Age=86400`; };
 
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Escape first, then turn every [[name]] into an isolated chip: Arabic names never reorder the English around them.
 const chips = (s) => esc(s).replace(/\[\[(.+?)\]\]/g, '<bdi class="chip">$1</bdi>');
+// STATE/glossary.json: { "<name as the app shows it>": "what it is, in one plain line" }. Used for the "Words on this card" list.
+const wordsIn = (...texts) => [...new Set(texts.flatMap((t) => [...String(t ?? '').matchAll(/\[\[(.+?)\]\]/g)].map((m) => m[1])))];
 const plain = (s) => String(s ?? '').replace(/\[\[(.+?)\]\]/g, '$1');
 
 // One change per tab. Key: the tab's stored `key` (sync-tabs.mjs pins it when it first sees the tab), else <piece>-<n>,
@@ -199,7 +203,7 @@ const signIn = async ({ user, path }) => {
 
 // Points the frame at a change (or home with null) and records which one it shows. A newer open wins over a slower one.
 const show = async (change) => {
-  const target = change ?? HOME;
+  const target = change ?? state.build?.home ?? HOME;
   const frame = $('frame');
   let src;
   let path;
@@ -207,7 +211,7 @@ const show = async (change) => {
     if (!change.url.startsWith('/evidence/')) throw new Error('a tab url must start with /evidence/');
     src = path = change.url;
   } else {
-    flash(`Signing in as ${target.user}\u2026`);
+    flash(state.build?.autoSignIn === false ? 'Opening\u2026' : `Signing in as ${target.user}\u2026`);
     const body = await signIn(target);
     if (state.active !== change) return false;
     src = body.src; path = body.path;
@@ -232,6 +236,13 @@ const showActive = (change) => {
   $('pSee').lastElementChild.innerHTML = chips(change.see);
   $('pWhy').lastElementChild.innerHTML = chips(change.why);
   renderJourney(entry);
+  $('pPlace').hidden = !entry.where;
+  $('pPlace').lastElementChild.innerHTML = chips(entry.where ?? '');
+  const steps = Array.isArray(entry.journey) ? entry.journey : [];
+  const words = wordsIn(entry.where, change.changed, change.do, change.see, change.why, change.fits, ...steps.flatMap((s) => [s.do, s.see, s.means]))
+    .filter((w) => state.glossary[w]);
+  $('pWords').hidden = !words.length;
+  $('wordList').innerHTML = words.map((w) => `<li><bdi class="chip">${esc(w)}</bdi> ${esc(state.glossary[w])}</li>`).join('');
   $('pFits').hidden = !change.fits;
   $('pFits').lastElementChild.innerHTML = chips(change.fits ?? '');
   $('activeWhere').innerHTML = change.url
@@ -330,7 +341,7 @@ const saveNow = async () => {
 };
 
 const allNotes = () => {
-  const lines = [`Notes on the latest build (develop ${state.build?.sha ?? '?'}, ${new Date().toISOString().slice(0, 10)}):`, ''];
+  const lines = [`Notes on the latest build (${state.build?.branch ?? 'develop'} ${state.build?.sha ?? '?'}, ${new Date().toISOString().slice(0, 10)}):`, ''];
   for (const change of state.changes) {
     const text = (state.notes[change.key] ?? '').trim();
     if (!text) continue;
@@ -386,9 +397,10 @@ setInterval(() => { if (document.visibilityState === 'visible' && document.hasFo
     fetch('/tabs.json').then((r) => r.json()),
     fetch('/build').then((r) => r.json()).catch(() => null),
     fetch('/seen').then((r) => r.json()),
-  ]);
+    fetch('/glossary.json').then((r) => r.json()).catch(() => ({})),
+  ]).then(([e, b, s, g]) => { state.glossary = g ?? {}; return [e, b, s]; });
   state.entries = entries; state.build = build; state.seen = seen; state.changes = index(entries);
-  $('buildInfo').innerHTML = build ? `develop <code dir="ltr">${esc(build.sha)}</code> &middot; ${esc(fmtDate(build.date))}` : '';
+  $('buildInfo').innerHTML = build ? `${esc(build.branch ?? 'develop')} <code dir="ltr">${esc(build.sha)}</code> &middot; ${esc(fmtDate(build.date))}` : '';
   await Promise.all(state.changes.map(async (c) => { state.notes[c.key] = await fetch(`/notes/${encodeURIComponent(c.key)}`).then((r) => r.text()); }));
   render();
   const wanted = decodeURIComponent(location.hash.slice(1));

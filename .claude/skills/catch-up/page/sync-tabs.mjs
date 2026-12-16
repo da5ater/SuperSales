@@ -3,7 +3,7 @@
 // Upserts by pr, oldest merge first; a tab keeps the key it was first given. Takes `flock $STATE/tabs.lock` itself
 // (the lock every writer of tabs.json uses). gh failing keeps the cache.
 //   node sync-tabs.mjs [--json <file>]    --json reads the `gh pr list` output from a file (for tests)
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, realpathSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,7 @@ export const recordsFrom = (prs) => {
   return { records, warnings };
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const STATE = process.env.STATE ?? join(process.env.HOME, '.claude/orchestrate/alameen/current');
   const TABS = join(STATE, 'tabs.json');
   // Run again under the lock, once.
@@ -43,7 +43,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let prs;
   try {
     prs = JSON.parse(ji >= 0 ? readFileSync(process.argv[ji + 1], 'utf8')
-      : execFileSync('gh', ['pr', 'list', '--repo', 'da5ater/alameen', '--base', 'develop', '--state', 'merged', '--search', 'catch-up in:body',
+      : execFileSync('gh', ['pr', 'list', '--repo', 'da5ater/alameen', '--base', 'develop', '--state', 'merged',
         '--json', 'number,body,mergedAt', '--limit', '200'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 }));
   } catch (e) {
     console.error(`sync-tabs: gh failed (${String(e.message).split('\n')[0]}); keeping the cached tabs.json`);

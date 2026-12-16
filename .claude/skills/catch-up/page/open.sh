@@ -25,8 +25,8 @@ say() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
 # Node 24 (Twenty wants ^24.5) and yarn 4 through corepack shims of our own, so no one else's PATH changes.
-NODE24="$(ls -d "$HOME"/.local/share/mise/installs/node/24.*/bin 2>/dev/null | sort -V | tail -1)"
-[ -x "$NODE24/node" ] || die "no node 24 under ~/.local/share/mise/installs/node"
+NODE24="$(ls -d "$HOME"/.local/share/mise/installs/node/24.*/bin "$HOME"/.nvm/versions/node/v24.*/bin 2>/dev/null | sort -V | tail -1 || true)"
+[ -x "$NODE24/node" ] || die "no node 24 under ~/.local/share/mise/installs/node or ~/.nvm/versions/node"
 export PATH="$BIN:$NODE24:$PATH"
 [ -x "$BIN/yarn" ] || corepack enable --install-directory "$BIN" >/dev/null
 export NODE_OPTIONS="--dns-result-order=ipv4first"

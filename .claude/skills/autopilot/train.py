@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # The root's view of a run of several pieces, from GitHub alone (works on the laptop and in the cloud).
 #   train.py status <project>            which open PRs are ready, which share files, and what to do next
-#   train.py report <project> [hours]    start, PR open and merge times of PRs merged in the last N hours (default 24)
+#   train.py report <project> [hours]    start, PR open and merge times of PRs merged in the last N hours (default 24),
+#                                        then the per-piece phase table and the five-sink totals from the run records
 # <project> is a name under projects/ (its `repo:` and `base:` lines are read).
 import datetime as dt, json, os, re, subprocess, sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import events  # the run record: per-piece event logs (see events.py)
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 BATCH_MAX = 6
@@ -68,7 +72,12 @@ def status(project):
         state = piece_state(p)
         idle = mins(p['pushed'], now)
         stuck = f'  STUCK: no push for {idle} min' if not p['ready'] and idle >= STUCK_MIN else ''
-        print(f"#{p['number']:<4} {state:<8} ci:{p['ci']:<7} last push {idle:>3} min ago  {p['headRefName']}{stuck}")
+        try:
+            gaps = events.gate_pr(repo, p['number'], 'ready')[0]
+        except Exception:
+            gaps = ['unreadable']
+        record = 'record ok' if not gaps else f'RECORD: {gaps[0]}'
+        print(f"#{p['number']:<4} {state:<8} ci:{p['ci']:<7} last push {idle:>3} min ago  {p['headRefName']}  {record}{stuck}")
 
     ready = [p for p in prs if p['ready'] and not p['headRefName'].startswith('batch/')]
     groups = []
@@ -127,6 +136,8 @@ def report(project, hours):
         print(f'#{n:<5}{max(o, 0):>11}{m:>11}{merges:>13}{lines:>7}  {title}')
     total = sorted(r[3] for r in rows)
     print(f'{len(rows)} pieces, median {total[len(total) // 2]} min from start to merged, longest {total[-1]}, {sum(r[4] for r in rows)} merges of {base}')
+    print('\nPhase table from the run records (ap-event):')
+    events.report(events.load_all(repo), hours)
 
 
 if __name__ == '__main__':
