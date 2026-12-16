@@ -8,7 +8,8 @@ import { ConfigError, parsePauseRange, readConfig } from '../lib/config.mjs';
 import { blockedReason, feedUrl, parsePostId, parseRelativeTime } from '../lib/facebook-feed.mjs';
 import { acquireLock, processStartTime } from '../lib/lock.mjs';
 import { addSeen, loadSeen, MAX_SEEN_PER_GROUP, saveSeen } from '../lib/seen.mjs';
-import { uuidV5 } from '../lib/twenty.mjs';
+import { startJobRun, uuidV5 } from '../lib/twenty.mjs';
+import { watchGroup } from '../lib/watch-group.mjs';
 
 const NOW = new Date('2026-06-10T12:00:00Z');
 const hoursAgo = (hours) => new Date(NOW.getTime() - hours * 3_600_000);
@@ -37,8 +38,17 @@ test('feedUrl opens the fake origin with the group link path, newest first', () 
   assert.equal(feedUrl('https://www.facebook.com/', 'www.facebook.com/groups/12345'), 'https://www.facebook.com/groups/12345?sorting_setting=CHRONOLOGICAL');
 });
 
+test('feedUrl and watchGroup refuse any link that is not a group page, without opening anything', async () => {
+  const links = ['https://www.facebook.com/profile.php?id=1', 'https://www.facebook.com/marketplace', 'https://www.facebook.com/groups/', 'https://www.facebook.com/groups/x/posts/1', 'not a link at all'];
+  for (const link of links) assert.equal(feedUrl('http://127.0.0.1:9', link), null, link);
+  const page = new Proxy({}, { get: (_, name) => () => { throw new Error(`page.${String(name)} was called`); } });
+  for (const link of links) assert.equal((await watchGroup(page, { link }, { origin: 'http://127.0.0.1:9' })).reason, 'unavailable', link);
+});
+
 test('blockedReason names checkpoint and login pages only', () => {
   assert.equal(blockedReason('https://www.facebook.com/checkpoint/123/'), 'checkpoint');
+  assert.equal(blockedReason('https://www.facebook.com/two_step_verification/two_factor/'), 'checkpoint');
+  assert.equal(blockedReason('https://www.facebook.com/auth_platform/afad/'), 'checkpoint');
   assert.equal(blockedReason('https://www.facebook.com/login/?next=%2Fgroups%2Fx'), 'login');
   assert.equal(blockedReason('https://www.facebook.com/login.php'), 'login');
   assert.equal(blockedReason('https://www.facebook.com/groups/login-tips'), null);
@@ -50,21 +60,34 @@ test('uuidV5 equals the app\'s uid() for the watcher row', () => {
   assert.equal(uuidV5('jobRun.groups.watcher'), '91ac2059-af39-5e06-a57e-5f28963e4579');
 });
 
-test('seen keeps the newest 500 ids per group, each once, and writes atomically', () => {
+test('seen keeps the last 500 ids per group, each once, and writes atomically', () => {
   const ids = Array.from({ length: 520 }, (_, index) => `p${index}`);
-  const seen = addSeen(addSeen({}, 'group', ids), 'group', ['p519', 'new']);
-  assert.equal(seen.group.length, MAX_SEEN_PER_GROUP);
-  assert.equal(seen.group.at(-1), 'new');
-  assert.equal(seen.group[0], 'p21');
+  const seen = addSeen(addSeen({}, 'group', ids, true), 'group', ['p519', 'new'], false);
+  assert.equal(seen.group.ids.length, MAX_SEEN_PER_GROUP);
+  assert.equal(seen.group.ids.at(-1), 'new');
+  assert.equal(seen.group.ids[0], 'p21');
+  assert.equal(seen.group.backlog, false);
   const dir = mkdtempSync(join(tmpdir(), 'watcher-seen-'));
   try {
     saveSeen(join(dir, 'seen.json'), seen);
     assert.deepEqual(loadSeen(join(dir, 'seen.json')), seen);
     writeFileSync(join(dir, 'broken.json'), '{nope');
     assert.deepEqual(loadSeen(join(dir, 'broken.json')), {});
+    // The first version wrote a bare array per group.
+    writeFileSync(join(dir, 'old.json'), JSON.stringify({ one: ['a', 'b'], bad: 7 }));
+    assert.deepEqual(loadSeen(join(dir, 'old.json')), { one: { ids: ['a', 'b'], backlog: false } });
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+test('checkStop does not wait for a write that never answers, and goes on as not stopped', async () => {
+  const gql = (query) => (query.includes('createJobRuns') ? Promise.resolve({ createJobRuns: [] }) : new Promise(() => {}));
+  const run = startJobRun(gql, () => new Date(), { writeTimeoutMs: 50 });
+  const started = Date.now();
+
+  assert.equal(await run.checkStop(), false);
+  assert.ok(Date.now() - started < 2000);
 });
 
 test('readConfig fills defaults and names the missing value', () => {

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 //   packages/alameen-desktop/sidecar/*            each file the shell preloads or runs -> desktop-sidecar:<file>
 //   packages/alameen-desktop/src-tauri/src/sidecar.rs  each `SidecarId::X => "name"` the supervisor spawns
 //                                                 -> desktop:<name>
-//   packages/alameen-desktop/jobs/*.mjs           each entry point directly in that folder (not lib/, not
+//   packages/alameen-desktop/jobs/*.{mjs,cjs,js}   each entry point directly in that folder (not lib/, not
 //                                                 __tests__/) -> desktop-job:<file>
 // So a new timer, sidecar file or spawned sidecar fails CI until a module registers it. A missing place throws:
 // a move must update this list, not silently pass. Commands a person runs by hand (deploy.sh, tunnel.sh,
@@ -33,7 +33,7 @@ export const discoverProcesses = (repoRoot: string): string[] => {
   const sidecars = readdirSync(must(join(repoRoot, PROCESS_SOURCES.desktopSidecars))).map((file) => `desktop-sidecar:${file}`);
   const spawns = [...readFileSync(must(join(repoRoot, PROCESS_SOURCES.desktopSpawns)), 'utf8').matchAll(/SidecarId::\w+\s*=>\s*"([\w-]+)"/g)].map((m) => `desktop:${m[1]}`);
   const jobs = readdirSync(must(join(repoRoot, PROCESS_SOURCES.desktopJobs)))
-    .filter((file) => file.endsWith('.mjs'))
+    .filter((file) => /\.(mjs|cjs|js)$/.test(file))
     .map((file) => `desktop-job:${file}`);
   return [...new Set([...units, ...sidecars, ...spawns, ...jobs])].sort();
 };

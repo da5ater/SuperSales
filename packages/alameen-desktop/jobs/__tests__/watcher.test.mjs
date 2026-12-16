@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, afterEach, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { startFakeFacebook } from '../lib/fake-facebook.mjs';
+import { acquireLock } from '../lib/lock.mjs';
 import { startFakeTwenty } from '../lib/fake-twenty.mjs';
 
 const WATCHER = join(dirname(fileURLToPath(import.meta.url)), '../group-watcher.mjs');
 const BLOCKED_ERROR = 'فيسبوك طالب تأكيد أو تسجيل دخول: افتح الواتشر بـ --login';
+const NO_GROUP_READ_ERROR = 'مقدرتش أقرا ولا جروب: يمكن محتاج --login أو فيسبوك غيّر شكل الصفحة';
 const LONG_TEXT = `شقة للبيع في دسوق ${'بتشطيب كامل وقريبة من الخدمات '.repeat(8)}للتواصل على الخاص`;
 const SLUG_A = 'desouk-land';
 const SLUG_B = 'kafr-flats';
@@ -54,6 +56,7 @@ const environment = (extra = {}) => ({
   ...extra,
 });
 const sentTo = (link) => twenty.ingests.filter((body) => body.group.link === link).flatMap((body) => body.posts);
+const loadSeenFile = () => JSON.parse(readFileSync(join(dir, 'seen.json'), 'utf8'));
 const runUpdates = () => twenty.jobRuns.filter((write) => write.kind === 'update').map((write) => write.data);
 
 describe('group watcher', () => {
@@ -83,7 +86,7 @@ describe('group watcher', () => {
     const { code, summary } = await runWatcher(environment());
 
     assert.equal(code, 0);
-    assert.deepEqual(summary, { groups: 2, read: 19, sent: 19, created: 19, skipped: 0, unavailable: 0, stopped: false });
+    assert.deepEqual(summary, { groups: 2, read: 19, sent: 19, created: 19, skipped: 0, unavailable: 0, failed: 0, backlog: 0, stopped: false });
     const first = sentTo(LINK_A);
     assert.equal(first.length, 12);
     assert.equal(first.find((post) => post.postId === 'a1').text, LONG_TEXT);
@@ -139,23 +142,155 @@ describe('group watcher', () => {
     assert.ok(!facebook.requests.some((request) => request.path.startsWith(`/groups/${SLUG_B}`)));
   });
 
-  test('WATCHER_MAX_POSTS caps each group, and the next run does not send those posts again', async () => {
+  test('WATCHER_MAX_POSTS caps a run, and the next runs send the posts past the cap until every post is sent once', async () => {
     const first = await runWatcher(environment({ WATCHER_MAX_POSTS: '3' }));
     assert.equal(first.summary.read, 6);
+    assert.equal(first.summary.backlog, 2);
+    assert.deepEqual(loadSeenFile()[LINK_A], { ids: ['a1', 'a2', 'a3'], backlog: true });
 
-    const second = await runWatcher(environment());
-    assert.equal(second.code, 0);
-    assert.equal(second.summary.sent, 0);
-    assert.equal(sentTo(LINK_A).length + sentTo(LINK_B).length, 6);
+    const second = await runWatcher(environment({ WATCHER_MAX_POSTS: '3' }));
+    assert.equal(second.summary.sent, 6);
+    assert.deepEqual(sentTo(LINK_A).map((post) => post.postId), ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']);
+
+    for (let runs = 0; runs < 6 && (await runWatcher(environment({ WATCHER_MAX_POSTS: '3' }))).summary.backlog > 0; runs++);
+    assert.deepEqual(sentTo(LINK_A).map((post) => post.postId), Array.from({ length: 12 }, (_, index) => `a${index + 1}`));
+    assert.deepEqual(sentTo(LINK_B).map((post) => post.postId), Array.from({ length: 7 }, (_, index) => `b${index + 1}`));
+    const after = await runWatcher(environment({ WATCHER_MAX_POSTS: '3' }));
+    assert.equal(after.summary.sent, 0);
+    assert.equal(after.summary.backlog, 0);
   });
 
-  test('an unavailable group is skipped and the run is still DONE', async () => {
-    facebook.setMode('unavailable');
+  test('a seen.json from the first version, a bare array, reads as no backlog', async () => {
+    writeFileSync(join(dir, 'seen.json'), JSON.stringify({ [LINK_A]: Array.from({ length: 12 }, (_, index) => `a${index + 1}`) }));
     const { code, summary } = await runWatcher(environment());
 
     assert.equal(code, 0);
+    assert.equal(sentTo(LINK_A).length, 0);
+    assert.equal(summary.sent, 7);
+    assert.equal(loadSeenFile()[LINK_A].backlog, false);
+  });
+
+  test('a pinned old post at the top is skipped and the newer posts below it are still sent', async () => {
+    await facebook.close();
+    facebook = await startFakeFacebook({
+      groups: { [`/groups/${SLUG_A}`]: [...makePosts('a', 4), { postId: 'pin', text: 'بوست مثبت قديم', author: 'مستخدم 0', age: '20d', pinned: true }], [`/groups/${SLUG_B}`]: makePosts('b', 2) },
+    });
+    const { code } = await runWatcher(environment());
+
+    assert.equal(code, 0);
+    assert.deepEqual(sentTo(LINK_A).map((post) => post.postId), ['a1', 'a2', 'a3', 'a4']);
+  });
+
+  test('three old posts in a row end the group, and posts below them are never sent', async () => {
+    await facebook.close();
+    const old = (postId, age) => ({ postId, text: `بوست قديم ${postId}`, author: 'مستخدم 1', age });
+    facebook = await startFakeFacebook({
+      groups: { [`/groups/${SLUG_A}`]: [...makePosts('a', 2), old('o1', '5d'), old('o2', '6d'), old('o3', '7d'), ...makePosts('late', 2)], [`/groups/${SLUG_B}`]: makePosts('b', 2) },
+    });
+    const { code } = await runWatcher(environment());
+
+    assert.equal(code, 0);
+    assert.deepEqual(sentTo(LINK_A).map((post) => post.postId), ['a1', 'a2']);
+  });
+
+  test('every group unavailable ends the run blocked with a screenshot', async () => {
+    facebook.setMode('unavailable');
+    const { code, summary } = await runWatcher(environment());
+
+    assert.equal(code, 3);
     assert.equal(summary.unavailable, 2);
+    const last = runUpdates().at(-1);
+    assert.equal(last.status, 'FAILED');
+    assert.equal(last.error, NO_GROUP_READ_ERROR);
+    assert.ok(readdirSync(join(dir, 'screenshots')).some((file) => file.endsWith('-unavailable.png')));
+  });
+
+  test('one unavailable group among others is skipped and the run is still DONE', async () => {
+    await twenty.close();
+    twenty = await startFakeTwenty({
+      groups: [
+        { id: 'g1', name: 'أراضي دسوق', link: LINK_A },
+        { id: 'g2', name: 'جروب مش موجود', link: 'https://www.facebook.com/groups/missing-group' },
+      ],
+    });
+    const { code, summary } = await runWatcher(environment());
+
+    assert.equal(code, 0);
+    assert.equal(summary.unavailable, 1);
     assert.equal(runUpdates().at(-1).status, 'DONE');
+  });
+
+  test('a login form instead of the feed stops the run with exit 3', async () => {
+    facebook.setMode('login-wall');
+    const { code, summary } = await runWatcher(environment());
+
+    assert.equal(code, 3);
+    assert.equal(summary.groups, 1);
+    assert.equal(runUpdates().at(-1).status, 'FAILED');
+    assert.equal(runUpdates().at(-1).error, BLOCKED_ERROR);
+    assert.ok(readdirSync(join(dir, 'screenshots')).some((file) => file.endsWith('-login.png')));
+    assert.ok(!facebook.requests.some((request) => request.path.startsWith(`/groups/${SLUG_B}`)));
+  });
+
+  test('a two-step verification redirect stops the run with exit 3', async () => {
+    facebook.setMode('two-step');
+    const { code, summary } = await runWatcher(environment());
+
+    assert.equal(code, 3);
+    assert.equal(summary.groups, 1);
+    assert.equal(runUpdates().at(-1).error, BLOCKED_ERROR);
+    assert.ok(readdirSync(join(dir, 'screenshots')).some((file) => file.endsWith('-checkpoint.png')));
+  });
+
+  test('a group whose posts cannot be sent is counted, the next group is still read, and the run ends FAILED', async () => {
+    twenty.failIngestFor(LINK_A);
+    const { code, summary } = await runWatcher(environment());
+
+    assert.equal(code, 1);
+    assert.equal(summary.failed, 1);
+    assert.equal(summary.backlog, 1);
+    assert.equal(sentTo(LINK_B).length, 7);
+    const last = runUpdates().at(-1);
+    assert.equal(last.status, 'FAILED');
+    assert.match(last.error, /^فشلت قراية 1 جروب: .*POST \/s\/group-posts 500/);
+    assert.ok(last.error.length <= 500);
+    assert.equal(loadSeenFile()[LINK_A].backlog, true);
+    assert.equal(loadSeenFile()[LINK_B].backlog, false);
+  });
+
+  test('WATCHER_MAX_GROUPS is the REST limit, capped at 200, oldest groups first', async () => {
+    const one = await runWatcher(environment({ WATCHER_MAX_GROUPS: '1' }));
+    assert.equal(one.summary.groups, 1);
+    assert.match(twenty.groupQueries.at(-1), /order_by=createdAt\[AscNullsFirst\]&limit=1$/);
+
+    await runWatcher(environment({ WATCHER_MAX_GROUPS: '500' }));
+    assert.match(twenty.groupQueries.at(-1), /limit=200$/);
+  });
+
+  test('--login while a run holds the lock says so and exits 0 without opening a window', async () => {
+    const release = acquireLock(join(dir, 'watcher.lock'));
+    try {
+      const { code, stdout } = await runWatcher(environment(), ['--login']);
+
+      assert.equal(code, 0);
+      assert.match(stdout, /the watcher is running; try again when it ends/);
+      assert.ok(!existsSync(join(dir, 'profile')));
+    } finally {
+      release();
+    }
+  });
+
+  test('a run started while the lock is held exits 0 with "already running"', async () => {
+    const release = acquireLock(join(dir, 'watcher.lock'));
+    try {
+      const { code, stdout } = await runWatcher(environment());
+
+      assert.equal(code, 0);
+      assert.match(stdout, /already running/);
+      assert.equal(twenty.jobRuns.length, 0);
+    } finally {
+      release();
+    }
   });
 
   test('a second run started while one is running exits 0 saying so', async () => {

@@ -52,11 +52,13 @@ describe('background jobs check', () => {
     const root = repo((r) => {
       writeFileSync(join(r, 'packages/alameen-desktop/sidecar/watcher.cjs'), '');
       writeFileSync(join(r, 'packages/alameen-desktop/jobs/sneaky.mjs'), '');
+      writeFileSync(join(r, 'packages/alameen-desktop/jobs/quiet.cjs'), '');
     });
 
-    // jobs/lib/helper.mjs is not an entry point, so only sneaky.mjs is caught.
+    // jobs/lib/helper.mjs is not an entry point, so only the files directly in jobs/ are caught.
     expect(unregisteredJobs([nightly, planted], discoverProcesses(root), [known])).toEqual([
       "function planted-cron runs in the background but no module's jobs register it",
+      "process desktop-job:quiet.cjs is started by the repo but no module's jobs register it",
       "process desktop-job:sneaky.mjs is started by the repo but no module's jobs register it",
       "process desktop-sidecar:watcher.cjs is started by the repo but no module's jobs register it",
     ]);

@@ -10,6 +10,8 @@ export const SELECTORS = {
   headerLink: 'h2 a, h3 a, h4 a',
   permalinkCandidates: 'a[href*="/posts/"], a[href*="/permalink"], a[href*="story_fbid="]',
   exactTime: 'abbr[data-utime], time[datetime]',
+  // A login form instead of a feed: the session is gone.
+  loginForm: 'form[action*="login"], body:has(input[name="email"]):has(input[name="pass"])',
 };
 
 export const SEE_MORE_TEXT = /^\s*(See more|عرض المزيد)\s*$/;
@@ -27,10 +29,11 @@ const asUrl = (value) => {
   }
 };
 
-// The group's real link decides the path; the origin decides where we open it (a fake in tests).
+// The group's real link decides the path; the origin decides where we open it (a fake in tests). Null for anything
+// but a group page, so a hand-made link to another Facebook page is never opened.
 export const feedUrl = (origin, groupLink) => {
   const link = asUrl(groupLink);
-  if (!link) throw new Error(`not a group link: ${groupLink}`);
+  if (!link || !/^\/groups\/[^/]+\/?$/.test(link.pathname)) return null;
   const url = new URL(`${origin.replace(/\/+$/, '')}${link.pathname}`);
   url.searchParams.set('sorting_setting', 'CHRONOLOGICAL');
   return url.toString();
@@ -38,10 +41,19 @@ export const feedUrl = (origin, groupLink) => {
 
 export const blockedReason = (url) => {
   const { pathname } = asUrl(url) ?? { pathname: '' };
-  if (/^\/checkpoint(\/|$)/.test(pathname)) return 'checkpoint';
+  if (/^\/(checkpoint|two_step_verification|auth_platform)(\/|$)/.test(pathname)) return 'checkpoint';
   if (/^\/login(\/|\.php|$)/.test(pathname)) return 'login';
   return null;
 };
+
+// Facebook sometimes answers a group URL with 200 and a login form instead of redirecting.
+export const pageBlockedReason = async (page) => ((await page.$(SELECTORS.loginForm)) ? 'login' : null);
+
+// Resolves when the feed, a login form or an "unavailable" notice is there, or after `timeout`.
+export const waitForFeedOrNotice = (page, timeout) =>
+  page
+    .waitForFunction(([selectors, texts]) => document.querySelector(selectors.feed) || document.querySelector(selectors.loginForm) || texts.some((text) => document.body?.innerText.includes(text)), [SELECTORS, UNAVAILABLE_TEXTS], { timeout })
+    .catch(() => {});
 
 export const parsePostId = (href) => {
   const url = asUrl(href);
