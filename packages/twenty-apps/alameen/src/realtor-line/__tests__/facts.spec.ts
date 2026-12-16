@@ -9,6 +9,15 @@ const areas = [
   { id: OTHER, name: 'وسط البلد - دسوق (عينة)' },
 ];
 
+describe('phoneIn', () => {
+  it('finds the phone when a number sits right before it', () => {
+    expect(phoneIn('الدور 3 01099990084')).toBe('+201099990084');
+    expect(phoneIn('مالك 1765900000000 ٠١٠٩٩٩٩٠٠٨٤')).toBe('+201099990084');
+    expect(phoneIn('رقمه 010 9999 0084')).toBe('+201099990084');
+    expect(phoneIn('ب 2000000 و 120 متر الدور 4')).toBeNull();
+  });
+});
+
 describe('extractFacts', () => {
   it('reads a whole flat from one Arabic message, Arabic-Indic digits and all', () => {
     expect(extractFacts('عندي شقة للبيع في المنشية ١٢٠م ٣ أوض الدور الرابع سوبر لوكس مرخصة ب ٢ مليون، المالك سامي تجربة ٠١٠٩٩٩٩٠٠٨٥', areas)).toEqual({

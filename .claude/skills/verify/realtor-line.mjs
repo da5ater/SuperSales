@@ -235,6 +235,15 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
           const listing = (await gql(`{ listings(filter: { id: { eq: "${ids.added}" } }) { edges { node { id status sourcedById ownerId propertyId } } } }`)).listings.edges[0]?.node;
           if (listing) Object.assign(ids, { addedOwner: listing.ownerId, addedProperty: listing.propertyId });
           if (!listing || listing.status !== 'AVAILABLE' || listing.sourcedById !== ids.ali || !listing.ownerId) throw new Error(`the listing reads ${JSON.stringify(listing)}`);
+          // The command center lists it within 5 seconds: Twenty's listing.created and the line's own listed event.
+          const deadline = Date.now() + 5000;
+          let types = [];
+          while (Date.now() < deadline) {
+            types = (await gql(`{ opsEvents(filter: { subjectId: { eq: "${ids.added}" } }) { edges { node { eventType } } } }`)).opsEvents.edges.map((edge) => edge.node.eventType);
+            if (types.includes('crm.listing.created') && types.includes('realtor.listed')) break;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
+          if (!types.includes('crm.listing.created') || !types.includes('realtor.listed')) throw new Error(`after 5 s the listing's events are ${JSON.stringify(types)}`);
           const replies = made.graph.sent.slice(-5).map((reply) => reply.text.body).join('\n');
           const leaked = leaks(replies, 'newOwner', NEW_OWNER);
           if (leaked.length) throw new Error(`the owner leaked into a reply (${leaked}): ${replies}`);

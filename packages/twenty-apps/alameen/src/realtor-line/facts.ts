@@ -68,9 +68,18 @@ const first = <K>(text: string, table: readonly (readonly [K, readonly string[]]
 
 // The first plausible phone in the text, as its key: "٠١٠ ٩٩٩٩ ٠٠٨٥", "+201099990085", "01099990085".
 export const phoneIn = (raw: string): string | null => {
-  for (const [candidate] of asciiDigits(raw).matchAll(/\+?\d[\d -]{8,16}\d/g)) {
-    const key = phoneKey({ number: candidate });
-    if (key) return key;
+  // Runs of digit groups split only by a space or dash; a number right before the phone ("الدور 3 0109…") is its own
+  // group, so each run is tried from every group on, longest first.
+  for (const [run] of asciiDigits(raw).matchAll(/\+?\d+(?:[ -]\d+)*/g)) {
+    const groups = run.split(/[ -]/);
+    for (let from = 0; from < groups.length; from++) {
+      for (let to = Math.min(groups.length, from + 5); to > from; to--) {
+        const number = groups.slice(from, to).join('');
+        // Under 10 digits is a price, a size or a floor, never a phone we can call.
+        const key = number.replace(/\D/g, '').length >= 10 ? phoneKey({ number }) : null;
+        if (key) return key;
+      }
+    }
   }
   return null;
 };
