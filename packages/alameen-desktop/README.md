@@ -64,7 +64,33 @@ cannot hang a start or a quit.
 A data dir made before the shell ran app.sh keeps Twenty's sample records: make-it-ours only trashes them
 in a workspace's first hour. Delete such a data dir to start over.
 
-The Facebook group watcher, a read-only headless browser job the shell will start later, is in [`jobs/`](jobs/README.md).
+### The group watcher, once a day
+
+The shell runs the Facebook group watcher ([`jobs/`](jobs/README.md), a read-only headless browser job)
+through `alameen/dev/group-watcher.sh`, which mints the workspace's API key and points it at the stack's
+server. It runs once every 24 hours while the stack is Ready, the first time 5 minutes after Ready, and is
+stopped after 2 hours or when the shell quits (before the stack stops). When it last started and how it ended
+are in `<data>/jobs.json`, so a relaunch neither repeats the day's run nor skips it; its output is in
+`logs/group-watcher.log` and its run shows on شغال دلوقتي like any other.
+
+It waits for a Facebook login: until `<data>/group-watcher/profile` exists the shell logs one line and runs
+nothing. Sign in once (a Chromium window opens; close it when you are signed in):
+
+```bash
+alameen/dev/group-watcher.sh --login
+```
+
+That uses the default data dir; for another one set `ALAMEEN_WATCHER_DIR=<data>/group-watcher`.
+
+To run it now, launch the shell a second time with the flag; the running shell starts it (once the stack is
+Ready) and the second launch exits:
+
+```bash
+src-tauri/target/release/alameen-desktop --run-group-watcher
+```
+
+`group_watcher = false` in `desktop.toml` (or `ALAMEEN_DESKTOP_GROUP_WATCHER=0`) turns the daily run off;
+`--run-group-watcher` still works.
 
 ## Config
 
@@ -78,6 +104,7 @@ Defaults, then `<data>/desktop.toml`, then env:
 | server / worker heap | 1024 / 768 MB | `server_heap_mb`, `worker_heap_mb` | `ALAMEEN_DESKTOP_SERVER_HEAP_MB`, `..._WORKER_HEAP_MB` |
 | postgres shared_buffers, valkey maxmemory | 128 / 128 MB | `pg_shared_buffers_mb`, `redis_maxmemory_mb` | – |
 | node binary | `node` on PATH | – | `ALAMEEN_DESKTOP_NODE` |
+| group watcher once a day | on | `group_watcher` | `ALAMEEN_DESKTOP_GROUP_WATCHER` (0 or 1) |
 
 Ports are fixed per data dir and never shifted: the front origin is the webview's storage key, so a moved
 port would sign the user out. A taken port fails on the splash with the port and its owner. The check
@@ -86,7 +113,8 @@ first. (The front stays on `localhost`: `alameen/dev`'s scripts and up.sh sign i
 
 The data dir holds `desktop.lock` (one shell per data dir), `instance-id` (the marker every sidecar carries
 as `ALAMEEN_DESKTOP_INSTANCE`), `secrets.json` (0600, made once), `state.json`, `stack.json` (phase and live
-sidecars), `pg/`, `redis/`, `run/.env` (Twenty's env, rewritten every launch; every node sidecar runs with
+sidecars), `jobs.json` (the daily jobs' last start and exit), `group-watcher/` (the watcher's Facebook
+profile, `seen.json`, screenshots), `pg/`, `redis/`, `run/.env` (Twenty's env, rewritten every launch; every node sidecar runs with
 cwd `run/` so Twenty's `.env` loader reads this file, not the repo's), `run/alameen.env` (ports and secrets
 for alameen/dev's scripts, 0600), `app/` (those scripts' own state and logs), `storage/`, `tmp/`, `logs/`,
 `webview/`.
