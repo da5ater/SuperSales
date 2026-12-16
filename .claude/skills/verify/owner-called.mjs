@@ -47,6 +47,8 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (!area) throw new Error(`the form offers no شارع الجيش area: ${JSON.stringify(form.areas)}`);
 
         await page.goto(`${FRONT}/objects/listings`);
+        // Ctrl K before the page has drawn opens nothing: wait for the table's rows (the sample's names).
+        await page.getByText(/\(عينة\)/).first().waitFor({ timeout: 30000 });
         await page.keyboard.press('Control+k');
         await page.locator('input:focus').waitFor();
         await page.waitForTimeout(600);
