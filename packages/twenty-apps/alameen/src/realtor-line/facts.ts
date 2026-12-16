@@ -153,6 +153,8 @@ export const missingFacts = (facts: DraftFacts): Fact[] => {
 // that fact only, so "1200" after "المساحة كام متر؟" is a size, never a price.
 const LONE_NUMBER = /^(\d{1,12}(?:\.\d+)?)$/;
 export const loneAnswer = (asked: Fact | undefined, raw: string): DraftFacts | null => {
+  // A phone typed alone is the owner's, never a price.
+  if (phoneIn(raw)) return null;
   const text = asciiDigits(normalize(raw.replace(/[؟?!،,؛:\n]/g, ' '))).trim();
   if (asked === 'floor') {
     if (['ارضي', 'الارضي'].includes(text)) return { floor: 0 };

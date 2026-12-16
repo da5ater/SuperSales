@@ -153,6 +153,14 @@ describe('fixes from review', () => {
     expect(state()).toMatchObject({ facts: { rooms: 3, floor: 4 } });
   });
 
+  it('reads a phone typed alone while the price is asked as the owner phone, not a price', () => {
+    const { send, state } = chat();
+    expect(reply(send('عندي شقة للبيع في المنشية'))).toContain('السعر المطلوب كام؟');
+    send('٠١٠٩٩٩٩٠٠٨٥');
+    expect(state()).toMatchObject({ facts: { ownerPhone: OWNER_PHONE } });
+    expect(state()).not.toMatchObject({ facts: { price: expect.anything() } });
+  });
+
   it('after one no, an owner with several listings is not asked about each by phone', () => {
     const a: DupeRow = { ...sameFlat, listingId: 'a', areaId: 'elsewhere', ownerKeys: [OWNER_PHONE] };
     const b: DupeRow = { ...a, listingId: 'b' };
