@@ -1,6 +1,6 @@
-id 7b640d2
+id 7162a15
 project alameen
-block	AGENTS.md	6a616a2f4fc675c3bcdbb49b4a134821130d5d07996b9522807a2fb585b8764a
+block	AGENTS.md	6718e939bc58cb0eb219b29551fa32edadc1bafe351626817e49054a31af61a9
 block	.claude/CLAUDE.md	f8984a63f76604ba4122cf5e8fbc2aaa7701c4af8c5548ec8791387a114d0cfc
 link	.agents/skills	../.claude/skills
 file	.claude/baseline/bin/project-home.mjs	32bf5a2f876ed65cd1f42bea54ea5ad2c01f232497fd9c7839e0e839364b19ca
