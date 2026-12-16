@@ -131,5 +131,15 @@ __metadata:
   resolution: "alameen-desktop@workspace:."
   dependencies:
     "@tauri-apps/cli": "npm:^2"
+    playwright-core: "npm:1.60.0"
   languageName: unknown
   linkType: soft
+
+"playwright-core@npm:1.60.0":
+  version: 1.60.0
+  resolution: "playwright-core@npm:1.60.0"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/99ccd43923b6e9355e0723b7fe221e6326efd4687f8dafff951313662aea11db51f542a9c2122c704c445fb9baae1c9ec9fa6f895126bbddd9fe92313f6942c9
+  languageName: node
+  linkType: hard

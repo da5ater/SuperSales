@@ -12,9 +12,13 @@
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
     "verify": "node scripts/verify.mjs",
-    "measure": "node scripts/measure-ram.mjs"
+    "measure": "node scripts/measure-ram.mjs",
+    "test:jobs": "node --test \"jobs/__tests__/*.test.mjs\""
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"
+  },
+  "dependencies": {
+    "playwright-core": "1.60.0"
   }
 }

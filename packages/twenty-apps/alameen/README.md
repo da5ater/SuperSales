@@ -145,9 +145,10 @@ its `heartbeatSeconds`. The `system` module (النظام, private) holds what r
 alameen-backup timer and the desktop shell's sidecars. `manifest.spec.ts` runs `unregisteredJobs()`
 (`src/command-center/jobs.ts`) on the real build and repo: every cron or trigger function and every process that
 `src/command-center/processes.ts` finds (systemd units written by `alameen/server/*.sh`, the files in
-`packages/alameen-desktop/sidecar/`, the sidecars `src-tauri/src/sidecar.rs` spawns) must be exactly one job, and
-every job must run something that exists. `jobs.spec.ts` plants an unregistered cron function, sidecar file, timer
-and spawn and sees each caught.
+`packages/alameen-desktop/sidecar/`, the sidecars `src-tauri/src/sidecar.rs` spawns, each `*.mjs` directly in `packages/alameen-desktop/jobs/`, the
+Facebook group watcher, which is the groups module's `watcher` job) must be exactly one job, and
+every job must run something that exists. `jobs.spec.ts` plants an unregistered cron function, sidecar file, desktop
+job file, timer and spawn and sees each caught.
 
 `trackedFunction(module, key, handler)` (`src/running/track.ts`) builds every shown job's function: it returns
 the `universalIdentifier` (from the job's contract) and the wrapped `handler` to spread into

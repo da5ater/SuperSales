@@ -64,6 +64,8 @@ cannot hang a start or a quit.
 A data dir made before the shell ran app.sh keeps Twenty's sample records: make-it-ours only trashes them
 in a workspace's first hour. Delete such a data dir to start over.
 
+The Facebook group watcher, a read-only headless browser job the shell will start later, is in [`jobs/`](jobs/README.md).
+
 ## Config
 
 Defaults, then `<data>/desktop.toml`, then env:
