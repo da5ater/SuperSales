@@ -5,3 +5,4 @@
 2026-12-16T13:15:11Z	claude-cloud-uses-claude-config	build	end		laptop	claude-code		done
 2026-12-16T13:15:13Z	claude-cloud-uses-claude-config	review	skip		laptop	claude-code		no review rounds by instruction; proved by running
 2026-12-16T13:15:16Z	claude-cloud-uses-claude-config	verify	start		laptop	claude-code		simulated cloud start, empty HOME
+2026-12-16T13:15:18Z	claude-cloud-uses-claude-config	verify	end		laptop	claude-code		setup ran, skills linked, doctor passed; real cloud session untested
