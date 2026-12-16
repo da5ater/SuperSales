@@ -1,0 +1,233 @@
+// Steps for the realtor line (features/realtor-line.md, B18 #90): a stand-in WhatsApp Graph API on a free local port
+// records each reply, the WA_* variables point the app at it, and signed webhook bodies go to /s/realtor-line with no
+// Twenty token, as Meta sends them. Probe rows (two realtors, an owner, a buyer, an area, three flats, one wish) carry
+// the run's stamp and +2010999900 8x phones; cleanup destroys them, their matches and events, and puts the
+// variables back.
+import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
+
+import { OURS, workspaceApi } from './api.mjs';
+
+const PHONE_NUMBER_ID = '109999008000';
+// Under 10 characters: Twenty then reads them back as the bare mask, like an empty secret (see setVariables).
+const SECRET = 'vfy-sec';
+const VERIFY_TOKEN = 'vfy-tok';
+const MASK = '********';
+const APP_URL = 'http://verify.local';
+const VARIABLES = ['WA_REALTOR_PHONE_NUMBER_ID', 'WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'WA_GRAPH_URL', 'APP_URL'];
+const SECRETS = ['WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN'];
+const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083' };
+
+// Records every POST /<phoneNumberId>/messages.
+const startFakeGraph = async () => {
+  const sent = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const ok = req.method === 'POST' && req.url === `/${PHONE_NUMBER_ID}/messages`;
+      if (ok) sent.push({ auth: req.headers.authorization, ...JSON.parse(Buffer.concat(chunks).toString()) });
+      res.writeHead(ok ? 200 : 404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(ok ? { messages: [{ id: `wamid.out${sent.length}` }] } : { error: { message: `fake graph: no ${req.url}` } }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { url: `http://127.0.0.1:${server.address().port}`, sent, close: () => new Promise((resolve) => server.close(resolve)) };
+};
+
+export const realtorLineSteps = ({ SERVER, DEV }) => {
+  const { graphql, metadata, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const gql = (query, variables) => graphql(OURS, query, variables);
+  const run = Date.now();
+  const area = `منطقة تجربة ${run}`;
+  const ids = {};
+  const made = { saved: null, graph: null };
+
+  let appId = null;
+  const variables = async () => {
+    appId ??= (await metadata(OURS, '{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين').id;
+    return Object.fromEntries(
+      (await metadata(OURS, `{ findOneApplication(id: "${appId}") { applicationVariables { key value } } }`)).findOneApplication.applicationVariables.map((v) => [v.key, v.value]),
+    );
+  };
+  const setVariables = async (values) => {
+    if (!made.saved) {
+      const saved = await variables();
+      // Twenty never reads a secret back, so it can't be restored: refuse to run over a real one. It shows a secret of
+      // 10+ characters as its first characters and the mask, and anything shorter (empty, or this step's) as the mask.
+      const set = SECRETS.filter((key) => saved[key] && saved[key] !== MASK);
+      if (set.length) throw new Error(`${set.join(', ')} already set on this stack; the step would overwrite real keys. Clear them first.`);
+      made.saved = saved;
+    }
+    for (const [key, value] of Object.entries(values)) {
+      await metadata(OURS, 'mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }', { k: key, v: value, a: appId });
+    }
+    // The worker memoizes the workspace's variables for 10 s.
+    await new Promise((resolve) => setTimeout(resolve, 11_000));
+  };
+
+  const create = async (object, data) => (await gql(`mutation($data: ${object}CreateInput!) { create${object}(data: $data) { id } }`, { data }))[`create${object}`].id;
+  const person = (key, data = {}) =>
+    create('Person', { name: { firstName: 'خط الوسطاء', lastName: `${key} ${run}` }, phones: { primaryPhoneNumber: PHONES[key], primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' }, ...data });
+  const egp = (value) => ({ amountMicros: value * 1_000_000, currencyCode: 'EGP' });
+  const flat = async (key, by, price) => {
+    ids[`${key}Property`] = await create('Property', { name: `عقار تجربة ${key} ${run}`, propertyType: 'APARTMENT', areaId: ids.area, sizeM2: 100, rooms: 3 });
+    ids[key] = await create('Listing', { name: `عرض تجربة ${key} ${run}`, propertyId: ids[`${key}Property`], dealType: 'SALE', status: 'AVAILABLE', askingPrice: egp(price), ownerId: ids.owner, sourcedById: by });
+  };
+
+  // One signed webhook body from `from`, as Meta posts it: no Authorization, the signature over the exact bytes.
+  const post = async (from, text, messageId, secret = SECRET) => {
+    const body = JSON.stringify({
+      object: 'whatsapp_business_account',
+      entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, messages: [{ id: messageId, from, timestamp: '1', type: 'text', text: { body: text } }] } }] }],
+    });
+    const signature = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+    const res = await fetch(`${SERVER}/s/realtor-line`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }, body });
+    if (!res.ok) throw new Error(`POST /s/realtor-line answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    return res.json();
+  };
+  const asked = async (messageId) =>
+    (await gql(`{ opsEvents(filter: { eventType: { eq: "realtor.asked" }, personId: { in: ${JSON.stringify([ids.ali, ids.badr])} } }, first: 200) { edges { node { id payload } } } }`)).opsEvents.edges
+      .map((e) => e.node)
+      .filter((e) => e.payload?.messageId === messageId);
+  // A name, phone or its last four digits in `text`, links and ids left out (a uuid can hold any four digits).
+  const leaks = (text, key, name) => {
+    const plain = text.replace(/https?:\/\/\S+/g, '').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '');
+    return [name, PHONES[key], PHONES[key].slice(-4)].filter((part) => plain.includes(part));
+  };
+  const blockOf = (body, listing) => body.split('\n• ').find((block) => block.includes(listing)) ?? '';
+  const message = (prefix) => `wamid.verify${run}${prefix}`;
+
+  const removeProbes = async () => {
+    const listings = ['cheapAli', 'cheapBadr', 'dear'].map((k) => ids[k]).filter(Boolean);
+    const people = ['ali', 'badr', 'owner', 'buyer'].map((k) => ids[k]).filter(Boolean);
+    const destroy = (plural, field, values) => (values.length ? gql(`mutation { destroy${plural}(filter: { ${field}: { in: ${JSON.stringify(values)} } }) { id } }`) : null);
+    // Events first, while their person and listing links still point at the probes; again at the end for late ones.
+    const about = [...people, ...listings, ids.wish, ids.area].filter(Boolean);
+    const destroyEvents = () =>
+      about.length ? gql(`mutation { destroyOpsEvents(filter: { or: [${['subjectId', 'personId', 'listingId'].map((f) => `{ ${f}: { in: ${JSON.stringify(about)} } }`).join(', ')}] }) { id } }`) : null;
+    try {
+      await destroyEvents();
+      await destroy('Matches', 'buyerId', people);
+      await destroy('WishAreas', 'wishId', ids.wish ? [ids.wish] : []);
+      await destroy('Wishes', 'id', ids.wish ? [ids.wish] : []);
+      await destroy('ListingSeens', 'listingId', listings);
+      await destroy('Listings', 'id', listings);
+      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty'].map((k) => ids[k]).filter(Boolean));
+      await destroy('People', 'id', people);
+      await destroy('Areas', 'id', ids.area ? [ids.area] : []);
+      await destroyEvents();
+      await removeEventsAbout(about);
+      for (const key of Object.keys(ids)) delete ids[key];
+    } finally {
+      // The secrets held no real key before the step (setVariables refuses otherwise), so they go back to empty.
+      if (made.saved) await setVariables(Object.fromEntries(VARIABLES.map((key) => [key, SECRETS.includes(key) ? '' : (made.saved[key] ?? '')])));
+      made.saved = null;
+      if (made.graph) await made.graph.close();
+      made.graph = null;
+    }
+  };
+
+  return Object.assign(
+    [
+      {
+        // Probe rows, the stand-in Graph API and the variables that point the line at it.
+        name: 'realtor-line-setup',
+        async run() {
+          made.graph = await startFakeGraph();
+          await setVariables({ WA_REALTOR_PHONE_NUMBER_ID: PHONE_NUMBER_ID, WA_ACCESS_TOKEN: 'vfy-acc', WA_APP_SECRET: SECRET, WA_VERIFY_TOKEN: VERIFY_TOKEN, WA_GRAPH_URL: made.graph.url, APP_URL });
+          ids.area = await create('Area', { name: area });
+          ids.ali = await person('ali', { brokerStatus: 'OUR_REALTOR' });
+          ids.badr = await person('badr', { brokerStatus: 'OUR_REALTOR' });
+          ids.owner = await person('owner');
+          ids.buyer = await person('buyer');
+          // The cheapest flats in the workspace, so they lead the five rows a reply shows.
+          await flat('cheapAli', ids.ali, 1_001);
+          await flat('cheapBadr', ids.badr, 1_002);
+          await flat('dear', ids.ali, 2_500_000);
+          ids.wish = await create('Wish', { name: `طلب تجربة ${run}`, buyerId: ids.buyer, dealType: 'SALE', status: 'ACTIVE', propertyTypes: ['APARTMENT'], budgetMax: egp(1_900_000) });
+          await create('WishArea', { wishId: ids.wish, areaId: ids.area });
+        },
+      },
+      {
+        // The done-when question: both cheap flats, the dear one not, and the owner only on Ali's own flat.
+        name: 'realtor-line-listings',
+        async run() {
+          const answer = await post(`20${PHONES.ali}`, 'عندنا شقة ٣ أوض تحت ٢ مليون؟', message('listings'));
+          if (answer.answered !== 1) throw new Error(`the line answered ${JSON.stringify(answer)}`);
+          const reply = made.graph.sent.at(-1);
+          if (made.graph.sent.length !== 1 || reply.to !== `20${PHONES.ali}` || reply.auth !== 'Bearer vfy-acc') throw new Error(`the fake got ${JSON.stringify(made.graph.sent)}`);
+          const body = reply.text.body;
+          for (const listing of [ids.cheapAli, ids.cheapBadr]) if (!body.includes(`${APP_URL}/object/listing/${listing}`)) throw new Error(`no link to ${listing} in: ${body}`);
+          if (body.includes(ids.dear)) throw new Error(`the 2.5M flat is in: ${body}`);
+          const ownerName = `owner ${run}`;
+          if (!blockOf(body, ids.cheapAli).includes(ownerName)) throw new Error(`no owner on Ali's own flat: ${body}`);
+          const leaked = leaks(blockOf(body, ids.cheapBadr), 'owner', ownerName);
+          if (leaked.length) throw new Error(`Badr's flat shows its owner (${leaked}) to Ali: ${body}`);
+        },
+      },
+      {
+        // A wishes question shows the wish and nothing of its buyer, in the reply or the event.
+        name: 'realtor-line-wishes',
+        async run() {
+          await post(`20${PHONES.badr}`, `فيه طلبات على شقق في ${area}؟`, message('wishes'));
+          const body = made.graph.sent.at(-1).text.body;
+          if (!body.includes('طلب شغال')) throw new Error(`the wishes reply reads: ${body}`);
+          const events = await asked(message('wishes'));
+          if (events.length !== 1 || !events[0].payload.recordIds.includes(ids.wish)) throw new Error(`the event reads ${JSON.stringify(events)}`);
+          const leaked = leaks(`${body}${JSON.stringify(events)}`, 'buyer', `buyer ${run}`);
+          if (leaked.length) throw new Error(`the buyer leaked (${leaked}): ${body}`);
+        },
+      },
+      {
+        // A webhook retry of the same message sends nothing and writes no second event; a forged signature does nothing.
+        name: 'realtor-line-replay-and-forgery',
+        async run() {
+          const before = made.graph.sent.length;
+          const again = await post(`20${PHONES.ali}`, 'عندنا شقة ٣ أوض تحت ٢ مليون؟', message('listings'));
+          if (again.answered !== 0 || made.graph.sent.length !== before) throw new Error(`the retry answered ${JSON.stringify(again)} and sent ${made.graph.sent.length - before}`);
+          if ((await asked(message('listings'))).length !== 1) throw new Error('the retry wrote a second event');
+          const forged = await post(`20${PHONES.ali}`, 'عندنا شقة؟', message('forged'), 'not-the-secret');
+          if (forged.ok !== false || made.graph.sent.length !== before || (await asked(message('forged'))).length) throw new Error(`a forged body answered ${JSON.stringify(forged)}`);
+        },
+      },
+      {
+        // Meta's subscribe handshake: the challenge back for our verify token only.
+        name: 'realtor-line-challenge',
+        async run() {
+          const get = async (token) => (await fetch(`${SERVER}/s/realtor-line?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=4242`)).text();
+          const good = await get(VERIFY_TOKEN);
+          const bad = await get('wrong');
+          if (good !== '4242' || bad.includes('4242')) throw new Error(`the challenge answered ${JSON.stringify([good, bad])}`);
+        },
+      },
+      {
+        name: 'cleanup-realtor-line',
+        async run() {
+          const people = [ids.ali, ids.badr];
+          await removeProbes();
+          const left = (await gql(`{ people(filter: { id: { in: ${JSON.stringify(people)} } }) { edges { node { id } } } }`)).people.edges;
+          if (left.length) throw new Error('probe people are left after cleanup');
+          const events = (await gql(`{ opsEvents(filter: { subjectId: { in: ${JSON.stringify(people)} } }) { edges { node { id } } } }`)).opsEvents.edges;
+          if (events.length) throw new Error(`${events.length} probe events are left after cleanup`);
+        },
+      },
+    ],
+    { cleanup: removeProbes },
+  );
+};
+
+// Registers this module's steps with verify.mjs (groups.mjs). After group-posts (175): no page, API only.
+export const group = {
+  name: 'realtor-line',
+  order: 178,
+  steps: realtorLineSteps,
+  scope: [
+    { glob: 'packages/twenty-apps/alameen/src/realtor-line/**', why: 'the line: webhook, parser, tools, replies' },
+    { glob: 'packages/twenty-apps/alameen/src/logic-functions/realtor-line*.ts', why: 'the two routes' },
+    { glob: 'packages/twenty-apps/alameen/src/command-center/modules/realtor.module.ts', why: 'the asked event' },
+    { glob: 'packages/twenty-apps/alameen/src/groups/{rules,sort}.ts', why: 'the phrase rules the question parser reuses' },
+    { glob: 'packages/twenty-apps/alameen/src/jobs/{phone,market}.ts', why: 'the phone key that finds the realtor; the rules\' land units' },
+    { glob: 'packages/twenty-apps/alameen/src/objects/property.object.ts', why: 'the property type labels on the cards' },
+  ],
+};

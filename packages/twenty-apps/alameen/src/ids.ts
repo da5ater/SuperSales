@@ -682,6 +682,12 @@ export const LOGIC_FUNCTION_B17 = {
 };
 export const RUNNING_NOW_FRONT_COMPONENT = uid('frontComponent.runningNow');
 
+// B18 slice 1 (#90): the realtor line, POST /s/realtor-line (WhatsApp's webhook) and GET for its challenge.
+export const LOGIC_FUNCTION_B18 = {
+  realtorLine: uid('logicFunction.realtorLine'),
+  realtorLineVerify: uid('logicFunction.realtorLineVerify'),
+};
+
 // #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
 // it reads every object above.
 export const APP_OBJECTS = {

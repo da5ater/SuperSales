@@ -74,5 +74,41 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
+    // B18 (#90): the realtor line, a WhatsApp Cloud API number our realtors ask the CRM through.
+    WA_REALTOR_PHONE_NUMBER_ID: {
+      universalIdentifier: uid('applicationVariable.waRealtorPhoneNumberId'),
+      description: 'Phone number ID بتاع رقم خط الوسطاء من WhatsApp Manager. فاضي: الخط مقفول',
+      isSecret: false,
+      value: '',
+    },
+    WA_ACCESS_TOKEN: {
+      universalIdentifier: uid('applicationVariable.waAccessToken'),
+      description: 'توكن WhatsApp Cloud API (System user token بصلاحية whatsapp_business_messaging)',
+      isSecret: true,
+    },
+    WA_APP_SECRET: {
+      universalIdentifier: uid('applicationVariable.waAppSecret'),
+      description: 'App secret بتاع تطبيق Meta، بيتأكد بيه إن الرسالة جاية من واتساب. فاضي: مفيش رسالة بتتقبل',
+      isSecret: true,
+    },
+    WA_VERIFY_TOKEN: {
+      universalIdentifier: uid('applicationVariable.waVerifyToken'),
+      description: 'Verify token: أي كلمة سر بتكتبها هنا وفي إعدادات الـ Webhook في Meta',
+      isSecret: true,
+    },
+    // Only for testing against a stand-in server; empty means graph.facebook.com.
+    WA_GRAPH_URL: {
+      universalIdentifier: uid('applicationVariable.waGraphUrl'),
+      description: 'سيبه فاضي. للتجربة بس: عنوان سيرفر بديل لواتساب',
+      isSecret: false,
+      value: '',
+    },
+    // The links in the realtor line's answers: the workspace's address, e.g. https://crm.example.com. Empty: no links.
+    APP_URL: {
+      universalIdentifier: uid('applicationVariable.appUrl'),
+      description: 'عنوان السيستم اللي بيتفتح منه، مثلا https://crm.example.com. فاضي: الردود من غير لينكات',
+      isSecret: false,
+      value: '',
+    },
   },
 });

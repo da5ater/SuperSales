@@ -711,16 +711,28 @@ describe('roles', () => {
   const MACHINE_ROUTES: Record<string, string> = {
     'group-posts': 'the group reader posts batches, not a page a person opens; Twenty refuses a role that cannot write groups',
   };
+  // A route with no Twenty token at all: its caller is a machine outside, and its handler checks that caller's own
+  // proof first, the call named here.
+  const PUBLIC_ROUTES: Record<string, { why: string; gate: string }> = {
+    'realtor-line': { why: "WhatsApp's webhook (B18): Meta cannot send a Twenty token, it signs the body", gate: 'verifySignature(' },
+    'realtor-line-verify': { why: "Meta's webhook challenge: answers only for WA_VERIFY_TOKEN, reads nothing", gate: 'challengeAnswer(' },
+  };
   it('gates every route a person calls on the caller\'s role', () => {
     const routes = manifest.logicFunctions.filter((f) => f.httpRouteTriggerSettings);
 
     expect(routes.length).toBeGreaterThan(0);
     for (const route of routes) {
+      const handlerSource = readFileSync(join(APP_PATH, route.sourceHandlerPath!), 'utf8');
+      if (route.name in PUBLIC_ROUTES) {
+        expect(route.httpRouteTriggerSettings?.isAuthRequired, route.name).toBe(false);
+        expect(handlerSource, route.name).toContain(PUBLIC_ROUTES[route.name].gate);
+        continue;
+      }
       expect(route.httpRouteTriggerSettings?.isAuthRequired, route.name).toBe(true);
       if (route.name in MACHINE_ROUTES) continue;
-      expect(readFileSync(join(APP_PATH, route.sourceHandlerPath!), 'utf8'), route.name).toContain('readViewerAccess(');
+      expect(handlerSource, route.name).toContain('readViewerAccess(');
     }
-    expect(Object.keys(MACHINE_ROUTES).filter((name) => !routes.some((route) => route.name === name))).toEqual([]);
+    expect([...Object.keys(MACHINE_ROUTES), ...Object.keys(PUBLIC_ROUTES)].filter((name) => !routes.some((route) => route.name === name))).toEqual([]);
   });
 
   // Mohamed's pages: a widget the salesperson can read must say why, or he sees numbers there.
