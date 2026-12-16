@@ -171,8 +171,10 @@ async fn main_loop(
 
 /// The regular check, or sooner when the first delay after Ready ends before it.
 fn next_check(job: &DailyJob, ready_since: Option<Instant>) -> Duration {
-    match ready_since {
-        Some(since) if since.elapsed() < job.first_delay => (job.first_delay - since.elapsed()).min(job.check_every),
+    let left = ready_since.map(|since| job.first_delay.saturating_sub(since.elapsed()));
+    match left {
+        // A floor, so a delay that ran out between the two reads never makes a zero-length sleep.
+        Some(left) if !left.is_zero() => left.min(job.check_every).max(Duration::from_millis(100)),
         _ => job.check_every,
     }
 }
