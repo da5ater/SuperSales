@@ -86,6 +86,7 @@ export const RULES = [
   row(`${VERIFY}/*.test.mjs`, [], 'unit tests, no stack'),
   row(`${APP}/{.oxlintrc.json,vitest.config.ts,tsconfig.spec.json,.gitignore}`, [], 'lint and test config'),
   row('.github/**', [], 'CI config'),
+  row('packages/alameen-desktop/{src-tauri,scripts,ui,sidecar}/**', [], 'the desktop shell: cargo test and its own scripts/verify.mjs'),
   row('**/.gitignore', [], 'ignore list'),
 
   // The verify skill. verify.mjs and api.mjs sit under every step.
