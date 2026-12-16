@@ -4,6 +4,7 @@
 // them and their events.
 import { OURS, workspaceApi } from './api.mjs';
 import { openTab, recordTabs } from './tabs.mjs';
+import { openToday } from './today.mjs';
 
 const SAMPLE = { flat: 'a1a00000-0000-4000-8000-000002000001' };
 const STATUSES = ['متاح', 'محتاج تأكيد', 'محجوز', 'اتباع', 'اتسحب'];
@@ -172,6 +173,41 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const widgets = await page.locator('.widget[data-widget-id]').count();
         if (widgets !== MARKET_WIDGETS.length) throw new Error(`the السوق page has ${widgets} widgets, expected ${MARKET_WIDGETS.length}`);
         await shot(page, 'market-page');
+      },
+    },
+    {
+      // The two lists beside القرارات on اليوم. Due probes sort first (a follow-up in 2020) so the widget's first rows
+      // hold them whatever the sample data has; the lost, spam and later probes and the unconfirmed listing stay out.
+      name: 'today-side-widgets',
+      async run({ page }) {
+        const longAgo = '2020-01-01T08:00:00.000Z';
+        const tomorrow = new Date(Date.now() + 36 * 3600 * 1000).toISOString();
+        const callProbes = {
+          due: { followUpAt: longAgo, buyerStage: 'QUALIFIED' },
+          lost: { followUpAt: longAgo, buyerStage: 'LOST' },
+          sellerLost: { followUpAt: longAgo, sellerStage: 'LOST' },
+          spam: { followUpAt: longAgo, lostReason: 'SPAM' },
+          later: { followUpAt: tomorrow },
+        };
+        await gql(`mutation($data: [PersonCreateInput!]!) { createPeople(data: $data) { id } }`, {
+          data: Object.entries(callProbes).map(([key, fields]) => ({ name: { firstName: 'مكالمة', lastName: `${key} تجربة ${run}` }, ...fields })),
+        });
+        const callName = (key) => `مكالمة ${key} تجربة ${run}`;
+        await page.goto(`${FRONT}/objects/listings`);
+        await openToday(page);
+        const widget = (title) => page.locator('.widget[data-widget-id]').filter({ hasText: title });
+        const inWidget = async (title, text, what) => {
+          try { await widget(title).getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
+          catch { throw new Error(`expected: ${what}; the widget shows "${(await widget(title).innerText()).replace(/\s+/g, ' ').slice(0, 300)}"`); }
+        };
+        const notInWidget = async (title, text, what) => {
+          if (await widget(title).getByText(text, { exact: true }).count()) throw new Error(`expected: ${what}`);
+        };
+        await inWidget('مكالمات النهارده', callName('due'), 'the overdue follow-up in مكالمات النهارده');
+        for (const key of ['lost', 'sellerLost', 'spam', 'later']) await notInWidget('مكالمات النهارده', callName(key), `the ${key} probe left out of مكالمات النهارده`);
+        await inWidget('عروض ناقصها حاجة لفيفيا', probe.available, 'the available, not-ready probe listing in عروض ناقصها حاجة لفيفيا');
+        await notInWidget('عروض ناقصها حاجة لفيفيا', probe.unconfirmed, 'the unconfirmed probe listing left out of عروض ناقصها حاجة لفيفيا');
+        await shot(page, 'today-side-widgets');
       },
     },
     {

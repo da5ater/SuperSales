@@ -1,6 +1,6 @@
-# Reports: الفلوس and القمع (B11 slice 1)
+# Reports: الفلوس and القمع (B11 slices 1 and 2)
 
-Two standalone pages of the alameen app, built only from Twenty's chart widgets (no object, field or job).
+Two standalone pages of the alameen app, built from Twenty's chart widgets; القمع also has one live widget (النسب) for the numbers a chart cannot divide.
 Steps live in `reports.mjs`.
 
 ## Sub-features
@@ -11,6 +11,10 @@ Steps live in `reports.mjs`.
 - `funnel` القمع: people per buyer stage and per seller stage (a bar each, in the select's order, empty
   stages left out), calls by outcome, all calls, viewings by status, viewings done, wishes per area and
   properties per area (bars biggest first, labelled by the area's name).
+- `funnel-rates` النسب on القمع (a front component over `POST /s/funnel-rates`): the close rate (booked calls over
+  booked plus not interested, "لسه قليل" under 30 decided calls) and, for buyers and sellers, the share of people
+  who moved on from each step. Without stage history a person counts as having reached every step up to their
+  current stage; lost people count only toward the first step.
 
 ## How to get to it (user POV)
 
@@ -27,10 +31,12 @@ Steps live in `reports.mjs`.
 - **Money moves.** also: a fell-through deal with a 50k deposit leaves العربون where it was.
 - **Funnel.** `reports-funnel`: open القمع; كل المكالمات and معاينات اتعملت show the API's counts, every chart is
   there, and the per-area bars are labelled by the area's name (cut short by Twenty to a few letters), never its id.
+- **Funnel rates.** `reports-funnel-rates`: open القمع; the النسب widget's close-rate line and the first buyer step
+  row (advanced/reached and the whole percent) are what the API's counts give by the same rules.
 - `cleanup-reports` trashes the probes.
 
 ## Next slice
 
-Close rate % and rate per step (charts cannot divide: needs a derived job or a number field), monthly
+Monthly
 target against actual (needs a target setting), per-ad report, the market note, who handled this lead
 (#111's Now list), money by month as expected against collected side by side.

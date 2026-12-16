@@ -291,6 +291,7 @@ export const LOGIC_FUNCTION = {
   newListings: uid('logicFunction.newListings'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
   buyersWaiting: uid('logicFunction.buyersWaiting'),
+  funnelRates: uid('logicFunction.funnelRates'),
 };
 
 // The القرارات front component on اليوم.
@@ -302,6 +303,9 @@ export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGaller
 // B17 slice 3: the جديد strip on اليوم, and شافه on a listing's record page.
 export const NEW_LISTINGS_FRONT_COMPONENT = uid('frontComponent.newListings');
 export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
+
+// The النسب widget on القمع: close rate and rate per step.
+export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
 
 // #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
 export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');

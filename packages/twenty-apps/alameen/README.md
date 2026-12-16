@@ -145,9 +145,10 @@ its `heartbeatSeconds`. The `system` module (النظام, private) holds what r
 alameen-backup timer and the desktop shell's sidecars. `manifest.spec.ts` runs `unregisteredJobs()`
 (`src/command-center/jobs.ts`) on the real build and repo: every cron or trigger function and every process that
 `src/command-center/processes.ts` finds (systemd units written by `alameen/server/*.sh`, the files in
-`packages/alameen-desktop/sidecar/`, the sidecars `src-tauri/src/sidecar.rs` spawns) must be exactly one job, and
-every job must run something that exists. `jobs.spec.ts` plants an unregistered cron function, sidecar file, timer
-and spawn and sees each caught.
+`packages/alameen-desktop/sidecar/`, the sidecars `src-tauri/src/sidecar.rs` spawns, each `*.mjs` directly in `packages/alameen-desktop/jobs/`, the
+Facebook group watcher, which is the groups module's `watcher` job) must be exactly one job, and
+every job must run something that exists. `jobs.spec.ts` plants an unregistered cron function, sidecar file, desktop
+job file, timer and spawn and sees each caught.
 
 `trackedFunction(module, key, handler)` (`src/running/track.ts`) builds every shown job's function: it returns
 the `universalIdentifier` (from the job's contract) and the wrapped `handler` to spread into
@@ -433,5 +434,11 @@ order), calls by outcome, viewings by status, and wishes and properties per area
 `src/page-layouts/money.page-layout.ts` and `funnel.page-layout.ts`; `charts.ts` holds the chart helpers.
 `manifest.spec.ts` checks that every chart names only fields of its own object.
 
-Not here yet: close rate and rate per step (a chart cannot divide), monthly target against actual, per-ad
+The النسب widget on القمع does the division: `POST /s/funnel-rates` counts people per stage and calls by outcome
+(one request of aliased `totalCount`s, with the caller's role) and the front component shows the close rate (booked
+over booked plus not interested, marked as thin under 30 decided calls) and the share who moved on from each step.
+There is no stage history, so a person counts as having reached every step up to their current stage; lost people
+count only toward the first step (`src/jobs/funnel-rates.ts`).
+
+Not here yet: monthly target against actual, per-ad
 results and who handled a lead. See `.claude/skills/verify/features/reports.md`.
