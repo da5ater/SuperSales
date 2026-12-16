@@ -292,6 +292,7 @@ export const LOGIC_FUNCTION = {
   newListingsSeen: uid('logicFunction.newListingsSeen'),
   buyersWaiting: uid('logicFunction.buyersWaiting'),
   funnelRates: uid('logicFunction.funnelRates'),
+  monthlyTarget: uid('logicFunction.monthlyTarget'),
 };
 
 // The القرارات front component on اليوم.
@@ -306,6 +307,9 @@ export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
 
 // The النسب widget on القمع: close rate and rate per step.
 export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
+
+// The الهدف الشهري widget on الفلوس: this month against the commission target.
+export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
 
 // #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
 export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');
@@ -694,6 +698,11 @@ export const LOGIC_FUNCTION_B18 = {
 // B17 slice 5 (#85): one row per kill switch a person flipped (no row means on), and صحة الأقسام on اليوم.
 export const OPS_SWITCH = objectIds('opsSwitch', [...DEFAULT, 'module', 'switchKey', 'off', 'changedAt', 'changedBy', 'version']);
 export const HEALTH_FRONT_COMPONENT = uid('frontComponent.health');
+
+// B16 (#82): "مالك كلمنا", the command-menu quick-add that makes owner, property and listing in one save.
+export const LOGIC_FUNCTION_B16 = { ownerCalled: uid('logicFunction.ownerCalled') };
+export const OWNER_CALLED_FRONT_COMPONENT = uid('frontComponent.ownerCalled');
+export const OWNER_CALLED_COMMAND_MENU_ITEM = uid('commandMenuItem.ownerCalled');
 
 // #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
 // it reads every object above.

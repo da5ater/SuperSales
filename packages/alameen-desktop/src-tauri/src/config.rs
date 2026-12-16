@@ -15,6 +15,9 @@ pub struct DesktopConfig {
     pub worker_heap_mb: u32,
     pub pg_shared_buffers_mb: u32,
     pub redis_maxmemory_mb: u32,
+    /// Start the Facebook group watcher once a day (daily.rs). `group_watcher = false` in desktop.toml or
+    /// ALAMEEN_DESKTOP_GROUP_WATCHER=0 turns it off; a second launch with --run-group-watcher still runs it.
+    pub group_watcher_daily: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -102,6 +105,10 @@ pub struct DataPaths {
     pub tmp: PathBuf,
     pub logs: PathBuf,
     pub webview: PathBuf,
+    /// When each daily job last started and how it ended (daily.rs).
+    pub jobs: PathBuf,
+    /// The group watcher's dir: its Facebook profile, seen.json, screenshots, lock.
+    pub group_watcher: PathBuf,
 }
 
 impl DataPaths {
@@ -127,6 +134,8 @@ impl DataPaths {
             tmp: p("tmp"),
             logs: p("logs"),
             webview: p("webview"),
+            jobs: p("jobs.json"),
+            group_watcher: p("group-watcher"),
         }
     }
 
@@ -147,6 +156,7 @@ struct FileConfig {
     worker_heap_mb: Option<u32>,
     pg_shared_buffers_mb: Option<u32>,
     redis_maxmemory_mb: Option<u32>,
+    group_watcher: Option<bool>,
 }
 
 pub const DEFAULT_PORT_BASE: u16 = 3700;
@@ -189,6 +199,12 @@ impl DesktopConfig {
             worker_heap_mb: num("ALAMEEN_DESKTOP_WORKER_HEAP_MB", file.worker_heap_mb, 768)?,
             pg_shared_buffers_mb: file.pg_shared_buffers_mb.unwrap_or(128),
             redis_maxmemory_mb: file.redis_maxmemory_mb.unwrap_or(128),
+            group_watcher_daily: match env("ALAMEEN_DESKTOP_GROUP_WATCHER").as_deref() {
+                Some("0") => false,
+                Some("1") => true,
+                Some(v) => return Err(format!("ALAMEEN_DESKTOP_GROUP_WATCHER={v} must be 0 or 1")),
+                None => file.group_watcher.unwrap_or(true),
+            },
         })
     }
 

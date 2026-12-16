@@ -38,6 +38,13 @@ again, the run ends FAILED with exit code 3 and a screenshot in `screenshots/`: 
 the same lock as a run: while a run holds it, `--login` says so and exits 0, and a run started during `--login`
 exits 0 with "already running".
 
+### The desktop shell runs it once a day
+
+Once you have signed in with `--login`, the desktop shell starts the watcher once every 24 hours while its stack
+is Ready, and `alameen-desktop --run-group-watcher` asks a running shell to start it now. See the shell's
+[README](../README.md#the-group-watcher-once-a-day). `alameen/dev/group-watcher.sh` is how the shell starts it,
+and works the same against the docker dev stack.
+
 ### Run it by hand against the stack
 
 ```bash

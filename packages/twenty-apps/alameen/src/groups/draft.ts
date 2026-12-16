@@ -2,7 +2,7 @@
 // carries the post's source code in a WhatsApp link, so a buyer who writes says which post brought them. The
 // poster's name is never in a draft: we keep none (#49).
 import { type Sorted, type WishFields } from 'src/groups/sort';
-import { PROPERTY_TYPES } from 'src/objects/property.object';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
 
 export type ReplyTemplate = 'MATCH' | 'BROKER' | 'NO_MATCH';
 

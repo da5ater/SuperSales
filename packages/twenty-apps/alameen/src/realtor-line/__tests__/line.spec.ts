@@ -7,6 +7,7 @@ import { type OpsEventRow } from 'src/command-center/emit';
 import { HELP } from 'src/realtor-line/answer';
 import { parseQuestion } from 'src/realtor-line/ask';
 import { answerInbound, type Env } from 'src/realtor-line/line';
+import { draftRecordIds, type PublishApi } from 'src/realtor-line/publish';
 import { LISTING_FIELDS, MY_LISTING_FIELDS, OWNER_FIELDS, type ReadApi, WISH_FIELDS } from 'src/realtor-line/tools';
 
 const NOW = new Date('2026-12-16T10:00:00Z');
@@ -49,8 +50,8 @@ const twenty = () => {
   };
   const reads: { plural: string; fields: string; filter: string }[] = [];
   const where = (filter: string) => (row: Record<string, unknown>) =>
-    [...filter.matchAll(/(\w+): \{ eq: "?([\w-]+)"? \}/g)].every(([, field, value]) => row[field] === value);
-  const api: ReadApi = {
+    [...filter.matchAll(/(\w+): \{ eq: "?([\w.-]+)"? \}/g)].every(([, field, value]) => row[field] === value);
+  const api: ReadApi & PublishApi = {
     readAll: vi.fn(async (plural: string, fields: string, filter = '{}') => {
       reads.push({ plural, fields, filter });
       return (tables[plural] ?? []).filter(where(filter)) as never;
@@ -59,15 +60,21 @@ const twenty = () => {
       reads.push({ plural, fields, filter: `${field} in ${values.join(',')} ${extra}` });
       return (tables[plural] ?? []).filter((row) => values.includes(row[field] as string)).filter(where(extra)) as never;
     }),
+    createMany: vi.fn(async (_singular: string, plural: string, rows: readonly Record<string, unknown>[]) => {
+      const table = (tables[plural[0].toLowerCase() + plural.slice(1)] ??= []);
+      if (rows.some((row) => table.some((existing) => existing.id === row.id))) throw new Error('A duplicate entry was detected');
+      table.push(...rows);
+      return rows.length;
+    }),
   };
-  return { api, reads };
+  return { api, reads, tables };
 };
 
 const ENV: Env = { WA_REALTOR_PHONE_NUMBER_ID: '555', WA_ACCESS_TOKEN: 'secret-token', WA_GRAPH_URL: 'http://127.0.0.1:9', APP_URL: 'https://crm.example.com' };
 
 // The line with a fake Twenty, an event table keyed by id, and a fake Graph API.
 const line = (env: Env = ENV) => {
-  const { api, reads } = twenty();
+  const { api, reads, tables } = twenty();
   const events = new Map<string, OpsEventRow>();
   const sent: { url: string; to: string; body: string; auth: string }[] = [];
   const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
@@ -75,13 +82,22 @@ const line = (env: Env = ENV) => {
     sent.push({ url, to: payload.to, body: payload.text.body, auth: (init.headers as Record<string, string>).Authorization });
     return new Response('{}', { status: 200 });
   });
-  const record = async (row: OpsEventRow) => (events.has(row.id) ? 0 : (events.set(row.id, row), 1));
+  // The event table the line reads its drafts back from, as emit() writes it.
+  const record = async (row: OpsEventRow) => {
+    if (events.has(row.id)) return 0;
+    events.set(row.id, row);
+    (tables.opsEvents ??= []).push(row);
+    return 1;
+  };
+  let clock = 0;
   const ask = (text: string, from = '201099990081', messageId = `wamid.${text.length}${from}`, numberId = '555') =>
     answerInbound(
       { api, record, fetch: fetchImpl as unknown as typeof fetch, env, now: NOW },
-      JSON.stringify({ entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: numberId }, messages: [{ id: messageId, from, type: 'text', text: { body: text } }] } }] }] }),
+      JSON.stringify({
+        entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: numberId }, messages: [{ id: messageId, from, timestamp: String(NOW.getTime() / 1000 - 600 + clock++), type: 'text', text: { body: text } }] } }] }],
+      }),
     );
-  return { ask, sent, events, reads };
+  return { ask, sent, events, reads, tables };
 };
 
 // No name or phone of these people, nor the last four digits of the phone, anywhere in `text`.
@@ -175,6 +191,72 @@ describe('the realtor line', () => {
   });
 });
 
+// Slice 2: a realtor adds a flat by text. The area is the probe one, so the same flat is the seeded CHEAP_A.
+describe('adding a listing on the line', () => {
+  const OWNER_NEW = '1099990085';
+  const add = async (ask: ReturnType<typeof line>['ask'], prefix: string) => {
+    await ask('عندي شقة للبيع في وسط البلد ٢٠٠م ٤ أوض', '201099990081', `wamid.${prefix}1`);
+    await ask('الدور التاني لوكس مرخصة ب ٣ مليون', '201099990081', `wamid.${prefix}2`);
+    return ask(`المالك سامي تجربة ٠${OWNER_NEW}`, '201099990081', `wamid.${prefix}3`);
+  };
+
+  it('collects the facts over messages, shows the card, and publishes on تمام with the realtor as sourcedBy', async () => {
+    const { ask, sent, events, tables } = line();
+    await add(ask, 'a');
+    expect(sent.map((s) => s.body)).toHaveLength(3);
+    expect(sent[0].body).toContain('فاضل: السعر المطلوب كام؟');
+    expect(sent[1].body).toContain('فاضل: رقم المالك إيه؟');
+    expect(sent[2].body).toContain('ملخص العرض');
+    expect(await ask('تمام', '201099990081', 'wamid.a4')).toEqual({ ok: true, answered: 1, skipped: 0 });
+
+    const ids = draftRecordIds('wamid.a1');
+    expect(tables.listings.find((row) => row.id === ids.listing)).toMatchObject({ sourcedById: ALI, ownerId: ids.owner, status: 'AVAILABLE', propertyId: ids.property });
+    expect(sent[3].body).toBe(`نزلت العرض: شقة · وسط البلد - دسوق (عينة) · 200 م²\n  https://crm.example.com/object/listing/${ids.listing}`);
+    const listed = [...events.values()].find((row) => row.eventType === 'realtor.listed')!;
+    expect(listed).toMatchObject({ subjectId: ids.listing, personId: ALI, listingId: ids.listing, payload: { sourcedById: ALI, ownerReused: false, channel: 'realtor_line' } });
+
+    // Nothing of the owner in any reply, event line or the listed event.
+    const visible = [...sent.map((s) => s.body), ...[...events.values()].map((row) => row.name), JSON.stringify(listed)].join('\n');
+    for (const part of ['سامي', 'تجربة', OWNER_NEW, '0085', '٠٠٨٥']) expect(visible).not.toContain(part);
+  });
+
+  it('does nothing on a webhook retry of any step, the تمام included', async () => {
+    const { ask, sent, tables } = line();
+    await add(ask, 'b');
+    await ask('تمام', '201099990081', 'wamid.b4');
+    const before = [sent.length, tables.listings.length, tables.properties?.length, tables.people.length];
+    for (const n of [1, 2, 3, 4]) expect(await ask('تمام', '201099990081', `wamid.b${n}`)).toEqual({ ok: true, answered: 0, skipped: 1 });
+    expect([sent.length, tables.listings.length, tables.properties?.length, tables.people.length]).toEqual(before);
+  });
+
+  it('asks "same one?" for a flat we list, naming no owner, and links it on yes', async () => {
+    const { ask, sent, tables } = line();
+    await ask('عندي شقة للبيع في وسط البلد ١٢٠م ٣ أوض الدور التاني لوكس مرخصة ب ١٫٥ مليون', '201099990081', 'wamid.c1');
+    await ask('رقم المالك ٠١٠٩٩٩٩٠٠٨٥', '201099990081', 'wamid.c2');
+    expect(sent[1].body).toContain('هي دي نفس الشقة؟');
+    expect(sent[1].body).toContain(`https://crm.example.com/object/listing/${CHEAP_A}`);
+    expect(leaks(sent[1].body, { name: OWNER_NAME, phone: OWNER_PHONE })).toEqual([]);
+    await ask('أيوه', '201099990081', 'wamid.c3');
+    expect(sent[2].body).toContain('عندنا بالفعل');
+    expect(tables.listings).toHaveLength(3);
+  });
+
+  it('answers a flat described with no add phrase as a search, and تمام with no draft as help', async () => {
+    const { ask, sent, events } = line();
+    await ask('شقة ١٢٠م وسط البلد ٣ أوض ٢ مليون', '201099990081', 'wamid.d1');
+    expect(sent[0].body).toContain('لقيت');
+    await ask('تمام', '201099990081', 'wamid.d2');
+    expect(sent[1].body).toBe(HELP);
+    expect([...events.values()].map((row) => row.eventType)).toEqual(['realtor.asked', 'realtor.asked']);
+  });
+
+  it('keeps no phone in a question it stores', async () => {
+    const { ask, events } = line();
+    await ask('المالك رقمه ٠١٠٩٩٩٩٠٠٨٥ عندنا شقة؟', '201099990081', 'wamid.e1');
+    expect(JSON.stringify([...events.values()])).not.toMatch(/0085|٠٠٨٥/);
+  });
+});
+
 describe('parseQuestion', () => {
   const areas = [{ id: AREA, name: 'وسط البلد - دسوق (عينة)' }];
   it('reads the filters of a listings question, Arabic digits and all', () => {
@@ -205,10 +287,12 @@ describe('what the line can read and write', () => {
     for (const fields of [LISTING_FIELDS, WISH_FIELDS, MY_LISTING_FIELDS]) expect(fields).not.toMatch(/\b(owner|name)\b/);
   });
 
-  it('writes nothing: its only write is the event the route records', () => {
+  it('writes records only in publish.ts, and there only through createOnce', () => {
     const dir = join(__dirname, '..');
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
-      expect(readFileSync(join(dir, file), 'utf8'), file).not.toMatch(/\b(createMany|createOnce|updateByValue\w*|emit|emitFromJob|gql|metadata)\(|mutation/);
+      const code = readFileSync(join(dir, file), 'utf8');
+      expect(code, file).not.toMatch(/\b(createMany|updateByValue\w*|emit|emitFromJob|gql|metadata)\(|mutation/);
+      if (file !== 'publish.ts') expect(code, file).not.toMatch(/\bcreateOnce\(/);
     }
   });
 });

@@ -33,7 +33,7 @@ export const groupWatcherSteps = ({ SERVER, DEV }) => {
     { postId: postId(6), text: 'مطلوب بيت قديم في الحي التاني للهد', author: 'عضو 6', age: '2d' },
     { postId: postId(7), text: 'أرض زراعي ٣ قراريط للبيع قريبة من الطريق', author: 'عضو 7', age: '2d' },
   ];
-  const state = { fake: null, dir: null, key: null };
+  const state = { fake: null, dir: null };
 
   const fake = async () => {
     if (!state.fake) {
@@ -42,28 +42,21 @@ export const groupWatcherSteps = ({ SERVER, DEV }) => {
     }
     return state.fake;
   };
-  const key = async () => {
-    state.key ??= await new Promise((resolve, reject) =>
-      execFile(join(DEV, 'workspace-id.sh'), ['ours'], (error, id) =>
-        error ? reject(error) : execFile(join(DEV, 'workspace-key.sh'), [id.trim()], (e, k) => (e ? reject(e) : resolve(k.trim())))));
-    return state.key;
-  };
-  // Runs the watcher once to its end; resolves with its exit code and output.
+  // Runs the watcher once to its end the way the desktop shell does, through group-watcher.sh (it finds the
+  // workspace, mints its key and sets the server URL); resolves with its exit code and output.
   const watch = async () => {
     const { origin } = await fake();
     state.dir ??= mkdtempSync(join(tmpdir(), 'group-watcher-verify-'));
     const { chromium } = await import('playwright');
     const env = {
       ...process.env,
-      ALAMEEN_SERVER_URL: SERVER,
-      ALAMEEN_API_KEY: await key(),
       ALAMEEN_WATCHER_DIR: state.dir,
       FACEBOOK_ORIGIN: origin,
       WATCHER_SCROLL_PAUSE_MS: '50-100',
       WATCHER_CHROME: process.env.WATCHER_CHROME || chromium.executablePath(),
     };
     return new Promise((resolve) =>
-      execFile(process.execPath, [join(JOBS, 'group-watcher.mjs')], { env, timeout: 180_000 }, (error, stdout, stderr) =>
+      execFile(join(DEV, 'group-watcher.sh'), [], { env, timeout: 180_000 }, (error, stdout, stderr) =>
         resolve({ code: error ? (error.code ?? 1) : 0, out: `${stdout}\n${stderr}` })));
   };
   const ourPosts = async () =>
@@ -147,6 +140,7 @@ export const group = {
   steps: groupWatcherSteps,
   scope: [
     { glob: 'packages/alameen-desktop/jobs/**', why: 'the group watcher' },
+    { glob: 'alameen/dev/group-watcher.sh', why: 'how the desktop shell starts the watcher; the steps run it' },
     { glob: 'packages/alameen-desktop/{package.json,yarn.lock}', why: 'the watcher\'s playwright-core' },
     { glob: 'packages/twenty-apps/alameen/src/groups/ingest.ts', why: 'the route the watcher sends to' },
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/group-posts.logic-function.ts', why: 'the route the watcher sends to' },

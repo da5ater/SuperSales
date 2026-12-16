@@ -1,6 +1,6 @@
 import { definePageLayout, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { DEAL, DEAL_PAYMENT, REPORTS } from 'src/ids';
+import { DEAL, DEAL_PAYMENT, MONTHLY_TARGET_FRONT_COMPONENT, REPORTS, uid } from 'src/ids';
 import { chart, countPie, selectFilter } from 'src/page-layouts/charts';
 
 const KEY = 'pageLayout.money';
@@ -18,7 +18,8 @@ const total = (name: string, title: string, field: string, column: number, row: 
   });
 
 // الفلوس (B11, #50): the commission we expect against what came in, per side, and what is still owed. Only
-// Twenty's chart widgets, on a standalone page in the menu, so it ships with the app and needs no setup.
+// Twenty's chart widgets, on a standalone page in the menu, so it ships with the app and needs no setup; the
+// الهدف الشهري widget at the bottom divides, so it is a front component over /s/monthly-target.
 export default definePageLayout({
   universalIdentifier: REPORTS.money.page,
   name: 'الفلوس',
@@ -64,6 +65,13 @@ export default definePageLayout({
           color: 'green',
           filter: selectFilter(DEAL_PAYMENT.field.purpose, 'IS', ['BUYER_COMMISSION', 'SELLER_COMMISSION']),
         }),
+        {
+          universalIdentifier: uid(`${KEY}.widget.monthlyTarget`),
+          title: 'الهدف الشهري',
+          type: 'FRONT_COMPONENT',
+          gridPosition: { row: 16, column: 0, rowSpan: 8, columnSpan: 12 },
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: MONTHLY_TARGET_FRONT_COMPONENT } as never,
+        },
       ],
     },
   ],

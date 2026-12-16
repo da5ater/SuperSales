@@ -3,7 +3,10 @@ import { join } from 'node:path';
 
 export class ConfigError extends Error {}
 
-const DEFAULT_DIR = join(homedir(), '.local/share/com.alameen.desktop/group-watcher');
+// The desktop shell's default data dir (src-tauri config.rs) plus group-watcher, so `--login` signs in to the
+// profile the shell's daily run uses.
+const defaultDir = (env) =>
+  join(env.XDG_DATA_HOME?.trim() || join(homedir(), '.local/share'), 'com.alameen.desktop/group-watcher');
 
 const positiveInteger = (env, name, fallback) => {
   const raw = env[name];
@@ -37,7 +40,7 @@ export const readConfig = (env) => {
   } catch {
     throw new ConfigError(`ALAMEEN_SERVER_URL must be a URL, got "${serverUrl}"`);
   }
-  const dir = env.ALAMEEN_WATCHER_DIR?.trim() || DEFAULT_DIR;
+  const dir = env.ALAMEEN_WATCHER_DIR?.trim() || defaultDir(env);
   return {
     serverUrl,
     apiKey: required(env, 'ALAMEEN_API_KEY'),
@@ -58,7 +61,7 @@ export const readConfig = (env) => {
 
 // The login mode needs only where the profile is and which site to open.
 export const readLoginConfig = (env) => {
-  const dir = env.ALAMEEN_WATCHER_DIR?.trim() || DEFAULT_DIR;
+  const dir = env.ALAMEEN_WATCHER_DIR?.trim() || defaultDir(env);
   return {
     profileDir: join(dir, 'profile'),
     lockFile: join(dir, 'watcher.lock'),

@@ -1,4 +1,4 @@
-import { PROPERTY_TYPES } from 'src/objects/property.object';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { type ViviaContext } from 'src/vivia/context';
 
 // The draft post's Arabic caption, written only from what Vivia may say: it takes her context

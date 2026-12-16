@@ -13,7 +13,7 @@ B15 slice 2 (#77): `packages/alameen-desktop/jobs/group-watcher.mjs`, a read-onl
 
 ## How to get to it (user POV)
 
-- Not started by the desktop shell yet (the next slice does that once a day). By hand: `node packages/alameen-desktop/jobs/group-watcher.mjs --login` once, to sign in to Facebook, then the run itself with `ALAMEEN_SERVER_URL` and `ALAMEEN_API_KEY` set. See `packages/alameen-desktop/jobs/README.md`.
+- Started by the desktop shell once a day (B15 slice 3, `src-tauri/src/daily.rs`) through `alameen/dev/group-watcher.sh`, which finds عقارات الأمين, mints its API key and sets the server URL; the steps run it the same way. Sign in once with `alameen/dev/group-watcher.sh --login`. See `packages/alameen-desktop/README.md`.
 
 ## Driving it with verify.mjs
 

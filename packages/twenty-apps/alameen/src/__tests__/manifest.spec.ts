@@ -766,6 +766,7 @@ describe('roles', () => {
       'عروض متاحة': 'a count of listings, which he sees in the listings table anyway; no money',
       'عروض محتاجة تأكيد': 'the same, a count of listings',
       'العروض حسب الحالة': 'the same, listings by status',
+      'الهدف الشهري': 'a front component over /s/monthly-target, which runs with his role: he cannot read deals or payments, so it answers { report: null } and he sees مش متاح',
     };
     const hidden = restricted('salesperson');
     const fieldsOf = (node: unknown): string[] =>

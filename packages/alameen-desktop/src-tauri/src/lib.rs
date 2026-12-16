@@ -2,6 +2,7 @@
 //! stack is Ready, then opens the front in the same window. Every quit path goes through one shutdown.
 
 pub mod config;
+pub mod daily;
 pub mod orphans;
 pub mod platform;
 pub mod provision;
@@ -14,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use config::{Binaries, DataPaths, DesktopConfig};
+use daily::{DailyHandle, DailyJob};
 use orphans::Leftovers;
 use supervisor::{StackDef, StackPhase, Supervisor, SupervisorHandle};
 
@@ -46,6 +48,7 @@ pub fn run() -> i32 {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
     let backend_only = std::env::args().any(|a| a == "--backend-only");
+    let run_group_watcher = std::env::args().any(|a| a == RUN_GROUP_WATCHER);
     let env = |k: &str| std::env::var(k).ok();
     let cfg = match DesktopConfig::load(&env) {
         Ok(cfg) => cfg,
@@ -59,8 +62,13 @@ pub fn run() -> i32 {
         eprintln!("alameen-desktop: {}: {e}", paths.root.display());
         return 2;
     }
-    let lock = match single_instance::acquire(&paths) {
+    let request = if run_group_watcher { single_instance::RUN_GROUP_WATCHER } else { single_instance::FOCUS };
+    let lock = match single_instance::acquire(&paths, request) {
         Ok(single_instance::Acquired::First(lock)) => lock,
+        Ok(single_instance::Acquired::Second) if run_group_watcher => {
+            eprintln!("alameen-desktop: already running on {}; asked it to run the group watcher", paths.root.display());
+            return 0;
+        }
         Ok(single_instance::Acquired::Second) => {
             eprintln!("alameen-desktop: already running on {}; asked it to show its window", paths.root.display());
             return 0;
@@ -83,30 +91,44 @@ pub fn run() -> i32 {
     ));
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
     let _guard = rt.enter();
-    let stack = match stack_def(&cfg, &paths) {
-        Ok(def) => Supervisor::spawn(def),
+    let (stack, jobs) = match stack_def(&cfg, &paths) {
+        Ok((def, watcher)) => {
+            let stack = Supervisor::spawn(def);
+            let jobs = daily::spawn(watcher, stack.phase());
+            (stack, Some(jobs))
+        }
         Err(e) => {
             // Nothing to supervise: show the error the same way a failed stack shows it.
             shell_log(&format!("cannot start: {e}"));
-            Supervisor::spawn_failed(supervisor::StackError::new(e))
+            (Supervisor::spawn_failed(supervisor::StackError::new(e)), None)
         }
     };
-    let focus = single_instance::listen(&paths);
+    if run_group_watcher {
+        if let Some(jobs) = &jobs {
+            jobs.run_now();
+        }
+    }
+    let focus = single_instance::listen(&paths, jobs.clone());
     let code = if backend_only {
-        rt.block_on(backend_only_main(stack, cfg.front_url()))
+        rt.block_on(backend_only_main(stack, jobs, cfg.front_url()))
     } else {
         tauri::async_runtime::set(rt.handle().clone());
-        window::run(cfg, paths, stack, focus)
+        window::run(cfg, paths, stack, jobs, focus)
     };
     drop(lock);
     code
 }
 
-fn stack_def(cfg: &DesktopConfig, paths: &DataPaths) -> Result<StackDef, String> {
+/// A second launch with this flag asks the running shell to run the group watcher now; a first launch runs
+/// it as soon as the stack is Ready.
+const RUN_GROUP_WATCHER: &str = "--run-group-watcher";
+
+fn stack_def(cfg: &DesktopConfig, paths: &DataPaths) -> Result<(StackDef, DailyJob), String> {
     let bins = Binaries::resolve(&|k| std::env::var(k).ok())?;
     let instance = instance_id(paths)?;
     let provisioner = provision::Provisioner::new(cfg.clone(), bins.clone(), &instance);
-    Ok(StackDef {
+    let watcher = group_watcher_job(cfg, paths, &bins, &instance);
+    let def = StackDef {
         specs: sidecar::stack_specs(cfg, &bins, &instance),
         plan: provision::plan(),
         steps: Arc::new(provisioner),
@@ -120,7 +142,40 @@ fn stack_def(cfg: &DesktopConfig, paths: &DataPaths) -> Result<StackDef, String>
         }),
         front_url: cfg.front_url(),
         stack_file: Some(paths.stack.clone()),
-    })
+    };
+    Ok((def, watcher))
+}
+
+/// The Facebook group watcher through alameen/dev/group-watcher.sh, which mints the workspace's API key. It
+/// waits for a Facebook login in its profile (`group-watcher.sh --login`), and stops after two hours.
+fn group_watcher_job(cfg: &DesktopConfig, paths: &DataPaths, bins: &Binaries, instance: &str) -> DailyJob {
+    let mut env = sidecar::base_env(cfg, bins, instance);
+    env.extend(provision::script_env(paths));
+    env.insert("ALAMEEN_WATCHER_DIR".into(), paths.group_watcher.to_string_lossy().into_owned());
+    // The watcher's own settings (WATCHER_CHROME, WATCHER_MAX_POSTS, ...), FACEBOOK_ORIGIN, which a live check
+    // points at the fake Facebook (jobs/lib/fake-facebook-cli.mjs), and the display WATCHER_HEADED=1 needs.
+    for (key, value) in std::env::vars() {
+        if key.starts_with("WATCHER_") || ["FACEBOOK_ORIGIN", "DISPLAY", "WAYLAND_DISPLAY"].contains(&key.as_str()) {
+            env.insert(key, value);
+        }
+    }
+    let minutes = |m: u64| std::time::Duration::from_secs(m * 60);
+    DailyJob {
+        name: "group-watcher",
+        program: cfg.runtime.dev_dir().join("group-watcher.sh"),
+        args: vec![],
+        env,
+        marker: Some(format!("ALAMEEN_DESKTOP_JOB=group-watcher:{instance}")),
+        cwd: paths.run.clone(),
+        log: paths.logs.join("group-watcher.log"),
+        state_file: paths.jobs.clone(),
+        needs: Some(paths.group_watcher.join("profile")),
+        on_timer: cfg.group_watcher_daily,
+        period: minutes(24 * 60),
+        first_delay: minutes(5),
+        check_every: minutes(10),
+        max_run: minutes(120),
+    }
 }
 
 /// A random id made once per data dir: the marker every sidecar carries in its env.
@@ -138,7 +193,7 @@ fn instance_id(paths: &DataPaths) -> Result<String, String> {
 
 /// `--backend-only`: the same supervisor with no window. Prints phases, stops on SIGINT/SIGTERM/SIGHUP,
 /// retries a failed stack on SIGUSR1. measure-ram's browser arm and verify use it.
-async fn backend_only_main(stack: SupervisorHandle, front_url: String) -> i32 {
+async fn backend_only_main(stack: SupervisorHandle, jobs: Option<DailyHandle>, front_url: String) -> i32 {
     let mut phase = stack.phase();
     let printer = tokio::spawn(async move {
         loop {
@@ -151,9 +206,17 @@ async fn backend_only_main(stack: SupervisorHandle, front_url: String) -> i32 {
         }
     });
     signals::wait_for_quit(&stack).await;
-    stack.shutdown().await;
+    shutdown(&stack, &jobs).await;
     printer.abort();
     0
+}
+
+/// The job first: it talks to the server the stack is about to stop.
+async fn shutdown(stack: &SupervisorHandle, jobs: &Option<DailyHandle>) {
+    if let Some(jobs) = jobs {
+        jobs.shutdown().await;
+    }
+    stack.shutdown().await;
 }
 
 mod signals {
@@ -195,7 +258,11 @@ mod single_instance {
         Second,
     }
 
-    pub fn acquire(paths: &DataPaths) -> Result<Acquired, String> {
+    /// What a second launch asks the first one, one line over `<data>/desktop.sock`.
+    pub const FOCUS: &str = "focus";
+    pub const RUN_GROUP_WATCHER: &str = "run group-watcher";
+
+    pub fn acquire(paths: &DataPaths, request: &str) -> Result<Acquired, String> {
         let file = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -205,7 +272,7 @@ mod single_instance {
         match file.try_lock() {
             Ok(()) => Ok(Acquired::First(file)),
             Err(std::fs::TryLockError::WouldBlock) => {
-                notify_first(&paths.socket);
+                notify_first(&paths.socket, request);
                 Ok(Acquired::Second)
             }
             Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: {e}", paths.lock.display())),
@@ -213,26 +280,37 @@ mod single_instance {
     }
 
     #[cfg(unix)]
-    fn notify_first(socket: &Path) {
+    fn notify_first(socket: &Path, request: &str) {
         if let Ok(mut s) = std::os::unix::net::UnixStream::connect(socket) {
-            let _ = s.write_all(b"focus\n");
+            let _ = s.write_all(format!("{request}\n").as_bytes());
         }
     }
 
     #[cfg(not(unix))]
-    fn notify_first(_socket: &Path) {}
+    fn notify_first(_socket: &Path, _request: &str) {}
 
     /// Called with the lock held, so a socket file left by a crashed shell is ours to replace.
     #[cfg(unix)]
-    pub fn listen(paths: &DataPaths) -> tokio::sync::watch::Receiver<u64> {
+    pub fn listen(paths: &DataPaths, jobs: Option<DailyHandle>) -> tokio::sync::watch::Receiver<u64> {
         let (tx, rx) = tokio::sync::watch::channel(0u64);
         let _ = std::fs::remove_file(&paths.socket);
         match tokio::net::UnixListener::bind(&paths.socket) {
             Ok(listener) => {
                 tokio::spawn(async move {
-                    while let Ok((_conn, _)) = listener.accept().await {
-                        shell_log("second launch on this data dir: it exits, this shell keeps running");
-                        tx.send_modify(|n| *n += 1);
+                    while let Ok((conn, _)) = listener.accept().await {
+                        // An older shell's launch sends "focus" and so does a connection that says nothing in 2 s.
+                        let request = read_request(conn).await;
+                        match (request.as_str(), &jobs) {
+                            (RUN_GROUP_WATCHER, Some(jobs)) => {
+                                shell_log("second launch asks for the group watcher: it runs once the stack is Ready");
+                                jobs.run_now();
+                            }
+                            (RUN_GROUP_WATCHER, None) => shell_log("second launch asks for the group watcher: no stack"),
+                            _ => {
+                                shell_log("second launch on this data dir: it exits, this shell keeps running");
+                                tx.send_modify(|n| *n += 1);
+                            }
+                        }
                     }
                 });
             }
@@ -241,8 +319,17 @@ mod single_instance {
         rx
     }
 
+    #[cfg(unix)]
+    async fn read_request(conn: tokio::net::UnixStream) -> String {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+        let mut line = String::new();
+        let mut reader = tokio::io::BufReader::new(conn).take(256);
+        let read = tokio::time::timeout(std::time::Duration::from_secs(2), reader.read_line(&mut line)).await;
+        if matches!(read, Ok(Ok(_))) { line.trim().to_string() } else { String::new() }
+    }
+
     #[cfg(not(unix))]
-    pub fn listen(_paths: &DataPaths) -> tokio::sync::watch::Receiver<u64> {
+    pub fn listen(_paths: &DataPaths, _jobs: Option<DailyHandle>) -> tokio::sync::watch::Receiver<u64> {
         tokio::sync::watch::channel(0u64).1
     }
 }
@@ -276,6 +363,7 @@ mod window {
         cfg: DesktopConfig,
         paths: DataPaths,
         stack: SupervisorHandle,
+        jobs: Option<DailyHandle>,
         mut focus: tokio::sync::watch::Receiver<u64>,
     ) -> i32 {
         let stopped = Arc::new(AtomicBool::new(false));
@@ -286,6 +374,7 @@ mod window {
             .invoke_handler(tauri::generate_handler![stack_state, retry])
             .setup({
                 let stack = stack.clone();
+                let jobs = jobs.clone();
                 let stopped = stopped.clone();
                 move |app| {
                     let allowed = move |url: &Url| {
@@ -349,7 +438,7 @@ mod window {
                     let handle = app.handle().clone();
                     tauri::async_runtime::spawn(async move {
                         signals::wait_for_quit(&stack).await;
-                        quit(&handle, &stack, &stopped).await;
+                        quit(&handle, &stack, &jobs, &stopped).await;
                     });
                     Ok(())
                 }
@@ -362,21 +451,21 @@ mod window {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
-                let (app, stack, stopped) = (app.clone(), stack.clone(), stopped.clone());
-                tauri::async_runtime::spawn(async move { quit(&app, &stack, &stopped).await });
+                let (app, stack, jobs, stopped) = (app.clone(), stack.clone(), jobs.clone(), stopped.clone());
+                tauri::async_runtime::spawn(async move { quit(&app, &stack, &jobs, &stopped).await });
             }
             RunEvent::ExitRequested { api, .. } if !stopped.load(Ordering::SeqCst) => {
                 api.prevent_exit();
-                let (app, stack, stopped) = (app.clone(), stack.clone(), stopped.clone());
-                tauri::async_runtime::spawn(async move { quit(&app, &stack, &stopped).await });
+                let (app, stack, jobs, stopped) = (app.clone(), stack.clone(), jobs.clone(), stopped.clone());
+                tauri::async_runtime::spawn(async move { quit(&app, &stack, &jobs, &stopped).await });
             }
             _ => {}
         })
     }
 
-    /// The one quit path: stop the stack, then let the app exit.
-    async fn quit(app: &tauri::AppHandle, stack: &SupervisorHandle, stopped: &AtomicBool) {
-        stack.shutdown().await;
+    /// The one quit path: stop the daily job and the stack, then let the app exit.
+    async fn quit(app: &tauri::AppHandle, stack: &SupervisorHandle, jobs: &Option<DailyHandle>, stopped: &AtomicBool) {
+        super::shutdown(stack, jobs).await;
         stopped.store(true, Ordering::SeqCst);
         app.exit(0);
     }
