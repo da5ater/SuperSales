@@ -25,13 +25,13 @@ export const groupWatcherSteps = ({ SERVER, DEV }) => {
   // Invented posts; the third is long enough that the fake cuts it behind "See more".
   const LONG = `مطلوب شقة للإيجار في دسوق قريبة من شارع الجيش، تلات أوض وصالة، دور تاني أو تالت، الميزانية لحد ٤ آلاف في الشهر، يفضل تشطيب سوبر لوكس وفيها عداد كهربا منفصل، والدفع كل ٣ شهور مقدم. ${'التفاصيل كاملة. '.repeat(6)}`;
   const POSTS = [
-    { postId: postId(1), text: 'مطلوب أرض مباني في دسوق لحد ٥ مليون كاش', author: 1, age: '2h' },
-    { postId: postId(2), text: 'للبيع شقة ١٢٠ متر في شارع الجيش بسعر مليون ونص', author: 2, age: '3h' },
-    { postId: postId(3), text: LONG, author: 3, age: '5h' },
-    { postId: postId(4), text: 'حد يعرف رقم سمسار كويس في دسوق؟', author: 4, age: '1d' },
-    { postId: postId(5), text: 'محل للإيجار على الكورنيش ٤٠ متر', author: 5, age: '1d' },
-    { postId: postId(6), text: 'مطلوب بيت قديم في الحي التاني للهد', author: 6, age: '2d' },
-    { postId: postId(7), text: 'أرض زراعي ٣ قراريط للبيع قريبة من الطريق', author: 7, age: '2d' },
+    { postId: postId(1), text: 'مطلوب أرض مباني في دسوق لحد ٥ مليون كاش', author: 'عضو 1', age: '2h' },
+    { postId: postId(2), text: 'للبيع شقة ١٢٠ متر في شارع الجيش بسعر مليون ونص', author: 'عضو 2', age: '3h' },
+    { postId: postId(3), text: LONG, author: 'عضو 3', age: '5h' },
+    { postId: postId(4), text: 'حد يعرف رقم سمسار كويس في دسوق؟', author: 'عضو 4', age: '1d' },
+    { postId: postId(5), text: 'محل للإيجار على الكورنيش ٤٠ متر', author: 'عضو 5', age: '1d' },
+    { postId: postId(6), text: 'مطلوب بيت قديم في الحي التاني للهد', author: 'عضو 6', age: '2d' },
+    { postId: postId(7), text: 'أرض زراعي ٣ قراريط للبيع قريبة من الطريق', author: 'عضو 7', age: '2d' },
   ];
   const state = { fake: null, dir: null, key: null };
 
