@@ -243,13 +243,8 @@ impl Provisioner {
             .ok_or_else(|| StackError::new(format!("{} has no version", path.display())))
     }
 
-    /// Env for alameen/dev's scripts: the native backend and the shell's own tmp dir.
     fn script_env(&self) -> BTreeMap<String, String> {
-        BTreeMap::from([
-            ("ALAMEEN_BACKEND".to_string(), "native".to_string()),
-            ("ALAMEEN_ENV_FILE".to_string(), self.paths.app_env.to_string_lossy().into_owned()),
-            ("ALAMEEN_TMPDIR".to_string(), self.paths.tmp.to_string_lossy().into_owned()),
-        ])
+        script_env(&self.paths)
     }
 
     async fn init_db(&self, cancel: &watch::Receiver<bool>) -> Result<(), StackError> {
@@ -570,6 +565,15 @@ impl Provisioner {
             }
         }
     }
+}
+
+/// Env for alameen/dev's scripts: the native backend and the shell's own tmp dir.
+pub fn script_env(paths: &DataPaths) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("ALAMEEN_BACKEND".to_string(), "native".to_string()),
+        ("ALAMEEN_ENV_FILE".to_string(), paths.app_env.to_string_lossy().into_owned()),
+        ("ALAMEEN_TMPDIR".to_string(), paths.tmp.to_string_lossy().into_owned()),
+    ])
 }
 
 /// Twenty's TypeORM entity and migration globs are relative to the working directory (`dist/engine/...` in

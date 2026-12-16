@@ -505,7 +505,7 @@ async fn wait_exit(exit: &mut watch::Receiver<Option<String>>, within: Duration)
     matches!(tokio::time::timeout(within, exit.wait_for(|s| s.is_some())).await, Ok(Ok(_)))
 }
 
-fn describe_exit(status: std::process::ExitStatus) -> String {
+pub(crate) fn describe_exit(status: std::process::ExitStatus) -> String {
     #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
