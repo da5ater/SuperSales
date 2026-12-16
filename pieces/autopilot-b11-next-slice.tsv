@@ -1,2 +1,3 @@
 2026-12-16T16:25:44Z	autopilot-b11-next-slice	intake	start		cloud	claude-code		
 2026-12-16T16:26:44Z	autopilot-b11-next-slice	intake	end		cloud	claude-code		
+2026-12-16T16:26:48Z	autopilot-b11-next-slice	design	skip		cloud	claude-code		settled by issue 50 and PR 190 next-slices: app setting + live widget like النسب; not core
