@@ -15,7 +15,12 @@ export const crm = defineModule({
     'person.created': event<{ v: 1; name: string }>({
       version: 1,
       subject: 'person',
-      source: { trigger: { eventName: 'person.created' } },
+      source: {
+        trigger: {
+          eventName: 'person.created',
+          follows: { 'person.*': 'the realtor line creates at most one owner per confirmed draft (one تمام), a real new person this event reports' },
+        },
+      },
       line: (p) => about(`عميل جديد`, p.name),
     }),
     'lead.stage_changed': event<{ v: 1; name: string; side: Side; from: string | null; to: string | null }>({
@@ -30,6 +35,7 @@ export const crm = defineModule({
               'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), which is a real stage change',
             'person.sellerStage':
               'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), which is a real stage change',
+            'person.*': 'the realtor line only creates an owner, one per confirmed draft, with no stage; a create is not an update',
           },
         },
       },
@@ -39,13 +45,20 @@ export const crm = defineModule({
     'listing.created': event<{ v: 1; name: string; askingPrice: Price }>({
       version: 1,
       subject: 'listing',
-      source: { trigger: { eventName: 'listing.created' } },
+      source: {
+        trigger: {
+          eventName: 'listing.created',
+          follows: { 'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), a real new listing this event reports' },
+        },
+      },
       line: (p) => about(`عرض جديد`, p.name),
     }),
     'listing.price_changed': event<{ v: 1; name: string; from: Price; to: Price }>({
       version: 1,
       subject: 'listing',
-      source: { trigger: { eventName: 'listing.updated', updatedFields: ['askingPrice'] } },
+      source: {
+        trigger: { eventName: 'listing.updated', updatedFields: ['askingPrice'], follows: { 'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), and a create is not an update' } },
+      },
       line: (p) => about(`سعر العرض اتغير من ${price(p.from)} لـ ${price(p.to)}`, p.name),
     }),
     'wish.created': event<{ v: 1; name: string }>({

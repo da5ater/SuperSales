@@ -96,6 +96,8 @@ describe('the module contract', () => {
         "crm.person.merged": 1,
         "crm.wish.created": 1,
         "realtor.asked": 1,
+        "realtor.intake": 1,
+        "realtor.listed": 1,
       }
     `);
   });

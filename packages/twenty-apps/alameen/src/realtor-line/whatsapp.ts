@@ -32,7 +32,9 @@ export const challengeAnswer = (query: Record<string, string | undefined>, verif
   return /^[A-Za-z0-9_-]{1,100}$/.test(challenge) ? challenge : '';
 };
 
-export type InboundText = { phoneNumberId: string; id: string; from: string; text: string };
+// sentAt: when WhatsApp says the realtor sent it (its `timestamp`, epoch seconds), null when missing; a draft's
+// messages are folded in this order, since webhooks can arrive out of it.
+export type InboundText = { phoneNumberId: string; id: string; from: string; text: string; sentAt: Date | null };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -51,7 +53,8 @@ export const parseInbound = (body: unknown): InboundText[] =>
         if (typeof id !== 'string' || !/^[\w.=:+/-]{1,200}$/.test(id)) return [];
         if (typeof from !== 'string' || !/^\d{6,15}$/.test(from)) return [];
         if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) return [];
-        return [{ phoneNumberId, id, from, text: text.trim() }];
+        const seconds = typeof message.timestamp === 'string' && /^\d{1,12}$/.test(message.timestamp) ? Number(message.timestamp) : null;
+        return [{ phoneNumberId, id, from, text: text.trim(), sentAt: seconds === null ? null : new Date(seconds * 1000) }];
       });
     }),
   );

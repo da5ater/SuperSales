@@ -10,7 +10,7 @@ export const HELP = [
   '• عروضك: "إيه أخبار عروضي؟"',
 ].join('\n');
 
-const money = (value: number | null) => {
+export const money = (value: number | null) => {
   if (value === null) return 'من غير سعر';
   if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(2))} مليون`;
   if (value >= 1_000) return `${Math.round(value / 1_000)} ألف`;
