@@ -183,10 +183,11 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByTestId('funnel-rates').waitFor();
         const close = `نسبة القفل ${percent(won, won + lost)} (${won} من ${won + lost} مكالمات)`;
         await page.getByTestId('funnel-rates-close').getByText(close).waitFor();
-        const row = `${reached(1)}/${reached(0)}`;
-        const text = await page.getByTestId('funnel-rate-buyer-STARTED').innerText();
-        if (!text.includes(row) || !text.includes(percent(reached(1), reached(0)))) {
-          throw new Error(`the first buyer step reads "${text}"; the API counts ${row} (${percent(reached(1), reached(0))})`);
+        // The row's three cells, compared whole: "1/10" must not pass on "21/100".
+        const want = [`${reached(1)}/${reached(0)}`, percent(reached(1), reached(0))];
+        const cells = (await page.getByTestId('funnel-rate-buyer-STARTED').locator('span').allInnerTexts()).map((t) => t.trim());
+        if (cells[1] !== want[0] || cells[2] !== want[1]) {
+          throw new Error(`the first buyer step reads ${JSON.stringify(cells)}; the API counts ${want.join(' ')}`);
         }
         await shot(page, 'reports-funnel-rates');
       },

@@ -21,7 +21,6 @@ export const LOST = 'LOST';
 // Call.outcome values: BOOKED is a call that ended in a booked appointment, NOT_INTERESTED one that ended in no.
 export const WON_OUTCOME = 'BOOKED';
 export const LOST_OUTCOME = 'NOT_INTERESTED';
-export const OUTCOMES = [WON_OUTCOME, LOST_OUTCOME] as const;
 // Fewer decided calls than this is noise (#50: close rate is significant after 30+).
 export const SIGNIFICANT_CALLS = 30;
 
@@ -58,33 +57,30 @@ export const closeRate = (outcomeCounts: Record<string, number>): CloseRate => {
   return { won, lost, decided, rate: divide(won, decided), significant: decided >= SIGNIFICANT_CALLS };
 };
 
-// One request for every count: an aliased totalCount per stage of each side and per outcome. The alias carries
-// what it counts (`b_STARTED`), so the answer needs no second lookup.
+// The counts come from Twenty's group-by: one request per grouped field, run side by side. Twenty refuses a
+// document with the same root field twice even under aliases (checkDuplicateRootResolvers), so a per-stage
+// totalCount document cannot work, and two `peopleGroupBy` cannot share one either.
 type Side = 'buyer' | 'seller';
-const PREFIX = { buyer: 'b', seller: 's', outcome: 'c' } as const;
-
-export const countsQuery = (buyerStages: readonly StageRow[], sellerStages: readonly StageRow[]): string => {
-  const aliased = (prefix: string, plural: string, field: string, keys: readonly string[]) =>
-    keys.map((key) => `${prefix}_${key}: ${plural}(filter: { ${field}: { eq: ${key} } }) { totalCount }`);
-  return `{ ${[
-    ...aliased(PREFIX.buyer, 'people', 'buyerStage', buyerStages.map(([key]) => key)),
-    ...aliased(PREFIX.seller, 'people', 'sellerStage', sellerStages.map(([key]) => key)),
-    ...aliased(PREFIX.outcome, 'calls', 'outcome', OUTCOMES),
-  ].join('\n  ')} }`;
-};
-
 export type Counts = Record<Side | 'outcome', Record<string, number>>;
+export type GroupRow = { totalCount: number; groupByDimensionValues: readonly (string | null)[] };
 
-export const countsFromData = (data: Record<string, { totalCount: number } | undefined>): Counts => {
-  const counts: Counts = { buyer: {}, seller: {}, outcome: {} };
-  const sideOf = Object.fromEntries(Object.entries(PREFIX).map(([side, prefix]) => [prefix, side])) as Record<string, keyof Counts>;
-  for (const [alias, result] of Object.entries(data)) {
-    const split = alias.indexOf('_');
-    const side = sideOf[alias.slice(0, split)];
-    if (side && result) counts[side][alias.slice(split + 1)] = result.totalCount;
-  }
-  return counts;
-};
+export const COUNT_REQUESTS = [
+  { key: 'buyer', plural: 'people', field: 'buyerStage' },
+  { key: 'seller', plural: 'people', field: 'sellerStage' },
+  { key: 'outcome', plural: 'calls', field: 'outcome' },
+] as const satisfies readonly { key: keyof Counts; plural: string; field: string }[];
+
+export const groupByQuery = (plural: string, field: string): string =>
+  `{ ${plural}GroupBy(groupBy: [{ ${field}: true }]) { totalCount groupByDimensionValues } }`;
+
+// One group per value; the empty group (not a buyer, no outcome yet) is left out.
+export const countsFromGroups = (rows: readonly GroupRow[]): Record<string, number> =>
+  Object.fromEntries(
+    rows.flatMap((row) => {
+      const value = row.groupByDimensionValues[0];
+      return typeof value === 'string' ? [[value, row.totalCount]] : [];
+    }),
+  );
 
 export const funnelRates = (buyerStages: readonly StageRow[], sellerStages: readonly StageRow[], counts: Counts): FunnelRates => ({
   buyer: stepRates(buyerStages, counts.buyer),

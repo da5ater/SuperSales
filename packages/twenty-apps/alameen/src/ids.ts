@@ -304,9 +304,10 @@ export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGaller
 export const NEW_LISTINGS_FRONT_COMPONENT = uid('frontComponent.newListings');
 export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
 
-// #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
 // The النسب widget on القمع: close rate and rate per step.
 export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
+
+// #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
 export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');
 export const PROPERTY_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.propertyBuyersWaiting');
 

@@ -4,7 +4,7 @@ import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { FUNNEL_RATES_FRONT_COMPONENT } from 'src/ids';
-import { type FunnelRates, type StepRate } from 'src/jobs/funnel-rates';
+import { type FunnelRates, SIGNIFICANT_CALLS, type StepRate } from 'src/jobs/funnel-rates';
 
 // النسب on القمع: the close rate, and for buyers and sellers the share of people who moved on from each step.
 // Loads once; the numbers are as fresh as the page.
@@ -42,35 +42,36 @@ const Table = ({ side, title, steps, total }: { side: 'buyer' | 'seller'; title:
 );
 
 const FunnelRatesWidget = () => {
-  // undefined while loading; null when the caller's role may not read what is counted
-  const [rates, setRates] = useState<FunnelRates | null | undefined>(undefined);
+  // undefined while loading; null when the caller's role may not read what is counted; 'failed' when the load broke
+  const [rates, setRates] = useState<FunnelRates | null | undefined | 'failed'>(undefined);
 
   useEffect(() => {
     callRoute<{ rates: FunnelRates | null }>('/funnel-rates', {})
       .then((answer) => setRates(answer.rates))
       .catch((error: unknown) => {
-        setRates(null);
+        setRates('failed');
         enqueueSnackbar({ message: `مقدرتش أحمل النسب: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
       });
   }, []);
 
-  const { close } = rates ?? {};
+  const loaded = typeof rates === 'object' && rates !== null ? rates : null;
 
   return (
     <div style={styles.root} dir="rtl" data-testid="funnel-rates">
       {rates === undefined ? <span style={styles.muted}>بحمّل...</span> : null}
       {rates === null ? <span style={styles.muted}>النسب مش متاحة ليك</span> : null}
-      {rates && close ? (
+      {rates === 'failed' ? <span style={styles.muted}>مقدرتش أحمل النسب، جرب تعمل refresh</span> : null}
+      {loaded ? (
         <>
           <div data-testid="funnel-rates-close">
             <span style={styles.close}>
-              نسبة القفل {percent(close.rate)} ({close.won} من {close.decided} مكالمات)
+              نسبة القفل {percent(loaded.close.rate)} ({loaded.close.won} من {loaded.close.decided} مكالمات)
             </span>
-            {close.significant ? null : <div style={styles.muted}>لسه قليل، محتاج ٣٠ مكالمة على الأقل</div>}
+            {loaded.close.significant ? null : <div style={styles.muted}>لسه قليل، محتاج {SIGNIFICANT_CALLS} مكالمة على الأقل</div>}
           </div>
           <div style={styles.tables}>
-            <Table side="buyer" title="المشترين" steps={rates.buyer} total={rates.buyerTotal} />
-            <Table side="seller" title="البايعين" steps={rates.seller} total={rates.sellerTotal} />
+            <Table side="buyer" title="المشترين" steps={loaded.buyer} total={loaded.buyerTotal} />
+            <Table side="seller" title="البايعين" steps={loaded.seller} total={loaded.sellerTotal} />
           </div>
         </>
       ) : null}

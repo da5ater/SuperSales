@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BUYER_STAGES, SELLER_STAGES } from 'src/fields/person-stages';
-import { closeRate, countsFromData, countsQuery, endToEndRate, funnelRates, stepRates } from 'src/jobs/funnel-rates';
+import { closeRate, COUNT_REQUESTS, countsFromGroups, endToEndRate, funnelRates, groupByQuery, stepRates } from 'src/jobs/funnel-rates';
 
 describe('stepRates', () => {
   it('has one step per consecutive pair of stages, never the lost one', () => {
@@ -67,24 +67,29 @@ describe('closeRate', () => {
 });
 
 describe('counts request', () => {
-  it('asks each stage of both sides and both outcomes under an alias that names it', () => {
-    const query = countsQuery(SELLER_STAGES, BUYER_STAGES);
-    expect(query).toContain('b_STARTED: people(filter: { buyerStage: { eq: STARTED } }) { totalCount }');
-    expect(query).toContain('s_LOST: people(filter: { sellerStage: { eq: LOST } }) { totalCount }');
-    expect(query).toContain('c_BOOKED: calls(filter: { outcome: { eq: BOOKED } }) { totalCount }');
-    expect(query.match(/totalCount/g)).toHaveLength(SELLER_STAGES.length + BUYER_STAGES.length + 2);
+  it("groups people by each side's stage and calls by outcome, one root field per request", () => {
+    expect(COUNT_REQUESTS.map(({ plural, field }) => groupByQuery(plural, field))).toEqual([
+      '{ peopleGroupBy(groupBy: [{ buyerStage: true }]) { totalCount groupByDimensionValues } }',
+      '{ peopleGroupBy(groupBy: [{ sellerStage: true }]) { totalCount groupByDimensionValues } }',
+      '{ callsGroupBy(groupBy: [{ outcome: true }]) { totalCount groupByDimensionValues } }',
+    ]);
   });
 
-  it('reads each answer back by its alias, even for a key with an underscore', () => {
-    expect(countsFromData({ b_CALL_BOOKED: { totalCount: 2 }, s_STARTED: { totalCount: 5 }, c_NOT_INTERESTED: { totalCount: 1 } })).toEqual({
-      buyer: { CALL_BOOKED: 2 },
-      seller: { STARTED: 5 },
-      outcome: { NOT_INTERESTED: 1 },
+  it('reads each group by its value and drops the empty group', () => {
+    expect(
+      countsFromGroups([
+        { totalCount: 2, groupByDimensionValues: ['CALL_BOOKED'] },
+        { totalCount: 5, groupByDimensionValues: [null] },
+      ]),
+    ).toEqual({ CALL_BOOKED: 2 });
+  });
+
+  it('builds the rates of both sides and the close rate from the counts', () => {
+    const rates = funnelRates(BUYER_STAGES, SELLER_STAGES, {
+      buyer: countsFromGroups([{ totalCount: 1, groupByDimensionValues: ['STARTED'] }, { totalCount: 1, groupByDimensionValues: ['DEAL'] }]),
+      seller: {},
+      outcome: { BOOKED: 1 },
     });
-  });
-
-  it('builds the rates of both sides and the close rate from one answer', () => {
-    const rates = funnelRates(BUYER_STAGES, SELLER_STAGES, countsFromData({ b_STARTED: { totalCount: 1 }, b_DEAL: { totalCount: 1 }, c_BOOKED: { totalCount: 1 } }));
     expect(rates.buyer[0]).toMatchObject({ reached: 2, advanced: 1 });
     expect(rates.seller[0].rate).toBeNull();
     expect(rates.close).toMatchObject({ won: 1, rate: 1 });
