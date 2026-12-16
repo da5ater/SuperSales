@@ -2,3 +2,4 @@
 2026-12-16T16:26:44Z	autopilot-b11-next-slice	intake	end		cloud	claude-code		
 2026-12-16T16:26:48Z	autopilot-b11-next-slice	design	skip		cloud	claude-code		settled by issue 50 and PR 190 next-slices: app setting + live widget like النسب; not core
 2026-12-16T16:26:51Z	autopilot-b11-next-slice	decision	point		cloud	claude-code		where does the monthly target live|app setting MONTHLY_TARGET (commission EGP per month), empty means not set|0
+2026-12-16T16:26:54Z	autopilot-b11-next-slice	decision	point		cloud	claude-code		where is target vs actual shown|a live widget الهدف الشهري at the bottom of الفلوس|0
