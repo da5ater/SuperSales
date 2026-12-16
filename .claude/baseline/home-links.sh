@@ -4,6 +4,12 @@
 B="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; P="$(cd "$B/../.." && pwd)"
 # The environment's setup script cannot read environment variables, so the token clone happens here, at session start.
 # With a read-only token for the private repo in CONFIG_TOKEN, a cloud session gets the full install instead of the copies.
+# A cloud machine can start from a saved snapshot, so an existing clone may be old: bring it up to date first.
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ] && [ -x ~/claude-config/bootstrap.sh ] && [ -n "${CONFIG_TOKEN:-}" ]; then
+  before=$(git -C ~/claude-config rev-parse HEAD 2>/dev/null)
+  timeout 60 git -C ~/claude-config -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$CONFIG_TOKEN" | base64 -w0)" pull -q --ff-only 2>/dev/null
+  [ "$before" = "$(git -C ~/claude-config rev-parse HEAD 2>/dev/null)" ] || ~/claude-config/bootstrap.sh > ~/claude-config-setup.log 2>&1
+fi
 if [ "${CLAUDE_CODE_REMOTE:-}" = true ] && [ ! -x ~/claude-config/bootstrap.sh ] && [ -n "${CONFIG_TOKEN:-}" ]; then
   if timeout 120 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$CONFIG_TOKEN" | base64 -w0)" \
        clone -q --depth 1 "${CONFIG_REPO_URL:-https://github.com/da5ater/claude-config}" ~/claude-config 2>/dev/null \
