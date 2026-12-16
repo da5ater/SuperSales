@@ -147,6 +147,7 @@ export const group = {
   steps: groupWatcherSteps,
   scope: [
     { glob: 'packages/alameen-desktop/jobs/**', why: 'the group watcher' },
+    { glob: 'packages/alameen-desktop/{package.json,yarn.lock}', why: 'the watcher\'s playwright-core' },
     { glob: 'packages/twenty-apps/alameen/src/groups/ingest.ts', why: 'the route the watcher sends to' },
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/group-posts.logic-function.ts', why: 'the route the watcher sends to' },
   ],
