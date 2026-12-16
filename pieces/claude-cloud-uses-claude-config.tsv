@@ -1,3 +1,4 @@
 2026-12-16T13:14:58Z	claude-cloud-uses-claude-config	intake	start		laptop	claude-code		kind=infra: move alameen cloud setup to claude-config
 2026-12-16T13:15:03Z	claude-cloud-uses-claude-config	intake	end		laptop	claude-code		scope set by Mohamed: migrate alameen to the new cloud setup
 2026-12-16T13:15:05Z	claude-cloud-uses-claude-config	design	skip		laptop	claude-code		designed and measured in claude-config#3 (docs/experiments.md)
+2026-12-16T13:15:08Z	claude-cloud-uses-claude-config	build	start		laptop	claude-code		claude-config-setup.sh, short setup.sh, 63 skill copies removed
