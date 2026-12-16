@@ -107,7 +107,9 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
     if (answer.answered !== 1 || made.graph.sent.length !== before + 1) throw new Error(`"${text}" answered ${JSON.stringify(answer)}`);
     return made.graph.sent.at(-1).text.body;
   };
-  const NEW_OWNER = `مالك جديد ${run}`;
+  // No digits in the name: a number typed right before the phone ("... 1781000000000 ٠109...") reads as one long
+  // phone-like run and the owner's phone is lost (facts.ts phoneIn), so the run id is spelled in letters.
+  const NEW_OWNER = `مالك جديد ${String(run).replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)])}`;
   // The opening, two more messages and the owner: 200 m², 4 rooms, so none of the probe flats (100 m², 3) is the same.
   const sendFlat = async (prefix) => {
     await say(`عندي شقة للبيع في ${area} ٢٠٠م ٤ أوض`, `${prefix}1`);
