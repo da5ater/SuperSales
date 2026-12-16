@@ -22,6 +22,7 @@ import { fromFlatViewFieldToViewFieldDto } from 'src/engine/metadata-modules/vie
 import { fromFlatViewFilterGroupToViewFilterGroupDto } from 'src/engine/metadata-modules/view-filter-group/utils/from-flat-view-filter-group-to-view-filter-group-dto.util';
 import { fromFlatViewFilterToViewFilterDto } from 'src/engine/metadata-modules/view-filter/utils/from-flat-view-filter-to-view-filter-dto.util';
 import { fromFlatViewGroupToViewGroupDto } from 'src/engine/metadata-modules/view-group/utils/from-flat-view-group-to-view-group-dto.util';
+import { sortFlatViewSortsInCreationOrder } from 'src/engine/metadata-modules/flat-view-sort/utils/sort-flat-view-sorts-in-creation-order.util';
 import { fromFlatViewSortToViewSortDto } from 'src/engine/metadata-modules/view-sort/utils/from-flat-view-sort-to-view-sort-dto.util';
 import { CreateViewInput } from 'src/engine/metadata-modules/view/dtos/inputs/create-view.input';
 import { DeleteViewInput } from 'src/engine/metadata-modules/view/dtos/inputs/delete-view.input';
@@ -544,12 +545,12 @@ export class ViewService {
         .filter((flatEntity) => flatEntity.deletedAt === null)
         .map(fromFlatViewFilterGroupToViewFilterGroupDto);
 
-      viewDto.viewSorts = findManyFlatEntityByIdInFlatEntityMaps({
-        flatEntityIds: flatView.viewSortIds,
-        flatEntityMaps: flatViewSortMaps,
-      })
-        .filter((flatEntity) => flatEntity.deletedAt === null)
-        .map(fromFlatViewSortToViewSortDto);
+      viewDto.viewSorts = sortFlatViewSortsInCreationOrder(
+        findManyFlatEntityByIdInFlatEntityMaps({
+          flatEntityIds: flatView.viewSortIds,
+          flatEntityMaps: flatViewSortMaps,
+        }).filter((flatEntity) => flatEntity.deletedAt === null),
+      ).map(fromFlatViewSortToViewSortDto);
 
       viewDto.viewGroups = findManyFlatEntityByIdInFlatEntityMaps({
         flatEntityIds: flatView.viewGroupIds,

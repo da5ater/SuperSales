@@ -1,0 +1,14 @@
+import { type FlatViewSort } from 'src/engine/metadata-modules/flat-view-sort/types/flat-view-sort.type';
+
+// A view sort has no position column, and the database returns a view's sorts
+// in no fixed order, so a multi-column sort could flip after any rewrite of
+// the rows. Creation order is the order the sorts were added in.
+export const sortFlatViewSortsInCreationOrder = (
+  flatViewSorts: FlatViewSort[],
+): FlatViewSort[] =>
+  [...flatViewSorts].sort(
+    (first, second) =>
+      new Date(first.createdAt).getTime() -
+        new Date(second.createdAt).getTime() ||
+      first.id.localeCompare(second.id),
+  );
