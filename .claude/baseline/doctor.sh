@@ -26,7 +26,7 @@ if [ ! -f "$SELF/bootstrap.sh" ]; then
     while IFS=$'\t' read -r kind a b; do case "$kind" in
       block) if [ ! -f "$P/$a" ]; then g_miss "$a"; elif [ "$(blk "$P/$a")" = "$b" ]; then g_ok "$a managed block matches"; else g_stale "$a managed block was edited or is old"; fi ;;
       link) if [ "$(readlink "$P/$a" 2>/dev/null)" = "$b" ]; then g_ok "$a -> $b (Codex reads it)"; else g_miss "$a link to $b"; fi ;;
-      file) if [ ! -f "$P/$a" ]; then g_miss "$a"; elif [ "$(sha256sum "$P/$a" | cut -d' ' -f1)" != "$b" ]; then g_stale "$a differs from the baseline"; fi ;;
+      file) if [ ! -f "$P/$a" ]; then g_miss "$a"; elif [ "$(tr -d '\r' < "$P/$a" | sha256sum | cut -d' ' -f1)" != "$b" ]; then g_stale "$a differs from the baseline"; fi ;;
     esac; done < "$MF"
     nf=$(grep -c '^file' "$MF"); [ $BAD -eq 0 ] && g_ok "$nf baseline files match their hashes"
     ns=$(ls "$P/.claude/skills" 2>/dev/null | wc -l); g_ok "$ns skills in .claude/skills (core: $(tr '\n' ' ' < "$SELF/core-skills.txt"))"

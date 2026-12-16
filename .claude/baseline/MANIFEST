@@ -1,11 +1,11 @@
-id c9c11fb
+id 7b640d2
 project alameen
-block	AGENTS.md	6eb21ffa3391caf5064bb258c874d4521778a1f5b3f66da8a6c86eb3b1dc381a
+block	AGENTS.md	6a616a2f4fc675c3bcdbb49b4a134821130d5d07996b9522807a2fb585b8764a
 block	.claude/CLAUDE.md	f8984a63f76604ba4122cf5e8fbc2aaa7701c4af8c5548ec8791387a114d0cfc
 link	.agents/skills	../.claude/skills
 file	.claude/baseline/bin/project-home.mjs	32bf5a2f876ed65cd1f42bea54ea5ad2c01f232497fd9c7839e0e839364b19ca
 file	.claude/baseline/core-skills.txt	dc94455b8283586ac13472de96ffeda91873d3b889f9e594f64c5dc3684363ac
-file	.claude/baseline/doctor.sh	46c734c8f35af69439c666f206f357149887302d1debf95c04fe3e219291e29c
+file	.claude/baseline/doctor.sh	e1c3055ce581be74a7252287c2592ef102795ffd36fe090d7d66008f28bf0519
 file	.claude/baseline/home-links.sh	d0b127dbdbde19175765f666209a93777ea70c8bd2c8034491bae9168da92415
 file	.claude/baseline/playbooks/autopilot.md	2ea393fa2d607c86739cc5ed8172dc780a622c6cb8354cba2fb13e9f0287cb78
 file	.claude/baseline/playbooks/environments.md	459b339d5045aebce3f7e557cadbdcbc9a8ea1da09efc1ab261f6fff729a622a
@@ -98,15 +98,15 @@ file	.claude/skills/fix-layout-shift/scripts/shifts.cjs	f5a383124a130185b79d686b
 file	.claude/skills/fix-layout-shift/SKILL.md	939dfd9f3e2d125a86b4f299f645efd1440354c9dc589eaa48d98e898ceb24ad
 file	.claude/skills/fix-layout-shift/Untitled	3bd7fd80e776ddeffda3bac5d13e5ccb5299903160db170d194fd1f91b334bbb
 file	.claude/skills/frontend-design/LICENSE.txt	0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
-file	.claude/skills/frontend-design/Pasted image (2).png	e253b6a0bc93526f0f93c327be2bb1e70953d384850321ee525d84ce476c31bc
-file	.claude/skills/frontend-design/Pasted image (3).png	191c00c24d2411aceddde6724bcdec47e77ae62cf91829a2f757bfc5bca4e8b0
-file	.claude/skills/frontend-design/Pasted image (4).png	9c889b2afb759e70d7ed61157e3e03404cb9e7a88912bcac9377b6175866cdb7
-file	.claude/skills/frontend-design/Pasted image.png	d15cddc57a456cf98e8c4569a328df43ee7df8f472d37dc8f4ac6b8946d72b78
+file	.claude/skills/frontend-design/Pasted image (2).png	ab0ddbb339adbf5eb4b3abb8f98d755b5e389e12d2c81298b0aa7c5b8e10981c
+file	.claude/skills/frontend-design/Pasted image (3).png	6f2ced012b135fe70bdb761ff5fe37d12d3f50bf9044ac818493b2d0b353d969
+file	.claude/skills/frontend-design/Pasted image (4).png	0cdef17dbf476189c18fab481f98b2f5ed0d832bad6e1eed8cb9c2a5b78515dd
+file	.claude/skills/frontend-design/Pasted image.png	8764ad4f38da5062f43cd41d1d628bd4ef5504a1ef561d3a862f8cec84395a55
 file	.claude/skills/frontend-design/SKILL.md	1608ea77fbb6fc30d13a97d12cfa8ebf31358d40f0dd97beed24829d6b3f45dd
-file	.claude/skills/gamification-loops/references/patterns.md	acab9ec546a7d7d4d06b754e886b560638da9b4851a1e550e48d504040c98459
-file	.claude/skills/gamification-loops/references/sharp_edges.md	2b5010ced318050cfd0c17501a848705102f7bd43f7ec5c7f8a8c19946d4b7cb
-file	.claude/skills/gamification-loops/references/validations.md	c0f49294ef70c7d008ab97c0aef0a2916eb3c4f5cab7c1f7c283b80f67a47250
-file	.claude/skills/gamification-loops/SKILL.md	c837cd6cdc025a98e85f6ee689c2478e6422506b8266a6f963c93cc600645b35
+file	.claude/skills/gamification-loops/references/patterns.md	c3c53934678a4afe3a42462dd77f93effd343b885b8980d441c5b0a1ec5528f8
+file	.claude/skills/gamification-loops/references/sharp_edges.md	ff2bf43fada8f1df5721d48118bff0a416e05df93e9b1260db7de8825c4475df
+file	.claude/skills/gamification-loops/references/validations.md	b510e0144553458830f5f5322560e317a59bd1ce67fa6a63f7aa4e4522eafbbf
+file	.claude/skills/gamification-loops/SKILL.md	a83a79a51f153497f0049bbeeaf97bfafc1fb5f3dd7456447bfd442cced74b76
 file	.claude/skills/gaming-entertainment/SKILL.md	4e45ba84af3ded73af1892758c3438c7b6d46ca63d838867054dbe339f5c2f0b
 file	.claude/skills/github-profile-optimization/evals/evals.json	4b23bf0d0fa86c121c93894815669986ba679d1b73562fe488d7598ff60d9671
 file	.claude/skills/github-profile-optimization/references/platform-mechanics.md	96fd269f33e2748a29300d168d1283d59ddfb39fd95566e70f7716083da2c417
