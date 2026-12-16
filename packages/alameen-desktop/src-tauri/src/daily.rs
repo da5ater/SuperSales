@@ -23,6 +23,9 @@ pub struct DailyJob {
     pub args: Vec<OsString>,
     /// The whole environment: the job starts from an empty one.
     pub env: BTreeMap<String, String>,
+    /// An env entry ("KEY=value") only this job's processes carry. Playwright starts Chromium in a session of
+    /// its own, out of the job's process group: whatever still carries the marker when the job ends is killed.
+    pub marker: Option<String>,
     pub cwd: PathBuf,
     /// Holds the last run's output.
     pub log: PathBuf,
@@ -30,7 +33,7 @@ pub struct DailyJob {
     pub state_file: PathBuf,
     /// The job is skipped while this is missing (the watcher's Facebook profile: no `--login` yet).
     pub needs: Option<PathBuf>,
-    /// Off: it runs only on request.
+    /// Off, it runs only on request.
     pub on_timer: bool,
     pub period: Duration,
     /// After the stack turns Ready, so a launch is not slowed by a run in its first minutes.
@@ -160,9 +163,17 @@ async fn main_loop(
                 Some(()) => requested = true,
                 None => return,
             },
-            _ = tokio::time::sleep(job.check_every) => {}
+            _ = tokio::time::sleep(next_check(&job, ready_since)) => {}
             _ = cancel.wait_for(|c| *c) => return,
         }
+    }
+}
+
+/// The regular check, or sooner when the first delay after Ready ends before it.
+fn next_check(job: &DailyJob, ready_since: Option<Instant>) -> Duration {
+    match ready_since {
+        Some(since) if since.elapsed() < job.first_delay => (job.first_delay - since.elapsed()).min(job.check_every),
+        _ => job.check_every,
     }
 }
 
@@ -184,6 +195,7 @@ async fn run(job: &DailyJob, cancel: &mut watch::Receiver<bool>) -> bool {
                         Ok(s) => describe_exit(s),
                         Err(e) => format!("wait failed: {e}"),
                     };
+                    kill_marked(job);
                     state.last_end = Some(now_secs());
                     state.last_exit = Some(exit.clone());
                     write_state(&job.state_file, job.name, &state);
@@ -193,11 +205,16 @@ async fn run(job: &DailyJob, cancel: &mut watch::Receiver<bool>) -> bool {
                 _ = tokio::time::sleep(job.max_run) => "ran past its limit",
                 _ = cancel.wait_for(|c| *c) => "the shell is stopping",
             };
-            platform::signal_group(&proc, platform::SIGTERM);
+            // No identity (start_time 0): signal_group would send nothing, so kill the child itself.
+            if proc.start_time == 0 || !platform::signal_group(&proc, platform::SIGTERM) {
+                let _ = child.start_kill();
+            }
             if tokio::time::timeout(Duration::from_secs(15), child.wait()).await.is_err() {
                 platform::signal_group(&proc, platform::SIGKILL);
+                let _ = child.start_kill();
                 let _ = child.wait().await;
             }
+            kill_marked(job);
             (format!("stopped: {why}"), !*cancel.borrow())
         }
     };
@@ -208,6 +225,21 @@ async fn run(job: &DailyJob, cancel: &mut watch::Receiver<bool>) -> bool {
     go_on
 }
 
+/// SIGKILL every process of this user that still carries the job's marker (identity read from /proc, so a
+/// reused pid is never hit).
+fn kill_marked(job: &DailyJob) {
+    let Some(marker) = &job.marker else { return };
+    let uid = platform::current_uid();
+    for pid in platform::pids() {
+        if platform::uid_of(pid) == Some(uid) && platform::has_env_entry(pid, marker) {
+            if let Some(proc) = platform::identity(pid) {
+                crate::shell_log(&format!("{}: killing leftover pid {pid} ({})", job.name, platform::comm(pid)));
+                platform::signal(&proc, platform::SIGKILL);
+            }
+        }
+    }
+}
+
 fn start(job: &DailyJob) -> Result<(tokio::process::Child, crate::sidecar::ProcIdentity), String> {
     let file = std::fs::File::create(&job.log).map_err(|e| format!("{}: {e}", job.log.display()))?;
     let err_file = file.try_clone().map_err(|e| e.to_string())?;
@@ -216,6 +248,7 @@ fn start(job: &DailyJob) -> Result<(tokio::process::Child, crate::sidecar::ProcI
         .current_dir(&job.cwd)
         .env_clear()
         .envs(&job.env)
+        .envs(job.marker.as_ref().and_then(|m| m.split_once('=')))
         .stdin(Stdio::null())
         .stdout(file)
         .stderr(err_file)
@@ -264,6 +297,7 @@ mod tests {
                 program: "/bin/sh".into(),
                 args: vec!["-c".into(), format!("echo run >> {}; {body}", runs.display()).into()],
                 env: BTreeMap::from([("PATH".to_string(), "/usr/bin:/bin".to_string())]),
+                marker: Some(format!("ALAMEEN_DAILY_TEST={}", self.dir.display())),
                 cwd: self.dir.clone(),
                 log: self.dir.join("job.log"),
                 state_file: self.dir.join("jobs.json"),
@@ -373,6 +407,30 @@ mod tests {
         handle.shutdown().await;
         until("the child is gone", || !platform::alive(&child)).await;
         assert_eq!(f.state().last_exit.as_deref(), Some("stopped: the shell is stopping"));
+    }
+
+    #[tokio::test]
+    async fn a_process_that_left_the_group_dies_with_the_job() {
+        let f = Fixture::new("escape");
+        f.ready();
+        let pidfile = f.dir.join("escaped.pid");
+        // Like Playwright's Chromium: a new session, so the job's process group never reaches it.
+        let body = format!("setsid sleep 300 & echo $! > {}; wait", pidfile.display());
+        let handle = spawn(f.job(&body), f.phase.subscribe());
+        until("the escaped child", || pidfile.exists() && !std::fs::read_to_string(&pidfile).unwrap().trim().is_empty())
+            .await;
+        let pid: u32 = std::fs::read_to_string(&pidfile).unwrap().trim().parse().unwrap();
+        let escaped = platform::identity(pid).expect("the escaped child runs");
+        handle.shutdown().await;
+        until("the escaped child is gone", || !platform::alive(&escaped)).await;
+    }
+
+    #[test]
+    fn the_first_check_waits_only_for_the_first_delay() {
+        let job = DailyJob { first_delay: Duration::from_secs(300), check_every: Duration::from_secs(600), ..Fixture::new("next").job("") };
+        let left = next_check(&job, Some(Instant::now()));
+        assert!(left <= Duration::from_secs(300) && left > Duration::from_secs(290), "{left:?}");
+        assert_eq!(next_check(&job, None), Duration::from_secs(600));
     }
 
     #[tokio::test]

@@ -161,6 +161,7 @@ fn group_watcher_job(cfg: &DesktopConfig, paths: &DataPaths, bins: &Binaries, in
         program: cfg.runtime.dev_dir().join("group-watcher.sh"),
         args: vec![],
         env,
+        marker: Some(format!("ALAMEEN_DESKTOP_JOB=group-watcher:{instance}")),
         cwd: paths.run.clone(),
         log: paths.logs.join("group-watcher.log"),
         state_file: paths.jobs.clone(),

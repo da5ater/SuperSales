@@ -80,7 +80,9 @@ nothing. Sign in once (a Chromium window opens; close it when you are signed in)
 alameen/dev/group-watcher.sh --login
 ```
 
-That uses the default data dir; for another one set `ALAMEEN_WATCHER_DIR=<data>/group-watcher`.
+That uses the default data dir (it follows `XDG_DATA_HOME` the way the shell does); for another one set
+`ALAMEEN_WATCHER_DIR=<data>/group-watcher`. If Chromium outlives the watcher (Playwright starts it in a session of
+its own), the shell kills whatever still carries the job's marker `ALAMEEN_DESKTOP_JOB=group-watcher:<instance>`.
 
 To run it now, launch the shell a second time with the flag; the running shell starts it (once the stack is
 Ready) and the second launch exits:
