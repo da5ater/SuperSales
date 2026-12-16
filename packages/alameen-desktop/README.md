@@ -91,6 +91,7 @@ Ready) and the second launch exits:
 src-tauri/target/release/alameen-desktop --run-group-watcher
 ```
 
+The shell passes its own `WATCHER_*` settings and `FACEBOOK_ORIGIN` on to the watcher (see [`jobs/`](jobs/README.md)).
 `group_watcher = false` in `desktop.toml` (or `ALAMEEN_DESKTOP_GROUP_WATCHER=0`) turns the daily run off;
 `--run-group-watcher` still works.
 

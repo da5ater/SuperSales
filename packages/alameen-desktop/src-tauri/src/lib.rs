@@ -152,8 +152,12 @@ fn group_watcher_job(cfg: &DesktopConfig, paths: &DataPaths, bins: &Binaries, in
     let mut env = sidecar::base_env(cfg, bins, instance);
     env.extend(provision::script_env(paths));
     env.insert("ALAMEEN_WATCHER_DIR".into(), paths.group_watcher.to_string_lossy().into_owned());
-    if let Ok(chrome) = std::env::var("WATCHER_CHROME") {
-        env.insert("WATCHER_CHROME".into(), chrome);
+    // The watcher's own settings (WATCHER_CHROME, WATCHER_MAX_POSTS, ...) and FACEBOOK_ORIGIN, which a live check
+    // points at the fake Facebook (jobs/lib/fake-facebook-cli.mjs).
+    for (key, value) in std::env::vars() {
+        if key.starts_with("WATCHER_") || key == "FACEBOOK_ORIGIN" {
+            env.insert(key, value);
+        }
     }
     let minutes = |m: u64| std::time::Duration::from_secs(m * 60);
     DailyJob {
