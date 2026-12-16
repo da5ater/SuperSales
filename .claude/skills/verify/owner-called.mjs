@@ -3,7 +3,7 @@
 // and removes it; a state is proved by the server's answer (GraphQL), never by what the form showed.
 import { OURS, workspaceApi } from './api.mjs';
 
-const FIELDS = 'id name dealType status askingPrice { amountMicros currencyCode } property { id name propertyType street sizeM2 floor area { name } } owner { id name { firstName lastName } sellerStage phones { primaryPhoneNumber } }';
+const FIELDS = 'id name dealType status askingPrice { amountMicros currencyCode } property { id name propertyType street sizeM2 floor areaId } owner { id name { firstName lastName } sellerStage phones { primaryPhoneNumber } }';
 
 export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -85,7 +85,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
           dealType: listing.dealType,
           price: listing.askingPrice,
           type: listing.property?.propertyType,
-          area: listing.property?.area?.name,
+          area: listing.property?.areaId,
           size: listing.property?.sizeM2,
           street: listing.property?.street,
           names: [listing.name, listing.property?.name],
@@ -94,7 +94,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
           stage: listing.owner?.sellerStage,
           phone: listing.owner?.phones?.primaryPhoneNumber,
         };
-        const want = { dealType: 'SALE', price: { amountMicros: 1_850_000_000_000, currencyCode: 'EGP' }, type: 'HOUSE', area: area.name, size: 140, street: `جنب مسجد تجربة ${run}`,
+        const want = { dealType: 'SALE', price: { amountMicros: 1_850_000_000_000, currencyCode: 'EGP' }, type: 'HOUSE', area: area.id, size: 140, street: `جنب مسجد تجربة ${run}`,
           names: Array(2).fill(`بيت - ${area.name} - جنب مسجد تجربة ${run}`), floor: 4, owner, stage: 'CALL' };
         for (const [key, value] of Object.entries(want)) {
           if (JSON.stringify(got[key]) !== JSON.stringify(value) && !(key === 'price' && Number(got.price?.amountMicros) === value.amountMicros && got.price?.currencyCode === 'EGP')) {
