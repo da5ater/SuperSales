@@ -8,3 +8,4 @@
 2026-12-16T16:03:52Z	claude-baseline-loads-anywhere	handoff	skip		laptop	claude-code		upkeep: agent setup baseline, no product code
 2026-12-16T16:04:00Z	claude-baseline-loads-anywhere	catchup	skip		laptop	claude-code		upkeep: agent setup baseline, no product code
 2026-12-16T16:04:09Z	claude-baseline-loads-anywhere	ready	point		laptop	claude-code		pr=200
+2026-12-16T16:04:18Z	claude-baseline-loads-anywhere	merge	point		laptop	claude-code		pr=200
