@@ -9,10 +9,13 @@ import { createServer } from 'node:http';
 import { OURS, workspaceApi } from './api.mjs';
 
 const PHONE_NUMBER_ID = '109999008000';
-const SECRET = 'verify-app-secret';
-const VERIFY_TOKEN = 'verify-token';
+// Under 10 characters: Twenty then reads them back as the bare mask, like an empty secret (see setVariables).
+const SECRET = 'vfy-sec';
+const VERIFY_TOKEN = 'vfy-tok';
+const MASK = '********';
 const APP_URL = 'http://verify.local';
 const VARIABLES = ['WA_REALTOR_PHONE_NUMBER_ID', 'WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'WA_GRAPH_URL', 'APP_URL'];
+const SECRETS = ['WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN'];
 const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083' };
 
 // Records every POST /<phoneNumberId>/messages.
@@ -48,7 +51,14 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
     );
   };
   const setVariables = async (values) => {
-    made.saved ??= await variables();
+    if (!made.saved) {
+      const saved = await variables();
+      // Twenty never reads a secret back, so it can't be restored: refuse to run over a real one. It shows a secret of
+      // 10+ characters as its first characters and the mask, and anything shorter (empty, or this step's) as the mask.
+      const set = SECRETS.filter((key) => saved[key] && saved[key] !== MASK);
+      if (set.length) throw new Error(`${set.join(', ')} already set on this stack; the step would overwrite real keys. Clear them first.`);
+      made.saved = saved;
+    }
     for (const [key, value] of Object.entries(values)) {
       await metadata(OURS, 'mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }', { k: key, v: value, a: appId });
     }
@@ -96,22 +106,26 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
     const about = [...people, ...listings, ids.wish, ids.area].filter(Boolean);
     const destroyEvents = () =>
       about.length ? gql(`mutation { destroyOpsEvents(filter: { or: [${['subjectId', 'personId', 'listingId'].map((f) => `{ ${f}: { in: ${JSON.stringify(about)} } }`).join(', ')}] }) { id } }`) : null;
-    await destroyEvents();
-    await destroy('Matches', 'buyerId', people);
-    await destroy('WishAreas', 'wishId', ids.wish ? [ids.wish] : []);
-    await destroy('Wishes', 'id', ids.wish ? [ids.wish] : []);
-    await destroy('ListingSeens', 'listingId', listings);
-    await destroy('Listings', 'id', listings);
-    await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty'].map((k) => ids[k]).filter(Boolean));
-    await destroy('People', 'id', people);
-    await destroy('Areas', 'id', ids.area ? [ids.area] : []);
-    await destroyEvents();
-    await removeEventsAbout(about);
-    for (const key of Object.keys(ids)) delete ids[key];
-    if (made.saved) await setVariables(Object.fromEntries(VARIABLES.map((key) => [key, made.saved[key] ?? ''])));
-    made.saved = null;
-    if (made.graph) await made.graph.close();
-    made.graph = null;
+    try {
+      await destroyEvents();
+      await destroy('Matches', 'buyerId', people);
+      await destroy('WishAreas', 'wishId', ids.wish ? [ids.wish] : []);
+      await destroy('Wishes', 'id', ids.wish ? [ids.wish] : []);
+      await destroy('ListingSeens', 'listingId', listings);
+      await destroy('Listings', 'id', listings);
+      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty'].map((k) => ids[k]).filter(Boolean));
+      await destroy('People', 'id', people);
+      await destroy('Areas', 'id', ids.area ? [ids.area] : []);
+      await destroyEvents();
+      await removeEventsAbout(about);
+      for (const key of Object.keys(ids)) delete ids[key];
+    } finally {
+      // The secrets held no real key before the step (setVariables refuses otherwise), so they go back to empty.
+      if (made.saved) await setVariables(Object.fromEntries(VARIABLES.map((key) => [key, SECRETS.includes(key) ? '' : (made.saved[key] ?? '')])));
+      made.saved = null;
+      if (made.graph) await made.graph.close();
+      made.graph = null;
+    }
   };
 
   return Object.assign(
@@ -121,7 +135,7 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
         name: 'realtor-line-setup',
         async run() {
           made.graph = await startFakeGraph();
-          await setVariables({ WA_REALTOR_PHONE_NUMBER_ID: PHONE_NUMBER_ID, WA_ACCESS_TOKEN: 'verify-wa-token', WA_APP_SECRET: SECRET, WA_VERIFY_TOKEN: VERIFY_TOKEN, WA_GRAPH_URL: made.graph.url, APP_URL });
+          await setVariables({ WA_REALTOR_PHONE_NUMBER_ID: PHONE_NUMBER_ID, WA_ACCESS_TOKEN: 'vfy-acc', WA_APP_SECRET: SECRET, WA_VERIFY_TOKEN: VERIFY_TOKEN, WA_GRAPH_URL: made.graph.url, APP_URL });
           ids.area = await create('Area', { name: area });
           ids.ali = await person('ali', { brokerStatus: 'OUR_REALTOR' });
           ids.badr = await person('badr', { brokerStatus: 'OUR_REALTOR' });
@@ -142,7 +156,7 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
           const answer = await post(`20${PHONES.ali}`, 'عندنا شقة ٣ أوض تحت ٢ مليون؟', message('listings'));
           if (answer.answered !== 1) throw new Error(`the line answered ${JSON.stringify(answer)}`);
           const reply = made.graph.sent.at(-1);
-          if (made.graph.sent.length !== 1 || reply.to !== `20${PHONES.ali}` || reply.auth !== 'Bearer verify-wa-token') throw new Error(`the fake got ${JSON.stringify(made.graph.sent)}`);
+          if (made.graph.sent.length !== 1 || reply.to !== `20${PHONES.ali}` || reply.auth !== 'Bearer vfy-acc') throw new Error(`the fake got ${JSON.stringify(made.graph.sent)}`);
           const body = reply.text.body;
           for (const listing of [ids.cheapAli, ids.cheapBadr]) if (!body.includes(`${APP_URL}/object/listing/${listing}`)) throw new Error(`no link to ${listing} in: ${body}`);
           if (body.includes(ids.dear)) throw new Error(`the 2.5M flat is in: ${body}`);

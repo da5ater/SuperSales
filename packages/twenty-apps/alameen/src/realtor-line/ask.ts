@@ -25,9 +25,9 @@ export type AskKind = Ask['kind'];
 
 const has = (text: string, ...forms: string[]) => forms.some((form) => text.includes(normalize(form)));
 
-const MINE = ['عروضي', 'شققي', 'اللي جبتها', 'اللي جبته', 'اللي جبتهم', 'حاجتي', 'بتوعي'];
-const PRICE = ['سعر المتر', 'المتر بكام', 'المتر ب كام', 'متر بكام', 'سعر متر', 'المتر في'];
-const WISHES = ['طلب', 'مين عايز', 'حد عايز', 'حد بيدور', 'مين بيدور', 'مشتري', 'مشترين', 'زبون', 'زباين', 'عملاء'];
+const MINE = ['عروضي', 'شققي', 'اللي جبتها', 'اللي جبته', 'اللي جبتهم', 'اللي بعتها', 'اللي بعته', 'اللي بعتهم', 'بعتهالك', 'بعتهولك', 'بعتهالكم', 'حاجتي', 'بتوعي'];
+const PRICE = ['سعر المتر', 'المتر بكام', 'المتر ب كام', 'متر بكام', 'سعر متر', 'المتر في', 'المتر كام', 'تمن المتر', 'ثمن المتر'];
+const WISHES = ['طلب', 'طالب', 'طالبين', 'حد محتاج', 'مين عايز', 'حد عايز', 'حد بيدور', 'مين بيدور', 'مشتري', 'مشترين', 'زبون', 'زباين', 'عملاء'];
 const LISTINGS = ['عندنا', 'فيه', 'متاح', 'عروض', 'معروض'];
 
 const finite = (value: number | null, min: number, max: number) =>
@@ -74,7 +74,8 @@ export const parseQuestion = (raw: string, areas: readonly AreaRef[]): Ask => {
   if (has(text, ...WISHES)) return { kind: 'wishes', dealType, propertyTypes: types, areaIds };
   const rooms = roomsIn(text);
   const price = priceRange(text);
-  const asksListings = types.length || areaIds.length || rooms !== null || price.priceMax !== null || price.priceMin !== null || has(text, ...LISTINGS);
+  // A property word alone ("أخبار الشقة؟") is no search: answering it with the cheapest flats would look like an answer.
+  const asksListings = areaIds.length || rooms !== null || price.priceMax !== null || price.priceMin !== null || has(text, ...LISTINGS);
   if (asksListings) return { kind: 'listings', dealType, propertyTypes: types, areaIds, rooms, ...price };
   return { kind: 'unknown' };
 };

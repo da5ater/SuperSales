@@ -11,6 +11,8 @@ import { PROPERTY_TYPES } from 'src/objects/property.object';
 export type ReadApi = Pick<ReturnType<typeof createApi>, 'readAll' | 'readWhereIn'>;
 
 export const ANSWER_ROWS = 5;
+// The audit event names the records an answer used; a busy street's price check is capped there.
+export const MAX_RECORD_IDS = 50;
 const MONEY = '{ amountMicros currencyCode }';
 
 // The selections, checked by tools.spec: no owner outside OWNER_FIELDS, no buyer, notes, record names or private
@@ -156,7 +158,7 @@ export const priceCheck = async (ctx: ToolContext, ask: Extract<Ask, { kind: 'pr
     const sorted = priced.map((p) => p.perM2).sort((a, b) => a - b);
     const confidence = priced.length >= 10 ? 'high' : priced.length >= 5 ? 'medium' : 'low';
     const row: PriceAnswer = { basis: 'street', perM2Low: quantile(sorted, 0.25), perM2Mid: quantile(sorted, 0.5), perM2High: quantile(sorted, 0.75), samples: priced.length, confidence };
-    return { tool: 'priceCheck', rows: [row], total: 1, recordIds: priced.map((p) => p.id) };
+    return { tool: 'priceCheck', rows: [row], total: 1, recordIds: priced.slice(0, MAX_RECORD_IDS).map((p) => p.id) };
   }
   // Too few on the street: the area's nightly median, the asked area first, else the street's own.
   const areaIds = [...ask.areaIds, ...onStreet.flatMap((listing) => listing.property?.areaId ?? [])];

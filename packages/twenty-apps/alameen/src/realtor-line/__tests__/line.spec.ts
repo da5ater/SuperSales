@@ -188,6 +188,11 @@ describe('parseQuestion', () => {
     expect(parseQuestion('سعر المتر في شارع الجيش؟', areas)).toEqual({ kind: 'price', street: 'الجيش', areaIds: [] });
     expect(parseQuestion('اخبار شققي ايه', areas)).toEqual({ kind: 'mine' });
     expect(parseQuestion('ازيك', areas)).toEqual({ kind: 'unknown' });
+    expect(parseQuestion('حد طالب أرض زراعي؟', areas)).toMatchObject({ kind: 'wishes', propertyTypes: ['AGRICULTURAL_LAND'] });
+    expect(parseQuestion('تمن المتر في شارع الجيش كام؟', areas)).toEqual({ kind: 'price', street: 'الجيش', areaIds: [] });
+    expect(parseQuestion('المتر كام في شارع الجيش', areas)).toMatchObject({ kind: 'price', street: 'الجيش' });
+    expect(parseQuestion('إيه أخبار الشقة اللي بعتهالك؟', areas)).toEqual({ kind: 'mine' });
+    expect(parseQuestion('شقة', areas)).toEqual({ kind: 'unknown' });
   });
 });
 
