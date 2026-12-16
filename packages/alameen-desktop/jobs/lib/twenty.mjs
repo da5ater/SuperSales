@@ -18,8 +18,10 @@ export const uuidV5 = (name, namespace = APP_NAMESPACE) => {
 export const JOB = { ref: 'groups.watcher', module: 'groups', name: 'قراية الجروبات', heartbeatSeconds: 60 };
 const STEP_INTERVAL_MS = 2000;
 const ERROR_LENGTH = 500;
-const END_WRITE_TIMEOUT_MS = 5000;
+const WRITE_TIMEOUT_MS = 5000;
 const MAX_POSTS_PER_REQUEST = 200;
+// Twenty's largest page.
+const MAX_REST_LIMIT = 200;
 const DUPLICATE = 'A duplicate entry was detected';
 
 export const createTwentyClient = ({ serverUrl, apiKey, maxGroups }) => {
@@ -33,7 +35,9 @@ export const createTwentyClient = ({ serverUrl, apiKey, maxGroups }) => {
   };
 
   const watchedGroups = async () => {
-    const response = await fetch(`${serverUrl}/rest/groups?filter=watched[eq]:true&limit=60`, { headers });
+    // Oldest first, so the same groups are read each day when more are watched than the cap.
+    const limit = Math.min(maxGroups, MAX_REST_LIMIT);
+    const response = await fetch(`${serverUrl}/rest/groups?filter=watched[eq]:true&order_by=createdAt[AscNullsFirst]&limit=${limit}`, { headers });
     if (!response.ok) throw new Error(`GET /rest/groups ${response.status}: ${await response.text()}`);
     const body = await response.json();
     return (body.data?.groups ?? [])
@@ -107,7 +111,7 @@ const upsert = async (gql, row) => {
 };
 
 // The watcher's own row on شغال دلوقتي. A write that fails is logged and never fails the run.
-export const startJobRun = (gql, clock = () => new Date()) => {
+export const startJobRun = (gql, clock = () => new Date(), { writeTimeoutMs = WRITE_TIMEOUT_MS } = {}) => {
   const row = startRow(clock());
   let writes = Promise.resolve();
   let stopRequestedAt = null;
@@ -145,6 +149,20 @@ export const startJobRun = (gql, clock = () => new Date()) => {
     write('write a step', { ...shown });
   };
 
+  // True when the queued writes did not answer in time.
+  const timesOut = async (what) => {
+    let timeout;
+    const timedOut = await Promise.race([
+      writes.then(() => false),
+      new Promise((resolve) => {
+        timeout = setTimeout(() => resolve(true), writeTimeoutMs);
+      }),
+    ]);
+    clearTimeout(timeout);
+    if (timedOut) console.error(`jobRun ${JOB.ref}: its writes did not answer in ${writeTimeoutMs} ms (${what})`);
+    return timedOut;
+  };
+
   void queue('start', () => upsert(gql, row));
   beatLater();
 
@@ -173,7 +191,8 @@ export const startJobRun = (gql, clock = () => new Date()) => {
         lastStepAt = Date.now();
       }
       write('check for a stop', { ...shown });
-      await writes;
+      // A stuck write must not hold the run: it goes on as not stopped, unless a stop was already seen.
+      await timesOut('check for a stop');
       return stopRequestedAt !== null;
     },
     // status is DONE, STOPPED or FAILED; the last step is always written with the end.
@@ -183,15 +202,8 @@ export const startJobRun = (gql, clock = () => new Date()) => {
       clearTimeout(stepTimer);
       const now = clock().toISOString();
       const data = { status, finishedAt: now, heartbeatAt: now, ...shown, error: error ? error.slice(0, ERROR_LENGTH) : null };
-      let timeout;
-      const timedOut = await Promise.race([
-        update('end the run', data).then(() => false),
-        new Promise((resolve) => {
-          timeout = setTimeout(() => resolve(true), END_WRITE_TIMEOUT_MS);
-        }),
-      ]);
-      clearTimeout(timeout);
-      if (timedOut) console.error(`jobRun ${JOB.ref}: its writes did not answer in ${END_WRITE_TIMEOUT_MS} ms`);
+      void update('end the run', data);
+      await timesOut('end the run');
     },
   };
 };

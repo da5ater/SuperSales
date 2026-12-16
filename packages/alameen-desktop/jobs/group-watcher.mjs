@@ -14,71 +14,113 @@ import { watchGroup } from './lib/watch-group.mjs';
 
 const EXIT = { done: 0, failure: 1, config: 2, blocked: 3 };
 const BLOCKED_ERROR = 'فيسبوك طالب تأكيد أو تسجيل دخول: افتح الواتشر بـ --login';
+const NO_GROUP_READ_ERROR = 'مقدرتش أقرا ولا جروب: يمكن محتاج --login أو فيسبوك غيّر شكل الصفحة';
 
 const launch = (config, headless) =>
   chromium.launchPersistentContext(config.profileDir, { headless, executablePath: config.chrome });
 
-// Headed, at Facebook's front page, until Mohamed closes the window: the "plug your key here" step.
+// Headed, at Facebook's front page, until Mohamed closes the window: the "plug your key here" step. It holds the
+// same lock as a run, so the two never share the profile.
 const login = async (env) => {
   const config = readLoginConfig(env);
-  mkdirSync(config.profileDir, { recursive: true });
-  const context = await launch(config, false);
-  const page = context.pages()[0] ?? (await context.newPage());
-  await page.goto(`${config.facebookOrigin}/`);
-  console.log('Sign in to Facebook in the window, then close it.');
-  await new Promise((resolve) => context.on('close', resolve));
-  return EXIT.done;
+  const release = acquireLock(config.lockFile);
+  if (!release) {
+    console.log('the watcher is running; try again when it ends');
+    return EXIT.done;
+  }
+  try {
+    mkdirSync(config.profileDir, { recursive: true });
+    const context = await launch(config, false);
+    const page = context.pages()[0] ?? (await context.newPage());
+    await page.goto(`${config.facebookOrigin}/`);
+    console.log('Sign in to Facebook in the window, then close it.');
+    await new Promise((resolve) => context.on('close', resolve));
+    return EXIT.done;
+  } finally {
+    release();
+  }
 };
 
+const saveScreenshot = async (config, page, label) => {
+  mkdirSync(config.screenshotsDir, { recursive: true });
+  const file = join(config.screenshotsDir, `${new Date().toISOString().replaceAll(':', '-')}-${label}.png`);
+  await page.screenshot({ path: file }).catch((error) => console.error(`could not save the screenshot: ${error.message}`));
+  return file;
+};
+
+// Returns { code, error }. A group that fails (anything but blocked) is counted and the run goes on to the next.
 const readGroups = async (config, client, run, context, summary) => {
   const page = context.pages()[0] ?? (await context.newPage());
   const groups = await client.watchedGroups();
   let store = loadSeen(config.seenFile);
   const pause = makePause(config.pauseMs);
-  for (const [index, group] of groups.entries()) {
-    if (index > 0 && (await run.checkStop())) {
-      summary.stopped = true;
-      return EXIT.done;
-    }
-    run.step(`بقرا ${group.name} (${index + 1}/${groups.length})`, (index / groups.length) * 100);
-    const { posts, reason } = await watchGroup(page, group, {
-      origin: config.facebookOrigin,
-      seen: new Set(store[group.link] ?? []),
-      maxPosts: config.maxPosts,
-      maxAgeDays: config.maxAgeDays,
-      pause,
-      now: new Date(),
-    });
-    summary.groups++;
-    if (reason.startsWith('blocked:')) {
-      mkdirSync(config.screenshotsDir, { recursive: true });
-      const file = join(config.screenshotsDir, `${new Date().toISOString().replaceAll(':', '-')}-${reason.slice('blocked:'.length)}.png`);
-      await page.screenshot({ path: file }).catch((error) => console.error(`could not save the screenshot: ${error.message}`));
-      console.log(`${group.name}: blocked (${reason}), screenshot ${file}`);
-      return EXIT.blocked;
-    }
-    if (reason === 'unavailable') {
-      summary.unavailable++;
-      console.log(`${group.name}: unavailable, skipped`);
-      continue;
-    }
-    summary.read += posts.length;
-    const accepted = [];
-    try {
-      const result = posts.length ? await client.sendPosts(group, posts, accepted) : { created: 0, skipped: 0 };
-      summary.created += result.created;
-      summary.skipped += result.skipped;
-    } finally {
-      // Only what the route answered OK for is seen, so a failed chunk is read again next run.
-      summary.sent += accepted.length;
-      if (accepted.length) {
-        store = addSeen(store, group.link, accepted);
-        saveSeen(config.seenFile, store);
+  let firstFailure = null;
+  try {
+    for (const [index, group] of groups.entries()) {
+      if (index > 0 && (await run.checkStop())) {
+        summary.stopped = true;
+        return { code: EXIT.done, error: null };
       }
+      run.step(`بقرا ${group.name} (${index + 1}/${groups.length})`, (index / groups.length) * 100);
+      summary.groups++;
+      const accepted = [];
+      let posts = [];
+      let reason;
+      let sendFailed = false;
+      try {
+        ({ posts, reason } = await watchGroup(page, group, {
+          origin: config.facebookOrigin,
+          seen: new Set(store[group.link]?.ids ?? []),
+          backlog: store[group.link]?.backlog ?? false,
+          maxPosts: config.maxPosts,
+          maxAgeDays: config.maxAgeDays,
+          pause,
+          now: new Date(),
+        }));
+        if (reason.startsWith('blocked:')) {
+          const file = await saveScreenshot(config, page, reason.slice('blocked:'.length));
+          console.log(`${group.name}: blocked (${reason}), screenshot ${file}`);
+          return { code: EXIT.blocked, error: BLOCKED_ERROR };
+        }
+        if (reason === 'unavailable') {
+          summary.unavailable++;
+          console.log(`${group.name}: unavailable, skipped`);
+          continue;
+        }
+        summary.read += posts.length;
+        try {
+          const result = posts.length ? await client.sendPosts(group, posts, accepted) : { created: 0, skipped: 0 };
+          summary.created += result.created;
+          summary.skipped += result.skipped;
+        } catch (error) {
+          sendFailed = true;
+          throw error;
+        } finally {
+          // Only what the route answered OK for is seen, so a failed chunk is read again next run.
+          summary.sent += accepted.length;
+        }
+      } catch (error) {
+        summary.failed++;
+        firstFailure ??= error.message;
+        console.error(`${group.name}: failed: ${error.message}`);
+        // The group's seen file entry stays as it was unless posts were read and only the send failed.
+        if (!sendFailed) continue;
+      }
+      // A capped read or an unsent chunk leaves posts behind, so the next run must not stop on seen posts.
+      store = addSeen(store, group.link, accepted, sendFailed || reason === 'enough');
+      saveSeen(config.seenFile, store);
+      console.log(`${group.name}: read ${posts.length} new posts (${reason}), sent ${accepted.length}, backlog ${store[group.link].backlog}`);
     }
-    console.log(`${group.name}: read ${posts.length} new posts (${reason}), sent ${accepted.length}`);
+    if (summary.groups >= 2 && summary.unavailable === summary.groups) {
+      const file = await saveScreenshot(config, page, 'unavailable');
+      console.log(`no group could be read, screenshot ${file}`);
+      return { code: EXIT.blocked, error: NO_GROUP_READ_ERROR };
+    }
+    if (summary.failed) return { code: EXIT.failure, error: `فشلت قراية ${summary.failed} جروب: ${firstFailure}` };
+    return { code: EXIT.done, error: null };
+  } finally {
+    summary.backlog = groups.filter((group) => store[group.link]?.backlog).length;
   }
-  return EXIT.done;
 };
 
 const watch = async (env) => {
@@ -91,15 +133,14 @@ const watch = async (env) => {
   }
   const client = createTwentyClient(config);
   const run = startJobRun(client.gql);
-  const summary = { groups: 0, read: 0, sent: 0, created: 0, skipped: 0, unavailable: 0, stopped: false };
+  const summary = { groups: 0, read: 0, sent: 0, created: 0, skipped: 0, unavailable: 0, failed: 0, backlog: 0, stopped: false };
   let code = EXIT.failure;
   let error = null;
   let context;
   try {
     run.step('بجيب الجروبات اللي بنتابعها');
     context = await launch(config, !config.headed);
-    code = await readGroups(config, client, run, context, summary);
-    if (code === EXIT.blocked) error = BLOCKED_ERROR;
+    ({ code, error } = await readGroups(config, client, run, context, summary));
   } catch (caught) {
     console.error(caught);
     error = `الواتشر وقع: ${caught.message}`;

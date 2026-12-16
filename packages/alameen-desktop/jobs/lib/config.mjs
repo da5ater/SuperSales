@@ -61,6 +61,7 @@ export const readLoginConfig = (env) => {
   const dir = env.ALAMEEN_WATCHER_DIR?.trim() || DEFAULT_DIR;
   return {
     profileDir: join(dir, 'profile'),
+    lockFile: join(dir, 'watcher.lock'),
     facebookOrigin: (env.FACEBOOK_ORIGIN?.trim() || 'https://www.facebook.com').replace(/\/+$/, ''),
     chrome: env.WATCHER_CHROME?.trim() || undefined,
   };

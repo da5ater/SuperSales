@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 // Just enough of Twenty for the watcher's tests: /rest/groups, /s/group-posts (dedupes by postId like the real
 // route) and /graphql for the jobRun mutations. Everything it was asked is recorded.
 export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
-  const state = { stopWhen: () => false, stopRequested: false };
+  const state = { stopWhen: () => false, stopRequested: false, failIngestFor: new Set() };
+  const groupQueries = [];
   const ingests = [];
   const jobRuns = [];
   const stored = new Set();
@@ -20,12 +21,15 @@ export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
       response.end(JSON.stringify(body));
     };
     if (request.headers.authorization !== `Bearer ${apiKey}`) return reply(401, { error: 'bad key' });
-    const { pathname } = new URL(request.url, 'http://fake');
+    const { pathname, searchParams } = new URL(request.url, 'http://fake');
     if (pathname === '/rest/groups') {
-      return reply(200, { data: { groups: groups.map(({ id, name, link }) => ({ id, name, url: { primaryLinkUrl: link } })) } });
+      groupQueries.push(request.url);
+      const limit = Number(searchParams.get('limit')) || groups.length;
+      return reply(200, { data: { groups: groups.slice(0, limit).map(({ id, name, link }) => ({ id, name, url: { primaryLinkUrl: link } })) } });
     }
     const body = await read(request);
     if (pathname === '/s/group-posts') {
+      if (state.failIngestFor.has(body.group.link)) return reply(500, { error: 'boom' });
       ingests.push(body);
       const fresh = body.posts.filter((post) => !stored.has(post.postId));
       for (const post of fresh) stored.add(post.postId);
@@ -50,6 +54,9 @@ export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
     apiKey,
     ingests,
     jobRuns,
+    groupQueries,
+    // Answers 500 to every /s/group-posts call for this group link.
+    failIngestFor: (link) => state.failIngestFor.add(link),
     // Called with each jobRun update's data; once it returns true every answer carries stopRequestedAt.
     stopWhen: (predicate) => {
       state.stopWhen = predicate;
