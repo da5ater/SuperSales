@@ -244,6 +244,39 @@ Plug your key: set the three AI_* variables in Settings, Applications, عقار�
 51 invented posts of `src/groups/test-posts.json` through it and prints the confusion table; without the variables it
 measures the rules (98% of labels, every request field right; `yarn test` fails the rules under 90%).
 
+## Realtor line (B18)
+
+B18 slice 1 (#90), the ask side. A realtor of ours (a Person whose سمسار؟ is وسيط معانا) sends an Arabic text to
+the realtor line's WhatsApp number and gets an answer from the CRM. `POST /s/realtor-line`
+(`src/logic-functions/realtor-line.logic-function.ts`) is WhatsApp's webhook: public, since Meta cannot send a
+Twenty token, so Meta's `x-hub-signature-256` over the raw body is checked first (an empty WA_APP_SECRET refuses
+everything). Then, per text message: the number must be WA_REALTOR_PHONE_NUMBER_ID, the sender's phone must
+match exactly one live وسيط معانا (primary or additional phone, by `phoneKey`; anyone else gets no reply and no
+event), the question is read by phrase rules (`src/realtor-line/ask.ts`) into one of four read-only tools
+(`src/realtor-line/tools.ts`), and the reply is written in Arabic (`answer.ts`, at most 5 rows):
+
+- عروض: open (متاح) listings filtered in code by type, area, rooms, deal and asking price, cheapest first, each
+  with a link when APP_URL is set. The owner's name and phone show only on the asker's own listings (جابه is him).
+- طلبات: active wishes by type, area and budget, never with their buyer.
+- سعر المتر في شارع …: the p25 to p75 of the street's open sale listings when it has 3 or more, else the area's
+  nightly median, else "مفيش داتا كفاية".
+- عروضي: his own listings with status, days listed, opens (شافه), viewings and questions.
+
+Every answer is one `realtor.asked` event (module `realtor`, private to النبض) whose id comes from WhatsApp's
+message id: a webhook retry writes nothing and sends nothing. The event is written before the send, so a failed
+send is logged and not retried. `GET /s/realtor-line` answers Meta's subscribe challenge for WA_VERIFY_TOKEN.
+The card names are built from type, area and size; no record name, note or private price is ever selected.
+
+Plug your key here (Settings, Applications, عقارات الأمين):
+
+- WA_REALTOR_PHONE_NUMBER_ID: WhatsApp Manager, the line's number, its Phone number ID.
+- WA_ACCESS_TOKEN: a System user token with whatsapp_business_messaging.
+- WA_APP_SECRET: the Meta app's App secret (App settings, Basic).
+- WA_VERIFY_TOKEN: any secret word; type the same in the app's WhatsApp Webhook settings as Verify token.
+- APP_URL: the workspace's address, for the links in replies.
+- Webhook URL in Meta: `https://<workspace host>/s/realtor-line`, subscribed to the `messages` field.
+- WA_GRAPH_URL stays empty (Meta's graph.facebook.com/v21.0); verify points it at a stand-in.
+
 ## Leads and matches
 
 Person gets buyer and seller stages, source, seriousness, follow-up date, lost reason and a seller's asking
