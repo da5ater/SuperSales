@@ -1,6 +1,7 @@
 // The command center's module contract (#85). A module declares what it reports (events), what it asks of a
 // person (decisions: the queue on اليوم), later what it can be told to do (commands, slice 6) and how to tell
-// it is alive (health). The command center reads only this, never a module's own code.
+// it is alive (health) and which of its jobs a person can switch off (switches). The command center reads only
+// this, never a module's own code.
 
 import { type createApi } from 'src/jobs/api';
 import { type FieldRef } from 'src/roles/access';
@@ -127,6 +128,13 @@ export const job = (label: string, runs: JobSpec['runs'], more: Partial<Pick<Job
   ...more,
 });
 
+// A kill switch: off stops every listed job of the module, both new runs and runs in flight (src/running/track.ts,
+// src/health/io.ts). `jobs` are keys of this module's jobs, each a logic function (jobs.ts contractProblems).
+export type SwitchSpec = { label: string; jobs: readonly string[] };
+
+// A health job: how long it may go without a finished run before its module shows late (src/health/health.ts).
+export type HealthSpec = { quietMinutes: number };
+
 export type ModuleContract = {
   id: string;
   label: string;
@@ -139,8 +147,12 @@ export type ModuleContract = {
   // Keyed by type: the key of an item is `${module.id}.${type}.${recordId}`.
   decisions: Record<string, DecisionSpec>;
   reactions: Record<string, Reaction>;
-  // The scheduled logic functions whose last run says the module is alive (slice 4 reads them).
-  health: { functions: readonly string[] };
+  // The jobs whose last run says the module is alive, by job key, each with how long it may go without a finished
+  // run: a five-minute cron 30, a nightly one 26 h (1560). Only scheduled jobs and outside processes belong here:
+  // a trigger's silence says nothing (manifest.spec).
+  health: { jobs: Readonly<Record<string, HealthSpec>> };
+  // Keyed by switch: its row is `opsSwitch.${module.id}.${key}` (src/command-center/jobs.ts switchId).
+  switches: Record<string, SwitchSpec>;
   // Keyed by job: a run's job is `${module.id}.${key}`.
   jobs: Record<string, JobSpec>;
   // Every object field the module's jobs write. No event trigger may listen to one (manifest.spec).

@@ -29,7 +29,12 @@ export const posts = defineModule({
       },
     },
   },
-  health: { functions: [] },
+  health: { jobs: {} },
+  // The poster: off, a publish click is refused and the post goes back to a draft (post-publish's onPaused).
+  // post-upload only turns files into media and drafts inside Twenty; nothing of it leaves, so it has no switch.
+  switches: {
+    autoPosting: { label: 'النشر التلقائي', jobs: ['postPublish'] },
+  },
   // One run per listing upload or per published post, each its own card.
   jobs: {
     postUpload: job('رفع ملفات البوست', { function: LOGIC_FUNCTION_B99.postUpload }, { stop: true }),
