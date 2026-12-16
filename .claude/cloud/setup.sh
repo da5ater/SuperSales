@@ -20,9 +20,9 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = true ] && cd "$R" 2>/dev/null &&
     || { git merge --abort 2>/dev/null; echo "setup: merging origin/develop failed (conflict or git error); merge it by hand before other work."; }
 fi
 # Rules, skills, playbooks and the model sheet come from da5ater/claude-config, the same files the laptop uses.
-# claude-config-setup.sh clones it (public copy, no token) and runs its bootstrap.sh; this repo keeps no copy.
+# claude-config-setup.sh clones it (CONFIG_TOKEN) and runs its bootstrap.sh; this repo keeps no copy.
 if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
-  "$C/claude-config-setup.sh" || echo "setup: claude-config did not load: autopilot and the other skills are missing. Check the cloud environment's network access to github.com and restart the session."
+  "$C/claude-config-setup.sh" || echo "setup: claude-config did not load: autopilot and the other skills are missing. Set CONFIG_TOKEN in the cloud environment (read-only token for da5ater/claude-config) and restart the session."
   # The project's own autopilot settings file (traps cloud pieces add to it) is the one thing that stays in this repo.
   mkdir -p "$HOME/.claude/skills/autopilot/projects" 2>/dev/null
   for f in "$R"/.claude/skills/autopilot/projects/*.md; do ln -sf "$f" "$HOME/.claude/skills/autopilot/projects/$(basename "$f")"; done
