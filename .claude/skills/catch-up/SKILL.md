@@ -1,72 +1,91 @@
 ---
 name: catch-up
-description: Opens the latest alameen build as one guided tab per change, so Mohamed sees what agents built while he was away and what to critique. Use when the user types /catch-up or says "catch me up on the build", "open current build", "latest build", or "review the build". Also says how a piece writes its catch-up record in its PR body and how the page's notes become issues.
+description: "Mohamed's one way to review what agents built while he was away: every merged change has a card or a one-line skip in one ledger, cards open on the real app grouped by feature, and the reply carries what waits on him. Use for /catch-up, 'catch me up', 'what did we build', 'open the build', 'review the build'; also the last step of every autopilot piece and run, and how a piece writes its card."
 ---
 
 # Catch-up
 
-Agents build alameen alone. When Mohamed is free he runs `/ketchup-real` (the page plus the calls waiting on him, in pstack's ketchup shape) or `/catch-up` (the page alone): the latest build opens with one tab per change, each saying what changed, what to do, what he should see and why it matters. Page code is `page/` in this skill's folder; data is the state folder `STATE` (default `~/.claude/orchestrate/alameen/current`: `tabs.json`, `seen.json`, `notes/`, `run/`, `evidence/`, `shots/`).
+Agents build alone. Mohamed is the only reviewer of what they merge, often twenty changes at once, and he reads as product manager, designer and tester together. The card is how he does that. It tells him what the thing is, where it sits, what must exist first, what changed and why, the exact clicks, what he should see, and what else moves. He should never have to ask "what did we actually do here".
+
+This is the only skill for it. The old `ketchup-real`, pstack's `ketchup` for builds, and `ketchup-video` for builds are folded in here.
+
+## The ledger
+
+One log of review state per project, read and written the same way from any laptop, cloud session or agent. Per change: a card or a skip line, seen or not, his verdict (works, broken, note), his notes. A card he closed never comes back as new on any machine: the log only grows, and "seen" cannot be undone.
+
+```
+node bin/ledger.mjs status              # cards, new, skips, broken
+node bin/ledger.mjs card card.json      # add or replace a card
+node bin/ledger.mjs skip 143 "fix, no screen change"
+node bin/ledger.mjs seen|verdict|note <slug> ...
+```
+
+It is one branch, `catch-up-ledger`, of the Claude config repo (`da5ater/claude-config`), cloned to a cache folder, with one folder per project (`alameen/ledger/`). It is not in the project's repo: the project repo is not ours to write to. Each writer appends only to its own file, so two machines never edit the same line and there are no conflicts to resolve. `$CATCH_UP_BY` names the writer (default: the machine). Plain node and git, nothing else: Claude Code, Codex and T3 Code run the same commands.
+
+## The project settings file
+
+`.catch-up.json` in the project folder: repo, base branch, the date to count from, where the ledger lives, rules that skip upkeep, how to open the app. `projects/alameen/catch-up.json` is the example and the only place alameen is named. Without a file here or above the current folder, nothing runs.
 
 ## Open it
 
-1. Run `~/.claude/skills/autopilot/preflight.sh`. If it fails, wait; never start anyway.
-2. Run `page/open.sh` in the background and wait on its log for the line `is open` (about 5 minutes when develop moved, under a minute when not). If it prints `FAIL:`, report that line and do not open the page. It syncs the records from merged PRs first, so a gh failure only means the cached `tabs.json` is used.
-3. Open `http://localhost:3990/` in the browser pane. Do not click or sign in there; the page signs in by itself.
-4. Say how many changes are new (the page counts unopened ones; `seen.json` holds the opened ones). Then stop: Mohamed drives.
+The page shows the real running app, not a picture: for a project like alameen the latest `develop` built and seeded on this machine; for a project with a shared staging app (LMS, HRIS) that staging, through a proxy that refuses invites and SMS. The card sits beside it and each step moves the app to the right place. `.catch-up.json` says which: `page.open` (a script that starts the latest build) or `page.url` (a staging address).
 
-For HRIS (dopay People, shared staging, no local stack): `node page/server-hris.mjs` serves the page on 3992 and staging through a proxy on 3993 that refuses invite and SMS calls; records in `~/.claude/orchestrate/hris/current`. You sign in inside the frame yourself; nothing signs in automatically.
+1. Run the project's preflight if it has one.
+2. `node bin/export-state.mjs`, then the `page.open` script from the settings file, in the background. Wait for `is open`. If it prints `FAIL:`, say that line and stop.
+3. Open the page in the browser. Do not click or sign in; the page does.
+4. Say how many cards are new. Mohamed drives from there.
 
-Stop it with `page/close.sh` (`--wipe` also deletes the database). It stops itself after 60 minutes with no page activity.
+## The reply
 
-## Use it
+Voice and length are those of pstack's `ketchup` (read it once for the tone, never run it): plain words, short sentences, what changed for him and not how. In order:
 
-- Click a change, or press the arrow keys or the arrow buttons. Back and Forward move between tabs and the app follows.
-- Opened tabs stay in the list, ticked and dimmed.
-- The box under the card is for notes on what is wrong; they save to `notes/<piece>-<n>.md`.
-- `Copy all notes` makes one list. Paste it to the `sharpen` camp: each note becomes an issue in da5ater/alameen (see memory: ideas become issues there).
+1. One sentence: what waits on him, or that nothing does.
+2. The link to the page, how many cards are new, each in a few words. Never describe what a card says.
+3. One line for each thing from this chat not yet in the build, and where it stands.
+4. One line for work left that you can do yourself.
+5. The calls only he can make, in `ketchup`'s shape, with one more: **Decisions to check**. Give the count, and name only the ones that are costly to change: money rules, what outsiders see, data deleted or overwritten.
+6. One line for each merged change with no card and no skip. This should be empty. `node bin/check.mjs coverage` lists them.
 
-## Write the record (every piece)
+Without a page for the project, or when `open` fails, say so in one line and give the reply without it. Never switch to pstack's `ketchup` or `ketchup-video`: they ship with the pstack plugin and cannot be removed from here, but this skill replaces them for builds.
 
-A piece puts one fenced block in its PR body, written after the PR is ready and before it merges:
+## The card
 
-````
-```catch-up
-{ "piece": "B11", "pr": 129, "issue": 50, "title": "Reports slice 1: [[الفلوس]] and [[القمع]] report pages",
-  "merged_at": "2026-12-11T00:10:00Z",
-  "decisions": ["One plain line per call you made without asking."],
-  "tabs": [ { "label": "Money report",
-    "changed": "New [[الفلوس]] page: what buyers and sellers still owe you.",
-    "do": "Open [[الفلوس]] from the menu.",
-    "see": "Eight totals at the top: 58k still owed, 100k in deposits.",
-    "why": "You can see what is owed without opening every deal.",
-    "fits": "It adds up the deals' deposits and balances, so a deal you fix shows here the next time you open it.",
-    "path": "/page/{page:الفلوس}", "user": "mohamed@alameen.dev", "seed": "three seeded deals" } ] }
-```
-````
+A card is a journey, not a fact sheet. It starts at the beginning of the flow, where a person would start, and walks through the 5 or 6 connected places the feature touches, in the order they depend on each other. Nothing is explained from the middle: each step says where he is, what he does, what he sees, and what that means for the next step. Cards are grouped by feature and ordered by what depends on what, not one per PR in merge order. One card covers every PR of a feature that he would look at together. Every line of a card is run through `pstack:bro` before it is written: the way one person tells another. Fields:
 
-- **Journey (the end-to-end walk).** QA calls this an end-to-end scenario, a user journey, or an acceptance walkthrough (the automated version is an end-to-end test). A tab shows one change; the journey follows one real thing through the app from where it starts to where it ends, so he sees the change in context. The record gets `"journey": [ { "label", "do", "see", "means", "path"?, "user"?, "url"? } ]`, 2 to 5 steps, shown on the card as "Follow it through": one button per step that moves the app there, and under it, in the `/pstack:bro` voice, what to do, what you see, and what it means for the next step (what the app did behind the scenes). Take one story, such as a buyer who must sell first: mark the buyer, pick the seller she waits on, open the seller and see her waiting, then see what her money does to the matches. A step with no screen (a message arrives, a reminder is due) gives a `url` to evidence or just the text. A piece that really has one screen and no story writes `"journey_skip": "one plain reason"` instead. The linter requires one or the other on new records.
-- **Where this lives (`where`, required on new records).** Mohamed reads the card as the product manager, not the builder, and he is learning the app from it. Give the path to the place from the app's menu, every level named, e.g. `"[[الناس]] > one person > tab [[العميل]] > box [[نسخة الفانل]]"`. If the place sits inside another place, say what each outer place is for. A card that leaves him asking "what is this and where am I" failed even if every field is right (B6-call-fields, 2026-12-15: he could not tell [[العميل]] from [[الناس]]).
-- **Every app word gets a meaning.** Each `[[name]]` on a new record needs a one-line plain meaning in `$STATE/glossary.json` (`{ "name": "what it is and how it differs from the nearest look-alike" }`); the card lists them under "Words on this card" and the linter refuses a chip with no meaning. Two words that sound alike get meanings that say the difference.
-- **Say each fact once.** The journey and the tabs must not repeat each other (B8-73 and B6-64, 2026-12-15: three tabs and a three-step journey with the same words; he asked if he was going crazy). When the change is one story, write the story as the journey and keep only tabs for places the journey does not pass through. The linter flags a step whose `do` or `see` matches a tab's.
-- **Walk it before you show it.** Before the record merges, an agent does every `do` and every journey step in the real app, by hand through the UI, exactly as written: create, and also edit a record that already exists, and paste as well as type. A step that fails is a bug to fix first, never a tab (B6-64: editing an existing phone failed and copy said it did not copy; Mohamed found it, the agent should have).
-- **Waits.** When the result comes from a background job ("within 5 minutes", "every night"), the `do` says the wait and gives a way to see the result now (a run-now step or an evidence page). Otherwise he checks too early, sees nothing, and reads it as broken.
-- **Name the simpler way.** When the piece chose a background job, a worker or a cleanup over a simpler rule (a validation that stops the problem, a field computed from another), one `decisions` line says the simpler way and why it was not taken. "Why not just block it?" should never be his first question (B6-64).
-- **No side effects on people.** Walking a journey never sends a real email, SMS, invite or notification to anyone but Mohamed, or to a sink service that delivers nowhere. A project's own staging rules (no "Send invite", which test companies only, put back what you change) go on every card that comes near them, in the step's `do`.
-- One tab per thing Mohamed can open and see. `changed`, `do`, `see`, `why`, `fits` are required, and each one, plus every line of `decisions`, is written through `/pstack:bro`: the way one person tells another, short words, no internal names (widget, slice, manifest, seed, job). Each section has one job:
-  - `changed` (What changed): what is different for him now, in one sentence.
-  - `where` sits on the record, not the tab: see "Where this lives" above.
-  - `do` (What to do): the exact click or place to go, in order.
-  - `see` (What you should see): the exact thing to look at and where it sits on the screen, with the sample names and numbers, so he knows what "working" looks like.
-  - `why` (Why it matters): what he can do now that he could not before.
-  - `fits` (How it connects): the load-bearing part. Which other part of the app feeds this, which reads it, and what else moves when it changes or is wrong. One or two plain sentences. Shown only when present; the linter requires it on new records.
-  - `decisions` (Decisions made without you): the call in plain words and what it would cost to change later, so keep or change is a quick answer.
-  - Before the PR merges, read every section once as `/pstack:bro` would: any sentence a non-engineer would not say out loud gets rewritten.
-- Arabic only inside `[[...]]`, the exact name as it shows in the app. Any Arabic outside is an error. No `look_for`.
-- `path` and `user` follow `page/README.md` (`{view:name}` and `{page:name}` for ids that change, seeded records only). A piece with no screen uses `"url": "/evidence/<piece>/<file>"` instead of `path` and `user`.
-- Keys are `<piece>-<n>` (n = tab index, 1-based). Later PRs of the same piece add tabs after the old ones; never reorder or drop.
-- Check the record before merging: put it in a file, wrap it as `[ {…} ]`, run `node page/lint-tabs.mjs <file> --against $STATE/tabs.json` (`pr` and `merged_at` may be left out; sync fills them). Exit 1 prints one line per problem.
-- After the merge, the next `open.sh` (`page/sync-tabs.mjs`) reads merged PRs into develop whose body has the block and upserts by `pr` into `tabs.json`.
+| field | job |
+|---|---|
+| `what_is` | What this part of the app is, and how it differs from the part that looks most like it. |
+| `where` | The menu path, every level named: `[[الناس]] > one person > tab [[العميل]]`. |
+| `before` | What must exist before the clicks work, with the sample name to use. |
+| `changed` | What is different now and why, in two or three sentences. |
+| `steps` | The journey, 2 or more nodes in order: `{label, do, see, path?, user?}`. The exact click, and the exact thing to look for with sample names and numbers. The first step starts at the beginning of the flow. |
+| `moves` | What else moves when this changes or is wrong. |
+| `decisions` | Calls made without asking, and what it costs to change them. |
+| `words` | A plain meaning for every `[[name]]`, saying how it differs from its look-alike. |
 
-## Prove the page
+Say each fact once. Everything is written the way `pstack:bro` would say it: short words, no internal names (slice, manifest, seed, job, widget). Arabic only inside `[[...]]`, exactly as the app shows it. When the result comes from a background job, the step says the wait and a way to see it now. A step never sends a real email, SMS or invite to anyone but Mohamed.
 
-`STATE=<dir> VIEWER_PORT=<port> ~/.claude/skills/autopilot/heavy.sh node page/click-all.mjs` runs it headless: every tab opened, the card's four parts, chips, Back through all, ticks, notes. It restores `seen.json` and `notes/`. Test beside a live page on another port and a copy of the state folder.
+`node bin/check.mjs lint` fails on missing fields, Arabic outside the brackets, a `[[name]]` with no meaning, and a step that repeats `changed`. Cards imported from the old format are marked `legacy`, skipped by lint, and rewritten when someone touches them.
+
+**Walk it before you show it.** Before the card is written, an agent does every step in the real app, by hand through the UI, exactly as written: create, and also edit what already exists. A step that fails is a bug to fix first, never a card. Record it: `ledger.mjs walk <slug> ok <minutes>`.
+
+## Every piece ends with it
+
+A piece that changes what a person sees writes its card (or adds to its feature's card) and `ledger.mjs card`s it before it asks for his OK. A piece that changes nothing he sees writes one line: `ledger.mjs skip <pr> "<why>"`. Upkeep never gets a card, but it gets that line, so a missing one is never silent.
+
+This is a check, not a request. Autopilot runs `node bin/check.mjs gate --pr <n>` at the end of a piece and `gate --since <run start>` at the end of a run; both exit 1 with one line per PR that has neither a card nor a skip. On Claude Code a Stop hook runs the same gate whenever the project folder holds `.catch-up-run` (autopilot writes the run's start time into it) and blocks the stop up to three times. Codex and T3 Code have no such hook: they run the gate command, and a run is not done until it exits 0.
+
+## Notes become issues
+
+The box under a card, `ledger.mjs note`, keeps what he finds wrong. Paste the notes to pstack's `sharpen`: each becomes an issue in the project's repo.
+
+## Prove it
+
+`node bin/check.mjs coverage` (every merged product PR on a card or skip line), `lint`, and the page's own test `STATE=<dir> VIEWER_PORT=<port> page/click-all.mjs`. A card is proven when a fresh agent given only the card can say what the feature is, where it sits and what comes before it, and do the steps in the running app.
+
+## Why it is shaped like this
+
+- 2026-12-15, B6: he could not tell [[العميل]] from [[الناس]]. So `what_is` names the look-alike.
+- 2026-12-15: a card said "we fixed X by adding this property" with no whole picture. So `what_is`, `where` and `before` come first, and the order is fixed.
+- 2026-12-15, B8 and B6: three tabs and a three-step journey said the same thing. So each fact once, and the linter checks.
+- 2026-12-16: review state lived on one laptop, so the other showed everything as new, and most merged PRs had no card (measured 2026-12-16: 14 of 68 had one). So the ledger, the coverage check and the gate.

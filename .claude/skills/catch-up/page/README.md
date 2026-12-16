@@ -1,24 +1,11 @@
 # Catch-up page
 
-Code here, data in `STATE` (default `~/.claude/orchestrate/alameen/current`). See `../SKILL.md` for the workflow and the record shape.
+Code here. Data is the ledger (`../bin/ledger.mjs`); `../bin/export-state.mjs` writes it into `STATE` (`tabs.json`, `seen.json`, `glossary.json`, `keymap.json`) for the page, and the page writes seen and notes back to the ledger when `CATCH_UP_PROJECT` is set. See `../SKILL.md`.
 
-Scripts, all taking `STATE` and `VIEWER_PORT` (default 3990) from the environment:
-
-- `open.sh`: syncs records from merged PRs, runs the stack alameen-current (ports 3900-3999, worktree `.claude/worktrees/current`, develop's newest commit), serves the page. Reuses the stack when develop has not moved. `LOCK_WAIT=600` waits for another session's heavy job.
-- `close.sh [--wipe]`: stops the page and the stack.
-- `sync-tabs.mjs [--json file]`: upserts `catch-up` blocks of merged PRs into `STATE/tabs.json` by `pr`; it takes `STATE/tabs.lock` itself, the one lock for `tabs.json`. gh failing keeps the cache.
-- `lint-tabs.mjs [file] [--against old.json]`: checks records against the shape.
+- `server.mjs`: the page and its API (`/tabs.json`, `/seen/<key>`, `/notes/<key>`, `/open`, `/evidence/...`). The project's open script starts it.
+- `forms/`: three prototype card forms on sample data (`LEDGER=<dir> PORT=3200 node forms/server.mjs`). The page records minutes per card.
 - `click-all.mjs`: headless proof of the page.
-- `server.mjs`: the page and its API (`/tabs.json`, `/open`, `/seen`, `/notes/<key>`, `/evidence/...`).
+- `server-hris.mjs`, `server-dopay.mjs`: page variants for projects that use a shared staging app. Their settings go in that project's `.catch-up.json`.
+- The project's stack scripts live in `../projects/<name>/` (`open.sh`, `close.sh`, `catch-up.json`). Nothing in `bin/` or here names a project.
 
-## Tab paths
-
-- View and page ids change on every wipe, so a path names them: `{view:<view name>}` and `{page:<page layout name>}`, e.g. `/objects/companies?viewId={view:المكاتب}` or `/page/{page:اليوم}`. Record ids come from `alameen/dev/seed.mjs` (`a1a00000-...`).
-- `user` is any login in `alameen/dev/accounts.json` (mohamed@, dad@, verify@).
-- A tab can carry `"url": "/evidence/<piece>/<file>"` instead of `path`/`user` for a page kept under `STATE/evidence/`.
-
-## Page behaviour
-
-- Opening a tab pushes a history entry (`#<piece>-<n>`); Back and Forward move between tabs and the app frame follows. The frame is navigated with `location.replace` so the app's own loads do not add entries.
-- Opened tabs stay in the list, ticked and dimmed. Notes go to `notes/<key>.md`; "Copy all notes" makes one list.
-- A click inside the app adds history entries of its own: Back then steps through the app first.
+Tab paths: `{view:<view name>}` and `{page:<page layout name>}` stand for ids that change on every wipe. `user` is a login the project's accounts file knows. A step can carry `url: "/evidence/<file>"` instead of `path`/`user`.

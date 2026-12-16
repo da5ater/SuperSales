@@ -1,0 +1,324 @@
+[
+ {
+  "slug": "vivia-listing-media",
+  "feature": "Listing media and Vivia",
+  "draft": true,
+  "title": "Listing photos, videos, posts and the Vivia ready check",
+  "prs": [
+   92,
+   93
+  ],
+  "what_is": "Vivia is the assistant that answers buyers for you. It may only say what is safe to say. This part gives each listing its photos, videos, posts and questions in one place, and says whether the listing has enough for Vivia to answer from.",
+  "where": "[[العروض]] > one listing > tab [[فيفيا]]",
+  "before": [
+   "A listing with an area, price, size, rooms, floor, finishing and licence filled in. The sample flat listing has them."
+  ],
+  "changed": "Every listing has a [[فيفيا]] tab with its photos by shot, videos, posts and questions. Two new fields, [[جاهز لفيفيا]] and [[الناقص]], say if the listing is ready and what is missing. Private things (bottom price, owner, commission) are marked private and Vivia can never read them. Before this nobody could tell what Vivia knew about a listing.",
+  "steps": [
+   {
+    "do": "Open [[العروض]], click the sample flat listing, then the tab [[فيفيا]].",
+    "see": "Four empty boxes, one for each kind.",
+    "label": "Open العروض, click the sample flat"
+   },
+   {
+    "do": "Go back to the first tab and read [[جاهز لفيفيا]] and [[الناقص]].",
+    "see": "Not ready, and [[الناقص]] names what is missing: public photos for living room, kitchen, bath, view and building, one edited video, and a confirmation in the last 30 days.",
+    "label": "Go back to the first tab"
+   }
+  ],
+  "moves": [
+   "Readiness is worked out again when the listing, its property or a photo changes, and every night at 06:10.",
+   "The Today list of listings Vivia cannot answer from reads [[الناقص]]."
+  ],
+  "decisions": [
+   "Which fields Vivia may say is one typed list; a test fails when a private field appears in it."
+  ],
+  "words": {
+   "فيفيا": "The tab on a listing for what Vivia may say: photos, videos, posts, questions.",
+   "جاهز لفيفيا": "Yes when the listing has enough for Vivia to answer buyers.",
+   "الناقص": "What a listing still lacks before Vivia can answer from it.",
+   "العروض": "The list of listings you can sell or rent."
+  }
+ },
+ {
+  "slug": "offered-log",
+  "feature": "Leads and buyers",
+  "draft": true,
+  "title": "Never offer a buyer the same listing twice",
+  "prs": [
+   144
+  ],
+  "what_is": "A match says a listing fits a buyer's wish. An offer is when you actually sent it. This part keeps the log of offers, which buyer got which listing, when, and what they said.",
+  "where": "[[الترشيحات]] in the menu, after [[المكاتب]]. Also a tab on a listing and a table on a buyer's [[العميل]] tab.",
+  "before": [
+   "A buyer with a wish and a match to a listing. The sample buyer [[هالة (عينة)]] has one.",
+   "[[القرارات]] on [[اليوم]] shows the match as a decision to offer."
+  ],
+  "changed": "Pressing [[اتعرضت عليه]] on a match in [[القرارات]] now writes a line in [[الترشيحات]]: buyer, listing, day, and their answer. The match jobs plan around it, so the same listing is never matched to the same buyer again, even through a second wish.",
+  "steps": [
+   {
+    "do": "On [[اليوم]], in [[القرارات]], press [[اتعرضت عليه]] on a match.",
+    "see": "A new line in [[الترشيحات]] for that buyer and listing, answer [[لسه مردش]].",
+    "label": "On اليوم, in القرارات, press اتعرضت"
+   },
+   {
+    "do": "Open that buyer, tab [[العميل]], and look at the table [[اترشح له]].",
+    "see": "The listing you just offered is a row.",
+    "label": "Open that buyer, tab العميل, and"
+   }
+  ],
+  "moves": [
+   "Matching skips any buyer and listing pair already matched or offered, trashed matches included.",
+   "Changing a match to [[مهتم]] or [[مش مهتم]] updates the answer in the log."
+  ],
+  "decisions": [
+   "A line made by hand with New is named once its buyer and listing are set."
+  ],
+  "words": {
+   "الترشيحات": "The log of listings offered to buyers.",
+   "القرارات": "The ranked list on [[اليوم]] of calls only you can make.",
+   "اتعرضت عليه": "A match status: the listing was shown to the buyer.",
+   "اترشح له": "On a buyer: the listings offered to them.",
+   "العميل": "The tab on a person's page for lead details. Different from [[الناس]], the plain list.",
+   "مهتم": "Buyer answer: interested.",
+   "المكاتب": "The list of other real-estate offices.",
+   "اليوم": "Your daily page: what needs a call today.",
+   "لسه مردش": "Buyer answer: no reply yet.",
+   "هالة (عينة)": "A made-up buyer used to try things.",
+   "مش مهتم": "Buyer answer: not interested."
+  }
+ },
+ {
+  "slug": "offer-variables",
+  "feature": "Deals and fees",
+  "draft": true,
+  "title": "Offer variables: try one change at a time",
+  "prs": [
+   145
+  ],
+  "what_is": "A variable is one thing you change in your offer or your talk to see if it sells better, like a lower viewing fee. This part lets you list them and see which deals and calls each one touched.",
+  "where": "[[المتغيرات]] in the menu, after [[الصفقات]]. Also a tab on each deal and each call.",
+  "before": [
+   "A deal and a call to attach it to."
+  ],
+  "changed": "You can write a variable with a status, when you will keep it, when you will drop it and a check date. On a deal or a call, tab [[المتغيرات]], add the variables that were live. The variable's own page counts its deals and calls.",
+  "steps": [
+   {
+    "do": "Open [[المتغيرات]] and press New. Fill the name and set the status to [[بنجربه]].",
+    "see": "It shows in the view [[تحت التجربة]] with its check day.",
+    "label": "Open المتغيرات and press New"
+   },
+   {
+    "do": "Open a deal, tab [[المتغيرات]], press Add New and pick it.",
+    "see": "The variable page now lists that deal and the count goes up by one.",
+    "label": "Open a deal, tab المتغيرات, press"
+   }
+  ],
+  "moves": [
+   "A trashed deal stops counting within 5 minutes; Twenty's trash does not clean this up by itself."
+  ],
+  "decisions": [],
+  "words": {
+   "المتغيرات": "Things you change in the offer to see if it sells better.",
+   "الصفقات": "The list of deals.",
+   "بنجربه": "Status: under test now.",
+   "تحت التجربة": "View: variables under test, nearest check day first."
+  }
+ },
+ {
+  "slug": "group-posts",
+  "feature": "Facebook groups",
+  "draft": true,
+  "title": "Facebook group posts: sort, turn requests into wishes, nudge",
+  "prs": [
+   184,
+   189
+  ],
+  "what_is": "People post what they want in the Desouk Facebook groups. This part reads those posts, sorts each as request, listing, broker or noise, makes a wish from a request, and puts a nudge with a drafted reply on [[اليوم]].",
+  "where": "[[المجموعات]] and its posts in the menu, then a nudge on [[اليوم]].",
+  "before": [
+   "A group marked [[بنتابعه]] with a reply mode. The default is private messages only.",
+   "Your own machine on, because the watcher runs there."
+  ],
+  "changed": "A watcher opens each followed group on your machine, reads only the new posts, and sends them in. It never posts or likes. A sorter labels them (50 of 51 test posts right) and a request becomes a wish with no name or phone. The top matches come with a drafted reply.",
+  "steps": [
+   {
+    "do": "Mark a group [[بنتابعه]] and wait for the watcher run.",
+    "see": "Each new post shows with a label.",
+    "label": "Mark a group بنتابعه and wait"
+   },
+   {
+    "do": "Open a post labelled request.",
+    "see": "A linked wish with area, budget and type, and nothing personal.",
+    "label": "Open a post labelled request"
+   },
+   {
+    "do": "Open [[اليوم]].",
+    "see": "One more nudge, top matches under it, and a reply you can copy.",
+    "label": "Open اليوم"
+   }
+  ],
+  "moves": [
+   "The wish joins the normal match jobs, so it can appear in [[القرارات]].",
+   "Groups set to skip are never read."
+  ],
+  "decisions": [
+   "The default reply mode is private messages only."
+  ],
+  "words": {
+   "المجموعات": "The Facebook groups you follow.",
+   "بنتابعه": "A group the watcher reads.",
+   "اليوم": "Your daily page: what needs a call today.",
+   "القرارات": "The ranked list on [[اليوم]] of calls only you can make."
+  }
+ },
+ {
+  "slug": "running-now",
+  "feature": "Operations room",
+  "draft": true,
+  "title": "Running now: see and stop what the system is doing",
+  "prs": [
+   185
+  ],
+  "what_is": "[[اليوم]] is your daily page. This adds one more strip to it, [[شغال دلوقتي]], that lists every background job and lets you stop the ones that can stop.",
+  "where": "[[اليوم]] > strip [[شغال دلوقتي]]",
+  "before": [
+   "The app running with its background jobs on. Nothing else."
+  ],
+  "changed": "Each job has an Arabic name, a heartbeat and a stop button when it can stop. A new job that is not listed now fails the build, so the strip cannot go out of date.",
+  "steps": [
+   {
+    "do": "Open [[اليوم]] and find [[شغال دلوقتي]].",
+    "see": "A row per job with its last run time.",
+    "label": "Open اليوم and find شغال دلوقتي"
+   },
+   {
+    "do": "Press stop on a job that allows it.",
+    "see": "The row says stopped.",
+    "label": "Press stop on a job that"
+   }
+  ],
+  "moves": [
+   "Stopping a job stops the feature that depends on it, for example matching."
+  ],
+  "decisions": [],
+  "words": {
+   "شغال دلوقتي": "A strip on [[اليوم]] listing background jobs and their last run.",
+   "اليوم": "Your daily page: what needs a call today."
+  }
+ },
+ {
+  "slug": "roles",
+  "feature": "Workspace and roles",
+  "draft": true,
+  "title": "Roles: a salesperson menu and a partner menu",
+  "prs": [
+   186
+  ],
+  "what_is": "A role decides which menu and which data a person sees. Until now everyone saw everything. Now there is a salesperson role and a partner role.",
+  "where": "The menu and every page, as seen by each role. You stay the admin.",
+  "before": [
+   "Two test logins: one salesperson, one partner. They are in the sample accounts."
+  ],
+  "changed": "The salesperson loses deals, sightings and outreach, and cannot see owner money like bottom price or net to seller. The partner keeps deals and money. A test fails when a new money field is not classified.",
+  "steps": [
+   {
+    "do": "Sign in as the salesperson and open [[اليوم]].",
+    "see": "The page loads, and the menu has no deals.",
+    "label": "Sign in as the salesperson and"
+   },
+   {
+    "do": "Open a listing as the salesperson.",
+    "see": "No bottom price and no net to seller anywhere on it.",
+    "label": "Open a listing as the salesperson"
+   },
+   {
+    "do": "Sign in as the partner.",
+    "see": "Deals and [[الفلوس]] are in the menu.",
+    "label": "Sign in as the partner"
+   }
+  ],
+  "moves": [
+   "Every new object needs a row in the access table or the build fails.",
+   "A page that reads something a role cannot see now shows less instead of failing."
+  ],
+  "decisions": [],
+  "words": {
+   "اليوم": "Your daily page: what needs a call today.",
+   "الفلوس": "The report of what is owed and paid."
+  }
+ },
+ {
+  "slug": "today-lists",
+  "feature": "Operations room",
+  "draft": true,
+  "title": "Today: calls due and listings Vivia cannot answer from",
+  "prs": [
+   188
+  ],
+  "what_is": "[[اليوم]] is your daily page. Beside the ranked decisions it now has two plain lists.",
+  "where": "[[اليوم]], beside [[القرارات]]",
+  "before": [
+   "A lead with a follow-up due today or overdue, and a listing that is not ready for Vivia."
+  ],
+  "changed": "[[مكالمات النهارده]] lists who to call today, oldest follow-up first, without lost leads or spam. [[عروض ناقصها حاجة لفيفيا]] lists available listings Vivia cannot answer from, with what each lacks.",
+  "steps": [
+   {
+    "do": "Open [[اليوم]].",
+    "see": "Two tables next to [[القرارات]], which is now narrower.",
+    "label": "Open اليوم"
+   },
+   {
+    "do": "Click a name in [[مكالمات النهارده]].",
+    "see": "That lead opens.",
+    "label": "Click a name in مكالمات النهارده"
+   }
+  ],
+  "moves": [
+   "The second list reads the ready check from the Vivia part.",
+   "Each role sees only the rows it may read."
+  ],
+  "decisions": [],
+  "words": {
+   "اليوم": "Your daily page: what needs a call today.",
+   "القرارات": "The ranked list on [[اليوم]] of calls only you can make.",
+   "مكالمات النهارده": "Who to call today.",
+   "عروض ناقصها حاجة لفيفيا": "Listings Vivia cannot answer from yet."
+  }
+ },
+ {
+  "slug": "funnel-rates",
+  "feature": "Reports",
+  "draft": true,
+  "title": "Funnel rates: close rate and rate per step",
+  "prs": [
+   190
+  ],
+  "what_is": "[[القمع]] is the report of how leads move through stages. It showed counts only. It now also shows percentages.",
+  "where": "[[التقارير]] > [[القمع]] > the box under the two counts",
+  "before": [
+   "Calls with outcomes and people at different stages. The sample data has a few."
+  ],
+  "changed": "A new box shows the close rate on calls and, for buyers and sellers, how many moved from each stage to the next and the percent. Under 30 decided calls it says the number is still small.",
+  "steps": [
+   {
+    "do": "Open [[القمع]].",
+    "see": "Under the counts, the close rate line and two tables, buyers and sellers.",
+    "label": "Open القمع"
+   },
+   {
+    "do": "Sign in as a role that cannot read stages and open it again.",
+    "see": "The box says it cannot show rates.",
+    "label": "Sign in as a role that"
+   }
+  ],
+  "moves": [
+   "The numbers come from the same stages and outcomes the counts use, so fixing a stage changes both."
+  ],
+  "decisions": [],
+  "words": {
+   "القمع": "The report of how leads move from stage to stage.",
+   "التقارير": "The menu group of reports."
+  }
+ }
+]

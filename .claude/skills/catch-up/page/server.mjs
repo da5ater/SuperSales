@@ -109,9 +109,22 @@ const markSeen = (key) => {
   if (!seen[key]) {
     seen[key] = new Date().toISOString();
     writeFileSync(SEEN, `${JSON.stringify(seen, null, 2)}\n`);
+    toLedger('seen', key, (slug, keys) => keys.every((k) => seen[k]) && [slug]);
   }
   return seen;
 };
+// The ledger is the one record of review state (bin/ledger.mjs). When CATCH_UP_PROJECT is set, a card whose tabs are all
+// opened is written there as seen, and a note as a note, so every other machine sees it. keymap.json comes from bin/export-state.mjs.
+const LEDGER = join(HERE, '../bin/ledger.mjs');
+const keymap = () => { try { return JSON.parse(readFileSync(join(STATE, 'keymap.json'), 'utf8')); } catch { return {}; } };
+const toLedger = (kind, key, pick, text) => {
+  if (!process.env.CATCH_UP_PROJECT) return;
+  const km = keymap(); const slug = km[key]; if (!slug) return;
+  const keys = Object.keys(km).filter((k) => km[k] === slug);
+  if (!pick(slug, keys)) return;
+  spawn(process.execPath, [LEDGER, kind, slug, ...(text ? [text] : []), '--project', process.env.CATCH_UP_PROJECT], { detached: true, stdio: 'ignore' }).unref();
+};
+const noteTimers = new Map();
 
 // Idle auto-stop: the page pings while it is visible and focused (the app's frame counts as focus). No ping and no
 // request for IDLE_MINUTES stops the stack (close.sh) and this server, so a forgotten tab doesn't hold ~2 GB all day.
@@ -120,7 +133,7 @@ let lastActivity = Date.now();
 setInterval(() => {
   if (Date.now() - lastActivity < IDLE_MS) return;
   console.log(`${new Date().toISOString()} idle for ${IDLE_MS / 60_000} min: stopping the current-build stack`);
-  spawn(join(HERE, 'close.sh'), [], { detached: true, stdio: 'ignore' }).unref();
+  spawn(process.env.CLOSE_CMD ?? join(HERE, '../projects/alameen/close.sh'), [], { detached: true, stdio: 'ignore' }).unref();
   setTimeout(() => process.exit(0), 500);
 }, 30_000).unref();
 
@@ -159,7 +172,11 @@ createServer(async (req, res) => {
       const file = join(NOTES, `${key}.md`);
       if (req.method === 'PUT') {
         const text = await readBody(req);
-        if (text.trim()) writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
+        if (text.trim()) {
+          writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
+          clearTimeout(noteTimers.get(key)); // one ledger note per pause in typing, not one per keystroke
+          noteTimers.set(key, setTimeout(() => toLedger('note', key, () => true, text.trim()), 5000));
+        }
         else if (existsSync(file)) unlinkSync(file);
         return json(res, 200, { saved: true });
       }
