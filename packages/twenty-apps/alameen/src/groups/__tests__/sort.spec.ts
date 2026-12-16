@@ -17,6 +17,8 @@ describe('budget', () => {
     ['مليون و٢٠٠ ألف', 1_200_000],
     ['٣٠٠٠ في الشهر', 3_000],
     ['الميزانية ١٬٢٠٠٬٠٠٠', 1_200_000],
+    ['في حدود 5م؟', 5_000_000],
+    ['500ك؛ كاش', 500_000],
   ])('reads %s as %d', (text, want) => {
     expect(budget(text)).toEqual({ budgetMin: null, budgetMax: want });
   });
@@ -45,6 +47,18 @@ describe('areas', () => {
     const names = ['سوق (الخميس', 'ش. الجيش'];
     expect(areasIn('مطلوب محل في سوق (الخميس', names)).toEqual(['سوق (الخميس']);
     expect(areasIn('مطلوب محل في شX الجيش', names)).toEqual([]);
+  });
+
+  it('reads an area name that Arabic punctuation follows', () => {
+    const names = ['المنشية', 'دسوق'];
+    expect(areasIn('مطلوب شقة في المنشية؟', names)).toEqual(['المنشية']);
+    expect(areasIn('مطلوب شقة في المنشية، ميزانية ٢ مليون', names)).toEqual(['المنشية']);
+    expect(areasIn('عايز محل في دسوق؛ كاش', names)).toEqual(['دسوق']);
+    expect(areasIn('مطلوب شقة في المنشيةالجديدة', names)).toEqual([]);
+  });
+
+  it('gives a wish the area its name ends the question with', () => {
+    expect(sortByRules('مطلوب شقة في المنشية؟', ['المنشية']).wish?.areaNames).toEqual(['المنشية']);
   });
 });
 
