@@ -17,6 +17,9 @@ export const groups = defineModule({
   health: { functions: [LOGIC_FUNCTION_B15.groupSort] },
   jobs: {
     groupSort: job('ترتيب بوستات الجروبات', { function: LOGIC_FUNCTION_B15.groupSort }),
+    // The desktop's Facebook watcher (packages/alameen-desktop/jobs): a process, so it writes its own jobRun row
+    // through the API and looks for a stop between groups.
+    watcher: job('قراية الجروبات', { process: 'desktop-job:group-watcher.mjs' }, { stop: true, heartbeatSeconds: 60 }),
   },
   writes: [
     'group.*', // group-posts: a group's first post makes it
