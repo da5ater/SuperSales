@@ -1,5 +1,5 @@
 <!-- BEGIN claude-config baseline (generated; edit ~/claude-config, not this block) -->
-baseline-id: 766342d
+baseline-id: b45220b
 # Mohamed's agent instructions
 
 One file, shared by Claude Code, Codex and T3 Code (T3 Code runs those two). Tool names below are Claude Code's; use the nearest equivalent in another agent. Agent-only additions live in `codex/AGENTS.codex.md` and in `CLAUDE.md`.

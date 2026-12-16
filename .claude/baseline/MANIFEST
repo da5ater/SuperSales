@@ -1,6 +1,6 @@
-id 766342d
+id b45220b
 project alameen
-block	AGENTS.md	52598a3a386792ac4298819e509858945c64446aee3b6d76de89d85ee2250566
+block	AGENTS.md	8ef10fb1a4fe8868f67e6d44b631cae1612f8bd1b59fba81d7b44f882b956339
 block	.claude/CLAUDE.md	f8984a63f76604ba4122cf5e8fbc2aaa7701c4af8c5548ec8791387a114d0cfc
 link	.agents/skills	../.claude/skills
 file	.claude/baseline/bin/project-home.mjs	32bf5a2f876ed65cd1f42bea54ea5ad2c01f232497fd9c7839e0e839364b19ca
@@ -34,7 +34,7 @@ file	.claude/skills/autopilot/tests/proof-output.txt	56d4abc8a67b8a849cf13d557ca
 file	.claude/skills/autopilot/tests/run-proof.sh	61d26d29d3cb354bca55ae9f213bfbf882fc93f9286bc59414c11d388e32b012
 file	.claude/skills/autopilot/time-report.py	362f89a4b46df767d622567f5b8b132bf5bc96de2656b373319e2f20508b4931
 file	.claude/skills/autopilot/train.mjs	c5c7e446be5681006f9d362b2d320356478ae85a04798a6f1a1b82a2530d3bc8
-file	.claude/skills/autopilot/train.py	8e21e10333b372e09c800cf904d3c66836c7c40fb281111ee0bb7aaa470cd64d
+file	.claude/skills/autopilot/train.py	ea341c3819a2c2e09ce35c6733c12ef6607d9362ba317ec7115c4d01e8d99904
 file	.claude/skills/autopilot/wall-report.py	bfd16888e0c97a64d6e4a0200a46c81a535ac6cc5ef60a5effe318b2aff4b5ed
 file	.claude/skills/autopilot/warm.sh	b51abb2b293c87ed7963db109e4799b55bc1d0b18febfceb6e4e2d2092c89e94
 file	.claude/skills/brag-slim/SKILL.md	963dbdc5dc1ecba2d096e0bfe08edeaba85bab9520a84b6c57b633078382f832
