@@ -1,4 +1,4 @@
-# Reports: الفلوس and القمع (B11 slices 1 and 2)
+# Reports: الفلوس and القمع (B11 slices 1 to 3)
 
 Two standalone pages of the alameen app, built from Twenty's chart widgets; القمع also has one live widget (النسب) for the numbers a chart cannot divide.
 Steps live in `reports.mjs`.
@@ -8,6 +8,11 @@ Steps live in `reports.mjs`.
 - `money` الفلوس: eight sums over Deal (العمولة الباقية, المتوقع and اتحصّل per side, العربون, نصيب المكاتب
   الشريكة, نصيب الوسطاء), a bar of what is still owed per stage, a pie of deals per collection status and a
   line of commission payments per month. Fell-through deals are excluded from every Deal widget.
+- `monthly-target` الهدف الشهري on الفلوس (a front component over `POST /s/monthly-target`): this Cairo month's
+  commission payments against the MONTHLY_TARGET setting (EGP a month) and the pace it needs by today; this month's
+  live deals, their expected commission, booked and decided calls; and the target worked back into deals (at the
+  average expected commission of a live deal), booked calls (at bookings per deal so far) and decided calls (at the
+  close rate). Empty setting: the collected line alone, with a hint to set it.
 - `funnel` القمع: people per buyer stage and per seller stage (a bar each, in the select's order, empty
   stages left out), calls by outcome, all calls, viewings by status, viewings done, wishes per area and
   properties per area (bars biggest first, labelled by the area's name).
@@ -33,10 +38,11 @@ Steps live in `reports.mjs`.
   there, and the per-area bars are labelled by the area's name (cut short by Twenty to a few letters), never its id.
 - **Funnel rates.** `reports-funnel-rates`: open القمع; the النسب widget's close-rate line and the first buyer step
   row (advanced/reached and the whole percent) are what the API's counts give by the same rules.
-- `cleanup-reports` trashes the probes.
+- **Monthly target.** `reports-monthly-target`: sets MONTHLY_TARGET to 1,000,000, opens الفلوس; the headline is
+  this month's commission payments from the API over the same Cairo month and the deals row its live deals.
+- `cleanup-reports` trashes the probes and puts MONTHLY_TARGET back.
 
 ## Next slice
 
-Monthly
-target against actual (needs a target setting), per-ad report, the market note, who handled this lead
-(#111's Now list), money by month as expected against collected side by side.
+Per-ad report, the market note, who handled this lead (#111's Now list), money by month as expected against
+collected side by side.

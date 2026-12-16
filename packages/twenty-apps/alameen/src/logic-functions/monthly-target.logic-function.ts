@@ -1,0 +1,59 @@
+import { defineLogicFunction } from 'twenty-sdk/define';
+
+import { CALL, DEAL, DEAL_PAYMENT, LOGIC_FUNCTION } from 'src/ids';
+import { createApi, egpAmount, type Money } from 'src/jobs/api';
+import { countsFromGroups, type GroupRow, groupByQuery } from 'src/jobs/funnel-rates';
+import { cairoMonth, COMMISSION_PURPOSES, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
+import { mayRead, readViewerAccess } from 'src/roles/viewer';
+
+const OBJECTS = [DEAL.object, DEAL_PAYMENT.object, CALL.object];
+const FIELDS = [
+  { object: DEAL.object, field: DEAL.field.stage },
+  { object: DEAL.object, field: DEAL.field.agreedAt },
+  { object: DEAL.object, field: DEAL.field.buyerExpected },
+  { object: DEAL.object, field: DEAL.field.sellerExpected },
+  { object: DEAL_PAYMENT.object, field: DEAL_PAYMENT.field.purpose },
+  { object: DEAL_PAYMENT.object, field: DEAL_PAYMENT.field.amount },
+  { object: DEAL_PAYMENT.object, field: DEAL_PAYMENT.field.paidAt },
+  { object: CALL.object, field: CALL.field.outcome },
+  { object: CALL.object, field: CALL.field.calledAt },
+];
+
+const MONEY = '{ amountMicros currencyCode }';
+type DealRow = { agreedAt: string; buyerExpected: Money; sellerExpected: Money };
+
+// POST /s/monthly-target: الهدف الشهري on الفلوس, `{ report }`. Null for a caller whose role may not read deals,
+// payments or calls (the route runs with the caller's role).
+const handler = async () => {
+  const api = createApi();
+  if (!mayRead(await readViewerAccess(api), OBJECTS, FIELDS)) return { report: null };
+  const month = cairoMonth(new Date());
+  const inMonth = (field: string) => `${field}: { gte: "${month.start}", lt: "${month.end}" }`;
+  const [deals, payments, outcomes, monthCalls] = await Promise.all([
+    api.readAll<DealRow>('deals', `agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}`, '{ stage: { neq: FELL_THROUGH } }'),
+    api.readAll<{ amount: Money }>('dealPayments', `amount ${MONEY}`, `{ ${inMonth('paidAt')}, purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
+    api.gql<{ callsGroupBy: GroupRow[] }>(groupByQuery('calls', 'outcome')),
+    api.readAll<{ outcome: string | null }>('calls', 'outcome', `{ ${inMonth('calledAt')} }`),
+  ]);
+  const monthOutcomes: Record<string, number> = {};
+  for (const { outcome } of monthCalls) if (outcome) monthOutcomes[outcome] = (monthOutcomes[outcome] ?? 0) + 1;
+  return {
+    report: monthlyTargetReport({
+      target: monthlyTarget(process.env.MONTHLY_TARGET),
+      month,
+      deals: deals.map((deal) => ({ agreedAt: deal.agreedAt, expected: (egpAmount(deal.buyerExpected) ?? 0) + (egpAmount(deal.sellerExpected) ?? 0) })),
+      monthCollected: payments.reduce((sum, payment) => sum + (egpAmount(payment.amount) ?? 0), 0),
+      outcomes: countsFromGroups(outcomes.callsGroupBy ?? []),
+      monthOutcomes,
+    }),
+  };
+};
+
+export default defineLogicFunction({
+  universalIdentifier: LOGIC_FUNCTION.monthlyTarget,
+  name: 'monthly-target',
+  description: 'The الهدف الشهري widget on الفلوس: this month against the commission target, and the deals and calls it takes',
+  timeoutSeconds: 30,
+  handler,
+  httpRouteTriggerSettings: { path: '/monthly-target', httpMethod: 'POST', isAuthRequired: true },
+});

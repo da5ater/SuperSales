@@ -292,6 +292,7 @@ export const LOGIC_FUNCTION = {
   newListingsSeen: uid('logicFunction.newListingsSeen'),
   buyersWaiting: uid('logicFunction.buyersWaiting'),
   funnelRates: uid('logicFunction.funnelRates'),
+  monthlyTarget: uid('logicFunction.monthlyTarget'),
 };
 
 // The القرارات front component on اليوم.
@@ -306,6 +307,9 @@ export const SEEN_BY_FRONT_COMPONENT = uid('frontComponent.seenBy');
 
 // The النسب widget on القمع: close rate and rate per step.
 export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
+
+// The الهدف الشهري widget on الفلوس: this month against the commission target.
+export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
 
 // #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
 export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');

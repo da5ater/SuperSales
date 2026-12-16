@@ -25,6 +25,20 @@ const SUMS = {
   'اتحصّل من البايعين': 'sellerCollected',
   'نصيب الوسطاء': 'realtorShareAmount',
 };
+// This month in Cairo time as UTC instants, the way src/jobs/monthly-target.ts cuts it.
+const cairoWall = (instant) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    .formatToParts(new Date(instant)).map((part) => [part.type, Number(part.value)]));
+  return { year: p.year, month: p.month, asUtc: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) };
+};
+const cairoMonthStart = (year, month) => {
+  const guess = Date.UTC(year, month - 1, 1);
+  return new Date(guess - (cairoWall(guess).asUtc - guess)).toISOString();
+};
+const cairoMonth = (now) => {
+  const { year, month } = cairoWall(now.getTime());
+  return { start: cairoMonthStart(year, month), end: month === 12 ? cairoMonthStart(year + 1, 1) : cairoMonthStart(year, month + 1) };
+};
 const sumField = (field) => `sum${field[0].toUpperCase()}${field.slice(1)}AmountMicros`;
 
 export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -36,7 +50,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     deposit: `عربون صفقة وقعت تجربة ${run}`,
   };
   const ids = { deal: null };
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
   // The eight sums over deals that did not fall through, in pounds (null when no deal has the field).
@@ -46,6 +60,18 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       const micros = deals[sumField(field)];
       return [title, micros === null ? null : micros / 1e6];
     }));
+  };
+  // MONTHLY_TARGET is set for the monthly-target step and put back by cleanup-reports.
+  const target = { appId: null, saved: undefined };
+  const setTarget = async (value) => {
+    target.appId ??= (await metadata(OURS, '{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين').id;
+    if (target.saved === undefined) {
+      const { applicationVariables } = (await metadata(OURS, `{ findOneApplication(id: "${target.appId}") { applicationVariables { key value } } }`)).findOneApplication;
+      target.saved = applicationVariables.find((v) => v.key === 'MONTHLY_TARGET')?.value ?? '';
+    }
+    await metadata(OURS, 'mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }', { k: 'MONTHLY_TARGET', v: value, a: target.appId });
+    // The worker memoizes the workspace's variables for 10 s.
+    await new Promise((resolve) => setTimeout(resolve, 11_000));
   };
   const count = async (plural, filter = '') => (await gql(`{ ${plural}${filter ? `(filter: ${filter})` : ''} { totalCount } }`))[plural].totalCount;
   const dealMoney = async () => {
@@ -79,6 +105,10 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
 
   const removeProbes = async () => {
+    if (target.saved !== undefined) {
+      await setTarget(target.saved);
+      target.saved = undefined;
+    }
     const remove = async (plural, Plural, names) => {
       const { [plural]: found } = await gql(`{ ${plural}(filter: { name: { in: ${JSON.stringify(names)} }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
       const live = found.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
@@ -190,6 +220,29 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           throw new Error(`the first buyer step reads ${JSON.stringify(cells)}; the API counts ${want.join(' ')}`);
         }
         await shot(page, 'reports-funnel-rates');
+      },
+    },
+    {
+      // الهدف الشهري on الفلوس, with MONTHLY_TARGET set: the collected line is this Cairo month's commission
+      // payments and the deals row its live deals, both counted through the API by the same month bounds.
+      name: 'reports-monthly-target',
+      async run({ page }) {
+        await setTarget('1000000');
+        const { start, end } = cairoMonth(new Date());
+        const range = (field) => `${field}: { gte: "${start}", lt: "${end}" }`;
+        const { dealPayments } = await gql(`{ dealPayments(filter: { ${range('paidAt')}, purpose: { in: [BUYER_COMMISSION, SELLER_COMMISSION] } }) { sumAmountAmountMicros } }`);
+        const collected = Math.round((dealPayments.sumAmountAmountMicros ?? 0) / 1e6);
+        const deals = await count('deals', `{ ${range('agreedAt')}, stage: { neq: FELL_THROUGH } }`);
+
+        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await page.getByTestId('monthly-target').scrollIntoViewIfNeeded();
+        const headline = `اتحصّل ${collected.toLocaleString('en-US')} ج من 1,000,000 ج (${Math.round(collected / 10_000)}%)`;
+        await page.getByTestId('monthly-target-headline').getByText(headline).waitFor({ timeout: 15_000 }).catch(async () => {
+          throw new Error(`the headline reads ${JSON.stringify(await page.getByTestId('monthly-target').innerText())}; the API gives ${headline}`);
+        });
+        const cells = (await page.getByTestId('monthly-target-deals').locator('span').allInnerTexts()).map((t) => t.trim());
+        if (cells[1] !== String(deals)) throw new Error(`صفقات اتفقنا عليها reads ${cells[1]}; the API counts ${deals} live deals agreed this month`);
+        await shot(page, 'reports-monthly-target');
       },
     },
     {
