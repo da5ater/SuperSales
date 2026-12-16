@@ -132,7 +132,8 @@ stop_service() {
 #  - the tree of packages/, tracked changes and the contents of untracked files, leaving out the sibling app that
 #    build does not use (front never reads server, server never reads front) and packages/twenty-apps, which
 #    neither build reads (no nx project there, none in either build's dependency graph). Our alameen app lives
-#    there and ships through alameen/dev/app.sh, not through these builds.
+#    there and ships through alameen/dev/app.sh, not through these builds. packages/alameen-desktop is left out
+#    for the same reason: a standalone package (its own package.json and yarn.lock), in no nx graph.
 #  - the root files that decide what gets installed and how nx and tsc build: package.json, yarn.lock, nx.json,
 #    tsconfig.base.json, .yarnrc.yml, .nvmrc and .yarn/patches.
 #  - the node major version and CPU architecture (major only: CI, cloud sessions and laptops run different 24.x
@@ -144,8 +145,8 @@ stop_service() {
 # The shared build cache (build-cache.sh) keys on this: equal stamps must mean equal build output.
 src_stamp() {
   local skip="twenty-front"; [ "$1" = front ] && skip="twenty-server"
-  local spec=(packages ":(exclude)packages/$skip" ":(exclude)packages/twenty-apps")
-  { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -Ev "[[:space:]]packages/($skip|twenty-apps)$"
+  local spec=(packages ":(exclude)packages/$skip" ":(exclude)packages/twenty-apps" ":(exclude)packages/alameen-desktop")
+  { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -Ev "[[:space:]]packages/($skip|twenty-apps|alameen-desktop)$"
     git -C "$REPO_ROOT" diff HEAD -- "${spec[@]}"
     git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum)
     (cd "$REPO_ROOT" && for f in package.json yarn.lock nx.json tsconfig.base.json .yarnrc.yml .nvmrc .yarn/patches/*; do
