@@ -1,8 +1,8 @@
 // Steps for the realtor line (features/realtor-line.md, B18 #90): a stand-in WhatsApp Graph API on a free local port
 // records each reply, the WA_* variables point the app at it, and signed webhook bodies go to /s/realtor-line with no
 // Twenty token, as Meta sends them. Probe rows (two realtors, an owner, a buyer, an area, three flats, one wish) carry
-// the run's stamp and +2010999900 8x phones; cleanup destroys them, their matches and events, and puts the
-// variables back.
+// the run's stamp and +2010999900 8x phones; slice 2's steps add a flat by text, which makes an owner (…84), a
+// property and a listing. Cleanup destroys all of them, their matches and events, and puts the variables back.
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 
@@ -16,7 +16,7 @@ const MASK = '********';
 const APP_URL = 'http://verify.local';
 const VARIABLES = ['WA_REALTOR_PHONE_NUMBER_ID', 'WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'WA_GRAPH_URL', 'APP_URL'];
 const SECRETS = ['WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN'];
-const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083' };
+const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083', newOwner: '1099990084' };
 
 // Records every POST /<phoneNumberId>/messages.
 const startFakeGraph = async () => {
@@ -79,7 +79,7 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
   const post = async (from, text, messageId, secret = SECRET) => {
     const body = JSON.stringify({
       object: 'whatsapp_business_account',
-      entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, messages: [{ id: messageId, from, timestamp: '1', type: 'text', text: { body: text } }] } }] }],
+      entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, messages: [{ id: messageId, from, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: text } }] } }] }],
     });
     const signature = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
     const res = await fetch(`${SERVER}/s/realtor-line`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }, body });
@@ -98,22 +98,41 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
   const blockOf = (body, listing) => body.split('\n• ').find((block) => block.includes(listing)) ?? '';
   const message = (prefix) => `wamid.verify${run}${prefix}`;
 
+  // The listing a reply links to.
+  const linkedListing = (body) => body.match(/\/object\/listing\/([0-9a-f-]{36})/)?.[1] ?? null;
+  // Ali's message, and the reply the fake got for it.
+  const say = async (text, key) => {
+    const before = made.graph.sent.length;
+    const answer = await post(`20${PHONES.ali}`, text, message(key));
+    if (answer.answered !== 1 || made.graph.sent.length !== before + 1) throw new Error(`"${text}" answered ${JSON.stringify(answer)}`);
+    return made.graph.sent.at(-1).text.body;
+  };
+  const NEW_OWNER = `مالك جديد ${run}`;
+  // The opening, two more messages and the owner: 200 m², 4 rooms, so none of the probe flats (100 m², 3) is the same.
+  const sendFlat = async (prefix) => {
+    await say(`عندي شقة للبيع في ${area} ٢٠٠م ٤ أوض`, `${prefix}1`);
+    await say('الدور التاني لوكس مرخصة', `${prefix}2`);
+    await say('ب ٣ مليون', `${prefix}3`);
+    return say(`المالك ${NEW_OWNER} ٠${PHONES.newOwner}`, `${prefix}4`);
+  };
+
   const removeProbes = async () => {
-    const listings = ['cheapAli', 'cheapBadr', 'dear'].map((k) => ids[k]).filter(Boolean);
-    const people = ['ali', 'badr', 'owner', 'buyer'].map((k) => ids[k]).filter(Boolean);
+    const listings = ['cheapAli', 'cheapBadr', 'dear', 'added'].map((k) => ids[k]).filter(Boolean);
+    const people = ['ali', 'badr', 'owner', 'buyer', 'addedOwner'].map((k) => ids[k]).filter(Boolean);
     const destroy = (plural, field, values) => (values.length ? gql(`mutation { destroy${plural}(filter: { ${field}: { in: ${JSON.stringify(values)} } }) { id } }`) : null);
     // Events first, while their person and listing links still point at the probes; again at the end for late ones.
-    const about = [...people, ...listings, ids.wish, ids.area].filter(Boolean);
+    const about = [...people, ...listings, ids.addedProperty, ids.wish, ids.area].filter(Boolean);
     const destroyEvents = () =>
       about.length ? gql(`mutation { destroyOpsEvents(filter: { or: [${['subjectId', 'personId', 'listingId'].map((f) => `{ ${f}: { in: ${JSON.stringify(about)} } }`).join(', ')}] }) { id } }`) : null;
     try {
       await destroyEvents();
       await destroy('Matches', 'buyerId', people);
+      await destroy('Matches', 'listingId', listings);
       await destroy('WishAreas', 'wishId', ids.wish ? [ids.wish] : []);
       await destroy('Wishes', 'id', ids.wish ? [ids.wish] : []);
       await destroy('ListingSeens', 'listingId', listings);
       await destroy('Listings', 'id', listings);
-      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty'].map((k) => ids[k]).filter(Boolean));
+      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty', 'addedProperty'].map((k) => ids[k]).filter(Boolean));
       await destroy('People', 'id', people);
       await destroy('Areas', 'id', ids.area ? [ids.area] : []);
       await destroyEvents();
@@ -202,14 +221,48 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
         },
       },
       {
+        // Slice 2: a flat over four messages, the card, then تمام: one AVAILABLE listing sourced by Ali with an owner,
+        // and nothing of the owner in any reply.
+        name: 'realtor-line-intake',
+        async run() {
+          const card = await sendFlat('add');
+          if (!card.includes('ملخص العرض')) throw new Error(`no summary card after the owner's phone: ${card}`);
+          const done = await say('تمام', 'add5');
+          ids.added = linkedListing(done);
+          if (!done.startsWith('نزلت العرض') || !ids.added) throw new Error(`تمام answered: ${done}`);
+          const listing = (await gql(`{ listings(filter: { id: { eq: "${ids.added}" } }) { edges { node { id status sourcedById ownerId propertyId } } } }`)).listings.edges[0]?.node;
+          if (listing) Object.assign(ids, { addedOwner: listing.ownerId, addedProperty: listing.propertyId });
+          if (!listing || listing.status !== 'AVAILABLE' || listing.sourcedById !== ids.ali || !listing.ownerId) throw new Error(`the listing reads ${JSON.stringify(listing)}`);
+          const replies = made.graph.sent.slice(-5).map((reply) => reply.text.body).join('\n');
+          const leaked = leaks(replies, 'newOwner', NEW_OWNER);
+          if (leaked.length) throw new Error(`the owner leaked into a reply (${leaked}): ${replies}`);
+        },
+      },
+      {
+        // The same flat again is asked about ("same one?") with a link to the listing just made; أيوه closes it.
+        name: 'realtor-line-intake-duplicate',
+        async run() {
+          const asked = await sendFlat('dup');
+          if (!asked.includes('هي دي نفس الشقة؟') || linkedListing(asked) !== ids.added) throw new Error(`the same flat again answered: ${asked}`);
+          if (leaks(asked, 'newOwner', NEW_OWNER).length) throw new Error(`"same one?" names the owner: ${asked}`);
+          const closed = await say('أيوه', 'dup5');
+          if (!closed.includes('عندنا بالفعل')) throw new Error(`أيوه answered: ${closed}`);
+          const count = (await gql(`{ listings(filter: { sourcedById: { eq: "${ids.ali}" } }) { totalCount } }`)).listings.totalCount;
+          if (count !== 3) throw new Error(`Ali has ${count} listings, expected his two probes and the one added`);
+        },
+      },
+      {
         name: 'cleanup-realtor-line',
         async run() {
-          const people = [ids.ali, ids.badr];
+          const people = [ids.ali, ids.badr, ids.addedOwner].filter(Boolean);
+          const listings = [ids.added].filter(Boolean);
           await removeProbes();
           const left = (await gql(`{ people(filter: { id: { in: ${JSON.stringify(people)} } }) { edges { node { id } } } }`)).people.edges;
           if (left.length) throw new Error('probe people are left after cleanup');
-          const events = (await gql(`{ opsEvents(filter: { subjectId: { in: ${JSON.stringify(people)} } }) { edges { node { id } } } }`)).opsEvents.edges;
+          const events = (await gql(`{ opsEvents(filter: { subjectId: { in: ${JSON.stringify([...people, ...listings])} } }) { edges { node { id } } } }`)).opsEvents.edges;
           if (events.length) throw new Error(`${events.length} probe events are left after cleanup`);
+          const rows = listings.length ? (await gql(`{ listings(filter: { id: { in: ${JSON.stringify(listings)} } }) { totalCount } }`)).listings.totalCount : 0;
+          if (rows) throw new Error('the added listing is left after cleanup');
         },
       },
     ],
@@ -225,7 +278,7 @@ export const group = {
   scope: [
     { glob: 'packages/twenty-apps/alameen/src/realtor-line/**', why: 'the line: webhook, parser, tools, replies' },
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/realtor-line*.ts', why: 'the two routes' },
-    { glob: 'packages/twenty-apps/alameen/src/command-center/modules/realtor.module.ts', why: 'the asked event' },
+    { glob: 'packages/twenty-apps/alameen/src/command-center/modules/realtor.module.ts', why: 'the asked, intake and listed events' },
     { glob: 'packages/twenty-apps/alameen/src/groups/{rules,sort}.ts', why: 'the phrase rules the question parser reuses' },
     { glob: 'packages/twenty-apps/alameen/src/jobs/{phone,market}.ts', why: 'the phone key that finds the realtor; the rules\' land units' },
     { glob: 'packages/twenty-apps/alameen/src/objects/property.object.ts', why: 'the property type labels on the cards' },
