@@ -1,11 +1,12 @@
 import { definePageLayout, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { DECISIONS_FRONT_COMPONENT, NEW_LISTINGS_FRONT_COMPONENT, OPS_EVENT, RUNNING_NOW_FRONT_COMPONENT, TODAY, uid } from 'src/ids';
+import { DECISIONS_FRONT_COMPONENT, HEALTH_FRONT_COMPONENT, NEW_LISTINGS_FRONT_COMPONENT, OPS_EVENT, RUNNING_NOW_FRONT_COMPONENT, TODAY, uid } from 'src/ids';
 import { PULSE_VIEW } from 'src/views/pulse.view';
 
-// اليوم: a standalone page (/page/<id>), first in the menu, opened by the desktop shell (B4) at start. Four
+// اليوم: a standalone page (/page/<id>), first in the menu, opened by the desktop shell (B4) at start. Five
 // widgets, top to bottom: جديد (listings from the last 48 h this user has not opened), شغال دلوقتي (the background
-// job runs going on now, src/running), القرارات (every module's
+// job runs going on now, src/running), صحة الأقسام (whether each module ran lately, and its kill switches,
+// src/health), القرارات (every module's
 // open decisions in one ranked list, src/decisions) and النبض (the event feed). A new kind of decision is an
 // entry in a module's `decisions`, never a widget here.
 export default definePageLayout({
@@ -35,10 +36,17 @@ export default definePageLayout({
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: RUNNING_NOW_FRONT_COMPONENT } as never,
         },
         {
+          universalIdentifier: uid('pageLayout.today.widget.health'),
+          title: 'صحة الأقسام',
+          type: 'FRONT_COMPONENT',
+          gridPosition: { row: 11, column: 0, rowSpan: 8, columnSpan: 12 },
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: HEALTH_FRONT_COMPONENT } as never,
+        },
+        {
           universalIdentifier: uid('pageLayout.today.widget.decisions'),
           title: 'القرارات',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 11, column: 0, rowSpan: 18, columnSpan: 12 },
+          gridPosition: { row: 19, column: 0, rowSpan: 18, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: DECISIONS_FRONT_COMPONENT } as never,
         },
         {
@@ -46,7 +54,7 @@ export default definePageLayout({
           title: 'النبض',
           type: 'RECORD_TABLE',
           objectUniversalIdentifier: OPS_EVENT.object,
-          gridPosition: { row: 29, column: 0, rowSpan: 16, columnSpan: 12 },
+          gridPosition: { row: 37, column: 0, rowSpan: 16, columnSpan: 12 },
           // A RECORD_TABLE names its view by viewId (a universal id), like a FIELD widget.
           configuration: { configurationType: 'RECORD_TABLE', viewId: PULSE_VIEW } as never,
         },

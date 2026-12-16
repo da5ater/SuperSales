@@ -5,8 +5,8 @@ import { appBuild } from 'twenty-sdk/cli';
 import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { type Reaction } from 'src/command-center/contract';
-import { allJobs, type LoadedFunction, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
+import { type JobSpec, type ModuleContract, type Reaction } from 'src/command-center/contract';
+import { allJobs, contractProblems, type LoadedFunction, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
 import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
 import { APP_OBJECTS, MARKET, REPORTS, ROLE, uid } from 'src/ids';
@@ -418,14 +418,27 @@ describe('command center events', () => {
     expect(missing).toEqual([]);
   });
 
-  // Slice 4 reads a module as dead when a health function has not run lately, so only functions on a schedule
-  // belong there, and every one of them belongs to some module.
-  it('checks the health of exactly the app\'s scheduled functions', () => {
-    const scheduled = manifest.logicFunctions.filter((f) => f.cronTriggerSettings).map((f) => f.universalIdentifier);
-    const health = MODULES.flatMap((module) => module.health.functions);
+  // صحة الأقسام reads a module as late when a health job has not finished lately, so only jobs on a schedule (and
+  // the outside processes) belong there, every scheduled function belongs to one, and each may be quiet for as long
+  // as its cron says: every five minutes 30 minutes, nightly 26 hours.
+  it('checks the health of exactly the app\'s scheduled functions, each as quiet as its cron allows', () => {
+    const scheduled = manifest.logicFunctions.filter((f) => f.cronTriggerSettings);
+    const health = MODULES.flatMap((module: ModuleContract) =>
+      Object.entries(module.health.jobs).map(([key, spec]) => ({ ref: `${module.id}.${key}`, job: module.jobs[key] as JobSpec | undefined, ...spec })),
+    );
+    const functions = health.flatMap(({ job }) => (job && 'function' in job.runs ? [job.runs.function] : []));
+    const quietFor = (pattern: string) => (pattern.split(' ')[0].endsWith('/5') ? 30 : /^\d+ \d+ \* \* \*$/.test(pattern) ? 1560 : null);
 
     expect(scheduled.length).toBeGreaterThan(0);
-    expect([...health].sort()).toEqual([...scheduled].sort());
+    expect([...functions].sort()).toEqual(scheduled.map((f) => f.universalIdentifier).sort());
+    const wrong = health.flatMap(({ ref, job, quietMinutes }) => {
+      if (!job || !('function' in job.runs)) return [];
+      const id = job.runs.function;
+      const pattern = (scheduled.find((f) => f.universalIdentifier === id)?.cronTriggerSettings as { pattern: string } | undefined)?.pattern ?? '';
+      return quietFor(pattern) === quietMinutes ? [] : [`${ref}: ${pattern} -> ${quietMinutes}`];
+    });
+    expect(wrong).toEqual([]);
+    expect(contractProblems(MODULES)).toEqual([]);
   });
 
   // شغال دلوقتي names and stops runs by their job, so a background function or process outside every module's
@@ -570,17 +583,17 @@ describe('pulse audience', () => {
     for (const a of MODULES) for (const b of MODULES) if (a !== b) expect(b.id.includes(a.id), `${b.id} contains ${a.id}`).toBe(false);
   });
 
-  it('puts النبض under القرارات on اليوم, and جديد then شغال دلوقتي above them', () => {
+  it('puts النبض under القرارات on اليوم, and جديد, شغال دلوقتي then صحة الأقسام above them', () => {
     const today = (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!;
     const widgets = (today.tabs ?? []).flatMap((tab) => tab.widgets ?? []);
     const order = [...widgets].sort((a, b) => a.gridPosition!.row - b.gridPosition!.row).map((w) => w.title);
 
-    expect(order).toEqual(['جديد', 'شغال دلوقتي', 'القرارات', 'النبض']);
+    expect(order).toEqual(['جديد', 'شغال دلوقتي', 'صحة الأقسام', 'القرارات', 'النبض']);
   });
 });
 
 // Plural object names in mutations, back to the singular the writes list uses.
-const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal', jobRuns: 'jobRun' };
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal', jobRuns: 'jobRun', opsSwitches: 'opsSwitch' };
 
 
 // #82: the team's roles (src/roles). Permissions are the one place a mistake leaks money, so each rule of the design

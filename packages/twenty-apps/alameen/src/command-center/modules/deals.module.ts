@@ -14,7 +14,8 @@ export const deals = defineModule({
   commands: {},
   decisions: {},
   reactions: {},
-  health: { functions: [LOGIC_FUNCTION.dealMoney, LOGIC_FUNCTION_B12.variableRows] },
+  health: { jobs: { dealMoney: { quietMinutes: 30 }, variableRows: { quietMinutes: 30 } } },
+  switches: {},
   jobs: {
     dealMoney: job('حسابات فلوس الصفقات', { function: LOGIC_FUNCTION.dealMoney }),
     variableRows: job('متغيرات الصفقات والمكالمات', { function: LOGIC_FUNCTION_B12.variableRows }),

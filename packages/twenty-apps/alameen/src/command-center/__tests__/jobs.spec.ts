@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { defineModule, job } from 'src/command-center/contract';
-import { jobSpec, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
+import { contractProblems, jobSpec, switchesCovering, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
 import { discoverProcesses } from 'src/command-center/processes';
 import { trackedFunction, trackedJobOf } from 'src/running/track';
 
-const blank = { label: 'تجربة', pulse: 'private', events: {}, commands: {}, decisions: {}, reactions: {}, health: { functions: [] }, writes: [] } as const;
+const blank = { label: 'تجربة', pulse: 'private', events: {}, commands: {}, decisions: {}, reactions: {}, health: { jobs: {} }, switches: {}, writes: [] } as const;
 const known = defineModule({
   ...blank,
   id: 'known',
@@ -102,5 +102,27 @@ describe('background jobs check', () => {
   it('finds a job by its module.key, and null for one no module declares', () => {
     expect(jobSpec([known], 'known.nightly')).toMatchObject({ label: 'بالليل', stop: true, heartbeatSeconds: 30 });
     expect(jobSpec([known], 'known.gone')).toBeNull();
+  });
+});
+
+describe('health and switch keys', () => {
+  it('passes when every health and switch key names a job of its own module, and each switch job is a function', () => {
+    const fine = defineModule({ ...known, health: { jobs: { nightly: { quietMinutes: 1560 }, backup: { quietMinutes: 1560 } } }, switches: { all: { label: 'الكل', jobs: ['nightly'] } } });
+    expect(contractProblems([fine])).toEqual([]);
+    expect(switchesCovering(fine, 'nightly').map((s) => s.ref)).toEqual(['known.all']);
+    expect(switchesCovering(fine, 'backup')).toEqual([]);
+  });
+
+  it('catches a health key, a switch job of another module, and a switch over a process', () => {
+    const wrong = defineModule({
+      ...known,
+      health: { jobs: { nightlyy: { quietMinutes: 1560 } } },
+      switches: { off: { label: 'وقف', jobs: ['matchNightly', 'backup'] } },
+    });
+    expect(contractProblems([wrong])).toEqual([
+      'health known.nightlyy names no job of known',
+      'switch known.off names matchNightly, no job of known',
+      'switch known.off names backup, which runs a process, not a logic function',
+    ]);
   });
 });

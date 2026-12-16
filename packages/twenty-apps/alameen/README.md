@@ -179,7 +179,7 @@ after its last beat (twice the heartbeat, then the next one-second tick), and ea
 `stop: true` (match between batches, person-merge between clusters, broker between 200-person writes,
 post-upload between files), `POST /s/running/stop { id, startedAt }` writes stopRequestedAt and the user's name
 on that run only if it is the run the person saw and still running, and the job ends STOPPED at its next check.
-The next scheduled tick runs again as usual; kill switches that keep a job off are slice 4's later part. A job
+The next scheduled tick runs again as usual; a kill switch keeps a job off (Health and switches, below). A job
 that finished before it looked is DONE. match-nightly takes `holdSeconds` (at most 60) for verify.
 
 A process outside Twenty plugs in the same way: register it as a `{ process: '<name>' }` job (in `system`, or its
@@ -188,6 +188,61 @@ own module), and have it write its jobRun row through the REST API in the same s
 heartbeatSeconds that reads back stopRequestedAt, then DONE, FAILED or STOPPED with finishedAt. The group watcher
 and Vivia's chat are not built and not registered; each lands with its job entry and the discovery path that
 finds it.
+
+## Health and switches (صحة الأقسام)
+
+B17 slice 5 (#85 slice 4's second half). Every module's contract now says how to tell it is alive and what a person
+can switch off (`src/command-center/contract.ts`):
+
+- `health.jobs`: the job keys whose last run says the module is alive, each with `quietMinutes`, how long it may go
+  without a finished run. Only scheduled jobs and outside processes belong there (a trigger's silence says nothing);
+  a five-minute cron gets 30, a nightly one 1560 (26 h). manifest.spec checks that the health jobs' functions are exactly
+  the app's cron functions, and that each quietMinutes matches its cron pattern.
+- `switches`: kill switches, each a label and the module's jobs it stops. `contractProblems()`
+  (`src/command-center/jobs.ts`) fails manifest.spec when a health or switch key names no job of its module, or a
+  switch names a job that runs a process (only a logic function runs through the tracker that enforces it).
+
+Switches now: النشر التلقائي (`posts.autoPosting`: post-publish, the only job that sends anything out; post-upload
+only makes media and drafts inside Twenty), فيفيا (`vivia.vivia`: the readiness triggers and media-file), المطابقة
+(`crm.matching`: match-recent and match-nightly). A switch's state lives in `opsSwitch` (مفاتيح الإيقاف, not in the
+menu): one row per switch under the id uuidv5 of `opsSwitch.<module>.<key>`, made on its first flip; no row means
+on. Each flip rewrites the row's `version`, and a flip carries the version the person saw (null for a switch never
+flipped), so a stale page cannot undo someone else's flip. A trashed row reads as never flipped and is restored
+before it is written.
+
+Enforcement is in `trackedFunction` (`src/running/track.ts`): a job a switch covers reads those switch rows (one
+query by id) on every call, the hidden lane and calls `only` turns away included. While one is off, the handler
+never runs: the function returns `{ paused: '<module>.<key>' }`, logs one line, writes no jobRun, and calls the
+job's `onPaused` (post-publish puts the PUBLISHING post back to a draft with why, so it returns to اليوم and can be
+published again once the switch is on). A switch read that fails throws, so the function fails visibly: a kill
+switch that let the job run when it could not be read would not be one. Runs in flight: turning a switch off also
+asks every RUNNING run of its jobs with `stop: true` to stop now (`stopRequestedBy` 'مفتاح: <label>'); a job
+without stop finishes the run it is in, and its next run is refused. Turning it back on lets the next scheduled
+tick or trigger run as usual; what a trigger missed while off waits for the job's nightly repair run, where it has
+one.
+
+`POST /s/health` answers `{ now, modules }`: per module its state (سليم ok, متأخر late, واقع failing, موقوف paused,
+مش معروف unknown), each health job's last run and error, and each switch with who flipped it and when
+(`src/health/health.ts` is pure, `io.ts` reads). A job is failing when its last run FAILED or is RUNNING and stopped
+beating, late when no run finished within quietMinutes (a running, beating run counts as fresh), unknown when it
+never ran, paused when an off switch covers it; a module is the worst of its jobs, or paused when every one is. A
+module with switches and no health job (posts) reads paused or ok. `POST /s/switches/set { module, key, off,
+version }` flips one, writing the caller's name from the route token. Both routes need the caller's role to read
+jobRun and opsSwitch: whoever may see the lane may flip, as whoever may see it may stop a run.
+
+The widget `health.front-component.tsx` sits under شغال دلوقتي: one card per module with its chip, each health
+job's 'آخر تشغيلة من …', and each switch as a شغّال / موقوف button. Turning one off asks a confirm in the card
+first. It reloads on Twenty's event stream for jobRun and opsSwitch at most once every 3 s, with no polling; a
+one-minute tick only turns a quiet job late.
+
+Not in this slice:
+
+- The backup: `system` declares `backup` (`box:alameen-backup`) as a health job, but the box script writes no
+  jobRun yet, so it reads مش معروف ('لسه مبتبلغش'). The box script will write its row through the REST API under
+  `system.backup`, in the shape "Running now" describes.
+- AI spend against budget: no AI provider layer exists yet; it lands with it.
+- Switches for the group watcher and ads: those modules are not built. Each adds its switch to its module when it
+  lands; it is one entry.
 
 ## Post helper (البوست)
 

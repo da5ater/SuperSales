@@ -142,7 +142,8 @@ describe('the decisions gate', () => {
       'deal.money': spec(['deal'], [item('d1', 5000)]),
     },
     jobs: {},
-    health: { functions: [] },
+    health: { jobs: {} },
+    switches: {},
     writes: [],
   });
   const salesperson: ViewerAccess = {

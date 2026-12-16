@@ -675,8 +675,15 @@ export const JOB_RUN = objectIds('jobRun', [
 export const LOGIC_FUNCTION_B17 = {
   running: uid('logicFunction.running'),
   runningStop: uid('logicFunction.runningStop'),
+  // Slice 5: صحة الأقسام and its kill switches.
+  health: uid('logicFunction.health'),
+  switchSet: uid('logicFunction.switchSet'),
 };
 export const RUNNING_NOW_FRONT_COMPONENT = uid('frontComponent.runningNow');
+
+// B17 slice 5 (#85): one row per kill switch a person flipped (no row means on), and صحة الأقسام on اليوم.
+export const OPS_SWITCH = objectIds('opsSwitch', [...DEFAULT, 'module', 'switchKey', 'off', 'changedAt', 'changedBy', 'version']);
+export const HEALTH_FRONT_COMPONENT = uid('frontComponent.health');
 
 // #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
 // it reads every object above.
@@ -708,6 +715,7 @@ export const APP_OBJECTS = {
   groupPost: GROUP_POST,
   listingShare: LISTING_SHARE,
   jobRun: JOB_RUN,
+  opsSwitch: OPS_SWITCH,
 } as const;
 
 // #82: the two team roles (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.

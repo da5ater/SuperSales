@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { type Api, type ModuleContract } from 'src/command-center/contract';
+import { type SwitchRef, switchesCovering } from 'src/command-center/jobs';
 import { uid } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 
@@ -199,22 +200,45 @@ const TRACKED_HANDLERS = new WeakMap<object, string>();
 export const trackedJobOf = (handler: unknown): string | null =>
   (typeof handler === 'function' && TRACKED_HANDLERS.get(handler)) || null;
 
+// Which switch, if any, keeps a job off: the switches covering it are read in one query on every call. A read that
+// fails throws, so the function fails visibly: a kill switch that let the job run when it could not be read would
+// not be one.
+const offSwitch = async (api: Pick<Api, 'readAll'>, switches: readonly SwitchRef[]): Promise<SwitchRef | null> => {
+  const rows = await api.readAll<{ id: string; off: boolean | null }>('opsSwitches', 'id off', `{ id: { in: ${JSON.stringify(switches.map((s) => s.id))} } }`);
+  const off = new Set(rows.filter((row) => row.off === true).map((row) => row.id));
+  return switches.find((s) => off.has(s.id)) ?? null;
+};
+
 // A logic function's identity and handler as job `key` of `module`, to spread into defineLogicFunction: the
 // universalIdentifier comes from the job's contract, so a function cannot be tracked as another job's. A hidden
 // job, or a call `only` turns away (a nightly function's per-edit trigger runs), runs untracked. `scope` names the
-// record of a per-record trigger.
+// record of a per-record trigger. A job a switch covers (the module's `switches`) is refused on every call while
+// that switch is off, hidden or turned away or not: it returns { paused: 'module.switch' }, writes no jobRun, and
+// `onPaused` puts back what the call's trigger left mid-state (a post's PUBLISHING).
 export const trackedFunction = <M extends ModuleContract, P, R>(
   module: M,
   key: keyof M['jobs'] & string,
   handler: (payload: P, run: Run) => Promise<R>,
-  { scope, only }: { scope?: (payload: P) => string | null | undefined; only?: (payload: P) => boolean } = {},
+  {
+    scope,
+    only,
+    onPaused,
+  }: { scope?: (payload: P) => string | null | undefined; only?: (payload: P) => boolean; onPaused?: (payload: P) => Promise<void> } = {},
 ) => {
   const spec = module.jobs[key];
   const job: TrackedJob = { ref: `${module.id}.${key}`, module: module.id, label: spec.label, heartbeatSeconds: spec.heartbeatSeconds };
   if (!('function' in spec.runs)) throw new Error(`job ${job.ref} runs a process, not a logic function`);
-  const wrapped = async (payload: P): Promise<R | { stopped: true }> => {
+  const switches = switchesCovering(module, key);
+  const wrapped = async (payload: P): Promise<R | { stopped: true } | { paused: string }> => {
+    const api = createApi();
+    const off = switches.length ? await offSwitch(api, switches) : null;
+    if (off) {
+      console.log(JSON.stringify({ job: job.ref, paused: off.ref }));
+      await onPaused?.(payload);
+      return { paused: off.ref };
+    }
     if (spec.lane === 'hidden' || (only && !only(payload))) return handler(payload, NO_RUN);
-    return runTracked(createApi(), job, scope?.(payload) ?? null, (run) => handler(payload, run));
+    return runTracked(api, job, scope?.(payload) ?? null, (run) => handler(payload, run));
   };
   TRACKED_HANDLERS.set(wrapped, job.ref);
   return { universalIdentifier: spec.runs.function, handler: wrapped };

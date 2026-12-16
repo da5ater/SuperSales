@@ -27,6 +27,11 @@ const settle = async (api: Api, id: string, data: Record<string, unknown>) =>
     })
   ).updatePosts.length > 0;
 
+// A publish that did not happen: the post goes back to a draft with the reason and returns to اليوم, where a
+// person can publish it again. Only while it is still PUBLISHING.
+export const backToDraft = (api: Api, id: string, reason: string) =>
+  settle(api, id, { status: 'DRAFT', publishError: reason.slice(0, 500), publishStartedAt: null });
+
 // Twenty serves stored files without a length, and the reel upload host and a Content-Length need one: such a
 // file is read through once to count its bytes, then opened again to send.
 export const openSized = async (url: string) => {
@@ -65,7 +70,7 @@ export const handlePublish = async (api: Api, postId: string, env: Readonly<Reco
   if (!claimed.updatePosts.length) return log('skip', { reason: 'claimed by another run' });
 
   const fail = async (reason: string) => {
-    await settle(api, postId, { status: 'DRAFT', publishError: reason.slice(0, 500), publishStartedAt: null });
+    await backToDraft(api, postId, reason);
     return log('failed', { reason });
   };
 

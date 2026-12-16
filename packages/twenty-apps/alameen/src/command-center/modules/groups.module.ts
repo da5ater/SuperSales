@@ -14,7 +14,8 @@ export const groups = defineModule({
   commands: {},
   decisions: GROUPS_DECISIONS,
   reactions: {},
-  health: { functions: [LOGIC_FUNCTION_B15.groupSort] },
+  health: { jobs: { groupSort: { quietMinutes: 30 } } },
+  switches: {},
   jobs: {
     groupSort: job('ترتيب بوستات الجروبات', { function: LOGIC_FUNCTION_B15.groupSort }),
   },
