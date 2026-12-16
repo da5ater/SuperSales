@@ -6,7 +6,7 @@ import { type DealType, type Ask, type AreaRef } from 'src/realtor-line/ask';
 import { type Realtor } from 'src/realtor-line/realtor';
 import { normalize } from 'src/groups/rules';
 import { type PropertyType } from 'src/groups/sort';
-import { PROPERTY_TYPES } from 'src/objects/property.object';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
 
 export type ReadApi = Pick<ReturnType<typeof createApi>, 'readAll' | 'readWhereIn'>;
 

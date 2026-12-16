@@ -699,6 +699,11 @@ export const LOGIC_FUNCTION_B18 = {
 export const OPS_SWITCH = objectIds('opsSwitch', [...DEFAULT, 'module', 'switchKey', 'off', 'changedAt', 'changedBy', 'version']);
 export const HEALTH_FRONT_COMPONENT = uid('frontComponent.health');
 
+// B16 (#82): "مالك كلمنا", the command-menu quick-add that makes owner, property and listing in one save.
+export const LOGIC_FUNCTION_B16 = { ownerCalled: uid('logicFunction.ownerCalled') };
+export const OWNER_CALLED_FRONT_COMPONENT = uid('frontComponent.ownerCalled');
+export const OWNER_CALLED_COMMAND_MENU_ITEM = uid('commandMenuItem.ownerCalled');
+
 // #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
 // it reads every object above.
 export const APP_OBJECTS = {

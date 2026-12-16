@@ -9,7 +9,7 @@ import {
 
 import { arabicDefaultFields, egp, options } from 'src/fields';
 import { MATCH, PERSON, WISH, WISH_AREA } from 'src/ids';
-import { PROPERTY_TYPES } from 'src/objects/property.object';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
 
 const F = WISH.field;
 
