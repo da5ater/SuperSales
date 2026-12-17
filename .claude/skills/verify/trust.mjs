@@ -101,7 +101,8 @@ export const trustSteps = ({ SERVER, DEV, shot }) => {
         const ran = await runJob('listing-trust', { recordId: probe.listing });
         if (ran?.read !== 1) throw new Error(`listing-trust on the probe answered ${JSON.stringify(ran)}`);
         const before = await listingOf(probe.listing);
-        if (before.trustedUntil !== null || before.visitApprovedFor !== null) throw new Error(`an unapproved visit badged the listing: ${JSON.stringify(before)}`);
+        // Twenty reads an empty TEXT field back as "", never null.
+        if (before.trustedUntil !== null || before.visitApprovedFor) throw new Error(`an unapproved visit badged the listing: ${JSON.stringify(before)}`);
 
         await openToday(page);
         await expectDecision(page, probe.key, 'the صورة الزيارة row in القرارات');
@@ -138,7 +139,7 @@ export const trustSteps = ({ SERVER, DEV, shot }) => {
           if (putOff.ok !== false || putOff.reason !== CANNOT_PUT_OFF) throw new Error(`dad's ${body.action} answered ${JSON.stringify(putOff)}`);
         }
         const after = await listingOf(probe.listing);
-        if (after.visitApprovedAt !== null || after.visitApprovedFor !== null) throw new Error(`the approval reads ${JSON.stringify(after)} after the agent tried`);
+        if (after.visitApprovedAt !== null || after.visitApprovedFor) throw new Error(`the approval reads ${JSON.stringify(after)} after the agent tried`);
         if (!(await queueItem(probe.key))) throw new Error('the agent hid the visit decision from the Admin');
       },
     },
