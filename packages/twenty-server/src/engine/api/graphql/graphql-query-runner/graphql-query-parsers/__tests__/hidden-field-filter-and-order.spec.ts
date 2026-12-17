@@ -20,6 +20,7 @@ import {
 } from 'src/engine/metadata-modules/permissions/permissions.exception';
 import {
   ADMIN_ROLE_PERMISSIONS,
+  buildRowLevelPermissionContext,
   HIDDEN_FIELD_FLAT_FIELD_METADATA_MAPS,
   HIDDEN_FIELD_FLAT_OBJECT_METADATA_MAPS,
   HIDDEN_FIELD_OBJECTS,
@@ -46,6 +47,7 @@ const createFakeQueryBuilder = ({
     sqlConditions,
     objectRecordsPermissions,
     shouldBypassPermissionChecks,
+    ...buildRowLevelPermissionContext(),
     expressionMap: { joinAttributes: [] },
     leftJoin: jest.fn(),
     orderBy: jest.fn(),
