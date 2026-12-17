@@ -10,6 +10,7 @@ import { type GlobalWorkspaceDataSource } from 'src/engine/twenty-orm/global-wor
 import { WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 import { getRowLevelPermissionRecordFilter } from 'src/engine/twenty-orm/utils/apply-row-level-permission-predicates.util';
 import {
+  hasLinkedRecordCachedName,
   isTimelineActivityObject,
   stripHiddenFieldsFromTimelineActivities,
   type TimelineActivityRecord,
@@ -211,11 +212,13 @@ export const applyTimelineActivityReadPermissions = async <TResult>({
     return result;
   }
 
+  // Rows whose diff or cached linked title depends on whose record they hold.
   const recordsWithDiff = (Array.isArray(result) ? result : [result]).filter(
     (record): record is TimelineActivityRecord & Record<string, unknown> =>
       isPlainObject(record) &&
-      isPlainObject(record.properties) &&
-      isDefined(record.properties.diff),
+      ((isPlainObject(record.properties) &&
+        isDefined(record.properties.diff)) ||
+        hasLinkedRecordCachedName(record)),
   );
 
   if (recordsWithDiff.length === 0) {

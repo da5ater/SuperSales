@@ -1,3 +1,4 @@
+import { isFieldReadableInQuery } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
 import {
   type ObjectsPermissions,
   OrderByDirection,
@@ -205,6 +206,22 @@ describe('filters on fields the role cannot read', () => {
         filter: { properties: { like: '%bottomPrice%' } },
       }),
     );
+  });
+
+  it('should not let a role filter, sort or group on a linked note title in the history', () => {
+    const inQuery = (shouldBypassPermissionChecks: boolean) =>
+      isFieldReadableInQuery({
+        queryBuilder: {
+          shouldBypassPermissionChecks,
+          objectRecordsPermissions: ADMIN_ROLE_PERMISSIONS,
+        } as unknown as WorkspaceSelectQueryBuilder<ObjectLiteral>,
+        flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
+        fieldMetadataId: undefined,
+        fieldName: 'linkedRecordCachedName',
+      });
+
+    expect(inQuery(false)).toBe(false);
+    expect(inQuery(true)).toBe(true);
   });
 
   it('should keep filters on readable fields of an object with hidden fields', () => {

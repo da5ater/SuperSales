@@ -19,7 +19,8 @@ const total = (name: string, title: string, field: string, column: number, row: 
 
 // الفلوس (B11, #50): the commission we expect against what came in, per side, and what is still owed. Only
 // Twenty's chart widgets, on a standalone page in the menu, so it ships with the app and needs no setup; the
-// الهدف الشهري widget at the bottom divides, so it is a front component over /s/monthly-target.
+// الهدف الشهري widget at the bottom divides, so it is a front component over /s/monthly-target; its شهر بشهر table
+// sets each month's expected commission against what came in, which no chart can (two sums from two objects).
 export default definePageLayout({
   universalIdentifier: REPORTS.money.page,
   name: 'الفلوس',
@@ -69,7 +70,7 @@ export default definePageLayout({
           universalIdentifier: uid(`${KEY}.widget.monthlyTarget`),
           title: 'الهدف الشهري',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 16, column: 0, rowSpan: 8, columnSpan: 12 },
+          gridPosition: { row: 16, column: 0, rowSpan: 16, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: MONTHLY_TARGET_FRONT_COMPONENT } as never,
         },
       ],

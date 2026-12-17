@@ -3,7 +3,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 import { CALL, DEAL, DEAL_PAYMENT, LOGIC_FUNCTION } from 'src/ids';
 import { createApi, egpAmount, type Money } from 'src/jobs/api';
 import { countsFromGroups, type GroupRow, groupByQuery } from 'src/jobs/funnel-rates';
-import { cairoDay, cairoMonth, COMMISSION_PURPOSES, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
+import { cairoDay, cairoMonth, COMMISSION_PURPOSES, historyStart, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
 import { mayRead, readViewerAccess } from 'src/roles/viewer';
 
 const OBJECTS = [DEAL.object, DEAL_PAYMENT.object, CALL.object];
@@ -20,9 +20,10 @@ const FIELDS = [
 ];
 
 const MONEY = '{ amountMicros currencyCode }';
-type DealRow = { agreedAt: string; buyerExpected: Money; sellerExpected: Money };
+type DealRow = { agreedAt: string | null; buyerExpected: Money; sellerExpected: Money };
 
-// POST /s/monthly-target: الهدف الشهري on الفلوس and حصة النهارده on اليوم, `{ report }`. Null for a caller whose role may not read deals,
+// POST /s/monthly-target: الهدف الشهري on الفلوس with its شهر بشهر table, and حصة النهارده on اليوم, `{ report }`.
+// Null for a caller whose role may not read deals,
 // payments or calls (the route runs with the caller's role).
 const handler = async () => {
   const api = createApi();
@@ -36,7 +37,9 @@ const handler = async () => {
   const [deals, allDeals, payments, outcomes, monthCalls] = await Promise.all([
     api.readAll<DealRow>('deals', `agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}`, '{ stage: { neq: FELL_THROUGH } }'),
     api.gql<{ deals: { totalCount: number } }>('{ deals { totalCount } }'),
-    api.readAll<{ amount: Money }>('dealPayments', `amount ${MONEY}`, `{ ${inMonth('paidAt')}, purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
+    // the commission payments of the months شهر بشهر shows; this month's total is its newest row
+    api.readAll<{ paidAt: string | null; amount: Money }>('dealPayments', `paidAt amount ${MONEY}`,
+      `{ paidAt: { gte: "${historyStart(month)}" }, purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     api.gql<{ callsGroupBy: GroupRow[] }>(groupByQuery('calls', 'outcome')),
     api.readAll<{ outcome: string | null; calledAt: string }>('calls', 'outcome calledAt', `{ ${inMonth('calledAt')} }`),
   ]);
@@ -54,7 +57,7 @@ const handler = async () => {
       month,
       deals: deals.map((deal) => ({ agreedAt: deal.agreedAt, expected: (egpAmount(deal.buyerExpected) ?? 0) + (egpAmount(deal.sellerExpected) ?? 0) })),
       allDealCount: allDeals.deals.totalCount,
-      monthCollected: payments.reduce((sum, payment) => sum + (egpAmount(payment.amount) ?? 0), 0),
+      payments: payments.map((payment) => ({ paidAt: payment.paidAt, amount: egpAmount(payment.amount) ?? 0 })),
       outcomes: countsFromGroups(outcomes.callsGroupBy ?? []),
       monthOutcomes,
       todayOutcomes,

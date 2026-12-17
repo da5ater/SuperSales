@@ -10,6 +10,15 @@ R="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 S="$HOME/.cache/alameen-bootstrap"
 mkdir -p "$S" "$HOME/.local/bin"
 
+start_dockerd() {
+  docker info > /dev/null 2>&1 && return 0
+  # A resumed container keeps /var/run/docker.pid but not the process, and dockerd refuses to start
+  # over it ("process with PID 530 is still running") while this hook reported it restarted (2026-12-17).
+  local old; old=$(cat /var/run/docker.pid 2>/dev/null)
+  if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null; then rm -f /var/run/docker.pid; fi
+  setsid nohup dockerd > "$S/dockerd.log" 2>&1 < /dev/null &
+  timeout 60 bash -c 'until docker info > /dev/null 2>&1; do sleep 1; done'
+}
 if [ "${1:-}" != --bg ]; then
   # Node 24 (.nvmrc) and yarn 4 for every later shell: ~/.local/bin is ahead of /opt/node22 on PATH.
   N=$(ls -d /opt/node24/bin 2>/dev/null)
@@ -27,8 +36,8 @@ if [ "${1:-}" != --bg ]; then
     # A resumed session keeps ~/.cache but not its processes: dockerd is gone while done says it ran,
     # and the next up.sh failed on "Cannot connect to the Docker daemon" (2026-12-16).
     if ! docker info > /dev/null 2>&1; then
-      setsid nohup dockerd > "$S/dockerd.log" 2>&1 < /dev/null &
-      timeout 60 bash -c 'until docker info > /dev/null 2>&1; do sleep 1; done' && echo "bootstrap: restarted dockerd after a resume"
+      if start_dockerd; then echo "bootstrap: restarted dockerd after a resume"
+      else echo "bootstrap: dockerd did NOT start after a resume; see $S/dockerd.log"; fi
     fi
     echo "bootstrap: done ($(tr '\n' ';' < "$S/done"))"
   elif [ -n "$pid" ] && grep -qa bootstrap.sh "/proc/$pid/cmdline" 2>/dev/null; then
@@ -47,11 +56,6 @@ step() {
   echo "== $name"; "$@"; local rc=$?
   echo "$name rc=$rc $((SECONDS - t))s" >> "$S/steps"
   return $rc
-}
-start_dockerd() {
-  docker info > /dev/null 2>&1 && return 0
-  setsid nohup dockerd > "$S/dockerd.log" 2>&1 < /dev/null &
-  timeout 60 bash -c 'until docker info > /dev/null 2>&1; do sleep 1; done'
 }
 pull_images() {
   local rc=0 image

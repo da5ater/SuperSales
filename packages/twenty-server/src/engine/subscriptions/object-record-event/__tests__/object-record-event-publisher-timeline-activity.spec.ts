@@ -51,10 +51,12 @@ const publishTimelineActivityEvent = async ({
   objectsPermissions,
   event,
   predicates = [],
+  expectPublished = true,
 }: {
   objectsPermissions: ObjectsPermissions;
   event: object;
   predicates?: FlatRowLevelPermissionPredicate[];
+  expectPublished?: boolean;
 }) => {
   const publishToEventStream = jest.fn().mockResolvedValue(undefined);
 
@@ -125,6 +127,12 @@ const publishTimelineActivityEvent = async ({
   };
 
   await publisher.publish(eventBatch as unknown as WorkspaceEventBatch<never>);
+
+  if (!expectPublished) {
+    expect(publishToEventStream).not.toHaveBeenCalled();
+
+    return undefined;
+  }
 
   expect(publishToEventStream).toHaveBeenCalledTimes(1);
 
@@ -214,5 +222,35 @@ describe('ObjectRecordEventPublisher on timeline activity events', () => {
     });
 
     expect(properties.after.properties.diff).toEqual(listingDiff);
+  });
+
+  // A history row belongs to the record in its target columns: a role that
+  // can't read that object gets no event for it, as it gets no row on read.
+  it('should send nothing for a history row of an object the role cannot read', async () => {
+    const withMemberTarget = {
+      recordId: 'timeline-activity-id',
+      properties: {
+        after: { ...timelineActivity(listingDiff), targetMemberId: 'member-1' },
+      },
+    };
+
+    await publishTimelineActivityEvent({
+      objectsPermissions: {
+        ...RESTRICTED_ROLE_PERMISSIONS,
+        [HIDDEN_FIELD_OBJECTS.member.id]: {
+          ...RESTRICTED_ROLE_PERMISSIONS[HIDDEN_FIELD_OBJECTS.member.id],
+          canReadObjectRecords: false,
+        },
+      },
+      event: withMemberTarget,
+      expectPublished: false,
+    });
+
+    const properties = await publishTimelineActivityEvent({
+      objectsPermissions: RESTRICTED_ROLE_PERMISSIONS,
+      event: withMemberTarget,
+    });
+
+    expect(properties.after.targetMemberId).toBe('member-1');
   });
 });

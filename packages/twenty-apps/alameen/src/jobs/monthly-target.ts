@@ -61,6 +61,24 @@ export const cairoMonth = (now: Date): Month => {
   };
 };
 
+// The Cairo month an instant falls in, as 'YYYY-MM'; null for a missing or unreadable date.
+export const cairoMonthKey = (instant: string | null) => {
+  const time = instant ? Date.parse(instant) : Number.NaN;
+  if (!Number.isFinite(time)) return null;
+  const { year, month } = wallClock(time);
+  return `${year}-${String(month).padStart(2, '0')}`;
+};
+
+// The (year, month) pairs of the `count` months that end with `month`, newest first.
+const monthsBack = (month: Month, count: number) => {
+  const [year, number] = month.key.split('-').map(Number);
+  return Array.from({ length: count }, (_, back) => {
+    const index = year * 12 + (number - 1) - back;
+    return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+  });
+};
+const keyOf = ({ year, month }: { year: number; month: number }) => `${year}-${String(month).padStart(2, '0')}`;
+
 export const COMMISSION_PURPOSES = ['BUYER_COMMISSION', 'SELLER_COMMISSION'] as const;
 
 // What the route reads. Deals are the live ones (not fell through), all time; payments are this month's commission
@@ -69,11 +87,12 @@ export type TargetInput = {
   target: number | null;
   targetInvalid: boolean;
   month: Month;
-  deals: readonly { agreedAt: string; expected: number }[];
+  deals: readonly { agreedAt: string | null; expected: number }[];
   // every deal ever made, fell-through ones too: a booking that led to a deal that later fell through was still
   // a booking that made a deal
   allDealCount: number;
-  monthCollected: number;
+  // every commission payment ever made; a payment with no paidAt yet belongs to no month
+  payments: readonly { paidAt: string | null; amount: number }[];
   outcomes: Record<string, number>;
   monthOutcomes: Record<string, number>;
   // today's calls (Cairo day), a part of monthOutcomes
@@ -90,6 +109,17 @@ export type TargetPlan = {
   bookedNeeded: number | null;
   closeRate: number | null;
   decidedNeeded: number | null;
+};
+
+// One month of شهر بشهر: the commission the deals agreed that month will bring, and the commission that came in
+// that month. They are different deals: commission arrives weeks after the deal it is on.
+export type MonthRow = { month: string; deals: number; expected: number; collected: number };
+export const HISTORY_MONTHS = 12;
+
+// Midnight Cairo time on the 1st of the oldest month شهر بشهر shows: nothing paid before it is read.
+export const historyStart = (month: Month) => {
+  const oldest = monthsBack(month, HISTORY_MONTHS)[HISTORY_MONTHS - 1];
+  return new Date(cairoMonthStart(oldest.year, oldest.month)).toISOString();
 };
 
 export type MonthlyTarget = {
@@ -109,6 +139,8 @@ export type MonthlyTarget = {
   decided: number;
   plan: TargetPlan;
   quota: DailyQuota;
+  // newest first, from this month back to the first month with a deal or a payment, at most HISTORY_MONTHS
+  months: MonthRow[];
 };
 
 // حصة النهارده on اليوم (#74): what is left of this month's plan, spread evenly over the days left, today
@@ -147,21 +179,41 @@ export const targetPlan = (target: number | null, input: Pick<TargetInput, 'deal
   return { averageCommission, dealsNeeded, bookingsPerDeal, bookedNeeded, closeRate: close, decidedNeeded };
 };
 
+export const monthByMonth = (month: Month, input: Pick<TargetInput, 'deals' | 'payments'>): MonthRow[] => {
+  const keys = monthsBack(month, HISTORY_MONTHS).map(keyOf);
+  const rows = new Map(keys.map((key) => [key, { month: key, deals: 0, expected: 0, collected: 0 }]));
+  for (const deal of input.deals) {
+    const row = rows.get(cairoMonthKey(deal.agreedAt) ?? '');
+    if (row) {
+      row.deals += 1;
+      row.expected += deal.expected;
+    }
+  }
+  for (const payment of input.payments) {
+    const row = rows.get(cairoMonthKey(payment.paidAt) ?? '');
+    if (row) row.collected += payment.amount;
+  }
+  // Months before the office had anything are empty rows, not history: drop them, but always keep this month.
+  const all = keys.map((key) => rows.get(key)!);
+  let keep = 1;
+  all.forEach((row, index) => {
+    if (row.deals > 0 || row.collected > 0) keep = index + 1;
+  });
+  return all.slice(0, keep);
+};
+
 export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
   const { month, target } = input;
-  const [start, end] = [Date.parse(month.start), Date.parse(month.end)];
-  const inMonth = input.deals.filter((deal) => {
-    const agreed = Date.parse(deal.agreedAt);
-    return agreed >= start && agreed < end;
-  });
   const monthClose = closeRate(input.monthOutcomes);
+  const months = monthByMonth(month, input);
+  const thisMonth = months[0];
   const todayClose = closeRate(input.todayOutcomes);
   const plan = targetPlan(target, input);
   // The quota divides by the plan as it stood this morning: today's calls change the rates the plan uses, and the
   // number must not move while today's calls come in.
   const morning = Object.fromEntries(Object.entries(input.outcomes).map(([outcome, count]) => [outcome, Math.max(0, count - (input.todayOutcomes[outcome] ?? 0))]));
   const morningPlan = targetPlan(target, { ...input, outcomes: morning });
-  const collected = input.monthCollected;
+  const collected = thisMonth.collected;
   const pace = target === null ? null : (target * month.day) / month.days;
   const daysLeft = Math.max(1, month.days - month.day + 1);
   return {
@@ -172,11 +224,12 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
     targetInvalid: input.targetInvalid,
     pace,
     collected,
-    agreedExpected: inMonth.reduce((sum, deal) => sum + deal.expected, 0),
-    deals: inMonth.length,
+    agreedExpected: thisMonth.expected,
+    deals: thisMonth.deals,
     booked: monthClose.won,
     decided: monthClose.decided,
     plan,
+    months,
     quota: {
       daysLeft,
       gap: target === null ? null : Math.max(0, target - collected),

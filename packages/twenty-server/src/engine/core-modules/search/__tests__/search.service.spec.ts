@@ -1,3 +1,5 @@
+import { type ObjectsPermissions } from 'twenty-shared/types';
+
 import { Test, type TestingModule } from '@nestjs/testing';
 
 import { encodeCursorData } from 'src/engine/api/graphql/graphql-query-runner/utils/cursors.util';
@@ -34,6 +36,36 @@ describe('SearchService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('canSearchObject', () => {
+    const objectsPermissions = {
+      readable: { canReadObjectRecords: true },
+      hidden: { canReadObjectRecords: false },
+    } as unknown as ObjectsPermissions;
+
+    it('should search only the objects the role can read', () => {
+      const canSearch = (objectMetadataId: string) =>
+        service.canSearchObject({
+          rolePermissionConfig: { unionOf: ['role-id'] },
+          objectsPermissions,
+          objectMetadataId,
+        });
+
+      expect(canSearch('readable')).toBe(true);
+      expect(canSearch('hidden')).toBe(false);
+      expect(canSearch('unknown')).toBe(false);
+    });
+
+    it('should search every object when permission checks are bypassed', () => {
+      expect(
+        service.canSearchObject({
+          rolePermissionConfig: { shouldBypassPermissionChecks: true },
+          objectsPermissions: undefined,
+          objectMetadataId: 'hidden',
+        }),
+      ).toBe(true);
+    });
   });
 
   describe('filterObjectMetadataItems', () => {
