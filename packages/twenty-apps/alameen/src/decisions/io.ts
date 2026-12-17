@@ -39,7 +39,14 @@ export const readQueue = async (api: Api, modules: readonly ModuleContract[], vi
   const keys = sources.flatMap(({ module, type, items }) => items.map((item) => `${module.id}.${type}.${item.recordId}`));
   // Marks of items that are no longer open are left alone: they cost nothing and a returning item meets its own.
   const marks = await api.readWhereIn<Mark>('decisionMarks', MARK_FIELDS, 'name', keys);
-  return buildQueue(sources, marks, now, limit);
+  const queue = buildQueue(sources, marks, now, limit);
+  // The approve button only for who may press it: the route would refuse anyone else anyway.
+  const specOf = new Map(sources.map(({ module, type, spec }) => [`${module.id}.${type}`, spec]));
+  const items = queue.items.map((entry) => {
+    const spec = specOf.get(`${entry.module}.${entry.type}`);
+    return spec && mayApprove(viewer, spec, entry) ? entry : { ...entry, approveLabel: null };
+  });
+  return { ...queue, items };
 };
 
 // `version` is the one the person saw on the row: an answer to an item that has changed since is refused.
@@ -80,12 +87,15 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
   if (answer.action === 'approve') {
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
     if (!mayApprove(viewer, found.spec, item)) return { ok: false, reason: 'مش مسموحلك توافق على القرار ده' };
-    const approved = await found.spec.approve.run(api, found.recordId, now);
+    const approved = await found.spec.approve.run(api, found.recordId, now, item);
     if (typeof approved === 'string') return { ok: false, reason: approved };
     return approved ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
   }
-  // A skip or snooze is one mark for everyone, so only a seat that may edit the marks hides an item from the rest.
-  if (!viewer.canUpdate(DECISION_MARK.object)) return { ok: false, reason: 'مش مسموحلك تأجل أو تتخطى القرار ده' };
+  // A skip or snooze is one mark for everyone, so only a seat that may edit the marks hides an item from the rest;
+  // and an item whose approve writes a field locked for some (#114: only Mohamed approves a visit photo) is his to
+  // put off too, or a seat could hide it from him.
+  const mayPutOff = viewer.canUpdate(DECISION_MARK.object) && (!found.spec.approve?.fields?.length || mayApprove(viewer, found.spec, item));
+  if (!mayPutOff) return { ok: false, reason: 'مش مسموحلك تأجل أو تتخطى القرار ده' };
   if (answer.action === 'skip') {
     return (await writeMark(api, key, { action: 'SKIPPED', until: null, version: item.version })) ? { ok: true } : NOT_SAVED;
   }

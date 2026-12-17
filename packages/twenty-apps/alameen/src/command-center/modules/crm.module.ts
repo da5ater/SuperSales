@@ -2,7 +2,7 @@ import { defineModule, event, job, type Price } from 'src/command-center/contrac
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
 import { about, price, type Side, stage } from 'src/command-center/crm/labels';
 import { isolate } from 'src/command-center/emit';
-import { LOGIC_FUNCTION, LOGIC_FUNCTION_B16, LOGIC_FUNCTION_B64, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
+import { LOGIC_FUNCTION, LOGIC_FUNCTION_B114, LOGIC_FUNCTION_B16, LOGIC_FUNCTION_B64, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
 import { type ChainStep, type Reason, REASON_LINE } from 'src/jobs/lead-lifecycle';
 
 // The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
@@ -132,7 +132,8 @@ export const crm = defineModule({
   commands: {},
   decisions: CRM_DECISIONS,
   // What each person's stage still needs (B16 slice 5), kept current on the facts it reads. Nothing here listens
-  // to person.stageMissing, the one field the job writes.
+  // to person.stageMissing, the one field the job writes. The موثّق badge (#114) likewise: nothing listens to
+  // listing.trustedUntil.
   reactions: {
     stageGaps: {
       function: LOGIC_FUNCTION_B16.stageGaps,
@@ -162,6 +163,23 @@ export const crm = defineModule({
         'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), whose owner is then worked out once; person-merge repoints listing.owner once per merged duplicate, one run for the keeper',
       },
     },
+    listingTrust: {
+      function: LOGIC_FUNCTION_B114.listingTrust,
+      trigger: { eventName: 'listing.*', updatedFields: ['property', 'dealType', 'status', 'lastConfirmedAt', 'visitedAt', 'visitPhoto', 'visitApprovedFor'] },
+      follows: {
+        'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), whose badge is then worked out once',
+        'listing.status': 'listing-freshness moves a listing out of AVAILABLE once per lapsed period, and the المالك أكد approve moves one back per click: each is the badge dropping or returning',
+        'listing.lastConfirmedAt': 'the المالك أكد approve writes it for one listing per click, which is the badge\'s confirmed part moving on',
+        'listing.visitApprovedFor': 'the صورة الزيارة approve writes it for one listing per click, which is the badge\'s visited part turning true',
+      },
+    },
+    listingTrustProperty: {
+      function: LOGIC_FUNCTION_B114.listingTrustProperty,
+      trigger: { eventName: 'property.*', updatedFields: ['papersCheckedAt'] },
+      follows: {
+        'property.*': 'the realtor line creates one property per confirmed draft (one تمام), which has no listings yet, so its run reads nothing',
+      },
+    },
   },
   // The cron jobs only: the trigger functions run on human edits, so their silence says nothing (manifest.spec).
   // Every five minutes: 30 minutes quiet; nightly: 26 hours.
@@ -184,6 +202,8 @@ export const crm = defineModule({
   switches: {
     matching: { label: 'المطابقة', jobs: ['matchRecent', 'matchNightly'] },
     stageGaps: { label: 'ناقص للمرحلة', jobs: ['stageGaps', 'stageGapsWish', 'stageGapsListing'] },
+    // What an edit missed while off, a run of listing-trust with no record (executeOneLogicFunction) repairs.
+    trust: { label: 'موثّق', jobs: ['listingTrust', 'listingTrustProperty'] },
   },
   // The five-minute jobs beat every 15 s, the nightly ones every 30 s; the event triggers run on one edit each.
   jobs: {
@@ -201,6 +221,8 @@ export const crm = defineModule({
     stageGaps: job('ناقص للمرحلة', { function: LOGIC_FUNCTION_B16.stageGaps }),
     stageGapsWish: job('ناقص للمرحلة: طلب', { function: LOGIC_FUNCTION_B16.stageGapsWish }, { lane: 'hidden' }),
     stageGapsListing: job('ناقص للمرحلة: عرض', { function: LOGIC_FUNCTION_B16.stageGapsListing }, { lane: 'hidden' }),
+    listingTrust: job('موثّق: عرض', { function: LOGIC_FUNCTION_B114.listingTrust }, { lane: 'hidden' }),
+    listingTrustProperty: job('موثّق: عقار', { function: LOGIC_FUNCTION_B114.listingTrustProperty }, { lane: 'hidden' }),
     personCreated: job('حدث: عميل جديد', { function: LOGIC_FUNCTION.crmPersonCreated }, { lane: 'hidden' }),
     leadStageChanged: job('حدث: مرحلة عميل', { function: LOGIC_FUNCTION.crmLeadStageChanged }, { lane: 'hidden' }),
     listingCreated: job('حدث: عرض جديد', { function: LOGIC_FUNCTION.crmListingCreated }, { lane: 'hidden' }),
@@ -223,6 +245,9 @@ export const crm = defineModule({
     'person.nurtureDueAt',
     'listing.status', // listing-freshness; decisions: UNCONFIRMED back to AVAILABLE
     'listing.lastConfirmedAt', // decisions: المالك أكد
+    'listing.visitApprovedAt', // decisions: الصورة تمام, one person's click through the app, never a job
+    'listing.visitApprovedFor', // decisions: الصورة تمام, with visitApprovedAt
+    'listing.trustedUntil', // listing-trust, listing-trust-property
     'person.followUpAt', // decisions: اتابعت
     'listing.askingGapPercent', // area-price-rollup
     'area.medianPricePerM2', // area-price-rollup

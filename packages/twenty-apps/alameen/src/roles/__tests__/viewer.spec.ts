@@ -70,8 +70,30 @@ describe('toViewerAccess', () => {
   it('answers no access to a missing or malformed answer', () => {
     for (const bad of [null, undefined, {} as ViewerData, { currentUser: null, objects: { edges: [] } } as ViewerData]) {
       const viewer = toViewerAccess(bad);
-      expect([viewer.canRead('u-listing'), viewer.canUpdate('u-listing'), viewer.canReadField('u-listing', 'u-asking')]).toEqual([false, false, false]);
+      expect([viewer.canRead('u-listing'), viewer.canUpdate('u-listing'), viewer.canReadField('u-listing', 'u-asking'), viewer.canUpdateField('u-listing', 'u-asking')]).toEqual([
+        false,
+        false,
+        false,
+        false,
+      ]);
     }
+  });
+
+  // #114: a seat reads visitApprovedAt but only Mohamed (no restriction) writes it.
+  it('locks a field restricted for update, hidden or malformed, and leaves the rest writable', () => {
+    const editor = (restrictedFields: unknown) => toViewerAccess(data({ update: true, restrictedFields }));
+
+    expect(editor({}).canUpdateField('u-listing', 'u-bottom')).toBe(true);
+    expect(editor({ 'f-bottom': { canRead: null, canUpdate: false } }).canUpdateField('u-listing', 'u-bottom')).toBe(false);
+    expect(editor({ 'f-bottom': { canRead: null, canUpdate: false } }).canUpdateField('u-listing', 'u-asking')).toBe(true);
+    expect(editor({ 'f-bottom': { canRead: false, canUpdate: null } }).canUpdateField('u-listing', 'u-bottom')).toBe(false);
+    expect(editor({ 'f-bottom': null }).canUpdateField('u-listing', 'u-bottom')).toBe(false);
+    expect(editor({ 'f-bottom': { canUpdate: 'no' } }).canUpdateField('u-listing', 'u-bottom')).toBe(false);
+    // A rule on a field it cannot map, or restrictions that are not an object: nothing on the object is writable.
+    expect(editor({ 'f-unknown': { canUpdate: false } }).canUpdateField('u-listing', 'u-asking')).toBe(false);
+    expect(editor('odd').canUpdateField('u-listing', 'u-asking')).toBe(false);
+    // No update on the object: no field is writable.
+    expect(toViewerAccess(data({ update: false, restrictedFields: {} })).canUpdateField('u-listing', 'u-asking')).toBe(false);
   });
 });
 
@@ -150,6 +172,7 @@ describe('the decisions gate', () => {
     canRead: (object) => object === 'listing',
     canUpdate: () => false,
     canReadField: (object, field) => object === 'listing' && field !== 'bottomPrice',
+    canUpdateField: () => false,
   };
   const api = { readWhereIn: vi.fn(async () => []), createMany: vi.fn(async () => 1) } as never;
 
@@ -177,6 +200,46 @@ describe('the decisions gate', () => {
     expect(await act(api, [module], salesperson, 'm.listing.open.s1', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: false, reason: 'القرار ده مش معروف' });
     expect(await act(api, [module], salesperson, 'm.listing.open.l1', { action: 'approve', version: 'v1' }, NOW)).toMatchObject({ ok: false });
     expect(approve).not.toHaveBeenCalled();
+  });
+
+  // #114: a seat that edits listings still cannot approve a type whose approve writes a field locked for it.
+  it('refuses an approve that writes a field locked for the caller, server side', async () => {
+    const run = vi.fn(async () => true);
+    const locked = defineModule({
+      ...module,
+      decisions: { 'visit.approve': { ...spec(['listing'], [item('l9', 0)]), approve: { label: 'تمام', run, fields: [{ object: 'listing', field: 'visitApprovedAt' }] } } },
+    });
+    const editor: ViewerAccess = { ...salesperson, canUpdate: (object) => object === 'listing', canUpdateField: (_object, field) => field !== 'visitApprovedAt' };
+    const admin: ViewerAccess = { ...editor, canUpdateField: () => true };
+
+    expect(await act(api, [locked], editor, 'm.visit.approve.l9', { action: 'approve', version: 'v1' }, NOW)).toEqual({ ok: false, reason: 'مش مسموحلك توافق على القرار ده' });
+    expect(run).not.toHaveBeenCalled();
+    expect(await act(api, [locked], admin, 'm.visit.approve.l9', { action: 'approve', version: 'v1' }, NOW)).toEqual({ ok: true });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  // #114: a skip or snooze hides the item from everyone, so a seat that may not approve it may not hide it from
+  // Mohamed either; and his row shows no approve button to a seat.
+  it('lets only who may approve a locked type skip, snooze or see its approve button', async () => {
+    const locked = defineModule({
+      ...module,
+      decisions: { 'visit.approve': { ...spec(['listing'], [item('l9', 0)]), approve: { label: 'تمام', run: vi.fn(async () => true), fields: [{ object: 'listing', field: 'visitApprovedAt' }] } } },
+    });
+    const editor: ViewerAccess = {
+      ...salesperson,
+      canUpdate: (object) => object === 'listing' || object === DECISION_MARK.object,
+      canUpdateField: (_object, field) => field !== 'visitApprovedAt',
+    };
+    const admin: ViewerAccess = { ...editor, canUpdateField: () => true };
+    const refused = { ok: false, reason: 'مش مسموحلك تأجل أو تتخطى القرار ده' };
+    const later = new Date(NOW.getTime() + 3_600_000).toISOString();
+
+    expect(await act(api, [locked], editor, 'm.visit.approve.l9', { action: 'skip', version: 'v1' }, NOW)).toEqual(refused);
+    expect(await act(api, [locked], editor, 'm.visit.approve.l9', { action: 'snooze', version: 'v1', until: later }, NOW)).toEqual(refused);
+    expect(await act(api, [locked], admin, 'm.visit.approve.l9', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: true });
+
+    expect((await readQueue(api, [locked], editor, NOW)).items.map((entry) => entry.approveLabel)).toEqual([null]);
+    expect((await readQueue(api, [locked], admin, NOW)).items.map((entry) => entry.approveLabel)).toEqual(['تمام']);
   });
 
   it('lets only a seat that edits the marks skip or snooze, since a mark hides the item from everyone', async () => {

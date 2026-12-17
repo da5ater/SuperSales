@@ -15,6 +15,7 @@ import { FOREIGN, sightingTotal } from 'src/jobs/match';
 import { logProposal } from 'src/jobs/proposals';
 import { type PriceUnit } from 'src/jobs/market';
 import { STANDARD } from 'src/make-it-ours/state';
+import { dayLabel, visitKey, type VisitPhoto } from 'src/trust/badge';
 
 const PERSON_OBJECT = STANDARD.person.object;
 const TASK_OBJECT = STANDARD.task.object;
@@ -295,6 +296,70 @@ const readBrokers = async (api: Api, only?: string): Promise<DecisionItem[]> => 
 const approveBroker = async (api: Api, recordId: string) =>
   (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ brokerStatus: 'BROKER' }), 'brokerStatus: { is: NULL }')).length > 0;
 
+// Visit photos ------------------------------------------------------------------------------------------
+
+type VisitListing = {
+  id: string;
+  name: string | null;
+  status: string;
+  askingPrice: Money;
+  visitedAt: string;
+  visitPhoto: VisitPhoto;
+  visitApprovedAt: string | null;
+  visitApprovedFor: string | null;
+};
+
+// What the approve writes: both are locked for the seats (READ_ONLY_FIELDS).
+const VISIT_APPROVAL = [
+  { object: LISTING.object, field: LISTING.field.visitApprovedFor },
+  { object: LISTING.object, field: LISTING.field.visitApprovedAt },
+];
+
+// Listings with a visit (time and photo) Mohamed has not approved (#114): never, or another time or photo than
+// the one he approved. A sold or withdrawn listing shows no badge, so its photo waits for nobody. The photo is
+// checked in code: Twenty filters a FILES field poorly.
+const readVisitRows = async (api: Api, only?: string) =>
+  (
+    await api.readAll<VisitListing>(
+      'listings',
+      `id name status askingPrice ${MONEY} visitedAt visitPhoto { fileId } visitApprovedAt visitApprovedFor`,
+      `{ visitedAt: { is: NOT_NULL }, status: { in: [AVAILABLE, RESERVED, UNCONFIRMED] }${onlyId(only)} }`,
+    )
+  ).flatMap((listing) => {
+    const key = visitKey(listing.visitedAt, listing.visitPhoto);
+    return key !== null && listing.visitApprovedFor !== key ? [{ ...listing, key }] : [];
+  });
+
+const readVisits = async (api: Api): Promise<DecisionItem[]> =>
+  (await readVisitRows(api)).map((listing) => ({
+    recordId: listing.id,
+    // The visit he is shown: a skip holds, and an approve writes, only for this time and photo.
+    version: listing.key,
+    line: about('صورة زيارة مستنية موافقتك', listing.name ?? ''),
+    detail: `زرناه ${dayLabel(listing.visitedAt)}`,
+    money: toPrice(listing.askingPrice),
+    dueAt: null,
+    // The listing page holds the photo.
+    open: { subject: 'listing', id: listing.id },
+  }));
+
+// الصورة تمام: Mohamed saw the photo; the badge's visited part turns true for exactly this visit (src/trust).
+// Refused when the visit changed since the row he answered or it is already approved. The approval stores the key
+// he saw, so a time or photo that changes after the write drops the badge again by itself; no read-back is needed.
+// No guard filter: Twenty 2.9 answers "Data validation error" to an update filtered on visitApprovedFor (a read with
+// the same filter works), and two approvals of one key write the same value anyway.
+const approveVisit = async (api: Api, recordId: string, now: Date, seen?: DecisionItem) => {
+  const [listing] = await readVisitRows(api, recordId);
+  if (!seen || !listing || listing.key !== seen.version) return false;
+  const written = await api.updateByValueIds(
+    'Listing',
+    'Listings',
+    [{ id: recordId, value: true }],
+    () => ({ visitApprovedFor: listing.key, visitApprovedAt: now.toISOString() }),
+  );
+  return written.length > 0;
+};
+
 type CrmDecision =
   | 'call.due'
   | 'call.escalation'
@@ -306,7 +371,8 @@ type CrmDecision =
   | 'lead.escalation'
   | 'lead.close'
   | 'booking.today'
-  | 'viewing.toBook';
+  | 'viewing.toBook'
+  | 'visit.approve';
 
 export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   // The two kinds of owner call are two types, so the escalation ranks above the first call by its base urgency.
@@ -394,5 +460,17 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     access: { objects: [PERSON_OBJECT, VIEWING.object], fields: [], money: [] },
     read: (api) => readViewingsToBook(api),
     approve: null,
+  },
+  // #114: Mohamed alone approves a visit photo; the seats read the fields but cannot write them (READ_ONLY_FIELDS).
+  'visit.approve': {
+    label: 'صورة الزيارة',
+    urgency: 1.5,
+    access: {
+      objects: [LISTING.object],
+      fields: [...VISIT_APPROVAL, { object: LISTING.object, field: LISTING.field.visitedAt }, { object: LISTING.object, field: LISTING.field.visitPhoto }],
+      money: [ASKING_PRICE],
+    },
+    read: (api) => readVisits(api),
+    approve: { label: 'الصورة تمام', run: approveVisit, fields: VISIT_APPROVAL },
   },
 };

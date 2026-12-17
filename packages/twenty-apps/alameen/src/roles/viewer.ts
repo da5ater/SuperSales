@@ -11,9 +11,11 @@ export type ViewerAccess = {
   canRead: (object: string) => boolean;
   canUpdate: (object: string) => boolean;
   canReadField: (object: string, field: string) => boolean;
+  // Update on the object and no field rule taking it away (#114: Mohamed alone approves a visit).
+  canUpdateField: (object: string, field: string) => boolean;
 };
 
-export const NO_ACCESS: ViewerAccess = { canRead: () => false, canUpdate: () => false, canReadField: () => false };
+export const NO_ACCESS: ViewerAccess = { canRead: () => false, canUpdate: () => false, canReadField: () => false, canUpdateField: () => false };
 
 export const VIEWER_QUERY = `{
   currentUser { currentUserWorkspace { objectsPermissions { objectMetadataId canReadObjectRecords canUpdateObjectRecords restrictedFields } } }
@@ -27,10 +29,11 @@ export type ViewerData = {
   objects: { edges: { node: ObjectNode }[] };
 };
 
-type Entry = { read: boolean; update: boolean; hiddenFields: Set<string>; unknownHidden: boolean };
+type Entry = { read: boolean; update: boolean; hiddenFields: Set<string>; lockedFields: Set<string>; unknownHidden: boolean; unknownLocked: boolean };
 
 // The caller's rights by universal id. Anything missing or malformed reads as no access: an object the answer
-// does not list, a field restriction whose field it cannot name (that object's fields all read as hidden).
+// does not list, a field restriction whose field it cannot name (that object's fields all read as hidden, or as
+// locked for a write restriction).
 export const toViewerAccess = (data: ViewerData | null | undefined): ViewerAccess => {
   const permissions = data?.currentUser?.currentUserWorkspace?.objectsPermissions;
   const nodes = data?.objects?.edges;
@@ -42,14 +45,32 @@ export const toViewerAccess = (data: ViewerData | null | undefined): ViewerAcces
     const object = objectById.get(permission.objectMetadataId);
     if (!object?.universalIdentifier) continue;
     const fieldUid = new Map((object.fieldsList ?? []).map((field) => [field.id, field.universalIdentifier]));
-    const entry: Entry = { read: permission.canReadObjectRecords === true, update: permission.canUpdateObjectRecords === true, hiddenFields: new Set(), unknownHidden: false };
+    const entry: Entry = {
+      read: permission.canReadObjectRecords === true,
+      update: permission.canUpdateObjectRecords === true,
+      hiddenFields: new Set(),
+      lockedFields: new Set(),
+      unknownHidden: false,
+      unknownLocked: false,
+    };
     const restricted = permission.restrictedFields;
-    if (restricted !== null && restricted !== undefined && typeof restricted !== 'object') entry.unknownHidden = true;
-    for (const [fieldId, rule] of Object.entries((restricted ?? {}) as Record<string, { canRead?: boolean | null } | null>)) {
-      if (rule?.canRead !== false) continue;
+    if (restricted !== null && restricted !== undefined && typeof restricted !== 'object') {
+      entry.unknownHidden = true;
+      entry.unknownLocked = true;
+    }
+    for (const [fieldId, rule] of Object.entries((restricted ?? {}) as Record<string, { canRead?: boolean | null; canUpdate?: boolean | null } | null>)) {
       const uid = fieldUid.get(fieldId);
-      if (uid) entry.hiddenFields.add(uid);
-      else entry.unknownHidden = true;
+      if (rule?.canRead === false) {
+        if (uid) entry.hiddenFields.add(uid);
+        else entry.unknownHidden = true;
+      }
+      // A field Twenty lists is restricted somehow: only a rule that plainly leaves update alone keeps it writable.
+      const leavesUpdate =
+        rule !== null && typeof rule === 'object' && rule.canRead !== false && (rule.canUpdate === true || rule.canUpdate === null || rule.canUpdate === undefined);
+      if (!leavesUpdate) {
+        if (uid) entry.lockedFields.add(uid);
+        else entry.unknownLocked = true;
+      }
     }
     entries.set(object.universalIdentifier, entry);
   }
@@ -60,6 +81,10 @@ export const toViewerAccess = (data: ViewerData | null | undefined): ViewerAcces
     canReadField: (object, field) => {
       const entry = entries.get(object);
       return entry?.read === true && !entry.unknownHidden && !entry.hiddenFields.has(field);
+    },
+    canUpdateField: (object, field) => {
+      const entry = entries.get(object);
+      return entry?.update === true && !entry.unknownLocked && !entry.lockedFields.has(field);
     },
   };
 };
