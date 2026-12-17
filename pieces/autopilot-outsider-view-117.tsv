@@ -4,3 +4,4 @@
 2026-12-17T17:45:08Z	autopilot-outsider-view-117	decision	point		cloud	claude-code		Architect panel for the outsider seat (core: permissions)?|skip: design settled by the issue's Decision comment and B16's seat table; one more column in an existing registry|0
 2026-12-17T17:45:11Z	autopilot-outsider-view-117	decision	point		cloud	claude-code		Which seat does the brother take, given the salesperson seat hides the bottom price (B16)?|شريك (partner) or Admin: inside team sees all per #117; مندوب stays for a future hired salesperson|0
 2026-12-17T17:45:16Z	autopilot-outsider-view-117	decision	point		cloud	claude-code		What may an outsider login read?|deny by default: listings, properties and areas read-only, with owner, bottom price, our money and notes hidden; no people, offices, deals, payments, shares, media|0
+2026-12-17T17:45:21Z	autopilot-outsider-view-117	design	end		cloud	claude-code		
