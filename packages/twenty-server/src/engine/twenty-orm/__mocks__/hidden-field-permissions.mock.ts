@@ -125,6 +125,19 @@ export const HIDDEN_FIELD_FIELDS = {
     name: 'properties',
     type: FieldMetadataType.RAW_JSON,
   }),
+  // The history row's links to the record it belongs to.
+  timelineActivityTargetListing: manyToOne({
+    id: '33333333-0000-4000-8000-000000000012',
+    objectMetadataId: TIMELINE_ACTIVITY_ID,
+    name: 'targetListing',
+    targetObjectMetadataId: LISTING_ID,
+  }),
+  timelineActivityTargetMember: manyToOne({
+    id: '33333333-0000-4000-8000-000000000013',
+    objectMetadataId: TIMELINE_ACTIVITY_ID,
+    name: 'targetMember',
+    targetObjectMetadataId: MEMBER_ID,
+  }),
   hiddenObjectName: field({
     id: '33333333-0000-4000-8000-000000000010',
     objectMetadataId: HIDDEN_OBJECT_ID,
@@ -225,8 +238,8 @@ export const ADMIN_ROLE_PERMISSIONS: ObjectsPermissions = Object.fromEntries(
 );
 
 // Row-level permission rules for the restricted role: it sees only the
-// members whose hidden salary is at most 5000, and only the listings whose
-// name contains "mine".
+// members whose hidden salary is at most 5000, and only the listings and
+// notes whose name or title contains "mine".
 export const ROW_LEVEL_USER_WORKSPACE_ID =
   '44444444-0000-4000-8000-000000000001';
 export const ROW_LEVEL_ROLE_ID = '44444444-0000-4000-8000-000000000002';
@@ -271,6 +284,13 @@ export const ROW_LEVEL_PREDICATES = {
     id: '44444444-0000-4000-8000-000000000004',
     objectMetadataId: LISTING_ID,
     fieldMetadataId: HIDDEN_FIELD_FIELDS.listingName.id,
+    operand: RowLevelPermissionPredicateOperand.CONTAINS,
+    value: 'mine',
+  }),
+  noteTitleContainsMine: rowLevelPredicate({
+    id: '44444444-0000-4000-8000-000000000005',
+    objectMetadataId: NOTE_ID,
+    fieldMetadataId: HIDDEN_FIELD_FIELDS.noteTitle.id,
     operand: RowLevelPermissionPredicateOperand.CONTAINS,
     value: 'mine',
   }),

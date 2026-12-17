@@ -14,7 +14,10 @@ import {
   HIDDEN_FIELD_FLAT_OBJECT_METADATA_MAPS,
   HIDDEN_FIELD_OBJECTS,
   RESTRICTED_ROLE_PERMISSIONS,
+  ROW_LEVEL_PREDICATES,
+  ROW_LEVEL_ROLE_ID,
 } from 'src/engine/twenty-orm/__mocks__/hidden-field-permissions.mock';
+import { type FlatRowLevelPermissionPredicate } from 'src/engine/metadata-modules/row-level-permission-predicate/types/flat-row-level-permission-predicate.type';
 import { type WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 
@@ -26,7 +29,8 @@ import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/typ
 const WORKSPACE_ID = 'workspace-id';
 const STREAM_CHANNEL_ID = 'stream-channel-id';
 const USER_WORKSPACE_ID = 'user-workspace-id';
-const ROLE_ID = 'role-id';
+// The mock's row-level predicates belong to this role.
+const ROLE_ID = ROW_LEVEL_ROLE_ID;
 
 const listingDiff = {
   name: { before: 'Old villa', after: 'Villa' },
@@ -46,9 +50,11 @@ const timelineActivity = (diff: object) => ({
 const publishTimelineActivityEvent = async ({
   objectsPermissions,
   event,
+  predicates = [],
 }: {
   objectsPermissions: ObjectsPermissions;
   event: object;
+  predicates?: FlatRowLevelPermissionPredicate[];
 }) => {
   const publishToEventStream = jest.fn().mockResolvedValue(undefined);
 
@@ -80,7 +86,15 @@ const publishTimelineActivityEvent = async ({
     {
       getOrRecompute: jest.fn().mockResolvedValue({
         flatWorkspaceMemberMaps: { byId: {}, idByUserId: {} },
-        flatRowLevelPermissionPredicateMaps: emptyMaps,
+        flatRowLevelPermissionPredicateMaps: {
+          ...emptyMaps,
+          byUniversalIdentifier: Object.fromEntries(
+            predicates.map((predicate) => [
+              predicate.universalIdentifier,
+              predicate,
+            ]),
+          ),
+        },
         flatRowLevelPermissionPredicateGroupMaps: emptyMaps,
         flatObjectMetadataMaps: HIDDEN_FIELD_FLAT_OBJECT_METADATA_MAPS,
         flatFieldMetadataMaps: HIDDEN_FIELD_FLAT_FIELD_METADATA_MAPS,
@@ -175,5 +189,30 @@ describe('ObjectRecordEventPublisher on timeline activity events', () => {
     expect(properties.after.properties.diff).toEqual({
       name: listingDiff.name,
     });
+  });
+
+  // The event alone cannot tell whether the subscriber's row-level rules
+  // let it see the diffed listing, so the diff is left out (fail closed).
+  it('should leave out the history of an object the subscriber has row-level rules on', async () => {
+    const properties = await publishTimelineActivityEvent({
+      objectsPermissions: ADMIN_ROLE_PERMISSIONS,
+      predicates: [ROW_LEVEL_PREDICATES.listingNameContainsMine],
+      event: updateEvent,
+    });
+
+    expect(properties.after.properties).toEqual({});
+    expect(properties.before.properties).toEqual({});
+    expect(properties.diff.properties.after).toEqual({});
+    expect(JSON.stringify(properties)).not.toContain('Villa');
+  });
+
+  it('should keep the history when the row-level rules are on another object', async () => {
+    const properties = await publishTimelineActivityEvent({
+      objectsPermissions: ADMIN_ROLE_PERMISSIONS,
+      predicates: [ROW_LEVEL_PREDICATES.noteTitleContainsMine],
+      event: updateEvent,
+    });
+
+    expect(properties.after.properties.diff).toEqual(listingDiff);
   });
 });
