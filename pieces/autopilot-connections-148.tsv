@@ -10,3 +10,4 @@
 2026-12-17T17:55:33Z	autopilot-connections-148	fix	start	f1	cloud	claude-code		
 2026-12-17T18:05:44Z	autopilot-connections-148	fix	end	f1	cloud	claude-code		
 2026-12-17T18:05:50Z	autopilot-connections-148	verify	end		cloud	claude-code		
+2026-12-17T18:05:56Z	autopilot-connections-148	handoff	skip		cloud	claude-code		full send: the catch-up card (ledger, walked by the headless verify) and the PR body stand in for the page
