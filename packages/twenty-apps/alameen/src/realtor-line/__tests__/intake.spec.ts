@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type DupeRow } from 'src/realtor-line/dupes';
-import { DRAFT_IDLE_MS, factsKey, foldDraft, intake, type IntakeEvent, type IntakeMove, isAddPhrase, type RealtorIntake } from 'src/realtor-line/intake';
+import { DRAFT_IDLE_MS, cardKey, foldDraft, intake, type IntakeContext, type IntakeEvent, type IntakeMove, isAddPhrase, type RealtorIntake } from 'src/realtor-line/intake';
 
 const AREA = 'a1a00000-0000-4000-8000-0000000b1901';
 const LISTING = 'a1a00000-0000-4000-8000-0000000b1911';
@@ -16,9 +16,9 @@ const sameFlat: DupeRow = { listingId: LISTING, price: 1_900_000, propertyType: 
 const chat = (dupes: DupeRow[] = []) => {
   const events: IntakeEvent[] = [];
   let n = 0;
-  const send = (text: string, at = new Date(NOW.getTime() + n * 60_000)): IntakeMove => {
+  const send = (text: string, at = new Date(NOW.getTime() + n * 60_000), attachment: IntakeContext['attachment'] = null): IntakeMove => {
     const messageId = `wamid.${++n}`;
-    const move = intake(foldDraft(events, NOW), text, { messageId, areas, dupes, realtorPhone: REALTOR_PHONE, appUrl: 'https://crm.example.com' });
+    const move = intake(foldDraft(events, NOW), text, { messageId, areas, dupes, realtorPhone: REALTOR_PHONE, appUrl: 'https://crm.example.com', attachment });
     if (move.kind === 'step') events.push({ occurredAt: at.toISOString(), payload: move.payload });
     return move;
   };
@@ -55,7 +55,7 @@ describe('collecting to publish', () => {
     expect(reply(card)).toContain('ملخص العرض');
     expect(reply(card)).toContain('رقم المالك: متسجل');
     const facts = state().kind === 'summary' ? (state() as { facts: object }).facts : null;
-    expect(send('تمام')).toEqual({ kind: 'publish', draftId: 'wamid.1', facts });
+    expect(send('تمام')).toEqual({ kind: 'publish', draftId: 'wamid.1', facts, media: [] });
   });
 
   it('never puts the owner\'s name or phone in a reply', () => {
@@ -91,7 +91,7 @@ describe('collecting to publish', () => {
     send(`رقم المالك ${OWNER_PHONE}`);
     const edit = send('لا السعر ٢٫٢ مليون');
     expect(payload(edit)).toMatchObject({ step: 'summarized', delta: { price: 2_200_000 } });
-    expect(state()).toMatchObject({ kind: 'summary', shownKey: factsKey((state() as { facts: object }).facts) });
+    expect(state()).toMatchObject({ kind: 'summary', shownKey: cardKey((state() as { facts: object }).facts, []) });
   });
 
   it('cancels at any open stage', () => {
@@ -172,7 +172,31 @@ describe('fixes from review', () => {
   });
 
   it('leaves a search question with an add phrase and a question mark to slice 1', () => {
-    expect(intake({ kind: 'none' }, 'عندي شقة ٣ أوض في المنشية؟', { messageId: 'q', areas, dupes: [], realtorPhone: REALTOR_PHONE, appUrl: null })).toEqual({ kind: 'pass' });
+    expect(intake({ kind: 'none' }, 'عندي شقة ٣ أوض في المنشية؟', { messageId: 'q', areas, dupes: [], realtorPhone: REALTOR_PHONE, appUrl: null, attachment: null })).toEqual({ kind: 'pass' });
+  });
+});
+
+describe('photos and pins in the draft', () => {
+  const PHOTO = { id: 'media-1', kind: 'PHOTO' as const };
+  const stored = { stored: { outcome: 'stored' as const, media: PHOTO } };
+
+  it('keeps a photo sent with "لا" to "same one?" on the card, and publishes it', () => {
+    const { send, state } = chat([sameFlat]);
+    send(FULL);
+    expect(payload(send(`رقم المالك ${OWNER_PHONE}`))).toMatchObject({ step: 'dupAsked' });
+    const no = send('لا', undefined, stored);
+    expect(payload(no)).toMatchObject({ step: 'dupNo', media: [PHOTO] });
+    expect(reply(no)).toContain('• الصور: 1');
+    expect(send('تمام')).toMatchObject({ kind: 'publish', media: [PHOTO] });
+    expect(state()).toMatchObject({ kind: 'summary', media: [PHOTO] });
+  });
+
+  it('never cancels or answers a lone value from a caption, and a pin is facts', () => {
+    const { send, state } = chat();
+    send('عندي شقة للبيع في المنشية');
+    expect(payload(send('الغي', undefined, stored))).toMatchObject({ step: 'facts', media: [PHOTO] });
+    expect(payload(send('', undefined, { pin: { latitude: 31.1, longitude: 30.6 } }))).toMatchObject({ step: 'facts', delta: { latitude: 31.1, longitude: 30.6 } });
+    expect(state()).toMatchObject({ kind: 'collecting', media: [PHOTO], facts: { latitude: 31.1, longitude: 30.6 } });
   });
 });
 

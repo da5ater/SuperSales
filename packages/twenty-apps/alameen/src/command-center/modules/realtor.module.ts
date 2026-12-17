@@ -82,6 +82,7 @@ export const realtor = defineModule({
   switches: {},
   jobs: {},
   // Its events go through emit() (crm's opsEvent.*). A "تمام" creates one owner (unless one live person has the
-  // phone), one property and one listing (src/realtor-line/publish.ts).
-  writes: ['person.*', 'property.*', 'listing.*'],
+  // phone), one property and one listing (src/realtor-line/publish.ts), and links the draft's media to them. A photo
+  // or video sent while adding is one internal media (src/realtor-line/media.ts).
+  writes: ['person.*', 'property.*', 'listing.*', 'media.*'],
 });

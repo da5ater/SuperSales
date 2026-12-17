@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 // The WhatsApp Cloud API boundary of the realtor line (B18, #90): Meta's signature, its webhook body, its
-// challenge and one text send. Everything Meta sends is parsed here; nothing after trusts it less.
+// challenge, one text send and one media download. Everything Meta sends is parsed here; nothing after trusts it less.
 
 export const GRAPH = 'https://graph.facebook.com/v21.0';
 const MAX_TEXT = 4096;
@@ -32,29 +32,65 @@ export const challengeAnswer = (query: Record<string, string | undefined>, verif
   return /^[A-Za-z0-9_-]{1,100}$/.test(challenge) ? challenge : '';
 };
 
+// What a message carries besides its text. A photo or video is still on Meta's servers under its WhatsApp media
+// id; a pin is two numbers.
+export type Attachment =
+  | { kind: 'PHOTO' | 'VIDEO'; mediaId: string; mimeType: string }
+  | { kind: 'PIN'; latitude: number; longitude: number };
+
 // sentAt: when WhatsApp says the realtor sent it (its `timestamp`, epoch seconds), null when missing; a draft's
-// messages are folded in this order, since webhooks can arrive out of it.
-export type InboundText = { phoneNumberId: string; id: string; from: string; text: string; sentAt: Date | null };
+// messages are folded in this order, since webhooks can arrive out of it. text is a photo's or video's caption, ''
+// for none, and always '' for a pin (its place name is Meta's guess, not the realtor's words).
+export type Inbound = { phoneNumberId: string; id: string; from: string; text: string; sentAt: Date | null; attachment: Attachment | null };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
-// The text messages of a webhook body; statuses, media and anything malformed are dropped.
-export const parseInbound = (body: unknown): InboundText[] =>
+const MEDIA_TYPES = { image: 'PHOTO', video: 'VIDEO' } as const;
+const MIME = /^(image|video)\/[\w.+-]{1,40}$/;
+
+// The text and attachment of one message; null for a type the line does not read (stickers, documents, voice for
+// now) or a malformed one.
+const contentOf = (message: Record<string, unknown>): { text: string; attachment: Attachment | null } | null => {
+  if (message.type === 'text') {
+    const body = isRecord(message.text) ? message.text.body : null;
+    return typeof body === 'string' && body.trim() && body.length <= MAX_TEXT ? { text: body.trim(), attachment: null } : null;
+  }
+  if (message.type === 'image' || message.type === 'video') {
+    const media = message[message.type];
+    if (!isRecord(media)) return null;
+    const { id, mime_type: mimeType, caption } = media;
+    if (typeof id !== 'string' || !/^\d{1,40}$/.test(id)) return null;
+    if (typeof mimeType !== 'string' || !MIME.test(mimeType) || !mimeType.startsWith(message.type === 'image' ? 'image/' : 'video/')) return null;
+    const text = typeof caption === 'string' && caption.length <= MAX_TEXT ? caption.trim() : '';
+    return { text, attachment: { kind: MEDIA_TYPES[message.type], mediaId: id, mimeType } };
+  }
+  if (message.type === 'location' && isRecord(message.location)) {
+    const { latitude, longitude } = message.location;
+    if (typeof latitude !== 'number' || typeof longitude !== 'number') return null;
+    if (!(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) return null;
+    return { text: '', attachment: { kind: 'PIN', latitude, longitude } };
+  }
+  return null;
+};
+
+// The messages of a webhook body the line reads (text, photo, video, pin); statuses, other types and anything
+// malformed are dropped.
+export const parseInbound = (body: unknown): Inbound[] =>
   list(isRecord(body) ? body.entry : null).flatMap((entry) =>
     list(isRecord(entry) ? entry.changes : null).flatMap((change) => {
       const value = isRecord(change) && change.field === 'messages' && isRecord(change.value) ? change.value : null;
       const phoneNumberId = value && isRecord(value.metadata) ? value.metadata.phone_number_id : null;
       if (typeof phoneNumberId !== 'string' || !/^\d{1,30}$/.test(phoneNumberId)) return [];
       return list(value?.messages).flatMap((message) => {
-        if (!isRecord(message) || message.type !== 'text' || !isRecord(message.text)) return [];
+        if (!isRecord(message)) return [];
         const { id, from } = message;
-        const text = message.text.body;
         if (typeof id !== 'string' || !/^[\w.=:+/-]{1,200}$/.test(id)) return [];
         if (typeof from !== 'string' || !/^\d{6,15}$/.test(from)) return [];
-        if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) return [];
+        const content = contentOf(message);
+        if (!content) return [];
         const seconds = typeof message.timestamp === 'string' && /^\d{1,12}$/.test(message.timestamp) ? Number(message.timestamp) : null;
-        return [{ phoneNumberId, id, from, text: text.trim(), sentAt: seconds === null ? null : new Date(seconds * 1000) }];
+        return [{ phoneNumberId, id, from, ...content, sentAt: seconds === null ? null : new Date(seconds * 1000) }];
       });
     }),
   );
@@ -82,4 +118,41 @@ export const sendText = async ({ graphUrl, phoneNumberId, token, to, body, fetch
     body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } }),
   });
   if (!response.ok) throw new Error(`WhatsApp send answered ${response.status}`);
+};
+
+// WhatsApp's own caps: a photo is at most 5 MB and a video 16 MB.
+export const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
+
+export type FetchMedia = { graphUrl: string; token: string; mediaId: string; fetch: typeof fetch };
+
+// The download url may only point at Meta's CDN over https, or at the stand-in's own origin (verify): the token goes
+// with it.
+const downloadUrl = (raw: unknown, graphUrl: string): string | null => {
+  if (typeof raw !== 'string') return null;
+  try {
+    const url = new URL(raw);
+    if (url.origin === new URL(graphUrl).origin) return url.href;
+    return url.protocol === 'https:' && (url.hostname === 'fbsbx.com' || url.hostname.endsWith('.fbsbx.com')) ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
+// One photo's or video's bytes: Graph gives a short-lived url for the media id, and the url gives the bytes, both
+// with the line's token. Throws with a reason, never with the token.
+export const fetchMedia = async ({ graphUrl, token, mediaId, fetch: fetchImpl }: FetchMedia): Promise<{ bytes: Uint8Array; mimeType: string }> => {
+  const auth = { Authorization: `Bearer ${token}` };
+  const info = await fetchImpl(`${graphUrl}/${mediaId}`, { headers: auth });
+  if (!info.ok) throw new Error(`WhatsApp media lookup answered ${info.status}`);
+  const meta: unknown = await info.json();
+  const url = downloadUrl(isRecord(meta) ? meta.url : null, graphUrl);
+  const mimeType = isRecord(meta) && typeof meta.mime_type === 'string' && MIME.test(meta.mime_type) ? meta.mime_type : null;
+  const size = isRecord(meta) && typeof meta.file_size === 'number' ? meta.file_size : null;
+  if (!url || !mimeType) throw new Error('WhatsApp media lookup gave no usable url or type');
+  if (size !== null && size > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media is ${size} bytes, over the cap`);
+  const file = await fetchImpl(url, { headers: auth });
+  if (!file.ok) throw new Error(`WhatsApp media download answered ${file.status}`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media download has ${bytes.length} bytes`);
+  return { bytes, mimeType };
 };

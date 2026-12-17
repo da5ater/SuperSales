@@ -6,8 +6,9 @@ import { keySuffixes, phoneKeys, type Phones } from 'src/jobs/phone';
 import { type AreaRef } from 'src/realtor-line/ask';
 import { type DraftFacts } from 'src/realtor-line/facts';
 import { listingName } from 'src/realtor-line/intake';
+import { type DraftMedia } from 'src/realtor-line/media';
 
-export type PublishApi = Pick<ReturnType<typeof createApi>, 'readAll' | 'readWhereIn' | 'createMany'>;
+export type PublishApi = Pick<ReturnType<typeof createApi>, 'readAll' | 'readWhereIn' | 'createMany' | 'updateByValue'>;
 
 export type Published =
   | { live: true; listingId: string; propertyId: string; ownerId: string; ownerReused: boolean }
@@ -48,9 +49,9 @@ const ownerRow = (id: string, facts: DraftFacts) => {
   };
 };
 
-export type PublishInput = { draftId: string; facts: DraftFacts; realtorId: string; areas: readonly AreaRef[]; now: Date };
+export type PublishInput = { draftId: string; facts: DraftFacts; media: readonly DraftMedia[]; realtorId: string; areas: readonly AreaRef[]; now: Date };
 
-export const publishDraft = async (api: PublishApi, { draftId, facts, realtorId, areas, now }: PublishInput): Promise<Published> => {
+export const publishDraft = async (api: PublishApi, { draftId, facts, media, realtorId, areas, now }: PublishInput): Promise<Published> => {
   const ids = draftRecordIds(draftId);
   // A person found is only linked: none of their fields, brokerStatus included, is written.
   const found = await findOwner(api, facts.ownerPhone!);
@@ -69,6 +70,8 @@ export const publishDraft = async (api: PublishApi, { draftId, facts, realtorId,
       floor: facts.floor ?? null,
       finishing: facts.finishing ?? null,
       licenceStatus: facts.papers ?? null,
+      latitude: facts.latitude ?? null,
+      longitude: facts.longitude ?? null,
   };
   await createOnce(api, 'Property', 'Properties', [property]);
   // One write, so the listing.created trigger sees it whole.
@@ -93,6 +96,15 @@ export const publishDraft = async (api: PublishApi, { draftId, facts, realtorId,
     `{ id: { eq: ${JSON.stringify(ids.listing)} } }`,
   );
   if (!live) return { live: false };
+  // The draft's photos and videos go on the listing and its property, still internal. A file someone already put on
+  // a listing is left where they put it, and a retry finds them all linked.
+  await api.updateByValue(
+    'Media',
+    'Medias',
+    media.map((file) => ({ id: file.id, value: true })),
+    () => ({ listingId: live.id, propertyId: live.propertyId ?? ids.property }),
+    ', listingId: { is: NULL }',
+  );
   const linked = live.ownerId ?? ownerId;
   return { live: true, listingId: live.id, propertyId: live.propertyId ?? ids.property, ownerId: linked, ownerReused: linked !== ids.owner };
 };
