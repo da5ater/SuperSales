@@ -7,6 +7,7 @@ import {
   FieldMetadataType,
   FileFolder,
   ObjectRecord,
+  type ObjectsPermissions,
 } from 'twenty-shared/types';
 import { getLogoUrlFromDomainName, isDefined } from 'twenty-shared/utils';
 import { Brackets, type ObjectLiteral } from 'typeorm';
@@ -43,6 +44,7 @@ import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object
 import { SEARCH_VECTOR_FIELD } from 'src/engine/metadata-modules/search-field-metadata/constants/search-vector-field.constants';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { type WorkspaceRepository } from 'src/engine/twenty-orm/repository/workspace.repository';
+import { type RolePermissionConfig } from 'src/engine/twenty-orm/types/role-permission-config';
 import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
 import { resolveRolePermissionConfig } from 'src/engine/twenty-orm/utils/resolve-role-permission-config.util';
 
@@ -114,6 +116,18 @@ export class SearchService {
                   rolePermissionConfig,
                 );
 
+              // A role reads only some objects: search the others for it
+              // instead of failing the whole search on the first one.
+              if (
+                !this.canSearchObject({
+                  rolePermissionConfig,
+                  objectsPermissions: repository.objectRecordsPermissions,
+                  objectMetadataId: flatObjectMetadata.id,
+                })
+              ) {
+                return { objectMetadataItem: flatObjectMetadata, records: [] };
+              }
+
               return {
                 objectMetadataItem: flatObjectMetadata,
                 records: await this.buildSearchQueryAndGetRecordsWithFallback({
@@ -137,6 +151,27 @@ export class SearchService {
     }
 
     return allRecordsWithObjectMetadataItems;
+  }
+
+  canSearchObject({
+    rolePermissionConfig,
+    objectsPermissions,
+    objectMetadataId,
+  }: {
+    rolePermissionConfig: RolePermissionConfig | undefined;
+    objectsPermissions: ObjectsPermissions | undefined;
+    objectMetadataId: string;
+  }): boolean {
+    if (
+      isDefined(rolePermissionConfig) &&
+      'shouldBypassPermissionChecks' in rolePermissionConfig
+    ) {
+      return true;
+    }
+
+    return (
+      objectsPermissions?.[objectMetadataId]?.canReadObjectRecords === true
+    );
   }
 
   filterObjectMetadataItems({
