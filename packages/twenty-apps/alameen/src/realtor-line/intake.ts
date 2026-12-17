@@ -27,6 +27,8 @@ export type RealtorIntake = {
   media?: DraftMedia[];
   // Slice 4: the message was a voice note, read as its transcript.
   voice?: true;
+  // Slice 5: the WhatsApp number he wrote from (his own, never an owner's), so a nudge goes back to that chat.
+  wa?: string;
   // The facts' hash on the summary card this step sent.
   shownKey?: string;
   // dupAsked: the listing asked about; dupNo: the one the realtor said it is not; duplicate and published: the listing.

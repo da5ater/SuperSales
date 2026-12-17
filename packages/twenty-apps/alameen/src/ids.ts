@@ -721,6 +721,8 @@ export const RUNNING_NOW_FRONT_COMPONENT = uid('frontComponent.runningNow');
 export const LOGIC_FUNCTION_B18 = {
   realtorLine: uid('logicFunction.realtorLine'),
   realtorLineVerify: uid('logicFunction.realtorLineVerify'),
+  // Slice 5: the nudge job.
+  realtorNudge: uid('logicFunction.realtorNudge'),
 };
 
 // B17 slice 5 (#85): one row per kill switch a person flipped (no row means on), and صحة الأقسام on اليوم.
