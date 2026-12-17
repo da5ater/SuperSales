@@ -24,6 +24,12 @@ if [ "${1:-}" != --bg ]; then
   fi
   read -r _ pid < "$S/started" 2>/dev/null
   if [ -e "$S/done" ]; then
+    # A resumed session keeps ~/.cache but not its processes: dockerd is gone while done says it ran,
+    # and the next up.sh failed on "Cannot connect to the Docker daemon" (2026-12-16).
+    if ! docker info > /dev/null 2>&1; then
+      setsid nohup dockerd > "$S/dockerd.log" 2>&1 < /dev/null &
+      timeout 60 bash -c 'until docker info > /dev/null 2>&1; do sleep 1; done' && echo "bootstrap: restarted dockerd after a resume"
+    fi
     echo "bootstrap: done ($(tr '\n' ';' < "$S/done"))"
   elif [ -n "$pid" ] && grep -qa bootstrap.sh "/proc/$pid/cmdline" 2>/dev/null; then
     echo "bootstrap: still running (pid $pid); wait for ~/.cache/alameen-bootstrap/done"
