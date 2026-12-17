@@ -133,7 +133,11 @@ const Connections = () => {
   );
 
   const action = (connection: Connection) => {
-    if (connection.account === 'meta') return <span style={styles.muted}>زرار Continue with Facebook جاي في الخطوة الجاية</span>;
+    if (connection.account === 'meta') return (
+        <span style={styles.muted}>
+          زرار <bdi>Continue with Facebook</bdi> جاي في الخطوة الجاية
+        </span>
+      );
     if (connection.account !== 'ai') return null;
     if (!status?.canConnect) return <span style={styles.muted}>التوصيل لصاحب الحساب بس</span>;
     if (!aiOpen) {
