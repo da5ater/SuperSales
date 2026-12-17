@@ -51,13 +51,15 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
   const removeProbes = async () => {
     const all = `and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]`;
-    const { listings, people } = await gql(`{
+    const { listings, people, viewings } = await gql(`{
       listings(filter: { name: { like: ${JSON.stringify(`%تجربة ${run}`)} }, ${all} }) { edges { node { id deletedAt } } }
-      people(filter: { name: { lastName: { like: ${JSON.stringify(`%تجربة ${run}`)} } }, ${all} }) { edges { node { id deletedAt } } } }`);
+      people(filter: { name: { lastName: { like: ${JSON.stringify(`%تجربة ${run}`)} } }, ${all} }) { edges { node { id deletedAt } } }
+      viewings(filter: { name: { like: ${JSON.stringify(`%تجربة ${run}`)} }, ${all} }) { edges { node { id deletedAt } } } }`);
     const live = (found) => found.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
     if (live(listings).length) await gql(`mutation { deleteListings(filter: { id: { in: ${JSON.stringify(live(listings))} } }) { id } }`);
     if (live(people).length) await gql(`mutation { deletePeople(filter: { id: { in: ${JSON.stringify(live(people))} } }) { id } }`);
-    await removeEventsAbout([...listings.edges, ...people.edges].map((e) => e.node.id));
+    if (live(viewings).length) await gql(`mutation { deleteViewings(filter: { id: { in: ${JSON.stringify(live(viewings))} } }) { id } }`);
+    await removeEventsAbout([...listings.edges, ...people.edges, ...viewings.edges].map((e) => e.node.id));
   };
 
   const steps = [
@@ -211,14 +213,53 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // المعاينات الجاية and الصفقات الشغالة on اليوم. The in probe starts a minute ago, so it is today but not in the
+      // future and sorts before every later viewing; done, cancelled and yesterday's booked probes stay out.
+      name: 'today-viewings-deals',
+      async run({ page }) {
+        // In the first two minutes after midnight (the team's Cairo time) "a minute ago" is yesterday: wait them out.
+        const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
+        if (hour === 0 && minute < 2) await new Promise((resolve) => setTimeout(resolve, (2 - minute) * 60 * 1000));
+        const at = (minutes) => new Date(Date.now() + minutes * 60 * 1000).toISOString();
+        const viewingProbes = {
+          due: { startsAt: at(-1), status: 'BOOKED' },
+          confirmed: { startsAt: at(48 * 60), status: 'CONFIRMED' },
+          done: { startsAt: at(60), status: 'DONE' },
+          cancelled: { startsAt: at(120), status: 'CANCELLED' },
+          yesterday: { startsAt: at(-26 * 60), status: 'BOOKED' },
+        };
+        const viewingName = (key) => `معاينة ${key} تجربة ${run}`;
+        await gql(`mutation($data: [ViewingCreateInput!]!) { createViewings(data: $data) { id } }`, {
+          data: Object.entries(viewingProbes).map(([key, fields]) => ({ name: viewingName(key), mode: 'IN_PERSON', ...fields })),
+        });
+        await page.goto(`${FRONT}/objects/listings`);
+        await openToday(page);
+        const widget = (title) => page.locator('.widget[data-widget-id]').filter({ hasText: title });
+        const shows = async (title) => (await widget(title).innerText()).replace(/\s+/g, ' ').slice(0, 300);
+        for (const key of ['due', 'confirmed']) {
+          try { await widget('المعاينات الجاية').getByText(viewingName(key), { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
+          catch { throw new Error(`expected the ${key} viewing in المعاينات الجاية; the widget shows "${await shows('المعاينات الجاية')}"`); }
+        }
+        for (const key of ['done', 'cancelled', 'yesterday']) {
+          if (await widget('المعاينات الجاية').getByText(viewingName(key), { exact: true }).count()) throw new Error(`expected the ${key} viewing left out of المعاينات الجاية`);
+        }
+        const rows = await widget('المعاينات الجاية').getByText(new RegExp(`^معاينة (due|confirmed) تجربة ${run}$`)).allInnerTexts();
+        if (rows[0] !== viewingName('due')) throw new Error(`expected the soonest viewing first in المعاينات الجاية, got ${JSON.stringify(rows)}`);
+        try { await widget('الصفقات الشغالة').locator('svg, canvas').first().waitFor({ timeout: 15000 }); }
+        catch { throw new Error(`the الصفقات الشغالة chart drew nothing: "${await shows('الصفقات الشغالة')}"`); }
+        await shot(page, 'today-viewings-deals');
+      },
+    },
+    {
       name: 'cleanup-views',
       async run({ page }) {
         await page.goto(`${FRONT}/objects/listings`);
         await page.reload();
         await removeProbes();
         const left = await gql(`{ listings(filter: { name: { like: ${JSON.stringify(`%تجربة ${run}`)} } }) { totalCount }
-          people(filter: { name: { lastName: { like: ${JSON.stringify(`%تجربة ${run}`)} } } }) { totalCount } }`);
-        if (left.listings.totalCount || left.people.totalCount) throw new Error(`probes still live after cleanup: ${JSON.stringify(left)}`);
+          people(filter: { name: { lastName: { like: ${JSON.stringify(`%تجربة ${run}`)} } } }) { totalCount }
+          viewings(filter: { name: { like: ${JSON.stringify(`%تجربة ${run}`)} } }) { totalCount } }`);
+        if (left.listings.totalCount || left.people.totalCount || left.viewings.totalCount) throw new Error(`probes still live after cleanup: ${JSON.stringify(left)}`);
       },
     },
   ];
