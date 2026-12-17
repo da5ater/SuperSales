@@ -8,8 +8,8 @@
 // created, so the stale listing gets its call task. Everything after the sign-ups goes through the
 // workspace's dev API key (workspace-key.sh), so a rerun signs nobody in. The English verify login
 // (accounts.json `verify`, an Admin) joins the same way once, so verify runs never touch Mohamed's or Dad's
-// language. On a dev stack only (ALAMEEN_TEST_LOGINS=1, set by up.sh) the agent joins too and each joiner gets
-// its accounts.json role: Dad شريك, the agent مندوب (#82).
+// language. On a dev stack only (ALAMEEN_TEST_LOGINS=1, set by up.sh) the agent and the outside agent join too and each joiner gets
+// its accounts.json role: Dad شريك, the agent مندوب (#82), the outside agent وسيط من برّه (#117).
 // Each member starts in its accounts.json locale; a workspace made before Arabic was the default is moved to it
 // once (marker .run/arabic-default-<workspaceId>), so a later English pick in the app stays.
 // Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs and writes nothing)
@@ -134,8 +134,9 @@ const joinByInvite = async (workspace, person) => {
 // known password) and the app's team roles are given only on a dev stack, where up.sh sets ALAMEEN_TEST_LOGINS=1.
 // On a real workspace Mohamed gives the roles in Settings > Members (#82).
 const TEST_LOGINS = process.env.ALAMEEN_TEST_LOGINS === '1';
-// Everyone but Mohamed joins through the invite link: Dad, the agent (dev only) and the verify login.
-const JOINERS = [ours.dad, TEST_LOGINS ? ours.agent : null, ours.verify].filter(Boolean);
+// Everyone but Mohamed joins through the invite link: Dad, the agent and the outside agent (dev only, #117) and the
+// verify login.
+const JOINERS = [ours.dad, TEST_LOGINS ? ours.agent : null, TEST_LOGINS ? ours.outsider : null, ours.verify].filter(Boolean);
 let present = await members();
 let ownerToken;
 if (JOINERS.some((person) => !present.has(person.email))) {

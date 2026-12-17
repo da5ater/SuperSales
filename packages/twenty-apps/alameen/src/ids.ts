@@ -768,8 +768,9 @@ export const APP_OBJECTS = {
   opsSwitch: OPS_SWITCH,
 } as const;
 
-// #82: the two team roles (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.
+// #82, #117: the app's roles for people (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.
 export const ROLE = {
   salesperson: uid('role.salesperson'),
   partner: uid('role.partner'),
+  outsider: uid('role.outsider'),
 };
