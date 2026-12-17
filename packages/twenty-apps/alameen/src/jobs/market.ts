@@ -67,19 +67,10 @@ const perM2Of = (row: { price: number | null; unit: PriceUnit; sizeM2: number | 
 
 // Sightings and deals must be the window's (seenAt, agreedAt within WINDOW_DAYS); rent never counts. A sale
 // we closed counts once: through its deal, so the OUR_DEAL sighting someone logged for it is dropped.
-export const planRollup = ({
-  sightings,
-  deals = [],
-  areas,
-  properties,
-  listings,
-}: {
-  sightings: readonly SightingRow[];
-  deals?: readonly DealSaleRow[];
-  areas: readonly AreaRow[];
-  properties: readonly PropertyRow[];
-  listings: readonly ListingRow[];
-}): RollupPlan => {
+// Every sale price per m² in each area: our own sales (not fallen through), then sale sightings, leaving out our
+// own deal's sighting of a property a deal already counts. The rollup's median and the market note's ranges
+// both read this, so they cannot disagree.
+export const pricesPerArea = (sightings: readonly SightingRow[], deals: readonly DealSaleRow[] = []) => {
   const perArea = new Map<string, number[]>();
   const add = (areaId: string, perM2: number) => perArea.set(areaId, [...(perArea.get(areaId) ?? []), perM2]);
   const soldByDeal = new Set<string>();
@@ -101,6 +92,23 @@ export const planRollup = ({
     }
     add(s.areaId, perM2);
   }
+  return { perArea, skippedSightings };
+};
+
+export const planRollup = ({
+  sightings,
+  deals = [],
+  areas,
+  properties,
+  listings,
+}: {
+  sightings: readonly SightingRow[];
+  deals?: readonly DealSaleRow[];
+  areas: readonly AreaRow[];
+  properties: readonly PropertyRow[];
+  listings: readonly ListingRow[];
+}): RollupPlan => {
+  const { perArea, skippedSightings } = pricesPerArea(sightings, deals);
 
   const medianByArea = new Map(areas.map((a) => [a.id, pounds(median(perArea.get(a.id) ?? []))]));
   const estimateByProperty = new Map(
