@@ -189,7 +189,7 @@ describe('alameen manifest', () => {
   it('gives every field an Arabic help line with an example (مثال:)', () => {
     const missing: string[] = [];
     const check = (where: string, description: string | undefined) => {
-      if (!description || !ARABIC.test(description) || !description.includes('مثال:')) missing.push(where);
+      if (!description || !ARABIC.test(description) || !/مثال:\s*\S/u.test(description)) missing.push(where);
     };
     const ourObjects = new Set(manifest.objects.map((o) => o.universalIdentifier));
     const standardObjectNames = new Map<string, string>(

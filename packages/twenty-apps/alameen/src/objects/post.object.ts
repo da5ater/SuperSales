@@ -76,7 +76,7 @@ export default defineObject({
       defaultValue: 'now',
     },
     nullable(F.caption, 'caption', FieldType.TEXT, 'الكلام', 'IconAlignRight', 'الكلام المكتوب مع البوست. مثال: شقة ١٢٠ م شارع الجيش، تشطيب سوبر لوكس'),
-    nullable(F.ctaKeyword, 'ctaKeyword', FieldType.TEXT, 'كلمة الرد', 'IconKey', 'الكلمة اللي الناس تبعتها عشان نعرف جم منين. مثال: شقة١٢٠'),
+    nullable(F.ctaKeyword, 'ctaKeyword', FieldType.TEXT, 'كلمة الرد', 'IconKey', 'الكلمة اللي العميل يبعتها عشان نعرف جه من البوست ده، بتتكتب لوحدها. مثال: عرض 4821'),
     oneToMany(F.stats, 'stats', 'الأرقام', 'IconChartBar', 'أرقام البوست اللي اتسجلت على الوقت. مثال: إحصائية ١٥ ديسمبر', { object: POST_STAT.object, field: POST_STAT.field.post }),
     ...arabicDefaultFields(F),
   ],

@@ -79,7 +79,7 @@ export default defineObject({
       ]),
     },
     nullable(F.draftReply, 'draftReply', FieldType.TEXT, 'الرد المقترح', 'IconMessageReply', 'الرد المقترح على البوست. مثال: عندنا شقة ١٢٠ م في شارع الجيش بسعر ٢٬٤٠٠٬٠٠٠ جنيه'),
-    nullable(F.sourceCode, 'sourceCode', FieldType.TEXT, 'الكود', 'IconKey', 'الكود اللي العميل يبعته على واتساب عشان نعرف جه من البوست ده. مثال: ج١٢٣'),
+    nullable(F.sourceCode, 'sourceCode', FieldType.TEXT, 'الكود', 'IconKey', 'الكود اللي العميل يبعته على واتساب عشان نعرف جه من البوست ده، بيتكتب لوحده. مثال: G-1A2B3C4D'),
     nullable(F.topMatches, 'topMatches', FieldType.TEXT, 'أقرب العروض', 'IconArrowsJoin', 'أقرب العروض للبوست. مثال: عرض شقة شارع الجيش ١٢٠ م'),
     {
       universalIdentifier: F.replyStatus,

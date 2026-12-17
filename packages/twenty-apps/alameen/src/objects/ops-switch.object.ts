@@ -20,10 +20,10 @@ export default defineObject({
   labelIdentifierFieldMetadataUniversalIdentifier: F.name,
   fields: [
     // The switch's Arabic label.
-    nullable(F.name, 'name', FieldType.TEXT, 'المفتاح', 'IconAbc', 'اسم المفتاح. مثال: إيقاف النشر على فيسبوك'),
-    nullable(F.module, 'module', FieldType.TEXT, 'القسم', 'IconBox', 'القسم اللي المفتاح بيوقفه. مثال: النشر'),
+    nullable(F.name, 'name', FieldType.TEXT, 'المفتاح', 'IconAbc', 'اسم المفتاح. مثال: النشر التلقائي'),
+    nullable(F.module, 'module', FieldType.TEXT, 'القسم', 'IconBox', 'القسم اللي المفتاح بيوقفه، بيتكتب لوحده. مثال: posts'),
     // `module.key` in the module contract.
-    nullable(F.switchKey, 'switchKey', FieldType.TEXT, 'مفتاح المفتاح', 'IconKey', 'اسم المفتاح جوه القسم، بيتكتب لوحده. مثال: publish'),
+    nullable(F.switchKey, 'switchKey', FieldType.TEXT, 'مفتاح المفتاح', 'IconKey', 'مفتاح المفتاح (القسم.المفتاح)، بيتكتب لوحده. مثال: posts.autoPosting'),
     {
       universalIdentifier: F.off,
       name: 'off',

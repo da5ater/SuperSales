@@ -181,7 +181,7 @@ export default defineObject({
       name: 'downPaymentPercent',
       type: FieldType.NUMBER,
       label: 'المقدم',
-      description: 'المقدم المطلوب بالنسبة من السعر (في المية). مثال: ٣٠',
+      description: 'المقدم المطلوب بالنسبة من السعر (في المية). فاضي يعني مفيش تقسيط. مثال: ٣٠',
       icon: 'IconPercentage',
       isNullable: true,
       defaultValue: null,

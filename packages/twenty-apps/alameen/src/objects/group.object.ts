@@ -44,7 +44,7 @@ export default defineObject({
       name: 'weeklyScore',
       type: FieldType.NUMBER,
       label: 'نقط الأسبوع',
-      description: 'نقط الجروب الأسبوع ده حسب فايدة بوستاته. مثال: ٤٠',
+      description: 'لسه محدش بيحسبها: هتتحسب بعدين من الطلبات اللي الجروب بيجيبها. مثال: ٤٠',
       icon: 'IconChartBar',
       isNullable: true,
       defaultValue: null,

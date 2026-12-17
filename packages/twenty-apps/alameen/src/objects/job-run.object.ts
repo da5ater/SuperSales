@@ -20,10 +20,10 @@ export default defineObject({
   labelIdentifierFieldMetadataUniversalIdentifier: F.name,
   fields: [
     // The job's Arabic label.
-    nullable(F.name, 'name', FieldType.TEXT, 'الشغلانة', 'IconAbc', 'اسم الشغلانة اللي في الخلفية. مثال: حساب متوسط سعر المتر'),
-    nullable(F.module, 'module', FieldType.TEXT, 'القسم', 'IconBox', 'القسم اللي الشغلانة تبعه. مثال: العقارات'),
+    nullable(F.name, 'name', FieldType.TEXT, 'الشغلانة', 'IconAbc', 'اسم الشغلانة اللي في الخلفية. مثال: أسعار المناطق'),
+    nullable(F.module, 'module', FieldType.TEXT, 'القسم', 'IconBox', 'القسم اللي الشغلانة تبعه، بيتكتب لوحده. مثال: crm'),
     // `module.jobKey` in the module contract (src/command-center/contract.ts).
-    nullable(F.jobKey, 'jobKey', FieldType.TEXT, 'مفتاح الشغلانة', 'IconKey', 'مفتاح الشغلانة، بيتكتب لوحده. مثال: area-roll-up'),
+    nullable(F.jobKey, 'jobKey', FieldType.TEXT, 'مفتاح الشغلانة', 'IconKey', 'مفتاح الشغلانة (القسم.الشغلانة)، بيتكتب لوحده. مثال: crm.areaPriceRollup'),
     {
       universalIdentifier: F.status,
       name: 'status',
