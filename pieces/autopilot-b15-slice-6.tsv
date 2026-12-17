@@ -2,3 +2,6 @@
 2026-12-17T17:43:55Z	autopilot-b15-slice-6	intake	end		cloud	claude-code		
 2026-12-17T17:44:00Z	autopilot-b15-slice-6	design	start		cloud	claude-code		
 2026-12-17T17:44:08Z	autopilot-b15-slice-6	decision	point		cloud	claude-code		architect panel for slice 6?|skip: design settled by #77 and #100 done-when; app-level fields, not core|0
+2026-12-17T17:45:03Z	autopilot-b15-slice-6	design	end		cloud	claude-code		
+2026-12-17T17:45:11Z	autopilot-b15-slice-6	build	start		cloud	claude-code		
+2026-12-17T17:56:41Z	autopilot-b15-slice-6	build	end		cloud	claude-code		
