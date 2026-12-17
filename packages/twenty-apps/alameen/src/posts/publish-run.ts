@@ -95,6 +95,8 @@ export const handlePublish = async (api: Api, postId: string, env: Readonly<Reco
   try {
     if (post.postType === 'TEXT') {
       if (!message.trim()) return fail('البوست ده مفيهوش كلام');
+      // Files on a text post would be dropped without a word: it goes back with the reason instead.
+      if (media.length) return fail('بوست الكلام ده عليه ملفات: شيلها أو غيّر شكل البوست');
       published = await facebook.publishText(message);
     } else if (post.postType === 'REEL' || post.postType === 'VIDEO') {
       if (!videos.length) return fail('البوست ده مفيهوش فيديو');

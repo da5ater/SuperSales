@@ -10,8 +10,9 @@ const MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'م
 const TYPE_LABEL: Record<string, string> = Object.fromEntries(PROPERTY_TYPES.map(([key, label]) => [key, label]));
 
 export const TOP_AREAS = 5;
-// An area's price range needs this many prices, so one odd sighting is never published as "the market".
-export const MIN_PRICES = 3;
+// An area's price range is the middle half of its prices, which needs four: with three, one odd sighting would
+// be an end of the range published as "the market".
+export const MIN_PRICES = 4;
 
 // An open (ACTIVE) wish: its deal type, its types (empty means any) and the areas it names.
 export type NoteWish = { dealType: 'SALE' | 'RENT'; propertyTypes: readonly string[]; areaIds: readonly string[] };
@@ -83,13 +84,11 @@ export const planMarketNote = ({
     .filter(([, values]) => values.length >= MIN_PRICES)
     .map(([areaId, values]) => {
       const sorted = [...values].sort((a, b) => a - b);
-      // The middle half once there are four prices, so one far-off price does not stretch the range.
-      const wide = sorted.length < 4;
       return {
         name: areaNames.get(areaId)!.trim(),
-        low: wide ? sorted[0] : quantile(sorted, 0.25),
+        low: quantile(sorted, 0.25),
         median: median(sorted)!,
-        high: wide ? sorted[sorted.length - 1] : quantile(sorted, 0.75),
+        high: quantile(sorted, 0.75),
         count: sorted.length,
       };
     })

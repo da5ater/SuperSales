@@ -90,6 +90,14 @@ describe('handlePublish', () => {
     expect(writes[0].data).toMatchObject({ status: 'DRAFT', publishError: 'البوست ده مفيهوش كلام' });
   });
 
+  it('sends a text post with files on it back to a draft rather than dropping the files', async () => {
+    const { api, writes } = fakeApi({ status: 'PUBLISHING', postType: 'TEXT', caption: 'نوت السوق' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([]);
+    expect(writes[0].data).toMatchObject({ status: 'DRAFT', publishError: 'بوست الكلام ده عليه ملفات: شيلها أو غيّر شكل البوست' });
+  });
+
   it('sends a reel with its size', async () => {
     const { api } = fakeApi({ status: 'PUBLISHING', postType: 'REEL' }, [{ id: 'v1', kind: 'VIDEO' }]);
     const sizes: string[] = [];

@@ -41,17 +41,16 @@ describe('planMarketNote', () => {
     expect(note.title).toBe('نوت السوق · ديسمبر 2026');
   });
 
-  it('gives a price range only for areas with three prices or more, the middle half from four', () => {
+  it('gives a price range, the middle half, only for areas with four prices or more', () => {
     const note = planMarketNote({
       monthKey: '2026-12',
       wishes: [],
-      prices: [...prices('army', 10_000, 20_000, 30_000, 100_000), ...prices('station', 12_000, 15_000, 18_000), ...prices('sea', 50_000, 60_000), ...prices('nameless', 1, 2, 3)],
+      prices: [...prices('army', 10_000, 20_000, 30_000, 100_000), ...prices('station', 12_000, 15_000, 90_000), ...prices('nameless', 1, 2, 3, 4)],
       areaNames: AREAS,
     })!;
     expect(note.prices).toEqual([
       // 100,000 is far off: the middle half (17,500 to 47,500) keeps it from stretching the range.
       { name: 'شارع الجيش', low: 17_500, median: 25_000, high: 47_500 },
-      { name: 'المحطة', low: 12_000, median: 15_000, high: 18_000 },
     ]);
   });
 
@@ -60,7 +59,7 @@ describe('planMarketNote', () => {
     const note = planMarketNote({
       monthKey: '2026-12',
       wishes: Array.from({ length: 7 }, (_, i) => Array.from({ length: i + 1 }, () => wish([`a${i}`]))).flat(),
-      prices: Array.from({ length: 7 }, (_, i) => prices(`a${i}`, ...Array.from({ length: 3 + i }, () => 20_000))).flat(),
+      prices: Array.from({ length: 7 }, (_, i) => prices(`a${i}`, ...Array.from({ length: 4 + i }, () => 20_000))).flat(),
       areaNames: many,
     })!;
     expect(note.areas.map((a) => a.name)).toEqual(['منطقة 6', 'منطقة 5', 'منطقة 4', 'منطقة 3', 'منطقة 2']);
@@ -68,7 +67,7 @@ describe('planMarketNote', () => {
   });
 
   it('has nothing to say with no open wish and no area with enough prices', () => {
-    expect(planMarketNote({ monthKey: '2026-12', wishes: [], prices: prices('army', 1, 2), areaNames: AREAS })).toBeNull();
+    expect(planMarketNote({ monthKey: '2026-12', wishes: [], prices: prices('army', 1, 2, 3), areaNames: AREAS })).toBeNull();
   });
 });
 
@@ -77,7 +76,7 @@ describe('marketNoteCaption', () => {
     const note = planMarketNote({
       monthKey: '2027-01',
       wishes: [wish(['army']), wish(['army']), wish(['station'], ['SHOP'], 'RENT')],
-      prices: prices('army', 18_000, 20_000, 22_400),
+      prices: prices('army', 18_000, 18_000, 22_400, 22_400),
       areaNames: AREAS,
     })!;
     expect(marketNoteCaption(note)).toBe(
@@ -87,14 +86,14 @@ describe('marketNoteCaption', () => {
         'عندنا دلوقتي 3 طلبات شغالة (2 شراء و1 إيجار).',
         '🔎 أكتر مناطق الناس بتدور فيها:\n1. شارع الجيش (طلبين)\n2. المحطة (طلب واحد)',
         '🏠 أكتر حاجة مطلوبة: شقة (2) · محل (1)',
-        '💰 سعر المتر للبيع في آخر ٦ شهور:\n• شارع الجيش: من 18 ألف لـ 22.4 ألف (في النص 20 ألف)',
+        '💰 سعر المتر للبيع في آخر ٦ شهور:\n• شارع الجيش: من 18 ألف لـ 22.4 ألف (في النص 20.2 ألف)',
         '📩 عايز تبيع أو تشتري في المناطق دي؟ ابعتلنا على الخاص',
       ].join('\n\n'),
     );
   });
 
   it('leaves out a section with nothing in it', () => {
-    const note = planMarketNote({ monthKey: '2026-12', wishes: [], prices: prices('army', 18_000, 20_000, 22_000), areaNames: AREAS })!;
+    const note = planMarketNote({ monthKey: '2026-12', wishes: [], prices: prices('army', 18_000, 18_000, 22_000, 22_000), areaNames: AREAS })!;
     const caption = marketNoteCaption(note);
     expect(caption).not.toContain('شغالة');
     expect(caption).not.toContain('🔎');
