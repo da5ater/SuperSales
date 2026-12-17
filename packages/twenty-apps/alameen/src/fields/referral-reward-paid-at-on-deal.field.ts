@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.DATE_TIME,
   name: 'referralRewardPaidAt',
   label: 'المكافأة اتدفعت يوم',
+  description: 'اليوم اللي المكافأة اتدفعت فيه. مثال: ٢٠ ديسمبر',
   icon: 'IconCalendarDollar',
   isNullable: true,
   defaultValue: null,

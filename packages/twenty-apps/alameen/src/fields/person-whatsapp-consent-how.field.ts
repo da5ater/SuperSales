@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'whatsappConsentHow',
   label: 'وافق إزاي',
+  description: 'وافق على رسايل واتساب إزاي. مثال: في مكالمة',
   icon: 'IconMessageCheck',
   isNullable: true,
   defaultValue: null,

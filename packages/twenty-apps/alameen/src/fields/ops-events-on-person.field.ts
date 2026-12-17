@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'opsEvents',
   label: 'الأحداث',
+  description: 'الأحداث اللي حصلت للشخص. مثال: اتنقل لمرحلة مؤهل',
   icon: 'IconBolt',
   relationTargetObjectMetadataUniversalIdentifier: OPS_EVENT.object,
   relationTargetFieldMetadataUniversalIdentifier: OPS_EVENT.field.person,

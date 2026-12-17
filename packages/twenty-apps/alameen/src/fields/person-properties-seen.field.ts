@@ -9,7 +9,7 @@ export default defineField({
   type: FieldType.NUMBER,
   name: 'propertiesSeen',
   label: 'عقارات مختلفة',
-  description: 'محسوب: متكتبش فيه. العقارات المختلفة اللي نزلها في آخر سنة',
+  description: 'محسوب: متكتبش فيه. العقارات المختلفة اللي نزلها في آخر سنة. مثال: ٣',
   icon: 'IconBuildingCommunity',
   isNullable: true,
   defaultValue: null,

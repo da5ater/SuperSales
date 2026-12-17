@@ -11,5 +11,6 @@ export default defineField({
   objectUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
   name: 'downPaymentAffordable',
   label: 'مقدم يقدر عليه',
+  description: 'أقصى مقدم المشتري يقدر عليه. مثال: ٥٠٠٬٠٠٠ جنيه',
   icon: 'IconWallet',
 });

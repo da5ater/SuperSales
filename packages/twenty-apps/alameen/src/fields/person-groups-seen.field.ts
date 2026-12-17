@@ -9,7 +9,7 @@ export default defineField({
   type: FieldType.NUMBER,
   name: 'groupsSeen',
   label: 'جروبات',
-  description: 'محسوب: متكتبش فيه. جروبات الفيسبوك المختلفة اللي نزل فيها في آخر سنة',
+  description: 'محسوب: متكتبش فيه. جروبات الفيسبوك المختلفة اللي نزل فيها في آخر سنة. مثال: ٣',
   icon: 'IconUsersGroup',
   isNullable: true,
   defaultValue: null,

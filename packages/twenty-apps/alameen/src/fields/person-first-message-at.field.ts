@@ -10,7 +10,7 @@ export default defineField({
   type: FieldType.DATE_TIME,
   name: 'firstMessageAt',
   label: 'كلمنا إمتى',
-  description: 'أول رسالة منه لينا',
+  description: 'أول رسالة منه لينا. مثال: ١٥ ديسمبر ٣:٣٠ م',
   icon: 'IconMessageCircle',
   isNullable: true,
   defaultValue: null,

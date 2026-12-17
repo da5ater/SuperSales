@@ -11,7 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'brokerLikelihood',
   label: 'احتمال سمسار',
-  description: 'محسوب: متكتبش فيه. ٣ عقارات مختلفة أو أكتر عالي، ٢ متوسط، ١ ضعيف',
+  description: 'محسوب: متكتبش فيه. ٣ عقارات مختلفة أو أكتر عالي، ٢ متوسط، ١ ضعيف. مثال: عالي',
   icon: 'IconUserExclamation',
   isNullable: true,
   defaultValue: null,

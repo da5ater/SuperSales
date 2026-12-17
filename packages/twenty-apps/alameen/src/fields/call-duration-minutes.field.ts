@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.NUMBER,
   name: 'durationMinutes',
   label: 'المدة (دقايق)',
+  description: 'مدة المكالمة بالدقايق. مثال: ١٢',
   icon: 'IconClock',
   isNullable: true,
   defaultValue: null,

@@ -16,6 +16,7 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'createdAt',
     type: FieldType.DATE_TIME,
     label: 'تاريخ التسجيل',
+    description: 'اليوم والوقت اللي السجل اتعمل فيهم، بيتسجل لوحده. مثال: ١٥ ديسمبر ٢٠٢٦ ١٠:٣٠ ص',
     icon: 'IconCalendar',
     isNullable: false,
     defaultValue: 'now',
@@ -25,6 +26,7 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'updatedAt',
     type: FieldType.DATE_TIME,
     label: 'آخر تعديل',
+    description: 'آخر مرة السجل اتعدل فيها، بتتسجل لوحدها. مثال: ١٦ ديسمبر ٢٠٢٦ ٣:٠٠ م',
     icon: 'IconCalendarClock',
     isNullable: false,
     defaultValue: 'now',
@@ -34,6 +36,7 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'deletedAt',
     type: FieldType.DATE_TIME,
     label: 'تاريخ الحذف',
+    description: 'اليوم اللي السجل اتحذف فيه (فاضي لو لسه موجود). مثال: ١٧ ديسمبر ٢٠٢٦',
     icon: 'IconCalendarClock',
     isNullable: true,
     defaultValue: null,
@@ -43,6 +46,7 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'createdBy',
     type: FieldType.ACTOR,
     label: 'سجّله',
+    description: 'مين سجّل السجل، بيتسجل لوحده. مثال: محمد (إدخال يدوي)',
     icon: 'IconCreativeCommonsSa',
     isNullable: false,
     defaultValue: { name: "''", source: "'MANUAL'" },
@@ -52,6 +56,7 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'updatedBy',
     type: FieldType.ACTOR,
     label: 'آخر من عدّل',
+    description: 'آخر واحد عدّل السجل، بيتسجل لوحده. مثال: محمود (إدخال يدوي)',
     icon: 'IconUserCircle',
     isNullable: false,
     defaultValue: { name: "''", source: "'MANUAL'" },
@@ -86,12 +91,14 @@ export const egp = {
   defaultValue: { amountMicros: null, currencyCode: "'EGP'" },
 } as const;
 
-// A link to one record of `target`, stored in `<name>Id`, and its inverse list on the target.
+// A link to one record of `target`, stored in `<name>Id`, and its inverse list on the target. The description (what
+// it links to, with an example record) is required: a field without a help line for the salesperson does not build.
 export const manyToOne = (
   universalIdentifier: string,
   name: string,
   label: string,
   icon: string,
+  description: string,
   target: { object: string; field: string },
   onDelete: OnDeleteAction = OnDeleteAction.SET_NULL,
 ): ObjectField => ({
@@ -100,6 +107,7 @@ export const manyToOne = (
   type: FieldType.RELATION,
   label,
   icon,
+  description,
   relationTargetObjectMetadataUniversalIdentifier: target.object,
   relationTargetFieldMetadataUniversalIdentifier: target.field,
   universalSettings: { relationType: RelationType.MANY_TO_ONE, onDelete, joinColumnName: `${name}Id` },
@@ -110,6 +118,7 @@ export const oneToMany = (
   name: string,
   label: string,
   icon: string,
+  description: string,
   target: { object: string; field: string },
 ): ObjectField => ({
   universalIdentifier,
@@ -117,6 +126,7 @@ export const oneToMany = (
   type: FieldType.RELATION,
   label,
   icon,
+  description,
   relationTargetObjectMetadataUniversalIdentifier: target.object,
   relationTargetFieldMetadataUniversalIdentifier: target.field,
   universalSettings: { relationType: RelationType.ONE_TO_MANY },
@@ -128,7 +138,7 @@ export const nullable = (
   type: FieldType.TEXT | FieldType.DATE_TIME,
   label: string,
   icon: string,
-  description?: string,
+  description: string,
 ): ObjectField => ({
   universalIdentifier,
   name,
@@ -137,7 +147,7 @@ export const nullable = (
   icon,
   isNullable: true,
   defaultValue: null,
-  ...(description ? { description } : {}),
+  description,
 });
 
 export const integer = (
@@ -145,7 +155,7 @@ export const integer = (
   name: string,
   label: string,
   icon: string,
-  description?: string,
+  description: string,
 ): ObjectField => ({
   universalIdentifier,
   name,
@@ -155,5 +165,5 @@ export const integer = (
   isNullable: true,
   defaultValue: null,
   universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
-  ...(description ? { description } : {}),
+  description,
 });

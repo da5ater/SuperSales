@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'commitment',
   label: 'الالتزام من ١٠',
+  description: 'العميل كان ملتزم قد إيه، من ١ لـ ١٠. مثال: ٧',
   icon: 'IconGauge',
   isNullable: true,
   defaultValue: null,

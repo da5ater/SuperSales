@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.BOOLEAN,
   name: 'onBroadcastList',
   label: 'في البرودكاست',
+  description: 'الشخص في قايمة البرودكاست على واتساب ولا لأ. مثال: متعلّم لو ضفناه',
   icon: 'IconSpeakerphone',
   isNullable: false,
   defaultValue: false,

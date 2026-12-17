@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'leadSource',
   label: 'جه منين',
+  description: 'العميل جه منين. مثال: بوست',
   icon: 'IconSourceCode',
   isNullable: true,
   defaultValue: null,

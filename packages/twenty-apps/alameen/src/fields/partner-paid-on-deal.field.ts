@@ -10,6 +10,6 @@ export default defineField({
   objectUniversalIdentifier: DEAL.object,
   name: 'partnerPaidAmount',
   label: 'دفعنا للشريك',
-  description: 'محسوب كل ٥ دقايق من الدفعات، متعدلوش',
+  description: 'اللي دفعناه للشريك من دفعات الصفقة. محسوب بالشغل الليلي. مثال: ٢٬٠٠٠ جنيه',
   icon: 'IconBuildingStore',
 });

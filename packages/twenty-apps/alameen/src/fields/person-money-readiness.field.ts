@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'moneyReadiness',
   label: 'الفلوس',
+  description: 'المشتري فلوسه جاهزة ولا لازم يبيع الأول. مثال: لازم يبيع الأول',
   icon: 'IconCoins',
   isNullable: true,
   defaultValue: null,

@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'calls',
   label: 'مكالماته',
+  description: 'المكالمات اللي اتعملت مع الشخص. مثال: مكالمة أحمد ١٤ ديسمبر',
   icon: 'IconPhoneCall',
   relationTargetObjectMetadataUniversalIdentifier: CALL.object,
   relationTargetFieldMetadataUniversalIdentifier: CALL.field.person,

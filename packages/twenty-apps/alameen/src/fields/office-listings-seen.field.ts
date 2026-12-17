@@ -9,7 +9,7 @@ export default defineField({
   type: FieldType.NUMBER,
   name: 'listingsSeen',
   label: 'ظهورات شفناها',
-  description: 'محسوب كل ليلة: متكتبش فيه. عدد البوستات اللي نزلها ناس المكتب في آخر سنة',
+  description: 'محسوب كل ليلة: متكتبش فيه. عدد البوستات اللي نزلها ناس المكتب في آخر سنة. مثال: ١٨',
   icon: 'IconEye',
   isNullable: true,
   defaultValue: null,

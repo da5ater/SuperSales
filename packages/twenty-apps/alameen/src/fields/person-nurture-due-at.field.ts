@@ -10,7 +10,7 @@ export default defineField({
   type: FieldType.DATE_TIME,
   name: 'nurtureDueAt',
   label: 'نكلمه من',
-  description: 'آخر تواصل + عدد أيام المتابعة (NURTURE_DAYS في الإعدادات)',
+  description: 'آخر تواصل + عدد أيام المتابعة (NURTURE_DAYS في الإعدادات). مثال: ٢٠ ديسمبر',
   icon: 'IconCalendarDue',
   isNullable: true,
   defaultValue: null,

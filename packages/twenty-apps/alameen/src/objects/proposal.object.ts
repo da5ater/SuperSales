@@ -20,17 +20,18 @@ export default defineObject({
   labelIdentifierFieldMetadataUniversalIdentifier: F.name,
   fields: [
     // "buyer ← listing". A Proposal made with New is named by the next match run (src/jobs/match-run.ts).
-    nullable(F.name, 'name', FieldType.TEXT, 'الترشيح', 'IconAbc'),
-    manyToOne(F.buyer, 'buyer', 'المشتري', 'IconUser', {
+    nullable(F.name, 'name', FieldType.TEXT, 'الترشيح', 'IconAbc', 'اسم الترشيح (المشتري ← العرض). مثال: أحمد ← عرض شقة شارع الجيش ١٢٠ م'),
+    manyToOne(F.buyer, 'buyer', 'المشتري', 'IconUser', 'المشتري اللي رشحناله العرض. مثال: أحمد', {
       object: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
       field: PERSON_B65.proposals,
     }),
-    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', { object: LISTING.object, field: LISTING_B65.proposals }),
+    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', 'العرض اللي اترشح. مثال: عرض شقة شارع الجيش ١٢٠ م', { object: LISTING.object, field: LISTING_B65.proposals }),
     {
       universalIdentifier: F.proposedAt,
       name: 'proposedAt',
       type: FieldType.DATE_TIME,
       label: 'اترشح يوم',
+      description: 'اليوم اللي رشحنا فيه العرض. مثال: ١٥ ديسمبر',
       icon: 'IconCalendarEvent',
       isNullable: false,
       defaultValue: 'now',
@@ -40,6 +41,7 @@ export default defineObject({
       name: 'outcome',
       type: FieldType.SELECT,
       label: 'رده',
+      description: 'المشتري رد قال إيه. مثال: مهتم',
       icon: 'IconMessageReply',
       isNullable: false,
       defaultValue: "'WAITING'",
@@ -49,7 +51,7 @@ export default defineObject({
         ['NOT_INTERESTED', 'مش مهتم', 'red'],
       ]),
     },
-    nullable(F.note, 'note', FieldType.TEXT, 'ملاحظة', 'IconNotes'),
+    nullable(F.note, 'note', FieldType.TEXT, 'ملاحظة', 'IconNotes', 'أي حاجة تتفكر عن الترشيح. مثال: عايز يعاين يوم الجمعة'),
     ...arabicDefaultFields(F),
   ],
 });

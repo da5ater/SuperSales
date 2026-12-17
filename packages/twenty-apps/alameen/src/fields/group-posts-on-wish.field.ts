@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'groupPosts',
   label: 'بوستات الجروبات',
+  description: 'بوستات الجروبات اللي الطلب اتعمل منها. مثال: مطلوب شقة ٣ أوض في دسوق',
   icon: 'IconMessages',
   relationTargetObjectMetadataUniversalIdentifier: GROUP_POST.object,
   relationTargetFieldMetadataUniversalIdentifier: GROUP_POST.field.wish,

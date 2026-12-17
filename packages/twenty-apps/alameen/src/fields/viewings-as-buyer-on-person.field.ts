@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'viewingsAsBuyer',
   label: 'معايناته',
+  description: 'المعاينات اللي الشخص عملها كمشتري. مثال: معاينة شقة شارع الجيش ١٥ ديسمبر',
   icon: 'IconEye',
   relationTargetObjectMetadataUniversalIdentifier: VIEWING.object,
   relationTargetFieldMetadataUniversalIdentifier: VIEWING.field.buyer,

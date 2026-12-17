@@ -25,6 +25,7 @@ type Field = {
   name: string;
   type: string;
   label: string;
+  description?: string;
   objectUniversalIdentifier: string;
   options?: { value: string; label: string }[];
 };
@@ -182,6 +183,31 @@ describe('alameen manifest', () => {
     }
 
     expect(notArabic).toEqual([]);
+  });
+
+  // The help line under a field tells a salesperson what to write: Arabic text and an example after مثال:.
+  it('gives every field an Arabic help line with an example (مثال:)', () => {
+    const missing: string[] = [];
+    const check = (where: string, description: string | undefined) => {
+      if (!description || !ARABIC.test(description) || !description.includes('مثال:')) missing.push(where);
+    };
+    const ourObjects = new Set(manifest.objects.map((o) => o.universalIdentifier));
+    const standardObjectNames = new Map<string, string>(
+      Object.entries(STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS).map(([name, { universalIdentifier }]) => [universalIdentifier, name]),
+    );
+
+    for (const object of manifest.objects) {
+      for (const field of object.fields) {
+        if (HIDDEN_DEFAULT_FIELDS.has(field.name)) continue;
+        check(`${object.nameSingular}.${field.name}`, field.description);
+      }
+    }
+    for (const field of manifest.fields) {
+      if (!ourObjects.has(field.objectUniversalIdentifier) && field.name.startsWith('target')) continue;
+      check(`${standardObjectNames.get(field.objectUniversalIdentifier) ?? field.objectUniversalIdentifier}.${field.name}`, field.description);
+    }
+
+    expect(missing).toEqual([]);
   });
 
   // A record page's fields widgets show only the visible fields of the views they name (every field when one

@@ -12,6 +12,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'sellFirstLead',
   label: 'البيعة اللي مستنيها',
+  description: 'البيعة اللي المشتري مستنيها عشان فلوسه. مثال: أم محمد (بيع شقتها)',
   icon: 'IconHomeDollar',
   relationTargetObjectMetadataUniversalIdentifier: PERSON_OBJECT,
   relationTargetFieldMetadataUniversalIdentifier: PERSON_B60.buyersWaitingOnSale,

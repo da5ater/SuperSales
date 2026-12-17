@@ -11,7 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'replySpeed',
   label: 'سرعة أول رد',
-  description: 'محسوب: متكتبش فيه. في ٥ دقايق لو أول رد جه بعد أول رسالة بخمس دقايق أو أقل',
+  description: 'محسوب: متكتبش فيه. في ٥ دقايق لو أول رد جه بعد أول رسالة بخمس دقايق أو أقل. مثال: في ٥ دقايق',
   icon: 'IconClockBolt',
   isNullable: true,
   defaultValue: null,
