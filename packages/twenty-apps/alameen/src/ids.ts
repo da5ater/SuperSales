@@ -293,6 +293,7 @@ export const LOGIC_FUNCTION = {
   buyersWaiting: uid('logicFunction.buyersWaiting'),
   funnelRates: uid('logicFunction.funnelRates'),
   monthlyTarget: uid('logicFunction.monthlyTarget'),
+  postReport: uid('logicFunction.postReport'),
 };
 
 // The القرارات front component on اليوم.
@@ -310,6 +311,9 @@ export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
 
 // The الهدف الشهري widget on الفلوس: this month against the commission target.
 export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
+
+// The الإعلانات والبوستات widget on القمع: leads, replies, viewings and deals per post.
+export const POST_REPORT_FRONT_COMPONENT = uid('frontComponent.postReport');
 
 // #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
 export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');
@@ -506,6 +510,10 @@ export const MEDIA_B99 = {
   post: uid('media.post'),
   specIssues: uid('media.specIssues'),
 };
+
+// B11 slice 4: the post (or ad) a lead came from, and its leads on the post.
+export const PERSON_B11 = { sourcePost: uid('person.sourcePost') };
+export const POST_B11 = { leads: uid('post.leads') };
 
 export const POST_B99 = {
   status: uid('post.status'),

@@ -1,4 +1,4 @@
-# Reports: الفلوس and القمع (B11 slices 1 to 3)
+# Reports: الفلوس and القمع (B11 slices 1 to 4)
 
 Two standalone pages of the alameen app, built from Twenty's chart widgets; القمع also has one live widget (النسب) for the numbers a chart cannot divide.
 Steps live in `reports.mjs`.
@@ -21,6 +21,12 @@ Steps live in `reports.mjs`.
   who moved on from each step. Without stage history a person counts as having reached every step up to their
   current stage; lost people count only toward the first step.
 
+- `post-report` الإعلانات والبوستات at the bottom of القمع (a front component over `POST /s/post-report`): per
+  post or ad picked as a lead's جه من بوست (Person.sourcePost), how many leads came, how many we replied to (أول رد
+  مننا set), how many had a viewing that took place, and how many are buyer or seller on a deal that did not fall
+  through; deals first, then viewings, then leads, top 20 and a total. A post is tagged إعلان when one of its leads
+  has جه منين = إعلان.
+
 ## How to get to it (user POV)
 
 - Sign in, click الفلوس or القمع in the menu (right before Dashboards). Each page opens RTL with its widgets.
@@ -40,9 +46,11 @@ Steps live in `reports.mjs`.
   row (advanced/reached and the whole percent) are what the API's counts give by the same rules.
 - **Monthly target.** `reports-monthly-target`: sets MONTHLY_TARGET to 1,000,000, opens الفلوس; the headline is
   this month's commission payments from the API over the same Cairo month and the deals row its live deals.
+- **Per post.** `reports-post-report`: a probe post with two leads on it (one from an ad, replied to, a viewing
+  done and a live deal; one untouched) reads 2 1 1 1 tagged إعلان on القمع.
 - `cleanup-reports` trashes the probes and puts MONTHLY_TARGET back.
 
 ## Next slice
 
-Per-ad report, the market note, who handled this lead (#111's Now list), money by month as expected against
+The market note, who handled this lead (#111's Now list), money by month as expected against
 collected side by side.

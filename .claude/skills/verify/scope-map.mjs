@@ -172,6 +172,7 @@ export const RULES = [
   row(`${SRC}/command-center/vivia/**`, [LM, DC], 'readiness decisions'),
   row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU, RN, HL], 'the queue; جديد, شغال دلوقتي and صحة الأقسام import its wording'),
   row(`${SRC}/media/**`, [LM, PS], 'media files and the gallery'),
+  row(`${SRC}/posts/channels.ts`, [RP, PS, LM, DC], 'post channel labels, read by the post object and the per-post report'),
   row(`${SRC}/posts/**`, [PS, LM, DC], 'the post helper'),
   row(`${SRC}/pulse/**`, [PU, RN, HL], 'النبض and جديد; شغال دلوقتي and صحة الأقسام import the live feed and the user lookup'),
   // Every tracked job imports the tracker.
@@ -262,6 +263,10 @@ export const RULES = [
   row(`${SRC}/jobs/monthly-target.ts`, [RP], 'the monthly target math on الفلوس'),
   row(`${SRC}/logic-functions/monthly-target.logic-function.ts`, [RP], 'the الهدف الشهري route'),
   row(`${SRC}/front-components/monthly-target.front-component.tsx`, [RP], 'the الهدف الشهري widget'),
+  row(`${SRC}/jobs/post-report.ts`, [RP], 'leads per post on القمع'),
+  row(`${SRC}/logic-functions/post-report.logic-function.ts`, [RP], 'the الإعلانات والبوستات route'),
+  row(`${SRC}/front-components/post-report.front-component.tsx`, [RP], 'the الإعلانات والبوستات widget'),
+  row(`${SRC}/fields/{person-source-post,leads-on-post}.field.ts`, [RP, PS, LD], 'the post a lead came from'),
   row(`${SRC}/page-layouts/charts.ts`, [RP, VW], 'chart widgets of الفلوس, القمع and السوق'),
   row(`${SRC}/page-layouts/office-tab.page-layout-tab.ts`, [BR, O, RTL], "the office's tab"),
   row(`${SRC}/page-layouts/person-market-tab.page-layout-tab.ts`, [L, BR, VW], "a person's sightings and listings"),

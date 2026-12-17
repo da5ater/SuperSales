@@ -2,6 +2,7 @@ import { defineObject, FieldType } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, manyToOne, nullable, oneToMany, options } from 'src/fields';
 import { LISTING, LISTING_B9, POST, POST_STAT } from 'src/ids';
+import { POST_CHANNELS } from 'src/posts/channels';
 
 const F = POST.field;
 
@@ -28,13 +29,7 @@ export default defineObject({
       icon: 'IconBroadcast',
       isNullable: false,
       defaultValue: "'FB_PAGE'",
-      options: options(F.channel, [
-        ['FB_PAGE', 'صفحة فيسبوك', 'blue'],
-        ['INSTAGRAM', 'إنستجرام', 'pink'],
-        ['TIKTOK', 'تيك توك', 'gray'],
-        ['WHATSAPP_STATUS', 'حالة واتساب', 'green'],
-        ['FB_GROUP', 'جروب فيسبوك', 'sky'],
-      ]),
+      options: options(F.channel, POST_CHANNELS),
     },
     {
       universalIdentifier: F.postType,

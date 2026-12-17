@@ -50,8 +50,11 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     deposit: `عربون صفقة وقعت تجربة ${run}`,
     targetDeal: `صفقة هدف تجربة ${run}`,
     targetPayment: `دفعة هدف تجربة ${run}`,
+    post: `بوست تقرير تجربة ${run}`,
+    postViewing: `معاينة بوست تجربة ${run}`,
+    postDeal: `صفقة بوست تجربة ${run}`,
   };
-  const ids = { deal: null };
+  const ids = { deal: null, postLeads: [] };
   const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
@@ -122,8 +125,15 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     };
     const touched = [
       ...(await remove('dealPayments', 'DealPayments', [probe.payment, probe.deposit, probe.targetPayment])),
-      ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal])),
+      ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal, probe.postDeal])),
+      ...(await remove('viewings', 'Viewings', [probe.postViewing])),
+      ...(await remove('posts', 'Posts', [probe.post])),
     ];
+    if (ids.postLeads.length) {
+      await gql(`mutation { deletePeople(filter: { id: { in: ${JSON.stringify(ids.postLeads)} } }) { id } }`);
+      touched.push(...ids.postLeads);
+      ids.postLeads = [];
+    }
     await removeEventsAbout(touched);
     await dealMoney();
   };
@@ -255,6 +265,32 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const cells = (await page.getByTestId('monthly-target-deals').locator('span').allInnerTexts()).map((t) => t.trim());
         if (cells[1] !== String(deals)) throw new Error(`صفقات اتفقنا عليها reads ${cells[1]}; the API counts ${deals} live deals agreed this month`);
         await shot(page, 'reports-monthly-target');
+      },
+    },
+    {
+      // الإعلانات والبوستات on القمع: a probe post with two leads picked on it (one from an ad, replied to, with a
+      // viewing done and a live deal; one untouched) reads 2 came, 1 replied, 1 viewed, 1 deal, tagged إعلان.
+      name: 'reports-post-report',
+      async run({ page }) {
+        const { createPost: { id: postId } } = await gql(`mutation { createPost(data: { name: ${JSON.stringify(probe.post)}, channel: INSTAGRAM }) { id } }`);
+        const person = async (first, extra) => (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(first)}, lastName: "${run}" },
+          sourcePostId: "${postId}" ${extra} }) { id } }`)).createPerson.id;
+        const warm = await person('عميل بوست', `, leadSource: AD, firstReplyAt: "${new Date().toISOString()}"`);
+        ids.postLeads.push(warm);
+        ids.postLeads.push(await person('عميل بوست ساكت', ''));
+        await gql(`mutation { createViewing(data: { name: ${JSON.stringify(probe.postViewing)}, buyerId: "${warm}", status: DONE, startsAt: "${new Date().toISOString()}" }) { id } }`);
+        await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.postDeal)}, stage: AGREED, buyerId: "${warm}" }) { id } }`);
+
+        await openReport(page, 'القمع', 'كل المكالمات');
+        const row = page.getByTestId(`post-report-${postId}`);
+        await row.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(async () => {
+          throw new Error(`no row for the probe post; the widget reads ${JSON.stringify(await page.getByTestId('post-report').innerText())}`);
+        });
+        const cells = (await row.locator(':scope > span').allInnerTexts()).map((t) => t.trim());
+        if (!cells[0].includes(probe.post) || !cells[0].includes('إعلان') || cells.slice(1).join(' ') !== '2 1 1 1') {
+          throw new Error(`the probe post's row reads ${JSON.stringify(cells)}; expected its name tagged إعلان and 2 1 1 1`);
+        }
+        await shot(page, 'reports-post-report');
       },
     },
     {
