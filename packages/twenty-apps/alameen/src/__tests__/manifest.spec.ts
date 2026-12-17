@@ -28,6 +28,7 @@ type Field = {
   description?: string;
   objectUniversalIdentifier: string;
   relationTargetObjectMetadataUniversalIdentifier?: string;
+  universalSettings?: { relationType?: string };
   options?: { value: string; label: string }[];
 };
 type Manifest = {
@@ -757,16 +758,19 @@ describe('roles', () => {
     const MONEY = /price|amount|percent|share|commission|collected|fee|estimate|owed|reward|cost|paid|deposit|balance|profit|discount|budget/i;
     const maySee = new Set(OUTSIDER_MAY_SEE.map(({ field }) => field));
     const hidden = restricted('outsider');
-    const readable = (object: string | undefined) => object !== undefined && access('outsider', object) !== 'none';
+    // A system object (the history, attachments) has no seat row: Twenty decides those, not this table.
+    const readable = (object: string | undefined) => object !== undefined && ['read', 'edit'].includes(access('outsider', object) ?? 'none');
     const isPrivate = (f: { name: string; objectUniversalIdentifier: string }) => {
       const rule = SAYABILITY_BY_OBJECT[f.objectUniversalIdentifier]?.[f.name];
       return rule === 'PRIVATE' || (typeof rule === 'object' && 'gate' in rule);
     };
     const fields = allFields().filter((f) => readable(f.objectUniversalIdentifier));
-    // A relation into an object he cannot read (the owner, deals, shares) answers him nothing.
+    // A list of rows he cannot read (deals, shares) answers him nothing. A many-to-one relation does not: its id
+    // column (ownerId) answers a select, filter and group by whatever the target, so it must be hidden or explained.
+    const toOne = (f: Field) => f.universalSettings?.relationType === 'MANY_TO_ONE';
     const open = fields
-      .filter((f) => !['RELATION', 'MORPH_RELATION'].includes(f.type) || readable(f.relationTargetObjectMetadataUniversalIdentifier))
-      .filter((f) => isPrivate(f) || f.type === 'CURRENCY' || MONEY.test(f.name))
+      .filter((f) => !['RELATION', 'MORPH_RELATION'].includes(f.type) || toOne(f) || readable(f.relationTargetObjectMetadataUniversalIdentifier))
+      .filter((f) => isPrivate(f) || f.type === 'CURRENCY' || MONEY.test(f.name) || (toOne(f) && !readable(f.relationTargetObjectMetadataUniversalIdentifier)))
       .filter((f) => !hidden.has(f.universalIdentifier) && !maySee.has(f.universalIdentifier))
       .map((f) => f.name);
 
@@ -826,7 +830,7 @@ describe('roles', () => {
   });
 
   // Mohamed's pages: a widget the salesperson can read must say why, or he sees numbers there.
-  it('shows the salesperson only lock cards, or a reason, on the manager\'s pages', () => {
+  it('shows the salesperson and the outsider only lock cards, or a reason, on the manager\'s pages', () => {
     const SALESPERSON_MAY_SEE_WIDGET: Record<string, string> = {
       'عروض متاحة': 'a count of listings, which he sees in the listings table anyway; no money',
       'عروض محتاجة تأكيد': 'the same, a count of listings',
@@ -849,6 +853,14 @@ describe('roles', () => {
       .filter((w) => !(w.title in SALESPERSON_MAY_SEE_WIDGET))
       .map((w) => w.title);
     expect(leaks).toEqual([]);
+    // #117: the outsider reads listings, properties and areas too; he gets no more of these pages than the salesperson.
+    const outsiderHidden = restricted('outsider');
+    const outsiderLeaks = shown
+      .filter((w) => access('outsider', w.objectUniversalIdentifier!) !== 'none')
+      .filter((w) => !fieldsOf(w.configuration).some((field) => outsiderHidden.has(field)))
+      .filter((w) => !(w.title in SALESPERSON_MAY_SEE_WIDGET))
+      .map((w) => w.title);
+    expect(outsiderLeaks).toEqual([]);
 
     const money = (manifest.pageLayouts ?? []).find((l) => l.universalIdentifier === REPORTS.money.page)!.tabs!.flatMap((tab) => tab.widgets ?? []);
     for (const widget of money) expect(access('partner', widget.objectUniversalIdentifier!), widget.title).not.toBe('none');

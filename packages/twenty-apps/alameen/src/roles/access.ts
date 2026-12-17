@@ -115,9 +115,12 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
   ],
   partner: [],
   // The owner's side of the money and our fee, as for the salesperson, plus a property's owners by name, its notes
-  // (they carry owners' phones) and which other offices list it. A listing's owner is a person, and he reads no
-  // people at all.
+  // (they carry owners' phones) and which other offices list it. He reads no people at all, but a relation's id
+  // column (ownerId) answers a select, filter and group by unless the relation itself is hidden: grouping listings
+  // by owner would tell him which ones one owner holds.
   outsider: [
+    { object: LISTING.object, field: LISTING.field.owner },
+    { object: LISTING.object, field: LISTING.field.sourcedBy },
     { object: LISTING.object, field: LISTING.field.bottomPrice },
     { object: LISTING.object, field: LISTING.field.netPriceToSeller },
     { object: LISTING.object, field: LISTING.field.priceDropPlan },

@@ -116,10 +116,10 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   // The sample listing's owner as the Admin reads them: a name and a phone that must never reach an outsider.
   const sampleOwner = async () => {
-    const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { owner { name { firstName lastName } phones { primaryPhoneNumber } } } } } }`);
+    const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { owner { id name { firstName lastName } phones { primaryPhoneNumber } } } } } }`);
     const owner = listings.edges[0]?.node.owner;
     if (!owner?.phones?.primaryPhoneNumber) throw new Error(`the sample listing has no owner with a phone: ${JSON.stringify(owner)}`);
-    return { name: `${owner.name.firstName} ${owner.name.lastName}`.trim(), phone: owner.phones.primaryPhoneNumber.replace(/\D/g, '') };
+    return { id: owner.id, name: `${owner.name.firstName} ${owner.name.lastName}`.trim(), phone: owner.phones.primaryPhoneNumber.replace(/\D/g, '') };
   };
   const compact = (text) => text.replace(/[\s\u200e\u200f\u2066-\u2069-]/g, '');
 
@@ -322,6 +322,16 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (table.includes(BOTTOM_PRICE)) throw new Error(`the listings table shows ${BOTTOM_PRICE} to the outsider`);
         if (compact(table).includes(owner.phone) || table.includes(owner.name)) throw new Error('the listings table shows the owner to the outsider');
         await shot(outsider, 'roles-outsider-listings');
+        // The listing's property: where who holds title and the notes live for the team.
+        const { properties } = await gql(`{ properties(filter: { listings: { id: { eq: "${SAMPLE_LISTING}" } } }) { edges { node { id name } } } }`);
+        const property = properties.edges[0]?.node;
+        if (!property) throw new Error('the sample listing has no property');
+        await outsider.goto(`${FRONT}/object/property/${property.id}`);
+        await outsider.reload();
+        await outsider.getByText(property.name).first().waitFor({ state: 'visible' });
+        const propertyText = await outsider.locator('body').innerText();
+        if (compact(propertyText).includes(owner.phone) || propertyText.includes(owner.name)) throw new Error('the property page shows the owner to the outsider');
+        await shot(outsider, 'roles-outsider-property');
       },
     },
     {
@@ -340,7 +350,35 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectRefused('outsider', `{ listings(filter: { bottomPrice: { amountMicros: { gte: 0 } } }) { edges { node { id } } } }`, 'filter on bottomPrice');
         await expectNoValue('outsider', `{ listings(orderBy: [{ bottomPrice: { amountMicros: AscNullsLast } }]) { edges { node { id } } } }`, 'sort on bottomPrice', (d) => d?.listings?.edges);
         await expectNoValue('outsider', `{ listings(${one}) { edges { node { id owner { name { firstName } phones { primaryPhoneNumber } } } } } }`, 'listing.owner', (d) => node(d)?.owner);
-        await expectNoValue('outsider', `{ listings(${one}) { edges { node { id ownerId } } } }`, 'listing.ownerId', (d) => node(d)?.ownerId);
+        // The relation's id column answers unless the relation is hidden: a group by owner would tell which listings one owner holds.
+        await expectRefused('outsider', `{ listings(filter: { ownerId: { eq: "${owner.id}" } }) { edges { node { id } } } }`, 'filter on ownerId');
+        // Every other field hidden from him, each read the way the Admin reads it.
+        const PROPERTY_OF = `filter: { listings: { id: { eq: "${SAMPLE_LISTING}" } } }`;
+        for (const [plural, filter, selection, pick] of [
+          ['listings', one, 'ownerId', (n) => n.ownerId],
+          ['listings', one, 'sourcedById', (n) => n.sourcedById],
+          ['listings', one, 'netPriceToSeller { amountMicros }', (n) => n.netPriceToSeller?.amountMicros],
+          ['listings', one, 'priceDropPlan', (n) => n.priceDropPlan],
+          ['listings', one, 'askingGapPercent', (n) => n.askingGapPercent],
+          ['listings', one, 'feePaperSignedAt', (n) => n.feePaperSignedAt],
+          ['properties', PROPERTY_OF, 'titleHolder', (n) => n.titleHolder],
+          ['properties', PROPERTY_OF, 'coOwners', (n) => n.coOwners],
+          ['properties', PROPERTY_OF, 'ourEstimate { amountMicros }', (n) => n.ourEstimate?.amountMicros],
+          ['properties', PROPERTY_OF, 'ourEstimateAt', (n) => n.ourEstimateAt],
+          ['properties', PROPERTY_OF, 'marketEstimate { amountMicros }', (n) => n.marketEstimate?.amountMicros],
+          ['properties', PROPERTY_OF, 'marketStatus', (n) => n.marketStatus],
+          ['areas', '', 'medianPricePerM2 { amountMicros }', (n) => n.medianPricePerM2?.amountMicros],
+        ]) {
+          await expectNoValue('outsider', `{ ${plural}${filter ? `(${filter})` : ''} { edges { node { id ${selection} } } } }`, `${plural}.${selection}`,
+            (d) => d?.[plural]?.edges?.map((edge) => pick(edge.node)).find((value) => value !== null && value !== undefined));
+        }
+        // The record history keeps each change's before and after: the probe bottom price must not reach him there.
+        const history = `{ timelineActivities(filter: { targetListingId: { eq: "${SAMPLE_LISTING}" } }, first: 50) { edges { node { name properties } } } }`;
+        await untilServer('the bottom price change in the history (Admin)', async () => JSON.stringify((await asMember('verify', history)).data ?? {}).includes('"bottomPrice"'), (got) => got === true);
+        const outsiderHistory = await asMember('outsider', history);
+        if (JSON.stringify(outsiderHistory.data ?? {}).includes('"bottomPrice"') || JSON.stringify(outsiderHistory.data ?? {}).includes(owner.id)) {
+          throw new Error('the outsider\'s history of the listing shows the bottom price or the owner');
+        }
         await expectNoValue('outsider', `{ people { edges { node { id phones { primaryPhoneNumber } } } } }`, 'people', (d) => d?.people?.edges);
         await expectNoValue('outsider', `{ properties(filter: { listings: { id: { eq: "${SAMPLE_LISTING}" } } }) { edges { node { id notes } } } }`, 'property notes', (d) => d?.properties?.edges?.find((e) => e.node.notes)?.node.notes);
         await expectNoValue('outsider', `{ listingShares { edges { node { id sharePercent } } } }`, 'listing shares', (d) => d?.listingShares?.edges);
