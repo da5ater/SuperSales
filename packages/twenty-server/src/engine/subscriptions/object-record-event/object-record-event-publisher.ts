@@ -46,6 +46,7 @@ import { buildRowLevelPermissionRecordFilter } from 'src/engine/twenty-orm/utils
 import { isRecordMatchingRLSRowLevelPermissionPredicate } from 'src/engine/twenty-orm/utils/is-record-matching-rls-row-level-permission-predicate.util';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
+import { isLinkRecordReadable } from 'src/engine/twenty-orm/utils/link-record-target-permissions.util';
 import { stripHiddenFieldsFromTimelineActivityEvent } from 'src/engine/subscriptions/object-record-event/utils/strip-hidden-fields-from-timeline-activity-event.util';
 import { parseEventNameOrThrow } from 'src/engine/workspace-event-emitter/utils/parse-event-name';
 
@@ -180,6 +181,25 @@ export class ObjectRecordEventPublisher {
 
     for (const event of workspaceEventBatch.events) {
       const { action } = parseEventNameOrThrow(workspaceEventBatch.name);
+
+      const eventRecords = event.properties as {
+        before?: ObjectLiteral;
+        after?: ObjectLiteral;
+      };
+
+      if (
+        [eventRecords.before, eventRecords.after].some(
+          (record) =>
+            !isLinkRecordReadable({
+              record,
+              objectMetadata: workspaceEventBatch.objectMetadata,
+              objectsPermissions: permissionsContext.rolesPermissions[roleId],
+              internalContext: permissionsContext,
+            }),
+        )
+      ) {
+        continue;
+      }
 
       const eventWithObjectName: ObjectRecordSubscriptionEvent = {
         action,
