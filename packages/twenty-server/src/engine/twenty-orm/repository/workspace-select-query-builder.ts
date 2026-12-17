@@ -10,6 +10,7 @@ import { type FeatureFlagMap } from 'src/engine/core-modules/feature-flag/interf
 import { type WorkspaceInternalContext } from 'src/engine/twenty-orm/interfaces/workspace-internal-context.interface';
 
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import {
   PermissionsException,
   PermissionsExceptionCode,
@@ -27,6 +28,7 @@ import { WorkspaceUpdateQueryBuilder } from 'src/engine/twenty-orm/repository/wo
 import { applyRowLevelPermissionPredicates } from 'src/engine/twenty-orm/utils/apply-row-level-permission-predicates.util';
 import { formatResult } from 'src/engine/twenty-orm/utils/format-result.util';
 import { getObjectMetadataFromEntityTarget } from 'src/engine/twenty-orm/utils/get-object-metadata-from-entity-target.util';
+import { stripHiddenFieldsFromTimelineActivities } from 'src/engine/twenty-orm/utils/strip-hidden-fields-from-timeline-activities.util';
 
 export class WorkspaceSelectQueryBuilder<
   T extends ObjectLiteral,
@@ -126,7 +128,10 @@ export class WorkspaceSelectQueryBuilder<
         this.internalContext.flatFieldMetadataMaps,
       );
 
-      return formattedResult;
+      return this.stripHiddenTimelineActivityFields(
+        formattedResult,
+        objectMetadata,
+      );
     } catch (error) {
       throw await computeTwentyORMException(error);
     }
@@ -182,7 +187,10 @@ export class WorkspaceSelectQueryBuilder<
         this.internalContext.flatFieldMetadataMaps,
       );
 
-      return formattedResult;
+      return this.stripHiddenTimelineActivityFields(
+        formattedResult,
+        objectMetadata,
+      );
     } catch (error) {
       throw await computeTwentyORMException(error);
     }
@@ -251,7 +259,10 @@ export class WorkspaceSelectQueryBuilder<
         this.internalContext.flatFieldMetadataMaps,
       );
 
-      return [formattedResult, count];
+      return [
+        this.stripHiddenTimelineActivityFields(formattedResult, objectMetadata),
+        count,
+      ];
     } catch (error) {
       throw await computeTwentyORMException(error);
     }
@@ -348,6 +359,20 @@ export class WorkspaceSelectQueryBuilder<
       flatFieldMetadataMaps: this.internalContext.flatFieldMetadataMaps,
       objectIdByNameSingular: this.internalContext.objectIdByNameSingular,
       shouldBypassPermissionChecks: this.shouldBypassPermissionChecks,
+    });
+  }
+
+  // getOneOrFail goes through getOne, so it is stripped there.
+  private stripHiddenTimelineActivityFields<TResult>(
+    result: TResult,
+    objectMetadata: FlatObjectMetadata,
+  ): TResult {
+    return stripHiddenFieldsFromTimelineActivities({
+      result,
+      objectMetadata,
+      objectsPermissions: this.objectRecordsPermissions,
+      shouldBypassPermissionChecks: this.shouldBypassPermissionChecks,
+      internalContext: this.internalContext,
     });
   }
 

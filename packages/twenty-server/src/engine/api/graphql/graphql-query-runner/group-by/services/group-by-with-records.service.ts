@@ -18,6 +18,7 @@ import { CommonSelectedFieldsResult } from 'src/engine/api/common/types/common-s
 import { GraphqlQueryParser } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query.parser';
 import { addRelationJoinAliasToQueryBuilder } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/add-relation-join-alias.util';
 import { formatResultWithGroupByDimensionValues } from 'src/engine/api/graphql/graphql-query-runner/group-by/resolvers/utils/format-result-with-group-by-dimension-values.util';
+import { validateGroupByRecordColumnsAreReadableOrThrow } from 'src/engine/api/graphql/graphql-query-runner/group-by/utils/validate-group-by-record-columns-are-readable.util';
 import { getGroupLimit } from 'src/engine/api/graphql/graphql-query-runner/group-by/utils/get-group-limit.util';
 import { buildColumnsToSelect } from 'src/engine/api/graphql/graphql-query-runner/utils/build-columns-to-select';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
@@ -25,6 +26,7 @@ import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-m
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { type WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 import { applyRowLevelPermissionPredicates } from 'src/engine/twenty-orm/utils/apply-row-level-permission-predicates.util';
+import { validateTimelineActivitiesAreNotReadRawOrThrow } from 'src/engine/twenty-orm/utils/strip-hidden-fields-from-timeline-activities.util';
 import { type WorkspaceRepository } from 'src/engine/twenty-orm/repository/workspace.repository';
 
 const RECORDS_PER_GROUP_LIMIT = 10;
@@ -58,6 +60,12 @@ export class GroupByWithRecordsService {
     groupLimit?: number;
     offsetForRecords?: number;
   }): Promise<CommonGroupByOutputItem[]> {
+    validateTimelineActivitiesAreNotReadRawOrThrow({
+      objectMetadata: queryRunnerContext.flatObjectMetadata,
+      shouldBypassPermissionChecks:
+        queryBuilderWithFiltersAndWithoutGroupBy.shouldBypassPermissionChecks,
+    });
+
     const effectiveGroupLimit = getGroupLimit(groupLimit);
 
     const groupsResult = await queryBuilderWithGroupBy
@@ -84,6 +92,12 @@ export class GroupByWithRecordsService {
       flatObjectMetadata,
       flatObjectMetadataMaps,
       flatFieldMetadataMaps,
+    });
+
+    validateGroupByRecordColumnsAreReadableOrThrow({
+      queryBuilder: queryBuilderWithFiltersAndWithoutGroupBy,
+      flatObjectMetadata,
+      columnNames: Object.keys(columnsToSelect),
     });
 
     applyRowLevelPermissionPredicates({
@@ -272,6 +286,11 @@ export class GroupByWithRecordsService {
         flatObjectMetadata,
         flatObjectMetadataMaps,
         flatFieldMetadataMaps,
+      );
+
+      graphqlQueryParser.validateOrderByIsReadableOrThrow(
+        queryBuilder,
+        orderByForRecords,
       );
 
       const { orderByRawSQL, relationJoins } =

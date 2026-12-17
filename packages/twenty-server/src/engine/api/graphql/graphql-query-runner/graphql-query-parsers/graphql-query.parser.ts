@@ -21,8 +21,18 @@ import {
   type GraphqlQuerySelectedFieldsResult,
 } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query-selected-fields/graphql-selected-fields.parser';
 import { addRelationJoinAliasToQueryBuilder } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/add-relation-join-alias.util';
+import { validateFieldIsReadableInQueryOrThrow } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
+import {
+  type AggregationField,
+  getAvailableAggregationsFromObjectFields,
+} from 'src/engine/api/graphql/workspace-schema-builder/utils/get-available-aggregations-from-object-fields.util';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
+import { findManyFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-many-flat-entity-by-id-in-flat-entity-maps.util';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
+import {
+  buildFieldMapsFromFlatObjectMetadata,
+  type FieldMapsForObject,
+} from 'src/engine/metadata-modules/flat-field-metadata/utils/build-field-maps-from-flat-object-metadata.util';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { type WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 
@@ -33,6 +43,7 @@ export class GraphqlQueryParser {
   private filterConditionParser: GraphqlQueryFilterConditionParser;
   private orderFieldParser: GraphqlQueryOrderFieldParser;
   private orderGroupByParser: GraphqlQueryOrderGroupByParser;
+  private fieldMaps: FieldMapsForObject;
 
   constructor(
     flatObjectMetadata: FlatObjectMetadata,
@@ -42,6 +53,10 @@ export class GraphqlQueryParser {
     this.flatObjectMetadata = flatObjectMetadata;
     this.flatObjectMetadataMaps = flatObjectMetadataMaps;
     this.flatFieldMetadataMaps = flatFieldMetadataMaps;
+    this.fieldMaps = buildFieldMapsFromFlatObjectMetadata(
+      flatFieldMetadataMaps,
+      flatObjectMetadata,
+    );
 
     this.filterConditionParser = new GraphqlQueryFilterConditionParser(
       this.flatObjectMetadata,
@@ -125,6 +140,8 @@ export class GraphqlQueryParser {
     objectNameSingular: string,
     isForwardPagination = true,
   ): Record<string, OrderByClause> {
+    this.validateOrderByIsReadableOrThrow(queryBuilder, orderBy);
+
     const parseResult = this.orderFieldParser.parse(
       orderBy as ObjectRecordOrderBy,
       objectNameSingular,
@@ -143,6 +160,48 @@ export class GraphqlQueryParser {
 
     // Return parsed orderBy so caller can add relation columns after setFindOptions
     return parseResult.orderBy;
+  }
+
+  // Sorts on a relation target's fields are checked when the joined
+  // columns are selected; this covers the queried object's own fields and
+  // group by sorts on an aggregate of one of them.
+  public validateOrderByIsReadableOrThrow(
+    // oxlint-disable-next-line @typescripttypescript/no-explicit-any
+    queryBuilder: WorkspaceSelectQueryBuilder<any>,
+    orderBy: ObjectRecordOrderBy | OrderByWithGroupBy,
+  ): void {
+    for (const orderByItem of orderBy as OrderByWithGroupBy) {
+      const aggregate =
+        'aggregate' in orderByItem ? orderByItem.aggregate : undefined;
+
+      const fieldNames =
+        typeof aggregate === 'object' && aggregate !== null
+          ? Object.keys(aggregate).flatMap(
+              (aggregateName) =>
+                this.getAggregationsByName()[aggregateName]?.fromField ?? [],
+            )
+          : Object.keys(orderByItem);
+
+      for (const fieldName of fieldNames) {
+        validateFieldIsReadableInQueryOrThrow({
+          queryBuilder,
+          flatObjectMetadata: this.flatObjectMetadata,
+          fieldMetadataId:
+            this.fieldMaps.fieldIdByName[fieldName] ??
+            this.fieldMaps.fieldIdByJoinColumnName[fieldName],
+          fieldName,
+        });
+      }
+    }
+  }
+
+  private getAggregationsByName(): Record<string, AggregationField> {
+    return getAvailableAggregationsFromObjectFields(
+      findManyFlatEntityByIdInFlatEntityMaps({
+        flatEntityIds: this.flatObjectMetadata.fieldIds,
+        flatEntityMaps: this.flatFieldMetadataMaps,
+      }),
+    );
   }
 
   public addRelationOrderColumnsToBuilder(
@@ -230,6 +289,8 @@ export class GraphqlQueryParser {
     groupByFields: GroupByField[],
     // oxlint-disable-next-line @typescripttypescript/no-explicit-any
   ): WorkspaceSelectQueryBuilder<any> {
+    this.validateOrderByIsReadableOrThrow(queryBuilder, orderBy);
+
     const parsedOrderBys = this.orderGroupByParser.parse({
       orderBy,
       groupByFields,

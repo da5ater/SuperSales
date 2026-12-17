@@ -39,6 +39,7 @@ import {
   GroupByQueryArgs,
 } from 'src/engine/api/common/types/common-query-args.type';
 import { CommonSelectedFieldsResult } from 'src/engine/api/common/types/common-selected-fields-result.type';
+import { isFieldMetadataIdReadableInQuery } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
 import { GraphqlQueryParser } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query.parser';
 import { formatResultWithGroupByDimensionValues } from 'src/engine/api/graphql/graphql-query-runner/group-by/resolvers/utils/format-result-with-group-by-dimension-values.util';
 import { GroupByWithRecordsService } from 'src/engine/api/graphql/graphql-query-runner/group-by/services/group-by-with-records.service';
@@ -189,13 +190,20 @@ export class CommonGroupByQueryRunnerService extends CommonBaseQueryRunnerServic
     flatFieldMetadataMaps,
     appliedFilters,
     workspaceId,
+    queryBuilder,
   }: {
     args: GroupByQueryArgs;
     flatObjectMetadata: FlatObjectMetadata;
     flatFieldMetadataMaps: FlatEntityMaps<FlatFieldMetadata>;
     appliedFilters: ObjectRecordFilter;
     workspaceId: string;
+    queryBuilder: WorkspaceSelectQueryBuilder<ObjectLiteral>;
   }): Promise<ObjectRecordFilter> {
+    // The view's filters and search text are not the caller's: leave out
+    // the fields the role can't read instead of refusing the query.
+    const isReadable = (fieldMetadataId: string) =>
+      isFieldMetadataIdReadableInQuery({ queryBuilder, fieldMetadataId });
+
     assertIsDefinedOrThrow(args.viewId);
 
     const viewFilters = await this.viewFilterService.findByViewId(
@@ -257,7 +265,12 @@ export class CommonGroupByQueryRunnerService extends CommonBaseQueryRunnerServic
     }));
 
     const filtersFromView = computeRecordGqlOperationFilter({
-      recordFilters,
+      recordFilters: recordFilters.filter(
+        (recordFilter) =>
+          isReadable(recordFilter.fieldMetadataId) &&
+          (!isDefined(recordFilter.relationTargetFieldMetadataId) ||
+            isReadable(recordFilter.relationTargetFieldMetadataId)),
+      ),
       recordFilterGroups: recordFilterGroups,
       fieldMetadataItems: Object.values(
         flatFieldMetadataMaps.byUniversalIdentifier,
@@ -278,7 +291,7 @@ export class CommonGroupByQueryRunnerService extends CommonBaseQueryRunnerServic
 
     const { recordGqlOperationFilter: anyFieldFilter } =
       turnAnyFieldFilterIntoRecordGqlFilter({
-        fields,
+        fields: fields.filter((field) => isReadable(field.id)),
         filterValue: viewAnyFieldFilterValue ?? '',
       });
 
@@ -317,6 +330,7 @@ export class CommonGroupByQueryRunnerService extends CommonBaseQueryRunnerServic
         flatFieldMetadataMaps,
         appliedFilters,
         workspaceId,
+        queryBuilder,
       });
     }
 

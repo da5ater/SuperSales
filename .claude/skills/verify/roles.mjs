@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { OURS, workspaceApi } from './api.mjs';
+import { OURS, untilServer, workspaceApi } from './api.mjs';
 
 const DAY = 86_400_000;
 const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`;
@@ -79,6 +79,14 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     if (value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0)) throw new Error(`${what}: answered ${JSON.stringify(value).slice(0, 200)}`);
   };
 
+  // Refused with an error for the role while the Admin gets an answer: an empty answer could still be an oracle.
+  const expectRefused = async (account, query, what) => {
+    const admin = await asMember('verify', query);
+    if (admin.errors?.length) throw new Error(`${what}: the query fails for the Admin too: ${admin.errors.map((e) => e.message).join(' | ')}`);
+    const body = await asMember(account, query);
+    if (!body.errors?.length) throw new Error(`${what}: answered ${JSON.stringify(body.data).slice(0, 200)}`);
+  };
+
   const menuItem = (page, label) => page.getByText(label, { exact: true });
 
   const removeProbes = async () => {
@@ -149,7 +157,36 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const own = await asMember('agent', `{ listings(${one}) { edges { node { id askingPrice { amountMicros } } } } }`);
         if (own.errors?.length || !node(own.data)) throw new Error(`the agent cannot read the sample listing: ${JSON.stringify(own.errors ?? own.data).slice(0, 300)}`);
         await expectNoValue('agent', `{ listings(${one}) { edges { node { id bottomPrice { amountMicros } } } } }`, 'select bottomPrice', (d) => node(d)?.bottomPrice?.amountMicros);
-        // Twenty still answers a filter on a field the role can't read (core gap, #187), so no filter check here.
+        // #187: a filter answered on a hidden field is an oracle (repeat with another N and the value narrows down).
+        await expectRefused('agent', `{ listings(filter: { bottomPrice: { amountMicros: { gte: 0 } } }) { edges { node { id } } } }`, 'filter on bottomPrice');
+        await expectRefused('agent', `{ listings(filter: { or: [{ id: { eq: "${SAMPLE_LISTING}" } }, { not: { bottomPrice: { amountMicros: { lt: 1 } } } }] }) { edges { node { id } } } }`, 'filter on bottomPrice inside or/not');
+        // #187: the record history keeps each change's before and after. The previous step wrote the probe bottom
+        // price, so the Admin sees bottomPrice in a diff; the agent must not, read directly or under the listing.
+        const history = `{ timelineActivities(filter: { targetListingId: { eq: "${SAMPLE_LISTING}" } }, first: 50) { edges { node { name properties } } } }`;
+        const hasBottomPrice = (data) => JSON.stringify(data ?? {}).includes('"bottomPrice"');
+        await untilServer('the bottom price change in the history (Admin)', async () => hasBottomPrice((await asMember('verify', history)).data), (got) => got === true);
+        for (const [what, query] of [
+          ['timelineActivities', history],
+          ['listing.timelineActivities', `{ listings(${one}) { edges { node { id timelineActivities(first: 50) { edges { node { name properties } } } } } } }`],
+        ]) {
+          const body = await asMember('agent', query);
+          if (body.errors?.length) throw new Error(`${what}: the agent cannot read the history: ${body.errors.map((e) => e.message).join(' | ')}`);
+          if (hasBottomPrice(body.data)) throw new Error(`${what}: the agent's history shows bottomPrice`);
+        }
+        // The history's text is refused for every role-checked caller, the Admin too: it holds every object's diffs.
+        const textFilter = await asMember('agent', `{ timelineActivities(filter: { properties: { like: "%bottomPrice%" } }) { edges { node { id } } } }`);
+        if (!textFilter.errors?.length) throw new Error(`filter on the history text: answered ${JSON.stringify(textFilter.data).slice(0, 200)}`);
+        // Nobody rewrites or deletes the history through the API; a write's answer would carry the raw diff.
+        const { timelineActivities } = await gql(`{ timelineActivities(filter: { targetListingId: { eq: "${SAMPLE_LISTING}" } }, first: 1) { edges { node { id name } } } }`);
+        const row = timelineActivities.edges[0]?.node;
+        if (!row) throw new Error('the sample listing has no history row to try a write on');
+        for (const [what, mutation] of [
+          ['update a history row', `mutation { updateTimelineActivity(id: "${row.id}", data: { name: ${JSON.stringify(row.name)} }) { id properties } }`],
+          ['delete a history row', `mutation { deleteTimelineActivity(id: "${row.id}") { id properties } }`],
+        ]) {
+          const body = await asMember('agent', mutation);
+          if (!body.errors?.length) throw new Error(`${what}: answered ${JSON.stringify(body.data).slice(0, 200)}`);
+        }
         await expectNoValue('agent', `{ listings(orderBy: [{ bottomPrice: { amountMicros: AscNullsLast } }]) { edges { node { id } } } }`, 'sort on bottomPrice', (d) => d?.listings?.edges);
         await expectNoValue('agent', `{ listings(${one}) { edges { node { id netPriceToSeller { amountMicros } } } } }`, 'select netPriceToSeller', (d) => node(d)?.netPriceToSeller?.amountMicros);
         await expectNoValue('agent', `{ listings(${one}) { edges { node { id deals { edges { node { id soldPrice { amountMicros } } } } } } } }`, 'listing.deals', (d) => node(d)?.deals?.edges);
