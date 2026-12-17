@@ -773,6 +773,9 @@ describe('roles', () => {
     'realtor-line': { why: "WhatsApp's webhook (B18): Meta cannot send a Twenty token, it signs the body", gate: 'verifySignature(' },
     'realtor-line-verify': { why: "Meta's webhook challenge: answers only for WA_VERIFY_TOKEN, reads nothing", gate: 'challengeAnswer(' },
   };
+  // readViewerAccess reads the caller's object rights; mayConnect (src/connections/io.ts) reads their APPLICATIONS
+  // permission, which the الاتصالات routes need: they read no records and save app variables.
+  const PERSON_ROUTE_GATE = /readViewerAccess\(|mayConnect\(/;
   it('gates every route a person calls on the caller\'s role', () => {
     const routes = manifest.logicFunctions.filter((f) => f.httpRouteTriggerSettings);
 
@@ -786,7 +789,7 @@ describe('roles', () => {
       }
       expect(route.httpRouteTriggerSettings?.isAuthRequired, route.name).toBe(true);
       if (route.name in MACHINE_ROUTES) continue;
-      expect(handlerSource, route.name).toContain('readViewerAccess(');
+      expect(handlerSource, route.name).toMatch(PERSON_ROUTE_GATE);
     }
     expect([...Object.keys(MACHINE_ROUTES), ...Object.keys(PUBLIC_ROUTES)].filter((name) => !routes.some((route) => route.name === name))).toEqual([]);
   });
