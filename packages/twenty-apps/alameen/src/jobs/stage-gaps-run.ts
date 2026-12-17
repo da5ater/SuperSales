@@ -1,22 +1,32 @@
-import { chunks, type createApi } from 'src/jobs/api';
-import { stageMissing, type StageItem, type StagePerson } from 'src/fields/stage-requirements';
+import { type createApi } from 'src/jobs/api';
+import { STAGE_ITEMS, stageMissing, type StageItem, type StagePerson, type StageWish } from 'src/fields/stage-requirements';
 
 // Recomputes Person.stageMissing for some people, or all, and writes only the ones whose stored set differs:
 // people with the same result share one update of up to 200 ids. Only stageMissing is written, and no stage-gaps
 // trigger listens to it, so a write never starts another run. A person with neither stage gets [], so one who
 // leaves both boards is cleared.
 
-type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue'>;
-type PersonRow = Omit<StagePerson, 'wishCount' | 'listingCount'> & { id: string; stageMissing: string[] | null };
+type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'readWhereIn' | 'updateByValue'>;
+type PersonRow = Omit<StagePerson, 'wishes' | 'listingCount'> & { id: string; stageMissing: string[] | null };
 
 const PERSON_FIELDS =
-  'id buyerStage sellerStage phones { primaryPhoneNumber } leadSource priceWanted { amountMicros } moneyReadiness bookedAt viewingMode lostReason stageMissing';
+  'id buyerStage sellerStage phones { primaryPhoneNumber } leadSource moneyReadiness bookedAt viewingMode lostReason stageMissing';
 
-const idIn = (field: string, ids: readonly string[]) => `{ ${field}: { in: ${JSON.stringify(ids)} } }`;
+// The nightly run reads the people a stage or a stored gap makes interesting, not every person (group posters
+// have neither): one on a board, or one who left both boards with gaps still stored, so they get cleared. A
+// multi-select is non-empty when it holds any of its options.
+const ALL_ITEMS = JSON.stringify(STAGE_ITEMS.map(([item]) => item));
+const INTERESTING_PEOPLE = `{ or: [{ buyerStage: { is: NOT_NULL } }, { sellerStage: { is: NOT_NULL } }, { stageMissing: { containsAny: ${ALL_ITEMS} } }] }`;
 
-// Every row of `plural` whose `field` is one of `ids`, MAX_ROWS ids per query.
-const readWhereIn = async <T>(api: Api, plural: string, fields: string, field: string, ids: readonly string[]): Promise<T[]> =>
-  (await Promise.all(chunks([...new Set(ids)]).map((chunk) => api.readAll<T>(plural, fields, idIn(field, chunk))))).flat();
+type WishRow = { buyerId: string | null } & StageWish;
+
+const WISH_FIELDS = 'buyerId status budgetMax { amountMicros }';
+
+const groupWishes = (rows: readonly WishRow[]) => {
+  const byBuyer = new Map<string, StageWish[]>();
+  for (const { buyerId, ...wish } of rows) if (buyerId) byBuyer.set(buyerId, [...(byBuyer.get(buyerId) ?? []), wish]);
+  return byBuyer;
+};
 
 const countBy = (rows: readonly (string | null)[]) => {
   const counts = new Map<string, number>();
@@ -31,16 +41,21 @@ const MAX_PASSES = 3;
 
 const computeChanges = async (api: Api, scope: 'all' | readonly string[]) => {
   const people =
-    scope === 'all' ? await api.readAll<PersonRow>('people', PERSON_FIELDS) : await readWhereIn<PersonRow>(api, 'people', PERSON_FIELDS, 'id', scope);
+    scope === 'all'
+      ? await api.readAll<PersonRow>('people', PERSON_FIELDS, INTERESTING_PEOPLE)
+      : await api.readWhereIn<PersonRow>('people', PERSON_FIELDS, 'id', [...new Set(scope)]);
   const ids = people.map((p) => p.id);
-  const wishes = countBy((await readWhereIn<{ buyerId: string | null }>(api, 'wishes', 'id buyerId', 'buyerId', ids)).map((w) => w.buyerId));
-  const listings = countBy((await readWhereIn<{ ownerId: string | null }>(api, 'listings', 'id ownerId', 'ownerId', ids)).map((l) => l.ownerId));
+  // Chunks of 200 ids, one after the other.
+  const wishRows = await api.readWhereIn<WishRow>('wishes', WISH_FIELDS, 'buyerId', ids);
+  const wishes = groupWishes(wishRows);
+  const listingRows = await api.readWhereIn<{ ownerId: string | null }>('listings', 'id ownerId', 'ownerId', ids);
+  const listings = countBy(listingRows.map((l) => l.ownerId));
 
   const changes = people.flatMap((person) => {
-    const computed = stageMissing({ ...person, wishCount: wishes.get(person.id) ?? 0, listingCount: listings.get(person.id) ?? 0 });
+    const computed = stageMissing({ ...person, wishes: wishes.get(person.id) ?? [], listingCount: listings.get(person.id) ?? 0 });
     return same(person.stageMissing, computed) ? [] : [{ id: person.id, value: computed }];
   });
-  return { changes, read: { people: people.length, wishes: [...wishes.values()].reduce((a, b) => a + b, 0), listings: [...listings.values()].reduce((a, b) => a + b, 0) } };
+  return { changes, read: { people: people.length, wishes: wishRows.length, listings: listingRows.length } };
 };
 
 // Runs overlap (a salesperson fills three fields in a row), and the last to write need not be the last to read, so

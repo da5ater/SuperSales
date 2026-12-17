@@ -1,7 +1,7 @@
 // Steps for what a person's stage still needs and the Vivia checklist as progress (features/stage-gaps.md,
 // B16 slice 5): Person.stageMissing from the stage-gaps triggers and its nightly run, Listing.viviaProgress from
 // listing-readiness, and the العميل tab chips. A state is proved by the server's answer (GraphQL); one step reads
-// the page. Probes carry the run's stamp, phones +20109999008x; cleanup soft-deletes them and their events.
+// the page. Probes carry the run's stamp, phone +201099990086; cleanup soft-deletes them and their events.
 import { OURS, workspaceApi } from './api.mjs';
 import { openTab } from './tabs.mjs';
 
@@ -44,8 +44,8 @@ export const stageGapsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         ids.buyer = (await gql(`mutation($data: PersonCreateInput!) { createPerson(data: $data) { id } }`, {
           data: {
             name: { firstName: buyer.first, lastName: buyer.last },
-            phones: { primaryPhoneNumber: '10999900850', primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' },
-            leadSource: 'FACEBOOK',
+            phones: { primaryPhoneNumber: '1099990086', primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' },
+            leadSource: 'POST',
           },
         })).createPerson.id;
         await gql(`mutation { updatePerson(id: "${ids.buyer}", data: { buyerStage: QUALIFIED }) { id } }`);
@@ -53,13 +53,14 @@ export const stageGapsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // A wish, a budget and the money each take their item off through the triggers alone; the wish one is the
-      // Wish.buyer trigger. A second nightly run then writes nothing for this probe.
+      // A wish, its budget and the money each take their item off through the triggers alone: the wish is the
+      // Wish.buyer trigger, the budget a Wish.budgetMax edit (the seller's priceWanted is not what a buyer's
+      // budget is). A second nightly run then writes nothing for this probe.
       name: 'stage-gaps-fills',
       async run() {
         ids.wish = (await gql(`mutation { createWish(data: { name: ${JSON.stringify(`طلب ناقص تجربة ${run}`)}, buyerId: "${ids.buyer}", dealType: SALE, status: ACTIVE }) { id } }`)).createWish.id;
         await waitForMissing('the buyer after a wish', ['BUDGET', 'MONEY_READINESS']);
-        await gql(`mutation { updatePerson(id: "${ids.buyer}", data: { priceWanted: { amountMicros: 2500000000000, currencyCode: "EGP" } }) { id } }`);
+        await gql(`mutation { updateWish(id: "${ids.wish}", data: { budgetMax: { amountMicros: 2500000000000, currencyCode: "EGP" } }) { id } }`);
         await waitForMissing('the buyer after a budget', ['MONEY_READINESS']);
         await gql(`mutation { updatePerson(id: "${ids.buyer}", data: { moneyReadiness: READY }) { id } }`);
         await waitForMissing('the buyer with everything the stage needs', []);
@@ -93,11 +94,13 @@ export const stageGapsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const progressOf = (row) => (CHECKLIST_LENGTH - (row.viviaMissing ?? []).length) / CHECKLIST_LENGTH;
         const settled = (row) => row.viviaProgress !== null && (row.viviaMissing ?? []).length > 0 && Math.abs(row.viviaProgress - progressOf(row)) < 1e-9;
 
-        await runJob('listing-readiness', { recordId: ids.listing });
+        // The first run after an upgrade writes every listing's progress, so it may write many; the probe's own
+        // value is what it must get right. Only the second run, with everything stored, must write nothing.
+        await runJob('listing-readiness');
         const row = await untilSaved('listings', ids.listing, 'viviaMissing viviaProgress', settled, { seconds: 60 });
         if (row.viviaProgress <= 0 || row.viviaProgress >= 1) throw new Error(`the probe's progress is ${row.viviaProgress}, expected between 0 and 1 (${JSON.stringify(row)})`);
-        const nightly = await runJob('listing-readiness');
-        if (nightly.written !== 0) throw new Error(`the nightly readiness run rewrote ${nightly.written} listing(s) whose progress was already stored`);
+        const again = await runJob('listing-readiness');
+        if (again.written !== 0) throw new Error(`a second readiness run rewrote ${again.written} listing(s) whose progress was already stored`);
       },
     },
     {

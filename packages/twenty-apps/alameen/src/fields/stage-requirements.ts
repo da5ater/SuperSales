@@ -10,7 +10,7 @@ export const STAGE_ITEMS = [
   ['BUDGET', 'ناقص الميزانية'],
   ['MONEY_READINESS', 'ناقص جاهزية الفلوس'],
   ['WISH', 'ناقص طلب (عايز إيه)'],
-  ['BOOKED_AT', 'ناقص معاد المكالمة'],
+  ['BOOKED_AT', 'ناقص المعاد المحجوز'],
   ['VIEWING_MODE', 'ناقص طريقة المعاينة'],
   ['LISTING', 'ناقص عرض'],
   ['LOST_REASON', 'ناقص سبب الضياع'],
@@ -48,28 +48,35 @@ export const STAGE_REQUIRES: {
   },
 };
 
-// The person's facts a requirement is checked against. wishCount and listingCount come from the Wish.buyer
-// and Listing.owner relations, which the job reads for the chunk.
+// What a person's wishes say: the status and the biggest budget of each, from Wish.buyer.
+export type StageWish = { status: string | null; budgetMax: { amountMicros: number | string | null } | null };
+
+// The person's facts a requirement is checked against. wishes and listingCount come from the Wish.buyer and
+// Listing.owner relations, which the job reads for the chunk.
 export type StagePerson = {
   buyerStage: string | null;
   sellerStage: string | null;
   phones: { primaryPhoneNumber?: string | null } | null;
   leadSource: string | null;
-  priceWanted: { amountMicros: number | string | null } | null;
   moneyReadiness: string | null;
   bookedAt: string | null;
   viewingMode: string | null;
   lostReason: string | null;
-  wishCount: number;
+  wishes: readonly StageWish[];
   listingCount: number;
 };
+
+// priceWanted is the seller's asking price and hidden from the salesperson seat, so a buyer's budget is read from
+// the wishes: one that is still being looked for with a budget above zero. A wish counts as a request while it is
+// ACTIVE or PAUSED; FOUND (the buyer found one) and DROPPED close it.
+const OPEN_WISH = new Set(['ACTIVE', 'PAUSED']);
 
 const HAS: Record<StageItem, (person: StagePerson) => boolean> = {
   PHONE: (p) => Boolean(p.phones?.primaryPhoneNumber?.trim()),
   LEAD_SOURCE: (p) => Boolean(p.leadSource),
-  BUDGET: (p) => Number(p.priceWanted?.amountMicros ?? 0) > 0,
+  BUDGET: (p) => p.wishes.some((w) => w.status === 'ACTIVE' && Number(w.budgetMax?.amountMicros ?? 0) > 0),
   MONEY_READINESS: (p) => Boolean(p.moneyReadiness),
-  WISH: (p) => p.wishCount >= 1,
+  WISH: (p) => p.wishes.some((w) => OPEN_WISH.has(w.status ?? '')),
   BOOKED_AT: (p) => Boolean(p.bookedAt),
   VIEWING_MODE: (p) => Boolean(p.viewingMode),
   LISTING: (p) => p.listingCount >= 1,

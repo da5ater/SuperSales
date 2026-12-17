@@ -8,12 +8,11 @@ const empty: StagePerson = {
   sellerStage: null,
   phones: null,
   leadSource: null,
-  priceWanted: null,
   moneyReadiness: null,
   bookedAt: null,
   viewingMode: null,
   lostReason: null,
-  wishCount: 0,
+  wishes: [],
   listingCount: 0,
 };
 
@@ -21,12 +20,11 @@ const full: StagePerson = {
   ...empty,
   phones: { primaryPhoneNumber: '1099990001' },
   leadSource: 'FACEBOOK',
-  priceWanted: { amountMicros: 2_500_000_000_000 },
   moneyReadiness: 'READY',
   bookedAt: '2026-12-20T10:00:00Z',
   viewingMode: 'IN_PERSON',
   lostReason: 'OTHER',
-  wishCount: 1,
+  wishes: [{ status: 'ACTIVE', budgetMax: { amountMicros: 2_500_000_000_000 } }],
   listingCount: 1,
 };
 
@@ -54,12 +52,26 @@ describe('stageMissing', () => {
     expect(stageMissing({ ...full, sellerStage: 'SHOOT_BOOKED', bookedAt: null })).toEqual(['BOOKED_AT']);
   });
 
-  it('counts a wish and a listing, and a budget only above zero', () => {
-    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishCount: 0 })).toEqual(['WISH']);
+  it('counts a listing, and a phone only when it has digits', () => {
     expect(stageMissing({ ...full, sellerStage: 'LISTED', listingCount: 0 })).toEqual(['LISTING']);
-    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', priceWanted: { amountMicros: 0 } })).toEqual(['BUDGET']);
-    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', priceWanted: { amountMicros: null } })).toEqual(['BUDGET']);
     expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', phones: { primaryPhoneNumber: ' ' } })).toEqual(['PHONE']);
+  });
+
+  it('counts a wish while it is active or paused, and not once found or dropped', () => {
+    const wish = (status: string) => [{ status, budgetMax: { amountMicros: 1_000_000 } }];
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: [] })).toEqual(['BUDGET', 'WISH']);
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: wish('PAUSED') })).toEqual(['BUDGET']);
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: wish('FOUND') })).toEqual(['BUDGET', 'WISH']);
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: wish('DROPPED') })).toEqual(['BUDGET', 'WISH']);
+  });
+
+  it('reads the budget from an active wish with a budget above zero, never from priceWanted', () => {
+    const active = (amountMicros: number | null) => [{ status: 'ACTIVE', budgetMax: { amountMicros } }];
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: active(0) })).toEqual(['BUDGET']);
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: active(null) })).toEqual(['BUDGET']);
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: [{ status: 'ACTIVE', budgetMax: null }] })).toEqual(['BUDGET']);
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: [...active(0), ...active(5_000_000)] })).toEqual([]);
+    expect(stageMissing({ ...full, buyerStage: 'QUALIFIED', wishes: [{ status: 'DROPPED', budgetMax: { amountMicros: 5_000_000 } }] })).toEqual(['BUDGET', 'WISH']);
   });
 
   it('takes the union for a buyer and seller at once, with no duplicates, in display order', () => {

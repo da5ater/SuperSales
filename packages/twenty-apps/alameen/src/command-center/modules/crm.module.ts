@@ -137,27 +137,29 @@ export const crm = defineModule({
     stageGaps: {
       function: LOGIC_FUNCTION_B16.stageGaps,
       trigger: {
-        eventName: 'person.updated',
-        updatedFields: ['buyerStage', 'sellerStage', 'phones', 'leadSource', 'priceWanted', 'moneyReadiness', 'bookedAt', 'viewingMode', 'lostReason'],
+        // person.* so a card made in a board's stage column (a create that already has a stage) computes at once.
+        eventName: 'person.*',
+        updatedFields: ['buyerStage', 'sellerStage', 'phones', 'leadSource', 'moneyReadiness', 'bookedAt', 'viewingMode', 'lostReason'],
       },
       follows: {
         'person.buyerStage': 'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), so the keeper\'s gaps are worked out once',
         'person.sellerStage': 'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), so the keeper\'s gaps are worked out once',
-        'person.*': 'the realtor line only creates an owner, one per confirmed draft, and a create is not an update; person-merge fills the keeper once per merge',
+        'person.deletedAt': 'make-it-ours trashes Twenty\'s sample people once at install; a trashed person has no board, so one run clears nothing that matters',
+        'person.*': 'the realtor line creates at most one owner per تمام, which is one run for that person; person-merge fills the keeper once per merge and leaves stageMissing to this run (it is computed, never merged)',
       },
     },
     stageGapsWish: {
       function: LOGIC_FUNCTION_B16.stageGapsWish,
-      trigger: { eventName: 'wish.*', updatedFields: ['buyer'] },
+      trigger: { eventName: 'wish.*', updatedFields: ['buyer', 'budgetMax', 'status'] },
       follows: {
-        'wish.*': 'group-sort creates one wish per request post with no buyer, which has no person to recompute',
+        'wish.*': 'group-sort creates up to 50 buyer-less wishes per 5-minute run, which have no person to recompute; person-merge repoints wish.buyer once per merged duplicate, one run for the keeper',
       },
     },
     stageGapsListing: {
       function: LOGIC_FUNCTION_B16.stageGapsListing,
       trigger: { eventName: 'listing.*', updatedFields: ['owner'] },
       follows: {
-        'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), whose owner is then worked out once',
+        'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), whose owner is then worked out once; person-merge repoints listing.owner once per merged duplicate, one run for the keeper',
       },
     },
   },
@@ -247,6 +249,7 @@ export const crm = defineModule({
     'note.*', // person-merge: the merge Note on the keeper
     'noteTarget.*',
     // person-merge also moves every reference to a duplicate (any object's relation to Person, found in the
-    // metadata) to the keeper; no trigger listens to a relation column.
+    // metadata) to the keeper; wish.buyer and listing.owner are listened to by stage-gaps, so that repoint
+    // recomputes the keeper's stageMissing (follows on those two reactions).
   ],
 });
