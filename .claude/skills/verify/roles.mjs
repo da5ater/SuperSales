@@ -173,7 +173,20 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (body.errors?.length) throw new Error(`${what}: the agent cannot read the history: ${body.errors.map((e) => e.message).join(' | ')}`);
           if (hasBottomPrice(body.data)) throw new Error(`${what}: the agent's history shows bottomPrice`);
         }
-        await expectRefused('agent', `{ timelineActivities(filter: { properties: { like: "%bottomPrice%" } }) { edges { node { id } } } }`, 'filter on the history text');
+        // The history's text is refused for every role-checked caller, the Admin too: it holds every object's diffs.
+        const textFilter = await asMember('agent', `{ timelineActivities(filter: { properties: { like: "%bottomPrice%" } }) { edges { node { id } } } }`);
+        if (!textFilter.errors?.length) throw new Error(`filter on the history text: answered ${JSON.stringify(textFilter.data).slice(0, 200)}`);
+        // Nobody rewrites or deletes the history through the API; a write's answer would carry the raw diff.
+        const { timelineActivities } = await gql(`{ timelineActivities(filter: { targetListingId: { eq: "${SAMPLE_LISTING}" } }, first: 1) { edges { node { id name } } } }`);
+        const row = timelineActivities.edges[0]?.node;
+        if (!row) throw new Error('the sample listing has no history row to try a write on');
+        for (const [what, mutation] of [
+          ['update a history row', `mutation { updateTimelineActivity(id: "${row.id}", data: { name: ${JSON.stringify(row.name)} }) { id properties } }`],
+          ['delete a history row', `mutation { deleteTimelineActivity(id: "${row.id}") { id properties } }`],
+        ]) {
+          const body = await asMember('agent', mutation);
+          if (!body.errors?.length) throw new Error(`${what}: answered ${JSON.stringify(body.data).slice(0, 200)}`);
+        }
         await expectNoValue('agent', `{ listings(orderBy: [{ bottomPrice: { amountMicros: AscNullsLast } }]) { edges { node { id } } } }`, 'sort on bottomPrice', (d) => d?.listings?.edges);
         await expectNoValue('agent', `{ listings(${one}) { edges { node { id netPriceToSeller { amountMicros } } } } }`, 'select netPriceToSeller', (d) => node(d)?.netPriceToSeller?.amountMicros);
         await expectNoValue('agent', `{ listings(${one}) { edges { node { id deals { edges { node { id soldPrice { amountMicros } } } } } } } }`, 'listing.deals', (d) => node(d)?.deals?.edges);
