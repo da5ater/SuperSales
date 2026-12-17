@@ -273,7 +273,8 @@ export const groupPostsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
           await page.goto(`${FRONT}/object/company/${office}`);
           await page.getByText('بوستاته في الجروبات').first().waitFor({ timeout: 20_000 });
-          await page.getByText('مطلوب شقة في شارع الجيش').first().waitFor({ timeout: 20_000 });
+          // A request's row shows its wish line, not the post's text.
+          await page.getByText(/شقة في شارع الجيش/).first().waitFor({ timeout: 20_000 });
           await shot(page, 'group-broker-office');
         },
       },
