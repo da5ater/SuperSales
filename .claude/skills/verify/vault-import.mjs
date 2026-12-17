@@ -65,6 +65,15 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
       name: 'vault-import-plan',
       async run() {
         await destroyAll();
+        // The fake vault's phones (+20109999003x offices, 4x people) must belong to no other record, whatever ran
+        // before: a held phone links instead of adding, and the counts below would be someone else's.
+        const fixturePhones = ['1099990030', '1099990031', '1099990032', '1099990033', '1099990040', '1099990041', '1099990042', '1099990043'];
+        for (const plural of ['companies', 'people']) {
+          const { [plural]: held } = await gql(`query($phones: [String!]) { ${plural}(filter: { phones: { primaryPhoneNumber: { in: $phones } }, ${ANY_STATE} }) {
+            edges { node { id phones { primaryPhoneNumber } } } } }`, { phones: fixturePhones });
+          const others = held.edges.map(({ node }) => `${node.phones.primaryPhoneNumber} (${node.id})`);
+          if (others.length) throw new Error(`${plural} outside the fake vault hold its phones: ${others.join(', ')}. Another step or the seed uses +20109999003x/4x; keep that range for vault-import`);
+        }
         const output = importVault();
         expectOutput(output, ['4 offices', '4 people', '2 calls', '2 deals', '+ مكتب النور (عينة)', 'bad phone "12345"',
           'unknown brokers.csv: المنطقة', 'no usable date', 'dry run: nothing written']);
@@ -81,7 +90,7 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
         expectOutput(importVault('--apply'), ['created 4 offices', 'created 4 people', 'created 2 calls', 'created 2 deals', 'created 1 notes', 'created 1 note targets']);
         const office = await rowFor('companies', (row) => row.name === 'مكتب النور (عينة)');
         const { company } = await gql(`query($id: UUID!) { company(filter: { id: { eq: $id } }) { name officeType phones { primaryPhoneNumber primaryPhoneCallingCode } } }`, { id: office.id });
-        if (company?.phones?.primaryPhoneNumber !== '1099990060' || company.phones.primaryPhoneCallingCode !== '+20' || company.officeType !== 'OFFICE') {
+        if (company?.phones?.primaryPhoneNumber !== '1099990030' || company.phones.primaryPhoneCallingCode !== '+20' || company.officeType !== 'OFFICE') {
           throw new Error(`the imported office reads ${JSON.stringify(company)}`);
         }
 
@@ -89,7 +98,7 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
         const { call } = await gql(`query($id: UUID!) { call(filter: { id: { eq: $id } }) { name calledAt channel outcome emotion objections person { name { firstName lastName } phones { primaryPhoneNumber } } } }`, { id: callId });
         const wantCall = { channel: 'WHATSAPP', outcome: 'INTERESTED', emotion: 'EXCITED' };
         if (!call || Object.entries(wantCall).some(([field, value]) => call[field] !== value) || !call.calledAt?.startsWith('2026-12-10')
-          || !['REFUSED_FEE', 'LOW_BUDGET'].every((objection) => call.objections?.includes(objection)) || call.person?.phones?.primaryPhoneNumber !== '1099990070') {
+          || !['REFUSED_FEE', 'LOW_BUDGET'].every((objection) => call.objections?.includes(objection)) || call.person?.phones?.primaryPhoneNumber !== '1099990040') {
           throw new Error(`the imported call reads ${JSON.stringify(call)}`);
         }
         const { noteTargets } = await gql(`query($id: UUID!) { noteTargets(filter: { targetCallId: { eq: $id } }) { edges { node { note { title bodyV2 { markdown } } } } } }`, { id: callId });
@@ -100,8 +109,8 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
         const { deal } = await gql(`query($id: UUID!) { deal(filter: { id: { eq: $id } }) { stage dealType notes soldPrice { amountMicros currencyCode } askingPrice { amountMicros }
           buyer { phones { primaryPhoneNumber } } seller { phones { primaryPhoneNumber } } } }`, { id: dealId });
         if (deal?.stage !== 'CONTRACT_SIGNED' || deal.dealType !== 'SALE' || Number(deal.soldPrice?.amountMicros) !== 2_400_000e6 || deal.soldPrice.currencyCode !== 'EGP'
-          || Number(deal.askingPrice?.amountMicros) !== 2_500_000e6 || deal.buyer?.phones?.primaryPhoneNumber !== '1099990070'
-          || deal.seller?.phones?.primaryPhoneNumber !== '1099990073' || !deal.notes?.includes('العربون')) {
+          || Number(deal.askingPrice?.amountMicros) !== 2_500_000e6 || deal.buyer?.phones?.primaryPhoneNumber !== '1099990040'
+          || deal.seller?.phones?.primaryPhoneNumber !== '1099990043' || !deal.notes?.includes('العربون')) {
           throw new Error(`the imported deal reads ${JSON.stringify(deal)}`);
         }
 
@@ -118,7 +127,7 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
       // trash cleanup does after 14 days), is not brought back.
       name: 'vault-import-rerun',
       async run() {
-        expectOutput(importVault(), ['  0 offices\n', '  0 people', '0 calls (2 already imported)', '0 deals (2 already imported)', 'already in the workspace (1099990060)']);
+        expectOutput(importVault(), ['  0 offices\n', '  0 people', '0 calls (2 already imported)', '0 deals (2 already imported)', 'already in the workspace (1099990030)']);
         expectOutput(importVault('--apply'), ['nothing to import']);
         const trashed = await rowFor('companies', (row) => row.name === 'مكتب الأمل (عينة)');
         await gql(`mutation($id: UUID!) { deleteCompany(id: $id) { id } }`, { id: trashed.id });
