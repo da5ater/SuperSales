@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cairoMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
+import { cairoDay, cairoMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
 
 describe('monthlyTarget', () => {
   it('reads the setting as EGP, with commas, spaces and Arabic digits', () => {
@@ -100,6 +100,7 @@ describe('monthlyTargetReport', () => {
     monthCollected: 75_000,
     outcomes: { BOOKED: 8, NOT_INTERESTED: 12, NO_ANSWER: 30 },
     monthOutcomes: { BOOKED: 2, NOT_INTERESTED: 3, CALL_BACK: 4 },
+    todayOutcomes: { BOOKED: 1, NOT_INTERESTED: 1, CALL_BACK: 2 },
   };
 
   it('counts only deals agreed inside the Cairo month', () => {
@@ -112,5 +113,47 @@ describe('monthlyTargetReport', () => {
 
   it('has no pace without a target but keeps the actuals', () => {
     expect(monthlyTargetReport({ ...input, target: null, targetInvalid: true })).toMatchObject({ target: null, targetInvalid: true, pace: null, collected: 75_000, deals: 2, plan: { dealsNeeded: null } });
+  });
+
+  // The plan: 7 deals (310k at 50k each), 12 bookings (1.6 a deal), 30 decided calls (40% close). Day 16 of 31
+  // leaves 16 days, today included.
+  it('spreads what was left of the plan this morning over the days left, today included', () => {
+    expect(monthlyTargetReport(input).quota).toEqual({
+      daysLeft: 16,
+      gap: 235_000,
+      behind: 85_000,
+      // 12 needed, 1 booked before today: 11 over 16 days
+      booked: { needed: 1, done: 1 },
+      // 30 needed, 3 decided before today: 27 over 16 days
+      decided: { needed: 2, done: 2 },
+    });
+  });
+
+  it('keeps today\'s number put as today\'s calls come in', () => {
+    const busy = monthlyTargetReport({ ...input, monthOutcomes: { BOOKED: 5, NOT_INTERESTED: 6 }, todayOutcomes: { BOOKED: 4, NOT_INTERESTED: 4 } });
+    expect(busy.quota.booked).toEqual({ needed: 1, done: 4 });
+    expect(busy.quota.decided).toEqual({ needed: 2, done: 8 });
+  });
+
+  it('asks for the whole rest on the last day, and nothing once the month\'s plan is met', () => {
+    const last = monthlyTargetReport({ ...input, month: cairoMonth(new Date('2026-12-31T10:00:00Z')), todayOutcomes: {} });
+    expect(last.quota).toMatchObject({ daysLeft: 1, booked: { needed: 10, done: 0 }, decided: { needed: 25, done: 0 } });
+    const met = monthlyTargetReport({ ...input, monthCollected: 400_000, monthOutcomes: { BOOKED: 20, NOT_INTERESTED: 30 }, todayOutcomes: {} });
+    expect(met.quota).toMatchObject({ gap: 0, booked: { needed: 0 }, decided: { needed: 0 } });
+    expect(met.quota.behind).toBeLessThan(0);
+  });
+
+  it('has no quota without a target, but still counts today', () => {
+    expect(monthlyTargetReport({ ...input, target: null }).quota).toEqual({ daysLeft: 16, gap: null, behind: null, booked: { needed: null, done: 1 }, decided: { needed: null, done: 2 } });
+  });
+});
+
+describe('cairoDay', () => {
+  it('runs from midnight to midnight Cairo time', () => {
+    expect(cairoDay(new Date('2026-12-16T10:00:00Z'))).toEqual({ start: '2026-12-15T22:00:00.000Z', end: '2026-12-16T22:00:00.000Z' });
+    // 23:30 UTC is already the 17th in Cairo
+    expect(cairoDay(new Date('2026-12-16T23:30:00Z')).start).toBe('2026-12-16T22:00:00.000Z');
+    // the last day of a month ends at the next month's start
+    expect(cairoDay(new Date('2026-12-31T10:00:00Z')).end).toBe('2026-12-31T22:00:00.000Z');
   });
 });

@@ -166,6 +166,7 @@ export const RULES = [
   row(`${SRC}/command-center/crm/decisions.ts`, [O, LD, OF, DC], 'the call, match, follow-up and broker decisions'),
   row(`${SRC}/command-center/crm/fee-decisions.ts`, [O, LD, OF, DC, FE], 'the booked-without-a-fee decision, imported by the CRM decisions'),
   row(`${SRC}/command-center/crm/lead-decisions.ts`, [O, LD, OF, LL, DC], 'the reminder-chain decisions'),
+  row(`${SRC}/command-center/crm/viewing-decisions.ts`, [O, LD, OF, DC], 'the viewings-to-book decision, imported by the CRM decisions'),
   row(`${SRC}/command-center/crm/events.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP], 'CRM event lines, reported by matching, freshness and the stage trigger'),
   row(`${SRC}/command-center/crm/lead-events.ts`, [L, O, EV, PU, LL, DC], 'reminder-chain event lines'),
   row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP], 'wording shared by CRM event lines and decisions'),
@@ -254,7 +255,7 @@ export const RULES = [
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
 
   // Pages, menu.
-  row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN, VW, HL], 'اليوم'),
+  row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN, VW, HL, RP], 'اليوم'),
   row(`${SRC}/page-layouts/market.page-layout.ts`, [VW, L], 'السوق'),
   row(`${SRC}/page-layouts/money.page-layout.ts`, [RP, RTL], 'الفلوس'),
   row(`${SRC}/page-layouts/funnel.page-layout.ts`, [RP], 'القمع'),
@@ -262,8 +263,9 @@ export const RULES = [
   row(`${SRC}/logic-functions/funnel-rates.logic-function.ts`, [RP], 'the النسب route'),
   row(`${SRC}/front-components/funnel-rates.front-component.tsx`, [RP], 'the النسب widget'),
   row(`${SRC}/jobs/monthly-target.ts`, [RP, PS], 'the monthly target math on الفلوس, and the Cairo month the market note is named by'),
-  row(`${SRC}/logic-functions/monthly-target.logic-function.ts`, [RP], 'the الهدف الشهري route'),
+  row(`${SRC}/logic-functions/monthly-target.logic-function.ts`, [RP], 'the الهدف الشهري and حصة النهارده route'),
   row(`${SRC}/front-components/monthly-target.front-component.tsx`, [RP], 'the الهدف الشهري widget'),
+  row(`${SRC}/front-components/today-quota.front-component.tsx`, [RP], 'the حصة النهارده widget on اليوم'),
   row(`${SRC}/jobs/post-report.ts`, [RP], 'leads per post on القمع'),
   row(`${SRC}/jobs/market-note.ts`, [PS], 'the monthly market note text (post-market-note)'),
   row(`${SRC}/jobs/market-read.ts`, [L, DL, VW, PS], 'sale prices read by the area rollup and the market note'),

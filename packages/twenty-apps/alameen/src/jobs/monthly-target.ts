@@ -34,9 +34,16 @@ const wallClock = (instant: number) => {
 
 // Midnight Cairo time on the 1st of (year, month), as a UTC instant. The offset is read at the guess itself, so a
 // month that starts inside summer time gets the summer offset.
-const cairoMonthStart = (year: number, month: number) => {
-  const guess = Date.UTC(year, month - 1, 1);
+const cairoMidnight = (year: number, month: number, day: number) => {
+  const guess = Date.UTC(year, month - 1, day);
   return guess - (wallClock(guess).asUtc - guess);
+};
+const cairoMonthStart = (year: number, month: number) => cairoMidnight(year, month, 1);
+
+// Today in Cairo, midnight to midnight, as UTC instants: the day the quota on اليوم counts calls in.
+export const cairoDay = (now: Date) => {
+  const { year, month, day } = wallClock(now.getTime());
+  return { start: new Date(cairoMidnight(year, month, day)).toISOString(), end: new Date(cairoMidnight(year, month, day + 1)).toISOString() };
 };
 
 export const cairoMonth = (now: Date): Month => {
@@ -66,6 +73,8 @@ export type TargetInput = {
   monthCollected: number;
   outcomes: Record<string, number>;
   monthOutcomes: Record<string, number>;
+  // today's calls (Cairo day), a part of monthOutcomes
+  todayOutcomes: Record<string, number>;
 };
 
 // The way back from the target: commission → deals (at the average commission a live deal brings) → booked calls
@@ -96,7 +105,27 @@ export type MonthlyTarget = {
   booked: number;
   decided: number;
   plan: TargetPlan;
+  quota: DailyQuota;
 };
+
+// حصة النهارده on اليوم (#74): what is left of this month's plan, spread evenly over the days left, today
+// included. What was left is counted at the start of today, so the number stays put while today's calls come in
+// and `done` climbs to it. Null where the plan step is null (no target, or no history to work it back from).
+export type QuotaStep = { needed: number | null; done: number };
+export type DailyQuota = {
+  daysLeft: number;
+  // commission still missing for the month's target; 0 once it is reached; null without a target
+  gap: number | null;
+  // how far collected is behind the pace for today (negative: ahead); null without a target
+  behind: number | null;
+  booked: QuotaStep;
+  decided: QuotaStep;
+};
+
+const perDay = (monthNeeded: number | null, monthDone: number, todayDone: number, daysLeft: number): QuotaStep => ({
+  needed: monthNeeded === null ? null : Math.ceil(Math.max(0, monthNeeded - (monthDone - todayDone)) / daysLeft),
+  done: todayDone,
+});
 
 const divide = (top: number, bottom: number) => (bottom > 0 ? top / bottom : null);
 // Rounded to a millionth first, so a float like 4.0000000001 stays 4.
@@ -123,18 +152,30 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
     return agreed >= start && agreed < end;
   });
   const monthClose = closeRate(input.monthOutcomes);
+  const todayClose = closeRate(input.todayOutcomes);
+  const plan = targetPlan(target, input);
+  const collected = input.monthCollected;
+  const pace = target === null ? null : (target * month.day) / month.days;
+  const daysLeft = Math.max(1, month.days - month.day + 1);
   return {
     month: month.key,
     day: month.day,
     days: month.days,
     target,
     targetInvalid: input.targetInvalid,
-    pace: target === null ? null : (target * month.day) / month.days,
-    collected: input.monthCollected,
+    pace,
+    collected,
     agreedExpected: inMonth.reduce((sum, deal) => sum + deal.expected, 0),
     deals: inMonth.length,
     booked: monthClose.won,
     decided: monthClose.decided,
-    plan: targetPlan(target, input),
+    plan,
+    quota: {
+      daysLeft,
+      gap: target === null ? null : Math.max(0, target - collected),
+      behind: pace === null ? null : pace - collected,
+      booked: perDay(plan.bookedNeeded, monthClose.won, todayClose.won, daysLeft),
+      decided: perDay(plan.decidedNeeded, monthClose.decided, todayClose.decided, daysLeft),
+    },
   };
 };

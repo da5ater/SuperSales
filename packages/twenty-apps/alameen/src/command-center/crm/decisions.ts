@@ -6,6 +6,7 @@ import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
 import { readViewingsWithoutFee } from 'src/command-center/crm/fee-decisions';
 import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
+import { readViewingsToBook } from 'src/command-center/crm/viewing-decisions';
 import { isolate } from 'src/command-center/emit';
 import { CALL, LISTING, MATCH, PERSON, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { amount, isPermissionDenied, type Money } from 'src/jobs/api';
@@ -304,7 +305,8 @@ type CrmDecision =
   | 'lead.nudge'
   | 'lead.escalation'
   | 'lead.close'
-  | 'booking.today';
+  | 'booking.today'
+  | 'viewing.toBook';
 
 export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   // The two kinds of owner call are two types, so the escalation ranks above the first call by its base urgency.
@@ -383,6 +385,14 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     urgency: 2.5,
     access: { objects: [VIEWING.object, PERSON_OBJECT, LISTING.object], fields: [{ object: VIEWING.object, field: VIEWING.field.feePercent }], money: [ASKING_PRICE] },
     read: (api) => readViewingsWithoutFee(api),
+    approve: null,
+  },
+  // No approve: booking the viewing settles it (src/command-center/crm/viewing-decisions.ts).
+  'viewing.toBook': {
+    label: 'معاينة تتحجز',
+    urgency: 2,
+    access: { objects: [PERSON_OBJECT, VIEWING.object], fields: [], money: [] },
+    read: (api) => readViewingsToBook(api),
     approve: null,
   },
 };

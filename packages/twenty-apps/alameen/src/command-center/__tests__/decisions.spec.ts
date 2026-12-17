@@ -359,3 +359,53 @@ describe('viewing.noFee', () => {
     expect(CRM_DECISIONS['viewing.noFee'].approve).toBeNull();
   });
 });
+
+describe('viewing.toBook', () => {
+  const buyer = (id: string, buyerStage: string, over: object = {}) => ({
+    id,
+    name: { firstName: 'هاني', lastName: '(عينة)' },
+    phones: { primaryPhoneNumber: '10999900', primaryPhoneCallingCode: '+20' },
+    buyerStage,
+    lostReason: null,
+    ...over,
+  });
+  const viewing = (id: string, buyerId: string, status: string, startsAt: string) => ({ id, buyerId, status, startsAt, createdAt: '2026-12-01T00:00:00.000Z' });
+
+  it('lists fee-agreed buyers with nothing booked and viewing-stage buyers whose last viewing fell through', async () => {
+    const { api, calls } = fakeApi({
+      people: [
+        buyer('fee-none', 'FEE_AGREED'),
+        buyer('fee-booked', 'FEE_AGREED'),
+        buyer('fee-past-cancel', 'FEE_AGREED'),
+        buyer('viewing-done', 'VIEWING'),
+        buyer('viewing-cancelled', 'VIEWING'),
+        buyer('viewing-no-show-then-done', 'VIEWING'),
+        buyer('viewing-none', 'VIEWING'),
+        buyer('spam', 'FEE_AGREED', { lostReason: 'SPAM' }),
+      ],
+      viewings: [
+        viewing('v1', 'fee-booked', 'CONFIRMED', '2026-12-12T10:00:00.000Z'),
+        viewing('v2', 'fee-past-cancel', 'CANCELLED', '2026-12-05T10:00:00.000Z'),
+        viewing('v3', 'viewing-done', 'DONE', '2026-12-09T10:00:00.000Z'),
+        viewing('v4', 'viewing-cancelled', 'DONE', '2026-12-01T10:00:00.000Z'),
+        viewing('v5', 'viewing-cancelled', 'CANCELLED', '2026-12-08T10:00:00.000Z'),
+        viewing('v6', 'viewing-no-show-then-done', 'NO_SHOW', '2026-12-02T10:00:00.000Z'),
+        viewing('v7', 'viewing-no-show-then-done', 'DONE', '2026-12-06T10:00:00.000Z'),
+      ],
+    });
+    const items = await CRM_DECISIONS['viewing.toBook'].read(api, NOW);
+
+    expect(items.map((i) => i.recordId)).toEqual(['fee-none', 'fee-past-cancel', 'viewing-cancelled', 'viewing-none']);
+    expect(calls.readAll.mock.calls[0][2]).toBe('{ buyerStage: { in: [FEE_AGREED, VIEWING] } }');
+    expect(items[0]).toMatchObject({ line: 'محتاج معاينة تتحجز: ⁨هاني (عينة)⁩', detail: 'مشتري: وافق على العمولة · ⁨+2010999900⁩', version: 'FEE_AGREED|none', open: { subject: 'person', id: 'fee-none' } });
+    expect(items[1]).toMatchObject({ line: 'المعاينة اتلغت، احجزله تاني: ⁨هاني (عينة)⁩', version: 'FEE_AGREED|v2:CANCELLED' });
+    expect(items[2]).toMatchObject({ line: 'المعاينة اتلغت، احجزله تاني: ⁨هاني (عينة)⁩', version: 'VIEWING|v5:CANCELLED' });
+    expect(CRM_DECISIONS['viewing.toBook'].approve).toBeNull();
+  });
+
+  it('reads no viewings when no buyer is waiting on one', async () => {
+    const { api, calls } = fakeApi({ people: [] });
+    expect(await CRM_DECISIONS['viewing.toBook'].read(api, NOW)).toEqual([]);
+    expect(calls.readWhereIn).not.toHaveBeenCalled();
+  });
+});

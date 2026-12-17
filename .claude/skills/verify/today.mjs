@@ -10,6 +10,7 @@ export const followUpKey = (personId) => `crm.followUp.due.${personId}`;
 // step: nudge | escalation | close
 export const leadKey = (step, taskId) => `crm.lead.${step}.${taskId}`;
 export const bookingKey = (personId) => `crm.booking.today.${personId}`;
+export const toBookKey = (personId) => `crm.viewing.toBook.${personId}`;
 
 export const decisionRow = (page, key) => page.locator(`[data-testid="decision-${key}"]`);
 

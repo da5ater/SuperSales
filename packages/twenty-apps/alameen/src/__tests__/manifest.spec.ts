@@ -634,12 +634,12 @@ describe('pulse audience', () => {
       .tabs!.flatMap((tab) => tab.widgets ?? [])
       .map((widget) => ({ title: widget.title, gridPosition: widget.gridPosition as Grid }));
 
-  it('puts النبض under القرارات on اليوم, and جديد, شغال دلوقتي then صحة الأقسام above them', () => {
+  it('puts النبض under القرارات on اليوم, and حصة النهارده, جديد, شغال دلوقتي then صحة الأقسام above them', () => {
     const order = [...todayWidgets()]
       .sort((a, b) => a.gridPosition.row - b.gridPosition.row || a.gridPosition.column - b.gridPosition.column)
       .map((w) => w.title);
 
-    expect(order).toEqual(['جديد', 'شغال دلوقتي', 'صحة الأقسام', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'النبض']);
+    expect(order).toEqual(['حصة النهارده', 'جديد', 'شغال دلوقتي', 'صحة الأقسام', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'النبض']);
   });
 
   // B16: the two lists share القرارات's rows in the columns it leaves, and no two widgets overlap.
