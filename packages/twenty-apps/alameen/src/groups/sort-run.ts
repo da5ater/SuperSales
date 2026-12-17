@@ -1,14 +1,18 @@
 // group-sort (B15, #77): the posts not sorted yet, oldest first, through the sorter the AI_* settings select. A
 // request becomes a Wish with no buyer (#49: no Person from a group post) and its areas, gets its top three offers
-// and a drafted reply, and waits on اليوم as a nudge. Other labels only record what the sorter said (a listing
-// becoming a Sighting and a broker an Office come in a later slice). Each post is sorted and written on its own:
-// one that fails, in the sorter or in its writes, keeps its failure count and reason and is tried again next run,
-// and the third failure labels it NOISE (sortedBy `failed`) so it leaves the unsorted queue. Every id comes from
-// Facebook's post id, so a rerun converges.
-import { chooseTemplate, draftReply, egpWords, type ReplyTemplate, sourceCode, wishLine } from 'src/groups/draft';
+// and a drafted reply, and waits on اليوم as a nudge. A listing becomes a Sighting with no Property and no poster
+// (#80, #49), which the match jobs then match to buyers' wishes. Other labels only record what the sorter said (a
+// broker becoming an Office comes in a later slice). Each post is sorted and written on its own: one that fails, in
+// the sorter or in its writes, keeps its failure count and reason and is tried again next run, and the third
+// failure labels it NOISE (sortedBy `failed`) so it leaves the unsorted queue. A Wish's id comes from Facebook's post
+// id and a Sighting's from the post's text, so a rerun converges and a repost is one Sighting.
+import { createHash } from 'node:crypto';
+
+import { chooseTemplate, draftReply, egpWords, offerLine, type ReplyTemplate, sourceCode, wishLine } from 'src/groups/draft';
 import { postUrl } from 'src/groups/ingest';
 import { sorterFromEnv, type AiEnv } from 'src/groups/llm';
-import { type PostLabel, type Sorted, type Sorter } from 'src/groups/sort';
+import { dealTypeOf, normalize } from 'src/groups/rules';
+import { type OfferFields, type PostLabel, type Sorted, type Sorter } from 'src/groups/sort';
 import { uid } from 'src/ids';
 import { createOnce, type createApi, egpMoney } from 'src/jobs/api';
 import { type Fit, matchFit, type OfferRow, type WishRow } from 'src/jobs/match';
@@ -26,6 +30,7 @@ export type UnsortedPost = {
   id: string;
   postId: string;
   text: string | null;
+  postedAt: string | null;
   sortFailures: number | null;
   group: { name: string | null; url: { primaryLinkUrl: string | null } | null; replyMode: string } | null;
 };
@@ -42,6 +47,37 @@ export type PostPlan = {
   update: Record<string, unknown>;
   // Only for a request that names something to look for.
   planned: Planned | null;
+  // Only for a listing.
+  sighting: (Record<string, unknown> & { id: string }) | null;
+};
+
+// The text's fingerprint: the same post copied into another group, or sent again, is one Sighting.
+export const textHash = (text: string) => createHash('sha256').update(normalize(text)).digest('hex').slice(0, 32);
+export const sightingIdOfText = (text: string) => uid(`sighting.fromGroupText.${textHash(text)}`);
+
+// A listing the sorter read nothing from is still a Sighting (#80): its deal type from the words, the rest unknown.
+const blankOffer = (text: string): OfferFields => ({ dealType: dealTypeOf(text), propertyType: null, areaName: null, price: null, priceUnit: 'TOTAL', sizeM2: null });
+
+// A listing post's Sighting. No poster, no name, no phone (#49): the post's link is the only way back to it.
+const planSighting = (post: UnsortedPost, offer: OfferFields, ctx: { now: Date; areaIds: ReadonlyMap<string, string> }) => {
+  const text = post.text ?? '';
+  const areaId = offer.areaName ? (ctx.areaIds.get(offer.areaName) ?? null) : null;
+  const url = postUrl(post.group?.url?.primaryLinkUrl, post.postId);
+  return {
+    id: sightingIdOfText(text),
+    name: offerLine(offer),
+    source: 'FACEBOOK_GROUP',
+    ...(url ? { postUrl: { primaryLinkUrl: url } } : {}),
+    contentHash: textHash(text),
+    seenAt: post.postedAt ?? ctx.now.toISOString(),
+    price: egpMoney(offer.price),
+    priceUnit: offer.priceUnit,
+    dealType: offer.dealType,
+    propertyType: offer.propertyType,
+    areaId,
+    sizeM2: offer.sizeM2,
+    locationPrecision: areaId ? 'AREA' : 'UNKNOWN',
+  };
 };
 
 // Best first, with the Match's own labels for the fit.
@@ -73,7 +109,11 @@ export const planPost = (
   ctx: { sortedBy: string; now: Date; areaIds: ReadonlyMap<string, string>; offers: readonly OfferRow[]; whatsapp: string | undefined },
 ): PostPlan => {
   const base = { label: sorted.label, extracted: sorted, sortedBy: ctx.sortedBy, sortedAt: ctx.now.toISOString() };
-  if (sorted.label !== 'REQUEST') return { id: post.id, label: sorted.label, update: base, planned: null };
+  if (sorted.label === 'LISTING') {
+    const sighting = planSighting(post, sorted.offer ?? blankOffer(post.text ?? ''), ctx);
+    return { id: post.id, label: 'LISTING', planned: null, sighting, update: { ...base, sightingId: sighting.id, name: sighting.name } };
+  }
+  if (sorted.label !== 'REQUEST') return { id: post.id, label: sorted.label, update: base, planned: null, sighting: null };
 
   const code = sourceCode(post.id);
   const wish = sorted.wish;
@@ -119,6 +159,7 @@ export const planPost = (
     id: post.id,
     label: 'REQUEST',
     planned,
+    sighting: null,
     update: {
       ...base,
       ...(planned ? { wishId: planned.wish.id, name: planned.line } : {}),
@@ -150,10 +191,10 @@ export const runGroupSort = async (
   const started = Date.now();
   const { groupPosts } = await api.gql<{ groupPosts: { edges: { node: UnsortedPost }[] } }>(
     `query { groupPosts(first: ${Math.min(Math.max(1, Math.floor(limit)), 200)}, filter: { label: { is: NULL } }, orderBy: [{ postedAt: AscNullsFirst }]) {
-      edges { node { id postId text sortFailures group { name url { primaryLinkUrl } replyMode } } } } }`,
+      edges { node { id postId text postedAt sortFailures group { name url { primaryLinkUrl } replyMode } } } } }`,
   );
   const posts = groupPosts.edges.map((e) => e.node);
-  const summary = { read: posts.length, sorter: '', labels: {} as Record<string, number>, failed: 0, gaveUp: 0, deferred: 0, wishes: 0, wishAreas: 0, updated: 0 };
+  const summary = { read: posts.length, sorter: '', labels: {} as Record<string, number>, failed: 0, gaveUp: 0, deferred: 0, wishes: 0, wishAreas: 0, sightings: 0, updated: 0 };
   if (!posts.length) return { ...summary, apiCalls: api.calls(), ms: Date.now() - started };
 
   const areas = await api.readAll<{ id: string; name: string | null }>('areas', 'id name');
@@ -162,8 +203,8 @@ export const runGroupSort = async (
   summary.sorter = sorter.id;
   let offers: readonly OfferRow[] | null = null;
 
-  // The wish and its areas first, the post's label last: a run that stops in between sorts the post again, and
-  // the wish's id is already there.
+  // The wish and its areas, or the sighting, first, the post's label last: a run that stops in between sorts the
+  // post again, and the id is already there.
   const land = async (post: UnsortedPost, sorted: Sorted) => {
     const plan = planPost(post, sorted, { sortedBy: sorter.id, now, areaIds, offers: offers ?? [], whatsapp: env.WHATSAPP_NUMBER });
     // Five posts land at once: each count is added after its await, never read across one.
@@ -172,6 +213,11 @@ export const runGroupSort = async (
       summary.wishes += wishes;
       const wishAreas = await createOnce(api, 'WishArea', 'WishAreas', plan.planned.wishAreas);
       summary.wishAreas += wishAreas;
+    }
+    if (plan.sighting) {
+      // A repost of a text already seen creates nothing: its post links to the first one's Sighting.
+      const sightings = await createOnce(api, 'Sighting', 'Sightings', [plan.sighting]);
+      summary.sightings += sightings;
     }
     // No guard on label being empty: Twenty 2.9 builds an `is NULL` filter on an app object's update against the
     // wrong table (see match-run's nameWishAreas), and two runs at once write the same values.

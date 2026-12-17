@@ -10,7 +10,7 @@ export default defineField({
   type: FieldType.DATE_TIME,
   name: 'lastContactAt',
   label: 'آخر تواصل',
-  description: 'آخر مكالمة اتردّ عليها أو سؤال سأله أو صفقة اتفقنا عليها. فاضي: محدش كلمه لسه',
+  description: 'آخر مكالمة اتردّ عليها أو سؤال سأله أو صفقة اتفقنا عليها. فاضي: محدش كلمه لسه. مثال: ١٠ ديسمبر',
   icon: 'IconPhoneCheck',
   isNullable: true,
   defaultValue: null,

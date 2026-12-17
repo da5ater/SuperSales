@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type DupeRow } from 'src/realtor-line/dupes';
-import { DRAFT_IDLE_MS, factsKey, foldDraft, intake, type IntakeEvent, type IntakeMove, isAddPhrase, type RealtorIntake } from 'src/realtor-line/intake';
+import { DRAFT_IDLE_MS, cardKey, foldDraft, intake, type IntakeContext, type IntakeEvent, type IntakeMove, isAddPhrase, type RealtorIntake } from 'src/realtor-line/intake';
 
 const AREA = 'a1a00000-0000-4000-8000-0000000b1901';
 const LISTING = 'a1a00000-0000-4000-8000-0000000b1911';
@@ -16,9 +16,9 @@ const sameFlat: DupeRow = { listingId: LISTING, price: 1_900_000, propertyType: 
 const chat = (dupes: DupeRow[] = []) => {
   const events: IntakeEvent[] = [];
   let n = 0;
-  const send = (text: string, at = new Date(NOW.getTime() + n * 60_000)): IntakeMove => {
+  const send = (text: string, at = new Date(NOW.getTime() + n * 60_000), attachment: IntakeContext['attachment'] = null): IntakeMove => {
     const messageId = `wamid.${++n}`;
-    const move = intake(foldDraft(events, NOW), text, { messageId, areas, dupes, realtorPhone: REALTOR_PHONE, appUrl: 'https://crm.example.com' });
+    const move = intake(foldDraft(events, NOW), text, { messageId, areas, dupes, realtorPhone: REALTOR_PHONE, appUrl: 'https://crm.example.com', attachment });
     if (move.kind === 'step') events.push({ occurredAt: at.toISOString(), payload: move.payload });
     return move;
   };
@@ -55,7 +55,7 @@ describe('collecting to publish', () => {
     expect(reply(card)).toContain('ملخص العرض');
     expect(reply(card)).toContain('رقم المالك: متسجل');
     const facts = state().kind === 'summary' ? (state() as { facts: object }).facts : null;
-    expect(send('تمام')).toEqual({ kind: 'publish', draftId: 'wamid.1', facts });
+    expect(send('تمام')).toEqual({ kind: 'publish', draftId: 'wamid.1', facts, media: [] });
   });
 
   it('never puts the owner\'s name or phone in a reply', () => {
@@ -91,7 +91,7 @@ describe('collecting to publish', () => {
     send(`رقم المالك ${OWNER_PHONE}`);
     const edit = send('لا السعر ٢٫٢ مليون');
     expect(payload(edit)).toMatchObject({ step: 'summarized', delta: { price: 2_200_000 } });
-    expect(state()).toMatchObject({ kind: 'summary', shownKey: factsKey((state() as { facts: object }).facts) });
+    expect(state()).toMatchObject({ kind: 'summary', shownKey: cardKey((state() as { facts: object }).facts, []) });
   });
 
   it('cancels at any open stage', () => {
@@ -172,7 +172,62 @@ describe('fixes from review', () => {
   });
 
   it('leaves a search question with an add phrase and a question mark to slice 1', () => {
-    expect(intake({ kind: 'none' }, 'عندي شقة ٣ أوض في المنشية؟', { messageId: 'q', areas, dupes: [], realtorPhone: REALTOR_PHONE, appUrl: null })).toEqual({ kind: 'pass' });
+    expect(intake({ kind: 'none' }, 'عندي شقة ٣ أوض في المنشية؟', { messageId: 'q', areas, dupes: [], realtorPhone: REALTOR_PHONE, appUrl: null, attachment: null })).toEqual({ kind: 'pass' });
+  });
+});
+
+describe('photos and pins in the draft', () => {
+  const PHOTO = { id: 'media-1', kind: 'PHOTO' as const };
+  const stored = { stored: { outcome: 'stored' as const, media: PHOTO } };
+
+  it('keeps a photo sent with "لا" to "same one?" on the card, and publishes it', () => {
+    const { send, state } = chat([sameFlat]);
+    send(FULL);
+    expect(payload(send(`رقم المالك ${OWNER_PHONE}`))).toMatchObject({ step: 'dupAsked' });
+    const no = send('لا', undefined, stored);
+    expect(payload(no)).toMatchObject({ step: 'dupNo', media: [PHOTO] });
+    expect(reply(no)).toContain('• الصور: 1');
+    expect(send('تمام')).toMatchObject({ kind: 'publish', media: [PHOTO] });
+    expect(state()).toMatchObject({ kind: 'summary', media: [PHOTO] });
+  });
+
+  it('never cancels or answers a lone value from a caption, and a pin is facts', () => {
+    const { send, state } = chat();
+    send('عندي شقة للبيع في المنشية');
+    expect(payload(send('الغي', undefined, stored))).toMatchObject({ step: 'facts', media: [PHOTO] });
+    expect(payload(send('', undefined, { pin: { latitude: 31.1, longitude: 30.6 } }))).toMatchObject({ step: 'facts', delta: { latitude: 31.1, longitude: 30.6 } });
+    expect(state()).toMatchObject({ kind: 'collecting', media: [PHOTO], facts: { latitude: 31.1, longitude: 30.6 } });
+  });
+});
+
+describe('photos racing in', () => {
+  const opener = (messageId: string, at: string, more: Partial<RealtorIntake>): IntakeEvent => ({
+    occurredAt: at,
+    payload: { v: 1, messageId, draftId: messageId, step: 'opened', delta: {}, ...more },
+  });
+  const photo = (id: string) => [{ id, kind: 'PHOTO' as const }];
+
+  it('folds an album whose photos each opened a draft into one, with every photo', () => {
+    const events = [
+      opener('wamid.a', '2026-12-16T09:00:00.000Z', { media: photo('m-a') }),
+      opener('wamid.b', '2026-12-16T09:00:00.000Z', { media: photo('m-b') }),
+      opener('wamid.c', '2026-12-16T09:00:01.000Z', { media: photo('m-c') }),
+      // A later step of the second opener's draft still lands in the one draft.
+      { occurredAt: '2026-12-16T09:00:05.000Z', payload: { v: 1, messageId: 'wamid.d', draftId: 'wamid.b', step: 'facts', delta: { sizeM2: 120 } } as RealtorIntake },
+    ];
+    expect(foldDraft(events, NOW)).toMatchObject({ kind: 'collecting', draftId: 'wamid.a', facts: { sizeM2: 120 }, media: [...photo('m-a'), ...photo('m-b'), ...photo('m-c')] });
+  });
+
+  it('starts a new flat for a text opener with facts after a draft with facts, and joins a photo-only draft', () => {
+    const facts = (messageId: string, at: string, sizeM2: number) => opener(messageId, at, { delta: { propertyType: 'APARTMENT', sizeM2 } });
+    expect(foldDraft([facts('wamid.a', '2026-12-16T09:00:00Z', 100), facts('wamid.b', '2026-12-16T09:05:00Z', 200)], NOW)).toMatchObject({ draftId: 'wamid.b', facts: { sizeM2: 200 } });
+    const joined = foldDraft([opener('wamid.a', '2026-12-16T09:00:00Z', { media: photo('m-a') }), facts('wamid.b', '2026-12-16T09:01:00Z', 200)], NOW);
+    expect(joined).toMatchObject({ draftId: 'wamid.a', facts: { sizeM2: 200 }, media: photo('m-a') });
+  });
+
+  it('never joins a photo to a draft idle for 7 days', () => {
+    const old = opener('wamid.a', '2026-12-01T09:00:00Z', { delta: { sizeM2: 100 } });
+    expect(foldDraft([old, opener('wamid.b', '2026-12-16T09:00:00Z', { media: photo('m-b') })], NOW)).toMatchObject({ draftId: 'wamid.b', facts: {} });
   });
 });
 

@@ -12,7 +12,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'brokerStatus',
   label: 'سمسار؟',
-  description: 'فاضي يعني لسه محدش قرر',
+  description: 'فاضي يعني لسه محدش قرر. مثال: سمسار',
   icon: 'IconUserQuestion',
   isNullable: true,
   defaultValue: null,

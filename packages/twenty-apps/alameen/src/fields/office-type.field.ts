@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'officeType',
   label: 'النوع',
+  description: 'مكتب سمسرة ولا مطور. مثال: مكتب',
   icon: 'IconBuildingStore',
   isNullable: true,
   defaultValue: "'OFFICE'",

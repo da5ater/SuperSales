@@ -7,6 +7,7 @@ import { type OpsEventRow } from 'src/command-center/emit';
 import { HELP } from 'src/realtor-line/answer';
 import { parseQuestion } from 'src/realtor-line/ask';
 import { answerInbound, type Env } from 'src/realtor-line/line';
+import { type MediaApi, realtorMediaId } from 'src/realtor-line/media';
 import { draftRecordIds, type PublishApi } from 'src/realtor-line/publish';
 import { LISTING_FIELDS, MY_LISTING_FIELDS, OWNER_FIELDS, type ReadApi, WISH_FIELDS } from 'src/realtor-line/tools';
 
@@ -51,7 +52,8 @@ const twenty = () => {
   const reads: { plural: string; fields: string; filter: string }[] = [];
   const where = (filter: string) => (row: Record<string, unknown>) =>
     [...filter.matchAll(/(\w+): \{ eq: "?([\w.-]+)"? \}/g)].every(([, field, value]) => row[field] === value);
-  const api: ReadApi & PublishApi = {
+  let uploads = 0;
+  const api: ReadApi & PublishApi & MediaApi = {
     readAll: vi.fn(async (plural: string, fields: string, filter = '{}') => {
       reads.push({ plural, fields, filter });
       return (tables[plural] ?? []).filter(where(filter)) as never;
@@ -66,6 +68,13 @@ const twenty = () => {
       table.push(...rows);
       return rows.length;
     }),
+    // Twenty's update with publish's guard: only rows with no listing yet.
+    updateByValue: vi.fn(async (_singular: string, plural: string, changes: readonly { id: string }[], data: (value: never) => Record<string, unknown>) => {
+      const hit = (tables[plural[0].toLowerCase() + plural.slice(1)] ?? []).filter((row) => changes.some((change) => change.id === row.id) && !row.listingId);
+      for (const row of hit) Object.assign(row, data(true as never));
+      return hit.length;
+    }),
+    uploadFile: vi.fn(async () => `file-${++uploads}`),
   };
   return { api, reads, tables };
 };
@@ -77,7 +86,19 @@ const line = (env: Env = ENV) => {
   const { api, reads, tables } = twenty();
   const events = new Map<string, OpsEventRow>();
   const sent: { url: string; to: string; body: string; auth: string }[] = [];
+  const downloads: { url: string; auth: string }[] = [];
   const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+    const auth = (init.headers as Record<string, string>).Authorization;
+    // Graph's media lookup, then the file it points at: each media id's bytes are its own, so no two collide.
+    const lookup = url.match(/^http:\/\/127\.0\.0\.1:9\/(\d+)$/);
+    if (lookup) {
+      if (lookup[1] === '404') return new Response('{}', { status: 404 });
+      return Response.json({ id: lookup[1], url: `http://127.0.0.1:9/file/${lookup[1]}`, mime_type: lookup[1].startsWith('7') ? 'video/mp4' : 'image/jpeg', file_size: 4 });
+    }
+    if (url.startsWith('http://127.0.0.1:9/file/')) {
+      downloads.push({ url, auth });
+      return new Response(new TextEncoder().encode(`bytes of ${url.split('/').pop()!.replace(/^9/, '')}`));
+    }
     const payload = JSON.parse(String(init.body));
     sent.push({ url, to: payload.to, body: payload.text.body, auth: (init.headers as Record<string, string>).Authorization });
     return new Response('{}', { status: 200 });
@@ -90,15 +111,20 @@ const line = (env: Env = ENV) => {
     return 1;
   };
   let clock = 0;
-  const ask = (text: string, from = '201099990081', messageId = `wamid.${text.length}${from}`, numberId = '555') =>
+  // One webhook with one message of any type; `content` is its type and body, as Meta sends them.
+  const post = (content: Record<string, unknown>, messageId: string, from = '201099990081', numberId = '555') =>
     answerInbound(
       { api, record, fetch: fetchImpl as unknown as typeof fetch, env, now: NOW },
       JSON.stringify({
-        entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: numberId }, messages: [{ id: messageId, from, timestamp: String(NOW.getTime() / 1000 - 600 + clock++), type: 'text', text: { body: text } }] } }] }],
+        entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: numberId }, messages: [{ id: messageId, from, timestamp: String(NOW.getTime() / 1000 - 600 + clock++), ...content }] } }] }],
       }),
     );
-  return { ask, sent, events, reads, tables };
+  const ask = (text: string, from = '201099990081', messageId = `wamid.${text.length}${from}`, numberId = '555') =>
+    post({ type: 'text', text: { body: text } }, messageId, from, numberId);
+  return { ask, post, sent, downloads, events, reads, tables, api };
 };
+
+const last = <TItem>(items: readonly TItem[]): TItem => items[items.length - 1];
 
 // No name or phone of these people, nor the last four digits of the phone, anywhere in `text`.
 const leaks = (text: string, person: { name: { firstName: string; lastName: string }; phone: string }) =>
@@ -257,6 +283,101 @@ describe('adding a listing on the line', () => {
   });
 });
 
+// Slice 3: photos, videos and a pin while adding. Each media id's file is its own bytes, so none is a duplicate.
+describe('photos, video and a pin on the line', () => {
+  const photo = (mediaId: string, caption?: string) => ({ type: 'image', image: { id: mediaId, mime_type: 'image/jpeg', ...(caption ? { caption } : {}) } });
+  const PIN = { type: 'location', location: { latitude: 31.1311, longitude: 30.6461, name: 'محل ما', address: 'عنوان ما' } };
+
+  it('ends a scripted chat of text, 5 photos and a pin in a listing with the photos internal on it and its property', async () => {
+    const { ask, post, sent, tables, downloads } = line();
+    await ask('عندي شقة للبيع في وسط البلد ٢٠٠م ٤ أوض', '201099990081', 'wamid.m1');
+    for (const n of [1, 2, 3, 4, 5]) expect((await post(photo(`10${n}`), `wamid.p${n}`)).answered).toBe(1);
+    await post(PIN, 'wamid.pin');
+    await ask('الدور التاني لوكس مرخصة ب ٣ مليون', '201099990081', 'wamid.m2');
+    await ask('المالك سامي تجربة ٠1099990085', '201099990081', 'wamid.m3');
+    const card = last(sent).body;
+    expect(card).toContain('ملخص العرض');
+    expect(card).toContain('• الصور: 5');
+    expect(card).toContain('• الموقع: متسجل على الخريطة');
+    expect(sent[1].body).toContain('• صورة');
+    await ask('تمام', '201099990081', 'wamid.m4');
+
+    const ids = draftRecordIds('wamid.m1');
+    expect(tables.listings.find((row) => row.id === ids.listing)).toMatchObject({ sourcedById: ALI, status: 'AVAILABLE' });
+    expect(tables.properties.find((row) => row.id === ids.property)).toMatchObject({ latitude: 31.1311, longitude: 30.6461 });
+    expect(tables.medias).toHaveLength(5);
+    for (const media of tables.medias) {
+      expect(media).toMatchObject({ kind: 'PHOTO', stage: 'RAW', visibility: 'INTERNAL', listingId: ids.listing, propertyId: ids.property });
+    }
+    expect(tables.medias.map((media) => media.id).sort()).toEqual([1, 2, 3, 4, 5].map((n) => realtorMediaId(`wamid.p${n}`)).sort());
+    // The file is fetched with the line's token, and nothing of it goes into a reply.
+    expect(downloads.every((download) => download.auth === 'Bearer secret-token')).toBe(true);
+  });
+
+  it('opens a draft from a photo alone, reads its caption as facts, and stores a video', async () => {
+    const { post, sent, events, tables } = line();
+    await post(photo('201', 'شقة للبيع في وسط البلد ٢٠٠م'), 'wamid.q1');
+    const [opened] = [...events.values()];
+    expect(opened.payload).toMatchObject({ step: 'opened', draftId: 'wamid.q1', delta: { propertyType: 'APARTMENT', sizeM2: 200 }, media: [{ id: realtorMediaId('wamid.q1'), kind: 'PHOTO' }] });
+    expect(sent[0].body).toContain('فاضل: السعر المطلوب كام؟');
+    await post({ type: 'video', video: { id: '7001', mime_type: 'video/mp4' } }, 'wamid.q2');
+    expect(tables.medias.map((media) => media.kind)).toEqual(['PHOTO', 'VIDEO']);
+    expect(sent[1].body).toContain('• فيديو');
+  });
+
+  it('stores a photo once on a webhook retry, and says so when a photo is already on file or never arrives', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { ask, post, sent, tables, api } = line();
+    await ask('عندي شقة للبيع', '201099990081', 'wamid.r1');
+    await post(photo('301'), 'wamid.r2');
+    expect(await post(photo('301'), 'wamid.r2')).toEqual({ ok: true, answered: 0, skipped: 1 });
+    expect([tables.medias.length, (api.uploadFile as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
+    // The same picture again once it is on a listing: its checksum is on file.
+    tables.medias[0].listingId = CHEAP_A;
+    await post(photo('301'), 'wamid.r3');
+    expect(last(sent).body).toContain('الملف ده عندنا قبل كده');
+    await post(photo('404'), 'wamid.r4');
+    expect(last(sent).body).toContain('الملف موصلنيش، ابعته تاني.');
+    expect(tables.medias).toHaveLength(1);
+    expect(String(error.mock.calls)).not.toContain('secret-token');
+    error.mockRestore();
+  });
+
+  it('shows the card again when a photo comes after it, and publishes the files on the card shown', async () => {
+    const { ask, post, sent, tables } = line();
+    await ask('عندي شقة للبيع في وسط البلد ٢٠٠م ٤ أوض الدور التاني لوكس مرخصة ب ٣ مليون', '201099990081', 'wamid.s1');
+    await ask('المالك ٠1099990085', '201099990081', 'wamid.s2');
+    expect(last(sent).body).not.toContain('الصور');
+    await post(photo('401'), 'wamid.s3');
+    expect(last(sent).body).toContain('• الصور: 1');
+    await ask('تمام', '201099990081', 'wamid.s4');
+    expect(tables.medias[0]).toMatchObject({ listingId: draftRecordIds('wamid.s1').listing });
+  });
+
+  it('takes a photo left loose by a cancelled draft into the next one, and publishes it', async () => {
+    const { ask, post, tables } = line();
+    await ask('عندي شقة للبيع', '201099990081', 'wamid.u1');
+    await post(photo('601'), 'wamid.u2');
+    await ask('الغي', '201099990081', 'wamid.u3');
+    await ask('عندي شقة للبيع في وسط البلد ٢٠٠م ٤ أوض الدور التاني لوكس مرخصة ب ٣ مليون', '201099990081', 'wamid.u4');
+    await post(photo('601'), 'wamid.u5');
+    await ask('المالك ٠1099990085', '201099990081', 'wamid.u6');
+    await ask('تمام', '201099990081', 'wamid.u7');
+    expect(tables.medias).toHaveLength(1);
+    expect(tables.medias[0]).toMatchObject({ id: realtorMediaId('wamid.u2'), listingId: draftRecordIds('wamid.u4').listing });
+  });
+
+  it('leaves a media someone already put on a listing where it is', async () => {
+    const { ask, post, tables } = line();
+    await ask('عندي شقة للبيع في وسط البلد ٢٠٠م ٤ أوض الدور التاني لوكس مرخصة ب ٣ مليون', '201099990081', 'wamid.t1');
+    await post(photo('501'), 'wamid.t2');
+    tables.medias[0].listingId = CHEAP_A;
+    await ask('المالك ٠1099990085', '201099990081', 'wamid.t3');
+    await ask('تمام', '201099990081', 'wamid.t4');
+    expect(tables.medias[0].listingId).toBe(CHEAP_A);
+  });
+});
+
 describe('parseQuestion', () => {
   const areas = [{ id: AREA, name: 'وسط البلد - دسوق (عينة)' }];
   it('reads the filters of a listings question, Arabic digits and all', () => {
@@ -287,12 +408,13 @@ describe('what the line can read and write', () => {
     for (const fields of [LISTING_FIELDS, WISH_FIELDS, MY_LISTING_FIELDS]) expect(fields).not.toMatch(/\b(owner|name)\b/);
   });
 
-  it('writes records only in publish.ts, and there only through createOnce', () => {
+  it('writes records only in publish.ts and media.ts, through createOnce and one media link guarded on no listing', () => {
     const dir = join(__dirname, '..');
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
       const code = readFileSync(join(dir, file), 'utf8');
-      expect(code, file).not.toMatch(/\b(createMany|updateByValue\w*|emit|emitFromJob|gql|metadata)\(|mutation/);
-      if (file !== 'publish.ts') expect(code, file).not.toMatch(/\bcreateOnce\(/);
+      const linked = file === 'publish.ts' ? code.replace(/api\.updateByValue\(\s*'Media',[\s\S]*?', listingId: \{ is: NULL \}',\s*\)/, '') : code;
+      expect(linked, file).not.toMatch(/\b(createMany|updateByValue\w*|emit|emitFromJob|gql|metadata)\(|mutation/);
+      if (!['publish.ts', 'media.ts'].includes(file)) expect(code, file).not.toMatch(/\bcreateOnce\(|uploadFile\(/);
     }
   });
 });

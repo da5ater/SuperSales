@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.TEXT,
   name: 'funnelVersion',
   label: 'نسخة الفانل',
+  description: 'نسخة الفانل اللي جابت الصفقة دي. مثال: فانل الريل ديسمبر',
   icon: 'IconFilter',
   isNullable: true,
   defaultValue: null,

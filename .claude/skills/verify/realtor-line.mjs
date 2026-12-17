@@ -2,9 +2,11 @@
 // records each reply, the WA_* variables point the app at it, and signed webhook bodies go to /s/realtor-line with no
 // Twenty token, as Meta sends them. Probe rows (two realtors, an owner, a buyer, an area, three flats, one wish) carry
 // the run's stamp and +2010999900 8x phones; slice 2's steps add a flat by text, which makes an owner (…84), a
-// property and a listing. Cleanup destroys all of them, their matches and events, and puts the variables back.
-import { createHmac } from 'node:crypto';
+// property and a listing; slice 3's add another (owner …85) with two photos and a pin, which makes two media.
+// Cleanup destroys all of them, their matches and events, and puts the variables back.
+import { createHash, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
+import { crc32, deflateSync } from 'node:zlib';
 
 import { OURS, workspaceApi } from './api.mjs';
 
@@ -16,15 +18,49 @@ const MASK = '********';
 const APP_URL = 'http://verify.local';
 const VARIABLES = ['WA_REALTOR_PHONE_NUMBER_ID', 'WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'WA_GRAPH_URL', 'APP_URL'];
 const SECRETS = ['WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN'];
-const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083', newOwner: '1099990084' };
+const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083', newOwner: '1099990084', mediaOwner: '1099990085' };
 
-// Records every POST /<phoneNumberId>/messages.
+// A valid 1×1 PNG of one colour, so media-file can make its thumbnail and each run's photos have bytes of their own.
+const png = (red, green, blue) => {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(1, 0);
+  header.writeUInt32BE(1, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.from([0, red, green, blue]))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+};
+
+// Records every POST /<phoneNumberId>/messages, and serves the photos in `files` (media id → bytes) the way Graph
+// does: GET /<mediaId> gives a url, the url gives the bytes, both only with the line's token.
 const startFakeGraph = async () => {
   const sent = [];
+  const files = new Map();
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
     req.on('end', () => {
+      const lookup = req.method === 'GET' && req.url.match(/^\/(file\/)?(\d+)$/);
+      if (lookup && files.has(lookup[2]) && req.headers.authorization === 'Bearer vfy-acc') {
+        const bytes = files.get(lookup[2]);
+        if (lookup[1]) {
+          res.writeHead(200, { 'Content-Type': 'image/png' });
+          return res.end(bytes);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ id: lookup[2], url: `http://127.0.0.1:${server.address().port}/file/${lookup[2]}`, mime_type: 'image/png', file_size: bytes.length }));
+      }
       const ok = req.method === 'POST' && req.url === `/${PHONE_NUMBER_ID}/messages`;
       if (ok) sent.push({ auth: req.headers.authorization, ...JSON.parse(Buffer.concat(chunks).toString()) });
       res.writeHead(ok ? 200 : 404, { 'Content-Type': 'application/json' });
@@ -32,7 +68,7 @@ const startFakeGraph = async () => {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, sent, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, sent, files, close: () => new Promise((resolve) => server.close(resolve)) };
 };
 
 export const realtorLineSteps = ({ SERVER, DEV }) => {
@@ -76,10 +112,12 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
   };
 
   // One signed webhook body from `from`, as Meta posts it: no Authorization, the signature over the exact bytes.
+  // `text` is a string, or a whole message of another type ({ type: 'image', image: {...} }).
   const post = async (from, text, messageId, secret = SECRET) => {
+    const content = typeof text === 'string' ? { type: 'text', text: { body: text } } : text;
     const body = JSON.stringify({
       object: 'whatsapp_business_account',
-      entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, messages: [{ id: messageId, from, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: text } }] } }] }],
+      entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, messages: [{ id: messageId, from, timestamp: String(Math.floor(Date.now() / 1000)), ...content }] } }] }],
     });
     const signature = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
     const res = await fetch(`${SERVER}/s/realtor-line`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }, body });
@@ -119,11 +157,11 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
   };
 
   const removeProbes = async () => {
-    const listings = ['cheapAli', 'cheapBadr', 'dear', 'added'].map((k) => ids[k]).filter(Boolean);
-    const people = ['ali', 'badr', 'owner', 'buyer', 'addedOwner'].map((k) => ids[k]).filter(Boolean);
+    const listings = ['cheapAli', 'cheapBadr', 'dear', 'added', 'withMedia'].map((k) => ids[k]).filter(Boolean);
+    const people = ['ali', 'badr', 'owner', 'buyer', 'addedOwner', 'mediaOwner'].map((k) => ids[k]).filter(Boolean);
     const destroy = (plural, field, values) => (values.length ? gql(`mutation { destroy${plural}(filter: { ${field}: { in: ${JSON.stringify(values)} } }) { id } }`) : null);
     // Events first, while their person and listing links still point at the probes; again at the end for late ones.
-    const about = [...people, ...listings, ids.addedProperty, ids.wish, ids.area].filter(Boolean);
+    const about = [...people, ...listings, ids.addedProperty, ids.withMediaProperty, ids.wish, ids.area, ...(ids.media ?? [])].filter(Boolean);
     const destroyEvents = () =>
       about.length ? gql(`mutation { destroyOpsEvents(filter: { or: [${['subjectId', 'personId', 'listingId'].map((f) => `{ ${f}: { in: ${JSON.stringify(about)} } }`).join(', ')}] }) { id } }`) : null;
     try {
@@ -133,8 +171,10 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
       await destroy('WishAreas', 'wishId', ids.wish ? [ids.wish] : []);
       await destroy('Wishes', 'id', ids.wish ? [ids.wish] : []);
       await destroy('ListingSeens', 'listingId', listings);
+      await destroy('Medias', 'id', ids.media ?? []);
+      await destroy('Medias', 'checksum', ids.checksums ?? []);
       await destroy('Listings', 'id', listings);
-      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty', 'addedProperty'].map((k) => ids[k]).filter(Boolean));
+      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty', 'addedProperty', 'withMediaProperty'].map((k) => ids[k]).filter(Boolean));
       await destroy('People', 'id', people);
       await destroy('Areas', 'id', ids.area ? [ids.area] : []);
       await destroyEvents();
@@ -263,17 +303,54 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
         },
       },
       {
+        // Slice 3: a photo opens a draft, a second photo and a pin follow, then the facts and تمام. The listing has
+        // both photos, internal, on it and its property, and the property has the pin.
+        name: 'realtor-line-media',
+        async run() {
+          const [first, second] = [`${run}1`, `${run}2`].map((id) => id.slice(-12));
+          // Colours from the run's milliseconds, so no two runs (or a run's leftovers) share bytes.
+          const [red, green, blue] = [run % 256, Math.floor(run / 256) % 256, Math.floor(run / 65536) % 256];
+          for (const [id, bytes] of [[first, png(red, green, blue)], [second, png(255 - red, 255 - green, 255 - blue)]]) {
+            made.graph.files.set(id, bytes);
+            // Cleanup finds the line's media by these, even when the step fails before the listing exists.
+            (ids.checksums ??= []).push(createHash('sha256').update(bytes).digest('hex'));
+          }
+          const photo = (id, caption) => ({ type: 'image', image: { id, mime_type: 'image/png', ...(caption ? { caption } : {}) } });
+          const opened = await say(photo(first, `شقة للبيع في ${area} ٣٠٠م ٥ أوض`), 'media1');
+          if (!opened.includes('• صورة') || !opened.includes('فاضل: السعر المطلوب كام؟')) throw new Error(`a photo with a caption answered: ${opened}`);
+          await say(photo(second), 'media2');
+          const pinned = await say({ type: 'location', location: { latitude: 31.1311, longitude: 30.6461 } }, 'media3');
+          if (!pinned.includes('الموقع: متسجل على الخريطة')) throw new Error(`the pin answered: ${pinned}`);
+          await say('الدور الخامس سوبر لوكس مرخصة ب ٤ مليون', 'media4');
+          const card = await say(`المالك ${NEW_OWNER} ٠${PHONES.mediaOwner}`, 'media5');
+          if (!card.includes('ملخص العرض') || !card.includes('• الصور: 2')) throw new Error(`the card reads: ${card}`);
+          const done = await say('تمام', 'media6');
+          ids.withMedia = linkedListing(done);
+          if (!done.startsWith('نزلت العرض') || !ids.withMedia) throw new Error(`تمام answered: ${done}`);
+          const listing = (await gql(`{ listings(filter: { id: { eq: "${ids.withMedia}" } }) { edges { node { ownerId propertyId } } } }`)).listings.edges[0]?.node;
+          if (listing) Object.assign(ids, { mediaOwner: listing.ownerId, withMediaProperty: listing.propertyId });
+          const property = (await gql(`{ properties(filter: { id: { eq: "${listing?.propertyId}" } }) { edges { node { latitude longitude } } } }`)).properties.edges[0]?.node;
+          if (property?.latitude !== 31.1311 || property?.longitude !== 30.6461) throw new Error(`the property's pin reads ${JSON.stringify(property)}`);
+          const media = (await gql(`{ medias(filter: { listingId: { eq: "${ids.withMedia}" } }) { edges { node { id kind visibility propertyId file { fileId } } } } }`)).medias.edges.map((edge) => edge.node);
+          ids.media = media.map((row) => row.id);
+          const wrong = media.filter((row) => row.kind !== 'PHOTO' || row.visibility !== 'INTERNAL' || row.propertyId !== listing.propertyId || !row.file?.length);
+          if (media.length !== 2 || wrong.length) throw new Error(`the listing's media read ${JSON.stringify(media)}`);
+        },
+      },
+      {
         name: 'cleanup-realtor-line',
         async run() {
-          const people = [ids.ali, ids.badr, ids.addedOwner].filter(Boolean);
-          const listings = [ids.added].filter(Boolean);
+          const people = [ids.ali, ids.badr, ids.addedOwner, ids.mediaOwner].filter(Boolean);
+          const listings = [ids.added, ids.withMedia].filter(Boolean);
           await removeProbes();
           const left = (await gql(`{ people(filter: { id: { in: ${JSON.stringify(people)} } }) { edges { node { id } } } }`)).people.edges;
           if (left.length) throw new Error('probe people are left after cleanup');
           const events = (await gql(`{ opsEvents(filter: { subjectId: { in: ${JSON.stringify([...people, ...listings])} } }) { edges { node { id } } } }`)).opsEvents.edges;
           if (events.length) throw new Error(`${events.length} probe events are left after cleanup`);
           const rows = listings.length ? (await gql(`{ listings(filter: { id: { in: ${JSON.stringify(listings)} } }) { totalCount } }`)).listings.totalCount : 0;
-          if (rows) throw new Error('the added listing is left after cleanup');
+          if (rows) throw new Error('the added listings are left after cleanup');
+          const media = ids.media?.length ? (await gql(`{ medias(filter: { id: { in: ${JSON.stringify(ids.media)} } }) { totalCount } }`)).medias.totalCount : 0;
+          if (media) throw new Error('the line\'s media are left after cleanup');
         },
       },
     ],
@@ -293,5 +370,6 @@ export const group = {
     { glob: 'packages/twenty-apps/alameen/src/groups/{rules,sort}.ts', why: 'the phrase rules the question parser reuses' },
     { glob: 'packages/twenty-apps/alameen/src/jobs/{phone,market}.ts', why: 'the phone key that finds the realtor; the rules\' land units' },
     { glob: 'packages/twenty-apps/alameen/src/fields/property-types.ts', why: 'the property type labels on the cards' },
+    { glob: 'packages/twenty-apps/alameen/src/media/**', why: 'media-file hashes and thumbnails the photos the line stores' },
   ],
 };

@@ -23,6 +23,9 @@ export type DraftFacts = {
   // A phoneKey: +20 and the national number.
   ownerPhone?: string;
   papers?: LicenceStatus;
+  // A WhatsApp location pin (slice 3); never asked for.
+  latitude?: number;
+  longitude?: number;
 };
 export type Fact = keyof DraftFacts;
 
@@ -179,7 +182,8 @@ export const loneAnswer = (asked: Fact | undefined, raw: string): DraftFacts | n
   return null;
 };
 
-export const QUESTION: Record<Exclude<Fact, 'street' | 'ownerName'>, string> = {
+export type AskedFact = Exclude<Fact, 'street' | 'ownerName' | 'latitude' | 'longitude'>;
+export const QUESTION: Record<AskedFact, string> = {
   propertyType: 'نوعها إيه؟ شقة، بيت، أرض مباني، أرض زراعية، محل، عمارة ولا مصنع؟',
   dealType: 'للبيع ولا للإيجار؟',
   areaId: 'في أنهي منطقة؟',

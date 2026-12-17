@@ -1,4 +1,4 @@
-import { LISTING, LISTING_B65, LISTING_B73, LISTING_B9, LISTING_B99, LISTING_QUESTION, MEDIA, MEDIA_B99, POST, POST_B99, PROPERTY, PROPERTY_B9 } from 'src/ids';
+import { LISTING, LISTING_B65, LISTING_B73, LISTING_B9, LISTING_B99, LISTING_QUESTION, MEDIA, MEDIA_B99, POST, POST_B11, POST_B99, PROPERTY, PROPERTY_B9 } from 'src/ids';
 
 // What Vivia may say, field by field, for every object her context reads. Each registry is keyed by every
 // field of its object (the type fails on a key added to ids.ts without a class; the manifest test fails on a
@@ -180,7 +180,9 @@ export const POST_SAYABILITY = {
   publishError: 'PRIVATE',
   publishStartedAt: 'PRIVATE',
   media: 'PRIVATE',
-} as const satisfies Registry<{ field: typeof POST.field & typeof POST_B99 }>;
+  // Who came from it: our leads.
+  leads: 'PRIVATE',
+} as const satisfies Registry<{ field: typeof POST.field & typeof POST_B99 & typeof POST_B11 }>;
 
 export const LISTING_QUESTION_SAYABILITY = {
   name: 'SAYABLE',

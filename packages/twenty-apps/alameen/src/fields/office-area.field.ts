@@ -14,6 +14,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'area',
   label: 'المنطقة',
+  description: 'المنطقة اللي المكتب فيها. مثال: الحي الشرقي',
   icon: 'IconMap',
   relationTargetObjectMetadataUniversalIdentifier: AREA.object,
   relationTargetFieldMetadataUniversalIdentifier: AREA.field.offices,

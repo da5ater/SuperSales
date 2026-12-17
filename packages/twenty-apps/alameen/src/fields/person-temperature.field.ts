@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'temperature',
   label: 'الجدية',
+  description: 'العميل جاد قد إيه. مثال: سخن',
   icon: 'IconFlame',
   isNullable: true,
   defaultValue: null,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type createApi } from 'src/jobs/api';
 import { matchFit, type NewMatch, type OfferRow } from 'src/jobs/match';
-import { createMatches, type Wish, wishRow } from 'src/jobs/match-run';
+import { createMatches, type Sighting, sightingRow, type Wish, wishRow } from 'src/jobs/match-run';
 
 const match = (id: string): NewMatch => ({ id, name: id, wishId: 'w', buyerId: 'b', listingId: id, sightingId: null, fit: 'EXACT' });
 
@@ -127,5 +127,50 @@ describe('wishRow, with the buyer money on the lead', () => {
   });
   it("matches nothing while the buyer's down payment is in another currency, as with the wish's own", () => {
     expect(matchFit(wishRow(wish({}, { down: 10_000, years: null, currency: 'USD' })), listing)).toBeNull();
+  });
+});
+
+const NOW = new Date('2026-12-17T10:00:00Z');
+
+// A group's sighting (B15 slice 4): no Property, no poster, the post's type, area, size and price per metre.
+const groupSighting = (overrides: Partial<Sighting> = {}): Sighting => ({
+  id: 's',
+  name: 'شقة للبيع في المنطقة',
+  seenAt: '2026-12-16T10:00:00Z',
+  dealType: 'SALE',
+  price: egp(10_000),
+  priceUnit: 'PER_M2',
+  posterId: null,
+  propertyType: 'APARTMENT',
+  areaId: 'a',
+  sizeM2: 120,
+  property: null,
+  ...overrides,
+});
+
+describe('sightingRow', () => {
+  it('reads a group sighting\'s own type, area and size when it has no Property', () => {
+    expect(sightingRow(groupSighting(), NOW)).toMatchObject({ kind: 'sighting', propertyType: 'APARTMENT', areaId: 'a', total: 1_200_000, personId: null, live: true });
+  });
+
+  it('lets each value of a linked Property win, and fills only its gaps from the sighting', () => {
+    const row = sightingRow(groupSighting({ property: { propertyType: 'HOUSE', areaId: null, sizeM2: null } }), NOW);
+    expect(row).toMatchObject({ propertyType: 'HOUSE', areaId: 'a', total: 1_200_000 });
+    expect(sightingRow(groupSighting({ property: { propertyType: 'HOUSE', areaId: 'b', sizeM2: 200 } }), NOW)).toMatchObject({ propertyType: 'HOUSE', areaId: 'b', total: 2_000_000 });
+  });
+});
+
+describe('a group sighting against a buyer\'s wish', () => {
+  const cashWish = wishRow(wish({ paymentMode: 'CASH', propertyTypes: ['APARTMENT'] }));
+
+  it('matches when the post named its type and its area', () => {
+    expect(matchFit(cashWish, sightingRow(groupSighting(), NOW))).toBe('EXACT');
+    expect(matchFit(cashWish, sightingRow(groupSighting({ price: egp(null) }), NOW))).toBe('PRICE_UNKNOWN');
+  });
+
+  it('matches nothing when the post named no type or no area', () => {
+    expect(matchFit(cashWish, sightingRow(groupSighting({ propertyType: null }), NOW))).toBeNull();
+    expect(matchFit(wishRow(wish({ paymentMode: 'CASH' })), sightingRow(groupSighting({ propertyType: null }), NOW))).toBeNull();
+    expect(matchFit(cashWish, sightingRow(groupSighting({ areaId: null }), NOW))).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'lostReason',
   label: 'ضاع ليه',
+  description: 'العميل ضاع ليه. مثال: رفض العمولة',
   icon: 'IconMoodSad',
   isNullable: true,
   defaultValue: null,

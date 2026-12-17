@@ -39,6 +39,8 @@ const cairoMonth = (now) => {
   const { year, month } = cairoWall(now.getTime());
   return { start: cairoMonthStart(year, month), end: month === 12 ? cairoMonthStart(year + 1, 1) : cairoMonthStart(year, month + 1) };
 };
+// First names of the per-post report's probe leads: the one from the ad, and the one whose post is picked in the UI.
+const POST_LEADS = ['عميل بوست تجربة', 'عميل بوست ساكت تجربة'];
 const sumField = (field) => `sum${field[0].toUpperCase()}${field.slice(1)}AmountMicros`;
 
 export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -50,9 +52,12 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     deposit: `عربون صفقة وقعت تجربة ${run}`,
     targetDeal: `صفقة هدف تجربة ${run}`,
     targetPayment: `دفعة هدف تجربة ${run}`,
+    post: `بوست تقرير تجربة ${run}`,
+    postViewing: `معاينة بوست تجربة ${run}`,
+    postDeal: `صفقة بوست تجربة ${run}`,
   };
   const ids = { deal: null };
-  const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, runJob, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
   // The eight sums over deals that did not fall through, in pounds (null when no deal has the field).
@@ -122,8 +127,16 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     };
     const touched = [
       ...(await remove('dealPayments', 'DealPayments', [probe.payment, probe.deposit, probe.targetPayment])),
-      ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal])),
+      ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal, probe.postDeal])),
+      ...(await remove('viewings', 'Viewings', [probe.postViewing])),
     ];
+    // The probe post's leads by their fixed first names, from any run, so a step that died halfway (before or after
+    // the post was picked) leaves none behind.
+    const posts = await remove('posts', 'Posts', [probe.post]);
+    const { people } = await gql(`{ people(filter: { name: { firstName: { in: ${JSON.stringify(POST_LEADS)} } }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
+    const liveLeads = people.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
+    if (liveLeads.length) await gql(`mutation { deletePeople(filter: { id: { in: ${JSON.stringify(liveLeads)} } }) { id } }`);
+    touched.push(...posts, ...people.edges.map((e) => e.node.id));
     await removeEventsAbout(touched);
     await dealMoney();
   };
@@ -255,6 +268,49 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const cells = (await page.getByTestId('monthly-target-deals').locator('span').allInnerTexts()).map((t) => t.trim());
         if (cells[1] !== String(deals)) throw new Error(`صفقات اتفقنا عليها reads ${cells[1]}; the API counts ${deals} live deals agreed this month`);
         await shot(page, 'reports-monthly-target');
+      },
+    },
+    {
+      // الإعلانات والبوستات on القمع: a probe post with two leads (one from an ad, replied to, with a viewing done and a
+      // live deal; one untouched, its جه من بوست picked on its العميل tab) reads 2 came, 1 replied, 1 viewed, 1 deal,
+      // tagged إعلان.
+      name: 'reports-post-report',
+      async run({ page }) {
+        const { createPost: { id: postId } } = await gql(`mutation { createPost(data: { name: ${JSON.stringify(probe.post)}, channel: INSTAGRAM }) { id } }`);
+        const person = async (first, extra) => (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(first)}, lastName: "${run}" }
+          ${extra} }) { id } }`)).createPerson.id;
+        const warm = await person(POST_LEADS[0], `, sourcePostId: "${postId}", leadSource: AD, firstReplyAt: "${new Date().toISOString()}"`);
+        const quiet = await person(POST_LEADS[1], '');
+        await gql(`mutation { createViewing(data: { name: ${JSON.stringify(probe.postViewing)}, buyerId: "${warm}", status: DONE, startsAt: "${new Date().toISOString()}" }) { id } }`);
+        await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.postDeal)}, stage: AGREED, buyerId: "${warm}" }) { id } }`);
+
+        // The way a person links a lead: the جه من بوست card on the lead's العميل tab, picked by the post's name.
+        await page.goto(`${FRONT}/object/person/${quiet}`);
+        await page.reload();
+        await page.locator('a[data-testid^="tab-"]', { hasText: 'العميل' }).first().click();
+        await page.getByText('جه من بوست', { exact: true }).first().waitFor();
+        await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-sourcePost:"]').first().click();
+        await page.keyboard.type(probe.post);
+        await page.getByRole('listbox').getByText(probe.post, { exact: true }).click();
+        await untilSaved('people', quiet, 'sourcePostId', { sourcePostId: postId });
+        // The post's own page lists the person picked on it.
+        await page.goto(`${FRONT}/object/post/${postId}`);
+        await page.reload();
+        await page.getByText('العملاء اللي جم منه', { exact: true }).first().waitFor();
+        await page.getByText(`${POST_LEADS[1]} ${run}`).first().waitFor({ timeout: 15_000 }).catch(() => {
+          throw new Error('the post page\'s العملاء اللي جم منه card does not list the lead picked on it');
+        });
+
+        await openReport(page, 'القمع', 'كل المكالمات');
+        const row = page.getByTestId(`post-report-${postId}`);
+        await row.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(async () => {
+          throw new Error(`no row for the probe post (more than 20 posts outranking it would hide it); the widget reads ${JSON.stringify(await page.getByTestId('post-report').innerText())}`);
+        });
+        const cells = (await row.locator(':scope > span').allInnerTexts()).map((t) => t.trim());
+        if (!cells[0].includes(probe.post) || !cells[0].includes('إعلان') || cells.slice(1).join(' ') !== '2 1 1 1') {
+          throw new Error(`the probe post's row reads ${JSON.stringify(cells)}; expected its name tagged إعلان and 2 1 1 1`);
+        }
+        await shot(page, 'reports-post-report');
       },
     },
     {

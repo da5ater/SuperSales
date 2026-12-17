@@ -2,6 +2,7 @@ import { defineObject, FieldType } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, manyToOne, nullable, oneToMany, options } from 'src/fields';
 import { LISTING, LISTING_B9, POST, POST_STAT } from 'src/ids';
+import { POST_CHANNELS } from 'src/posts/channels';
 
 const F = POST.field;
 
@@ -18,29 +19,25 @@ export default defineObject({
   isSearchable: true,
   labelIdentifierFieldMetadataUniversalIdentifier: F.name,
   fields: [
-    nullable(F.name, 'name', FieldType.TEXT, 'الاسم', 'IconAbc'),
-    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', { object: LISTING.object, field: LISTING_B9.posts }),
+    nullable(F.name, 'name', FieldType.TEXT, 'الاسم', 'IconAbc', 'اسم البوست عشان نميزه. مثال: ريل عرض شقة شارع الجيش ١٢٠ م'),
+    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', 'العرض اللي البوست عنه. مثال: عرض شقة شارع الجيش ١٢٠ م', { object: LISTING.object, field: LISTING_B9.posts }),
     {
       universalIdentifier: F.channel,
       name: 'channel',
       type: FieldType.SELECT,
       label: 'القناة',
+      description: 'البوست اتنزل فين. مثال: صفحة فيسبوك',
       icon: 'IconBroadcast',
       isNullable: false,
       defaultValue: "'FB_PAGE'",
-      options: options(F.channel, [
-        ['FB_PAGE', 'صفحة فيسبوك', 'blue'],
-        ['INSTAGRAM', 'إنستجرام', 'pink'],
-        ['TIKTOK', 'تيك توك', 'gray'],
-        ['WHATSAPP_STATUS', 'حالة واتساب', 'green'],
-        ['FB_GROUP', 'جروب فيسبوك', 'sky'],
-      ]),
+      options: options(F.channel, POST_CHANNELS),
     },
     {
       universalIdentifier: F.postType,
       name: 'postType',
       type: FieldType.SELECT,
       label: 'شكل البوست',
+      description: 'شكل البوست. مثال: ريل',
       icon: 'IconLayoutGrid',
       isNullable: false,
       defaultValue: "'PHOTO'",
@@ -58,22 +55,24 @@ export default defineObject({
       name: 'url',
       type: FieldType.LINKS,
       label: 'الرابط',
+      description: 'رابط البوست بعد ما اتنشر. مثال: facebook.com/alamin.dessouk/posts/123',
       icon: 'IconLink',
       isNullable: true,
     },
-    nullable(F.externalPostId, 'externalPostId', FieldType.TEXT, 'رقم البوست على القناة', 'IconHash'),
+    nullable(F.externalPostId, 'externalPostId', FieldType.TEXT, 'رقم البوست على القناة', 'IconHash', 'رقم البوست على القناة، بيتسجل لوحده بعد النشر. مثال: 1234567890'),
     {
       universalIdentifier: F.postedAt,
       name: 'postedAt',
       type: FieldType.DATE_TIME,
       label: 'اتنشر يوم',
+      description: 'اليوم اللي البوست اتنشر فيه. مثال: ١٥ ديسمبر',
       icon: 'IconCalendarEvent',
       isNullable: false,
       defaultValue: 'now',
     },
-    nullable(F.caption, 'caption', FieldType.TEXT, 'الكلام', 'IconAlignRight'),
-    nullable(F.ctaKeyword, 'ctaKeyword', FieldType.TEXT, 'كلمة الرد', 'IconKey', 'الكلمة اللي الناس تبعتها عشان نعرف جم منين'),
-    oneToMany(F.stats, 'stats', 'الأرقام', 'IconChartBar', { object: POST_STAT.object, field: POST_STAT.field.post }),
+    nullable(F.caption, 'caption', FieldType.TEXT, 'الكلام', 'IconAlignRight', 'الكلام المكتوب مع البوست. مثال: شقة ١٢٠ م شارع الجيش، تشطيب سوبر لوكس'),
+    nullable(F.ctaKeyword, 'ctaKeyword', FieldType.TEXT, 'كلمة الرد', 'IconKey', 'الكلمة اللي العميل يبعتها عشان نعرف جه من البوست ده، بتتكتب لوحدها. مثال: عرض 4821'),
+    oneToMany(F.stats, 'stats', 'الأرقام', 'IconChartBar', 'أرقام البوست اللي اتسجلت على الوقت. مثال: إحصائية ١٥ ديسمبر', { object: POST_STAT.object, field: POST_STAT.field.post }),
     ...arabicDefaultFields(F),
   ],
 });

@@ -1,6 +1,6 @@
 import { definePageLayout, PageLayoutTabLayoutMode, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { CALL, FUNNEL_RATES_FRONT_COMPONENT, PERSON, PROPERTY, REPORTS, uid, VIEWING, WISH_AREA } from 'src/ids';
+import { CALL, FUNNEL_RATES_FRONT_COMPONENT, PERSON, POST_REPORT_FRONT_COMPONENT, PROPERTY, REPORTS, uid, VIEWING, WISH_AREA } from 'src/ids';
 import { count, countBar, countPie, selectFilter } from 'src/page-layouts/charts';
 
 const KEY = 'pageLayout.funnel';
@@ -8,7 +8,8 @@ const PERSON_OBJECT = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIden
 
 // القمع (B11, #50): where people stand, how calls and viewings went, and supply against demand per area.
 // Twenty's chart widgets count; a chart cannot divide, so close rate and rate per step come from the النسب widget
-// (a route that reads the counts and a front component that shows them).
+// (a route that reads the counts and a front component that shows them). الإعلانات والبوستات at the bottom does the
+// same for leads per post (slice 4).
 export default definePageLayout({
   universalIdentifier: REPORTS.funnel.page,
   name: 'القمع',
@@ -36,6 +37,13 @@ export default definePageLayout({
         countPie(KEY, 'viewingsByStatus', 'المعاينات حسب الحالة', VIEWING.object, VIEWING.field.status, { row: 18, column: 6, rowSpan: 6, columnSpan: 6 }),
         countBar(KEY, 'demandByArea', 'الطلب حسب المنطقة', WISH_AREA.object, { relation: WISH_AREA.field.area }, { row: 24, column: 0, rowSpan: 7, columnSpan: 6 }, 'purple'),
         countBar(KEY, 'supplyByArea', 'العقارات حسب المنطقة', PROPERTY.object, { relation: PROPERTY.field.area }, { row: 24, column: 6, rowSpan: 7, columnSpan: 6 }, 'orange'),
+        {
+          universalIdentifier: uid(`${KEY}.widget.postReport`),
+          title: 'الإعلانات والبوستات',
+          type: 'FRONT_COMPONENT',
+          gridPosition: { row: 31, column: 0, rowSpan: 10, columnSpan: 12 },
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: POST_REPORT_FRONT_COMPONENT } as never,
+        },
       ],
     },
   ],

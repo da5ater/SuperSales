@@ -9,16 +9,17 @@ import { phoneKey } from 'src/jobs/phone';
 import { answerText } from 'src/realtor-line/answer';
 import { parseQuestion } from 'src/realtor-line/ask';
 import { readDupeIndex } from 'src/realtor-line/dupes';
-import { foldDraft, GONE_REPLY, intake, type IntakeEvent, isAddPhrase, publishedReply, type RealtorIntake } from 'src/realtor-line/intake';
+import { foldDraft, GONE_REPLY, intake, type IntakeContext, type IntakeEvent, isAddPhrase, publishedReply, type RealtorIntake } from 'src/realtor-line/intake';
+import { type MediaApi, storeMedia, type Stored } from 'src/realtor-line/media';
 import { publishDraft, type PublishApi } from 'src/realtor-line/publish';
 import { findRealtor, type Realtor } from 'src/realtor-line/realtor';
 import { type Area, AREA_FIELDS, type ReadApi, runTool } from 'src/realtor-line/tools';
-import { graphBase, type InboundText, parseInbound, sendText } from 'src/realtor-line/whatsapp';
+import { graphBase, type Inbound, parseInbound, sendText } from 'src/realtor-line/whatsapp';
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
 export type LineDeps = {
-  api: ReadApi & PublishApi;
+  api: ReadApi & PublishApi & MediaApi;
   // Writes one event; returns rows created (0: it was written before).
   record: (row: OpsEventRow) => Promise<number>;
   fetch: typeof fetch;
@@ -48,23 +49,30 @@ const intakeEvents = async (api: ReadApi, realtor: Realtor): Promise<IntakeEvent
 // records first, then its listed event; the caller writes the intake step and only then sends.
 const handleIntake = async (
   deps: LineDeps,
-  message: InboundText,
+  message: Inbound,
   asker: Realtor,
   areas: Area[],
   events: IntakeEvent[],
 ): Promise<{ row: OpsEventRow; reply: string } | 'pass'> => {
   const state = foldDraft(events, deps.now);
   // The open listings are read only for a draft; a plain question never reads them.
-  if (state.kind === 'none' && !isAddPhrase(message.text)) return 'pass';
+  if (state.kind === 'none' && !message.attachment && !isAddPhrase(message.text)) return 'pass';
   const url = appUrl(deps.env);
   const dupes = await readDupeIndex(deps.api);
-  const move = intake(state, message.text, { messageId: message.id, areas, dupes, realtorPhone: phoneKey({ number: `+${message.from}` }), appUrl: url });
+  const move = intake(state, message.text, {
+    messageId: message.id,
+    areas,
+    dupes,
+    realtorPhone: phoneKey({ number: `+${message.from}` }),
+    appUrl: url,
+    attachment: await attachmentOf(deps, message),
+  });
   if (move.kind === 'pass') return 'pass';
   const intakeRow = (payload: RealtorIntake) =>
     realtorEvent('intake', { subjectId: asker.personId, occurredAt: message.sentAt ?? deps.now, refs: { personId: asker.personId }, dedupeKey: message.id, payload });
   if (move.kind === 'step') return { row: intakeRow(move.payload), reply: move.reply };
 
-  const published = await publishDraft(deps.api, { draftId: move.draftId, facts: move.facts, realtorId: asker.personId, areas, now: deps.now });
+  const published = await publishDraft(deps.api, { draftId: move.draftId, facts: move.facts, media: move.media, realtorId: asker.personId, areas, now: deps.now });
   const base = { v: 1 as const, messageId: message.id, draftId: move.draftId, delta: {} };
   if (!published.live) return { row: intakeRow({ ...base, step: 'cancelled' }), reply: GONE_REPLY };
   const { listingId, propertyId, ownerId, ownerReused } = published;
@@ -79,6 +87,24 @@ const handleIntake = async (
     }),
   );
   return { row: intakeRow({ ...base, step: 'published', listingId }), reply: publishedReply(move.facts, areas, url, listingId) };
+};
+
+const graphOf = (env: Env) => {
+  const graphUrl = graphBase(env.WA_GRAPH_URL);
+  const token = env.WA_ACCESS_TOKEN?.trim();
+  return graphUrl && token ? { graphUrl, token } : null;
+};
+
+// A photo or video is stored before its step is decided, so the step can name the Media it made.
+const attachmentOf = async (deps: LineDeps, message: Inbound): Promise<IntakeContext['attachment']> => {
+  const attachment = message.attachment;
+  if (!attachment) return null;
+  if (attachment.kind === 'PIN') return { pin: { latitude: attachment.latitude, longitude: attachment.longitude } };
+  const graph = graphOf(deps.env);
+  const stored: Stored = graph
+    ? await storeMedia(deps.api, { ...graph, fetch: deps.fetch, messageId: message.id, kind: attachment.kind, waMediaId: attachment.mediaId })
+    : { outcome: 'failed' };
+  return { stored };
 };
 
 export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<LineResult> => {
@@ -117,11 +143,10 @@ export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<Li
       continue;
     }
     answered++;
-    const graphUrl = graphBase(deps.env.WA_GRAPH_URL);
-    const token = deps.env.WA_ACCESS_TOKEN?.trim();
+    const graph = graphOf(deps.env);
     try {
-      if (!graphUrl || !token) throw new Error('WA_GRAPH_URL or WA_ACCESS_TOKEN is not usable');
-      await sendText({ graphUrl, phoneNumberId: message.phoneNumberId, token, to: message.from, body: reply, fetch: deps.fetch });
+      if (!graph) throw new Error('WA_GRAPH_URL or WA_ACCESS_TOKEN is not usable');
+      await sendText({ ...graph, phoneNumberId: message.phoneNumberId, to: message.from, body: reply, fetch: deps.fetch });
     } catch (error) {
       console.error(`realtor line: no reply sent for ${message.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -130,7 +155,7 @@ export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<Li
 };
 
 // Slice 1: one read-only tool for a question.
-const answerQuestion = async (deps: LineDeps, message: InboundText, asker: Realtor, areas: Area[]): Promise<{ row: OpsEventRow; reply: string }> => {
+const answerQuestion = async (deps: LineDeps, message: Inbound, asker: Realtor, areas: Area[]): Promise<{ row: OpsEventRow; reply: string }> => {
   const ask = parseQuestion(message.text, areas);
   const result = await runTool({ api: deps.api, realtor: asker, areas, appUrl: appUrl(deps.env), now: deps.now }, ask);
   const row = realtorEvent('asked', {

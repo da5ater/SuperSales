@@ -9,7 +9,8 @@ type DefaultFieldIds = Record<
 >;
 
 // Twenty's default fields with Arabic labels. Type, nullability and default match what the SDK
-// would add (twenty-sdk get-default-object-fields), so only the label differs.
+// would add (twenty-sdk get-default-object-fields), so only the label differs. No description: Twenty makes these
+// system fields and refuses to change their description once installed, so an upgrade adding one fails.
 export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
   {
     universalIdentifier: ids.createdAt,
@@ -86,12 +87,14 @@ export const egp = {
   defaultValue: { amountMicros: null, currencyCode: "'EGP'" },
 } as const;
 
-// A link to one record of `target`, stored in `<name>Id`, and its inverse list on the target.
+// A link to one record of `target`, stored in `<name>Id`, and its inverse list on the target. The description (what
+// it links to, with an example record) is required: a field without a help line for the salesperson does not build.
 export const manyToOne = (
   universalIdentifier: string,
   name: string,
   label: string,
   icon: string,
+  description: string,
   target: { object: string; field: string },
   onDelete: OnDeleteAction = OnDeleteAction.SET_NULL,
 ): ObjectField => ({
@@ -100,6 +103,7 @@ export const manyToOne = (
   type: FieldType.RELATION,
   label,
   icon,
+  description,
   relationTargetObjectMetadataUniversalIdentifier: target.object,
   relationTargetFieldMetadataUniversalIdentifier: target.field,
   universalSettings: { relationType: RelationType.MANY_TO_ONE, onDelete, joinColumnName: `${name}Id` },
@@ -110,6 +114,7 @@ export const oneToMany = (
   name: string,
   label: string,
   icon: string,
+  description: string,
   target: { object: string; field: string },
 ): ObjectField => ({
   universalIdentifier,
@@ -117,6 +122,7 @@ export const oneToMany = (
   type: FieldType.RELATION,
   label,
   icon,
+  description,
   relationTargetObjectMetadataUniversalIdentifier: target.object,
   relationTargetFieldMetadataUniversalIdentifier: target.field,
   universalSettings: { relationType: RelationType.ONE_TO_MANY },
@@ -128,7 +134,7 @@ export const nullable = (
   type: FieldType.TEXT | FieldType.DATE_TIME,
   label: string,
   icon: string,
-  description?: string,
+  description: string,
 ): ObjectField => ({
   universalIdentifier,
   name,
@@ -137,7 +143,7 @@ export const nullable = (
   icon,
   isNullable: true,
   defaultValue: null,
-  ...(description ? { description } : {}),
+  description,
 });
 
 export const integer = (
@@ -145,7 +151,7 @@ export const integer = (
   name: string,
   label: string,
   icon: string,
-  description?: string,
+  description: string,
 ): ObjectField => ({
   universalIdentifier,
   name,
@@ -155,5 +161,5 @@ export const integer = (
   isNullable: true,
   defaultValue: null,
   universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
-  ...(description ? { description } : {}),
+  description,
 });

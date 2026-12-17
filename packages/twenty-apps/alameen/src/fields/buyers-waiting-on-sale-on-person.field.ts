@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'buyersWaitingOnSale',
   label: 'مشترين مستنيين بيعته',
+  description: 'المشترين اللي مش هيقدروا يدفعوا إلا لما البايع ده يبيع. مثال: أحمد (مستني بيعة أم محمد)',
   icon: 'IconUsers',
   relationTargetObjectMetadataUniversalIdentifier: PERSON_OBJECT,
   relationTargetFieldMetadataUniversalIdentifier: PERSON_B60.sellFirstLead,

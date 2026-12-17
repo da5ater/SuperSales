@@ -12,6 +12,7 @@ export default defineField({
   type: FieldType.MULTI_SELECT,
   name: 'objections',
   label: 'اعتراضات سمعناها',
+  description: 'اعتراضات العميل في المكالمة دي. مثال: رفض العمولة',
   icon: 'IconMessageExclamation',
   isNullable: true,
   defaultValue: null,

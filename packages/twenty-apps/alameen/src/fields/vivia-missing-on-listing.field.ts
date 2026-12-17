@@ -14,7 +14,7 @@ export default defineField({
   type: FieldType.MULTI_SELECT,
   name: 'viviaMissing',
   label: 'الناقص لفيفيا',
-  description: 'محسوب: فاضي يعني جاهز',
+  description: 'محسوب: فاضي يعني جاهز. مثال: ناقص صورة المطبخ',
   icon: 'IconListCheck',
   isNullable: true,
   options: options(

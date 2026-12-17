@@ -9,5 +9,6 @@ export default defineField({
   objectUniversalIdentifier: DEAL.object,
   name: 'referralReward',
   label: 'مكافأة الترشيح',
+  description: 'مكافأة اللي رشّح العميل. مثال: ١٬٠٠٠ جنيه',
   icon: 'IconGift',
 });

@@ -57,7 +57,8 @@ type Listing = {
   ownerId: string | null;
   property: Property;
 };
-type Sighting = {
+// A group's sighting has no Property and carries the post's type, area and size itself (B15 slice 4, #80).
+export type Sighting = {
   id: string;
   name: string | null;
   seenAt: string;
@@ -65,6 +66,9 @@ type Sighting = {
   price: Money;
   priceUnit: PriceUnit;
   posterId: string | null;
+  propertyType: string | null;
+  areaId: string | null;
+  sizeM2: number | null;
   property: Property;
 };
 
@@ -73,7 +77,7 @@ const WISH_FIELDS = `id status dealType propertyTypes budgetMin ${MONEY} budgetM
   installmentYearsMin buyer { id buyerStage name { firstName lastName } downPaymentAffordable ${MONEY} installmentYearsNeeded } wishAreas(first: 200) { edges { node { areaId } } }`;
 const PROPERTY = 'property { propertyType areaId sizeM2 }';
 const LISTING_FIELDS = `id name status dealType askingPrice ${MONEY} downPaymentPercent installmentYears ownerId ${PROPERTY}`;
-const SIGHTING_FIELDS = `id name seenAt dealType price ${MONEY} priceUnit posterId ${PROPERTY}`;
+const SIGHTING_FIELDS = `id name seenAt dealType price ${MONEY} priceUnit posterId propertyType areaId sizeM2 ${PROPERTY}`;
 const MATCH_FIELDS = 'id name status updatedAt deletedAt buyerId listingId sightingId';
 const PROPOSAL_FIELDS = 'buyerId listingId';
 
@@ -121,16 +125,18 @@ const listingRow = (l: Listing): OfferRow => {
   };
 };
 
-const sightingRow = (s: Sighting, now: Date): OfferRow => ({
+// Field by field, the Property's value wins and the sighting's own fills a gap: a hand-entered sighting matches
+// as before, and a group's sighting linked to a Property later keeps what the Property leaves empty.
+export const sightingRow = (s: Sighting, now: Date): OfferRow => ({
   kind: 'sighting',
   id: s.id,
   name: s.name ?? '',
   live: now.getTime() - new Date(s.seenAt).getTime() <= SIGHTING_DAYS * 86_400_000,
   dealType: s.dealType,
   personId: s.posterId,
-  propertyType: s.property?.propertyType ?? null,
-  areaId: s.property?.areaId ?? null,
-  total: sightingTotal(amount(s.price), s.priceUnit, s.property?.sizeM2 ?? null),
+  propertyType: s.property?.propertyType ?? s.propertyType,
+  areaId: s.property?.areaId ?? s.areaId,
+  total: sightingTotal(amount(s.price), s.priceUnit, s.property?.sizeM2 ?? s.sizeM2),
   downPaymentShare: null,
   installmentYears: null,
 });

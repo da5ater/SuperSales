@@ -1,7 +1,7 @@
 // The reply Mohamed sends to a request post (B15): which template fits and its Arabic text, pure. Every draft
 // carries the post's source code in a WhatsApp link, so a buyer who writes says which post brought them. The
 // poster's name is never in a draft: we keep none (#49).
-import { type Sorted, type WishFields } from 'src/groups/sort';
+import { type OfferFields, type Sorted, type WishFields } from 'src/groups/sort';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
 
 export type ReplyTemplate = 'MATCH' | 'BROKER' | 'NO_MATCH';
@@ -40,10 +40,13 @@ const typesLine = (types: readonly string[]) => {
   return types.map((type) => TYPE_LABEL[type] ?? type).join(' أو ');
 };
 
+// An Area's name as people say it: "وسط البلد - دسوق (عينة)" is وسط البلد.
+const shortArea = (name: string) => name.replace(/\([^)]*\)/g, '').split(' - ')[0].trim();
+
 // The wish in one short line, the Wish's name: "أرض في شارع الجيش لحد 5 مليون".
 export const wishLine = (wish: WishFields | null): string => {
   if (!wish) return 'عايز سمسار';
-  const areas = wish.areaNames.map((name) => name.replace(/\([^)]*\)/g, '').split(' - ')[0].trim());
+  const areas = wish.areaNames.map(shortArea);
   const money =
     wish.budgetMin !== null && wish.budgetMax !== null
       ? ` من ${egpWords(wish.budgetMin)} لـ ${egpWords(wish.budgetMax)}`
@@ -51,6 +54,19 @@ export const wishLine = (wish: WishFields | null): string => {
         ? ` لحد ${egpWords(wish.budgetMax)}`
         : '';
   return `${typesLine(wish.propertyTypes)}${wish.dealType === 'RENT' ? ' إيجار' : ''}${areas.length ? ` في ${areas.join(' أو ')}` : ''}${money}`;
+};
+
+const PER_UNIT = { TOTAL: '', PER_M2: ' للمتر', PER_QIRAT: ' للقيراط' } as const;
+
+// The offer in one short line, the Sighting's name: "شقة للبيع في وسط البلد 120 م² بـ 1.8 مليون". Nothing about
+// who posted it (#49).
+export const offerLine = (offer: OfferFields): string => {
+  const type = offer.propertyType ? (TYPE_LABEL[offer.propertyType] ?? offer.propertyType) : 'عقار';
+  const area = offer.areaName ? ` في ${shortArea(offer.areaName)}` : '';
+  const size = offer.sizeM2 ? ` ${offer.sizeM2} م²` : '';
+  const unit = PER_UNIT[offer.priceUnit] || (offer.dealType === 'RENT' ? ' في الشهر' : '');
+  const price = typeof offer.price === 'number' ? ` بـ ${egpWords(offer.price)}${unit}` : '';
+  return `${type} ${offer.dealType === 'RENT' ? 'للإيجار' : 'للبيع'}${area}${size}${price}`;
 };
 
 export const draftReply = ({

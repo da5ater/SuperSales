@@ -13,6 +13,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'ownedListings',
   label: 'عروضه',
+  description: 'العروض اللي الشخص مالكها. مثال: عرض شقة شارع الجيش ١٢٠ م',
   icon: 'IconTag',
   relationTargetObjectMetadataUniversalIdentifier: LISTING.object,
   relationTargetFieldMetadataUniversalIdentifier: LISTING.field.owner,

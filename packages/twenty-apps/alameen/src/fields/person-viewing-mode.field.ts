@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'viewingMode',
   label: 'المعاينة',
+  description: 'المشتري هينزل يعاين دلوقتي ولا عايز فيديوهات بس. مثال: فيديوهات بس',
   icon: 'IconEye',
   isNullable: true,
   defaultValue: null,

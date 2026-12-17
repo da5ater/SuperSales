@@ -7,6 +7,6 @@ const PERSON = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier;
 
 // Everyone merged into this person (they are in the trash).
 export default defineField({
-  ...oneToMany(PERSON_B64.mergedFrom, 'mergedFrom', 'اتدمج فيه', 'IconArrowMerge', { object: PERSON, field: PERSON_B64.mergedInto }),
+  ...oneToMany(PERSON_B64.mergedFrom, 'mergedFrom', 'اتدمج فيه', 'IconArrowMerge', 'الأشخاص اللي اتدمجوا في الشخص ده (في سلة المحذوفات). مثال: أحمد (مكرر)', { object: PERSON, field: PERSON_B64.mergedInto }),
   objectUniversalIdentifier: PERSON,
 });

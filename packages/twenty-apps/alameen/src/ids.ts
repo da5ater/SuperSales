@@ -293,6 +293,7 @@ export const LOGIC_FUNCTION = {
   buyersWaiting: uid('logicFunction.buyersWaiting'),
   funnelRates: uid('logicFunction.funnelRates'),
   monthlyTarget: uid('logicFunction.monthlyTarget'),
+  postReport: uid('logicFunction.postReport'),
 };
 
 // The القرارات front component on اليوم.
@@ -310,6 +311,9 @@ export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
 
 // The الهدف الشهري widget on الفلوس: this month against the commission target.
 export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
+
+// The الإعلانات والبوستات widget on القمع: leads, replies, viewings and deals per post.
+export const POST_REPORT_FRONT_COMPONENT = uid('frontComponent.postReport');
 
 // #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
 export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');
@@ -507,6 +511,10 @@ export const MEDIA_B99 = {
   specIssues: uid('media.specIssues'),
 };
 
+// B11 slice 4: the post (or ad) a lead came from, and its leads on the post.
+export const PERSON_B11 = { sourcePost: uid('person.sourcePost') };
+export const POST_B11 = { leads: uid('post.leads') };
+
 export const POST_B99 = {
   status: uid('post.status'),
   publishError: uid('post.publishError'),
@@ -643,8 +651,19 @@ export const GROUP_POST = objectIds('groupPost', [
   'replyStatus',
   'sortFailures',
   'sortError',
+  'sighting',
 ]);
 export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
+// B15 slice 4: a listing post becomes a Sighting with no Property (#80), so the Sighting carries what the post said:
+// type, area, size and how precisely it was placed. The fields live in src/fields, so sighting.object.ts stays.
+export const SIGHTING_B15 = {
+  propertyType: uid('sighting.propertyType'),
+  area: uid('sighting.area'),
+  sizeM2: uid('sighting.sizeM2'),
+  locationPrecision: uid('sighting.locationPrecision'),
+  groupPosts: uid('sighting.groupPosts'),
+};
+export const AREA_B15 = { sightings: uid('area.sightings') };
 export const LOGIC_FUNCTION_B15 = {
   groupPostsIngest: uid('logicFunction.groupPostsIngest'),
   groupSort: uid('logicFunction.groupSort'),

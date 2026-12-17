@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.BOOLEAN,
   name: 'magicStatementHeard',
   label: 'قال الجملة السحرية',
+  description: 'العميل قال الجملة السحرية بلسانه ولا لأ. مثال: متعلّم لو قالها',
   icon: 'IconSparkles',
   isNullable: false,
   defaultValue: false,

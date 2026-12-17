@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.BOOLEAN,
   name: 'inLeadsGroup',
   label: 'في جروب العملاء',
+  description: 'الشخص في جروب العملاء على واتساب ولا لأ. مثال: متعلّم لو ضفناه',
   icon: 'IconUsersGroup',
   isNullable: false,
   defaultValue: false,

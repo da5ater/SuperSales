@@ -8,7 +8,8 @@ import { normalize } from 'src/groups/rules';
 import { money } from 'src/realtor-line/answer';
 import { type AreaRef, parseQuestion } from 'src/realtor-line/ask';
 import { type DupeRow, findDupe } from 'src/realtor-line/dupes';
-import { type DraftFacts, extractFacts, type Fact, loneAnswer, missingFacts, QUESTION } from 'src/realtor-line/facts';
+import { type DraftMedia, type Stored } from 'src/realtor-line/media';
+import { type AskedFact, type DraftFacts, extractFacts, loneAnswer, missingFacts, QUESTION } from 'src/realtor-line/facts';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { FINISHINGS, LICENCE_STATUSES } from 'src/objects/property.object';
 
@@ -22,6 +23,8 @@ export type RealtorIntake = {
   draftId: string;
   step: IntakeStep;
   delta: DraftFacts;
+  // Slice 3: the photo or video this message stored, by Media id.
+  media?: DraftMedia[];
   // The facts' hash on the summary card this step sent.
   shownKey?: string;
   // dupAsked: the listing asked about; dupNo: the one the realtor said it is not; duplicate and published: the listing.
@@ -29,7 +32,7 @@ export type RealtorIntake = {
 };
 export type IntakeEvent = { occurredAt: string; payload: RealtorIntake };
 
-type Open = { draftId: string; facts: DraftFacts; rejected: string[] };
+type Open = { draftId: string; facts: DraftFacts; rejected: string[]; media: DraftMedia[] };
 export type DraftState =
   | { kind: 'none' }
   | ({ kind: 'collecting' } & Open)
@@ -43,12 +46,24 @@ export const mergeFacts = (facts: DraftFacts, delta: DraftFacts): DraftFacts => 
   ...Object.fromEntries(Object.entries(delta).filter(([, value]) => value !== undefined && value !== null)),
 });
 
-// What the summary card showed, so "تمام" publishes only the facts the realtor read.
-export const factsKey = (facts: DraftFacts) =>
+// What the summary card showed, so "تمام" publishes only the facts and files the realtor read.
+export const cardKey = (facts: DraftFacts, media: readonly DraftMedia[]) =>
   createHash('sha256')
     .update(JSON.stringify(Object.entries(facts).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b))))
+    .update(media.length ? JSON.stringify(media.map((file) => file.id).sort()) : '')
     .digest('hex')
     .slice(0, 16);
+
+const addMedia = (media: readonly DraftMedia[], added: readonly DraftMedia[] = []) => [...media, ...added.filter((file) => !media.some((had) => had.id === file.id))];
+
+const PIN_FACTS = new Set(['latitude', 'longitude']);
+const onlyPin = (facts: DraftFacts) => Object.keys(facts).every((key) => PIN_FACTS.has(key));
+
+// A photo album or a pin opens a draft in each of its webhooks when they race (Meta posts every message alone,
+// nothing orders them per realtor). An opener joins the open draft instead of replacing it when either side is
+// only files or a pin so far, so no photo is lost; an opener with facts after a draft with facts is a new flat.
+const joins = (opener: RealtorIntake, open: Open) =>
+  ((opener.media?.length ?? 0) > 0 || opener.delta.latitude !== undefined) && onlyPin(opener.delta) ? true : onlyPin(open.facts);
 
 // The realtor's draft now: his intake events in the order he sent them (WhatsApp's timestamp, then message id).
 export const foldDraft = (events: readonly IntakeEvent[], now: Date): DraftState => {
@@ -58,13 +73,24 @@ export const foldDraft = (events: readonly IntakeEvent[], now: Date): DraftState
     (a, b) => a.occurredAt.localeCompare(b.occurredAt) || opener(a) - opener(b) || a.payload.messageId.localeCompare(b.payload.messageId),
   );
   let state: DraftState = { kind: 'none' };
+  // The open draft's id, and the ids of openers folded into it (see joins).
+  let ids = new Set<string>();
   let lastAt = 0;
   for (const { occurredAt, payload } of ordered) {
     let open: Open;
-    if (payload.draftId === payload.messageId) open = { draftId: payload.draftId, facts: {}, rejected: [] };
-    else if (state.kind !== 'none' && state.draftId === payload.draftId) open = { draftId: state.draftId, facts: state.facts, rejected: state.rejected };
+    const current = state.kind === 'none' ? null : { draftId: state.draftId, facts: state.facts, rejected: state.rejected, media: state.media };
+    const live = current !== null && Date.parse(occurredAt) - lastAt <= DRAFT_IDLE_MS;
+    if (payload.draftId === payload.messageId) {
+      if (live && joins(payload, current)) {
+        open = current;
+        ids.add(payload.draftId);
+      } else {
+        open = { draftId: payload.draftId, facts: {}, rejected: [], media: [] };
+        ids = new Set([payload.draftId]);
+      }
+    } else if (current !== null && ids.has(payload.draftId)) open = current;
     else continue;
-    open = { ...open, facts: mergeFacts(open.facts, payload.delta) };
+    open = { ...open, facts: mergeFacts(open.facts, payload.delta), media: addMedia(open.media, payload.media) };
     lastAt = Date.parse(occurredAt);
     switch (payload.step) {
       case 'opened':
@@ -141,10 +167,18 @@ const factLines = (facts: DraftFacts, areas: readonly AreaRef[]): string[] =>
     facts.price ? `السعر: ${money(facts.price)}${facts.dealType === 'RENT' ? ' في الشهر' : ''}` : null,
     facts.ownerName ? 'اسم المالك: متسجل' : null,
     facts.ownerPhone ? 'رقم المالك: متسجل' : null,
+    facts.latitude !== undefined && facts.longitude !== undefined ? 'الموقع: متسجل على الخريطة' : null,
   ].flatMap((line) => (line ? [`• ${line}`] : []));
 
-export const summaryCard = (facts: DraftFacts, areas: readonly AreaRef[]) =>
-  ['ملخص العرض:', ...factLines(facts, areas), 'لو كله صح ابعت "تمام". عايز تعدل حاجة؟ ابعتها. ولو مش عايزه ابعت "الغي".'].join('\n');
+// "• الصور: 5", "• الفيديو: 1": counts only; the files themselves stay internal.
+const mediaLines = (media: readonly DraftMedia[]): string[] => {
+  const photos = media.filter((file) => file.kind === 'PHOTO').length;
+  const videos = media.length - photos;
+  return [photos ? `• الصور: ${photos}` : null, videos ? `• الفيديو: ${videos}` : null].flatMap((line) => (line ? [line] : []));
+};
+
+export const summaryCard = (facts: DraftFacts, areas: readonly AreaRef[], media: readonly DraftMedia[] = []) =>
+  ['ملخص العرض:', ...factLines(facts, areas), ...mediaLines(media), 'لو كله صح ابعت "تمام". عايز تعدل حاجة؟ ابعتها. ولو مش عايزه ابعت "الغي".'].join('\n');
 
 const link = (appUrl: string | null, listingId: string) => (appUrl ? `\n  ${appUrl}/object/listing/${listingId}` : '');
 
@@ -166,14 +200,17 @@ export type IntakeContext = {
   // The sender's own phone key: an owner phone equal to it is refused.
   realtorPhone: string | null;
   appUrl: string | null;
+  // Slice 3: what the message carried besides text, already handled at the boundary (src/realtor-line/line.ts): a
+  // pin's coordinates, and the outcome of storing a photo or video. null for a plain text.
+  attachment: { pin: { latitude: number; longitude: number } } | { stored: Stored } | null;
 };
 
 export type IntakeMove =
   // Not an intake message: slice 1 answers it as a question.
   | { kind: 'pass' }
   | { kind: 'step'; payload: RealtorIntake; reply: string }
-  // "تمام" on the card the realtor read: publish these facts, then record the step and reply.
-  | { kind: 'publish'; draftId: string; facts: DraftFacts };
+  // "تمام" on the card the realtor read: publish these facts and files, then record the step and reply.
+  | { kind: 'publish'; draftId: string; facts: DraftFacts; media: DraftMedia[] };
 
 const step = (ctx: IntakeContext, draftId: string, kind: IntakeStep, delta: DraftFacts, reply: string, more: Partial<RealtorIntake> = {}): IntakeMove => ({
   kind: 'step',
@@ -186,38 +223,69 @@ const QUESTION_PREFIX = 'فاضل: ';
 // Facts merged: the next missing question, else the dupe check, else the summary card.
 const advance = (ctx: IntakeContext, open: Open, delta: DraftFacts, incomplete: 'opened' | 'facts', note: string | null): IntakeMove => {
   const facts = mergeFacts(open.facts, delta);
+  const added = addedMedia(ctx);
+  const media = addMedia(open.media, added);
+  const more = added.length ? { media: added } : {};
   const missing = missingFacts(facts);
   const lead = note ? `${note}\n` : '';
   if (missing.length) {
-    const got = factLines(delta, ctx.areas);
+    const got = [...factLines(delta, ctx.areas), ...added.map((file) => (file.kind === 'PHOTO' ? '• صورة' : '• فيديو'))];
     const heard = got.length ? `تمام، سجلت:\n${got.join('\n')}` : Object.keys(open.facts).length ? 'مفهمتش جديد في الرسالة دي.' : 'تمام، هنضيف عرض جديد.';
-    return step(ctx, open.draftId, incomplete, delta, `${lead}${heard}\n${QUESTION_PREFIX}${QUESTION[missing[0] as Exclude<Fact, 'street' | 'ownerName'>]}`);
+    return step(ctx, open.draftId, incomplete, delta, `${lead}${heard}\n${QUESTION_PREFIX}${QUESTION[missing[0] as AskedFact]}`, more);
   }
   const dupe = findDupe(ctx.dupes, facts, open.rejected);
   if (dupe) {
-    return step(ctx, open.draftId, 'dupAsked', delta, `${lead}هي دي نفس الشقة؟\n${dupeCard(dupe, ctx.areas, ctx.appUrl)}\nرد بـ "أيوه" أو "لا".`, { listingId: dupe.listingId });
+    return step(ctx, open.draftId, 'dupAsked', delta, `${lead}هي دي نفس الشقة؟\n${dupeCard(dupe, ctx.areas, ctx.appUrl)}\nرد بـ "أيوه" أو "لا".`, {
+      ...more,
+      listingId: dupe.listingId,
+    });
   }
-  return step(ctx, open.draftId, 'summarized', delta, `${lead}${summaryCard(facts, ctx.areas)}`, { shownKey: factsKey(facts) });
+  return step(ctx, open.draftId, 'summarized', delta, `${lead}${summaryCard(facts, ctx.areas, media)}`, { ...more, shownKey: cardKey(facts, media) });
 };
 
+const addedMedia = (ctx: IntakeContext): DraftMedia[] =>
+  ctx.attachment && 'stored' in ctx.attachment && ctx.attachment.stored.outcome === 'stored' ? [ctx.attachment.stored.media] : [];
+
+// Said before the reply when a photo or video did not make it into the draft.
+const attachmentNote = (ctx: IntakeContext): string | null => {
+  if (!ctx.attachment || !('stored' in ctx.attachment)) return null;
+  if (ctx.attachment.stored.outcome === 'duplicate') return 'الملف ده عندنا قبل كده، مش هضيفه تاني.';
+  return ctx.attachment.stored.outcome === 'failed' ? 'الملف موصلنيش، ابعته تاني.' : null;
+};
+
+// A pin's coordinates as facts; a later pin replaces an earlier one.
+const pinFacts = (ctx: IntakeContext): DraftFacts => (ctx.attachment && 'pin' in ctx.attachment ? { ...ctx.attachment.pin } : {});
+
+const joinNotes = (...notes: (string | null)[]) => notes.filter(Boolean).join('\n') || null;
+
 export const intake = (state: DraftState, text: string, ctx: IntakeContext): IntakeMove => {
+  // A photo, video or pin is always intake: with no draft open it opens one, whatever its caption says.
+  const carried = ctx.attachment !== null;
   if (state.kind === 'none') {
-    if (!isAddPhrase(text) || (/[?؟]\s*$/.test(text) && isStrongAsk(text, ctx.areas))) return { kind: 'pass' };
+    if (!carried && (!isAddPhrase(text) || (/[?؟]\s*$/.test(text) && isStrongAsk(text, ctx.areas)))) return { kind: 'pass' };
     const { delta, note } = ownFacts(text, ctx);
-    return advance(ctx, { draftId: ctx.messageId, facts: {}, rejected: [] }, delta, 'opened', note);
+    return advance(ctx, { draftId: ctx.messageId, facts: {}, rejected: [], media: [] }, { ...delta, ...pinFacts(ctx) }, 'opened', joinNotes(attachmentNote(ctx), note));
   }
-  if (isStrongAsk(text, ctx.areas)) return { kind: 'pass' };
+  if (!carried && isStrongAsk(text, ctx.areas)) return { kind: 'pass' };
   const t = clean(text);
-  const open: Open = { draftId: state.draftId, facts: state.facts, rejected: state.rejected };
-  if (word(t, CANCEL)) return step(ctx, open.draftId, 'cancelled', {}, 'تمام، لغيت العرض ده.');
+  const open: Open = { draftId: state.draftId, facts: state.facts, rejected: state.rejected, media: state.media };
+  if (!carried && word(t, CANCEL)) return step(ctx, open.draftId, 'cancelled', {}, 'تمام، لغيت العرض ده.');
   // A lone value answers the question just asked, before the general rules read "1200" as a price.
-  const lone = state.kind === 'collecting' ? loneAnswer(missingFacts(open.facts)[0], text) : null;
-  const { delta, note } = lone ? { delta: lone, note: null } : ownFacts(text, ctx);
+  const lone = state.kind === 'collecting' && !carried ? loneAnswer(missingFacts(open.facts)[0], text) : null;
+  const own = lone ? { delta: lone, note: null } : ownFacts(text, ctx);
+  const delta = { ...own.delta, ...pinFacts(ctx) };
+  const note = joinNotes(attachmentNote(ctx), own.note);
   const merged = mergeFacts(open.facts, delta);
 
   if (state.kind === 'confirmDup') {
     if (firstWord(t, NO) || word(t, NOT_IT)) {
-      return step(ctx, open.draftId, 'dupNo', delta, summaryCard(merged, ctx.areas), { shownKey: factsKey(merged), listingId: state.listingId });
+      const added = addedMedia(ctx);
+      const media = addMedia(open.media, added);
+      return step(ctx, open.draftId, 'dupNo', delta, summaryCard(merged, ctx.areas, media), {
+        ...(added.length ? { media: added } : {}),
+        shownKey: cardKey(merged, media),
+        listingId: state.listingId,
+      });
     }
     if (firstWord(t, YES)) {
       const row = ctx.dupes.find((dupe) => dupe.listingId === state.listingId);
@@ -225,10 +293,10 @@ export const intake = (state: DraftState, text: string, ctx: IntakeContext): Int
       return step(ctx, open.draftId, 'duplicate', {}, `تمام، العرض ده عندنا بالفعل ومش هضيفه تاني.${card}`, { listingId: state.listingId });
     }
   }
-  if (state.kind === 'summary' && !Object.keys(delta).length) {
-    if (word(t, CONFIRM) && factsKey(state.facts) === state.shownKey) return { kind: 'publish', draftId: open.draftId, facts: state.facts };
+  if (state.kind === 'summary' && !Object.keys(delta).length && !carried) {
+    if (word(t, CONFIRM) && cardKey(state.facts, state.media) === state.shownKey) return { kind: 'publish', draftId: open.draftId, facts: state.facts, media: state.media };
     // Facts that changed since the card, or no answer: the card again, for what is folded now.
-    return step(ctx, open.draftId, 'summarized', {}, summaryCard(state.facts, ctx.areas), { shownKey: factsKey(state.facts) });
+    return step(ctx, open.draftId, 'summarized', {}, summaryCard(state.facts, ctx.areas, state.media), { shownKey: cardKey(state.facts, state.media) });
   }
   return advance(ctx, open, delta, 'facts', note);
 };

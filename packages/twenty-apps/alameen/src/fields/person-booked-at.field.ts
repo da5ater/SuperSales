@@ -10,7 +10,7 @@ export default defineField({
   type: FieldType.DATE_TIME,
   name: 'bookedAt',
   label: 'المعاد المحجوز',
-  description: 'مكالمة المشتري أو تصوير البايع',
+  description: 'المعاد المحجوز: مكالمة المشتري أو تصوير البايع. مثال: ١٦ ديسمبر ٤:٠٠ م',
   icon: 'IconCalendarCheck',
   isNullable: true,
   defaultValue: null,

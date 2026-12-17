@@ -1,7 +1,7 @@
 import { defineObject, FieldType, NumberDataType } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, manyToOne, nullable, options } from 'src/fields';
-import { GROUP, GROUP_POST, WISH, WISH_B15 } from 'src/ids';
+import { GROUP, GROUP_POST, SIGHTING, SIGHTING_B15, WISH, WISH_B15 } from 'src/ids';
 
 const F = GROUP_POST.field;
 
@@ -19,25 +19,27 @@ export default defineObject({
   isSearchable: true,
   labelIdentifierFieldMetadataUniversalIdentifier: F.name,
   fields: [
-    nullable(F.name, 'name', FieldType.TEXT, 'البوست', 'IconAbc'),
-    nullable(F.postId, 'postId', FieldType.TEXT, 'رقم البوست على فيسبوك', 'IconHash'),
-    manyToOne(F.group, 'group', 'الجروب', 'IconUsersGroup', { object: GROUP.object, field: GROUP.field.posts }),
+    nullable(F.name, 'name', FieldType.TEXT, 'البوست', 'IconAbc', 'عنوان البوست من الجروب. مثال: مطلوب شقة ٣ أوض في دسوق'),
+    nullable(F.postId, 'postId', FieldType.TEXT, 'رقم البوست على فيسبوك', 'IconHash', 'رقم البوست على فيسبوك. مثال: 1234567890123456'),
+    manyToOne(F.group, 'group', 'الجروب', 'IconUsersGroup', 'الجروب اللي البوست جه منه. مثال: عقارات دسوق للبيع والإيجار', { object: GROUP.object, field: GROUP.field.posts }),
     {
       universalIdentifier: F.authorLink,
       name: 'authorLink',
       type: FieldType.LINKS,
       label: 'صفحة اللي نزله',
+      description: 'صفحة اللي كتب البوست على فيسبوك. مثال: facebook.com/profile.php?id=100012345',
       icon: 'IconUserCircle',
       isNullable: true,
     },
-    nullable(F.text, 'text', FieldType.TEXT, 'الكلام', 'IconAlignRight'),
-    nullable(F.postedAt, 'postedAt', FieldType.DATE_TIME, 'اتنشر يوم', 'IconCalendarEvent'),
+    nullable(F.text, 'text', FieldType.TEXT, 'الكلام', 'IconAlignRight', 'نص البوست زي ما اتكتب. مثال: مطلوب شقة ٣ أوض في الحي الشرقي ميزانية ٢ مليون'),
+    nullable(F.postedAt, 'postedAt', FieldType.DATE_TIME, 'اتنشر يوم', 'IconCalendarEvent', 'اليوم اللي البوست اتنشر فيه. مثال: ١٥ ديسمبر'),
     {
       // Empty until group-sort reads it.
       universalIdentifier: F.label,
       name: 'label',
       type: FieldType.SELECT,
       label: 'نوعه',
+      description: 'البوست طلب ولا عرض ولا سمسار. مثال: طلب',
       icon: 'IconTag',
       isNullable: true,
       defaultValue: null,
@@ -53,18 +55,22 @@ export default defineObject({
       name: 'extracted',
       type: FieldType.RAW_JSON,
       label: 'اللي اتفهم منه',
+      description: 'اللي اتفهم من البوست (بيتكتب لوحده). مثال: {"type": "شقة", "budget": 2000000}',
       icon: 'IconBraces',
       isNullable: true,
       defaultValue: null,
     },
-    nullable(F.sortedBy, 'sortedBy', FieldType.TEXT, 'اتفرز بإيه', 'IconRobot', 'rules: القواعد المحلية، llm: الموديل'),
-    nullable(F.sortedAt, 'sortedAt', FieldType.DATE_TIME, 'اتفرز إمتى', 'IconClock'),
-    manyToOne(F.wish, 'wish', 'الطلب', 'IconHeartSearch', { object: WISH.object, field: WISH_B15.groupPosts }),
+    nullable(F.sortedBy, 'sortedBy', FieldType.TEXT, 'اتفرز بإيه', 'IconRobot', 'rules: القواعد المحلية، llm: الموديل. مثال: rules'),
+    nullable(F.sortedAt, 'sortedAt', FieldType.DATE_TIME, 'اتفرز إمتى', 'IconClock', 'البوست اتفرز إمتى. مثال: ١٥ ديسمبر ٣:٠٠ م'),
+    manyToOne(F.wish, 'wish', 'الطلب', 'IconHeartSearch', 'الطلب اللي اتعمل من البوست. مثال: طلب أحمد، شقة ٣ أوض', { object: WISH.object, field: WISH_B15.groupPosts }),
+    // A listing post's Sighting; the same text posted in another group links to the same one.
+    manyToOne(F.sighting, 'sighting', 'الظهور', 'IconEye', 'الظهور اللي البوست ده نسخة منه. مثال: شقة ١٢٠ متر في التجمع', { object: SIGHTING.object, field: SIGHTING_B15.groupPosts }),
     {
       universalIdentifier: F.template,
       name: 'template',
       type: FieldType.SELECT,
       label: 'نوع الرد',
+      description: 'نوع الرد المناسب للبوست. مثال: عندنا مطابق',
       icon: 'IconTemplate',
       isNullable: true,
       defaultValue: null,
@@ -74,14 +80,15 @@ export default defineObject({
         ['NO_MATCH', 'مفيش مطابق', 'gray'],
       ]),
     },
-    nullable(F.draftReply, 'draftReply', FieldType.TEXT, 'الرد المقترح', 'IconMessageReply'),
-    nullable(F.sourceCode, 'sourceCode', FieldType.TEXT, 'الكود', 'IconKey', 'الكود اللي العميل يبعته على واتساب عشان نعرف جه من البوست ده'),
-    nullable(F.topMatches, 'topMatches', FieldType.TEXT, 'أقرب العروض', 'IconArrowsJoin'),
+    nullable(F.draftReply, 'draftReply', FieldType.TEXT, 'الرد المقترح', 'IconMessageReply', 'الرد المقترح على البوست. مثال: عندنا شقة ١٢٠ م في شارع الجيش بسعر ٢٬٤٠٠٬٠٠٠ جنيه'),
+    nullable(F.sourceCode, 'sourceCode', FieldType.TEXT, 'الكود', 'IconKey', 'الكود اللي العميل يبعته على واتساب عشان نعرف جه من البوست ده، بيتكتب لوحده. مثال: G-1A2B3C4D'),
+    nullable(F.topMatches, 'topMatches', FieldType.TEXT, 'أقرب العروض', 'IconArrowsJoin', 'أقرب العروض للبوست. مثال: عرض شقة شارع الجيش ١٢٠ م'),
     {
       universalIdentifier: F.replyStatus,
       name: 'replyStatus',
       type: FieldType.SELECT,
       label: 'الرد',
+      description: 'اترد على البوست ولا لسه. مثال: مستني رد',
       icon: 'IconMessageCheck',
       isNullable: false,
       defaultValue: "'NONE'",
@@ -97,12 +104,13 @@ export default defineObject({
       name: 'sortFailures',
       type: FieldType.NUMBER,
       label: 'مرات الفرز اللي فشلت',
+      description: 'كام مرة الفرز فشل. مثال: ٢',
       icon: 'IconAlertTriangle',
       isNullable: false,
       defaultValue: 0,
       universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
     },
-    nullable(F.sortError, 'sortError', FieldType.TEXT, 'سبب فشل الفرز', 'IconBug'),
+    nullable(F.sortError, 'sortError', FieldType.TEXT, 'سبب فشل الفرز', 'IconBug', 'سبب فشل الفرز لو حصل. مثال: الموديل مردش في الوقت'),
     ...arabicDefaultFields(F),
   ],
 });

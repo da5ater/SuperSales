@@ -23,24 +23,25 @@ export default defineObject({
   isSearchable: true,
   labelIdentifierFieldMetadataUniversalIdentifier: F.question,
   fields: [
-    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', { object: LISTING.object, field: LISTING_B9.questions }, OnDeleteAction.CASCADE),
-    nullable(F.question, 'question', FieldType.TEXT, 'السؤال', 'IconHelp'),
-    nullable(F.answer, 'answer', FieldType.TEXT, 'الجواب', 'IconMessageCheck', 'فيفيا هتقوله زي ما هو. فاضي يعني السؤال لسه مفتوح'),
+    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', 'العرض اللي السؤال عنه. مثال: عرض شقة شارع الجيش ١٢٠ م', { object: LISTING.object, field: LISTING_B9.questions }, OnDeleteAction.CASCADE),
+    nullable(F.question, 'question', FieldType.TEXT, 'السؤال', 'IconHelp', 'السؤال زي ما اتسأل. مثال: الشقة فيها عداد غاز؟'),
+    nullable(F.answer, 'answer', FieldType.TEXT, 'الجواب', 'IconMessageCheck', 'فيفيا هتقوله زي ما هو. فاضي يعني السؤال لسه مفتوح. مثال: أيوه، فيها عداد غاز طبيعي'),
     {
       universalIdentifier: F.askedAt,
       name: 'askedAt',
       type: FieldType.DATE_TIME,
       label: 'اتسأل يوم',
+      description: 'اليوم اللي السؤال اتسأل فيه. مثال: ١٥ ديسمبر',
       icon: 'IconCalendarQuestion',
       isNullable: false,
       defaultValue: 'now',
     },
-    manyToOne(F.askedBy, 'askedBy', 'سأله', 'IconUser', {
+    manyToOne(F.askedBy, 'askedBy', 'سأله', 'IconUser', 'الشخص اللي سأل. مثال: أحمد', {
       object: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
       field: PERSON_B9.questionsAsked,
     }),
     // Twenty's default label field, kept but unused: the question is the label.
-    nullable(F.name, 'name', FieldType.TEXT, 'الاسم', 'IconAbc'),
+    nullable(F.name, 'name', FieldType.TEXT, 'الاسم', 'IconAbc', 'عنوان السؤال بيتكتب لوحده. مثال: الشقة فيها عداد غاز؟'),
     ...arabicDefaultFields(F),
   ],
 });
