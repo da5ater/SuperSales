@@ -573,6 +573,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".logicFunctions/listing-gallery ba5cab16-47ad-5ce2-b66e-b7c71853b860",
   ".logicFunctions/listing-readiness b75b5e73-ca80-5b36-b764-7d9ccda1bd68",
   ".logicFunctions/make-it-ours 9a2ea938-4864-57f2-8f5c-6c964624b5cd",
+  ".logicFunctions/market-note c11a5e55-3ec5-5c43-98c4-930ed9d11913",
   ".logicFunctions/match-nightly 1e97f6dc-9d20-50f5-9f9d-679e52eda399",
   ".logicFunctions/match-recent 419959d5-be6b-5635-8b36-23683ee1bde2",
   ".logicFunctions/media-file e0eaa595-bbce-5fd7-9295-534133bb052c",
