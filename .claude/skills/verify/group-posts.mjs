@@ -2,7 +2,8 @@
 // /s/group-posts twice (the second creates nothing), group-sort sorts it with the local rules, the land request
 // becomes a Wish with no buyer and a nudge with a draft on اليوم, the broker request gets the BROKER draft with the
 // WhatsApp link, every listing becomes a Sighting with no poster (a same-text repost in another group is the same
-// Sighting), match-recent matches a probe buyer's wish to one, and رديت closes a nudge. Post ids carry the run's
+// Sighting), match-recent matches a probe buyer's wish to one, two broker posts by one poster make one Office that
+// office-nightly counts and whose request, once the office is blocked, gets no nudge, and رديت closes a nudge. Post ids carry the run's
 // stamp; a Sighting's id comes from the post's text, so cleanup destroys every row the steps made (a trashed row
 // would still hold its id) and puts the app variables back.
 import { readFileSync } from 'node:fs';
@@ -22,13 +23,15 @@ const WHATSAPP = '01099990077';
 const LISTINGS = TEST_POSTS.filter((p) => p.label === 'LISTING');
 // The flat for 1.8M in وسط البلد, the one in وسط البلد with no price, and the flat in دسوق with no area of ours.
 const FLAT = '990000000019';
+// The named office's post and the bare "مكتب عقارات" one.
+const BROKER_POSTS = ['990000000033', '990000000035'];
 const FLAT_NO_PRICE = '990000000026';
 const FLAT_NO_AREA = '990000000029';
 const AREA_CENTER = 'a1a00000-0000-4000-8000-000001000001';
 const VARIABLES = ['AI_BASE_URL', 'WHATSAPP_NUMBER'];
 export const nudgeKey = (postRowId) => `groups.request.nudge.${postRowId}`;
 
-export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
+export const groupPostsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, metadata, route, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const run = Date.now();
@@ -37,7 +40,11 @@ export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
   const buyer = { first: 'مشتري جروب', last: `تجربة ${run}` };
   const probeWish = `طلب شقة من جروب تجربة ${run}`;
   const postId = (id) => `v${run}-${id}`;
-  const body = { group: { link, name: `جروب تجربة ${run}` }, posts: TEST_POSTS.map((p) => ({ postId: postId(p.postId), text: p.text })) };
+  // Two broker posts by one probe poster (the watcher's per-group member link) make one Office.
+  const broker = `9${run}`;
+  const brokerPage = `https://www.facebook.com/profile.php?id=${broker}`;
+  const authorOf = (id) => (BROKER_POSTS.includes(id) ? { authorLink: `${link}/user/${broker}/` } : {});
+  const body = { group: { link, name: `جروب تجربة ${run}` }, posts: TEST_POSTS.map((p) => ({ postId: postId(p.postId), text: p.text, ...authorOf(p.postId) })) };
   const made = { saved: null, sightings: new Set() };
 
   let appId = null;
@@ -58,7 +65,7 @@ export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
 
   const postOf = async (id) =>
     (await gql(`{ groupPosts(filter: { postId: { eq: ${JSON.stringify(postId(id))} } }) { edges { node {
-      id label template draftReply sourceCode topMatches replyStatus sortedBy wishId sightingId } } } }`)).groupPosts.edges[0]?.node ?? null;
+      id label template draftReply sourceCode topMatches replyStatus sortedBy wishId sightingId officeId } } } }`)).groupPosts.edges[0]?.node ?? null;
   const ourPosts = async () =>
     (await gql(`{ groupPosts(filter: { postId: { startsWith: ${JSON.stringify(`v${run}-`)} } }, first: 200) { edges { node { id wishId groupId sightingId } } } }`)).groupPosts.edges.map((e) => e.node);
   const sightingOf = async (id) =>
@@ -71,6 +78,8 @@ export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
     ids((await gql(`{ people(filter: { name: { firstName: { eq: ${JSON.stringify(buyer.first)} }, lastName: { eq: ${JSON.stringify(buyer.last)} } } }) { edges { node { id } } } }`)).people.edges.map((e) => e.node));
   const probeWishes = async () => ids((await gql(`{ wishes(filter: { name: { eq: ${JSON.stringify(probeWish)} } }) { edges { node { id } } } }`)).wishes.edges.map((e) => e.node));
   const queue = async () => (await route('/decisions', { limit: 100_000 })).items;
+  const probeOffices = async () =>
+    (await gql(`{ companies(filter: { facebookPage: { primaryLinkUrl: { eq: ${JSON.stringify(brokerPage)} } } }) { edges { node { id name relationship listingsSeen } } } }`)).companies.edges.map((e) => e.node);
 
   const removeProbes = async () => {
     const posts = await ourPosts();
@@ -84,14 +93,16 @@ export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
       : [];
     // The Matches the run's sightings and probe wish brought, whichever wish or buyer they met.
     const matches = [...new Set([...(await where('matches', 'sightingId', sightings)), ...(await where('matches', 'wishId', wishes))])];
+    const offices = ids(await probeOffices());
     if (posts.length) await gql(`mutation { deleteDecisionMarks(filter: { name: { in: ${JSON.stringify(posts.map((p) => nudgeKey(p.id)))} } }) { id } }`);
     if (matches.length) await gql(`mutation { destroyMatches(filter: { id: { in: ${JSON.stringify(matches)} } }) { id } }`);
     if (wishes.length) await gql(`mutation { destroyWishAreas(filter: { wishId: { in: ${JSON.stringify(wishes)} } }) { id } }`);
-    await removeEventsAbout([...wishes, ...matches, ...sightings, ...people]);
+    await removeEventsAbout([...wishes, ...matches, ...sightings, ...people, ...offices]);
     if (posts.length) await gql(`mutation { destroyGroupPosts(filter: { id: { in: ${JSON.stringify(posts.map((p) => p.id))} } }) { id } }`);
     if (sightings.length) await gql(`mutation { destroySightings(filter: { id: { in: ${JSON.stringify(sightings)} } }) { id } }`);
     if (wishes.length) await gql(`mutation { destroyWishes(filter: { id: { in: ${JSON.stringify(wishes)} } }) { id } }`);
     if (people.length) await gql(`mutation { destroyPeople(filter: { id: { in: ${JSON.stringify(people)} } }) { id } }`);
+    if (offices.length) await gql(`mutation { destroyCompanies(filter: { id: { in: ${JSON.stringify(offices)} } }) { id } }`);
     made.sightings.clear();
     await gql(`mutation { destroyGroups(filter: { url: { primaryLinkUrl: { in: ${JSON.stringify([link, otherLink])} } } }) { id } }`);
     if (made.saved) await setVariables(Object.fromEntries(VARIABLES.map((key) => [key, made.saved[key] ?? ''])));
@@ -231,6 +242,42 @@ export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
         },
       },
       {
+        // The poster of two broker posts is one Office, named for the office the first post names, with both posts
+        // linked; the broker post with no poster's link makes none. office-nightly counts the office's posts, and
+        // once the office is محظور its request gets no nudge. The office's tab lists its posts.
+        name: 'group-sort-office',
+        async run({ page }) {
+          const offices = await probeOffices();
+          if (offices.length !== 1 || offices[0].name !== 'مكتب البيت السعيد للتسويق العقاري' || offices[0].relationship !== 'NONE') throw new Error(`the broker's offices read ${JSON.stringify(offices)}`);
+          const office = offices[0].id;
+          for (const id of BROKER_POSTS) {
+            const post = await postOf(id);
+            if (post?.label !== 'BROKER' || post.officeId !== office) throw new Error(`broker post ${id} reads ${JSON.stringify(post)}`);
+          }
+          const other = await postOf(TEST_POSTS.find((p) => p.label === 'BROKER' && !BROKER_POSTS.includes(p.postId)).postId);
+          if (other?.label !== 'BROKER' || other.officeId) throw new Error(`a broker post with no poster reads ${JSON.stringify(other)}`);
+
+          await gql(`mutation { updateCompany(id: "${office}", data: { relationship: BLOCKED }) { id } }`);
+          const request = { group: { link, name: `جروب تجربة ${run}` }, posts: [{ postId: postId('office-request'), text: 'مطلوب شقة في شارع الجيش بـ ٢ مليون', authorLink: `${link}/user/${broker}` }] };
+          if ((await route('/group-posts', request)).created !== 1) throw new Error('the blocked office\'s request was not taken in');
+          const summary = await runJob('group-sort', { limit: 200 });
+          if (summary.failed !== 0 || summary.offices > 0) throw new Error(`group-sort on the blocked office's request answered ${JSON.stringify(summary)}`);
+          const asked = await postOf('office-request');
+          if (asked?.label !== 'REQUEST' || asked.officeId !== office || asked.replyStatus !== 'NONE') throw new Error(`the blocked office's request reads ${JSON.stringify(asked)}`);
+          if ((await queueKeys()).includes(nudgeKey(asked.id))) throw new Error('the blocked office\'s request is on اليوم');
+
+          const nightly = await runJob('office-nightly', { now: new Date().toISOString() });
+          if (!nightly?.read?.groupPosts) throw new Error(`office-nightly returned ${JSON.stringify(nightly)}`);
+          const [counted] = await probeOffices();
+          if (counted.listingsSeen !== 3) throw new Error(`the office counts ${counted.listingsSeen} posts, expected 3 (two broker posts and the request)`);
+
+          await page.goto(`${FRONT}/object/company/${office}`);
+          await page.getByText('بوستاته في الجروبات').first().waitFor({ timeout: 20_000 });
+          await page.getByText('مطلوب شقة في شارع الجيش').first().waitFor({ timeout: 20_000 });
+          await shot(page, 'group-broker-office');
+        },
+      },
+      {
         // رديت on the land nudge marks the post اترد and takes it off the queue; a second approve finds it settled.
         name: 'group-nudge-replied',
         async run({ page }) {
@@ -271,5 +318,7 @@ export const group = {
     { glob: 'packages/twenty-apps/alameen/src/fields/group-posts-on-wish.field.ts', why: 'a wish\'s group posts' },
     { glob: 'packages/twenty-apps/alameen/src/fields/{group-posts-on-sighting,sighting-*,sightings-on-area}.field.ts', why: 'a listing post\'s Sighting fields' },
     { glob: 'packages/twenty-apps/alameen/src/jobs/match-run.ts', why: 'a group sighting matched to a wish' },
+    { glob: 'packages/twenty-apps/alameen/src/jobs/office{,-run}.ts', why: 'a broker office\'s group posts counted' },
+    { glob: 'packages/twenty-apps/alameen/src/{fields/group-posts-on-company,fields/office-*,views/group-posts-of-office,page-layouts/office-tab}*.ts', why: 'a broker post\'s Office' },
   ],
 };
