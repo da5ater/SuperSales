@@ -232,7 +232,7 @@ export const RULES = [
   row(`${SRC}/views/{posts,post-stats,listing-photos,listing-videos,listing-posts,listing-post-media,listing-post-upload,listing-questions,listing-questions-table,open-questions,vivia-readiness,media,media-sends}.view.ts`, [LM, PS, SG], 'media and Vivia screens'),
   row(`${SRC}/views/{listing-seens,pulse}.view.ts`, [PU], 'النبض'),
   row(`${SRC}/views/job-runs.view.ts`, [RN], 'every job run'),
-  row(`${SRC}/views/today-*.view.ts`, [VW, SG], 'the lists beside القرارات on اليوم'),
+  row(`${SRC}/views/today-*.view.ts`, [VW, SG], 'the lists on اليوم'),
   row(`${SRC}/views/ops-switches.view.ts`, [HL], 'every switch flipped'),
   row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,hot-buyers}.view.ts`, [LD, VW, SG], 'lead boards and wishes'),
   row(`${SRC}/views/person-lead-fields.view.ts`, [LD, VW, BM, WA, SG], 'the العميل tab fields'),
