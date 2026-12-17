@@ -217,6 +217,9 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // future and sorts before every later viewing; done, cancelled and yesterday's booked probes stay out.
       name: 'today-viewings-deals',
       async run({ page }) {
+        // In the first two minutes after midnight (the team's Cairo time) "a minute ago" is yesterday: wait them out.
+        const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
+        if (hour === 0 && minute < 2) await new Promise((resolve) => setTimeout(resolve, (2 - minute) * 60 * 1000));
         const at = (minutes) => new Date(Date.now() + minutes * 60 * 1000).toISOString();
         const viewingProbes = {
           due: { startsAt: at(-1), status: 'BOOKED' },
