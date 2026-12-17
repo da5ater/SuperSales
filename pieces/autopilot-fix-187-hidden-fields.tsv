@@ -15,3 +15,4 @@
 2026-12-17T11:25:36Z	autopilot-fix-187-hidden-fields	fix	start	f2	cloud	claude-code		
 2026-12-17T11:25:39Z	autopilot-fix-187-hidden-fields	decision	point		cloud	claude-code		core fix for the person-merge regression with the agent budget spent|lead writes it test-first (about 20 lines), reviewed by reusing the round-1 reviewer|0
 2026-12-17T11:50:18Z	autopilot-fix-187-hidden-fields	fix	end	f2	cloud	claude-code		
+2026-12-17T11:50:22Z	autopilot-fix-187-hidden-fields	verify	end		cloud	claude-code		
