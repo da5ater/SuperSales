@@ -2,3 +2,4 @@
 2026-12-17T17:55:38Z	autopilot-dockerd-stale-pid	build	start		cloud	claude-code		
 2026-12-17T17:55:42Z	autopilot-dockerd-stale-pid	build	end		cloud	claude-code		
 2026-12-17T17:55:46Z	autopilot-dockerd-stale-pid	ready	point		cloud	claude-code		
+2026-12-17T17:55:54Z	autopilot-dockerd-stale-pid	merge	point		cloud	claude-code		pr=228
