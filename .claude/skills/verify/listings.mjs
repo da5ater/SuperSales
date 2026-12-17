@@ -300,7 +300,18 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(propertyUrl);
         await page.reload();
         await openTab(page, 'الورق');
-        await page.locator('[id^="fields-"][id$="-papersSeen"]').first().waitFor();
+        // The field's box renders before its values, so a read right after the reload can find only the label
+        // (#208): wait until both chips are shown, then check.
+        await page
+          .waitForFunction(
+            (papers) => {
+              const text = document.querySelector('[id^="fields-"][id$="-papersSeen"]')?.textContent ?? '';
+              return papers.every((paper) => text.includes(paper));
+            },
+            ['عقد مسجل', 'رخصة'],
+            { timeout: 15000 },
+          )
+          .catch(() => {});
         const papers = await recordFieldText(page, 'papersSeen');
         for (const paper of ['عقد مسجل', 'رخصة']) if (!papers.includes(paper)) throw new Error(`after reload papersSeen shows "${papers}", missing ${paper}`);
         const checkedAt = await recordFieldText(page, 'papersCheckedAt');
