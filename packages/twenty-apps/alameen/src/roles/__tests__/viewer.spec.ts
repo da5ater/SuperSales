@@ -218,6 +218,30 @@ describe('the decisions gate', () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
+  // #114: a skip or snooze hides the item from everyone, so a seat that may not approve it may not hide it from
+  // Mohamed either; and his row shows no approve button to a seat.
+  it('lets only who may approve a locked type skip, snooze or see its approve button', async () => {
+    const locked = defineModule({
+      ...module,
+      decisions: { 'visit.approve': { ...spec(['listing'], [item('l9', 0)]), approve: { label: 'تمام', run: vi.fn(async () => true), fields: [{ object: 'listing', field: 'visitApprovedAt' }] } } },
+    });
+    const editor: ViewerAccess = {
+      ...salesperson,
+      canUpdate: (object) => object === 'listing' || object === DECISION_MARK.object,
+      canUpdateField: (_object, field) => field !== 'visitApprovedAt',
+    };
+    const admin: ViewerAccess = { ...editor, canUpdateField: () => true };
+    const refused = { ok: false, reason: 'مش مسموحلك تأجل أو تتخطى القرار ده' };
+    const later = new Date(NOW.getTime() + 3_600_000).toISOString();
+
+    expect(await act(api, [locked], editor, 'm.visit.approve.l9', { action: 'skip', version: 'v1' }, NOW)).toEqual(refused);
+    expect(await act(api, [locked], editor, 'm.visit.approve.l9', { action: 'snooze', version: 'v1', until: later }, NOW)).toEqual(refused);
+    expect(await act(api, [locked], admin, 'm.visit.approve.l9', { action: 'skip', version: 'v1' }, NOW)).toEqual({ ok: true });
+
+    expect((await readQueue(api, [locked], editor, NOW)).items.map((entry) => entry.approveLabel)).toEqual([null]);
+    expect((await readQueue(api, [locked], admin, NOW)).items.map((entry) => entry.approveLabel)).toEqual(['تمام']);
+  });
+
   it('lets only a seat that edits the marks skip or snooze, since a mark hides the item from everyone', async () => {
     expect(await act(api, [module], salesperson, 'm.listing.open.l1', { action: 'skip', version: 'v1' }, NOW)).toMatchObject({ ok: false });
     const markEditor: ViewerAccess = { ...salesperson, canUpdate: (object) => object === DECISION_MARK.object };
