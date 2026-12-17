@@ -79,3 +79,37 @@ export const applyRelationFilterTargetRowLevelPermissionPredicates = ({
     isFirst: false,
   });
 };
+
+// A sort through a relation orders rows by the related rows' values, which
+// answers the same questions a filter does. A sort expression can't carry
+// row-level rules the way a filter's brackets do, so it is refused when the
+// role can't read the target or has row-level rules on it.
+export const validateRelationSortTargetOrThrow = ({
+  outerQueryBuilder,
+  targetObjectMetadata,
+}: {
+  outerQueryBuilder: WorkspaceSelectQueryBuilder<ObjectLiteral>;
+  targetObjectMetadata: FlatObjectMetadata;
+}): void => {
+  if (outerQueryBuilder.shouldBypassPermissionChecks) {
+    return;
+  }
+
+  validateRelationFilterTargetIsReadableOrThrow({
+    outerQueryBuilder,
+    targetObjectMetadata,
+  });
+
+  const recordFilter = getRowLevelPermissionRecordFilter({
+    objectMetadata: targetObjectMetadata,
+    internalContext: outerQueryBuilder.internalContext,
+    authContext: outerQueryBuilder.authContext,
+  });
+
+  if (isDefined(recordFilter)) {
+    throw new PermissionsException(
+      PermissionsExceptionMessage.PERMISSION_DENIED,
+      PermissionsExceptionCode.PERMISSION_DENIED,
+    );
+  }
+};
