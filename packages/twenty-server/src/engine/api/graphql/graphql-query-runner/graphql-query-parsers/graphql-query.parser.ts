@@ -21,8 +21,13 @@ import {
   type GraphqlQuerySelectedFieldsResult,
 } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query-selected-fields/graphql-selected-fields.parser';
 import { addRelationJoinAliasToQueryBuilder } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/add-relation-join-alias.util';
+import { validateFieldIsReadableInQueryOrThrow } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
+import {
+  buildFieldMapsFromFlatObjectMetadata,
+  type FieldMapsForObject,
+} from 'src/engine/metadata-modules/flat-field-metadata/utils/build-field-maps-from-flat-object-metadata.util';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { type WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 
@@ -33,6 +38,7 @@ export class GraphqlQueryParser {
   private filterConditionParser: GraphqlQueryFilterConditionParser;
   private orderFieldParser: GraphqlQueryOrderFieldParser;
   private orderGroupByParser: GraphqlQueryOrderGroupByParser;
+  private fieldMaps: FieldMapsForObject;
 
   constructor(
     flatObjectMetadata: FlatObjectMetadata,
@@ -42,6 +48,10 @@ export class GraphqlQueryParser {
     this.flatObjectMetadata = flatObjectMetadata;
     this.flatObjectMetadataMaps = flatObjectMetadataMaps;
     this.flatFieldMetadataMaps = flatFieldMetadataMaps;
+    this.fieldMaps = buildFieldMapsFromFlatObjectMetadata(
+      flatFieldMetadataMaps,
+      flatObjectMetadata,
+    );
 
     this.filterConditionParser = new GraphqlQueryFilterConditionParser(
       this.flatObjectMetadata,
@@ -125,6 +135,8 @@ export class GraphqlQueryParser {
     objectNameSingular: string,
     isForwardPagination = true,
   ): Record<string, OrderByClause> {
+    this.validateOrderByIsReadableOrThrow(queryBuilder, orderBy);
+
     const parseResult = this.orderFieldParser.parse(
       orderBy as ObjectRecordOrderBy,
       objectNameSingular,
@@ -143,6 +155,27 @@ export class GraphqlQueryParser {
 
     // Return parsed orderBy so caller can add relation columns after setFindOptions
     return parseResult.orderBy;
+  }
+
+  // Sorts on a relation target's fields are checked when the joined
+  // columns are selected; this covers the queried object's own fields.
+  public validateOrderByIsReadableOrThrow(
+    // oxlint-disable-next-line @typescripttypescript/no-explicit-any
+    queryBuilder: WorkspaceSelectQueryBuilder<any>,
+    orderBy: ObjectRecordOrderBy | OrderByWithGroupBy,
+  ): void {
+    for (const orderByItem of orderBy as ObjectRecordOrderBy) {
+      for (const fieldName of Object.keys(orderByItem)) {
+        validateFieldIsReadableInQueryOrThrow({
+          queryBuilder,
+          flatObjectMetadata: this.flatObjectMetadata,
+          fieldMetadataId:
+            this.fieldMaps.fieldIdByName[fieldName] ??
+            this.fieldMaps.fieldIdByJoinColumnName[fieldName],
+          fieldName,
+        });
+      }
+    }
   }
 
   public addRelationOrderColumnsToBuilder(

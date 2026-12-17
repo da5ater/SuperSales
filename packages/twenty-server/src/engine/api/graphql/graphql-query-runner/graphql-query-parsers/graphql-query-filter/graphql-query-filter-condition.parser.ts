@@ -7,8 +7,13 @@ import {
 
 import { type ObjectRecordFilter } from 'src/engine/api/graphql/workspace-query-builder/interfaces/object-record.interface';
 
+import { validateFieldIsReadableInQueryOrThrow } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
+import {
+  buildFieldMapsFromFlatObjectMetadata,
+  type FieldMapsForObject,
+} from 'src/engine/metadata-modules/flat-field-metadata/utils/build-field-maps-from-flat-object-metadata.util';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { type WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 
@@ -17,6 +22,7 @@ import { GraphqlQueryFilterFieldParser } from './graphql-query-filter-field.pars
 export class GraphqlQueryFilterConditionParser {
   private flatObjectMetadata: FlatObjectMetadata;
   private queryFilterFieldParser: GraphqlQueryFilterFieldParser;
+  private fieldMaps: FieldMapsForObject;
 
   constructor(
     flatObjectMetadata: FlatObjectMetadata,
@@ -25,6 +31,10 @@ export class GraphqlQueryFilterConditionParser {
     depth = 0,
   ) {
     this.flatObjectMetadata = flatObjectMetadata;
+    this.fieldMaps = buildFieldMapsFromFlatObjectMetadata(
+      flatFieldMetadataMaps,
+      flatObjectMetadata,
+    );
     this.queryFilterFieldParser = new GraphqlQueryFilterFieldParser(
       this.flatObjectMetadata,
       flatFieldMetadataMaps,
@@ -174,6 +184,14 @@ export class GraphqlQueryFilterConditionParser {
         break;
       }
       default:
+        validateFieldIsReadableInQueryOrThrow({
+          queryBuilder: outerQueryBuilder,
+          flatObjectMetadata: this.flatObjectMetadata,
+          fieldMetadataId:
+            this.fieldMaps.fieldIdByName[key] ??
+            this.fieldMaps.fieldIdByJoinColumnName[key],
+          fieldName: key,
+        });
         this.queryFilterFieldParser.parse(
           queryBuilder,
           outerQueryBuilder,
