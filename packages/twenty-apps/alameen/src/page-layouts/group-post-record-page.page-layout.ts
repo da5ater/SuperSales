@@ -9,5 +9,6 @@ export default definePageLayout(
     [GROUP_POST.field.wish, 'الطلب'],
     // A salesperson cannot read sightings (#82); the match page shows him the same card, as it does here.
     [GROUP_POST.field.sighting, 'الظهور'],
+    [GROUP_POST.field.office, 'المكتب'],
   ]),
 );

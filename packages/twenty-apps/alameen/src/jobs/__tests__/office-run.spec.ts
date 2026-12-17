@@ -14,6 +14,7 @@ type Company = { id: string; listingsSeen: number | null; deletedAt: string | nu
 // A fake Twenty behind fetch, holding sightings, people and companies. It reads the filters the office job
 // sends, pages reads by MAX_ROWS, and refuses an update of more than MAX_ROWS rows the way the real one does.
 let sightings: Sighting[];
+let groupPosts: { officeId: string | null; postedAt: string | null; deletedAt: string | null }[];
 let people: Map<string, Person>;
 let companies: Map<string, Company>;
 let updates: { ids: string[]; data: Record<string, unknown> }[];
@@ -36,7 +37,8 @@ const twenty = async (_url: string, init: { body: string }) => {
     return reply({ updateCompanies: variables.ids.map((id: string) => ({ id })) });
   }
   const [, plural, filter] = /(\w+)\(first: \d+, after: \$after, filter: (.*)\) \{/s.exec(query)!;
-  const table: Record<string, unknown>[] = plural === 'sightings' ? sightings : plural === 'people' ? [...people.values()] : [...companies.values()];
+  const table: Record<string, unknown>[] =
+    plural === 'sightings' ? sightings : plural === 'groupPosts' ? groupPosts : plural === 'people' ? [...people.values()] : [...companies.values()];
   const found = table.filter((row) => matches(row, filter));
   const from = Number(variables.after ?? 0);
   const page = found.slice(from, from + MAX_ROWS);
@@ -47,6 +49,7 @@ const twenty = async (_url: string, init: { body: string }) => {
 
 beforeEach(() => {
   sightings = [];
+  groupPosts = [];
   people = new Map();
   companies = new Map();
   updates = [];
@@ -105,6 +108,31 @@ describe('runOffices', () => {
 
     expect((await nightly()).written.companies).toBe(1);
     expect(companies.get('office')!.listingsSeen).toBeNull();
+  });
+
+  it('adds the office\'s own group posts in the window to its people\'s, and a post with no office to none', async () => {
+    company('office');
+    company('quiet', 5);
+    person('A', 'office');
+    posts('A', 2);
+    groupPosts.push(
+      { officeId: 'office', postedAt: at(3), deletedAt: null },
+      { officeId: 'office', postedAt: at(30), deletedAt: null },
+      { officeId: 'office', postedAt: at(400), deletedAt: null },
+      { officeId: null, postedAt: at(1), deletedAt: null },
+    );
+
+    const summary = await nightly();
+    expect(summary.read.groupPosts).toBe(2);
+    expect([companies.get('office')!.listingsSeen, companies.get('quiet')!.listingsSeen]).toEqual([4, null]);
+    expect((await nightly()).written.companies).toBe(0);
+  });
+
+  it('counts an office that has only group posts', async () => {
+    company('broker');
+    groupPosts.push({ officeId: 'broker', postedAt: at(1), deletedAt: null });
+    expect((await nightly()).written.companies).toBe(1);
+    expect(companies.get('broker')!.listingsSeen).toBe(1);
   });
 
   it('writes 250 offices with one value in two updates of at most 200', async () => {

@@ -652,6 +652,7 @@ export const GROUP_POST = objectIds('groupPost', [
   'sortFailures',
   'sortError',
   'sighting',
+  'office',
 ]);
 export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
 // B15 slice 4: a listing post becomes a Sighting with no Property (#80), so the Sighting carries what the post said:
@@ -664,6 +665,8 @@ export const SIGHTING_B15 = {
   groupPosts: uid('sighting.groupPosts'),
 };
 export const AREA_B15 = { sightings: uid('area.sightings') };
+// B15 slice 5: a broker's group posts on its Office (Twenty's Company).
+export const OFFICE_B15 = { groupPosts: uid('company.groupPosts') };
 export const LOGIC_FUNCTION_B15 = {
   groupPostsIngest: uid('logicFunction.groupPostsIngest'),
   groupSort: uid('logicFunction.groupSort'),
