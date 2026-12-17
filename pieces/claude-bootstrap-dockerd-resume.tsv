@@ -5,3 +5,4 @@
 2026-12-17T10:14:50Z	claude-bootstrap-dockerd-resume	ci	start		cloud	claude-code		
 2026-12-17T10:14:53Z	claude-bootstrap-dockerd-resume	ci	end		cloud	claude-code		
 2026-12-17T10:15:08Z	claude-bootstrap-dockerd-resume	ready	point		cloud	claude-code		
+2026-12-17T10:15:15Z	claude-bootstrap-dockerd-resume	merge	point		cloud	claude-code		pr=207
