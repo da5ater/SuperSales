@@ -95,6 +95,13 @@ describe('offerOf', () => {
     expect(offerOf('أرض مباني للبيع ٢٠٠ متر سعر المتر ٥ آلاف', AREAS)).toMatchObject({ propertyType: 'BUILDING_LAND', price: 5000, priceUnit: 'PER_M2' });
   });
 
+  it('keeps a whole price over a per-metre one, so the unit never multiplies a total', () => {
+    expect(offerOf('أرض مباني للبيع ٤٠٠ متر سعر المتر ٨٠٠٠ والاجمالي ٣ مليون', AREAS)).toMatchObject({ price: 3_000_000, priceUnit: 'TOTAL' });
+    expect(offerOf('أرض مباني للبيع ٤٠٠ متر بسعر ٣ مليون، يعني ٧٥٠٠ للمتر', AREAS)).toMatchObject({ price: 3_000_000, priceUnit: 'TOTAL' });
+    expect(offerOf('أرض مباني للبيع سعر المتر ٨٠٠٠', AREAS)).toMatchObject({ price: 8000, priceUnit: 'PER_M2' });
+    expect(offerOf('أرض زراعية للبيع في شباس القيراط ب ٢٠٠ ألف', AREAS)).toMatchObject({ price: 200_000, priceUnit: 'PER_QIRAT' });
+  });
+
   it('names a type or an area only when the post names exactly one', () => {
     expect(offerOf('شقة أو محل للبيع في المنشية أو شباس', AREAS)).toMatchObject({ propertyType: null, areaName: null });
     expect(offerOf('أرض للبيع في شباس', AREAS)).toMatchObject({ propertyType: null, areaName: 'شباس' });

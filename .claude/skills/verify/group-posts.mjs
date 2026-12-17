@@ -76,10 +76,11 @@ export const groupPostsSteps = ({ SERVER, DEV, shot }) => {
     const posts = await ourPosts();
     const people = await probePeople();
     const wishes = [...new Set([...posts.flatMap((p) => (p.wishId ? [p.wishId] : [])), ...(await probeWishes())])];
-    // Only the Sightings this run's posts link to, and only group-sort's (FACEBOOK_GROUP with a دقة المكان).
+    // Only the Sightings this run's posts link to, only group-sort's (FACEBOOK_GROUP with a دقة المكان), and only
+    // ones made during this run: a test text equal to a real group post links to that real Sighting, which stays.
     const linked = [...new Set([...posts.flatMap((p) => (p.sightingId ? [p.sightingId] : [])), ...made.sightings])];
     const sightings = linked.length
-      ? ids((await gql(`{ sightings(filter: { id: { in: ${JSON.stringify(linked)} }, source: { eq: FACEBOOK_GROUP }, locationPrecision: { is: NOT_NULL } }, first: 200) { edges { node { id } } } }`)).sightings.edges.map((e) => e.node))
+      ? ids((await gql(`{ sightings(filter: { id: { in: ${JSON.stringify(linked)} }, source: { eq: FACEBOOK_GROUP }, locationPrecision: { is: NOT_NULL }, createdAt: { gte: "${new Date(run - 60_000).toISOString()}" } }, first: 200) { edges { node { id } } } }`)).sightings.edges.map((e) => e.node))
       : [];
     // The Matches the run's sightings and probe wish brought, whichever wish or buyer they met.
     const matches = [...new Set([...(await where('matches', 'sightingId', sightings)), ...(await where('matches', 'wishId', wishes))])];
