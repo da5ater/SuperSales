@@ -10,3 +10,4 @@
 2026-12-17T17:55:30Z	autopilot-b18-slice-5	fix	start	f1	cloud	claude-code		
 2026-12-17T18:21:14Z	autopilot-b18-slice-5	fix	end	f1	cloud	claude-code		
 2026-12-17T18:21:17Z	autopilot-b18-slice-5	verify	end	changed	cloud	claude-code		
+2026-12-17T18:21:46Z	autopilot-b18-slice-5	handoff	skip		cloud	claude-code		full send: no handoff page; WhatsApp only, catch-up skip line written, results in the PR body
