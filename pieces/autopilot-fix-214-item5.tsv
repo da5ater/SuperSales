@@ -5,3 +5,4 @@
 2026-12-17T17:49:09Z	autopilot-fix-214-item5	decision	point		cloud	claude-code		messages and calendar: restrict seats or keep Twenty's channel visibility?|keep Twenty's channel visibility: sync providers are off in dev and server compose, so the tables stay empty; documented, no engine change|0
 2026-12-17T17:49:12Z	autopilot-fix-214-item5	decision	point		cloud	claude-code		row-level rules on an attachment's target|fail closed: a target object the role has row-level rules on hides its link rows|0
 2026-12-17T17:49:15Z	autopilot-fix-214-item5	design	end		cloud	claude-code		
+2026-12-17T17:49:18Z	autopilot-fix-214-item5	build	start		cloud	claude-code		
