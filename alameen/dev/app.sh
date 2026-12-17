@@ -275,6 +275,8 @@ if [ -n "$ws" ]; then
   # The service swallows per-app failures: read them from the log.
   if grep -q "Failed to install" "$RUN_DIR/app-install.log"; then
     grep "Failed to install" "$RUN_DIR/app-install.log" | sed 's/\x1b\[[0-9;]*m//g' | head -n 5 >&2
+    # The server lists what the manifest sync refused (one line per entity, at most 20 per workspace).
+    grep "Install validation failure" "$RUN_DIR/app-install.log" | sed 's/\x1b\[[0-9;]*m//g; s/.*Install validation failure: //' | sort -u | head -n 20 >&2
     die "install failed on some workspace (log: $RUN_DIR/app-install.log). A failed upgrade still records the version: fix the app and rerun (a dev stack publishes the next dev version on its own)"
   fi
 else

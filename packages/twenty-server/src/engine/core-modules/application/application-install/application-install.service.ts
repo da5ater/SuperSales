@@ -24,6 +24,7 @@ import {
   type VersionValidationFailureReason,
 } from 'src/engine/core-modules/application/application-package/application-version-validation.service';
 import { ApplicationSyncService } from 'src/engine/core-modules/application/application-manifest/application-sync.service';
+import { formatMigrationBuildFailures } from 'src/engine/core-modules/application/application-install/utils/format-migration-build-failures.util';
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
 import { FileStorageService } from 'src/engine/core-modules/file-storage/file-storage.service';
 import {
@@ -36,6 +37,7 @@ import { MessageQueueService } from 'src/engine/core-modules/message-queue/servi
 import { SdkClientGenerationService } from 'src/engine/core-modules/sdk-client/sdk-client-generation.service';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { LogicFunctionExecutorService } from 'src/engine/core-modules/logic-function/logic-function-executor/logic-function-executor.service';
+import { WorkspaceMigrationBuilderException } from 'src/engine/workspace-manager/workspace-migration/exceptions/workspace-migration-builder-exception';
 
 @Injectable()
 export class ApplicationInstallService {
@@ -265,6 +267,12 @@ export class ApplicationInstallService {
       this.logger.error(
         `Failed to install app ${appRegistration.universalIdentifier}: ${error}`,
       );
+
+      if (error instanceof WorkspaceMigrationBuilderException) {
+        for (const line of formatMigrationBuildFailures(error)) {
+          this.logger.error(`Install validation failure: ${line}`);
+        }
+      }
 
       if (!isVersionUpgrade) {
         await this.applicationSyncService.uninstallApplication({
