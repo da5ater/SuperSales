@@ -227,6 +227,12 @@ describe('group-sort', () => {
       sightings: [],
       companies: [{ id: 'blocked', deletedAt: null, relationship: 'BLOCKED', facebookPage: { primaryLinkUrl: 'https://www.facebook.com/profile.php?id=7' } }],
     });
+    // Twenty refuses a link to a company that does not exist yet: every post is written after its office.
+    const update = api.updateByValue;
+    api.updateByValue = vi.fn(async (singular: string, plural: string, changes: readonly { id: string; value: Record<string, unknown> }[], data: (v: Record<string, unknown>) => Record<string, unknown>) => {
+      for (const { value } of changes) if (value.officeId && !table('companies').has(value.officeId as string)) throw new Error('foreign key: no such company');
+      return update(singular, plural, changes, data);
+    }) as typeof api.updateByValue;
     const summary = await run(api as unknown as Api);
     expect(summary).toMatchObject({ failed: 0, offices: 1, labels: { BROKER: 3, REQUEST: 2 } });
 

@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { chooseTemplate, draftReply, egpWords, offerLine, type ReplyTemplate, sourceCode, wishLine } from 'src/groups/draft';
 import { postUrl } from 'src/groups/ingest';
 import { sorterFromEnv, type AiEnv } from 'src/groups/llm';
-import { type KnownOffice, officesByProfile, type OfficePlan, type OfficeRelationship, pendingOffices, planOffice } from 'src/groups/office';
+import { type KnownOffice, officesByProfile, type OfficePlan, type OfficeRelationship, planOffice } from 'src/groups/office';
 import { dealTypeOf, normalize } from 'src/groups/rules';
 import { type OfferFields, type PostLabel, type Sorted, type Sorter } from 'src/groups/sort';
 import { uid } from 'src/ids';
@@ -252,7 +252,7 @@ export const runGroupSort = async (
       summary.sightings += sightings;
     }
     if (plan.office) {
-      // The office's id comes from its page: two broker posts by one poster in this batch make it once.
+      // Only when the batch's own try failed; its id comes from the page, so this makes it at most once.
       const made = await createOnce(api, 'Company', 'Companies', [plan.office]);
       summary.offices += made;
       // The poster's later posts in this run link to it too.
@@ -285,11 +285,20 @@ export const runGroupSort = async (
     }
     const batch = posts.slice(i, i + SORT_CONCURRENCY);
     const results = await Promise.allSettled(batch.map((post) => sorter.sort(post.text ?? '')));
-    const sortedBatch = batch.flatMap((post, index) => {
+    // A broker post's new office is made before any post of the batch lands, so the poster's other posts in it
+    // link to a row that exists. One that fails here is left unknown: its broker post tries again in land().
+    for (const [index, post] of batch.entries()) {
       const result = results[index];
-      return result.status === 'fulfilled' ? [{ label: result.value.label, authorLink: post.authorLink?.primaryLinkUrl }] : [];
-    });
-    for (const [key, office] of pendingOffices(sortedBatch, officeMap)) officeMap.set(key, office);
+      if (result.status !== 'fulfilled' || result.value.label !== 'BROKER') continue;
+      const { create } = planOffice('BROKER', post.authorLink?.primaryLinkUrl, post.text ?? '', officeMap);
+      if (!create) continue;
+      try {
+        summary.offices += await createOnce(api, 'Company', 'Companies', [create]);
+        officeMap.set(create.facebookPage.primaryLinkUrl, { id: create.id, relationship: 'NONE', trashed: false });
+      } catch (error) {
+        console.error(`group-sort could not make the office of ${post.postId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     // Read once, when the first wish needs them; a failure here is the run's, not a post's.
     if (offers === null && results.some((r) => r.status === 'fulfilled' && r.value.label === 'REQUEST' && r.value.wish)) offers = await readLiveOffers(api, now);
     await Promise.all(

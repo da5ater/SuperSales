@@ -5,9 +5,8 @@ import { uid } from 'src/ids';
 
 export type OfficeRelationship = 'NONE' | 'PARTNER' | 'BLOCKED';
 
-// One office per key: a live one wins over one in the trash. `pending` is one a broker post in the batch being
-// sorted is about to make: the poster's other posts link to it, and its broker posts still make it (once).
-export type KnownOffice = { id: string; relationship: OfficeRelationship; trashed: boolean; pending?: true };
+// One office per key: a live one wins over one in the trash.
+export type KnownOffice = { id: string; relationship: OfficeRelationship; trashed: boolean };
 
 const FACEBOOK = /(^|\.)facebook\.com$/i;
 
@@ -59,13 +58,6 @@ export const officesByProfile = (
   return known;
 };
 
-// The offices the broker posts of one batch will make, so the batch's other posts by those posters link to them.
-export const pendingOffices = (posts: readonly { label: string; authorLink: string | null | undefined }[], offices: ReadonlyMap<string, KnownOffice>) =>
-  posts.flatMap(({ label, authorLink }) => {
-    const key = label === 'BROKER' ? profileKey(authorLink) : null;
-    return key && !offices.has(key) ? [[key, { id: officeIdOfProfile(key), relationship: 'NONE', trashed: false, pending: true }] as [string, KnownOffice]] : [];
-  });
-
 export type OfficePlan = {
   // The post's office, when its poster has a live one (or this post makes it).
   officeId: string | null;
@@ -82,7 +74,7 @@ export const planOffice = (label: string, authorLink: string | null | undefined,
   const none = { officeId: null, create: null, blocked: false };
   if (!key) return none;
   const known = offices.get(key);
-  if (known && !(known.pending && label === 'BROKER')) return known.trashed ? none : { officeId: known.id, create: null, blocked: known.relationship === 'BLOCKED' };
+  if (known) return known.trashed ? none : { officeId: known.id, create: null, blocked: known.relationship === 'BLOCKED' };
   if (label !== 'BROKER') return none;
   const id = officeIdOfProfile(key);
   return { officeId: id, create: { id, name: officeName(text, key), officeType: 'OFFICE', facebookPage: { primaryLinkUrl: key } }, blocked: false };
