@@ -62,7 +62,7 @@ const startFakeGraph = async () => {
 };
 
 export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
-  const { graphql, metadata, route, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, route, runJob, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const run = Date.now();
   const probe = { property: `عقار بوست تجربة ${run}`, listing: `عرض بوست تجربة ${run}` };
