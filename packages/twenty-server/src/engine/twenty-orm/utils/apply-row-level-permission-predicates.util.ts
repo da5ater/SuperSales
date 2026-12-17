@@ -1,5 +1,7 @@
 /* @license Enterprise */
 
+import { type RecordGqlOperationFilter } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 import {
   Brackets,
   NotBrackets,
@@ -25,13 +27,25 @@ type ApplyRowLevelPermissionPredicatesArgs<T extends ObjectLiteral> = {
   featureFlagMap: FeatureFlagMap;
 };
 
-export const applyRowLevelPermissionPredicates = <T extends ObjectLiteral>({
-  queryBuilder,
+type RowLevelPermissionInternalContext = Pick<
+  WorkspaceInternalContext,
+  | 'userWorkspaceRoleMap'
+  | 'flatRowLevelPermissionPredicateMaps'
+  | 'flatRowLevelPermissionPredicateGroupMaps'
+  | 'flatFieldMetadataMaps'
+>;
+
+// The record filter the caller's role must match on the object, or null
+// when the role has no row-level rules there.
+export const getRowLevelPermissionRecordFilter = ({
   objectMetadata,
   internalContext,
   authContext,
-  featureFlagMap: _featureFlagMap,
-}: ApplyRowLevelPermissionPredicatesArgs<T>): void => {
+}: {
+  objectMetadata: FlatObjectMetadata;
+  internalContext: RowLevelPermissionInternalContext;
+  authContext: WorkspaceAuthContext;
+}): RecordGqlOperationFilter | null => {
   const userWorkspaceId = isUserAuthContext(authContext)
     ? authContext.userWorkspaceId
     : undefined;
@@ -52,7 +66,27 @@ export const applyRowLevelPermissionPredicates = <T extends ObjectLiteral>({
       : undefined,
   });
 
-  if (!recordFilter || Object.keys(recordFilter).length === 0) {
+  if (!isDefined(recordFilter) || Object.keys(recordFilter).length === 0) {
+    return null;
+  }
+
+  return recordFilter;
+};
+
+export const applyRowLevelPermissionPredicates = <T extends ObjectLiteral>({
+  queryBuilder,
+  objectMetadata,
+  internalContext,
+  authContext,
+  featureFlagMap: _featureFlagMap,
+}: ApplyRowLevelPermissionPredicatesArgs<T>): void => {
+  const recordFilter = getRowLevelPermissionRecordFilter({
+    objectMetadata,
+    internalContext,
+    authContext,
+  });
+
+  if (!isDefined(recordFilter)) {
     return;
   }
 
@@ -61,46 +95,58 @@ export const applyRowLevelPermissionPredicates = <T extends ObjectLiteral>({
     queryBuilder.expressionMap.queryType === 'soft-delete' ||
     queryBuilder.expressionMap.queryType === 'delete';
 
-  applyObjectRecordFilterToQueryBuilder({
-    queryBuilder,
-    objectNameSingular: objectMetadata.nameSingular,
+  applyRecordFilterToWhereExpressionBuilder({
+    whereExpressionBuilder: queryBuilder,
+    // parseKeyFilter only uses the join surface, so widen back to
+    // ObjectLiteral rather than threading the concrete T through it.
+    outerQueryBuilder:
+      queryBuilder as WorkspaceSelectQueryBuilder<ObjectLiteral>,
+    objectMetadata,
+    alias: objectMetadata.nameSingular,
     recordFilter,
-    fieldParser: new GraphqlQueryFilterFieldParser(
-      objectMetadata,
-      internalContext.flatFieldMetadataMaps,
-    ),
+    flatFieldMetadataMaps: internalContext.flatFieldMetadataMaps,
     useDirectTableReference: isUpdateOrDeleteQuery,
+    isFirst: queryBuilder.expressionMap.wheres.length === 0,
   });
 };
 
-const applyObjectRecordFilterToQueryBuilder = <T extends ObjectLiteral>({
-  queryBuilder,
-  objectNameSingular,
+// Writes a record filter on the given alias into the given where clause.
+// It goes through the field parser, not the condition parser, so a rule on
+// a field the role cannot read still applies.
+export const applyRecordFilterToWhereExpressionBuilder = ({
+  whereExpressionBuilder,
+  outerQueryBuilder,
+  objectMetadata,
+  alias,
   recordFilter,
-  fieldParser,
+  flatFieldMetadataMaps,
   useDirectTableReference = false,
+  isFirst,
 }: {
-  queryBuilder: WorkspaceSelectQueryBuilder<T>;
-  objectNameSingular: string;
+  whereExpressionBuilder: WhereExpressionBuilder;
+  outerQueryBuilder: WorkspaceSelectQueryBuilder<ObjectLiteral>;
+  objectMetadata: FlatObjectMetadata;
+  alias: string;
   recordFilter: Record<string, unknown>;
-  fieldParser: GraphqlQueryFilterFieldParser;
+  flatFieldMetadataMaps: WorkspaceInternalContext['flatFieldMetadataMaps'];
   useDirectTableReference?: boolean;
+  isFirst: boolean;
 }): void => {
-  if (!recordFilter || Object.keys(recordFilter).length === 0) {
+  if (Object.keys(recordFilter).length === 0) {
     return;
   }
 
-  // parseKeyFilter only uses the join surface, so widen back to ObjectLiteral
-  // here rather than threading the concrete T through every recursive call.
-  const outerQueryBuilderAsObjectLiteral =
-    queryBuilder as WorkspaceSelectQueryBuilder<ObjectLiteral>;
+  const fieldParser = new GraphqlQueryFilterFieldParser(
+    objectMetadata,
+    flatFieldMetadataMaps,
+  );
 
   const whereCondition = new Brackets((qb) => {
     Object.entries(recordFilter).forEach(([key, value], index) => {
       parseKeyFilter({
         queryBuilder: qb,
-        outerQueryBuilder: outerQueryBuilderAsObjectLiteral,
-        objectNameSingular,
+        outerQueryBuilder,
+        objectNameSingular: alias,
         key,
         value,
         isFirst: index === 0,
@@ -110,10 +156,10 @@ const applyObjectRecordFilterToQueryBuilder = <T extends ObjectLiteral>({
     });
   });
 
-  if (queryBuilder.expressionMap.wheres.length === 0) {
-    queryBuilder.where(whereCondition);
+  if (isFirst) {
+    whereExpressionBuilder.where(whereCondition);
   } else {
-    queryBuilder.andWhere(whereCondition);
+    whereExpressionBuilder.andWhere(whereCondition);
   }
 };
 

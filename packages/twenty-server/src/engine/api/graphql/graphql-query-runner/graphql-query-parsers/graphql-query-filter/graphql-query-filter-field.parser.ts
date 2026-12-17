@@ -13,6 +13,10 @@ import {
   GraphqlQueryRunnerException,
   GraphqlQueryRunnerExceptionCode,
 } from 'src/engine/api/graphql/graphql-query-runner/errors/graphql-query-runner.exception';
+import {
+  applyRelationFilterTargetRowLevelPermissionPredicates,
+  validateRelationFilterTargetIsReadableOrThrow,
+} from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/relation-filter-target-permissions.util';
 import { addRelationJoinAliasToQueryBuilder } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/add-relation-join-alias.util';
 import { computeWhereConditionParts } from 'src/engine/api/graphql/graphql-query-runner/utils/compute-where-condition-parts';
 import { type CompositeFieldMetadataType } from 'src/engine/metadata-modules/field-metadata/types/composite-field-metadata-type.type';
@@ -179,6 +183,11 @@ export class GraphqlQueryFilterFieldParser {
       );
     }
 
+    validateRelationFilterTargetIsReadableOrThrow({
+      outerQueryBuilder,
+      targetObjectMetadata,
+    });
+
     const joinAlias = fieldMetadata.name;
 
     addRelationJoinAliasToQueryBuilder({
@@ -201,6 +210,12 @@ export class GraphqlQueryFilterFieldParser {
         joinAlias,
         filterValue,
       );
+      applyRelationFilterTargetRowLevelPermissionPredicates({
+        whereExpressionBuilder: subQb,
+        outerQueryBuilder,
+        targetObjectMetadata,
+        joinAlias,
+      });
     });
 
     if (isFirst) {

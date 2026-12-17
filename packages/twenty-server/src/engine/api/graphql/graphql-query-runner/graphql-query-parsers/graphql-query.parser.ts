@@ -1,6 +1,6 @@
 import { isNonEmptyString } from '@sniptt/guards';
-import { isDefined } from 'class-validator';
-import { type OrderByWithGroupBy } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
+import { type OrderByWithGroupBy, RelationType } from 'twenty-shared/types';
 import { type FindOptionsWhere, type ObjectLiteral } from 'typeorm';
 
 import {
@@ -21,19 +21,27 @@ import {
   type GraphqlQuerySelectedFieldsResult,
 } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query-selected-fields/graphql-selected-fields.parser';
 import { addRelationJoinAliasToQueryBuilder } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/add-relation-join-alias.util';
+import { validateRelationSortTargetOrThrow } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/relation-filter-target-permissions.util';
 import { validateFieldIsReadableInQueryOrThrow } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
 import {
   type AggregationField,
   getAvailableAggregationsFromObjectFields,
 } from 'src/engine/api/graphql/workspace-schema-builder/utils/get-available-aggregations-from-object-fields.util';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
+import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
 import { findManyFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-many-flat-entity-by-id-in-flat-entity-maps.util';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
 import {
   buildFieldMapsFromFlatObjectMetadata,
   type FieldMapsForObject,
 } from 'src/engine/metadata-modules/flat-field-metadata/utils/build-field-maps-from-flat-object-metadata.util';
+import { isMorphOrRelationFlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/utils/is-morph-or-relation-flat-field-metadata.util';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
+import {
+  PermissionsException,
+  PermissionsExceptionCode,
+  PermissionsExceptionMessage,
+} from 'src/engine/metadata-modules/permissions/permissions.exception';
 import { type WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 
 export class GraphqlQueryParser {
@@ -162,9 +170,10 @@ export class GraphqlQueryParser {
     return parseResult.orderBy;
   }
 
-  // Sorts on a relation target's fields are checked when the joined
-  // columns are selected; this covers the queried object's own fields and
-  // group by sorts on an aggregate of one of them.
+  // The joined columns of a sort on a relation target's fields are checked
+  // for column permissions when they are selected; this covers the queried
+  // object's own fields, group by sorts on an aggregate of one of them, and
+  // the target object's read and row-level permissions.
   public validateOrderByIsReadableOrThrow(
     // oxlint-disable-next-line @typescripttypescript/no-explicit-any
     queryBuilder: WorkspaceSelectQueryBuilder<any>,
@@ -191,8 +200,45 @@ export class GraphqlQueryParser {
             this.fieldMaps.fieldIdByJoinColumnName[fieldName],
           fieldName,
         });
+        this.validateRelationSortTargetOrThrow(queryBuilder, fieldName);
       }
     }
+  }
+
+  private validateRelationSortTargetOrThrow(
+    // oxlint-disable-next-line @typescripttypescript/no-explicit-any
+    queryBuilder: WorkspaceSelectQueryBuilder<any>,
+    fieldName: string,
+  ): void {
+    const fieldMetadata = findFlatEntityByIdInFlatEntityMaps({
+      flatEntityId: this.fieldMaps.fieldIdByName[fieldName],
+      flatEntityMaps: this.flatFieldMetadataMaps,
+    });
+
+    if (
+      !isDefined(fieldMetadata) ||
+      !isMorphOrRelationFlatFieldMetadata(fieldMetadata) ||
+      fieldMetadata.settings?.relationType !== RelationType.MANY_TO_ONE
+    ) {
+      return;
+    }
+
+    const targetObjectMetadata = findFlatEntityByIdInFlatEntityMaps({
+      flatEntityId: fieldMetadata.relationTargetObjectMetadataId,
+      flatEntityMaps: this.flatObjectMetadataMaps,
+    });
+
+    if (!isDefined(targetObjectMetadata)) {
+      throw new PermissionsException(
+        PermissionsExceptionMessage.PERMISSION_DENIED,
+        PermissionsExceptionCode.PERMISSION_DENIED,
+      );
+    }
+
+    validateRelationSortTargetOrThrow({
+      outerQueryBuilder: queryBuilder,
+      targetObjectMetadata,
+    });
   }
 
   private getAggregationsByName(): Record<string, AggregationField> {

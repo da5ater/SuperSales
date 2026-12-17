@@ -1,6 +1,7 @@
 import { AggregateOperations } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
+import { validateAggregatedFieldIsReadableInQueryOrThrow } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-aggregated-field-is-readable-in-query.util';
 import { type AggregationField } from 'src/engine/api/graphql/workspace-schema-builder/utils/get-available-aggregations-from-object-fields.util';
 import { type WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 import { formatColumnNamesFromCompositeFieldAndSubfields } from 'src/engine/twenty-orm/utils/format-column-names-from-composite-field-and-subfield.util';
@@ -21,6 +22,12 @@ export class ProcessAggregateHelper {
     for (const [aggregatedFieldName, aggregatedField] of Object.entries(
       selectedAggregatedFields,
     )) {
+      validateAggregatedFieldIsReadableInQueryOrThrow({
+        queryBuilder,
+        objectMetadataNameSingular,
+        aggregatedField,
+      });
+
       const aggregateExpression = this.getAggregateExpression(
         aggregatedField,
         objectMetadataNameSingular,
