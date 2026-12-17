@@ -16,7 +16,7 @@ B15 slice 6 (#77, reshaped by #100): the reply agent decides, once per request p
 
 ## Driving it with verify.mjs
 
-- **Shadow.** `group-replies-shadow`: six test-set requests in a new DM-only group and one in a متردش group go in through `/s/group-posts`, group-sort drafts them, and group-reply runs on a clock inside working hours, 25 minutes apart, until each is decided: six `WOULD_DM` with the draft (G-code included), one `SKIPPED`. Another run changes none of them.
+- **Shadow.** `group-replies-shadow`: six test-set requests in a new DM-only group and one in a متردش group go in through `/s/group-posts`, group-sort drafts them, and group-reply runs on a clock inside working hours, 25 minutes apart, until each is decided: six `WOULD_DM` with the draft (G-code included); the متردش group's request has no nudge from group-sort, so the agent leaves it alone. Another run changes none of them.
 - **Mark.** `group-replies-mark`: every would-send is a رد الوكيل item with a score; approving one marks it `RIGHT` and it leaves the queue.
 - **Kill switch.** `group-replies-kill-switch`: with the switch off a new request stays undecided and the run answers paused; back on, the next run decides it.
 - **Checkpoint.** `group-watcher-checkpoint` (group-watcher group): after the watcher exits 3, the switch reads off, changed by فيسبوك, and group-reply is refused.

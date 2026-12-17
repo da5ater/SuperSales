@@ -1,6 +1,7 @@
 // Steps for the group reply agent in shadow mode (features/group-replies.md, B15 #77 slice 6): request posts from
 // the test set go in through /s/group-posts, group-sort drafts their replies, and group-reply decides each once: a
-// message in a DM-only group, nothing in a group set to متردش. It sends nothing; each would-send waits on اليوم as
+// message in a DM-only group (group-sort gives a متردش group's request no nudge, so the agent never sees it). It
+// sends nothing; each would-send waits on اليوم as
 // رد الوكيل until صح marks it. The kill switch ردود الجروبات refuses the next run. The checkpoint pause is the
 // group-watcher group's step (the watcher is what meets Facebook's checkpoint). Post ids carry the run's stamp;
 // cleanup destroys every row the steps made and leaves the switch on.
@@ -89,15 +90,16 @@ export const groupRepliesSteps = ({ SERVER, DEV }) => {
           await gql(`mutation { updateGroups(filter: { url: { primaryLinkUrl: { eq: ${JSON.stringify(skipLink)} } } }, data: { replyMode: SKIP }) { id } }`);
           await runJob('group-sort', { limit: 200 });
           const sorted = await ourPosts();
-          const notOpen = sorted.filter((p) => p.label !== 'REQUEST' || p.replyStatus !== 'OPEN' || !p.draftReply);
-          if (sorted.length !== DM_POSTS.length + 1 || notOpen.length) throw new Error(`not every probe is an open request with a draft: ${JSON.stringify(notOpen)}`);
+          const isSkip = (p) => p.group.url.primaryLinkUrl === skipLink;
+          // A متردش group's request gets no nudge from group-sort (NONE), so the agent never looks at it.
+          const notReady = sorted.filter((p) => p.label !== 'REQUEST' || !p.draftReply || p.replyStatus !== (isSkip(p) ? 'NONE' : 'OPEN'));
+          if (sorted.length !== DM_POSTS.length + 1 || notReady.length) throw new Error(`a probe is not the request its group makes: ${JSON.stringify(notReady)}`);
 
-          // One send per run with a gap between sends: run until every probe is decided, at most twice as often.
-          for (let i = 0; i < 2 * (DM_POSTS.length + 1) && (await ourPosts()).some((p) => !p.agentAction); i++) await replyRun();
+          // One send per run with a gap between sends: run until every DM probe is decided, at most twice as often.
+          for (let i = 0; i < 2 * DM_POSTS.length && (await ourPosts()).some((p) => !isSkip(p) && !p.agentAction); i++) await replyRun();
           const posts = await ourPosts();
           const wrong = posts.filter((p) => {
-            const skipped = p.group.url.primaryLinkUrl === skipLink;
-            if (skipped) return p.agentAction !== 'SKIPPED';
+            if (isSkip(p)) return p.agentAction !== null;
             return p.agentAction !== 'WOULD_DM' || p.agentReply !== p.draftReply || !/G-[0-9A-F]{8}/.test(p.agentReply ?? '') || !p.agentAt || p.agentMark;
           });
           if (wrong.length) throw new Error(`the would-send log is wrong for ${JSON.stringify(wrong.map(({ postId: id, agentAction, agentReply, agentAt, agentMark }) => ({ id, agentAction, agentReply, agentAt, agentMark })))}`);
@@ -156,7 +158,7 @@ export const group = {
   steps: groupRepliesSteps,
   scope: [
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/group-repl*.logic-function.ts', why: 'the reply agent job and its pause route' },
-    { glob: 'packages/twenty-apps/alameen/src/groups/**', why: 'the drafts and sorter the agent sends' },
+    { glob: 'packages/twenty-apps/alameen/src/groups/{agent,agent-run,ingest}.ts', why: 'the reply agent, and the post link its queue item shows' },
     { glob: 'packages/twenty-apps/alameen/src/command-center/groups/**', why: 'the رد الوكيل decision' },
     { glob: 'packages/twenty-apps/alameen/src/command-center/modules/groups.module.ts', why: 'the groups module: its job and switch' },
     { glob: 'packages/twenty-apps/alameen/src/objects/{group,group-post}.object.ts', why: 'reply mode and the agent fields' },
