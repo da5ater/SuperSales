@@ -16,7 +16,7 @@ const JOBS = join(HERE, '../../../packages/alameen-desktop/jobs');
 const WATCHER_RUN_ID = 'jobRun.groups.watcher';
 
 export const groupWatcherSteps = ({ SERVER, DEV }) => {
-  const { graphql } = workspaceApi({ SERVER, DEV });
+  const { graphql, route, runJob } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const run = Date.now();
   const slug = `verify-watch-${run}`;
@@ -64,7 +64,17 @@ export const groupWatcherSteps = ({ SERVER, DEV }) => {
   const runRow = async () =>
     (await gql(`{ jobRuns(filter: { jobKey: { eq: "groups.watcher" } }) { edges { node { id status step error } } } }`)).jobRuns.edges[0]?.node ?? null;
 
+  const repliesSwitch = async () => (await route('/health')).modules.find((m) => m.module === 'groups').switches.find((s) => s.key === 'replies');
+  // The checkpoint step leaves ردود الجروبات off; nothing else in the pass expects it so.
+  const repliesOn = async () => {
+    const replies = await repliesSwitch();
+    if (!replies.off) return;
+    const answer = await route('/switches/set', { module: 'groups', key: 'replies', off: false, version: replies.version });
+    if (!answer.ok) throw new Error(`ردود الجروبات back on: ${JSON.stringify(answer)}`);
+  };
+
   const remove = async () => {
+    await repliesOn();
     const posts = await ourPosts();
     if (posts.length) await gql(`mutation { destroyGroupPosts(filter: { id: { in: ${JSON.stringify(posts.map((p) => p.id))} } }) { id } }`);
     await gql(`mutation { destroyGroups(filter: { url: { primaryLinkUrl: { eq: ${JSON.stringify(link)} } } }) { id } }`);
@@ -111,14 +121,20 @@ export const groupWatcherSteps = ({ SERVER, DEV }) => {
         },
       },
       {
-        // Facebook asks for a checkpoint: the run stops, fails with the Arabic reason, and stores nothing.
+        // Facebook asks for a checkpoint: the run stops, fails with the Arabic reason, stores nothing, and turns the
+        // group replies' kill switch off (B15 slice 6), so the next group-reply run is refused.
         name: 'group-watcher-checkpoint',
         async run() {
+          await repliesOn();
           (await fake()).setMode('checkpoint');
           const blocked = await watch();
           if (blocked.code !== 3) throw new Error(`a checkpoint exited ${blocked.code}, expected 3: ${blocked.out.slice(-800)}`);
           const row = await runRow();
           if (row?.status !== 'FAILED' || !row.error?.includes('فيسبوك')) throw new Error(`the run row reads ${JSON.stringify(row)}`);
+          const replies = await repliesSwitch();
+          if (!replies.off || !String(replies.changedBy ?? '').includes('فيسبوك')) throw new Error(`after the checkpoint ردود الجروبات reads ${JSON.stringify(replies)}`);
+          const refused = await runJob('group-reply');
+          if (refused?.paused !== 'ردود الجروبات') throw new Error(`group-reply after the checkpoint answered ${JSON.stringify(refused)}`);
         },
       },
       {
