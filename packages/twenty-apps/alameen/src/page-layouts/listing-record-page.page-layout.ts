@@ -71,12 +71,13 @@ export default definePageLayout(
         ]),
         listTab(KEY, 'vivia', 'فيفيا', 'IconRobot', 150, [
           fieldValue(KEY, LISTING_B9.viviaReady, 'جاهز لفيفيا', 0),
-          fieldValue(KEY, LISTING_B9.viviaMissing, 'الناقص', 1),
-          frontComponent(KEY, 'gallery', LISTING_GALLERY_FRONT_COMPONENT, 'معرض الصور', 2),
-          relationTable(KEY, 'photos', LISTING_B9.media, LISTING_PHOTOS_VIEW, 'الصور', 3),
-          relationTable(KEY, 'videos', LISTING_B9.media, LISTING_VIDEOS_VIEW, 'الفيديوهات', 4),
-          relationTable(KEY, 'posts', LISTING_B9.posts, LISTING_POSTS_VIEW, 'البوستات', 5),
-          relationTable(KEY, 'questions', LISTING_B9.questions, LISTING_QUESTIONS_VIEW, 'الأسئلة', 6),
+          fieldValue(KEY, LISTING_B9.viviaProgress, 'تقدم فيفيا', 1),
+          fieldValue(KEY, LISTING_B9.viviaMissing, 'الناقص', 2),
+          frontComponent(KEY, 'gallery', LISTING_GALLERY_FRONT_COMPONENT, 'معرض الصور', 3),
+          relationTable(KEY, 'photos', LISTING_B9.media, LISTING_PHOTOS_VIEW, 'الصور', 4),
+          relationTable(KEY, 'videos', LISTING_B9.media, LISTING_VIDEOS_VIEW, 'الفيديوهات', 5),
+          relationTable(KEY, 'posts', LISTING_B9.posts, LISTING_POSTS_VIEW, 'البوستات', 6),
+          relationTable(KEY, 'questions', LISTING_B9.questions, LISTING_QUESTIONS_VIEW, 'الأسئلة', 7),
         ]),
         // Who the listing was proposed to and what they said (#65); Add New logs one for this listing.
         canvasTab(KEY, 'proposals', 'الترشيحات', 'IconShare', 160, 'FIELD', {

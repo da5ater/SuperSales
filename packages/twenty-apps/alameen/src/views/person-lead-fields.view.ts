@@ -11,6 +11,7 @@ export default defineView(
   fieldsView(PERSON_LEAD_FIELDS_VIEW, 'بيانات العميل', STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier, [
     PERSON.buyerStage,
     PERSON.sellerStage,
+    PERSON.stageMissing,
     PERSON.followUpAt,
     PERSON_B6C.bookedAt,
     PERSON.temperature,

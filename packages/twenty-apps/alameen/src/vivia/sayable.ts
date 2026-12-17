@@ -72,6 +72,7 @@ export const LISTING_SAYABILITY = {
   // holds two answers that can disagree.
   viviaReady: 'PRIVATE',
   viviaMissing: 'PRIVATE',
+  viviaProgress: 'PRIVATE',
   // The brother's drop zone (#99): files on their way to becoming media, emptied within seconds.
   postUpload: 'PRIVATE',
 } as const satisfies Registry<{ field: typeof LISTING.field & typeof LISTING_B9 & typeof LISTING_B99 & typeof LISTING_B65 & typeof LISTING_B73 }>;

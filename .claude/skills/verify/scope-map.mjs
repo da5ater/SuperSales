@@ -8,7 +8,7 @@
 // that for every import, so adding an import across features fails there until the row is widened.
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
-// BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, GP group-posts, SP splits, RN running, HL health.
+// SG stage-gaps, BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, GP group-posts, SP splits, RN running, HL health.
 import { MODULES } from './groups.mjs';
 
 const L = 'listings';
@@ -38,6 +38,7 @@ const SP = 'splits';
 const RN = 'running';
 const HL = 'health';
 const OC = 'owner-called';
+const SG = 'stage-gaps';
 const ALL = '*';
 
 const APP = 'packages/twenty-apps/alameen';
@@ -49,8 +50,8 @@ const BY_OBJECT = {
   area: [L, LD, DL, VW],
   property: [L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, 'realtor-line'],
   sighting: [L, LD, BR, DL, VW, BW],
-  listing: [L, O, LD, OF, EV, DC, BR, DL, VW, LM, PS, PU, NU, BW],
-  wish: [LD, OF, EV, BW],
+  listing: [L, O, LD, OF, EV, DC, BR, DL, VW, LM, PS, PU, NU, BW, SG],
+  wish: [LD, OF, EV, BW, SG],
   'wish-area': [LD, OF, EV, BW],
   match: [LD, OF, EV, DC, VW, BW],
   'ops-event': [EV, LL, PU],
@@ -100,7 +101,7 @@ export const RULES = [
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
   row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN, VW, HL], 'the queue helpers those step files import'),
-  row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP], 'the record-tab helpers those step files import'),
+  row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP, SG], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   // Each step module registered in groups.mjs runs its own group.
   ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),
@@ -127,7 +128,7 @@ export const RULES = [
   { ...row(`${SRC}/command-center/registry.ts`, [ALL], 'lists the modules events and the queue read'), additiveOnly: true },
 
   // Jobs and the logic functions that run them.
-  row(`${SRC}/jobs/freshness.ts`, [L, O, LD, OF, DC, LL, EV, PU, DL, VW, LM, PS], 'listing freshness, and the call decision that reads it'),
+  row(`${SRC}/jobs/freshness.ts`, [L, O, LD, OF, DC, LL, EV, PU, DL, VW, LM, PS, SG], 'listing freshness, and the call decision that reads it'),
   row(`${SRC}/logic-functions/listing-freshness.logic-function.ts`, [L, O, DC, LL, LD, OF], 'listing freshness'),
   row(`${SRC}/jobs/market.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP, PS], 'area medians, read by matching, the match decision and the market note'),
   row(`${SRC}/logic-functions/area-price-rollup.logic-function.ts`, [L, DL, VW], 'the area price roll-up'),
@@ -143,8 +144,8 @@ export const RULES = [
   row(`${SRC}/jobs/buyers-waiting.ts`, [BW], 'who waits on a listing or property'),
   row(`${SRC}/logic-functions/match-{recent,nightly}.logic-function.ts`, [LD, OF, EV, DC, VW, BM, BW], 'matching'),
   row(`${SRC}/logic-functions/buyers-waiting.logic-function.ts`, [BW], 'the مستنيين ده route'),
-  row(`${SRC}/jobs/readiness-run.ts`, [LM, DC, PS], 'the readiness checklist'),
-  row(`${SRC}/logic-functions/{listing,property,media}-readiness.logic-function.ts`, [LM, DC, PS], 'the readiness checklist'),
+  row(`${SRC}/jobs/readiness-run.ts`, [LM, DC, PS, SG], 'the readiness checklist'),
+  row(`${SRC}/logic-functions/{listing,property,media}-readiness.logic-function.ts`, [LM, DC, PS, SG], 'the readiness checklist'),
   row(`${SRC}/jobs/variable-rows.ts`, [VR], 'variable rows'),
   row(`${SRC}/logic-functions/variable-rows.logic-function.ts`, [VR], 'variable rows'),
   row(`${SRC}/logic-functions/crm-lead-stage-changed.logic-function.ts`, [EV, LD, PU, LL], 'the stage-change trigger'),
@@ -181,7 +182,7 @@ export const RULES = [
   row(`${SRC}/health/**`, [HL], 'صحة الأقسام'),
   row(`${SRC}/command-center/jobs.ts`, [ALL], 'the job and switch lookup every tracked job imports'),
   row(`${SRC}/command-center/processes.ts`, [RN], 'the jobs check'),
-  row(`${SRC}/vivia/**`, [LM, DC, PS], 'what Vivia answers from'),
+  row(`${SRC}/vivia/**`, [LM, DC, PS, SG], 'what Vivia answers from'),
   row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC], 'every front component imports it'),
   row(`${SRC}/front-components/serialized-value.ts`, [OC], "reads an input's value from the sandbox's events"),
   row(`${SRC}/fields/property-types.ts`, [L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
@@ -201,13 +202,13 @@ export const RULES = [
   row(`${SRC}/fields/posted-sightings-on-person.field.ts`, [BR, L], 'sightings a person posted'),
   row(`${SRC}/fields/office-*.field.ts`, [BR, O, RTL], 'office fields'),
   row(`${SRC}/fields/partner-deals-on-company.field.ts`, [DL, BR], 'deals of a partner office'),
-  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP], 'stage lists, whose labels the event lines and decisions read'),
-  row(`${SRC}/fields/person-stages.ts`, [RP, L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP], 'stage lists, whose labels the event lines and decisions read'),
-  row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL], 'lead fields'),
+  row(`${SRC}/fields/person-{buyer-stage,seller-stage}.field.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP, SG], 'stage lists, whose labels the event lines and decisions read'),
+  row(`${SRC}/fields/person-stages.ts`, [RP, L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP, SG], 'stage lists, whose labels the event lines and decisions read'),
+  row(`${SRC}/fields/person-{follow-up-at,temperature,residence,lead-source,source-warmth,price-wanted,money-needed-by,asks-a-lot}.field.ts`, [LD, EV, LL, DC, VW, DL, SG], 'lead fields'),
   row(`${SRC}/fields/person-{whatsapp-consent-at,whatsapp-consent-how,in-leads-group,on-broadcast-list}.field.ts`, [WA], 'WhatsApp consent and lists'),
-  row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC, NU], 'lead lifecycle fields'),
+  row(`${SRC}/fields/person-{booked-at,first-message-at,first-reply-at,reply-speed,lost-reason}.field.ts`, [LD, LL, DC, NU, SG], 'lead lifecycle fields'),
   row(`${SRC}/fields/person-{nurture-group,last-contact-at,nurture-due-at}.field.ts`, [NU], 'nurture fields'),
-  row(`${SRC}/fields/{person-money-readiness,person-sell-first-lead,buyers-waiting-on-sale-on-person,person-viewing-mode,person-down-payment-affordable,person-installment-years-needed}.field.ts`, [BM, LD], 'buyer money fields on the العميل tab'),
+  row(`${SRC}/fields/{person-money-readiness,person-sell-first-lead,buyers-waiting-on-sale-on-person,person-viewing-mode,person-down-payment-affordable,person-installment-years-needed}.field.ts`, [BM, LD, SG], 'buyer money fields on the العميل tab'),
   row(`${SRC}/fields/call-objections.field.ts`, [LL, DC, LD], 'objections on a call'),
   row(`${SRC}/fields/task-kind.field.ts`, [L, O, DC, LL], 'what a task is for'),
   row(`${SRC}/fields/calls-on-person.field.ts`, [O, DC, BR, LL, VR, RP, NU], 'calls on a person'),
@@ -215,7 +216,7 @@ export const RULES = [
   row(`${SRC}/fields/{matches-on-person,wishes-on-person}.field.ts`, [LD, OF, EV, DC, VW, BW], 'matches and wishes on a person'),
   row(`${SRC}/fields/{media-on-listing,media-on-post,media-on-property,media-sends-on-person,post-on-media,spec-issues-on-media}.field.ts`, [LM, PS], 'media fields'),
   row(`${SRC}/fields/{questions-asked-on-person,questions-on-listing}.field.ts`, [LM], 'listing questions'),
-  row(`${SRC}/fields/vivia-{missing,ready}-on-listing.field.ts`, [LM, DC, PS], 'the readiness checklist'),
+  row(`${SRC}/fields/vivia-{missing,progress,ready}-on-listing.field.ts`, [LM, DC, PS, SG], 'the readiness checklist'),
   row(`${SRC}/fields/{posts-on-listing,post-publish-error,post-publish-started-at,post-status,post-upload-on-listing}.field.ts`, [PS], 'post fields'),
   row(`${SRC}/fields/proposals-on-*.field.ts`, [OF], 'proposals'),
   row(`${SRC}/fields/{owned-listings-on-person,sourced-listings-on-person}.field.ts`, [L, BR, VW, NU], 'listings tied to a person'),
@@ -227,15 +228,15 @@ export const RULES = [
 
   // Views, by the feature that opens them.
   row(`${SRC}/views/property-media.view.ts`, [L, VW, LM, PS], 'a property\'s media tab'),
-  row(`${SRC}/views/{listings,listings-board,listings-to-reconfirm,listings-without-property,listing-fields,above-market,four-proofs,price-history,properties,property-*,sightings,sightings-without-property,areas}.view.ts`, [L, VW], 'listing and property screens'),
-  row(`${SRC}/views/{posts,post-stats,listing-photos,listing-videos,listing-posts,listing-post-media,listing-post-upload,listing-questions,listing-questions-table,open-questions,vivia-readiness,media,media-sends}.view.ts`, [LM, PS], 'media and Vivia screens'),
+  row(`${SRC}/views/{listings,listings-board,listings-to-reconfirm,listings-without-property,listing-fields,above-market,four-proofs,price-history,properties,property-*,sightings,sightings-without-property,areas}.view.ts`, [L, VW, SG], 'listing and property screens'),
+  row(`${SRC}/views/{posts,post-stats,listing-photos,listing-videos,listing-posts,listing-post-media,listing-post-upload,listing-questions,listing-questions-table,open-questions,vivia-readiness,media,media-sends}.view.ts`, [LM, PS, SG], 'media and Vivia screens'),
   row(`${SRC}/views/{listing-seens,pulse}.view.ts`, [PU], 'النبض'),
   row(`${SRC}/views/job-runs.view.ts`, [RN], 'every job run'),
-  row(`${SRC}/views/today-*.view.ts`, [VW], 'the lists beside القرارات on اليوم'),
+  row(`${SRC}/views/today-*.view.ts`, [VW, SG], 'the lists beside القرارات on اليوم'),
   row(`${SRC}/views/ops-switches.view.ts`, [HL], 'every switch flipped'),
-  row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,hot-buyers}.view.ts`, [LD, VW], 'lead boards and wishes'),
-  row(`${SRC}/views/person-lead-fields.view.ts`, [LD, VW, BM, WA], 'the العميل tab fields'),
-  row(`${SRC}/views/leads-board.ts`, [LD], 'the board both lead views build'),
+  row(`${SRC}/views/{leads-buyers,leads-sellers,wishes,wish-fields,wish-areas,hot-buyers}.view.ts`, [LD, VW, SG], 'lead boards and wishes'),
+  row(`${SRC}/views/person-lead-fields.view.ts`, [LD, VW, BM, WA, SG], 'the العميل tab fields'),
+  row(`${SRC}/views/leads-board.ts`, [LD, SG], 'the board both lead views build'),
   row(`${SRC}/views/matches.view.ts`, [LD, OF, VW], 'matches'),
   row(`${SRC}/views/proposals*.view.ts`, [OF], 'the offered log'),
   row(`${SRC}/views/ops-events.view.ts`, [EV, LL], 'الأحداث'),

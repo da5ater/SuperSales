@@ -1,6 +1,6 @@
 import { defineView, ViewType } from 'twenty-sdk/define';
 
-import { LISTING, uid } from 'src/ids';
+import { LISTING, LISTING_B9, uid } from 'src/ids';
 import { columns, kanbanGroups } from 'src/views/columns';
 
 const F = LISTING.field;
@@ -17,6 +17,6 @@ export default defineView({
   icon: 'IconLayoutKanban',
   position: 5,
   mainGroupByFieldMetadataUniversalIdentifier: F.status,
-  fields: columns(KEY, [F.name, F.askingPrice, F.dealType, F.lastConfirmedAt, F.askingGapPercent]),
+  fields: columns(KEY, [F.name, F.askingPrice, F.dealType, F.lastConfirmedAt, F.askingGapPercent, LISTING_B9.viviaProgress]),
   groups: kanbanGroups(KEY, ['AVAILABLE', 'UNCONFIRMED', 'RESERVED', 'SOLD', 'WITHDRAWN']),
 });

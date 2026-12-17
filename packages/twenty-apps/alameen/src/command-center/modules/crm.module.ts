@@ -2,7 +2,7 @@ import { defineModule, event, job, type Price } from 'src/command-center/contrac
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
 import { about, price, type Side, stage } from 'src/command-center/crm/labels';
 import { isolate } from 'src/command-center/emit';
-import { LOGIC_FUNCTION, LOGIC_FUNCTION_B64, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
+import { LOGIC_FUNCTION, LOGIC_FUNCTION_B16, LOGIC_FUNCTION_B64, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
 import { type ChainStep, type Reason, REASON_LINE } from 'src/jobs/lead-lifecycle';
 
 // The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
@@ -131,7 +131,38 @@ export const crm = defineModule({
   },
   commands: {},
   decisions: CRM_DECISIONS,
-  reactions: {},
+  // What each person's stage still needs (B16 slice 5), kept current on the facts it reads. Nothing here listens
+  // to person.stageMissing, the one field the job writes.
+  reactions: {
+    stageGaps: {
+      function: LOGIC_FUNCTION_B16.stageGaps,
+      trigger: {
+        // person.* so a card made in a board's stage column (a create that already has a stage) computes at once.
+        eventName: 'person.*',
+        updatedFields: ['buyerStage', 'sellerStage', 'phones', 'leadSource', 'moneyReadiness', 'bookedAt', 'viewingMode', 'lostReason'],
+      },
+      follows: {
+        'person.buyerStage': 'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), so the keeper\'s gaps are worked out once',
+        'person.sellerStage': 'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), so the keeper\'s gaps are worked out once',
+        'person.deletedAt': 'make-it-ours trashes Twenty\'s sample people once at install; a trashed person has no board, so one run clears nothing that matters',
+        'person.*': 'the realtor line creates at most one owner per تمام, which is one run for that person; person-merge fills the keeper once per merge and leaves stageMissing to this run (it is computed, never merged)',
+      },
+    },
+    stageGapsWish: {
+      function: LOGIC_FUNCTION_B16.stageGapsWish,
+      trigger: { eventName: 'wish.*', updatedFields: ['buyer', 'budgetMax', 'status'] },
+      follows: {
+        'wish.*': 'group-sort creates up to 50 buyer-less wishes per 5-minute run, which have no person to recompute; person-merge repoints wish.buyer once per merged duplicate, one run for the keeper',
+      },
+    },
+    stageGapsListing: {
+      function: LOGIC_FUNCTION_B16.stageGapsListing,
+      trigger: { eventName: 'listing.*', updatedFields: ['owner'] },
+      follows: {
+        'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), whose owner is then worked out once; person-merge repoints listing.owner once per merged duplicate, one run for the keeper',
+      },
+    },
+  },
   // The cron jobs only: the trigger functions run on human edits, so their silence says nothing (manifest.spec).
   // Every five minutes: 30 minutes quiet; nightly: 26 hours.
   health: {
@@ -147,10 +178,12 @@ export const crm = defineModule({
       nurture: { quietMinutes: 1560 },
       personMergeRecent: { quietMinutes: 30 },
       personMergeNightly: { quietMinutes: 1560 },
+      stageGaps: { quietMinutes: 1560 },
     },
   },
   switches: {
     matching: { label: 'المطابقة', jobs: ['matchRecent', 'matchNightly'] },
+    stageGaps: { label: 'ناقص للمرحلة', jobs: ['stageGaps', 'stageGapsWish', 'stageGapsListing'] },
   },
   // The five-minute jobs beat every 15 s, the nightly ones every 30 s; the event triggers run on one edit each.
   jobs: {
@@ -165,6 +198,9 @@ export const crm = defineModule({
     nurture: job('تسخين العملاء', { function: LOGIC_FUNCTION_B68.nurture }),
     personMergeRecent: job('دمج الأرقام المكررة', { function: LOGIC_FUNCTION_B64.personMergeRecent }, { stop: true }),
     personMergeNightly: job('دمج الأرقام المكررة بالليل', { function: LOGIC_FUNCTION_B64.personMergeNightly }, { stop: true }),
+    stageGaps: job('ناقص للمرحلة', { function: LOGIC_FUNCTION_B16.stageGaps }),
+    stageGapsWish: job('ناقص للمرحلة: طلب', { function: LOGIC_FUNCTION_B16.stageGapsWish }, { lane: 'hidden' }),
+    stageGapsListing: job('ناقص للمرحلة: عرض', { function: LOGIC_FUNCTION_B16.stageGapsListing }, { lane: 'hidden' }),
     personCreated: job('حدث: عميل جديد', { function: LOGIC_FUNCTION.crmPersonCreated }, { lane: 'hidden' }),
     leadStageChanged: job('حدث: مرحلة عميل', { function: LOGIC_FUNCTION.crmLeadStageChanged }, { lane: 'hidden' }),
     listingCreated: job('حدث: عرض جديد', { function: LOGIC_FUNCTION.crmListingCreated }, { lane: 'hidden' }),
@@ -193,6 +229,7 @@ export const crm = defineModule({
     'property.marketEstimate', // area-price-rollup
     'person.brokerLikelihood', // broker-recent, broker-nightly; never person.brokerStatus, the human's call
     'person.brokerStatus', // decisions: أيوه سمسار, one person's click through the app, never a job
+    'person.stageMissing', // stage-gaps
     'person.postsSeen',
     'person.propertiesSeen',
     'person.groupsSeen',
@@ -212,6 +249,7 @@ export const crm = defineModule({
     'note.*', // person-merge: the merge Note on the keeper
     'noteTarget.*',
     // person-merge also moves every reference to a duplicate (any object's relation to Person, found in the
-    // metadata) to the keeper; no trigger listens to a relation column.
+    // metadata) to the keeper; wish.buyer and listing.owner are listened to by stage-gaps, so that repoint
+    // recomputes the keeper's stageMissing (follows on those two reactions).
   ],
 });

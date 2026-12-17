@@ -15,7 +15,7 @@ export default defineView({
   type: ViewType.TABLE,
   icon: 'IconRobot',
   position: 3,
-  fields: columns(KEY, [F.name, LISTING_B9.viviaReady, LISTING_B9.viviaMissing, F.lastConfirmedAt, F.askingPrice]),
+  fields: columns(KEY, [F.name, LISTING_B9.viviaReady, LISTING_B9.viviaProgress, LISTING_B9.viviaMissing, F.lastConfirmedAt, F.askingPrice]),
   filters: [filterIs(KEY, F.status, ['AVAILABLE'])],
   sorts: [sortBy(KEY, LISTING_B9.viviaReady, ViewSortDirection.ASC)],
 });

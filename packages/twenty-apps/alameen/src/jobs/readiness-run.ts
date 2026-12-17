@@ -2,15 +2,15 @@ import { chunks, type createApi } from 'src/jobs/api';
 import { type MediaRow } from 'src/vivia/media';
 import { readiness, type Readiness, type ReadinessListing, type ReadinessProperty } from 'src/vivia/readiness';
 
-// Recomputes viviaReady and viviaMissing for some listings, or all, and writes only the ones that changed:
-// listings with the same result share one update of up to 200 ids. Only these two fields are written, and
-// no readiness trigger listens to either, so a write never starts another run.
+// Recomputes viviaReady, viviaMissing and viviaProgress for some listings, or all, and writes only the ones that
+// changed: listings with the same result share one update of up to 200 ids. Only these fields are written, and
+// no readiness trigger listens to any, so a write never starts another run.
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue'>;
-type Listing = ReadinessListing & { propertyId: string | null; viviaReady: boolean; viviaMissing: string[] | null };
+type Listing = ReadinessListing & { propertyId: string | null; viviaReady: boolean; viviaMissing: string[] | null; viviaProgress: number | null };
 type Property = ReadinessProperty & { id: string };
 
-const LISTING_FIELDS = 'id askingPrice { amountMicros } lastConfirmedAt propertyId viviaReady viviaMissing';
+const LISTING_FIELDS = 'id askingPrice { amountMicros } lastConfirmedAt propertyId viviaReady viviaMissing viviaProgress';
 const PROPERTY_FIELDS = 'id area { id } sizeM2 rooms floor finishing licenceStatus';
 const MEDIA_FIELDS = 'id listingId visibility kind stage shot checksum deletedAt file { fileId }';
 
@@ -22,6 +22,8 @@ const readWhereIn = async <T>(api: Api, plural: string, fields: string, field: s
 
 const same = (stored: Listing, computed: Readiness) =>
   stored.viviaReady === computed.ready &&
+  stored.viviaProgress !== null &&
+  Math.abs(stored.viviaProgress - computed.progress) < 1e-9 &&
   [...(stored.viviaMissing ?? [])].sort().join() === [...computed.missing].sort().join();
 
 // Passes at most: one, and a re-read after each pass that wrote.
@@ -59,7 +61,7 @@ export const runReadiness = async (api: Api, scope: 'all' | readonly string[], n
     const pass = await computeChanges(api, ids, now);
     read ??= pass.read;
     if (pass.changes.length === 0) break;
-    written += await api.updateByValue('Listing', 'Listings', pass.changes, ({ ready, missing }) => ({ viviaReady: ready, viviaMissing: missing }));
+    written += await api.updateByValue('Listing', 'Listings', pass.changes, ({ ready, missing, progress }) => ({ viviaReady: ready, viviaMissing: missing, viviaProgress: progress }));
     ids = pass.changes.map((c) => c.id);
   }
 
