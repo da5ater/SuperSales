@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
@@ -15,6 +15,7 @@ type Status = { now: string; canConnect: boolean; accounts: Connection[] };
 type AiForm = { baseUrl: string; apiKey: string; model: string };
 
 const EMPTY_FORM: AiForm = { baseUrl: '', apiKey: '', model: '' };
+const SAVED_STANDS_MS = 15_000;
 
 const TITLE: Record<AccountKey, { title: string; what: string }> = {
   meta: { title: 'Meta (فيسبوك)', what: 'الصفحة والإعلانات وإنستجرام وواتساب' },
@@ -62,11 +63,19 @@ const Connections = () => {
   const [aiOpen, setAiOpen] = useState(false);
   const [form, setForm] = useState<AiForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const latestLoad = useRef(0);
+  // The AI card's state from a save. Twenty serves the old variables for about 10 s after it, so a check in that
+  // window would still read the old key; the saved state stands until then.
+  const saved = useRef<{ at: number; account: Connection } | null>(null);
 
   const load = useCallback(async () => {
+    const loadId = ++latestLoad.current;
     setChecking(true);
     try {
-      setStatus(await callRoute<Status>('/connections', {}));
+      const answer = await callRoute<Status>('/connections', {});
+      if (loadId !== latestLoad.current) return;
+      const fresh = saved.current && Date.now() - saved.current.at < SAVED_STANDS_MS ? saved.current.account : null;
+      setStatus(fresh ? { ...answer, accounts: answer.accounts.map((account) => (account.account === fresh.account ? fresh : account)) } : answer);
     } catch (error) {
       enqueueSnackbar({ message: `مقدرتش أتأكد من الاتصالات: ${errorText(error)}`, variant: 'error' });
     } finally {
@@ -91,6 +100,9 @@ const Connections = () => {
         enqueueSnackbar({ message: answer.reason, variant: 'warning' });
         return;
       }
+      // A check that started before the save answers about the old key: it is dropped.
+      latestLoad.current++;
+      saved.current = { at: Date.now(), account: answer.account };
       // The key leaves the page as soon as it is saved.
       setForm(EMPTY_FORM);
       setAiOpen(false);

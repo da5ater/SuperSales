@@ -48,8 +48,9 @@ export const metaConnection = (check: MetaCheck, now: Date): Connection => {
     const why = typeof info.error?.message === 'string' ? info.error.message : 'التوكن مبقاش صالح';
     return make('reconnect', `فيسبوك رفض التوكن: ${why}`);
   }
+  // Some tokens (a system user's) come back with no scopes at all: only a list that names scopes can lack one.
   const scopes = Array.isArray(info.scopes) ? info.scopes.filter((scope): scope is string => typeof scope === 'string') : [];
-  const lacking = META_PAGE_SCOPES.filter((scope) => !scopes.includes(scope));
+  const lacking = scopes.length === 0 ? [] : META_PAGE_SCOPES.filter((scope) => !scopes.includes(scope));
   if (lacking.length > 0) return make('reconnect', `التوكن ناقصه صلاحية: ${lacking.join('، ')}`);
 
   const expiresAt = typeof info.expires_at === 'number' ? info.expires_at : 0;
@@ -68,12 +69,14 @@ export const aiSettings = (env: Readonly<Record<string, string | undefined>>): A
   return baseUrl && apiKey && model ? { baseUrl: baseUrl.replace(/\/+$/, ''), apiKey, model } : null;
 };
 
-export type AiCheck = { kind: 'missing' } | { kind: 'ok' } | { kind: 'refused'; message: string } | { kind: 'unreachable'; message: string };
+// unchecked: set, but not tried for this caller (only those who may connect spend a call on the provider).
+export type AiCheck = { kind: 'missing' } | { kind: 'unchecked' } | { kind: 'ok' } | { kind: 'refused'; message: string } | { kind: 'unreachable'; message: string };
 
 export const aiConnection = (check: AiCheck): Connection => {
   const make = (state: ConnectionState, detail: string | null = null): Connection => ({ account: 'ai', state, daysLeft: null, detail });
   if (check.kind === 'missing') return make('missing', 'من غيره القواعد المحلية بتفرز بوستات الجروبات');
   if (check.kind === 'ok') return make('connected');
+  if (check.kind === 'unchecked') return make('connected', 'متسجل، وصاحب الحساب بيتأكد إنه شغال');
   if (check.kind === 'refused') return make('reconnect', `الخدمة رفضت المفتاح: ${check.message}`);
   return make('reconnect', `مش قادر أوصل للخدمة: ${check.message}`);
 };

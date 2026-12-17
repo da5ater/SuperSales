@@ -67,8 +67,10 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
   };
   const setVariables = async (values) => {
     if (!made.saved) {
-      made.saved = await variables();
-      refuseRealSecrets(made.saved);
+      const now = await variables();
+      refuseRealSecrets(now);
+      // A run that died before its cleanup left addresses of its closed stand-in: those go back to empty.
+      made.saved = Object.fromEntries(Object.entries(now).map(([key, value]) => [key, /^http:\/\/127\.0\.0\.1:/.test(value ?? '') ? '' : value]));
     }
     for (const [key, value] of Object.entries(values)) {
       await metadata(OURS, 'mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }', { k: key, v: value, a: appId });
@@ -85,8 +87,9 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
     await page.getByTestId('connection-ai').waitFor({ state: 'visible', timeout: 30000 });
   };
   const chip = (page, account) => page.getByTestId(`connection-state-${account}`);
+  // Exact: "مش متوصل" holds "متوصل".
   const chipReads = async (page, account, text, timeout = 15000) => {
-    try { await chip(page, account).filter({ hasText: text }).waitFor({ state: 'visible', timeout }); }
+    try { await chip(page, account).filter({ hasText: new RegExp(`^${text}$`) }).waitFor({ state: 'visible', timeout }); }
     catch { throw new Error(`the ${account} card reads "${await chip(page, account).innerText().catch(() => '?')}", not "${text}"`); }
   };
   const status = (account) => route('/connections', {}, account);
@@ -152,15 +155,18 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           if ((await variables()).AI_BASE_URL) throw new Error('a refused key still saved AI_BASE_URL');
           await page.getByTestId('connections-ai-apiKey').fill(GOOD_KEY);
           await page.getByTestId('connections-ai-save').click();
-          await chipReads(page, 'ai', 'متوصل', 20000);
-          if (await page.getByTestId('connections-ai-apiKey').count()) throw new Error('the key field is still on the page after the save');
+          try { await page.getByTestId('connections-ai-apiKey').waitFor({ state: 'detached', timeout: 20000 }); }
+          catch { throw new Error('the key field is still on the page 20 s after the save'); }
+          await chipReads(page, 'ai', 'متوصل', 5000);
+          if ((await page.getByTestId('connections').innerText()).includes(GOOD_KEY)) throw new Error('the page shows the key');
           await shot(page, 'connections-ai-connected');
           const saved = await variables();
           if (saved.AI_BASE_URL !== `${stand.url}/v1` || saved.AI_MODEL !== MODEL) throw new Error(`the variables read ${JSON.stringify({ AI_BASE_URL: saved.AI_BASE_URL, AI_MODEL: saved.AI_MODEL })}`);
           // A later check uses the saved key: the route reads the variables, not the form.
-          await untilServer('/s/connections to read the AI as connected', async () => (await status('verify')).accounts.find((a) => a.account === 'ai')?.state, (state) => state === 'connected');
+          const later = await untilServer('/s/connections to read the AI as connected', () => status('verify'), (answer) => answer.accounts.find((a) => a.account === 'ai')?.state === 'connected');
+          if (JSON.stringify(later).includes(GOOD_KEY)) throw new Error('/s/connections answered with the key in it');
           const last = stand.calls.filter((call) => call.path === '/v1/chat/completions').at(-1);
-          if (last?.authorization !== `Bearer ${GOOD_KEY}` || JSON.parse(last.body).max_tokens !== 1) throw new Error(`the last AI call was ${JSON.stringify(last && { authorization: last.authorization, body: last.body })}`);
+          if (last?.authorization !== `Bearer ${GOOD_KEY}` || JSON.parse(last.body).model !== MODEL) throw new Error(`the last AI call was ${JSON.stringify(last && { authorization: last.authorization, body: last.body })}`);
         },
       },
       {

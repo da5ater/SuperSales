@@ -108,19 +108,45 @@ describe('checkMeta', () => {
 describe('checkAi', () => {
   const settings = { baseUrl: 'http://ai.test/v1', apiKey: 'sk-test', model: 'tiny' };
 
-  it('should send one chat completion of one token with the key', async () => {
+  it('should send one short chat completion with the key, without max_tokens', async () => {
     const { impl, calls } = fakeFetch(() => ({ status: 200, body: { choices: [{ message: { content: 'p' } }] } }));
     expect(await checkAi(settings, impl)).toEqual({ kind: 'ok' });
     expect(calls[0].url).toBe('http://ai.test/v1/chat/completions');
     expect(new Headers(calls[0].init?.headers).get('Authorization')).toBe('Bearer sk-test');
-    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ model: 'tiny', max_tokens: 1 });
+    const sent = JSON.parse(String(calls[0].init?.body));
+    expect(sent).toMatchObject({ model: 'tiny' });
+    expect(sent).not.toHaveProperty('max_tokens');
   });
 
   it('should carry the provider words on a refusal and skip the call when unset', async () => {
-    const { impl } = fakeFetch(() => ({ status: 401, body: { error: { message: 'Incorrect API key provided' } } }));
-    expect(await checkAi(settings, impl)).toEqual({ kind: 'refused', message: 'Incorrect API key provided' });
+    const { impl } = fakeFetch(() => ({ status: 401, body: { error: { message: 'Incorrect API key provided: sk-proj-****abcd. Find yours at x' } } }));
+    expect(await checkAi(settings, impl)).toEqual({ kind: 'refused', message: 'Incorrect API key provided: … Find yours at x' });
     const none = fakeFetch(() => ({ status: 200, body: {} }));
     expect(await checkAi(null, none.impl)).toEqual({ kind: 'missing' });
     expect(none.calls).toHaveLength(0);
+  });
+
+  it('should read a rate limit or an outage as unreachable, not a refused key', async () => {
+    for (const status of [429, 503]) {
+      const { impl } = fakeFetch(() => ({ status, body: { error: { message: 'busy' } } }));
+      expect(await checkAi(settings, impl)).toEqual({ kind: 'unreachable', message: 'busy' });
+    }
+  });
+});
+
+describe('the fixes from review', () => {
+  it('should not ask to reconnect a token whose answer names no scopes', () => {
+    expect(metaConnection({ kind: 'token', info: { is_valid: true, expires_at: 0 } }, NOW).state).toBe('connected');
+    expect(metaConnection({ kind: 'token', info: { is_valid: true, expires_at: 0, scopes: [] } }, NOW).state).toBe('connected');
+  });
+
+  it('should show a key that was not tried for this caller as set', () => {
+    expect(aiConnection({ kind: 'unchecked' })).toMatchObject({ state: 'connected', detail: 'متسجل، وصاحب الحساب بيتأكد إنه شغال' });
+  });
+
+  it('should cut a long provider message', async () => {
+    const { impl } = fakeFetch(() => ({ status: 400, body: { error: { message: 'x'.repeat(500) } } }));
+    const check = await checkAi({ baseUrl: 'http://ai.test/v1', apiKey: 'k', model: 'm' }, impl);
+    expect(check.kind === 'refused' && check.message.length).toBe(160);
   });
 });
