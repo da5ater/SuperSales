@@ -32,6 +32,8 @@ const startFakeGraph = async () => {
   const calls = [];
   const state = { fail: false };
   let photo = 0;
+  // Feed posts are numbered on their own: a text post has no photo, so a photo count would repeat an id.
+  let feed = 0;
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
@@ -46,7 +48,7 @@ const startFakeGraph = async () => {
       if (state.fail) return send(400, { error: { message: 'Verify: the page token expired', code: 190 } });
       const path = url.pathname.replace(/^\/v\d+\.\d+/, '');
       if (path === `/${PAGE_ID}/photos`) return send(200, { id: `photo${++photo}` });
-      if (path === `/${PAGE_ID}/feed`) return send(200, { id: `${PAGE_ID}_900${photo}` });
+      if (path === `/${PAGE_ID}/feed`) return send(200, { id: `${PAGE_ID}_900${++feed}` });
       if (path === `/${PAGE_ID}/videos`) return send(200, { id: 'video77' });
       if (path === `/${PAGE_ID}/video_reels`) {
         const form = new URLSearchParams(body.toString());
