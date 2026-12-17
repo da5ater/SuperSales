@@ -93,7 +93,12 @@ export const handlePublish = async (api: Api, postId: string, env: Readonly<Reco
 
   let published: Published;
   try {
-    if (post.postType === 'REEL' || post.postType === 'VIDEO') {
+    if (post.postType === 'TEXT') {
+      if (!message.trim()) return fail('البوست ده مفيهوش كلام');
+      // Files on a text post would be dropped without a word: it goes back with the reason instead.
+      if (media.length) return fail('بوست الكلام ده عليه ملفات: شيلها أو غيّر شكل البوست');
+      published = await facebook.publishText(message);
+    } else if (post.postType === 'REEL' || post.postType === 'VIDEO') {
       if (!videos.length) return fail('البوست ده مفيهوش فيديو');
       const video = asUpload(videos[0]);
       published = post.postType === 'REEL' ? await facebook.publishReel(video, message) : await facebook.publishVideo(video, message);
@@ -107,7 +112,7 @@ export const handlePublish = async (api: Api, postId: string, env: Readonly<Reco
 
   // The files first: a run that dies before recording the post leaves it PUBLISHING, which returns to اليوم
   // with a warning to check the Page; one that died after recording it would leave its files unpublished.
-  const sent = (post.postType === 'REEL' || post.postType === 'VIDEO' ? videos.slice(0, 1) : photos).map((m) => m.id);
+  const sent = (post.postType === 'TEXT' ? [] : post.postType === 'REEL' || post.postType === 'VIDEO' ? videos.slice(0, 1) : photos).map((m) => m.id);
   // The post is live on the Page now: a failed flip is logged and never keeps it from being recorded.
   const flipError = await api
     .updateByValue('Media', 'Medias', sent.map((id) => ({ id, value: true })), () => ({ stage: 'PUBLISHED', visibility: 'PUBLIC' }))

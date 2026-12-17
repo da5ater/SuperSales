@@ -1,6 +1,7 @@
 // The post helper's decision (#99): a draft post ready for the Page. The row shows the files and their Facebook
 // problems, offers the caption to copy for the groups, and its approve publishes (moves the post to PUBLISHING;
-// the post-publish function does the rest). Edit opens the post, where Mohamed changes the caption.
+// the post-publish function does the rest). Edit opens the post, where Mohamed changes the caption. A text post
+// (the monthly market note, #111) has no files and is named by its own name, as it is about no listing.
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
 import { about, toPrice } from 'src/command-center/crm/labels';
 import { LISTING, MEDIA, POST } from 'src/ids';
@@ -11,6 +12,7 @@ import { STALE_PUBLISHING_MS } from 'src/posts/publish-run';
 
 type DraftRow = {
   id: string;
+  name: string | null;
   status: string;
   postType: string;
   caption: string | null;
@@ -23,7 +25,7 @@ type DraftMediaRow = { id: string; postId: string; kind: string; durationSeconds
 
 const SHAPE: Record<string, string> = { REEL: 'ريل', VIDEO: 'فيديو', PHOTO: 'صورة', CAROUSEL: 'صور' };
 
-const POST_FIELDS = 'id status postType caption publishError createdAt updatedAt listing { name askingPrice { amountMicros currencyCode } }';
+const POST_FIELDS = 'id name status postType caption publishError createdAt updatedAt listing { name askingPrice { amountMicros currencyCode } }';
 
 // A draft, or a publish that has been running long enough to have died.
 const staleFilter = (now: Date) =>
@@ -35,13 +37,15 @@ export const draftDetail = (post: Pick<DraftRow, 'postType' | 'status' | 'publis
   const videos = media.filter((m) => m.kind === 'VIDEO');
   const photos = media.filter((m) => m.kind === 'PHOTO');
   const shape =
-    post.postType === 'REEL' || post.postType === 'VIDEO'
+    post.postType === 'TEXT'
+      ? 'كلام بس'
+      : post.postType === 'REEL' || post.postType === 'VIDEO'
       ? `${SHAPE[post.postType]}${videos[0]?.durationSeconds ? ` ${videos[0].durationSeconds} ثانية` : ''}`
       : `${photos.length} ${photos.length === 1 ? 'صورة' : 'صور'}`;
   const issues = media.flatMap((m) => (m.specIssues ?? '').split('\n').filter((line) => line.trim() !== ''));
   return [
     shape,
-    ...(media.length === 0 ? ['مفيش ملفات'] : []),
+    ...(media.length === 0 && post.postType !== 'TEXT' ? ['مفيش ملفات'] : []),
     ...issues.map((issue) => `⚠️ ${issue}`),
     ...(post.status === 'PUBLISHING' ? ['⚠️ النشر وقف في النص: بص على الصفحة قبل ما تنشر تاني'] : []),
     ...(post.publishError ? [`❌ ${post.publishError}`] : []),
@@ -58,8 +62,11 @@ export const POSTS_DECISIONS: Record<'post.ready', DecisionSpec> = {
       // Checked here too, so a page that is not connected answers at the click and the post stays a draft.
       run: async (api, recordId, now) => {
         if (!facebookConfig(process.env)) return NOT_CONNECTED;
-        const media = await api.readAll<{ id: string }>('medias', 'id', `{ postId: { eq: ${JSON.stringify(recordId)} } }`);
-        if (!media.length) return 'البوست ده مفيهوش ملفات';
+        const [media, [post]] = await Promise.all([
+          api.readAll<{ id: string }>('medias', 'id', `{ postId: { eq: ${JSON.stringify(recordId)} } }`),
+          api.readWhereIn<{ postType: string }>('posts', 'postType', 'id', [recordId]),
+        ]);
+        if (!media.length && post?.postType !== 'TEXT') return 'البوست ده مفيهوش ملفات';
         // Only the status and the last error: a claim stamp is cleared where a post goes back to DRAFT, never here,
         // where a second click could wipe the stamp of a run already sending.
         const move = (status: string) =>
@@ -98,7 +105,7 @@ export const POSTS_DECISIONS: Record<'post.ready', DecisionSpec> = {
           recordId: post.id,
           // What he saw: the caption, the files and the last error; a stale publish is another version.
           version: `${post.status === 'PUBLISHING' ? 'stale-' : ''}${draftVersion(post.caption, own.map((m) => m.id), post.publishError)}`,
-          line: about('بوست جاهز للصفحة', post.listing?.name ?? ''),
+          line: about('بوست جاهز للصفحة', post.listing?.name ?? post.name ?? ''),
           detail: draftDetail(post, own),
           money: toPrice(post.listing?.askingPrice ?? null),
           // Waiting starts when the draft is made: a post left a day grows more urgent.

@@ -65,6 +65,39 @@ describe('handlePublish', () => {
     ]);
   });
 
+  it('posts a text post (the market note) to the feed with no files', async () => {
+    const { api, writes, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'TEXT', caption: 'نوت السوق' }, []);
+    const bodies: string[] = [];
+    const { graphFetch, graphCalls } = fakeNetwork((url) => (url.includes('/feed') ? { id: '42_7' } : { permalink_url: 'https://www.facebook.com/42/posts/7' }));
+    const spy = (async (input: string | URL, init?: RequestInit) => {
+      if (typeof init?.body === 'string' || init?.body instanceof URLSearchParams) bodies.push(String(init.body));
+      return graphFetch(input, init);
+    }) as typeof fetch;
+
+    expect(await handlePublish(api, 'post-1', ENV, spy)).toMatchObject({ outcome: 'published', media: 0 });
+    expect(graphCalls.filter((url) => url.endsWith('/photos'))).toHaveLength(0);
+    expect(graphCalls.some((url) => url.endsWith('/42/feed'))).toBe(true);
+    expect(bodies.join(' ')).not.toContain('attached_media');
+    expect(writes[0].data).toMatchObject({ status: 'PUBLISHED', externalPostId: '42_7' });
+    expect(mediaWrites).toEqual([]);
+  });
+
+  it('sends an empty text post back to a draft instead of posting nothing', async () => {
+    const { api, writes } = fakeApi({ status: 'PUBLISHING', postType: 'TEXT', caption: '  ' }, []);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed', reason: 'البوست ده مفيهوش كلام' });
+    expect(graphCalls).toEqual([]);
+    expect(writes[0].data).toMatchObject({ status: 'DRAFT', publishError: 'البوست ده مفيهوش كلام' });
+  });
+
+  it('sends a text post with files on it back to a draft rather than dropping the files', async () => {
+    const { api, writes } = fakeApi({ status: 'PUBLISHING', postType: 'TEXT', caption: 'نوت السوق' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([]);
+    expect(writes[0].data).toMatchObject({ status: 'DRAFT', publishError: 'بوست الكلام ده عليه ملفات: شيلها أو غيّر شكل البوست' });
+  });
+
   it('sends a reel with its size', async () => {
     const { api } = fakeApi({ status: 'PUBLISHING', postType: 'REEL' }, [{ id: 'v1', kind: 'VIDEO' }]);
     const sizes: string[] = [];

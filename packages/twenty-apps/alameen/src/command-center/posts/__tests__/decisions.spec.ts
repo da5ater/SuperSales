@@ -9,9 +9,10 @@ const NOW = new Date('2026-12-10T12:00:00Z');
 
 // The post as approve reads it (a draft, or a publish stale or still running) and every status it writes.
 // `taken`: another click already moved the stale post, so the guarded move back to DRAFT finds nothing.
-const fakeApi = (status: string, stale: boolean, media = [{ id: 'm1' }], taken = false) => {
+const fakeApi = (status: string, stale: boolean, media = [{ id: 'm1' }], taken = false, postType = 'PHOTO') => {
   const moves: string[] = [];
   const api = {
+    readWhereIn: vi.fn(async () => [{ postType }]),
     readAll: vi.fn(async (object: string) =>
       object === 'medias' ? media : status === 'DRAFT' || (status === 'PUBLISHING' && stale) ? [{ id: 'post-1', status, updatedAt: '2026-12-10T11:00:00Z' }] : [],
     ),
@@ -73,9 +74,21 @@ describe('post.ready approve', () => {
     vi.stubEnv('FB_PAGE_TOKEN', 'tok');
     expect(await approve(fakeApi('DRAFT', false, []).api, 'post-1', NOW)).toBe('البوست ده مفيهوش ملفات');
   });
+
+  it('publishes a text post (the market note) that has no files', async () => {
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    const { api, moves } = fakeApi('DRAFT', false, [], false, 'TEXT');
+    expect(await approve(api, 'post-1', NOW)).toBe(true);
+    expect(moves).toEqual(['PUBLISHING']);
+  });
 });
 
 describe('draftDetail', () => {
+  it('calls a text post كلام بس and does not warn that it has no files', () => {
+    expect(draftDetail({ postType: 'TEXT', status: 'DRAFT', publishError: null }, [])).toBe('كلام بس');
+  });
+
   it('lists the shape, every Facebook problem, a stale warning and the last error', () => {
     const detail = draftDetail({ postType: 'REEL', status: 'PUBLISHING', publishError: 'فيسبوك: x' }, [
       { id: 'v', postId: 'p', kind: 'VIDEO', durationSeconds: 30, specIssues: 'الفريمات 15 في الثانية: لازم من 24 لـ 60' },

@@ -2,7 +2,8 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { crm } from 'src/command-center/modules/crm.module';
 import { createApi, egpAmount, egpMoney, type Money } from 'src/jobs/api';
-import { planRollup, WINDOW_DAYS, type DealType, type PriceUnit } from 'src/jobs/market';
+import { planRollup, WINDOW_DAYS, type DealType } from 'src/jobs/market';
+import { readSalePrices } from 'src/jobs/market-read';
 import { trackedFunction } from 'src/running/track';
 
 // Nightly: each Area's median sale price per m² over the last 180 days (sightings and our own sales), then each Property's market
@@ -12,20 +13,8 @@ const handler = async () => {
   const api = createApi();
   const since = new Date(started - WINDOW_DAYS * 86_400_000).toISOString();
 
-  type OnProperty = { propertyId: string | null; property: { areaId: string | null; sizeM2: number | null } | null };
-  const [sightings, deals, areas, properties, listings] = await Promise.all([
-    api.readAll<{ dealType: DealType; source: string; priceUnit: PriceUnit; price: Money } & OnProperty>(
-      'sightings',
-      'dealType source propertyId priceUnit price { amountMicros currencyCode } property { areaId sizeM2 }',
-      // Only sightings on a Property: a group's propertyless sighting waits for #80's weighted estimate, and would
-      // otherwise swamp skippedSightings.
-      `{ seenAt: { gte: "${since}" }, propertyId: { is: NOT_NULL } }`,
-    ),
-    api.readAll<{ dealType: DealType; stage: string; soldPrice: Money } & OnProperty>(
-      'deals',
-      'dealType stage propertyId soldPrice { amountMicros currencyCode } property { areaId sizeM2 }',
-      `{ agreedAt: { gte: "${since}" } }`,
-    ),
+  const [{ sightings, deals }, areas, properties, listings] = await Promise.all([
+    readSalePrices(api, since),
     api.readAll<{ id: string; medianPricePerM2: Money }>('areas', 'id medianPricePerM2 { amountMicros currencyCode }'),
     api.readAll<{ id: string; areaId: string | null; sizeM2: number | null; marketEstimate: Money }>(
       'properties',
@@ -38,23 +27,8 @@ const handler = async () => {
   ]);
 
   const plan = planRollup({
-    sightings: sightings.map((s) => ({
-      dealType: s.dealType,
-      source: s.source,
-      propertyId: s.propertyId,
-      price: egpAmount(s.price),
-      unit: s.priceUnit,
-      areaId: s.property?.areaId ?? null,
-      sizeM2: s.property?.sizeM2 ?? null,
-    })),
-    deals: deals.map((d) => ({
-      dealType: d.dealType,
-      fellThrough: d.stage === 'FELL_THROUGH',
-      propertyId: d.propertyId,
-      price: egpAmount(d.soldPrice),
-      areaId: d.property?.areaId ?? null,
-      sizeM2: d.property?.sizeM2 ?? null,
-    })),
+    sightings,
+    deals,
     areas: areas.map((a) => ({ id: a.id, median: egpAmount(a.medianPricePerM2) })),
     properties: properties.map((p) => ({ id: p.id, areaId: p.areaId, sizeM2: p.sizeM2, estimate: egpAmount(p.marketEstimate) })),
     listings: listings.map((l) => ({

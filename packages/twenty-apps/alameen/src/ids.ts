@@ -294,6 +294,7 @@ export const LOGIC_FUNCTION = {
   funnelRates: uid('logicFunction.funnelRates'),
   monthlyTarget: uid('logicFunction.monthlyTarget'),
   postReport: uid('logicFunction.postReport'),
+  marketNote: uid('logicFunction.marketNote'),
 };
 
 // The القرارات front component on اليوم.
