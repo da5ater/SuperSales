@@ -2,7 +2,8 @@
 // records each reply, the WA_* variables point the app at it, and signed webhook bodies go to /s/realtor-line with no
 // Twenty token, as Meta sends them. Probe rows (two realtors, an owner, a buyer, an area, three flats, one wish) carry
 // the run's stamp and +2010999900 8x phones; slice 2's steps add a flat by text, which makes an owner (…84), a
-// property and a listing; slice 3's add another (owner …85) with two photos and a pin, which makes two media.
+// property and a listing; slice 3's add another (owner …85) with two photos and a pin, which makes two media; slice
+// 4's add one by voice note (owner …86) through a stand-in speech-to-text on the same fake server.
 // Cleanup destroys all of them, their matches and events, and puts the variables back.
 import { createHash, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -16,9 +17,9 @@ const SECRET = 'vfy-sec';
 const VERIFY_TOKEN = 'vfy-tok';
 const MASK = '********';
 const APP_URL = 'http://verify.local';
-const VARIABLES = ['WA_REALTOR_PHONE_NUMBER_ID', 'WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'WA_GRAPH_URL', 'APP_URL'];
-const SECRETS = ['WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN'];
-const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083', newOwner: '1099990084', mediaOwner: '1099990085' };
+const VARIABLES = ['WA_REALTOR_PHONE_NUMBER_ID', 'WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'WA_GRAPH_URL', 'APP_URL', 'VOICE_BASE_URL', 'VOICE_API_KEY', 'VOICE_MODEL'];
+const SECRETS = ['WA_ACCESS_TOKEN', 'WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'VOICE_API_KEY'];
+const PHONES = { ali: '1099990080', badr: '1099990081', owner: '1099990082', buyer: '1099990083', newOwner: '1099990084', mediaOwner: '1099990085', voiceOwner: '1099990086' };
 
 // A valid 1×1 PNG of one colour, so media-file can make its thumbnail and each run's photos have bytes of their own.
 const png = (red, green, blue) => {
@@ -42,24 +43,39 @@ const png = (red, green, blue) => {
   ]);
 };
 
-// Records every POST /<phoneNumberId>/messages, and serves the photos in `files` (media id → bytes) the way Graph
-// does: GET /<mediaId> gives a url, the url gives the bytes, both only with the line's token.
+// Records every POST /<phoneNumberId>/messages, and serves the photos in `files` and the voice notes in `voices`
+// (media id → bytes) the way Graph does: GET /<mediaId> gives a url, the url gives the bytes, both only with the
+// line's token. POST /v1/audio/transcriptions stands in for the speech-to-text service: a voice note's bytes are a
+// key of `said`, and it answers that text (500 for any other).
+const VOICE_MIME = 'audio/ogg; codecs=opus';
 const startFakeGraph = async () => {
   const sent = [];
   const files = new Map();
+  const voices = new Map();
+  const said = new Map();
+  const heard = [];
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
     req.on('end', () => {
+      if (req.method === 'POST' && req.url === '/v1/audio/transcriptions') {
+        const body = Buffer.concat(chunks).toString();
+        const key = [...said.keys()].find((bytes) => body.includes(bytes));
+        heard.push({ auth: req.headers.authorization, key });
+        const ok = key !== undefined && req.headers.authorization === 'Bearer vfy-voice' && body.includes('name="model"');
+        res.writeHead(ok ? 200 : 500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(ok ? { text: said.get(key) } : { error: { message: 'fake speech-to-text: no voice' } }));
+      }
       const lookup = req.method === 'GET' && req.url.match(/^\/(file\/)?(\d+)$/);
-      if (lookup && files.has(lookup[2]) && req.headers.authorization === 'Bearer vfy-acc') {
-        const bytes = files.get(lookup[2]);
+      const known = lookup && (files.get(lookup[2]) ?? voices.get(lookup[2]));
+      if (known && req.headers.authorization === 'Bearer vfy-acc') {
+        const mimeType = voices.has(lookup[2]) ? VOICE_MIME : 'image/png';
         if (lookup[1]) {
-          res.writeHead(200, { 'Content-Type': 'image/png' });
-          return res.end(bytes);
+          res.writeHead(200, { 'Content-Type': mimeType });
+          return res.end(known);
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ id: lookup[2], url: `http://127.0.0.1:${server.address().port}/file/${lookup[2]}`, mime_type: 'image/png', file_size: bytes.length }));
+        return res.end(JSON.stringify({ id: lookup[2], url: `http://127.0.0.1:${server.address().port}/file/${lookup[2]}`, mime_type: mimeType, file_size: known.length }));
       }
       const ok = req.method === 'POST' && req.url === `/${PHONE_NUMBER_ID}/messages`;
       if (ok) sent.push({ auth: req.headers.authorization, ...JSON.parse(Buffer.concat(chunks).toString()) });
@@ -68,7 +84,7 @@ const startFakeGraph = async () => {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, sent, files, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, sent, files, voices, said, heard, close: () => new Promise((resolve) => server.close(resolve)) };
 };
 
 export const realtorLineSteps = ({ SERVER, DEV }) => {
@@ -157,11 +173,11 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
   };
 
   const removeProbes = async () => {
-    const listings = ['cheapAli', 'cheapBadr', 'dear', 'added', 'withMedia'].map((k) => ids[k]).filter(Boolean);
-    const people = ['ali', 'badr', 'owner', 'buyer', 'addedOwner', 'mediaOwner'].map((k) => ids[k]).filter(Boolean);
+    const listings = ['cheapAli', 'cheapBadr', 'dear', 'added', 'withMedia', 'voiced'].map((k) => ids[k]).filter(Boolean);
+    const people = ['ali', 'badr', 'owner', 'buyer', 'addedOwner', 'mediaOwner', 'voiceOwner'].map((k) => ids[k]).filter(Boolean);
     const destroy = (plural, field, values) => (values.length ? gql(`mutation { destroy${plural}(filter: { ${field}: { in: ${JSON.stringify(values)} } }) { id } }`) : null);
     // Events first, while their person and listing links still point at the probes; again at the end for late ones.
-    const about = [...people, ...listings, ids.addedProperty, ids.withMediaProperty, ids.wish, ids.area, ...(ids.media ?? [])].filter(Boolean);
+    const about = [...people, ...listings, ids.addedProperty, ids.withMediaProperty, ids.voicedProperty, ids.wish, ids.area, ...(ids.media ?? [])].filter(Boolean);
     const destroyEvents = () =>
       about.length ? gql(`mutation { destroyOpsEvents(filter: { or: [${['subjectId', 'personId', 'listingId'].map((f) => `{ ${f}: { in: ${JSON.stringify(about)} } }`).join(', ')}] }) { id } }`) : null;
     try {
@@ -174,7 +190,7 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
       await destroy('Medias', 'id', ids.media ?? []);
       await destroy('Medias', 'checksum', ids.checksums ?? []);
       await destroy('Listings', 'id', listings);
-      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty', 'addedProperty', 'withMediaProperty'].map((k) => ids[k]).filter(Boolean));
+      await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty', 'addedProperty', 'withMediaProperty', 'voicedProperty'].map((k) => ids[k]).filter(Boolean));
       await destroy('People', 'id', people);
       await destroy('Areas', 'id', ids.area ? [ids.area] : []);
       await destroyEvents();
@@ -196,7 +212,17 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
         name: 'realtor-line-setup',
         async run() {
           made.graph = await startFakeGraph();
-          await setVariables({ WA_REALTOR_PHONE_NUMBER_ID: PHONE_NUMBER_ID, WA_ACCESS_TOKEN: 'vfy-acc', WA_APP_SECRET: SECRET, WA_VERIFY_TOKEN: VERIFY_TOKEN, WA_GRAPH_URL: made.graph.url, APP_URL });
+          await setVariables({
+            WA_REALTOR_PHONE_NUMBER_ID: PHONE_NUMBER_ID,
+            WA_ACCESS_TOKEN: 'vfy-acc',
+            WA_APP_SECRET: SECRET,
+            WA_VERIFY_TOKEN: VERIFY_TOKEN,
+            WA_GRAPH_URL: made.graph.url,
+            APP_URL,
+            VOICE_BASE_URL: `${made.graph.url}/v1`,
+            VOICE_API_KEY: 'vfy-voice',
+            VOICE_MODEL: 'fake-whisper',
+          });
           ids.area = await create('Area', { name: area });
           ids.ali = await person('ali', { brokerStatus: 'OUR_REALTOR' });
           ids.badr = await person('badr', { brokerStatus: 'OUR_REALTOR' });
@@ -338,10 +364,40 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
         },
       },
       {
+        // Slice 4: a voice note opens the flat, text adds the rest, a voice "تمام" publishes; every voice reply starts
+        // with what was heard. A voice note the service cannot hear asks for it again.
+        name: 'realtor-line-voice',
+        async run() {
+          const voice = (key, text) => {
+            const id = `${run}${key}`.slice(-12);
+            const bytes = `vfy-voice-${run}-${key}`;
+            made.graph.voices.set(id, Buffer.from(bytes));
+            if (text) made.graph.said.set(bytes, text);
+            return { type: 'audio', audio: { id, mime_type: VOICE_MIME, voice: true } };
+          };
+          const opener = `عندي شقة للبيع في ${area} ١٥٠م ٢ أوض`;
+          const opened = await say(voice('7', opener), 'voice1');
+          if (!opened.startsWith(`سمعت: «${opener}»`) || !opened.includes('فاضل: ')) throw new Error(`a voice note answered: ${opened}`);
+          await say('الدور التاني لوكس مرخصة', 'voice2');
+          await say('ب ٣ مليون', 'voice3');
+          const card = await say(`المالك ${NEW_OWNER} ٠${PHONES.voiceOwner}`, 'voice4');
+          if (!card.includes('ملخص العرض')) throw new Error(`the card reads: ${card}`);
+          const done = await say(voice('8', 'تمام'), 'voice5');
+          ids.voiced = linkedListing(done);
+          if (!done.includes('نزلت العرض') || !ids.voiced) throw new Error(`a voice تمام answered: ${done}`);
+          const listing = (await gql(`{ listings(filter: { id: { eq: "${ids.voiced}" } }) { edges { node { status sourcedById ownerId propertyId } } } }`)).listings.edges[0]?.node;
+          if (listing) Object.assign(ids, { voiceOwner: listing.ownerId, voicedProperty: listing.propertyId });
+          if (listing?.status !== 'AVAILABLE' || listing.sourcedById !== ids.ali) throw new Error(`the voiced listing reads ${JSON.stringify(listing)}`);
+          if (made.graph.heard.some((call) => call.auth !== 'Bearer vfy-voice')) throw new Error(`the speech-to-text got ${JSON.stringify(made.graph.heard)}`);
+          const unheard = await say(voice('9', null), 'voice6');
+          if (unheard !== 'مسمعتش الرسالة الصوتية كويس. ابعتها تاني أو اكتبها.') throw new Error(`an unheard voice note answered: ${unheard}`);
+        },
+      },
+      {
         name: 'cleanup-realtor-line',
         async run() {
-          const people = [ids.ali, ids.badr, ids.addedOwner, ids.mediaOwner].filter(Boolean);
-          const listings = [ids.added, ids.withMedia].filter(Boolean);
+          const people = [ids.ali, ids.badr, ids.addedOwner, ids.mediaOwner, ids.voiceOwner].filter(Boolean);
+          const listings = [ids.added, ids.withMedia, ids.voiced].filter(Boolean);
           await removeProbes();
           const left = (await gql(`{ people(filter: { id: { in: ${JSON.stringify(people)} } }) { edges { node { id } } } }`)).people.edges;
           if (left.length) throw new Error('probe people are left after cleanup');

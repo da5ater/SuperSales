@@ -80,6 +80,14 @@ const twenty = () => {
 };
 
 const ENV: Env = { WA_REALTOR_PHONE_NUMBER_ID: '555', WA_ACCESS_TOKEN: 'secret-token', WA_GRAPH_URL: 'http://127.0.0.1:9', APP_URL: 'https://crm.example.com' };
+const VOICE_ENV: Env = { ...ENV, VOICE_BASE_URL: 'http://127.0.0.1:9/v1', VOICE_API_KEY: 'voice-key', VOICE_MODEL: 'whisper-1' };
+
+// What the fake speech-to-text hears in each voice note, by media id; a voice note not listed answers 500.
+const TRANSCRIPTS: Record<string, string> = {
+  '801': 'عندي شقة للبيع في وسط البلد ٢٠٠م ٤ أوض',
+  '802': 'عندنا شقة ٣ أوض تحت ٢ مليون؟',
+  '803': 'تمام',
+};
 
 // The line with a fake Twenty, an event table keyed by id, and a fake Graph API.
 const line = (env: Env = ENV) => {
@@ -87,13 +95,22 @@ const line = (env: Env = ENV) => {
   const events = new Map<string, OpsEventRow>();
   const sent: { url: string; to: string; body: string; auth: string }[] = [];
   const downloads: { url: string; auth: string }[] = [];
+  const heard: { auth: string; model: unknown; language: unknown; name: string; type: string }[] = [];
   const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
     const auth = (init.headers as Record<string, string>).Authorization;
+    if (url === 'http://127.0.0.1:9/v1/audio/transcriptions') {
+      const form = init.body as FormData;
+      const file = form.get('file') as File;
+      heard.push({ auth, model: form.get('model'), language: form.get('language'), name: file.name, type: file.type });
+      const said = TRANSCRIPTS[(await file.text()).replace('bytes of ', '')];
+      return said === undefined ? new Response('{}', { status: 500 }) : Response.json({ text: said });
+    }
     // Graph's media lookup, then the file it points at: each media id's bytes are its own, so no two collide.
     const lookup = url.match(/^http:\/\/127\.0\.0\.1:9\/(\d+)$/);
     if (lookup) {
       if (lookup[1] === '404') return new Response('{}', { status: 404 });
-      return Response.json({ id: lookup[1], url: `http://127.0.0.1:9/file/${lookup[1]}`, mime_type: lookup[1].startsWith('7') ? 'video/mp4' : 'image/jpeg', file_size: 4 });
+      const mimeType = lookup[1].startsWith('7') ? 'video/mp4' : lookup[1].startsWith('8') ? 'audio/ogg; codecs=opus' : 'image/jpeg';
+      return Response.json({ id: lookup[1], url: `http://127.0.0.1:9/file/${lookup[1]}`, mime_type: mimeType, file_size: 4 });
     }
     if (url.startsWith('http://127.0.0.1:9/file/')) {
       downloads.push({ url, auth });
@@ -121,7 +138,7 @@ const line = (env: Env = ENV) => {
     );
   const ask = (text: string, from = '201099990081', messageId = `wamid.${text.length}${from}`, numberId = '555') =>
     post({ type: 'text', text: { body: text } }, messageId, from, numberId);
-  return { ask, post, sent, downloads, events, reads, tables, api };
+  return { ask, post, sent, downloads, heard, events, reads, tables, api };
 };
 
 const last = <TItem>(items: readonly TItem[]): TItem => items[items.length - 1];
@@ -375,6 +392,73 @@ describe('photos, video and a pin on the line', () => {
     await ask('المالك ٠1099990085', '201099990081', 'wamid.t3');
     await ask('تمام', '201099990081', 'wamid.t4');
     expect(tables.medias[0].listingId).toBe(CHEAP_A);
+  });
+});
+
+// Slice 4: a voice note is transcribed and read as the text it said.
+describe('voice notes on the line', () => {
+  const voice = (mediaId: string) => ({ type: 'audio', audio: { id: mediaId, mime_type: 'audio/ogg; codecs=opus', voice: true } });
+  const photo = (mediaId: string) => ({ type: 'image', image: { id: mediaId, mime_type: 'image/jpeg' } });
+
+  it('ends a scripted chat of a voice note, Arabic text and 5 photos in a ready listing, the photos internal', async () => {
+    const { ask, post, sent, events, tables, heard } = line(VOICE_ENV);
+    expect((await post(voice('801'), 'wamid.v1')).answered).toBe(1);
+    expect(sent[0].body.startsWith(`سمعت: «${TRANSCRIPTS['801']}»\n`)).toBe(true);
+    expect(sent[0].body).toContain('فاضل: ');
+    expect([...events.values()][0].payload).toMatchObject({ step: 'opened', draftId: 'wamid.v1', voice: true, delta: { propertyType: 'APARTMENT', sizeM2: 200, rooms: 4 } });
+    // The key and the model go to the service, with the file named for its format.
+    expect(heard).toEqual([{ auth: 'Bearer voice-key', model: 'whisper-1', language: 'ar', name: 'voice.ogg', type: 'audio/ogg; codecs=opus' }]);
+
+    for (const n of [1, 2, 3, 4, 5]) await post(photo(`10${n}`), `wamid.vp${n}`);
+    await ask('الدور التاني لوكس مرخصة ب ٣ مليون', '201099990081', 'wamid.v2');
+    await ask('المالك سامي تجربة ٠1099990085', '201099990081', 'wamid.v3');
+    expect(last(sent).body).toContain('• الصور: 5');
+    // تمام said by voice publishes too.
+    await post(voice('803'), 'wamid.v4');
+    expect(last(sent).body).toContain('نزلت العرض');
+
+    const ids = draftRecordIds('wamid.v1');
+    expect(tables.listings.find((row) => row.id === ids.listing)).toMatchObject({ sourcedById: ALI, status: 'AVAILABLE', ownerId: ids.owner });
+    expect(tables.medias).toHaveLength(5);
+    for (const media of tables.medias) expect(media).toMatchObject({ kind: 'PHOTO', visibility: 'INTERNAL', listingId: ids.listing });
+  });
+
+  it('answers a question asked by voice, and keeps the transcript on its event', async () => {
+    const { post, sent, events } = line(VOICE_ENV);
+    await post(voice('802'), 'wamid.v5');
+    expect(sent[0].body).toContain(`https://crm.example.com/object/listing/${CHEAP_A}`);
+    expect(sent[0].body.startsWith('سمعت: «')).toBe(true);
+    expect([...events.values()][0]).toMatchObject({ eventType: 'realtor.asked', payload: { kind: 'listings', question: TRANSCRIPTS['802'], voice: 'heard', answered: true } });
+  });
+
+  it('asks for text when voice is not set up or not heard, once per message, and logs no key', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const off = line();
+    await off.post(voice('801'), 'wamid.v6');
+    expect(off.sent[0].body).toBe('الرسايل الصوتية لسه مش شغالة على الخط. اكتبها كتابة لو سمحت.');
+    expect(off.heard).toHaveLength(0);
+
+    const { post, sent, events } = line(VOICE_ENV);
+    // 899 has no transcript: the service answers 500. 404 never downloads.
+    for (const [mediaId, messageId] of [['899', 'wamid.v7'], ['404', 'wamid.v8']]) {
+      await post(voice(mediaId), messageId);
+      expect(last(sent).body).toBe('مسمعتش الرسالة الصوتية كويس. ابعتها تاني أو اكتبها.');
+    }
+    expect([...events.values()].map((event) => event.payload)).toEqual([
+      expect.objectContaining({ messageId: 'wamid.v7', question: '', answered: false, voice: 'unheard' }),
+      expect.objectContaining({ messageId: 'wamid.v8', question: '', answered: false, voice: 'unheard' }),
+    ]);
+    expect(await post(voice('899'), 'wamid.v7')).toEqual({ ok: true, answered: 0, skipped: 1 });
+    expect(sent).toHaveLength(2);
+    expect(String(error.mock.calls)).not.toMatch(/voice-key|secret-token/);
+    error.mockRestore();
+  });
+
+  it('never sends the key to a plain-http service off this machine', async () => {
+    const { post, sent, heard } = line({ ...VOICE_ENV, VOICE_BASE_URL: 'http://stt.example.com/v1' });
+    await post(voice('801'), 'wamid.v9');
+    expect(heard).toHaveLength(0);
+    expect(sent[0].body).toContain('مش شغالة');
   });
 });
 
