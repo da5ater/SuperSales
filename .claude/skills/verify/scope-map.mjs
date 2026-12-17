@@ -174,6 +174,7 @@ export const RULES = [
   row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU, RN, HL], 'the queue; جديد, شغال دلوقتي and صحة الأقسام import its wording'),
   row(`${SRC}/media/**`, [LM, PS], 'media files and the gallery'),
   row(`${SRC}/posts/channels.ts`, [RP, PS, LM, DC], 'post channel labels, read by the post object and the per-post report'),
+  row(`${SRC}/posts/{facebook,multipart}.ts`, [PS, LM, DC, 'connections'], 'the post helper; الاتصالات reads the page settings through facebookConfig'),
   row(`${SRC}/posts/**`, [PS, LM, DC], 'the post helper'),
   row(`${SRC}/pulse/**`, [PU, RN, HL], 'النبض and جديد; شغال دلوقتي and صحة الأقسام import the live feed and the user lookup'),
   // Every tracked job imports the tracker.
@@ -183,8 +184,8 @@ export const RULES = [
   row(`${SRC}/command-center/jobs.ts`, [ALL], 'the job and switch lookup every tracked job imports'),
   row(`${SRC}/command-center/processes.ts`, [RN], 'the jobs check'),
   row(`${SRC}/vivia/**`, [LM, DC, PS, SG], 'what Vivia answers from'),
-  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC], 'every front component imports it'),
-  row(`${SRC}/front-components/serialized-value.ts`, [OC], "reads an input's value from the sandbox's events"),
+  row(`${SRC}/front-components/app-route.ts`, [LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
+  row(`${SRC}/front-components/serialized-value.ts`, [OC, 'connections'], "reads an input's value from the sandbox's events"),
   row(`${SRC}/fields/property-types.ts`, [L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
@@ -284,6 +285,7 @@ export const RULES = [
   row(`${SRC}/navigation-menu-items/{people,tasks,today}.navigation-menu-item.ts`, [O, 'people', DC], 'the menu'),
   row(`${SRC}/navigation-menu-items/{proposals,wishes}.navigation-menu-item.ts`, [O, OF, LD], 'the menu'),
   row(`${SRC}/navigation-menu-items/variables.navigation-menu-item.ts`, [O, VR], 'the menu'),
+  row(`${SRC}/navigation-menu-items/connections.navigation-menu-item.ts`, [O, 'connections'], 'the menu'),
 ];
 
 // A step module's own `scope` rows (groups.mjs): files that can affect its group, added to what the rows above give.

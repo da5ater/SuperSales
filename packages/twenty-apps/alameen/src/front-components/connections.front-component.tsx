@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { defineFrontComponent } from 'twenty-sdk/define';
+import { enqueueSnackbar } from 'twenty-sdk/front-component';
+
+import { callRoute } from 'src/front-components/app-route';
+import { readSerializedValue } from 'src/front-components/serialized-value';
+import { type AccountKey, type Connection, type ConnectionState } from 'src/connections/connections';
+import { CONNECTIONS_FRONT_COMPONENT } from 'src/ids';
+
+// الاتصالات (#148): one card per outside account, each with its state, checked live when the page opens and on
+// اتأكد تاني. The AI card connects from here: the key is pasted once, tried, then saved. Meta's sign-in and the
+// Vivia session come in the next steps; until then their cards say so.
+
+type Status = { now: string; canConnect: boolean; accounts: Connection[] };
+type AiForm = { baseUrl: string; apiKey: string; model: string };
+
+const EMPTY_FORM: AiForm = { baseUrl: '', apiKey: '', model: '' };
+const SAVED_STANDS_MS = 15_000;
+
+const TITLE: Record<AccountKey, { title: string; what: string }> = {
+  meta: { title: 'Meta (فيسبوك)', what: 'الصفحة والإعلانات وإنستجرام وواتساب' },
+  vivia: { title: 'بروفايل فيفيا', what: 'الحساب الشخصي اللي بيتابع الجروبات' },
+  ai: { title: 'الذكاء الاصطناعي', what: 'بيفرز بوستات الجروبات' },
+};
+
+const CHIP: Record<ConnectionState, { color: string; background: string }> = {
+  connected: { color: '#166534', background: '#dcfce7' },
+  expiring: { color: '#92400e', background: '#fef3c7' },
+  reconnect: { color: '#991b1b', background: '#fee2e2' },
+  missing: { color: '#374151', background: '#e5e7eb' },
+  later: { color: '#6b7280', background: '#f3f4f6' },
+};
+
+const chipText = (connection: Connection) =>
+  ({
+    connected: 'متوصل',
+    expiring: `بيخلص بعد ${connection.daysLeft} يوم`,
+    reconnect: 'محتاج توصيل تاني',
+    missing: 'مش متوصل',
+    later: 'لسه',
+  })[connection.state];
+
+const styles = {
+  root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxSizing: 'border-box', width: '100%' },
+  cards: { display: 'flex', gap: 10, flexWrap: 'wrap' },
+  card: { display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 260px', maxWidth: 420, padding: 10, borderRadius: 8, border: '1px solid #e5e5e5', background: '#fff', textAlign: 'right' },
+  head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  title: { fontWeight: 600, fontSize: 14 },
+  chip: { fontSize: 12, padding: '1px 8px', borderRadius: 10, fontWeight: 600 },
+  muted: { fontSize: 12, color: '#6b7280' },
+  field: { display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12 },
+  input: { font: 'inherit', fontSize: 13, padding: '4px 6px', borderRadius: 6, border: '1px solid #d1d5db' },
+  row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  button: { font: 'inherit', fontSize: 12, padding: '3px 12px', borderRadius: 6, border: '1px solid #9ca3af', background: '#fff', cursor: 'pointer' },
+  primary: { font: 'inherit', fontSize: 12, padding: '3px 12px', borderRadius: 6, border: '1px solid #2563eb', background: '#2563eb', color: '#fff', cursor: 'pointer' },
+} as const;
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const Connections = () => {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [form, setForm] = useState<AiForm>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const latestLoad = useRef(0);
+  // The AI card's state from a save. Twenty serves the old variables for about 10 s after it, so a check in that
+  // window would still read the old key; the saved state stands until then.
+  const saved = useRef<{ at: number; account: Connection } | null>(null);
+
+  const load = useCallback(async () => {
+    const loadId = ++latestLoad.current;
+    setChecking(true);
+    try {
+      const answer = await callRoute<Status>('/connections', {});
+      if (loadId !== latestLoad.current) return;
+      const fresh = saved.current && Date.now() - saved.current.at < SAVED_STANDS_MS ? saved.current.account : null;
+      setStatus(fresh ? { ...answer, accounts: answer.accounts.map((account) => (account.account === fresh.account ? fresh : account)) } : answer);
+    } catch (error) {
+      enqueueSnackbar({ message: `مقدرتش أتأكد من الاتصالات: ${errorText(error)}`, variant: 'error' });
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const change = (field: keyof AiForm) => (event: unknown) => {
+    const value = readSerializedValue(event);
+    if (typeof value === 'string') setForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const connectAi = async () => {
+    setSaving(true);
+    try {
+      const answer = await callRoute<{ ok: true; account: Connection } | { ok: false; reason: string }>('/connections/ai', form);
+      if (!answer.ok) {
+        enqueueSnackbar({ message: answer.reason, variant: 'warning' });
+        return;
+      }
+      // A check that started before the save answers about the old key: it is dropped.
+      latestLoad.current++;
+      saved.current = { at: Date.now(), account: answer.account };
+      // The key leaves the page as soon as it is saved.
+      setForm(EMPTY_FORM);
+      setAiOpen(false);
+      setStatus((current) => current && { ...current, accounts: current.accounts.map((account) => (account.account === 'ai' ? answer.account : account)) });
+      enqueueSnackbar({ message: 'الذكاء الاصطناعي اتوصل', variant: 'success' });
+    } catch (error) {
+      enqueueSnackbar({ message: `مقدرتش أوصّل: ${errorText(error)}`, variant: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const input = (field: keyof AiForm, label: string, placeholder: string, secret = false) => (
+    <label style={styles.field}>
+      <span>{label}</span>
+      <input
+        style={styles.input}
+        data-testid={`connections-ai-${field}`}
+        type={secret ? 'password' : 'text'}
+        dir="ltr"
+        autoComplete="off"
+        placeholder={placeholder}
+        value={form[field]}
+        onChange={change(field)}
+        onInput={change(field)}
+      />
+    </label>
+  );
+
+  const action = (connection: Connection) => {
+    if (connection.account === 'meta') return (
+        <span style={styles.muted}>
+          زرار <bdi>Continue with Facebook</bdi> جاي في الخطوة الجاية
+        </span>
+      );
+    if (connection.account !== 'ai') return null;
+    if (!status?.canConnect) return <span style={styles.muted}>التوصيل لصاحب الحساب بس</span>;
+    if (!aiOpen) {
+      return (
+        <div style={styles.row}>
+          <button type="button" style={styles.primary} data-testid="connections-ai-open" onClick={() => setAiOpen(true)}>
+            {connection.state === 'missing' ? 'وصّل' : 'وصّل تاني'}
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {input('baseUrl', 'العنوان', 'https://api.openai.com/v1')}
+        {input('apiKey', 'المفتاح', 'sk-…', true)}
+        {input('model', 'الموديل', 'gpt-4o-mini')}
+        <div style={styles.row}>
+          <button type="button" style={styles.primary} data-testid="connections-ai-save" disabled={saving} onClick={() => void connectAi()}>
+            {saving ? 'بجرّب…' : 'جرّب واحفظ'}
+          </button>
+          <button
+            type="button"
+            style={styles.button}
+            onClick={() => {
+              setAiOpen(false);
+              setForm(EMPTY_FORM);
+            }}
+          >
+            إلغاء
+          </button>
+        </div>
+        <span style={styles.muted}>المفتاح بيتجرب الأول، ومبيتحفظش إلا لو اشتغل. بيتحفظ متشفر.</span>
+      </div>
+    );
+  };
+
+  return (
+    <div style={styles.root} data-testid="connections">
+      <div style={styles.row}>
+        <span style={styles.muted}>{checking ? 'بتأكد…' : 'كل حساب بيتوصل مرة واحدة، والسيستم بيستخدمه من بعدها.'}</span>
+        <button type="button" style={styles.button} data-testid="connections-recheck" disabled={checking} onClick={() => void load()}>
+          اتأكد تاني
+        </button>
+      </div>
+      <div style={styles.cards}>
+        {(status?.accounts ?? []).map((connection) => (
+          <div key={connection.account} style={styles.card} data-testid={`connection-${connection.account}`}>
+            <div style={styles.head}>
+              <span style={styles.title}>{TITLE[connection.account].title}</span>
+              <span style={{ ...styles.chip, ...CHIP[connection.state] }} data-testid={`connection-state-${connection.account}`}>
+                {chipText(connection)}
+              </span>
+            </div>
+            <span style={styles.muted}>{TITLE[connection.account].what}</span>
+            {connection.detail ? (
+              <span style={{ fontSize: 12 }} data-testid={`connection-detail-${connection.account}`}>
+                <bdi>{connection.detail}</bdi>
+              </span>
+            ) : null}
+            {action(connection)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export default defineFrontComponent({
+  universalIdentifier: CONNECTIONS_FRONT_COMPONENT,
+  name: 'connections-front-component',
+  description: 'الاتصالات: one card per outside account, with its state and its Connect',
+  component: Connections,
+});
