@@ -17,6 +17,21 @@ die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
 ensure_dirs() { mkdir -p "$TMPDIR" "$RUN_DIR"; }
 
+# A fresh stack fails some first calls in two ways that pass a minute later: the dev API key's limit of 100
+# requests a minute ("Limit reached", LIMIT_REACHED) and a just-minted key not accepted yet (INVALID_AUTH_CONTEXT).
+# retry_transient <what> <stderr file> <command...> runs the command with its stderr in the file and, only on one of
+# those two, waits once and runs it again; any other failure returns at once. stdout passes through untouched.
+retry_transient() {
+  local what="$1" err="$2" wait reason; shift 2
+  "$@" 2>"$err" && return 0
+  if grep -q 'Limit reached (\|LIMIT_REACHED' "$err"; then wait=65; reason="hit the API's requests-a-minute limit"
+  elif grep -q 'INVALID_AUTH_CONTEXT\|Invalid auth context' "$err"; then wait=30; reason="got Invalid auth context (a new key not accepted yet)"
+  else return 1; fi
+  log "$what $reason; waiting ${wait}s, then trying once more" >&2
+  sleep "$wait"
+  "$@" 2>"$err"
+}
+
 create_env() {
   [ -f "$DEV_DIR/.env" ] && return 0
   local secret; secret="$(openssl rand -hex 24)" || die "openssl is required to generate APP_SECRET"

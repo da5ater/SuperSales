@@ -282,7 +282,9 @@ else
 fi
 # Twenty's sample workflow goes here, not in make-it-ours: the app role does not hold WORKFLOWS.
 for id in $(sql "select w.id from core.workspace w where $LIVE order by w.id"); do
-  did="$(trash_sample_workflow "$id" "$(ws_token "$id" mint)")" || die "trashing the sample workflow failed on workspace $id"
+  token="$(ws_token "$id" mint)"
+  did="$(retry_transient "trashing the sample workflow on workspace $id" "$RUN_DIR/trash-workflow.log" trash_sample_workflow "$id" "$token")" \
+    || { cat "$RUN_DIR/trash-workflow.log" >&2; die "trashing the sample workflow failed on workspace $id"; }
   [ -z "$did" ] || log "workspace $id: $did"
 done
 # An install runs make-it-ours, but a change made by hand afterwards stays until the next version: fix it here.
