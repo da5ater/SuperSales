@@ -21,12 +21,20 @@ const TIMELINE_ACTIVITY_READ_OPERATIONS = new Set<CommonQueryNames>([
 
 const PROPERTIES_FIELD_NAME = 'properties';
 
+const PROTECTED_FIELD_NAMES = [
+  PROPERTIES_FIELD_NAME,
+  'name',
+  'linkedObjectMetadataId',
+];
+
 // timelineActivity is a system object, so every role may write it. Its
 // properties hold the before/after values of fields the role may not read:
-// a read strips them, but a write answers with the raw row. A role may still
-// move history rows (an app merging people re-points them to the kept
-// record), so only a write that asks for properties back, or sets them, is
-// refused.
+// a read strips them, using the row's name (or linkedObjectMetadataId) to
+// pick whose field permissions apply, but a write answers with the raw row.
+// A role may still move history rows to another record (the alameen app's
+// person merge re-points them through the API), so a write is refused only
+// when it asks for properties back, sets properties or the columns that
+// pick the permissions, or merges rows (which mixes those columns).
 export const validateTimelineActivityOperationIsPermittedOrThrow = ({
   flatObjectMetadata,
   operationName,
@@ -50,11 +58,16 @@ export const validateTimelineActivityOperationIsPermittedOrThrow = ({
   }
 
   const selectsProperties = isDefined(selectedFields?.[PROPERTIES_FIELD_NAME]);
-  const setsProperties = [data]
+  const setsProtectedField = [data]
     .flat()
-    .some((record) => isDefined(record) && PROPERTIES_FIELD_NAME in record);
+    .some(
+      (record) =>
+        isDefined(record) &&
+        PROTECTED_FIELD_NAMES.some((fieldName) => fieldName in record),
+    );
+  const mergesRows = operationName === CommonQueryNames.MERGE_MANY;
 
-  if (!selectsProperties && !setsProperties) {
+  if (!selectsProperties && !setsProtectedField && !mergesRows) {
     return;
   }
 
