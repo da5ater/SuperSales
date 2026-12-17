@@ -40,8 +40,10 @@ const cairoDay = (now) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'numeric', day: 'numeric' })
     .formatToParts(now).map((part) => [part.type, Number(part.value)]));
   const midnight = (day) => {
+    // read the offset again at the first answer, like src/jobs/monthly-target.ts, for the summer-time change day
     const guess = Date.UTC(p.year, p.month - 1, day);
-    return new Date(guess - (cairoWall(guess).asUtc - guess)).toISOString();
+    const first = guess - (cairoWall(guess).asUtc - guess);
+    return new Date(guess - (cairoWall(first).asUtc - first)).toISOString();
   };
   return { start: midnight(p.day), end: midnight(p.day + 1) };
 };

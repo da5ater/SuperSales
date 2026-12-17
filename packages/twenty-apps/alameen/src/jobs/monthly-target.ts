@@ -34,9 +34,12 @@ const wallClock = (instant: number) => {
 
 // Midnight Cairo time on the 1st of (year, month), as a UTC instant. The offset is read at the guess itself, so a
 // month that starts inside summer time gets the summer offset.
+// The offset is read twice: first at the guess, then at the first answer, so a day that starts at a summer-time
+// change (Egypt moves at midnight) gets the offset in force at its own midnight.
 const cairoMidnight = (year: number, month: number, day: number) => {
   const guess = Date.UTC(year, month - 1, day);
-  return guess - (wallClock(guess).asUtc - guess);
+  const first = guess - (wallClock(guess).asUtc - guess);
+  return guess - (wallClock(first).asUtc - first);
 };
 const cairoMonthStart = (year: number, month: number) => cairoMidnight(year, month, 1);
 
@@ -154,6 +157,10 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
   const monthClose = closeRate(input.monthOutcomes);
   const todayClose = closeRate(input.todayOutcomes);
   const plan = targetPlan(target, input);
+  // The quota divides by the plan as it stood this morning: today's calls change the rates the plan uses, and the
+  // number must not move while today's calls come in.
+  const morning = Object.fromEntries(Object.entries(input.outcomes).map(([outcome, count]) => [outcome, Math.max(0, count - (input.todayOutcomes[outcome] ?? 0))]));
+  const morningPlan = targetPlan(target, { ...input, outcomes: morning });
   const collected = input.monthCollected;
   const pace = target === null ? null : (target * month.day) / month.days;
   const daysLeft = Math.max(1, month.days - month.day + 1);
@@ -174,8 +181,8 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
       daysLeft,
       gap: target === null ? null : Math.max(0, target - collected),
       behind: pace === null ? null : pace - collected,
-      booked: perDay(plan.bookedNeeded, monthClose.won, todayClose.won, daysLeft),
-      decided: perDay(plan.decidedNeeded, monthClose.decided, todayClose.decided, daysLeft),
+      booked: perDay(morningPlan.bookedNeeded, monthClose.won, todayClose.won, daysLeft),
+      decided: perDay(morningPlan.decidedNeeded, monthClose.decided, todayClose.decided, daysLeft),
     },
   };
 };
