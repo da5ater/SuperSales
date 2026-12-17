@@ -3,3 +3,4 @@
 2026-12-17T12:37:20Z	autopilot-b18-slice-4	design	start		cloud	claude-code		
 2026-12-17T12:37:22Z	autopilot-b18-slice-4	decision	point		cloud	claude-code		Keep the voice note file as a Media?|No: transcribe it and use the transcript; the audio is not stored|0
 2026-12-17T12:37:28Z	autopilot-b18-slice-4	decision	point		cloud	claude-code		Which speech-to-text service?|Any OpenAI-compatible /audio/transcriptions (Whisper, Groq) via VOICE_BASE_URL, VOICE_API_KEY, VOICE_MODEL|0
+2026-12-17T12:37:33Z	autopilot-b18-slice-4	design	end		cloud	claude-code		
