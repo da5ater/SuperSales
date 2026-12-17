@@ -274,8 +274,9 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const expected = Math.round(((sums.sumBuyerExpectedAmountMicros ?? 0) + (sums.sumSellerExpectedAmountMicros ?? 0)) / 1e6);
         const rows = page.getByTestId('monthly-target-months').locator('tbody tr');
         const first = (await rows.first().locator('td').allInnerTexts()).map((t) => t.trim());
-        const want = [first[0], String(deals), `${expected.toLocaleString('en-US')} ج`, `${collected.toLocaleString('en-US')} ج`];
-        if (!/^\d{4}-\d{2}$/.test(first[0]) || first.join('|') !== want.join('|')) {
+        const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
+        const want = [thisMonth, String(deals), `${expected.toLocaleString('en-US')} ج`, `${collected.toLocaleString('en-US')} ج`];
+        if (first.join('|') !== want.join('|')) {
           throw new Error(`شهر بشهر's first row reads ${JSON.stringify(first)}; the API gives ${JSON.stringify(want)}`);
         }
         await shot(page, 'reports-monthly-target');

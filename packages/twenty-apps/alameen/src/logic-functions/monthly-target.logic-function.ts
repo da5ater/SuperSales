@@ -3,7 +3,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 import { CALL, DEAL, DEAL_PAYMENT, LOGIC_FUNCTION } from 'src/ids';
 import { createApi, egpAmount, type Money } from 'src/jobs/api';
 import { countsFromGroups, type GroupRow, groupByQuery } from 'src/jobs/funnel-rates';
-import { cairoMonth, COMMISSION_PURPOSES, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
+import { cairoMonth, COMMISSION_PURPOSES, historyStart, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
 import { mayRead, readViewerAccess } from 'src/roles/viewer';
 
 const OBJECTS = [DEAL.object, DEAL_PAYMENT.object, CALL.object];
@@ -34,8 +34,9 @@ const handler = async () => {
   const [deals, allDeals, payments, outcomes, monthCalls] = await Promise.all([
     api.readAll<DealRow>('deals', `agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}`, '{ stage: { neq: FELL_THROUGH } }'),
     api.gql<{ deals: { totalCount: number } }>('{ deals { totalCount } }'),
-    // every commission payment, for شهر بشهر; this month's total is that list's newest month
-    api.readAll<{ paidAt: string | null; amount: Money }>('dealPayments', `paidAt amount ${MONEY}`, `{ purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
+    // the commission payments of the months شهر بشهر shows; this month's total is its newest row
+    api.readAll<{ paidAt: string | null; amount: Money }>('dealPayments', `paidAt amount ${MONEY}`,
+      `{ paidAt: { gte: "${historyStart(month)}" }, purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     api.gql<{ callsGroupBy: GroupRow[] }>(groupByQuery('calls', 'outcome')),
     api.readAll<{ outcome: string | null }>('calls', 'outcome', `{ ${inMonth('calledAt')} }`),
   ]);

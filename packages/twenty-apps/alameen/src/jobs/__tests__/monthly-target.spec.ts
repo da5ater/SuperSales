@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cairoMonth, cairoMonthKey, HISTORY_MONTHS, monthByMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
+import { cairoMonth, cairoMonthKey, HISTORY_MONTHS, historyStart, monthByMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
 
 describe('monthlyTarget', () => {
   it('reads the setting as EGP, with commas, spaces and Arabic digits', () => {
@@ -171,5 +171,9 @@ describe('monthByMonth', () => {
       { month: '2026-12', deals: 0, expected: 0, collected: 0 },
     ]);
     expect(cairoMonthKey(null)).toBeNull();
+  });
+
+  it('reads payments from midnight Cairo time on the 1st of the oldest month shown', () => {
+    expect(historyStart(month)).toBe('2025-12-31T22:00:00.000Z');
   });
 });

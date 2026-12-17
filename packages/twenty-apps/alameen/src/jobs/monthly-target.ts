@@ -54,17 +54,20 @@ export const cairoMonth = (now: Date): Month => {
 // The Cairo month an instant falls in, as 'YYYY-MM'; null for a missing or unreadable date.
 export const cairoMonthKey = (instant: string | null) => {
   const time = instant ? Date.parse(instant) : Number.NaN;
-  return Number.isFinite(time) ? cairoMonth(new Date(time)).key : null;
+  if (!Number.isFinite(time)) return null;
+  const { year, month } = wallClock(time);
+  return `${year}-${String(month).padStart(2, '0')}`;
 };
 
-// The keys of the `count` months that end with `month`, newest first.
+// The (year, month) pairs of the `count` months that end with `month`, newest first.
 const monthsBack = (month: Month, count: number) => {
   const [year, number] = month.key.split('-').map(Number);
   return Array.from({ length: count }, (_, back) => {
     const index = year * 12 + (number - 1) - back;
-    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+    return { year: Math.floor(index / 12), month: (index % 12) + 1 };
   });
 };
+const keyOf = ({ year, month }: { year: number; month: number }) => `${year}-${String(month).padStart(2, '0')}`;
 
 export const COMMISSION_PURPOSES = ['BUYER_COMMISSION', 'SELLER_COMMISSION'] as const;
 
@@ -100,6 +103,12 @@ export type TargetPlan = {
 // that month. They are different deals: commission arrives weeks after the deal it is on.
 export type MonthRow = { month: string; deals: number; expected: number; collected: number };
 export const HISTORY_MONTHS = 12;
+
+// Midnight Cairo time on the 1st of the oldest month شهر بشهر shows: nothing paid before it is read.
+export const historyStart = (month: Month) => {
+  const oldest = monthsBack(month, HISTORY_MONTHS)[HISTORY_MONTHS - 1];
+  return new Date(cairoMonthStart(oldest.year, oldest.month)).toISOString();
+};
 
 export type MonthlyTarget = {
   month: string;
@@ -139,7 +148,7 @@ export const targetPlan = (target: number | null, input: Pick<TargetInput, 'deal
 };
 
 export const monthByMonth = (month: Month, input: Pick<TargetInput, 'deals' | 'payments'>): MonthRow[] => {
-  const keys = monthsBack(month, HISTORY_MONTHS);
+  const keys = monthsBack(month, HISTORY_MONTHS).map(keyOf);
   const rows = new Map(keys.map((key) => [key, { month: key, deals: 0, expected: 0, collected: 0 }]));
   for (const deal of input.deals) {
     const row = rows.get(cairoMonthKey(deal.agreedAt) ?? '');
