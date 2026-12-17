@@ -5,3 +5,4 @@
 2026-12-17T12:38:44Z	autopilot-b16-slice-5	design	end		cloud	claude-code		
 2026-12-17T12:38:47Z	autopilot-b16-slice-5	decision	point		cloud	claude-code		design panel for slice 5|lead designed it (issue names the behavior; app-layer fields, not core); reviewer challenges it|0
 2026-12-17T12:38:50Z	autopilot-b16-slice-5	decision	point		cloud	claude-code		stage requirements per stage|table in brief: buyer/seller stages -> PHONE, LEAD_SOURCE, BUDGET, MONEY_READINESS, WISH, BOOKED_AT, VIEWING_MODE, LISTING, LOST_REASON|0
+2026-12-17T12:38:53Z	autopilot-b16-slice-5	decision	point		cloud	claude-code		how to show 'required'|computed ناقص للمرحلة chips (Twenty can't require a field per stage without core)|0
