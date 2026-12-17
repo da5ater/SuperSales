@@ -3,3 +3,4 @@
 2026-12-17T12:36:28Z	autopilot-b15-slice-5	design	start		cloud	claude-code		
 2026-12-17T12:43:58Z	autopilot-b15-slice-5	decision	point		cloud	claude-code		architect panel for a new GroupPost→Company relation (core: data model)?|skip: design settled by issue #77 ('broker posts → Office count and block') and slice 4's pattern; additive relation only|0
 2026-12-17T12:44:01Z	autopilot-b15-slice-5	design	end		cloud	claude-code		
+2026-12-17T12:44:04Z	autopilot-b15-slice-5	build	start		cloud	claude-code		
