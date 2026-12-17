@@ -12,3 +12,4 @@
 2026-12-17T12:57:36Z	autopilot-b18-slice-4	fix	start	f1	cloud	claude-code		
 2026-12-17T12:57:39Z	autopilot-b18-slice-4	fix	end	f1	cloud	claude-code		
 2026-12-17T12:57:44Z	autopilot-b18-slice-4	verify	end		cloud	claude-code		
+2026-12-17T12:57:49Z	autopilot-b18-slice-4	handoff	skip		cloud	claude-code		full send: no handoff page (root's ap-event handoff skip)
