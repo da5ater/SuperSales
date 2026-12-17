@@ -11,7 +11,7 @@ import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
 import { APP_OBJECTS, MARKET, REPORTS, ROLE, uid } from 'src/ids';
 import { idField } from 'src/page-layouts/charts';
-import { APP_OBJECT_ACCESS, type AppObjectKey, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
+import { APP_OBJECT_ACCESS, type AppObjectKey, OUTSIDER_MAY_SEE, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
 import { seatObjectAccess } from 'src/roles/build-role';
 import { trackedJobOf } from 'src/running/track';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
@@ -27,6 +27,7 @@ type Field = {
   label: string;
   description?: string;
   objectUniversalIdentifier: string;
+  relationTargetObjectMetadataUniversalIdentifier?: string;
   options?: { value: string; label: string }[];
 };
 type Manifest = {
@@ -671,7 +672,7 @@ const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'perso
 // #82: the team's roles (src/roles). Permissions are the one place a mistake leaks money, so each rule of the design
 // is checked against the built manifest, not the tables alone.
 describe('roles', () => {
-  const SEAT_ROLE: Record<Seat, string> = { salesperson: ROLE.salesperson, partner: ROLE.partner };
+  const SEAT_ROLE: Record<Seat, string> = { salesperson: ROLE.salesperson, partner: ROLE.partner, outsider: ROLE.outsider };
   const roleOf = (seat: Seat) => manifest.roles.find((r) => r.universalIdentifier === SEAT_ROLE[seat])!;
   const appRole = () => manifest.roles.find((r) => r.universalIdentifier === uid('role.default'))!;
   // An object's own fields do not repeat its id in the manifest.
@@ -741,6 +742,39 @@ describe('roles', () => {
     expect(SALESPERSON_MAY_SEE.filter(({ field }) => hidden.has(field))).toEqual([]);
     const known = new Set(allFields().map((f) => f.universalIdentifier));
     expect(SALESPERSON_MAY_SEE.filter(({ field }) => !known.has(field))).toEqual([]);
+  });
+
+  // #117: the outsider reads only what nobody outside may be denied. A new field on a listing, property or area
+  // fails here until someone decides whether an outside agent may read it.
+  it('gives the outsider read-only listings, properties and areas, and nothing else', () => {
+    const readable = seatObjectAccess('outsider').filter(({ access }) => access !== 'none');
+
+    expect(readable.map(({ access }) => access)).toEqual(readable.map(() => 'read'));
+    expect(readable.map(({ object }) => object).sort()).toEqual([APP_OBJECTS.listing.object, APP_OBJECTS.property.object, APP_OBJECTS.area.object].sort());
+  });
+
+  it('hides from the outsider everything Vivia keeps private, and every money field, or says why he may see it', () => {
+    const MONEY = /price|amount|percent|share|commission|collected|fee|estimate|owed|reward|cost|paid|deposit|balance|profit|discount|budget/i;
+    const maySee = new Set(OUTSIDER_MAY_SEE.map(({ field }) => field));
+    const hidden = restricted('outsider');
+    const readable = (object: string | undefined) => object !== undefined && access('outsider', object) !== 'none';
+    const isPrivate = (f: { name: string; objectUniversalIdentifier: string }) => {
+      const rule = SAYABILITY_BY_OBJECT[f.objectUniversalIdentifier]?.[f.name];
+      return rule === 'PRIVATE' || (typeof rule === 'object' && 'gate' in rule);
+    };
+    const fields = allFields().filter((f) => readable(f.objectUniversalIdentifier));
+    // A relation into an object he cannot read (the owner, deals, shares) answers him nothing.
+    const open = fields
+      .filter((f) => !['RELATION', 'MORPH_RELATION'].includes(f.type) || readable(f.relationTargetObjectMetadataUniversalIdentifier))
+      .filter((f) => isPrivate(f) || f.type === 'CURRENCY' || MONEY.test(f.name))
+      .filter((f) => !hidden.has(f.universalIdentifier) && !maySee.has(f.universalIdentifier))
+      .map((f) => f.name);
+
+    expect(open).toEqual([]);
+    expect(OUTSIDER_MAY_SEE.filter(({ field }) => hidden.has(field))).toEqual([]);
+    expect(OUTSIDER_MAY_SEE.filter(({ object, field }) => !fields.some((f) => f.universalIdentifier === field && f.objectUniversalIdentifier === object))).toEqual([]);
+    // The outsider view is Vivia's: nothing hidden from him is something she says to buyers.
+    expect(fields.filter((f) => hidden.has(f.universalIdentifier) && f.objectUniversalIdentifier in SAYABILITY_BY_OBJECT && !isPrivate(f)).map((f) => f.name)).toEqual([]);
   });
 
   it('restricts only fields that exist on their object and that Twenty can hide', () => {

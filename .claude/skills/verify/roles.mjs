@@ -1,6 +1,7 @@
-// Steps for the team's roles (features/roles.md, #82): the agent (مندوب) and Dad (شريك) each signed in in their own
-// browser context, what their menu, record pages, the record API and the app's routes give them. A state is proved
-// after a reload or by the server's own answer, never by what the client cache shows.
+// Steps for the team's roles (features/roles.md, #82, #117): the agent (مندوب), the outside agent (وسيط من برّه)
+// and Dad (شريك) each signed in in their own browser context, what their menu, record pages, the record API and
+// the app's routes give them. A state is proved after a reload or by the server's own answer, never by what the
+// client cache shows.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -105,6 +106,23 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await closeContexts();
   };
 
+  // Puts the probe bottom price on the sample listing once per run; removeProbes puts the old value back.
+  const setProbeBottomPrice = async () => {
+    if (made.bottomPrice !== undefined) return;
+    const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros currencyCode } } } } }`);
+    const original = listings.edges[0]?.node.bottomPrice;
+    made.bottomPrice = original?.amountMicros ? original : null;
+    await gql(`mutation { updateListing(id: "${SAMPLE_LISTING}", data: { bottomPrice: ${egp(PROBE_BOTTOM_PRICE)} }) { id } }`);
+  };
+  // The sample listing's owner as the Admin reads them: a name and a phone that must never reach an outsider.
+  const sampleOwner = async () => {
+    const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { owner { name { firstName lastName } phones { primaryPhoneNumber } } } } } }`);
+    const owner = listings.edges[0]?.node.owner;
+    if (!owner?.phones?.primaryPhoneNumber) throw new Error(`the sample listing has no owner with a phone: ${JSON.stringify(owner)}`);
+    return { name: `${owner.name.firstName} ${owner.name.lastName}`.trim(), phone: owner.phones.primaryPhoneNumber.replace(/\D/g, '') };
+  };
+  const compact = (text) => text.replace(/[\s\u200e\u200f\u2066-\u2069-]/g, '');
+
   const steps = [
     {
       name: 'roles-agent-menu',
@@ -125,10 +143,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'roles-agent-no-bottom-price',
       async run({ page }) {
-        const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros currencyCode } } } } }`);
-        const original = listings.edges[0]?.node.bottomPrice;
-        made.bottomPrice = original?.amountMicros ? original : null;
-        await gql(`mutation { updateListing(id: "${SAMPLE_LISTING}", data: { bottomPrice: ${egp(PROBE_BOTTOM_PRICE)} }) { id } }`);
+        await setProbeBottomPrice();
         const agent = await pageOf(page, 'agent');
         await agent.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await agent.reload();
@@ -271,6 +286,82 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
           }
         }
         await shot(agent, 'roles-agent-no-settings');
+      },
+    },
+    {
+      // #117: an outside agent's login. His menu has the listings and none of our people or deals; the sample
+      // listing's page, after a reload, shows its asking price and never the bottom price or the owner.
+      name: 'roles-outsider-listing',
+      async run({ page }) {
+        await setProbeBottomPrice();
+        const owner = await sampleOwner();
+        const outsider = await pageOf(page, 'outsider');
+        await outsider.reload();
+        await signedIn(outsider);
+        try { await menuItem(outsider, 'العروض').first().waitFor({ state: 'visible', timeout: 15000 }); }
+        catch { throw new Error('the outsider\'s menu does not show العروض'); }
+        for (const label of ['الناس', 'الصفقات', 'المكالمات', 'المعاينات', 'الظهورات']) {
+          if (await menuItem(outsider, label).filter({ visible: true }).count()) throw new Error(`the outsider's menu shows ${label} after a reload`);
+        }
+        await shot(outsider, 'roles-outsider-menu');
+        await outsider.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
+        await outsider.reload();
+        await outsider.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
+        await outsider.getByText('السعر المطلوب').first().waitFor({ state: 'visible' });
+        const text = await outsider.locator('body').innerText();
+        const leaked = PROBE_TEXTS.find((probe) => text.includes(probe));
+        if (leaked) throw new Error(`the listing page shows the bottom price (${leaked}) to the outsider`);
+        if (compact(text).includes(owner.phone)) throw new Error('the listing page shows the owner\'s phone to the outsider');
+        if (text.includes(owner.name)) throw new Error(`the listing page shows the owner (${owner.name}) to the outsider`);
+        await shot(outsider, 'roles-outsider-listing');
+        await menuItem(outsider, 'العروض').first().click();
+        await outsider.waitForURL(/\/objects\/listings/);
+        await outsider.reload();
+        await outsider.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
+        const table = await outsider.locator('body').innerText();
+        if (table.includes(BOTTOM_PRICE)) throw new Error(`the listings table shows ${BOTTOM_PRICE} to the outsider`);
+        if (compact(table).includes(owner.phone) || table.includes(owner.name)) throw new Error('the listings table shows the owner to the outsider');
+        await shot(outsider, 'roles-outsider-listings');
+      },
+    },
+    {
+      // What a CSV export, a shared link or any other client would read: the record API with his token. He reads
+      // the listing and its asking price; every read of the owner, the bottom price, the split or a payment is
+      // refused or empty, while the same query answers the Admin.
+      name: 'roles-outsider-api',
+      async run() {
+        await setProbeBottomPrice();
+        const owner = await sampleOwner();
+        const one = `filter: { id: { eq: "${SAMPLE_LISTING}" } }`;
+        const node = (data) => data?.listings?.edges?.[0]?.node;
+        const own = await asMember('outsider', `{ listings(${one}) { edges { node { id askingPrice { amountMicros } } } } }`);
+        if (own.errors?.length || !node(own.data)?.askingPrice) throw new Error(`the outsider cannot read the sample listing: ${JSON.stringify(own.errors ?? own.data).slice(0, 300)}`);
+        await expectNoValue('outsider', `{ listings(${one}) { edges { node { id bottomPrice { amountMicros } } } } }`, 'select bottomPrice', (d) => node(d)?.bottomPrice?.amountMicros);
+        await expectRefused('outsider', `{ listings(filter: { bottomPrice: { amountMicros: { gte: 0 } } }) { edges { node { id } } } }`, 'filter on bottomPrice');
+        await expectNoValue('outsider', `{ listings(orderBy: [{ bottomPrice: { amountMicros: AscNullsLast } }]) { edges { node { id } } } }`, 'sort on bottomPrice', (d) => d?.listings?.edges);
+        await expectNoValue('outsider', `{ listings(${one}) { edges { node { id owner { name { firstName } phones { primaryPhoneNumber } } } } } }`, 'listing.owner', (d) => node(d)?.owner);
+        await expectNoValue('outsider', `{ listings(${one}) { edges { node { id ownerId } } } }`, 'listing.ownerId', (d) => node(d)?.ownerId);
+        await expectNoValue('outsider', `{ people { edges { node { id phones { primaryPhoneNumber } } } } }`, 'people', (d) => d?.people?.edges);
+        await expectNoValue('outsider', `{ properties(filter: { listings: { id: { eq: "${SAMPLE_LISTING}" } } }) { edges { node { id notes } } } }`, 'property notes', (d) => d?.properties?.edges?.find((e) => e.node.notes)?.node.notes);
+        await expectNoValue('outsider', `{ listingShares { edges { node { id sharePercent } } } }`, 'listing shares', (d) => d?.listingShares?.edges);
+        await expectNoValue('outsider', `{ deals { edges { node { id soldPrice { amountMicros } } } } }`, 'deals', (d) => d?.deals?.edges);
+        await expectNoValue('outsider', `{ dealPayments { edges { node { id amount { amountMicros } } } } }`, 'deal payments', (d) => d?.dealPayments?.edges);
+        // A search answers across objects: the owner's phone finds nothing for him.
+        const search = await asMember('outsider', `{ search(searchInput: "${owner.phone.slice(-8)}", limit: 20) { edges { node { objectNameSingular recordId } } } }`);
+        if (search.data?.search?.edges?.some((edge) => edge.node.objectNameSingular === 'person')) throw new Error('a search by the owner\'s phone finds a person for the outsider');
+      },
+    },
+    {
+      // #117: the inside team sees everything. The brother takes شريك (or Admin), never مندوب: Dad's seat reads the
+      // owner's phone and the bottom price.
+      name: 'roles-brother-sees-both',
+      async run() {
+        await setProbeBottomPrice();
+        const owner = await sampleOwner();
+        const body = await asMember('dad', `{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros } owner { phones { primaryPhoneNumber } } } } } }`);
+        const node = body.data?.listings?.edges?.[0]?.node;
+        if (Number(node?.bottomPrice?.amountMicros) !== PROBE_BOTTOM_PRICE * 1e6) throw new Error(`the شريك seat cannot read the bottom price: ${JSON.stringify(body).slice(0, 300)}`);
+        if (node?.owner?.phones?.primaryPhoneNumber?.replace(/\D/g, '') !== owner.phone) throw new Error(`the شريك seat cannot read the owner's phone: ${JSON.stringify(body).slice(0, 300)}`);
       },
     },
     {
