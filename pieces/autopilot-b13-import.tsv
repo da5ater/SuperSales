@@ -1,3 +1,4 @@
 2026-12-17T17:41:54Z	autopilot-b13-import	intake	start		cloud	claude-code		
 2026-12-17T17:43:51Z	autopilot-b13-import	intake	end		cloud	claude-code		
 2026-12-17T17:43:58Z	autopilot-b13-import	design	start		cloud	claude-code		
+2026-12-17T17:44:03Z	autopilot-b13-import	decision	point		cloud	claude-code		The vault (brokers.csv, 07 Calls, 05 Deals) is only on Mohamed's laptop: block, or build against a fake vault?|Build the importer against a fixture vault with a dry-run plan by default; Mohamed runs it on his vault as the plug step|0
