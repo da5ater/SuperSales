@@ -8,11 +8,11 @@ import {
 import { HIDDEN_FIELD_OBJECTS } from 'src/engine/twenty-orm/__mocks__/hidden-field-permissions.mock';
 import { type RolePermissionConfig } from 'src/engine/twenty-orm/types/role-permission-config';
 
-// Every role reads and writes timelineActivity, a system object, and a
-// write returns the rows it touched with their properties.diff, which
-// holds the values of hidden fields. Users never write record history (the
-// timeline job does, bypassing permission checks), so only reads are let
-// through for a role.
+// Every role reads and writes timelineActivity, a system object. Its
+// properties hold the before/after values of hidden fields: a read strips
+// them, but a write answers with the raw row. So a role's write may move a
+// history row (a merge re-points it to the kept record) but may neither ask
+// for its properties back nor set them.
 
 const ROLE: RolePermissionConfig = { intersectionOf: ['role-id'] };
 
@@ -27,58 +27,103 @@ const WRITE_OPERATIONS = Object.values(CommonQueryNames).filter(
   (operationName) => !READ_OPERATIONS.includes(operationName),
 );
 
+const validate = (
+  overrides: Partial<
+    Parameters<typeof validateTimelineActivityOperationIsPermittedOrThrow>[0]
+  >,
+) => () =>
+  validateTimelineActivityOperationIsPermittedOrThrow({
+    flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
+    operationName: CommonQueryNames.UPDATE_MANY,
+    rolePermissionConfig: ROLE,
+    selectedFields: { id: true, updatedAt: true },
+    data: { targetPersonId: 'keeper-id' },
+    ...overrides,
+  });
+
+const expectPermissionDenied = (run: () => void) => {
+  let thrownError: unknown;
+
+  try {
+    run();
+  } catch (error) {
+    thrownError = error;
+  }
+
+  expect(thrownError).toBeInstanceOf(PermissionsException);
+  expect((thrownError as PermissionsException).code).toBe(
+    PermissionsExceptionCode.PERMISSION_DENIED,
+  );
+};
+
 describe('validateTimelineActivityOperationIsPermittedOrThrow', () => {
   it.each(WRITE_OPERATIONS)(
-    'should refuse %s on timeline activities for a role',
+    'should refuse %s on timeline activities for a role when it selects properties',
     (operationName) => {
-      let thrownError: unknown;
-
-      try {
-        validateTimelineActivityOperationIsPermittedOrThrow({
-          flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
+      expectPermissionDenied(
+        validate({
           operationName,
-          rolePermissionConfig: ROLE,
-        });
-      } catch (error) {
-        thrownError = error;
-      }
-
-      expect(thrownError).toBeInstanceOf(PermissionsException);
-      expect((thrownError as PermissionsException).code).toBe(
-        PermissionsExceptionCode.PERMISSION_DENIED,
+          selectedFields: { id: true, properties: true },
+        }),
       );
     },
   );
 
-  it.each(READ_OPERATIONS)(
-    'should keep %s on timeline activities for a role',
+  it.each(WRITE_OPERATIONS)(
+    'should keep %s on timeline activities for a role when it does not select properties',
     (operationName) => {
-      expect(() =>
-        validateTimelineActivityOperationIsPermittedOrThrow({
-          flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
+      expect(validate({ operationName, data: undefined })).not.toThrow();
+    },
+  );
+
+  it('should keep a role moving history rows to another record', () => {
+    expect(validate({})).not.toThrow();
+  });
+
+  it('should refuse a role setting properties on one row', () => {
+    expectPermissionDenied(
+      validate({ data: { properties: { diff: {} } } }),
+    );
+  });
+
+  it('should refuse a role setting properties on any row of a batch', () => {
+    expectPermissionDenied(
+      validate({
+        operationName: CommonQueryNames.CREATE_MANY,
+        data: [{ name: 'listing.updated' }, { properties: { diff: {} } }],
+      }),
+    );
+  });
+
+  it.each(READ_OPERATIONS)(
+    'should keep %s on timeline activities for a role, properties included',
+    (operationName) => {
+      expect(
+        validate({
           operationName,
-          rolePermissionConfig: ROLE,
+          selectedFields: { id: true, properties: true },
+          data: undefined,
         }),
       ).not.toThrow();
     },
   );
 
   it('should keep writes on timeline activities when permission checks are bypassed', () => {
-    expect(() =>
-      validateTimelineActivityOperationIsPermittedOrThrow({
-        flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
-        operationName: CommonQueryNames.UPDATE_ONE,
+    expect(
+      validate({
         rolePermissionConfig: { shouldBypassPermissionChecks: true },
+        selectedFields: { id: true, properties: true },
+        data: { properties: { diff: {} } },
       }),
     ).not.toThrow();
   });
 
   it('should keep writes on other objects', () => {
-    expect(() =>
-      validateTimelineActivityOperationIsPermittedOrThrow({
+    expect(
+      validate({
         flatObjectMetadata: HIDDEN_FIELD_OBJECTS.listing,
-        operationName: CommonQueryNames.UPDATE_ONE,
-        rolePermissionConfig: ROLE,
+        selectedFields: { id: true, properties: true },
+        data: { properties: {} },
       }),
     ).not.toThrow();
   });
