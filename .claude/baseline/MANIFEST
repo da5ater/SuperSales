@@ -1,6 +1,6 @@
-id 58c521c
+id 589582e
 project alameen
-block	AGENTS.md	245529f3ade43bdfef386ca30e27e283c9ccfc87892b2975e2acba6540656659
+block	AGENTS.md	40b12665f44ff6cd1df2cb1fe6d4df5c0338c5edb7574600df4e5ce984dd464b
 block	.claude/CLAUDE.md	f8984a63f76604ba4122cf5e8fbc2aaa7701c4af8c5548ec8791387a114d0cfc
 link	.agents/skills	../.claude/skills
 file	.claude/baseline/bin/project-home.mjs	32bf5a2f876ed65cd1f42bea54ea5ad2c01f232497fd9c7839e0e839364b19ca
@@ -24,7 +24,7 @@ file	.claude/skills/autopilot/ci/autopilot-record.yml	c26752fd0725897d1d7add3e4c
 file	.claude/skills/autopilot/events.py	49af78c7684afb774e0c4c15103f64fd81f25e3cf2f0d38c7678f19530d6e9c9
 file	.claude/skills/autopilot/handoff-template.html	b4aa73df1de0bc741a3f9c1e081985f5852214c492fe1401fda9e486150c1926
 file	.claude/skills/autopilot/heavy.sh	09bebb44bad1190c7a162e13770f4e7895f005ddd84a95ec022267c8f397c846
-file	.claude/skills/autopilot/owner-brief.md	7d68821ae7bf6b25db47682e0b76ab6c9fdb7e1551c8d09097851dd5e55b865c
+file	.claude/skills/autopilot/owner-brief.md	74cefd4f276c3aa76c9ab001b201813a6c9289830159a29267d07ffaaff13f4d
 file	.claude/skills/autopilot/preflight.sh	5d5d94c1786792f3bcf338ef5eb4db7601605d77e23393c261ac391c2d853478
 file	.claude/skills/autopilot/run.sh	8434dcfed77f7f8c9d523e0ec5f595a6eb6ba9354997a12a5219b08675b1b487
 file	.claude/skills/autopilot/schedule.sh	b622385258001093bd1b2af039ff9e206443752a2114c12b0e40f6da6ad1a219
@@ -61,7 +61,7 @@ file	.claude/skills/catch-up/page/lint-tabs.mjs	598ce63f354d4eb42dc5e7e9e3fca408
 file	.claude/skills/catch-up/page/open.sh	b801c9e56fb3fdeb9985e91227f2ee6ff2166a996508c0c8d864b9fb7d279e9c
 file	.claude/skills/catch-up/page/records.mjs	0e76d92fe6e3e3a75938bc8a4a2be3197cfe65d40e1d1cdd275cb6eecbc33069
 file	.claude/skills/catch-up/page/server-dopay.mjs	d960931179ae981398c498c616211a74a8ed5819af4675735faacb3e310d0638
-file	.claude/skills/catch-up/page/server-hris.mjs	8e61a5033699de1c23149309256dec2a0a00285ec6d22e26f3def5ebaf601433
+file	.claude/skills/catch-up/page/server-hris.mjs	29f568abcefbd632b1e3fa7309a4d48728b4cd6c471a056ab67d04ee6b6f8d89
 file	.claude/skills/catch-up/page/server.mjs	408b795f0d3ae8d5466b8c0fc59c04031c14522508af65aa92dcf55a41a0105b
 file	.claude/skills/catch-up/page/sync-tabs.mjs	d7aa18c3664a280f013ff0962bc35e8468ba69ab16d5633d96af271d2d35530e
 file	.claude/skills/code-review/SKILL.md	47f4e52c21694def9c7c11cbfbf891ca35eac7a93e395797515be3c8a409ae50
