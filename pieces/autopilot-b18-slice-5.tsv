@@ -3,3 +3,4 @@
 2026-12-17T17:43:50Z	autopilot-b18-slice-5	design	skip		cloud	claude-code		settled by issue 90 (nudges: #44 order, quiet hours, 2 a day) and slice 2-4 shape; not core
 2026-12-17T17:43:58Z	autopilot-b18-slice-5	build	start		cloud	claude-code		
 2026-12-17T17:52:17Z	autopilot-b18-slice-5	build	end		cloud	claude-code		
+2026-12-17T17:52:20Z	autopilot-b18-slice-5	verify	start	changed	cloud	claude-code		
