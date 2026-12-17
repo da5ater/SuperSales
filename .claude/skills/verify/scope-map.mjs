@@ -100,7 +100,7 @@ export const RULES = [
   row(`${VERIFY}/scope.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/scope-map.mjs`, [], 'picks steps; scope.test.mjs covers it'),
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
-  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN, VW, HL], 'the queue helpers those step files import'),
+  row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN, VW, HL, 'trust'], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP, SG], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
   // Each step module registered in groups.mjs runs its own group.
@@ -170,6 +170,8 @@ export const RULES = [
   row(`${SRC}/command-center/crm/lead-events.ts`, [L, O, EV, PU, LL, DC], 'reminder-chain event lines'),
   row(`${SRC}/command-center/crm/labels.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, LM, PS, NU, BM, FE, BW, GP], 'wording shared by CRM event lines and decisions'),
   row(`${SRC}/command-center/posts/**`, [PS, DC], 'post decisions'),
+  row(`${SRC}/trust/**`, [O, LD, OF, DC, 'trust', 'realtor-line'], 'the موثّق badge rule and run; the CRM decisions and the realtor line read it'),
+  row(`${SRC}/logic-functions/listing-trust{,-property}.logic-function.ts`, ['trust'], 'the موثّق badge triggers'),
   row(`${SRC}/command-center/vivia/**`, [LM, DC], 'readiness decisions'),
   row(`${SRC}/decisions/**`, [O, LD, OF, DC, PS, PU, RN, HL], 'the queue; جديد, شغال دلوقتي and صحة الأقسام import its wording'),
   row(`${SRC}/media/**`, [LM, PS], 'media files and the gallery'),
