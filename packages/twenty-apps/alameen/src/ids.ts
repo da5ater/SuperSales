@@ -137,6 +137,11 @@ export const LISTING = objectIds('listing', [
   'sourcedBy',
   'deals',
   'viewings',
+  // #114: the موثّق badge. Our visit photo and its time, Mohamed's approval of it, and the derived end date.
+  'visitPhoto',
+  'visitedAt',
+  'visitApprovedAt',
+  'trustedUntil',
 ]);
 
 // A buyer's wish (طلب): what they want and can pay. Matching reads only the Wish, never the Person.
@@ -734,6 +739,13 @@ export const LOGIC_FUNCTION_B16 = {
 };
 export const OWNER_CALLED_FRONT_COMPONENT = uid('frontComponent.ownerCalled');
 export const OWNER_CALLED_COMMAND_MENU_ITEM = uid('commandMenuItem.ownerCalled');
+
+// #114: the موثّق badge, recomputed per listing edit, and per property edit for that property's listings (a function
+// takes one database trigger).
+export const LOGIC_FUNCTION_B114 = {
+  listingTrust: uid('logicFunction.listingTrust'),
+  listingTrustProperty: uid('logicFunction.listingTrustProperty'),
+};
 
 // #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
 // it reads every object above.

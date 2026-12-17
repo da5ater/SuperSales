@@ -234,6 +234,51 @@ export default defineObject({
       defaultValue: null,
     },
     {
+      // #114: our own proof we were there. Internal: never sent to a buyer or said by Vivia.
+      universalIdentifier: F.visitPhoto,
+      name: 'visitPhoto',
+      type: FieldType.FILES,
+      label: 'صورة الزيارة',
+      description: 'صورة اتصورت عند العقار وإحنا هناك، للمكتب بس. مثال: visit-1.jpg',
+      icon: 'IconCameraCheck',
+      universalSettings: { maxNumberOfValues: 1 },
+    },
+    {
+      universalIdentifier: F.visitedAt,
+      name: 'visitedAt',
+      type: FieldType.DATE_TIME,
+      label: 'زرناه يوم',
+      description: 'إمتى كنا عند العقار (وقت صورة الزيارة). فاضي يعني لسه مزرناهوش. مثال: ١٠ ديسمبر',
+      icon: 'IconMapPinCheck',
+      isNullable: true,
+      defaultValue: null,
+    },
+    {
+      // Only Mohamed writes it (src/roles/access.ts READ_ONLY_FIELDS); a newer visit needs a new approval.
+      universalIdentifier: F.visitApprovedAt,
+      name: 'visitApprovedAt',
+      type: FieldType.DATE_TIME,
+      label: 'محمد وافق على الزيارة يوم',
+      description: 'إمتى محمد شاف صورة الزيارة ووافق عليها. فاضي يعني لسه موافقش. مثال: ١١ ديسمبر',
+      icon: 'IconRosetteDiscountCheck',
+      isNullable: true,
+      defaultValue: null,
+    },
+    {
+      // Derived: written only by the listing-trust functions (src/trust). An absolute date, so the badge lapses on
+      // its own with no nightly job: the listing is موثّق while this is in the future.
+      universalIdentifier: F.trustedUntil,
+      name: 'trustedUntil',
+      type: FieldType.DATE_TIME,
+      label: 'موثّق لحد',
+      description:
+        'آخر يوم علامة موثّق بتفضل على العرض: محسوب من آخر تأكيد (بيع ٣٠ يوم، إيجار ١٤) لما الورق اتشاف والزيارة اتوافق عليها. فاضي يعني مش موثّق. مثال: ٩ يناير',
+      icon: 'IconShieldCheck',
+      isNullable: true,
+      defaultValue: null,
+      universalSettings: { displayFormat: DateDisplayFormat.RELATIVE },
+    },
+    {
       universalIdentifier: F.matches,
       name: 'matches',
       type: FieldType.RELATION,

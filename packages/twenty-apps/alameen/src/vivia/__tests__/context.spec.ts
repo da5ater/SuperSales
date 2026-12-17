@@ -28,7 +28,9 @@ const PRIVATE = {
     // #65 (full send, a decision to check): which buyers were offered the listing, like matches.
     'proposals',
     // #73: the offices the listing was shared with and the split agreed.
-    'shares'],
+    'shares',
+    // #114: our visit photo and Mohamed's approval of it are the office's proof; the badge dates are sayable.
+    'visitApprovedAt', 'visitPhoto'],
   property: [
     'coOwners',
     'createdBy',
