@@ -13,3 +13,4 @@
 2026-12-17T18:06:17Z	autopilot-trust-badge-114	review	end		cloud	claude-code		
 2026-12-17T18:25:04Z	autopilot-trust-badge-114	fix	end	f1	cloud	claude-code		
 2026-12-17T19:07:59Z	autopilot-trust-badge-114	verify	end		cloud	claude-code		
+2026-12-17T19:08:03Z	autopilot-trust-badge-114	handoff	skip		cloud	claude-code		full send owner: proof is the scoped live verify + reviewer; project has no .catch-up.json
