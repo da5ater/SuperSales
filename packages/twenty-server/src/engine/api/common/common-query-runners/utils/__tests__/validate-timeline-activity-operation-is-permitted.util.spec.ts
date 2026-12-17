@@ -103,6 +103,15 @@ describe('validateTimelineActivityOperationIsPermittedOrThrow', () => {
     },
   );
 
+  it('should refuse a write that asks for or sets a linked note title back', () => {
+    expectPermissionDenied(
+      validate({ selectedFields: { id: true, linkedRecordCachedName: true } }),
+    );
+    expectPermissionDenied(
+      validate({ data: { linkedRecordCachedName: 'Renamed' } }),
+    );
+  });
+
   it('should refuse a role merging history rows', () => {
     expectPermissionDenied(
       validate({ operationName: CommonQueryNames.MERGE_MANY, data: undefined }),

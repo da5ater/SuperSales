@@ -17,6 +17,9 @@ import {
 // properties.diff holds the before/after values of the fields of another
 // object. Each diff key is a field name (or a relation join column) of
 // that object, so a role sees only the keys of fields it can read there.
+// A "linked-note.*" or "linked-task.*" row also caches the linked record's
+// title in linkedRecordCachedName: it goes with the diff when the role can't
+// see that record.
 
 type TimelineActivityInternalContext = Pick<
   WorkspaceInternalContext,
@@ -26,6 +29,7 @@ type TimelineActivityInternalContext = Pick<
 export type TimelineActivityRecord = {
   name?: unknown;
   linkedObjectMetadataId?: unknown;
+  linkedRecordCachedName?: unknown;
   properties?: unknown;
 };
 
@@ -37,6 +41,13 @@ export const isTimelineActivityObject = (objectMetadata: FlatObjectMetadata) =>
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// A row read without its name may still be a linked one: whose record it
+// caches is then resolved from the stored row, or the title is dropped.
+export const hasLinkedRecordCachedName = (record: TimelineActivityRecord) =>
+  isDefined(record.linkedRecordCachedName) &&
+  (typeof record.name !== 'string' ||
+    record.name.startsWith(LINKED_ACTIVITY_NAME_PREFIX));
 
 // "<objectSingular>.<action>" names the object whose fields the diff holds;
 // "linked-note.<action>" and "linked-task.<action>" store it as
@@ -134,8 +145,44 @@ export const stripHiddenFieldsFromTimelineActivities = <TResult>({
 
   const hiddenDiffKeysByObjectId = new Map<string, Set<string> | 'all'>();
 
-  const stripRecord = (record: unknown): unknown => {
-    if (!isPlainObject(record) || !isPlainObject(record.properties)) {
+  const getHiddenDiffKeysOfRecord = (
+    record: TimelineActivityRecord,
+  ): Set<string> | 'all' => {
+    const diffObjectMetadataId = getDiffObjectMetadataIdOfRecord(record);
+
+    if (!isDefined(diffObjectMetadataId)) {
+      return 'all';
+    }
+
+    const hiddenDiffKeys =
+      hiddenDiffKeysByObjectId.get(diffObjectMetadataId) ??
+      getHiddenDiffKeys({
+        diffObjectMetadataId,
+        objectsPermissions,
+        internalContext,
+      });
+
+    hiddenDiffKeysByObjectId.set(diffObjectMetadataId, hiddenDiffKeys);
+
+    return hiddenDiffKeys;
+  };
+
+  const stripLinkedRecordCachedName = (
+    record: Record<string, unknown>,
+  ): Record<string, unknown> =>
+    hasLinkedRecordCachedName(record) &&
+    getHiddenDiffKeysOfRecord(record) === 'all'
+      ? { ...record, linkedRecordCachedName: null }
+      : record;
+
+  const stripRecord = (unstrippedRecord: unknown): unknown => {
+    if (!isPlainObject(unstrippedRecord)) {
+      return unstrippedRecord;
+    }
+
+    const record = stripLinkedRecordCachedName(unstrippedRecord);
+
+    if (!isPlainObject(record.properties)) {
       return record;
     }
 
@@ -145,20 +192,7 @@ export const stripHiddenFieldsFromTimelineActivities = <TResult>({
       return record;
     }
 
-    const diffObjectMetadataId = getDiffObjectMetadataIdOfRecord(record);
-
-    let hiddenDiffKeys: Set<string> | 'all' = 'all';
-
-    if (isDefined(diffObjectMetadataId)) {
-      hiddenDiffKeys =
-        hiddenDiffKeysByObjectId.get(diffObjectMetadataId) ??
-        getHiddenDiffKeys({
-          diffObjectMetadataId,
-          objectsPermissions,
-          internalContext,
-        });
-      hiddenDiffKeysByObjectId.set(diffObjectMetadataId, hiddenDiffKeys);
-    }
+    const hiddenDiffKeys = getHiddenDiffKeysOfRecord(record);
 
     if (hiddenDiffKeys === 'all' || !isPlainObject(diff)) {
       return { ...record, properties: otherProperties };

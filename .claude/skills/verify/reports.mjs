@@ -251,6 +251,8 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           soldPrice: ${egp(1_000_000)}, agreedAt: "${new Date().toISOString()}" }) { id } }`);
         await gql(`mutation { createDealPayment(data: { name: ${JSON.stringify(probe.targetPayment)}, dealId: "${dealId}", purpose: SELLER_COMMISSION,
           amount: ${egp(12_345)}, paidAt: "${new Date().toISOString()}" }) { id } }`);
+        // The probe's expected commission is written by deal-money; settle it before the page and the API both read it.
+        await dealMoney();
         await setTarget(TEST_TARGET);
         const { start, end } = cairoMonth(new Date());
         const range = (field) => `and: [{ ${field}: { gte: "${start}" } }, { ${field}: { lt: "${end}" } }]`;
@@ -267,6 +269,16 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         });
         const cells = (await page.getByTestId('monthly-target-deals').locator('span').allInnerTexts()).map((t) => t.trim());
         if (cells[1] !== String(deals)) throw new Error(`صفقات اتفقنا عليها reads ${cells[1]}; the API counts ${deals} live deals agreed this month`);
+        // شهر بشهر: this month's row is newest, and reads the same deals, their expected commission and collected.
+        const { deals: sums } = await gql(`{ deals(filter: { ${range('agreedAt')}, stage: { neq: FELL_THROUGH } }) { sumBuyerExpectedAmountMicros sumSellerExpectedAmountMicros } }`);
+        const expected = Math.round(((sums.sumBuyerExpectedAmountMicros ?? 0) + (sums.sumSellerExpectedAmountMicros ?? 0)) / 1e6);
+        const rows = page.getByTestId('monthly-target-months').locator('tbody tr');
+        const first = (await rows.first().locator('td').allInnerTexts()).map((t) => t.trim());
+        const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
+        const want = [thisMonth, String(deals), `${expected.toLocaleString('en-US')} ج`, `${collected.toLocaleString('en-US')} ج`];
+        if (first.join('|') !== want.join('|')) {
+          throw new Error(`شهر بشهر's first row reads ${JSON.stringify(first)}; the API gives ${JSON.stringify(want)}`);
+        }
         await shot(page, 'reports-monthly-target');
       },
     },
