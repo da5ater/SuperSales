@@ -199,6 +199,9 @@ export class ObjectRecordEventPublisher {
         objectsPermissions: permissionsContext.rolesPermissions[roleId],
         flatObjectMetadataMaps: permissionsContext.flatObjectMetadataMaps,
         flatFieldMetadataMaps: permissionsContext.flatFieldMetadataMaps,
+        roleId,
+        flatRowLevelPermissionPredicateMaps:
+          permissionsContext.flatRowLevelPermissionPredicateMaps,
       });
 
       const filteredProperties = filteredEvent.properties as {

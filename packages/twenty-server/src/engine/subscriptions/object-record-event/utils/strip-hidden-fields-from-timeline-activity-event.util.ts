@@ -1,12 +1,17 @@
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { type ObjectsPermissions } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { buildObjectIdByNameMaps } from 'src/engine/metadata-modules/flat-object-metadata/utils/build-object-id-by-name-maps.util';
+import { type FlatRowLevelPermissionPredicateMaps } from 'src/engine/metadata-modules/row-level-permission-predicate/types/flat-row-level-permission-predicate-maps.type';
 import { type ObjectRecordSubscriptionEvent } from 'src/engine/subscriptions/types/object-record-subscription-event.type';
-import { stripHiddenFieldsFromTimelineActivities } from 'src/engine/twenty-orm/utils/strip-hidden-fields-from-timeline-activities.util';
+import {
+  getDiffObjectMetadataId,
+  stripHiddenFieldsFromTimelineActivities,
+} from 'src/engine/twenty-orm/utils/strip-hidden-fields-from-timeline-activities.util';
 
 type TimelineActivityEventProperties = {
   before?: Record<string, unknown>;
@@ -27,12 +32,16 @@ export const stripHiddenFieldsFromTimelineActivityEvent = ({
   objectsPermissions,
   flatObjectMetadataMaps,
   flatFieldMetadataMaps,
+  roleId,
+  flatRowLevelPermissionPredicateMaps,
 }: {
   event: ObjectRecordSubscriptionEvent;
   objectMetadata: FlatObjectMetadata;
   objectsPermissions: ObjectsPermissions;
   flatObjectMetadataMaps: FlatEntityMaps<FlatObjectMetadata>;
   flatFieldMetadataMaps: FlatEntityMaps<FlatFieldMetadata>;
+  roleId: string;
+  flatRowLevelPermissionPredicateMaps: FlatRowLevelPermissionPredicateMaps;
 }): ObjectRecordSubscriptionEvent => {
   if (
     objectMetadata.universalIdentifier !==
@@ -48,6 +57,20 @@ export const stripHiddenFieldsFromTimelineActivityEvent = ({
       .idByNameSingular,
   };
 
+  // Telling whether the subscriber's row-level rules let it see the diffed
+  // record would take a query per subscriber and event, so the diff of an
+  // object the subscriber has row-level rules on is left out (fail closed).
+  // A read of the history applies the rules properly.
+  const objectIdsWithRowLevelRules = new Set(
+    Object.values(flatRowLevelPermissionPredicateMaps.byUniversalIdentifier)
+      .filter(isDefined)
+      .filter(
+        (predicate) =>
+          predicate.roleId === roleId && !isDefined(predicate.deletedAt),
+      )
+      .map((predicate) => predicate.objectMetadataId),
+  );
+
   const strip = <TRecord>(record: TRecord): TRecord =>
     stripHiddenFieldsFromTimelineActivities({
       result: record,
@@ -55,6 +78,17 @@ export const stripHiddenFieldsFromTimelineActivityEvent = ({
       objectsPermissions,
       shouldBypassPermissionChecks: false,
       internalContext,
+      getDiffObjectMetadataIdOfRecord: (timelineActivityRecord) => {
+        const diffObjectMetadataId = getDiffObjectMetadataId(
+          timelineActivityRecord,
+          internalContext.objectIdByNameSingular,
+        );
+
+        return isDefined(diffObjectMetadataId) &&
+          !objectIdsWithRowLevelRules.has(diffObjectMetadataId)
+          ? diffObjectMetadataId
+          : undefined;
+      },
     });
 
   const properties = event.properties as TimelineActivityEventProperties;

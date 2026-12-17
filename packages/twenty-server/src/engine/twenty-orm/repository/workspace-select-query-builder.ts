@@ -28,7 +28,7 @@ import { WorkspaceUpdateQueryBuilder } from 'src/engine/twenty-orm/repository/wo
 import { applyRowLevelPermissionPredicates } from 'src/engine/twenty-orm/utils/apply-row-level-permission-predicates.util';
 import { formatResult } from 'src/engine/twenty-orm/utils/format-result.util';
 import { getObjectMetadataFromEntityTarget } from 'src/engine/twenty-orm/utils/get-object-metadata-from-entity-target.util';
-import { stripHiddenFieldsFromTimelineActivities } from 'src/engine/twenty-orm/utils/strip-hidden-fields-from-timeline-activities.util';
+import { applyTimelineActivityReadPermissions } from 'src/engine/twenty-orm/utils/apply-timeline-activity-read-permissions.util';
 
 export class WorkspaceSelectQueryBuilder<
   T extends ObjectLiteral,
@@ -128,7 +128,7 @@ export class WorkspaceSelectQueryBuilder<
         this.internalContext.flatFieldMetadataMaps,
       );
 
-      return this.stripHiddenTimelineActivityFields(
+      return await this.applyTimelineActivityReadPermissions(
         formattedResult,
         objectMetadata,
       );
@@ -187,7 +187,7 @@ export class WorkspaceSelectQueryBuilder<
         this.internalContext.flatFieldMetadataMaps,
       );
 
-      return this.stripHiddenTimelineActivityFields(
+      return await this.applyTimelineActivityReadPermissions(
         formattedResult,
         objectMetadata,
       );
@@ -260,7 +260,10 @@ export class WorkspaceSelectQueryBuilder<
       );
 
       return [
-        this.stripHiddenTimelineActivityFields(formattedResult, objectMetadata),
+        await this.applyTimelineActivityReadPermissions(
+          formattedResult,
+          objectMetadata,
+        ),
         count,
       ];
     } catch (error) {
@@ -363,16 +366,15 @@ export class WorkspaceSelectQueryBuilder<
   }
 
   // getOneOrFail goes through getOne, so it is stripped there.
-  private stripHiddenTimelineActivityFields<TResult>(
+  private async applyTimelineActivityReadPermissions<TResult>(
     result: TResult,
     objectMetadata: FlatObjectMetadata,
-  ): TResult {
-    return stripHiddenFieldsFromTimelineActivities({
+  ): Promise<TResult> {
+    return applyTimelineActivityReadPermissions({
       result,
       objectMetadata,
-      objectsPermissions: this.objectRecordsPermissions,
-      shouldBypassPermissionChecks: this.shouldBypassPermissionChecks,
-      internalContext: this.internalContext,
+      queryBuilder: this as WorkspaceSelectQueryBuilder<ObjectLiteral>,
+      queryRunner: this.queryRunner,
     });
   }
 

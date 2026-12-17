@@ -23,7 +23,7 @@ type TimelineActivityInternalContext = Pick<
   'flatObjectMetadataMaps' | 'flatFieldMetadataMaps' | 'objectIdByNameSingular'
 >;
 
-type TimelineActivityRecord = {
+export type TimelineActivityRecord = {
   name?: unknown;
   linkedObjectMetadataId?: unknown;
   properties?: unknown;
@@ -31,7 +31,7 @@ type TimelineActivityRecord = {
 
 const LINKED_ACTIVITY_NAME_PREFIX = 'linked-';
 
-const isTimelineActivityObject = (objectMetadata: FlatObjectMetadata) =>
+export const isTimelineActivityObject = (objectMetadata: FlatObjectMetadata) =>
   objectMetadata.universalIdentifier ===
   STANDARD_OBJECTS.timelineActivity.universalIdentifier;
 
@@ -41,7 +41,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 // "<objectSingular>.<action>" names the object whose fields the diff holds;
 // "linked-note.<action>" and "linked-task.<action>" store it as
 // linkedObjectMetadataId.
-const getDiffObjectMetadataId = (
+export const getDiffObjectMetadataId = (
   record: TimelineActivityRecord,
   objectIdByNameSingular: Record<string, string>,
 ): string | undefined => {
@@ -111,12 +111,18 @@ export const stripHiddenFieldsFromTimelineActivities = <TResult>({
   objectsPermissions,
   shouldBypassPermissionChecks,
   internalContext,
+  getDiffObjectMetadataIdOfRecord = (record) =>
+    getDiffObjectMetadataId(record, internalContext.objectIdByNameSingular),
 }: {
   result: TResult;
   objectMetadata: FlatObjectMetadata;
   objectsPermissions: ObjectsPermissions;
   shouldBypassPermissionChecks: boolean;
   internalContext: TimelineActivityInternalContext;
+  // Returns undefined to drop the record's whole diff.
+  getDiffObjectMetadataIdOfRecord?: (
+    record: TimelineActivityRecord,
+  ) => string | undefined;
 }): TResult => {
   if (
     shouldBypassPermissionChecks ||
@@ -139,10 +145,7 @@ export const stripHiddenFieldsFromTimelineActivities = <TResult>({
       return record;
     }
 
-    const diffObjectMetadataId = getDiffObjectMetadataId(
-      record,
-      internalContext.objectIdByNameSingular,
-    );
+    const diffObjectMetadataId = getDiffObjectMetadataIdOfRecord(record);
 
     let hiddenDiffKeys: Set<string> | 'all' = 'all';
 
