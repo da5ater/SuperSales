@@ -3,7 +3,7 @@
 // makes its own probes (names carry the run's stamp) and removes them; a state is proved by the server's answer
 // after a reload (GraphQL, and the queue route), never by what the row showed.
 import { OURS, workspaceApi } from './api.mjs';
-import { bookingKey, brokerKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, leadKey, matchKey, notReadyKey, openToday } from './today.mjs';
+import { bookingKey, brokerKey, toBookKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, leadKey, matchKey, notReadyKey, openToday } from './today.mjs';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -18,7 +18,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, route, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   // Everything the steps made, so cleanup finds it even when a step failed halfway.
-  const made = { tasks: [], listings: [], people: [], matches: [], keys: [] };
+  const made = { tasks: [], listings: [], people: [], matches: [], viewings: [], keys: [] };
   let n = 0;
 
   // One call, one match and one follow-up, each about a different amount and overdue by a different time:
@@ -66,13 +66,14 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     };
     await remove('Matches', made.matches);
     await remove('Tasks', made.tasks);
+    await remove('Viewings', made.viewings);
     // The Calls that اتابعت and كلمته logged for the probe people.
     if (made.people.length) await gql(`mutation { deleteCalls(filter: { personId: { in: ${JSON.stringify(made.people)} } }) { id } }`);
     await remove('People', made.people);
     await remove('Listings', made.listings);
     if (made.keys.length) await gql(`mutation { deleteDecisionMarks(filter: { name: { in: ${JSON.stringify(made.keys)} } }) { id } }`);
     // The probes' created events (B17) leave الأحداث with them.
-    await removeEventsAbout([...made.listings, ...made.people, ...made.matches]);
+    await removeEventsAbout([...made.listings, ...made.people, ...made.matches, ...made.viewings]);
   };
 
   // The queue as the server answers it now (all of it, not the top 50), restricted to the probes' keys, in order.
@@ -357,6 +358,37 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectNoDecision(page, keys.nudge, 'an approved reminder', queueKeys);
         await expectDecision(page, keys.close, 'the close reminder still in القرارات');
         await shot(page, 'decisions-lead-types');
+      },
+    },
+    {
+      // Viewings still to book (#74): a buyer who agreed the fee with nothing booked is on the queue with no approve;
+      // booking a viewing clears it, and cancelling that viewing brings it back as a rebooking.
+      name: 'decisions-viewing-to-book',
+      async run({ page }) {
+        const tag = `${run}-${++n}`;
+        const buyer = (await gql(`mutation { createPerson(data: { name: { firstName: "معاينة", lastName: ${JSON.stringify(`قرار تجربة ${tag}`)} }, buyerStage: FEE_AGREED }) { id } }`)).createPerson.id;
+        made.people.push(buyer);
+        const key = toBookKey(buyer);
+        made.keys.push(key);
+        await openToday(page);
+        await expectDecision(page, key, 'a fee-agreed buyer with no viewing in القرارات');
+        const row = decisionRow(page, key);
+        if (!(await row.getByText('معاينة تتحجز', { exact: true }).count())) throw new Error(`${key} has no معاينة تتحجز chip`);
+        if (!(await row.getByText(/محتاج معاينة تتحجز/).count())) throw new Error(`${key} reads ${JSON.stringify(await row.innerText())}`);
+        if ((await row.getByRole('button').count()) !== 3) throw new Error(`${key} should have three buttons (no approve)`);
+
+        const viewing = (await gql(`mutation { createViewing(data: { name: ${JSON.stringify(`معاينة قرار تجربة ${tag}`)}, buyerId: "${buyer}", status: BOOKED,
+          startsAt: "${new Date(Date.now() + 24 * HOUR).toISOString()}" }) { id } }`)).createViewing.id;
+        made.viewings.push(viewing);
+        await goneFromServer([key], 'after a viewing was booked');
+        await openToday(page);
+        await expectNoDecision(page, key, 'a buyer with a booked viewing', queueKeys);
+
+        await gql(`mutation { updateViewing(id: "${viewing}", data: { status: CANCELLED }) { id } }`);
+        await openToday(page);
+        await expectDecision(page, key, 'the buyer again after the viewing was cancelled');
+        if (!(await decisionRow(page, key).getByText(/المعاينة اتلغت، احجزله تاني/).count())) throw new Error(`after the cancel ${key} reads ${JSON.stringify(await decisionRow(page, key).innerText())}`);
+        await shot(page, 'decisions-viewing-to-book');
       },
     },
     {

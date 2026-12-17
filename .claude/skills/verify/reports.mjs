@@ -35,6 +35,18 @@ const cairoMonthStart = (year, month) => {
   const guess = Date.UTC(year, month - 1, 1);
   return new Date(guess - (cairoWall(guess).asUtc - guess)).toISOString();
 };
+// Today in Cairo, the day حصة النهارده on اليوم counts calls in.
+const cairoDay = (now) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'numeric', day: 'numeric' })
+    .formatToParts(now).map((part) => [part.type, Number(part.value)]));
+  const midnight = (day) => {
+    // read the offset again at the first answer, like src/jobs/monthly-target.ts, for the summer-time change day
+    const guess = Date.UTC(p.year, p.month - 1, day);
+    const first = guess - (cairoWall(guess).asUtc - guess);
+    return new Date(guess - (cairoWall(first).asUtc - first)).toISOString();
+  };
+  return { start: midnight(p.day), end: midnight(p.day + 1) };
+};
 const cairoMonth = (now) => {
   const { year, month } = cairoWall(now.getTime());
   return { start: cairoMonthStart(year, month), end: month === 12 ? cairoMonthStart(year + 1, 1) : cairoMonthStart(year, month + 1) };
@@ -52,6 +64,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     deposit: `عربون صفقة وقعت تجربة ${run}`,
     targetDeal: `صفقة هدف تجربة ${run}`,
     targetPayment: `دفعة هدف تجربة ${run}`,
+    quotaCall: `مكالمة حصة تجربة ${run}`,
     post: `بوست تقرير تجربة ${run}`,
     postViewing: `معاينة بوست تجربة ${run}`,
     postDeal: `صفقة بوست تجربة ${run}`,
@@ -129,6 +142,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       ...(await remove('dealPayments', 'DealPayments', [probe.payment, probe.deposit, probe.targetPayment])),
       ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal, probe.postDeal])),
       ...(await remove('viewings', 'Viewings', [probe.postViewing])),
+      ...(await remove('calls', 'Calls', [probe.quotaCall])),
     ];
     // The probe post's leads by their fixed first names, from any run, so a step that died halfway (before or after
     // the post was picked) leaves none behind.
@@ -280,6 +294,38 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           throw new Error(`شهر بشهر's first row reads ${JSON.stringify(first)}; the API gives ${JSON.stringify(want)}`);
         }
         await shot(page, 'reports-monthly-target');
+      },
+    },
+    {
+      // حصة النهارده on اليوم (#74), with MONTHLY_TARGET still set by the step before: the headline is what the
+      // month still misses of the target, and the booked row's count is today's booked calls (Cairo day), both
+      // as the API counts them after a probe call booked now.
+      name: 'reports-today-quota',
+      async run({ page }) {
+        await setTarget(TEST_TARGET);
+        await gql(`mutation { createCall(data: { name: ${JSON.stringify(probe.quotaCall)}, calledAt: "${new Date().toISOString()}", outcome: BOOKED, channel: PHONE }) { id } }`);
+        const month = cairoMonth(new Date());
+        const day = cairoDay(new Date());
+        const range = ({ start, end }, field) => `and: [{ ${field}: { gte: "${start}" } }, { ${field}: { lt: "${end}" } }]`;
+        const { dealPayments } = await gql(`{ dealPayments(filter: { ${range(month, 'paidAt')}, purpose: { in: [BUYER_COMMISSION, SELLER_COMMISSION] } }) { sumAmountAmountMicros } }`);
+        const collected = Math.round((dealPayments.sumAmountAmountMicros ?? 0) / 1e6);
+        const bookedToday = await count('calls', `{ ${range(day, 'calledAt')}, outcome: { eq: BOOKED } }`);
+        if (bookedToday < 1) throw new Error('the API misses the probe call booked now');
+        const headline = collected >= 1_000_000 ? 'وصلنا هدف الشهر' : `ناقص ${(1_000_000 - collected).toLocaleString('en-US')} ج على هدف الشهر`;
+
+        await page.goto(FRONT);
+        await page.getByText('اليوم', { exact: true }).first().click();
+        await page.waitForURL(/\/page\//);
+        await page.reload();
+        await page.getByTestId('today-quota-headline').getByText(headline).waitFor({ timeout: 20_000 }).catch(async () => {
+          throw new Error(`حصة النهارده reads ${JSON.stringify(await page.getByTestId('today-quota').innerText())}; the API gives ${headline}`);
+        });
+        // "<done>" or "<done> من <needed>", read whole so 1 can't pass on 11.
+        const cells = (await page.getByTestId('today-quota-booked').locator('span').allInnerTexts()).map((t) => t.trim());
+        if (cells[1].split(' من ')[0] !== String(bookedToday)) {
+          throw new Error(`مواعيد تتحجز النهارده reads ${JSON.stringify(cells)}; the API counts ${bookedToday} booked calls today`);
+        }
+        await shot(page, 'reports-today-quota');
       },
     },
     {
