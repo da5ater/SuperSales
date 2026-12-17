@@ -5,6 +5,7 @@
 // once inside the frame with the testing guide's demo logins.
 // The proxy enforces the staging rules it can: it refuses the calls that reach real people (employee invite, SMS).
 //   STATE (default ~/.claude/orchestrate/hris/current), VIEWER_PORT (3992), APP_PORT (3993), UPSTREAM (staging)
+import { spawn } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -30,11 +31,23 @@ const readBody = async (req) => { let b = ''; for await (const c of req) { b += 
 const KEY = /^[A-Za-z0-9_.-]{1,80}$/;
 const readSeen = () => (existsSync(SEEN) ? JSON.parse(readFileSync(SEEN, 'utf8')) : {});
 
+// Review state goes back to the ledger (bin/ledger.mjs) when CATCH_UP_PROJECT is set: a card whose steps are all opened
+// is seen, and a note is a note, so every machine shares it. keymap.json comes from bin/export-state.mjs.
+const LEDGER = join(HERE, '../bin/ledger.mjs');
+const keymap = () => { try { return JSON.parse(readFileSync(join(STATE, 'keymap.json'), 'utf8')); } catch { return {}; } };
+const toLedger = (kind, key, pick, text) => {
+  if (!process.env.CATCH_UP_PROJECT) return;
+  const km = keymap(); const slug = km[key]; if (!slug) return;
+  if (!pick(Object.keys(km).filter((k) => km[k] === slug))) return;
+  spawn(process.execPath, [LEDGER, kind, slug, ...(text ? [text] : []), '--project', process.env.CATCH_UP_PROJECT], { detached: true, stdio: 'ignore' }).unref();
+};
+const noteTimers = new Map();
+
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
     if (url.pathname === '/ping') return json(res, 200, {});
-    if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, TYPES['.html'], readFileSync(join(HERE, 'index.html'), 'utf8').replace(/<title>[^<]*<\/title>/, '<title>HRIS: three journeys</title>'));
+    if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, TYPES['.html'], readFileSync(join(HERE, 'index.html'), 'utf8').replace(/<title>[^<]*<\/title>/, '<title>HRIS catch-up</title>'));
     if (url.pathname === '/tabs.json') return send(res, 200, TYPES['.json'], existsSync(TABS) ? readFileSync(TABS) : '[]');
     if (url.pathname === '/glossary.json') { const g = join(STATE, 'glossary.json'); return send(res, 200, TYPES['.json'], existsSync(g) ? readFileSync(g) : '{}'); }
     if (url.pathname === '/build') return json(res, 200, { branch: 'staging', sha: UPSTREAM.host, date: new Date().toISOString(), front: APP, autoSignIn: false, home: { user: 'you sign in', path: '/signin?hris=true' } });
@@ -42,7 +55,8 @@ createServer(async (req, res) => {
     if (url.pathname.startsWith('/seen/') && req.method === 'POST') {
       const key = decodeURIComponent(url.pathname.slice(6));
       if (!KEY.test(key)) return json(res, 400, { error: 'bad key' });
-      const seen = readSeen(); seen[key] ??= new Date().toISOString(); writeFileSync(SEEN, `${JSON.stringify(seen, null, 2)}\n`);
+      const seen = readSeen(); const fresh = !seen[key]; seen[key] ??= new Date().toISOString(); writeFileSync(SEEN, `${JSON.stringify(seen, null, 2)}\n`);
+      if (fresh) toLedger('seen', key, (keys) => keys.every((k) => seen[k]));
       return json(res, 200, seen);
     }
     if (url.pathname === '/open' && req.method === 'POST') {
@@ -63,6 +77,7 @@ createServer(async (req, res) => {
       if (req.method === 'PUT') {
         const text = await readBody(req);
         if (text.trim()) writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`); else if (existsSync(file)) unlinkSync(file);
+        if (text.trim()) { clearTimeout(noteTimers.get(key)); noteTimers.set(key, setTimeout(() => toLedger('note', key, () => true, text.trim()), 5000)); }
         return json(res, 200, { saved: true });
       }
       return send(res, 200, TYPES['.txt'], existsSync(file) ? readFileSync(file, 'utf8') : '');
