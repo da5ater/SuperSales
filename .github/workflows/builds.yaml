@@ -2,10 +2,26 @@ name: Shared builds
 # Builds Twenty's server and front once per develop source stamp (alameen/dev/lib.sh src_stamp) and publishes each
 # as an artifact build-<name>-<stamp> in the build cache's own entry layout. alameen/dev/build-cache.sh fetches it
 # on a miss, so a fresh cloud session restores the builds instead of spending ~10 min on each. A push whose stamp
-# already has an artifact (most merges touch only our app, alameen/ or .claude/) skips the build.
+# already has an artifact skips the build. The paths below are what src_stamp hashes, plus the two scripts that
+# package the entry and this file: a push that touches none of them keeps both stamps, so it does not start a
+# runner at all (56 of 63 develop pushes in early December 2026). Keep them in step with src_stamp.
 on:
   push:
     branches: [develop]
+    paths:
+      - 'packages/**'
+      - '!packages/twenty-apps/**'
+      - '!packages/alameen-desktop/**'
+      - package.json
+      - yarn.lock
+      - nx.json
+      - tsconfig.base.json
+      - .yarnrc.yml
+      - .nvmrc
+      - '.yarn/patches/**'
+      - alameen/dev/lib.sh
+      - alameen/dev/build-cache.sh
+      - .github/workflows/builds.yaml
   workflow_dispatch:
 concurrency:
   group: builds-${{ github.ref }}
