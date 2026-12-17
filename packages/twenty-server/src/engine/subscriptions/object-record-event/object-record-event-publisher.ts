@@ -46,6 +46,7 @@ import { buildRowLevelPermissionRecordFilter } from 'src/engine/twenty-orm/utils
 import { isRecordMatchingRLSRowLevelPermissionPredicate } from 'src/engine/twenty-orm/utils/is-record-matching-rls-row-level-permission-predicate.util';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
+import { stripHiddenFieldsFromTimelineActivityEvent } from 'src/engine/subscriptions/object-record-event/utils/strip-hidden-fields-from-timeline-activity-event.util';
 import { parseEventNameOrThrow } from 'src/engine/workspace-event-emitter/utils/parse-event-name';
 
 @Injectable()
@@ -132,6 +133,7 @@ export class ObjectRecordEventPublisher {
     permissionsContext: {
       flatRowLevelPermissionPredicateMaps: FlatRowLevelPermissionPredicateMaps;
       flatRowLevelPermissionPredicateGroupMaps: FlatRowLevelPermissionPredicateGroupMaps;
+      flatObjectMetadataMaps: FlatEntityMaps<FlatObjectMetadata>;
       flatFieldMetadataMaps: FlatEntityMaps<FlatFieldMetadata>;
       userWorkspaceRoleMap: Record<string, string>;
       rolesPermissions: ObjectsPermissionsByRoleId;
@@ -185,11 +187,19 @@ export class ObjectRecordEventPublisher {
         ...event,
       };
 
-      const filteredEvent = this.filterRestrictedFieldsFromEvent(
+      const eventWithoutRestrictedFields = this.filterRestrictedFieldsFromEvent(
         eventWithObjectName,
         restrictedFields,
         permissionsContext.flatFieldMetadataMaps,
       );
+
+      const filteredEvent = stripHiddenFieldsFromTimelineActivityEvent({
+        event: eventWithoutRestrictedFields,
+        objectMetadata: workspaceEventBatch.objectMetadata,
+        objectsPermissions: permissionsContext.rolesPermissions[roleId],
+        flatObjectMetadataMaps: permissionsContext.flatObjectMetadataMaps,
+        flatFieldMetadataMaps: permissionsContext.flatFieldMetadataMaps,
+      });
 
       const filteredProperties = filteredEvent.properties as {
         updatedFields?: string[];
@@ -521,6 +531,7 @@ export class ObjectRecordEventPublisher {
   private async fetchPermissionsContext(workspaceId: string): Promise<{
     flatRowLevelPermissionPredicateMaps: FlatRowLevelPermissionPredicateMaps;
     flatRowLevelPermissionPredicateGroupMaps: FlatRowLevelPermissionPredicateGroupMaps;
+    flatObjectMetadataMaps: FlatEntityMaps<FlatObjectMetadata>;
     flatFieldMetadataMaps: FlatEntityMaps<FlatFieldMetadata>;
     userWorkspaceRoleMap: Record<string, string>;
     rolesPermissions: ObjectsPermissionsByRoleId;
@@ -528,12 +539,14 @@ export class ObjectRecordEventPublisher {
     const {
       flatRowLevelPermissionPredicateMaps,
       flatRowLevelPermissionPredicateGroupMaps,
+      flatObjectMetadataMaps,
       flatFieldMetadataMaps,
       userWorkspaceRoleMap,
       rolesPermissions,
     } = await this.workspaceCacheService.getOrRecompute(workspaceId, [
       'flatRowLevelPermissionPredicateMaps',
       'flatRowLevelPermissionPredicateGroupMaps',
+      'flatObjectMetadataMaps',
       'flatFieldMetadataMaps',
       'userWorkspaceRoleMap',
       'rolesPermissions',
@@ -542,6 +555,7 @@ export class ObjectRecordEventPublisher {
     return {
       flatRowLevelPermissionPredicateMaps,
       flatRowLevelPermissionPredicateGroupMaps,
+      flatObjectMetadataMaps,
       flatFieldMetadataMaps,
       userWorkspaceRoleMap,
       rolesPermissions,

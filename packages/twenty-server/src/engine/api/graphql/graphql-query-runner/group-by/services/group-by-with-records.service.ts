@@ -18,6 +18,7 @@ import { CommonSelectedFieldsResult } from 'src/engine/api/common/types/common-s
 import { GraphqlQueryParser } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query.parser';
 import { addRelationJoinAliasToQueryBuilder } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/add-relation-join-alias.util';
 import { formatResultWithGroupByDimensionValues } from 'src/engine/api/graphql/graphql-query-runner/group-by/resolvers/utils/format-result-with-group-by-dimension-values.util';
+import { validateGroupByRecordColumnsAreReadableOrThrow } from 'src/engine/api/graphql/graphql-query-runner/group-by/utils/validate-group-by-record-columns-are-readable.util';
 import { getGroupLimit } from 'src/engine/api/graphql/graphql-query-runner/group-by/utils/get-group-limit.util';
 import { buildColumnsToSelect } from 'src/engine/api/graphql/graphql-query-runner/utils/build-columns-to-select';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
@@ -91,6 +92,12 @@ export class GroupByWithRecordsService {
       flatObjectMetadata,
       flatObjectMetadataMaps,
       flatFieldMetadataMaps,
+    });
+
+    validateGroupByRecordColumnsAreReadableOrThrow({
+      queryBuilder: queryBuilderWithFiltersAndWithoutGroupBy,
+      flatObjectMetadata,
+      columnNames: Object.keys(columnsToSelect),
     });
 
     applyRowLevelPermissionPredicates({

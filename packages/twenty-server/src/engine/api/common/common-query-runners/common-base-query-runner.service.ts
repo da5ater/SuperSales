@@ -15,6 +15,7 @@ import {
   CommonQueryRunnerException,
   CommonQueryRunnerExceptionCode,
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
+import { validateTimelineActivityOperationIsPermittedOrThrow } from 'src/engine/api/common/common-query-runners/utils/validate-timeline-activity-operation-is-permitted.util';
 import { STANDARD_ERROR_MESSAGE } from 'src/engine/api/common/common-query-runners/errors/standard-error-message.constant';
 import { CommonResultGettersService } from 'src/engine/api/common/common-result-getters/common-result-getters.service';
 import { CommonBaseQueryRunnerContext } from 'src/engine/api/common/types/common-base-query-runner-context.type';
@@ -222,6 +223,12 @@ export abstract class CommonBaseQueryRunnerService<
       await this.prepareExtendedQueryRunnerContextWithGlobalDatasource(
         queryRunnerContext,
       );
+
+    validateTimelineActivityOperationIsPermittedOrThrow({
+      flatObjectMetadata: queryRunnerContext.flatObjectMetadata,
+      operationName: this.operationName,
+      rolePermissionConfig: extendedQueryRunnerContext.rolePermissionConfig,
+    });
 
     const results = await this.run(processedArgs, {
       ...extendedQueryRunnerContext,
