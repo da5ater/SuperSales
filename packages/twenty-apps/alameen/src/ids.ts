@@ -656,6 +656,11 @@ export const GROUP_POST = objectIds('groupPost', [
   'sortError',
   'sighting',
   'office',
+  // B15 slice 6: the group reply agent's shadow-mode decision, and Mohamed's mark on it.
+  'agentAction',
+  'agentReply',
+  'agentAt',
+  'agentMark',
 ]);
 export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
 // B15 slice 4: a listing post becomes a Sighting with no Property (#80), so the Sighting carries what the post said:
@@ -673,6 +678,8 @@ export const OFFICE_B15 = { groupPosts: uid('company.groupPosts') };
 export const LOGIC_FUNCTION_B15 = {
   groupPostsIngest: uid('logicFunction.groupPostsIngest'),
   groupSort: uid('logicFunction.groupSort'),
+  groupReply: uid('logicFunction.groupReply'),
+  groupRepliesPause: uid('logicFunction.groupRepliesPause'),
 };
 
 // B8 splits (#73, #71): the split agreed with an office before a listing goes to it (one dated row per office
