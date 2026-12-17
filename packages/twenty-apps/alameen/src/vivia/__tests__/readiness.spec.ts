@@ -30,7 +30,7 @@ const missing = (l = listing, p: ReadinessProperty | null = property, m: MediaRo
 
 describe('readiness', () => {
   it('is ready with every item, and ready means nothing missing', () => {
-    expect(readiness(listing, property, complete, NOW)).toEqual({ ready: true, missing: [] });
+    expect(readiness(listing, property, complete, NOW)).toEqual({ ready: true, missing: [], progress: 1 });
     expect(readiness(listing, null, [], NOW).ready).toBe(false);
   });
 
@@ -93,5 +93,16 @@ describe('readiness', () => {
     const order = READINESS_ITEMS.map(([item]) => item);
     const all = readiness({ ...listing, askingPrice: null, lastConfirmedAt: daysAgo(40) }, null, [], NOW).missing;
     expect(all).toEqual(order);
+  });
+
+  it('reports progress as the done share of the checklist: 0 all missing, half, 1 ready', () => {
+    const all = readiness({ ...listing, askingPrice: null, lastConfirmedAt: daysAgo(40) }, null, [], NOW);
+    expect(all.progress).toBe(0);
+
+    const half = readiness({ ...listing, askingPrice: null }, null, complete, NOW);
+    expect(half.missing).toEqual(['PROPERTY', 'AREA', 'PRICE', 'SIZE', 'ROOMS', 'FLOOR', 'FINISHING', 'PAPERS']);
+    expect(half.progress).toBe(0.5);
+
+    expect(readiness(listing, property, complete, NOW).progress).toBe(1);
   });
 });

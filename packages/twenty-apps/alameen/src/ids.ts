@@ -347,6 +347,7 @@ export const PERSON = {
   propertiesSeen: uid('person.propertiesSeen'),
   groupsSeen: uid('person.groupsSeen'),
   sourcedListings: uid('person.sourcedListings'),
+  stageMissing: uid('person.stageMissing'),
 };
 
 // Fields we add to Twenty's own Company object, shown as Offices (المكاتب).
@@ -456,6 +457,7 @@ export const LISTING_B9 = {
   questions: uid('listing.questions'),
   viviaReady: uid('listing.viviaReady'),
   viviaMissing: uid('listing.viviaMissing'),
+  viviaProgress: uid('listing.viviaProgress'),
   seenBy: uid('listing.seenBy'),
 };
 
@@ -719,7 +721,13 @@ export const OPS_SWITCH = objectIds('opsSwitch', [...DEFAULT, 'module', 'switchK
 export const HEALTH_FRONT_COMPONENT = uid('frontComponent.health');
 
 // B16 (#82): "مالك كلمنا", the command-menu quick-add that makes owner, property and listing in one save.
-export const LOGIC_FUNCTION_B16 = { ownerCalled: uid('logicFunction.ownerCalled') };
+export const LOGIC_FUNCTION_B16 = {
+  ownerCalled: uid('logicFunction.ownerCalled'),
+  // Slice 5: what a person's stage still needs; one function per object whose change starts it.
+  stageGaps: uid('logicFunction.stageGaps'),
+  stageGapsWish: uid('logicFunction.stageGapsWish'),
+  stageGapsListing: uid('logicFunction.stageGapsListing'),
+};
 export const OWNER_CALLED_FRONT_COMPONENT = uid('frontComponent.ownerCalled');
 export const OWNER_CALLED_COMMAND_MENU_ITEM = uid('commandMenuItem.ownerCalled');
 
