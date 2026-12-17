@@ -53,5 +53,5 @@ Steps live in `reports.mjs`.
 
 ## Next slice
 
-The market note, who handled this lead (#111's Now list), money by month as expected against
-collected side by side.
+The market note is built (slice 5, checked in features/posts.md as `post-market-note`). Left: who handled
+this lead (#111's Now list), money by month as expected against collected side by side.

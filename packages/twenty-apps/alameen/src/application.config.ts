@@ -103,6 +103,25 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
+    // B18 slice 4: voice notes on the realtor line go to a speech-to-text service that speaks OpenAI's
+    // /audio/transcriptions (OpenAI's Whisper, Groq). With any of the three empty, the line asks for text instead.
+    VOICE_BASE_URL: {
+      universalIdentifier: uid('applicationVariable.voiceBaseUrl'),
+      description: 'عنوان خدمة تحويل الصوت لكلام للرسايل الصوتية على خط الوسطاء، مثلا https://api.openai.com/v1 أو https://api.groq.com/openai/v1. فاضي: الخط بيطلب الكلام مكتوب',
+      isSecret: false,
+      value: '',
+    },
+    VOICE_API_KEY: {
+      universalIdentifier: uid('applicationVariable.voiceApiKey'),
+      description: 'مفتاح خدمة تحويل الصوت لكلام. فاضي: الخط بيطلب الكلام مكتوب',
+      isSecret: true,
+    },
+    VOICE_MODEL: {
+      universalIdentifier: uid('applicationVariable.voiceModel'),
+      description: 'اسم موديل تحويل الصوت لكلام، مثلا whisper-1 أو whisper-large-v3. فاضي: الخط بيطلب الكلام مكتوب',
+      isSecret: false,
+      value: '',
+    },
     // Read by الهدف الشهري on الفلوس (#50): the commission we aim to collect each month, in EGP. Empty: no target,
     // and the widget shows this month's numbers alone.
     MONTHLY_TARGET: {

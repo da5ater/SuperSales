@@ -63,6 +63,7 @@ export const vivia = defineModule({
   writes: [
     'listing.viviaReady', // listing-readiness, property-readiness, media-readiness
     'listing.viviaMissing',
+    'listing.viviaProgress',
     'media.checksum', // media-file
     'media.thumbnail',
     'media.widthPx',

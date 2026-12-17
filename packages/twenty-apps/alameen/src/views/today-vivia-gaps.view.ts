@@ -16,7 +16,7 @@ export default defineView({
   objectUniversalIdentifier: LISTING.object,
   type: ViewType.TABLE_WIDGET,
   icon: 'IconRobot',
-  fields: columns(KEY, [F.name, LISTING_B9.viviaMissing]),
+  fields: columns(KEY, [F.name, LISTING_B9.viviaProgress, LISTING_B9.viviaMissing]),
   filters: [
     filterIs(KEY, F.status, ['AVAILABLE']),
     { universalIdentifier: uid(`${KEY}.filter.notReady`), fieldMetadataUniversalIdentifier: LISTING_B9.viviaReady, operand: ViewFilterOperand.IS, value: 'false' },

@@ -25,6 +25,8 @@ export type RealtorIntake = {
   delta: DraftFacts;
   // Slice 3: the photo or video this message stored, by Media id.
   media?: DraftMedia[];
+  // Slice 4: the message was a voice note, read as its transcript.
+  voice?: true;
   // The facts' hash on the summary card this step sent.
   shownKey?: string;
   // dupAsked: the listing asked about; dupNo: the one the realtor said it is not; duplicate and published: the listing.

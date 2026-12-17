@@ -96,7 +96,8 @@ export const SETTLE_MINUTES = 3;
 
 // The Person fields the app's jobs recompute from other records, which the merge neither copies nor reports:
 // broker-run (likelihood and the three counts, from the Sightings), lead-lifecycle (replySpeed, from the reply
-// times), nurture (group, last contact, due, from Calls and stages). firstReplyAt is not here: lead-lifecycle only
+// times), nurture (group, last contact, due, from Calls and stages), stage-gaps (stageMissing, from the keeper's own
+// stages and facts: a duplicate's gaps must not be unioned onto it). firstReplyAt is not here: lead-lifecycle only
 // fills it while empty and a typed time wins, so it merges as a person's value.
 export const COMPUTED_BY_JOBS = new Set([
   'brokerLikelihood',
@@ -107,6 +108,7 @@ export const COMPUTED_BY_JOBS = new Set([
   'nurtureGroup',
   'lastContactAt',
   'nurtureDueAt',
+  'stageMissing',
 ]);
 
 const capitalize = (name: string) => name[0].toUpperCase() + name.slice(1);

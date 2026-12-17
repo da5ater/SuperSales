@@ -16,6 +16,6 @@ export default defineView({
   type: ViewType.TABLE,
   icon: 'IconMessage',
   position: 0,
-  fields: columns(KEY, [F.name, F.label, F.group, F.postedAt, F.replyStatus, F.template, F.sourceCode, F.wish]),
+  fields: columns(KEY, [F.name, F.label, F.group, F.office, F.postedAt, F.replyStatus, F.template, F.sourceCode, F.wish]),
   sorts: [sortBy(KEY, F.postedAt, ViewSortDirection.DESC)],
 });

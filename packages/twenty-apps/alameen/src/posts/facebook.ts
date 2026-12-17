@@ -65,7 +65,8 @@ export const createFacebook = (config: FacebookConfig, fetchImpl: Fetch = fetch)
     }
   };
 
-  // Up to ten photos as one post: each uploaded unpublished, then one feed post that attaches them.
+  // Up to ten photos as one post: each uploaded unpublished, then one feed post that attaches them. With no photo
+  // it is a text post (the market note).
   const publishPhotos = async (photos: readonly Upload[], message: string): Promise<Published> => {
     const ids: string[] = [];
     for (const photo of photos) ids.push((await upload<{ id: string }>(config.graphUrl, `${config.pageId}/photos`, { published: 'false' }, photo)).id);
@@ -112,5 +113,7 @@ export const createFacebook = (config: FacebookConfig, fetchImpl: Fetch = fetch)
     return { externalPostId: id, url: await permalink(id, `${WEB}/${config.pageId}/videos/${id}`) };
   };
 
-  return { publishPhotos, publishReel, publishVideo };
+  const publishText = (message: string) => publishPhotos([], message);
+
+  return { publishPhotos, publishText, publishReel, publishVideo };
 };

@@ -50,6 +50,7 @@ const listings = (n: number): Row[] =>
     propertyId: i % 2 === 0 ? 'P' : null,
     viviaReady: false,
     viviaMissing: null,
+    viviaProgress: null,
   }));
 
 describe('runReadiness', () => {
@@ -64,12 +65,30 @@ describe('runReadiness', () => {
     const first = await runReadiness(api, 'all', NOW);
     expect(first.written).toBe(450);
     expect(writes.every((w) => w.ids.length <= MAX_ROWS)).toBe(true);
-    expect(writes.every((w) => w.data.viviaReady === false && Array.isArray(w.data.viviaMissing))).toBe(true);
+    expect(writes.every((w) => w.data.viviaReady === false && Array.isArray(w.data.viviaMissing) && typeof w.data.viviaProgress === 'number')).toBe(true);
 
     writes.length = 0;
     const second = await runReadiness(api, 'all', NOW);
     expect(second.written).toBe(0);
     expect(writes).toEqual([]);
+  });
+
+  it('fills viviaProgress on a listing whose ready and missing already agree, once', async () => {
+    const tables = {
+      listings: listings(1),
+      properties: [{ id: 'P', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
+      medias: [],
+    };
+    const { api } = fakeApi(tables);
+    await runReadiness(api, 'all', NOW);
+    const computed = tables.listings[0].viviaProgress as number;
+    tables.listings[0].viviaProgress = null;
+
+    expect((await runReadiness(api, 'all', NOW)).written).toBe(1);
+    expect(tables.listings[0].viviaProgress).toBe(computed);
+    expect(computed).toBeGreaterThan(0);
+    expect(computed).toBeLessThan(1);
+    expect((await runReadiness(api, 'all', NOW)).written).toBe(0);
   });
 
   it('recomputes only the listings asked for, and counts only their own media', async () => {

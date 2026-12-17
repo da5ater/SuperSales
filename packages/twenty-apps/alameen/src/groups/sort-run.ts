@@ -1,20 +1,23 @@
 // group-sort (B15, #77): the posts not sorted yet, oldest first, through the sorter the AI_* settings select. A
 // request becomes a Wish with no buyer (#49: no Person from a group post) and its areas, gets its top three offers
 // and a drafted reply, and waits on اليوم as a nudge. A listing becomes a Sighting with no Property and no poster
-// (#80, #49), which the match jobs then match to buyers' wishes. Other labels only record what the sorter said (a
-// broker becoming an Office comes in a later slice). Each post is sorted and written on its own: one that fails, in
-// the sorter or in its writes, keeps its failure count and reason and is tried again next run, and the third
-// failure labels it NOISE (sortedBy `failed`) so it leaves the unsorted queue. A Wish's id comes from Facebook's post
+// (#80, #49), which the match jobs then match to buyers' wishes. A broker post becomes its poster's Office (found
+// by its Facebook page, made once), which office-nightly counts; any post by a known office links to it, and a
+// request from a blocked office gets no reply. Noise only records what the sorter said.
+// Each post is sorted and written on its own: one that fails, in the sorter or in its writes, keeps its failure
+// count and reason and is tried again next run, and the third failure labels it NOISE (sortedBy `failed`) so it
+// leaves the unsorted queue. A Wish's id comes from Facebook's post
 // id and a Sighting's from the post's text, so a rerun converges and a repost is one Sighting.
 import { createHash } from 'node:crypto';
 
 import { chooseTemplate, draftReply, egpWords, offerLine, type ReplyTemplate, sourceCode, wishLine } from 'src/groups/draft';
 import { postUrl } from 'src/groups/ingest';
 import { sorterFromEnv, type AiEnv } from 'src/groups/llm';
+import { type KnownOffice, officesByProfile, type OfficePlan, type OfficeRelationship, planOffice } from 'src/groups/office';
 import { dealTypeOf, normalize } from 'src/groups/rules';
 import { type OfferFields, type PostLabel, type Sorted, type Sorter } from 'src/groups/sort';
 import { uid } from 'src/ids';
-import { createOnce, type createApi, egpMoney } from 'src/jobs/api';
+import { createOnce, type createApi, egpMoney, WITH_DELETED } from 'src/jobs/api';
 import { type Fit, matchFit, type OfferRow, type WishRow } from 'src/jobs/match';
 import { readLiveOffers } from 'src/jobs/match-run';
 
@@ -32,6 +35,7 @@ export type UnsortedPost = {
   text: string | null;
   postedAt: string | null;
   sortFailures: number | null;
+  authorLink?: { primaryLinkUrl: string | null } | null;
   group: { name: string | null; url: { primaryLinkUrl: string | null } | null; replyMode: string } | null;
 };
 
@@ -49,6 +53,10 @@ export type PostPlan = {
   planned: Planned | null;
   // Only for a listing.
   sighting: (Record<string, unknown> & { id: string }) | null;
+  // The office a broker post makes, once.
+  office: OfficePlan['create'];
+  // A better name for the poster's office (see planOffice).
+  officeRename: { id: string; name: string } | null;
 };
 
 // The text's fingerprint: the same post copied into another group, or sent again, is one Sighting.
@@ -106,14 +114,31 @@ export const topMatches = (wish: Omit<WishRow, 'buyerId' | 'buyerName' | 'buyerL
 export const planPost = (
   post: UnsortedPost,
   sorted: Sorted,
-  ctx: { sortedBy: string; now: Date; areaIds: ReadonlyMap<string, string>; offers: readonly OfferRow[]; whatsapp: string | undefined },
+  ctx: {
+    sortedBy: string;
+    now: Date;
+    areaIds: ReadonlyMap<string, string>;
+    offers: readonly OfferRow[];
+    whatsapp: string | undefined;
+    offices?: ReadonlyMap<string, KnownOffice>;
+  },
 ): PostPlan => {
-  const base = { label: sorted.label, extracted: sorted, sortedBy: ctx.sortedBy, sortedAt: ctx.now.toISOString() };
+  const office = planOffice(sorted.label, post.authorLink?.primaryLinkUrl, post.text ?? '', ctx.offices ?? new Map());
+  const base = {
+    label: sorted.label,
+    extracted: sorted,
+    sortedBy: ctx.sortedBy,
+    sortedAt: ctx.now.toISOString(),
+    ...(office.officeId ? { officeId: office.officeId } : {}),
+  };
   if (sorted.label === 'LISTING') {
     const sighting = planSighting(post, sorted.offer ?? blankOffer(post.text ?? ''), ctx);
-    return { id: post.id, label: 'LISTING', planned: null, sighting, update: { ...base, sightingId: sighting.id, name: sighting.name } };
+    return { id: post.id, label: 'LISTING', planned: null, sighting, office: null, officeRename: null, update: { ...base, sightingId: sighting.id, name: sighting.name } };
   }
-  if (sorted.label !== 'REQUEST') return { id: post.id, label: sorted.label, update: base, planned: null, sighting: null };
+  if (sorted.label !== 'REQUEST') {
+    const officeRename = office.rename && office.officeId ? { id: office.officeId, name: office.rename } : null;
+    return { id: post.id, label: sorted.label, update: base, planned: null, sighting: null, office: office.create, officeRename };
+  }
 
   const code = sourceCode(post.id);
   const wish = sorted.wish;
@@ -160,6 +185,8 @@ export const planPost = (
     label: 'REQUEST',
     planned,
     sighting: null,
+    office: null,
+    officeRename: null,
     update: {
       ...base,
       ...(planned ? { wishId: planned.wish.id, name: planned.line } : {}),
@@ -168,8 +195,8 @@ export const planPost = (
       sourceCode: code,
       // Twenty stores '' as null: no matches is null, never ''.
       topMatches: lines.length ? lines.join('\n') : null,
-      // Written once, here; after this the field is Mohamed's (رديت on اليوم).
-      replyStatus: post.group?.replyMode === 'SKIP' ? 'NONE' : 'OPEN',
+      // Written once, here; after this the field is Mohamed's (رديت on اليوم). We never answer a blocked office.
+      replyStatus: post.group?.replyMode === 'SKIP' || office.blocked ? 'NONE' : 'OPEN',
     },
   };
 };
@@ -191,22 +218,39 @@ export const runGroupSort = async (
   const started = Date.now();
   const { groupPosts } = await api.gql<{ groupPosts: { edges: { node: UnsortedPost }[] } }>(
     `query { groupPosts(first: ${Math.min(Math.max(1, Math.floor(limit)), 200)}, filter: { label: { is: NULL } }, orderBy: [{ postedAt: AscNullsFirst }]) {
-      edges { node { id postId text postedAt sortFailures group { name url { primaryLinkUrl } replyMode } } } } }`,
+      edges { node { id postId text postedAt sortFailures authorLink { primaryLinkUrl } group { name url { primaryLinkUrl } replyMode } } } } }`,
   );
   const posts = groupPosts.edges.map((e) => e.node);
-  const summary = { read: posts.length, sorter: '', labels: {} as Record<string, number>, failed: 0, gaveUp: 0, deferred: 0, wishes: 0, wishAreas: 0, sightings: 0, updated: 0 };
+  const summary = { read: posts.length, sorter: '', labels: {} as Record<string, number>, failed: 0, gaveUp: 0, deferred: 0, wishes: 0, wishAreas: 0, sightings: 0, offices: 0, updated: 0 };
   if (!posts.length) return { ...summary, apiCalls: api.calls(), ms: Date.now() - started };
 
   const areas = await api.readAll<{ id: string; name: string | null }>('areas', 'id name');
   const areaIds = new Map(areas.flatMap((a) => (a.name ? [[a.name, a.id] as const] : [])));
+  // Every office with a Facebook page, trashed ones too: a poster's office is found by it, and one Mohamed put in
+  // the trash is not made again. Read only when a post has a poster's link.
+  const officeMap = posts.some((post) => post.authorLink?.primaryLinkUrl)
+    ? officesByProfile(
+        await api.readAll<{
+          id: string;
+          name: string | null;
+          deletedAt: string | null;
+          relationship: OfficeRelationship | null;
+          facebookPage: { primaryLinkUrl: string | null } | null;
+        }>(
+          'companies',
+          'id name deletedAt relationship facebookPage { primaryLinkUrl }',
+          `{ ${WITH_DELETED} }`,
+        ),
+      )
+    : new Map<string, KnownOffice>();
   const sorter = makeSorter(env, [...areaIds.keys()]);
   summary.sorter = sorter.id;
   let offers: readonly OfferRow[] | null = null;
 
-  // The wish and its areas, or the sighting, first, the post's label last: a run that stops in between sorts the
+  // The wish and its areas, the sighting or the office first, the post's label last: a run that stops in between sorts the
   // post again, and the id is already there.
   const land = async (post: UnsortedPost, sorted: Sorted) => {
-    const plan = planPost(post, sorted, { sortedBy: sorter.id, now, areaIds, offers: offers ?? [], whatsapp: env.WHATSAPP_NUMBER });
+    const plan = planPost(post, sorted, { sortedBy: sorter.id, now, areaIds, offers: offers ?? [], whatsapp: env.WHATSAPP_NUMBER, offices: officeMap });
     // Five posts land at once: each count is added after its await, never read across one.
     if (plan.planned) {
       const wishes = await createOnce(api, 'Wish', 'Wishes', [plan.planned.wish]);
@@ -218,6 +262,18 @@ export const runGroupSort = async (
       // A repost of a text already seen creates nothing: its post links to the first one's Sighting.
       const sightings = await createOnce(api, 'Sighting', 'Sightings', [plan.sighting]);
       summary.sightings += sightings;
+    }
+    if (plan.office) {
+      // Only when the batch's own try failed; its id comes from the page, so this makes it at most once.
+      const made = await createOnce(api, 'Company', 'Companies', [plan.office]);
+      summary.offices += made;
+      // The poster's later posts in this run link to it too.
+      officeMap.set(plan.office.facebookPage.primaryLinkUrl, { id: plan.office.id, relationship: 'NONE', trashed: false, name: plan.office.name });
+    }
+    if (plan.officeRename) {
+      const { id, name } = plan.officeRename;
+      await api.updateByValue('Company', 'Companies', [{ id, value: name }], (value) => ({ name: value }));
+      for (const office of officeMap.values()) if (office.id === id) office.name = name;
     }
     // No guard on label being empty: Twenty 2.9 builds an `is NULL` filter on an app object's update against the
     // wrong table (see match-run's nameWishAreas), and two runs at once write the same values.
@@ -246,6 +302,20 @@ export const runGroupSort = async (
     }
     const batch = posts.slice(i, i + SORT_CONCURRENCY);
     const results = await Promise.allSettled(batch.map((post) => sorter.sort(post.text ?? '')));
+    // A broker post's new office is made before any post of the batch lands, so the poster's other posts in it
+    // link to a row that exists. One that fails here is left unknown: its broker post tries again in land().
+    for (const [index, post] of batch.entries()) {
+      const result = results[index];
+      if (result.status !== 'fulfilled' || result.value.label !== 'BROKER') continue;
+      const { create } = planOffice('BROKER', post.authorLink?.primaryLinkUrl, post.text ?? '', officeMap);
+      if (!create) continue;
+      try {
+        summary.offices += await createOnce(api, 'Company', 'Companies', [create]);
+        officeMap.set(create.facebookPage.primaryLinkUrl, { id: create.id, relationship: 'NONE', trashed: false, name: create.name });
+      } catch (error) {
+        console.error(`group-sort could not make the office of ${post.postId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     // Read once, when the first wish needs them; a failure here is the run's, not a post's.
     if (offers === null && results.some((r) => r.status === 'fulfilled' && r.value.label === 'REQUEST' && r.value.wish)) offers = await readLiveOffers(api, now);
     await Promise.all(

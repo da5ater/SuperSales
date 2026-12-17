@@ -22,7 +22,7 @@ const PRIVATE = {
     // B6b (full send, a decision to check): who brought us the listing is a person, like owner.
     'sourcedBy',
     // Not private: the stored copy of the readiness the context computes itself.
-    'viviaMissing', 'viviaReady',
+    'viviaMissing', 'viviaProgress', 'viviaReady',
     // B99: the brother's drop zone.
     'postUpload',
     // #65 (full send, a decision to check): which buyers were offered the listing, like matches.

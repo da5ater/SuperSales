@@ -25,6 +25,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [variables.md](variables.md) - offer variables: the Variable object with its status, keep and drop rules, check-after day and test log; the variables live on a Deal or a Call from their المتغيرات tabs, counted on the variable's page. Driven by `variables.mjs`.
 - [referrals.md](referrals.md) - referral tracking: who sent a lead (جه عن طريق, رشّح لنا on the العميل tab) and the reward owed or paid on a Deal, with the owed view. Driven by `referrals.mjs`.
 - [nurture.md](nurture.md) - تواصل شهري: owners and past clients with no contact in NURTURE_DAYS, from the daily nurture job, for the monthly home-value message. Driven by `nurture.mjs`.
+- [stage-gaps.md](stage-gaps.md) - ناقص للمرحلة: what a buyer's or seller's stage still needs filled in (chips on the العميل tab, the boards and ناقصهم بيانات), and تقدم فيفيا, a listing's Vivia checklist as a percentage. Driven by `stage-gaps.mjs`.
 - [views.md](views.md) - the salesperson screens: لوحة الحالة on العروض, عروض محتاجة تأكيد, مشترين سخنين, the Property page tabs in call order, and السوق. Driven by `views.mjs`.
 - [buyer-money.md](buyer-money.md) - a buyer's money: ready or must sell first (linked to the seller lead, both ways), visit or videos only, the down payment and installment years they can manage, which matching reads for an installments wish. Driven by `buyer-money.mjs`.
 

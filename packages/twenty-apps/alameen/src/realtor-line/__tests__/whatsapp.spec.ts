@@ -42,7 +42,9 @@ describe('parseInbound', () => {
     const value = (messages: unknown[]) => ({ entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '555' }, messages } }] }] });
     expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'image', image: {} }]))).toEqual([]);
     expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'image', image: { id: '1', mime_type: 'video/mp4' } }]))).toEqual([]);
-    expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'audio', audio: { id: '1', mime_type: 'audio/ogg' } }]))).toEqual([]);
+    expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'audio', audio: { id: '1', mime_type: 'image/jpeg' } }]))).toEqual([]);
+    expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'audio', audio: { id: '1', mime_type: 'audio/ogg; charset=x' } }]))).toEqual([]);
+    expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'document', document: { id: '1', mime_type: 'application/pdf' } }]))).toEqual([]);
     expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'location', location: { latitude: 91, longitude: 30 } }]))).toEqual([]);
     expect(parseInbound(value([{ id: 'x', from: '+2010 99', type: 'text', text: { body: 'hi' } }]))).toEqual([]);
     expect(parseInbound(value([{ id: 'x y', from: '201099990081', type: 'text', text: { body: 'hi' } }]))).toEqual([]);
@@ -63,6 +65,14 @@ describe('parseInbound media and pins', () => {
     expect(one({ type: 'video', video: { id: '9', mime_type: 'video/mp4' } })).toMatchObject({ text: '', attachment: { kind: 'VIDEO', mediaId: '9' } });
     expect(one({ type: 'location', location: { latitude: 31.13, longitude: 30.64, name: 'x' } })).toMatchObject({ text: '', attachment: { kind: 'PIN', latitude: 31.13, longitude: 30.64 } });
   });
+
+  it('keeps a voice note as VOICE with its codecs, and never a caption', () => {
+    expect(one({ type: 'audio', audio: { id: '77', mime_type: 'audio/ogg; codecs=opus', voice: true, caption: 'x' } })).toMatchObject({
+      text: '',
+      attachment: { kind: 'VOICE', mediaId: '77', mimeType: 'audio/ogg; codecs=opus' },
+    });
+    expect(one({ type: 'audio', audio: { id: '78', mime_type: 'audio/mpeg' } })).toMatchObject({ attachment: { kind: 'VOICE', mediaId: '78' } });
+  });
 });
 
 describe('fetchMedia', () => {
@@ -71,18 +81,18 @@ describe('fetchMedia', () => {
     vi.fn(async (url: string) => (url === `${graphUrl}/42` ? Response.json(meta) : file)) as unknown as typeof fetch;
 
   it('downloads from the url Graph gives, on its origin or Meta\'s CDN only', async () => {
-    const ok = await fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: `${graphUrl}/f/42`, mime_type: 'image/jpeg' }) });
+    const ok = await fetchMedia({ graphUrl, token: 't', mediaId: '42', family: 'image', fetch: graph({ url: `${graphUrl}/f/42`, mime_type: 'image/jpeg' }) });
     expect([new TextDecoder().decode(ok.bytes), ok.mimeType]).toEqual(['abc', 'image/jpeg']);
-    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: 'https://lookaside.fbsbx.com/x', mime_type: 'image/jpeg' }) })).resolves.toBeTruthy();
+    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', family: 'image', fetch: graph({ url: 'https://lookaside.fbsbx.com/x', mime_type: 'image/jpeg' }) })).resolves.toBeTruthy();
     for (const url of ['https://evil.example.com/x', 'http://lookaside.fbsbx.com/x', 'https://fbsbx.com.evil.io/x']) {
-      await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url, mime_type: 'image/jpeg' }) }), url).rejects.toThrow('no usable url');
+      await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', family: 'image', fetch: graph({ url, mime_type: 'image/jpeg' }) }), url).rejects.toThrow('no usable url');
     }
   });
 
   it('refuses a file over 16 MB, by Graph\'s size or by its bytes', async () => {
-    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: `${graphUrl}/f`, mime_type: 'video/mp4', file_size: MAX_MEDIA_BYTES + 1 }) })).rejects.toThrow('over the cap');
+    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', family: 'video', fetch: graph({ url: `${graphUrl}/f`, mime_type: 'video/mp4', file_size: MAX_MEDIA_BYTES + 1 }) })).rejects.toThrow('over the cap');
     const big = new Response(new Uint8Array(MAX_MEDIA_BYTES + 1));
-    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: `${graphUrl}/f`, mime_type: 'video/mp4' }, big) })).rejects.toThrow('bytes');
+    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', family: 'video', fetch: graph({ url: `${graphUrl}/f`, mime_type: 'video/mp4' }, big) })).rejects.toThrow('bytes');
   });
 });
 

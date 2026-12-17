@@ -1,5 +1,5 @@
-// One signed webhook body on the realtor line (B18, #90), after the route checked Meta's signature. Per text
-// message: our number → a realtor of ours → his draft (the fold of his intake events) → an intake step, or else a
+// One signed webhook body on the realtor line (B18, #90), after the route checked Meta's signature. Per message
+// (a voice note heard as text first): our number → a realtor of ours → his draft (the fold of his intake events) → an intake step, or else a
 // question for one read-only tool → the event → the send. Event ids come from WhatsApp's message id, so a webhook
 // retry creates no row and sends nothing: at most one reply per message, and a send that fails is logged, not retried.
 import { eventsOf, type OpsEventRow } from 'src/command-center/emit';
@@ -14,6 +14,7 @@ import { type MediaApi, storeMedia, type Stored } from 'src/realtor-line/media';
 import { publishDraft, type PublishApi } from 'src/realtor-line/publish';
 import { findRealtor, type Realtor } from 'src/realtor-line/realtor';
 import { type Area, AREA_FIELDS, type ReadApi, runTool } from 'src/realtor-line/tools';
+import { hear, heardLine, VOICE_FAILED_REPLY, VOICE_OFF_REPLY, voiceServiceOf } from 'src/realtor-line/voice';
 import { graphBase, type Inbound, parseInbound, sendText } from 'src/realtor-line/whatsapp';
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -53,6 +54,7 @@ const handleIntake = async (
   asker: Realtor,
   areas: Area[],
   events: IntakeEvent[],
+  voice: boolean,
 ): Promise<{ row: OpsEventRow; reply: string } | 'pass'> => {
   const state = foldDraft(events, deps.now);
   // The open listings are read only for a draft; a plain question never reads them.
@@ -69,7 +71,13 @@ const handleIntake = async (
   });
   if (move.kind === 'pass') return 'pass';
   const intakeRow = (payload: RealtorIntake) =>
-    realtorEvent('intake', { subjectId: asker.personId, occurredAt: message.sentAt ?? deps.now, refs: { personId: asker.personId }, dedupeKey: message.id, payload });
+    realtorEvent('intake', {
+      subjectId: asker.personId,
+      occurredAt: message.sentAt ?? deps.now,
+      refs: { personId: asker.personId },
+      dedupeKey: message.id,
+      payload: voice ? { ...payload, voice: true } : payload,
+    });
   if (move.kind === 'step') return { row: intakeRow(move.payload), reply: move.reply };
 
   const published = await publishDraft(deps.api, { draftId: move.draftId, facts: move.facts, media: move.media, realtorId: asker.personId, areas, now: deps.now });
@@ -95,10 +103,11 @@ const graphOf = (env: Env) => {
   return graphUrl && token ? { graphUrl, token } : null;
 };
 
-// A photo or video is stored before its step is decided, so the step can name the Media it made.
+// A photo or video is stored before its step is decided, so the step can name the Media it made. A voice note is
+// text by now (src/realtor-line/voice.ts).
 const attachmentOf = async (deps: LineDeps, message: Inbound): Promise<IntakeContext['attachment']> => {
   const attachment = message.attachment;
-  if (!attachment) return null;
+  if (!attachment || attachment.kind === 'VOICE') return null;
   if (attachment.kind === 'PIN') return { pin: { latitude: attachment.latitude, longitude: attachment.longitude } };
   const graph = graphOf(deps.env);
   const stored: Stored = graph
@@ -136,8 +145,7 @@ export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<Li
       skipped++;
       continue;
     }
-    const handled = await handleIntake(deps, message, asker, areas, events);
-    const { row, reply } = handled === 'pass' ? await answerQuestion(deps, message, asker, areas) : handled;
+    const { row, reply } = await handleMessage(deps, message, asker, areas, events);
     if ((await deps.record(row)) === 0) {
       skipped++;
       continue;
@@ -154,8 +162,38 @@ export const answerInbound = async (deps: LineDeps, rawBody: string): Promise<Li
   return { ok: true, answered, skipped };
 };
 
+// A voice note is heard first and then read as the text it said, intake or question alike; its reply starts with
+// what was heard. One not heard gets an asked event with no question, so a retry of it sends nothing.
+const handleMessage = async (deps: LineDeps, message: Inbound, asker: Realtor, areas: Area[], events: IntakeEvent[]): Promise<{ row: OpsEventRow; reply: string }> => {
+  if (message.attachment?.kind !== 'VOICE') {
+    const handled = await handleIntake(deps, message, asker, areas, events, false);
+    return handled === 'pass' ? answerQuestion(deps, message, asker, areas, false) : handled;
+  }
+  const notHeard = (voice: 'unheard' | 'off') =>
+    realtorEvent('asked', {
+      subjectId: asker.personId,
+      occurredAt: deps.now,
+      refs: { personId: asker.personId },
+      dedupeKey: message.id,
+      payload: { v: 1, messageId: message.id, question: '', kind: 'unknown', tools: [], recordIds: [], answered: false, voice },
+    });
+  // A retry of a voice note answered as a question (or not heard) has its asked event under the same id: it is not
+  // fetched and transcribed again, and the caller's write of that row finds it and sends nothing.
+  const answered = notHeard('unheard');
+  if ((await deps.api.readWhereIn<{ id: string }>('opsEvents', 'id', 'id', [answered.id])).length) return { row: answered, reply: '' };
+  const graph = graphOf(deps.env);
+  const heard = await hear(graph && { ...graph, fetch: deps.fetch, mediaId: message.attachment.mediaId }, voiceServiceOf(deps.env), { messageId: message.id });
+  if (heard.outcome !== 'heard') {
+    return heard.outcome === 'off' ? { row: notHeard('off'), reply: VOICE_OFF_REPLY } : { row: answered, reply: VOICE_FAILED_REPLY };
+  }
+  const spoken: Inbound = { ...message, text: heard.text, attachment: null };
+  const handled = await handleIntake(deps, spoken, asker, areas, events, true);
+  const { row, reply } = handled === 'pass' ? await answerQuestion(deps, spoken, asker, areas, true) : handled;
+  return { row, reply: `${heardLine(heard.text)}\n${reply}` };
+};
+
 // Slice 1: one read-only tool for a question.
-const answerQuestion = async (deps: LineDeps, message: Inbound, asker: Realtor, areas: Area[]): Promise<{ row: OpsEventRow; reply: string }> => {
+const answerQuestion = async (deps: LineDeps, message: Inbound, asker: Realtor, areas: Area[], voice: boolean): Promise<{ row: OpsEventRow; reply: string }> => {
   const ask = parseQuestion(message.text, areas);
   const result = await runTool({ api: deps.api, realtor: asker, areas, appUrl: appUrl(deps.env), now: deps.now }, ask);
   const row = realtorEvent('asked', {
@@ -172,6 +210,7 @@ const answerQuestion = async (deps: LineDeps, message: Inbound, asker: Realtor, 
       tools: result ? [result.tool] : [],
       recordIds: result?.recordIds ?? [],
       answered: result !== null,
+      ...(voice ? { voice: 'heard' as const } : {}),
     },
   });
   return { row, reply: answerText(result) };

@@ -25,7 +25,8 @@ export const READINESS_ITEMS = [
 ] as const;
 
 export type ReadinessItem = (typeof READINESS_ITEMS)[number][0];
-export type Readiness = { ready: boolean; missing: ReadinessItem[] };
+// progress is the share of the checklist that is done, 0..1 (Twenty stores a percentage that way).
+export type Readiness = { ready: boolean; missing: ReadinessItem[]; progress: number };
 
 export type ReadinessListing = {
   id: string;
@@ -79,5 +80,5 @@ export const readiness = (
   };
   const missing = READINESS_ITEMS.map(([item]) => item).filter((item) => !has[item]);
 
-  return { ready: missing.length === 0, missing };
+  return { ready: missing.length === 0, missing, progress: (READINESS_ITEMS.length - missing.length) / READINESS_ITEMS.length };
 };

@@ -32,10 +32,10 @@ export const challengeAnswer = (query: Record<string, string | undefined>, verif
   return /^[A-Za-z0-9_-]{1,100}$/.test(challenge) ? challenge : '';
 };
 
-// What a message carries besides its text. A photo or video is still on Meta's servers under its WhatsApp media
-// id; a pin is two numbers.
+// What a message carries besides its text. A photo, video or voice note is still on Meta's servers under its
+// WhatsApp media id; a pin is two numbers.
 export type Attachment =
-  | { kind: 'PHOTO' | 'VIDEO'; mediaId: string; mimeType: string }
+  | { kind: 'PHOTO' | 'VIDEO' | 'VOICE'; mediaId: string; mimeType: string }
   | { kind: 'PIN'; latitude: number; longitude: number };
 
 // sentAt: when WhatsApp says the realtor sent it (its `timestamp`, epoch seconds), null when missing; a draft's
@@ -46,23 +46,27 @@ export type Inbound = { phoneNumberId: string; id: string; from: string; text: s
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
-const MEDIA_TYPES = { image: 'PHOTO', video: 'VIDEO' } as const;
-const MIME = /^(image|video)\/[\w.+-]{1,40}$/;
+const MEDIA_TYPES = { image: 'PHOTO', video: 'VIDEO', audio: 'VOICE' } as const;
+// A voice note is "audio/ogg; codecs=opus": a codecs parameter is the one extra allowed.
+const MIME = /^(image|video|audio)\/[\w.+-]{1,40}(?:; ?codecs=[\w.+-]{1,20})?$/;
+export type MediaFamily = keyof typeof MEDIA_TYPES;
+const familyOf = (mimeType: string) => mimeType.split('/')[0] as MediaFamily;
 
-// The text and attachment of one message; null for a type the line does not read (stickers, documents, voice for
-// now) or a malformed one.
+// The text and attachment of one message; null for a type the line does not read (stickers, documents) or a
+// malformed one.
 const contentOf = (message: Record<string, unknown>): { text: string; attachment: Attachment | null } | null => {
   if (message.type === 'text') {
     const body = isRecord(message.text) ? message.text.body : null;
     return typeof body === 'string' && body.trim() && body.length <= MAX_TEXT ? { text: body.trim(), attachment: null } : null;
   }
-  if (message.type === 'image' || message.type === 'video') {
+  if (message.type === 'image' || message.type === 'video' || message.type === 'audio') {
     const media = message[message.type];
     if (!isRecord(media)) return null;
     const { id, mime_type: mimeType, caption } = media;
     if (typeof id !== 'string' || !/^\d{1,40}$/.test(id)) return null;
-    if (typeof mimeType !== 'string' || !MIME.test(mimeType) || !mimeType.startsWith(message.type === 'image' ? 'image/' : 'video/')) return null;
-    const text = typeof caption === 'string' && caption.length <= MAX_TEXT ? caption.trim() : '';
+    if (typeof mimeType !== 'string' || !MIME.test(mimeType) || familyOf(mimeType) !== message.type) return null;
+    // A voice note has no caption: its words come from transcribing it (src/realtor-line/voice.ts).
+    const text = message.type !== 'audio' && typeof caption === 'string' && caption.length <= MAX_TEXT ? caption.trim() : '';
     return { text, attachment: { kind: MEDIA_TYPES[message.type], mediaId: id, mimeType } };
   }
   if (message.type === 'location' && isRecord(message.location)) {
@@ -74,7 +78,7 @@ const contentOf = (message: Record<string, unknown>): { text: string; attachment
   return null;
 };
 
-// The messages of a webhook body the line reads (text, photo, video, pin); statuses, other types and anything
+// The messages of a webhook body the line reads (text, photo, video, voice, pin); statuses, other types and anything
 // malformed are dropped.
 export const parseInbound = (body: unknown): Inbound[] =>
   list(isRecord(body) ? body.entry : null).flatMap((entry) =>
@@ -120,10 +124,11 @@ export const sendText = async ({ graphUrl, phoneNumberId, token, to, body, fetch
   if (!response.ok) throw new Error(`WhatsApp send answered ${response.status}`);
 };
 
-// WhatsApp's own caps: a photo is at most 5 MB and a video 16 MB.
+// WhatsApp's own caps: a photo is at most 5 MB, a video or audio 16 MB.
 export const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 
-export type FetchMedia = { graphUrl: string; token: string; mediaId: string; fetch: typeof fetch };
+// family: what the message said the file is; Graph must agree, so a "photo" is never stored from audio bytes.
+export type FetchMedia = { graphUrl: string; token: string; mediaId: string; family: MediaFamily; fetch: typeof fetch; downloadMs?: number };
 
 // The download url may only point at Meta's CDN over https, or at the stand-in's own origin (verify): the token goes
 // with it.
@@ -138,20 +143,20 @@ const downloadUrl = (raw: unknown, graphUrl: string): string | null => {
   }
 };
 
-// One photo's or video's bytes: Graph gives a short-lived url for the media id, and the url gives the bytes, both
+// One photo's, video's or voice note's bytes: Graph gives a short-lived url for the media id, and the url gives the bytes, both
 // with the line's token. Throws with a reason, never with the token.
-export const fetchMedia = async ({ graphUrl, token, mediaId, fetch: fetchImpl }: FetchMedia): Promise<{ bytes: Uint8Array; mimeType: string }> => {
+export const fetchMedia = async ({ graphUrl, token, mediaId, family, fetch: fetchImpl, downloadMs = 30_000 }: FetchMedia): Promise<{ bytes: Uint8Array; mimeType: string }> => {
   const auth = { Authorization: `Bearer ${token}` };
   // Both calls leave room in the route's 60 s for the upload and the reply.
   const info = await fetchImpl(`${graphUrl}/${mediaId}`, { headers: auth, signal: AbortSignal.timeout(10_000) });
   if (!info.ok) throw new Error(`WhatsApp media lookup answered ${info.status}`);
   const meta: unknown = await info.json();
   const url = downloadUrl(isRecord(meta) ? meta.url : null, graphUrl);
-  const mimeType = isRecord(meta) && typeof meta.mime_type === 'string' && MIME.test(meta.mime_type) ? meta.mime_type : null;
+  const mimeType = isRecord(meta) && typeof meta.mime_type === 'string' && MIME.test(meta.mime_type) && familyOf(meta.mime_type) === family ? meta.mime_type : null;
   const size = isRecord(meta) && typeof meta.file_size === 'number' ? meta.file_size : null;
   if (!url || !mimeType) throw new Error('WhatsApp media lookup gave no usable url or type');
   if (size !== null && size > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media is ${size} bytes, over the cap`);
-  const file = await fetchImpl(url, { headers: auth, signal: AbortSignal.timeout(30_000) });
+  const file = await fetchImpl(url, { headers: auth, signal: AbortSignal.timeout(downloadMs) });
   if (!file.ok) throw new Error(`WhatsApp media download answered ${file.status}`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.length === 0 || bytes.length > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media download has ${bytes.length} bytes`);

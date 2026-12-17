@@ -468,7 +468,9 @@ describe('command center events', () => {
       Object.entries(module.health.jobs).map(([key, spec]) => ({ ref: `${module.id}.${key}`, job: module.jobs[key] as JobSpec | undefined, ...spec })),
     );
     const functions = health.flatMap(({ job }) => (job && 'function' in job.runs ? [job.runs.function] : []));
-    const quietFor = (pattern: string) => (pattern.split(' ')[0].endsWith('/5') ? 30 : /^\d+ \d+ \* \* \*$/.test(pattern) ? 1560 : null);
+    // Every five minutes: 30; daily: 26 h; monthly on one day: 34 days (a 31-day month and three spare).
+    const quietFor = (pattern: string) =>
+      pattern.split(' ')[0].endsWith('/5') ? 30 : /^\d+ \d+ \* \* \*$/.test(pattern) ? 1560 : /^\d+ \d+ \d+ \* \*$/.test(pattern) ? 34 * 24 * 60 : null;
 
     expect(scheduled.length).toBeGreaterThan(0);
     expect([...functions].sort()).toEqual(scheduled.map((f) => f.universalIdentifier).sort());

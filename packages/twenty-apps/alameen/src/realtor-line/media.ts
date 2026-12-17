@@ -24,7 +24,7 @@ const EXTENSION: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'p
 
 type Twin = { id: string; kind: string; listingId: string | null; deletedAt: string | null };
 
-export type StoreInput = Omit<FetchMedia, 'mediaId'> & { messageId: string; kind: DraftMedia['kind']; waMediaId: string };
+export type StoreInput = Omit<FetchMedia, 'mediaId' | 'family'> & { messageId: string; kind: DraftMedia['kind']; waMediaId: string };
 
 export const storeMedia = async (api: MediaApi, { messageId, kind, waMediaId, ...graph }: StoreInput): Promise<Stored> => {
   const id = realtorMediaId(messageId);
@@ -32,7 +32,7 @@ export const storeMedia = async (api: MediaApi, { messageId, kind, waMediaId, ..
   if ((await api.readWhereIn<{ id: string }>('medias', 'id', 'id', [id], WITH_DELETED)).length) return { outcome: 'stored', media: { id, kind } };
   let file: { bytes: Uint8Array; mimeType: string };
   try {
-    file = await fetchMedia({ ...graph, mediaId: waMediaId });
+    file = await fetchMedia({ ...graph, mediaId: waMediaId, family: kind === 'PHOTO' ? 'image' : 'video' });
   } catch (error) {
     console.error(`realtor line: media of ${messageId} not stored: ${error instanceof Error ? error.message : String(error)}`);
     return { outcome: 'failed' };

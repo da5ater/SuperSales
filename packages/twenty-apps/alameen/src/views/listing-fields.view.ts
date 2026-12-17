@@ -13,6 +13,7 @@ export default defineView(
     F.dealType,
     F.status,
     LISTING_B9.viviaReady,
+    LISTING_B9.viviaProgress,
     LISTING_B9.viviaMissing,
     F.askingPrice,
     F.askingGapPercent,
