@@ -1,4 +1,8 @@
-import { type ObjectsPermissions, OrderByDirection } from 'twenty-shared/types';
+import {
+  type ObjectsPermissions,
+  OrderByDirection,
+  type OrderByWithGroupBy,
+} from 'twenty-shared/types';
 import { Brackets, type ObjectLiteral } from 'typeorm';
 
 import {
@@ -325,6 +329,85 @@ describe('sorts on fields the role cannot read', () => {
       flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
       shouldBypassPermissionChecks: true,
       orderBy: [{ properties: OrderByDirection.AscNullsFirst }],
+    });
+
+    expect(queryBuilder.orderBy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('group by sorts on aggregates of fields the role cannot read', () => {
+  const applyGroupByOrder = ({
+    orderBy,
+    objectRecordsPermissions = RESTRICTED_ROLE_PERMISSIONS,
+    shouldBypassPermissionChecks = false,
+  }: {
+    orderBy: OrderByWithGroupBy;
+    objectRecordsPermissions?: ObjectsPermissions;
+    shouldBypassPermissionChecks?: boolean;
+  }) => {
+    const queryBuilder = createFakeQueryBuilder({
+      objectRecordsPermissions,
+      shouldBypassPermissionChecks,
+    });
+
+    new GraphqlQueryParser(
+      HIDDEN_FIELD_OBJECTS.listing,
+      HIDDEN_FIELD_FLAT_OBJECT_METADATA_MAPS,
+      HIDDEN_FIELD_FLAT_FIELD_METADATA_MAPS,
+    ).applyGroupByOrderToBuilder(queryBuilder, orderBy, []);
+
+    return queryBuilder;
+  };
+
+  it.each([
+    'maxBottomPriceAmountMicros',
+    'countEmptyBottomPrice',
+    'sumBottomPriceAmountMicros',
+  ])('should refuse a sort on %s', (aggregateName) => {
+    expectPermissionDenied(() =>
+      applyGroupByOrder({
+        orderBy: [
+          { aggregate: { [aggregateName]: OrderByDirection.AscNullsFirst } },
+        ],
+      }),
+    );
+  });
+
+  it('should keep a sort on an aggregate of a readable field', () => {
+    const queryBuilder = applyGroupByOrder({
+      orderBy: [
+        { aggregate: { countNotEmptyName: OrderByDirection.AscNullsFirst } },
+      ],
+    });
+
+    expect(queryBuilder.orderBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should keep a sort on a hidden aggregate for a role with no hidden fields', () => {
+    const queryBuilder = applyGroupByOrder({
+      objectRecordsPermissions: ADMIN_ROLE_PERMISSIONS,
+      orderBy: [
+        {
+          aggregate: {
+            maxBottomPriceAmountMicros: OrderByDirection.AscNullsFirst,
+          },
+        },
+      ],
+    });
+
+    expect(queryBuilder.orderBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should keep a sort on a hidden aggregate when permission checks are bypassed', () => {
+    const queryBuilder = applyGroupByOrder({
+      shouldBypassPermissionChecks: true,
+      orderBy: [
+        {
+          aggregate: {
+            maxBottomPriceAmountMicros: OrderByDirection.AscNullsFirst,
+          },
+        },
+      ],
     });
 
     expect(queryBuilder.orderBy).toHaveBeenCalledTimes(1);
