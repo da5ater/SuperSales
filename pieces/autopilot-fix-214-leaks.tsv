@@ -13,3 +13,4 @@
 2026-12-17T13:13:05Z	autopilot-fix-214-leaks	fix	end	f1	cloud	claude-code		
 2026-12-17T13:13:09Z	autopilot-fix-214-leaks	verify	end		cloud	claude-code		
 2026-12-17T13:14:26Z	autopilot-fix-214-leaks	ready	point		cloud	claude-code		pr=224
+2026-12-17T13:35:18Z	autopilot-fix-214-leaks	merge	point		cloud	claude-code		pr=224
