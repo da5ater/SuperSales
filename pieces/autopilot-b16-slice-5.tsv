@@ -15,3 +15,4 @@
 2026-12-17T13:00:06Z	autopilot-b16-slice-5	review	end		cloud	claude-code		
 2026-12-17T13:00:10Z	autopilot-b16-slice-5	verify	end	new-group	cloud	claude-code		
 2026-12-17T13:00:13Z	autopilot-b16-slice-5	decision	point		cloud	claude-code		buyer BUDGET item: what counts as a budget|an ACTIVE wish with budgetMax > 0 (priceWanted is the seller's price and hidden from the salesperson)|0
+2026-12-17T13:00:16Z	autopilot-b16-slice-5	fix	start	f1	cloud	claude-code		
