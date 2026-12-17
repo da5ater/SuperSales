@@ -314,10 +314,6 @@ const VISIT_APPROVAL = [
   { object: LISTING.object, field: LISTING.field.visitApprovedAt },
 ];
 
-// The text guard on the approval a write expects to replace. visitApprovedFor is TEXT, so this is no DATE_TIME eq
-// filter (B17).
-const approvalIs = (key: string | null) => (key === null ? 'visitApprovedFor: { is: NULL }' : `visitApprovedFor: { eq: ${JSON.stringify(key)} }`);
-
 // Listings with a visit (time and photo) Mohamed has not approved (#114): never, or another time or photo than
 // the one he approved. A sold or withdrawn listing shows no badge, so its photo waits for nobody. The photo is
 // checked in code: Twenty filters a FILES field poorly.
@@ -349,6 +345,8 @@ const readVisits = async (api: Api): Promise<DecisionItem[]> =>
 // الصورة تمام: Mohamed saw the photo; the badge's visited part turns true for exactly this visit (src/trust).
 // Refused when the visit changed since the row he answered or it is already approved. The approval stores the key
 // he saw, so a time or photo that changes after the write drops the badge again by itself; no read-back is needed.
+// No guard filter: Twenty 2.9 answers "Data validation error" to an update filtered on visitApprovedFor (a read with
+// the same filter works), and two approvals of one key write the same value anyway.
 const approveVisit = async (api: Api, recordId: string, now: Date, seen?: DecisionItem) => {
   const [listing] = await readVisitRows(api, recordId);
   if (!seen || !listing || listing.key !== seen.version) return false;
@@ -357,7 +355,6 @@ const approveVisit = async (api: Api, recordId: string, now: Date, seen?: Decisi
     'Listings',
     [{ id: recordId, value: true }],
     () => ({ visitApprovedFor: listing.key, visitApprovedAt: now.toISOString() }),
-    approvalIs(listing.visitApprovedFor),
   );
   return written.length > 0;
 };

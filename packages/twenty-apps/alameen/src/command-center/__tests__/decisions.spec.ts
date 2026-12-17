@@ -410,7 +410,7 @@ describe('visit.approve', () => {
     expect(spec.approve?.fields).toHaveLength(2);
   });
 
-  // Each read of the listing answers the next of `reads` (a function throws); writes are recorded with their guard.
+  // Each read of the listing answers the next of `reads` (a function throws); writes are recorded with any guard.
   const sequence = (reads: (object[] | (() => never))[]) => {
     const written: string[] = [];
     let read = 0;
@@ -419,8 +419,8 @@ describe('visit.approve', () => {
         const next = reads[Math.min(read++, reads.length - 1)];
         return typeof next === 'function' ? next() : next;
       }),
-      updateByValueIds: vi.fn(async (_singular: string, _plural: string, changes: { id: string }[], data: (value: unknown) => object, guard: string) => {
-        written.push(`${JSON.stringify(data(true))} ${guard}`);
+      updateByValueIds: vi.fn(async (_singular: string, _plural: string, changes: { id: string }[], data: (value: unknown) => object, guard?: string) => {
+        written.push(`${JSON.stringify(data(true))}${guard ? ` ${guard}` : ''}`);
         return changes.map((change) => change.id);
       }),
     };
@@ -429,10 +429,10 @@ describe('visit.approve', () => {
   const seen = (version: string): DecisionItem => ({ ...SEEN, recordId: 'l1', version });
   const APPROVE = `{"visitApprovedFor":"${KEY}","visitApprovedAt":"${NOW.toISOString()}"}`;
 
-  it('writes the approval of the exact visit he saw, guarded on the approval it replaces', async () => {
+  it('writes the approval of the exact visit he saw', async () => {
     const { api, written } = sequence([[listing('l1')]]);
     expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe(true);
-    expect(written).toEqual([`${APPROVE} visitApprovedFor: { is: NULL }`]);
+    expect(written).toEqual([APPROVE]);
   });
 
   it('refuses a visit that changed since the row, or one already approved, and writes nothing', async () => {
@@ -445,10 +445,10 @@ describe('visit.approve', () => {
     expect([...changed.written, ...approved.written, ...unseen.written]).toEqual([]);
   });
 
-  it('replaces an older approval, guarded on it, with no read-back', async () => {
+  it('replaces an older approval with the one he just gave', async () => {
     const OLD = { visitApprovedFor: '2026-12-01T08:00:00.000Z|photo-0', visitApprovedAt: '2026-12-01T08:00:00.000Z' };
     const { api, written } = sequence([[listing('l1', OLD)]]);
     expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe(true);
-    expect(written).toEqual([`${APPROVE} visitApprovedFor: { eq: ${JSON.stringify(OLD.visitApprovedFor)} }`]);
+    expect(written).toEqual([APPROVE]);
   });
 });
