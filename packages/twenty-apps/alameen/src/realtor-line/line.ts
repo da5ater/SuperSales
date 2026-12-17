@@ -97,7 +97,7 @@ const handleIntake = async (
   return { row: intakeRow({ ...base, step: 'published', listingId }), reply: publishedReply(move.facts, areas, url, listingId) };
 };
 
-const graphOf = (env: Env) => {
+export const graphOf = (env: Env) => {
   const graphUrl = graphBase(env.WA_GRAPH_URL);
   const token = env.WA_ACCESS_TOKEN?.trim();
   return graphUrl && token ? { graphUrl, token } : null;

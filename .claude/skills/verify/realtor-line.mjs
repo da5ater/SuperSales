@@ -3,7 +3,8 @@
 // Twenty token, as Meta sends them. Probe rows (two realtors, an owner, a buyer, an area, three flats, one wish) carry
 // the run's stamp and +2010999900 8x phones; slice 2's steps add a flat by text, which makes an owner (…84), a
 // property and a listing; slice 3's add another (owner …85) with two photos and a pin, which makes two media; slice
-// 4's add one by voice note (owner …86) through a stand-in speech-to-text on the same fake server.
+// 4's add one by voice note (owner …86) through a stand-in speech-to-text on the same fake server; slice 5's leave
+// one of Badr's half-way and run the nudge job on a clock of its own.
 // Cleanup destroys all of them, their matches and events, and puts the variables back.
 import { createHash, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -88,7 +89,7 @@ const startFakeGraph = async () => {
 };
 
 export const realtorLineSteps = ({ SERVER, DEV }) => {
-  const { graphql, metadata, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, removeEventsAbout, runJob } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const run = Date.now();
   const area = `منطقة تجربة ${run}`;
@@ -129,11 +130,12 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
 
   // One signed webhook body from `from`, as Meta posts it: no Authorization, the signature over the exact bytes.
   // `text` is a string, or a whole message of another type ({ type: 'image', image: {...} }).
-  const post = async (from, text, messageId, secret = SECRET) => {
+  // `sentAt` (ms) back-dates WhatsApp's timestamp, so the nudge step can play a draft on a clock of its own.
+  const post = async (from, text, messageId, secret = SECRET, sentAt = Date.now()) => {
     const content = typeof text === 'string' ? { type: 'text', text: { body: text } } : text;
     const body = JSON.stringify({
       object: 'whatsapp_business_account',
-      entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, messages: [{ id: messageId, from, timestamp: String(Math.floor(Date.now() / 1000)), ...content }] } }] }],
+      entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, messages: [{ id: messageId, from, timestamp: String(Math.floor(sentAt / 1000)), ...content }] } }] }],
     });
     const signature = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
     const res = await fetch(`${SERVER}/s/realtor-line`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }, body });
@@ -396,6 +398,50 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
         },
       },
       {
+        // Slice 5: Badr stops halfway through a flat. On a clock two days back (so the job's own 15-minute runs never
+        // see his draft inside WhatsApp's 24 h window), the job asks his open question after 3 h of silence, once per
+        // silence, at most twice a Cairo day, and never in quiet hours.
+        name: 'realtor-line-nudge',
+        async run() {
+          const HOUR = 3_600_000;
+          const day = new Date();
+          // 08:00 UTC two days ago: 10:00 or 11:00 in Cairo, so every run below but the last is outside quiet hours.
+          const start = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() - 2, 8);
+          const clock = (hours) => new Date(start + hours * HOUR).toISOString();
+          const badr = async (text, key, hours) => {
+            const answer = await post(`20${PHONES.badr}`, text, message(key), SECRET, start + hours * HOUR);
+            if (answer.answered !== 1) throw new Error(`Badr's "${text}" answered ${JSON.stringify(answer)}`);
+            return made.graph.sent.at(-1).text.body;
+          };
+          const nudge = async (hours, want) => {
+            const before = made.graph.sent.length;
+            const summary = await runJob('realtor-line-nudge', { now: clock(hours) });
+            for (const [key, value] of Object.entries(want)) {
+              const got = key === 'sent' || key === 'off' ? summary[key] : summary.skipped?.[key];
+              if (got !== value) throw new Error(`the nudge at +${hours} h read ${JSON.stringify(summary)}, expected ${key} ${value}`);
+            }
+            return made.graph.sent.slice(before).filter((reply) => reply.to === `20${PHONES.badr}`).map((reply) => reply.text.body);
+          };
+          const opened = await badr(`عندي شقة للبيع في ${area} ٩٠م`, 'nudge1', 0);
+          if (!opened.includes('فاضل: السعر المطلوب كام؟')) throw new Error(`Badr's opener answered: ${opened}`);
+          const first = await nudge(3, { sent: 1 });
+          if (first.length !== 1 || !first[0].includes('فاضل: السعر المطلوب كام؟') || !first[0].includes(`${area}`)) throw new Error(`the first nudge reads ${JSON.stringify(first)}`);
+          await nudge(3.5, { sent: 0, nudged: 1 });
+          await badr('ب ٢ مليون', 'nudge2', 4);
+          const second = await nudge(6.5, { sent: 1 });
+          if (second.length !== 1 || !second[0].includes('فاضل: كام أوضة؟')) throw new Error(`the second nudge reads ${JSON.stringify(second)}`);
+          await badr('٣', 'nudge3', 7);
+          await nudge(10, { sent: 0, cap: 1 });
+          // 22:00 UTC is midnight or 01:00 in Cairo.
+          await nudge(14, { sent: 0, off: 'quiet' });
+          const events = (await gql(`{ opsEvents(filter: { eventType: { eq: "realtor.nudged" }, subjectId: { eq: "${ids.badr}" } }) { edges { node { payload } } } }`)).opsEvents.edges.map((edge) => edge.node.payload);
+          const nths = events.map((payload) => payload.nth).sort();
+          if (nths.join() !== '1,2' || events.some((payload) => payload.day !== clock(0).slice(0, 10))) throw new Error(`Badr's nudge events read ${JSON.stringify(events)}`);
+          const closed = await badr('الغي', 'nudge4', 8);
+          if (!closed.includes('لغيت العرض')) throw new Error(`الغي answered: ${closed}`);
+        },
+      },
+      {
         name: 'cleanup-realtor-line',
         async run() {
           const people = [ids.ali, ids.badr, ids.addedOwner, ids.mediaOwner, ids.voiceOwner].filter(Boolean);
@@ -423,8 +469,8 @@ export const group = {
   steps: realtorLineSteps,
   scope: [
     { glob: 'packages/twenty-apps/alameen/src/realtor-line/**', why: 'the line: webhook, parser, tools, replies' },
-    { glob: 'packages/twenty-apps/alameen/src/logic-functions/realtor-line*.ts', why: 'the two routes' },
-    { glob: 'packages/twenty-apps/alameen/src/command-center/modules/realtor.module.ts', why: 'the asked, intake and listed events' },
+    { glob: 'packages/twenty-apps/alameen/src/logic-functions/realtor-line*.ts', why: 'the two routes and the nudge job' },
+    { glob: 'packages/twenty-apps/alameen/src/command-center/modules/realtor.module.ts', why: 'the asked, intake, listed and nudged events, the nudge job and its switch' },
     { glob: 'packages/twenty-apps/alameen/src/groups/{rules,sort}.ts', why: 'the phrase rules the question parser reuses' },
     { glob: 'packages/twenty-apps/alameen/src/jobs/{phone,market}.ts', why: 'the phone key that finds the realtor; the rules\' land units' },
     { glob: 'packages/twenty-apps/alameen/src/fields/property-types.ts', why: 'the property type labels on the cards' },

@@ -1,7 +1,8 @@
-import { defineModule, event } from 'src/command-center/contract';
+import { defineModule, event, job } from 'src/command-center/contract';
 import { LOGIC_FUNCTION_B18 } from 'src/ids';
 import { type AskKind } from 'src/realtor-line/ask';
 import { type IntakeStep, type RealtorIntake } from 'src/realtor-line/intake';
+import { type RealtorNudged } from 'src/realtor-line/nudge';
 import { type ToolName } from 'src/realtor-line/tools';
 
 // The realtor line (B18, #90): our realtors ask the CRM on WhatsApp, and add listings to it. Every answer and every
@@ -76,14 +77,23 @@ export const realtor = defineModule({
       source: { jobs: [LOGIC_FUNCTION_B18.realtorLine] },
       line: () => 'وسيط ضاف عرض جديد من خط الوسطاء',
     }),
+    // Slice 5: the open question sent again to a realtor who went quiet mid-draft (src/realtor-line/nudge.ts).
+    nudged: event<RealtorNudged>({
+      version: 1,
+      subject: 'person',
+      source: { jobs: [LOGIC_FUNCTION_B18.realtorNudge] },
+      line: () => 'فكرنا وسيط يكمل عرض بيضيفه على الخط',
+    }),
   },
   commands: {},
   decisions: {},
   reactions: {},
-  // A webhook route, not a scheduled job: its silence says nothing, so no health job and no switch yet.
-  health: { jobs: {} },
-  switches: {},
-  jobs: {},
+  // The webhook route's silence says nothing; the nudge job runs every 15 minutes, all night too (it reads nothing
+  // in quiet hours), so an hour without a finished run means it stopped.
+  health: { jobs: { nudge: { quietMinutes: 60 } } },
+  // Off: no realtor is nudged; the line still answers what he sends.
+  switches: { nudges: { label: 'تذكير الوسطاء بالعروض الناقصة', jobs: ['nudge'] } },
+  jobs: { nudge: job('تذكير الوسطاء على الخط', { function: LOGIC_FUNCTION_B18.realtorNudge }) },
   // Its events go through emit() (crm's opsEvent.*). A "تمام" creates one owner (unless one live person has the
   // phone), one property and one listing (src/realtor-line/publish.ts), and links the draft's media to them. A photo
   // or video sent while adding is one internal media (src/realtor-line/media.ts).
