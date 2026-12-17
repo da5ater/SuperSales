@@ -3,3 +3,4 @@
 2026-12-17T17:44:19Z	autopilot-trust-badge-114	design	start		cloud	claude-code		
 2026-12-17T17:44:27Z	autopilot-trust-badge-114	decision	point		cloud	claude-code		slice of #114|slice 1: badge fields, rule, Mohamed-only visit approval in القرارات, trustedUntil lapse, realtor-line ranks badged first; live capture page (photo+GPS) is slice 2|0
 2026-12-17T17:44:30Z	autopilot-trust-badge-114	decision	point		cloud	claude-code		badge lapse periods|rent 14 days, sale 30 days from the issue|0
+2026-12-17T17:44:40Z	autopilot-trust-badge-114	design	skip		cloud	claude-code		data shape settled by the lead from the issue (fields, pure rule, decision type); architect panel skipped for speed, the core permission part gets a reviewer and a fresh verifier
