@@ -6,7 +6,7 @@ import {
   RelationOnDeleteAction,
   RowLevelPermissionPredicateOperand,
 } from 'twenty-shared/types';
-import { type ObjectLiteral } from 'typeorm';
+import { Brackets, type ObjectLiteral } from 'typeorm';
 
 import { RelationType } from 'src/engine/metadata-modules/field-metadata/interfaces/relation-type.interface';
 import { type FeatureFlagMap } from 'src/engine/core-modules/feature-flag/interfaces/feature-flag-map.interface';
@@ -279,33 +279,45 @@ describe('applyRowLevelPermissionPredicates on a link object', () => {
       featureFlagMap: {} as FeatureFlagMap,
     });
 
-    return { where, andWhere };
+    // The condition comes wrapped in brackets: render its inner text.
+    const conditionOf = (call: unknown[]) => {
+      const inner = jest.fn();
+
+      (call[0] as Brackets).whereFactory({ where: inner } as never);
+
+      return inner.mock.calls[0][0] as string;
+    };
+
+    return { where, andWhere, conditionOf };
   };
 
   it('should AND an IS NULL on each unreadable target into a read', () => {
-    const { andWhere, where } = run({
+    const { andWhere, where, conditionOf } = run({
       objectsPermissions: RESTRICTED,
       queryType: 'select',
     });
 
     expect(where).not.toHaveBeenCalled();
     expect(andWhere).toHaveBeenCalledTimes(1);
-    expect(andWhere.mock.calls[0][0]).toContain(
+    expect(andWhere.mock.calls[0][0]).toBeInstanceOf(Brackets);
+    expect(conditionOf(andWhere.mock.calls[0])).toContain(
       '"attachment"."targetDealId" IS NULL',
     );
-    expect(andWhere.mock.calls[0][0]).toContain(
+    expect(conditionOf(andWhere.mock.calls[0])).toContain(
       '"attachment"."targetListingId" IS NULL',
     );
   });
 
   it('should reference the table directly in a delete', () => {
-    const { andWhere } = run({
+    const { andWhere, conditionOf } = run({
       objectsPermissions: RESTRICTED,
       queryType: 'delete',
     });
 
-    expect(andWhere.mock.calls[0][0]).toContain('"targetDealId" IS NULL');
-    expect(andWhere.mock.calls[0][0]).not.toContain('"attachment".');
+    expect(conditionOf(andWhere.mock.calls[0])).toContain(
+      '"targetDealId" IS NULL',
+    );
+    expect(conditionOf(andWhere.mock.calls[0])).not.toContain('"attachment".');
   });
 
   it('should add nothing for a role that reads every target', () => {

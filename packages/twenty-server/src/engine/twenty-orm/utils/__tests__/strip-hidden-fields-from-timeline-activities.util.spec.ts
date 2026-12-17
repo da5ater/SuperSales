@@ -190,6 +190,18 @@ describe('stripHiddenFieldsFromTimelineActivities', () => {
     ).toEqual(linkedActivity(HIDDEN_FIELD_OBJECTS.hiddenObject.id));
   });
 
+  it('should drop a cached title read without the row name when whose record it is stays unknown', () => {
+    const activity = {
+      id: 'activity-no-name',
+      linkedRecordCachedName: 'Secret note title',
+    };
+
+    expect(strip({ result: activity })).toEqual({
+      ...activity,
+      linkedRecordCachedName: null,
+    });
+  });
+
   it('should keep the cached name of an activity on the record itself', () => {
     const activity = {
       id: 'activity-own',

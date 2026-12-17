@@ -42,10 +42,12 @@ export const isTimelineActivityObject = (objectMetadata: FlatObjectMetadata) =>
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+// A row read without its name may still be a linked one: whose record it
+// caches is then resolved from the stored row, or the title is dropped.
 export const hasLinkedRecordCachedName = (record: TimelineActivityRecord) =>
-  typeof record.name === 'string' &&
-  record.name.startsWith(LINKED_ACTIVITY_NAME_PREFIX) &&
-  isDefined(record.linkedRecordCachedName);
+  isDefined(record.linkedRecordCachedName) &&
+  (typeof record.name !== 'string' ||
+    record.name.startsWith(LINKED_ACTIVITY_NAME_PREFIX));
 
 // "<objectSingular>.<action>" names the object whose fields the diff holds;
 // "linked-note.<action>" and "linked-task.<action>" store it as

@@ -1,7 +1,11 @@
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { type ObjectsPermissions, RelationType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { type ObjectLiteral, type WhereExpressionBuilder } from 'typeorm';
+import {
+  Brackets,
+  type ObjectLiteral,
+  type WhereExpressionBuilder,
+} from 'typeorm';
 
 import { type WorkspaceInternalContext } from 'src/engine/twenty-orm/interfaces/workspace-internal-context.interface';
 
@@ -112,10 +116,13 @@ export const applyLinkRecordTargetPermissionPredicates = ({
     )
     .join(' AND ');
 
+  // Bracketed so a top-level OR already on the builder can't bypass it.
+  const bracketedCondition = new Brackets((qb) => qb.where(condition));
+
   if (existingWhereCount === 0) {
-    whereExpressionBuilder.where(condition);
+    whereExpressionBuilder.where(bracketedCondition);
   } else {
-    whereExpressionBuilder.andWhere(condition);
+    whereExpressionBuilder.andWhere(bracketedCondition);
   }
 };
 
