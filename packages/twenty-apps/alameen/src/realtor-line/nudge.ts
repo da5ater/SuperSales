@@ -43,15 +43,23 @@ export const isQuiet = (now: Date) => {
 
 const CANCEL_LINE = 'ولو مش عايزه ابعت "الغي".';
 
-// The nudge for one realtor now, from his intake events and his nudges. Events after `now` are not seen, so a run
-// with an earlier clock (verify) reads the line as it was then.
-export const planNudge = (intakes: readonly IntakeEvent[], nudges: readonly NudgeEvent[], areas: readonly AreaRef[], now: Date): NudgePlan => {
+// The nudge for one realtor now, from his intake events, his nudges, and when he last sent the line anything else
+// (a question he asked with the draft open: `heardAt`, as ISO times). Events after `now` are not seen, so a run with
+// an earlier clock (verify) reads the line as it was then.
+export const planNudge = (
+  intakes: readonly IntakeEvent[],
+  nudges: readonly NudgeEvent[],
+  heardAt: readonly string[],
+  areas: readonly AreaRef[],
+  now: Date,
+): NudgePlan => {
   const at = now.getTime();
   const seen = intakes.filter((event) => Date.parse(event.occurredAt) <= at);
   const state = foldDraft(seen, now);
   if (state.kind === 'none') return { kind: 'skip', reason: 'noDraft' };
   if (isQuiet(now)) return { kind: 'skip', reason: 'quiet' };
-  const lastAt = Math.max(...seen.map((event) => Date.parse(event.occurredAt)));
+  // Quiet means quiet on the whole line: a question he asked ten minutes ago is not silence.
+  const lastAt = Math.max(...[...seen.map((event) => event.occurredAt), ...heardAt].map(Date.parse).filter((time) => time <= at));
   if (at - lastAt < NUDGE_AFTER_MS) return { kind: 'skip', reason: 'recent' };
   if (at - lastAt > WINDOW_MS - WINDOW_MARGIN_MS) return { kind: 'skip', reason: 'window' };
   const past = nudges.filter((nudge) => Date.parse(nudge.occurredAt) <= at);
@@ -62,11 +70,20 @@ export const planNudge = (intakes: readonly IntakeEvent[], nudges: readonly Nudg
 
   const name = listingName(state.facts, areas);
   const missing = missingFacts(state.facts)[0] as AskedFact | undefined;
-  const [ask, text]: [NudgeAsk, string] =
-    state.kind === 'confirmDup'
-      ? ['dupe', `لسه مستني ردك على العرض اللي بتضيفه (${name}): هي دي نفس الشقة اللي عندنا؟ رد بـ "أيوه" أو "لا".`]
-      : state.kind === 'collecting' && missing
-        ? [missing, `العرض اللي بتضيفه (${name}) لسه ناقص.\nفاضل: ${QUESTION[missing]}\n${CANCEL_LINE}`]
-        : ['confirm', `ملخص العرض اللي بتضيفه (${name}) لسه مستني منك "تمام" عشان ينزل. عايز تعدل حاجة؟ ابعتها. ${CANCEL_LINE}`];
+  let ask: NudgeAsk;
+  let text: string;
+  if (state.kind === 'confirmDup') {
+    ask = 'dupe';
+    text = `العرض اللي بتضيفه (${name}) شبه عرض عندنا، ولسه مستني ردك: هو نفس العرض؟ رد بـ "أيوه" أو "لا". ${CANCEL_LINE}`;
+  } else if (state.kind === 'summary') {
+    ask = 'confirm';
+    text = `ملخص العرض اللي بتضيفه (${name}) لسه مستني منك "تمام" عشان ينزل. عايز تعدل حاجة؟ ابعتها. ${CANCEL_LINE}`;
+  } else if (missing) {
+    ask = missing;
+    text = `العرض اللي بتضيفه (${name}) لسه ناقص.\nفاضل: ${QUESTION[missing]}\n${CANCEL_LINE}`;
+  } else {
+    // A collecting draft with nothing missing moves to the card on his next message; there is nothing to ask.
+    return { kind: 'skip', reason: 'noDraft' };
+  }
   return { kind: 'send', payload: { v: 1, draftId: state.draftId, ask, day, nth: today + 1 }, text };
 };

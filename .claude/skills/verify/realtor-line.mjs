@@ -399,7 +399,7 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
       },
       {
         // Slice 5: Badr stops halfway through a flat. On a clock two days back (so the job's own 15-minute runs never
-        // see his draft inside WhatsApp's 24 h window), the job asks his open question after 3 h of silence, once per
+        // see his draft inside WhatsApp's 24 h window), the job asks his open question after 2 h of silence or more, once per
         // silence, at most twice a Cairo day, and never in quiet hours.
         name: 'realtor-line-nudge',
         async run() {
@@ -422,7 +422,7 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
             }
             return made.graph.sent.slice(before).filter((reply) => reply.to === `20${PHONES.badr}`).map((reply) => reply.text.body);
           };
-          const opened = await badr(`عندي شقة للبيع في ${area} ٩٠م`, 'nudge1', 0);
+          const opened = await badr(`عندي شقة للبيع في ${area} ٩٠ متر`, 'nudge1', 0);
           if (!opened.includes('فاضل: السعر المطلوب كام؟')) throw new Error(`Badr's opener answered: ${opened}`);
           const first = await nudge(3, { sent: 1 });
           if (first.length !== 1 || !first[0].includes('فاضل: السعر المطلوب كام؟') || !first[0].includes(`${area}`)) throw new Error(`the first nudge reads ${JSON.stringify(first)}`);
@@ -434,6 +434,8 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
           await nudge(10, { sent: 0, cap: 1 });
           // 22:00 UTC is midnight or 01:00 in Cairo.
           await nudge(14, { sent: 0, off: 'quiet' });
+          // 15:30 UTC the next day: past WhatsApp's 24 h window since his last message, so no free text may go.
+          await nudge(31.5, { sent: 0, window: 1 });
           const events = (await gql(`{ opsEvents(filter: { eventType: { eq: "realtor.nudged" }, subjectId: { eq: "${ids.badr}" } }) { edges { node { payload } } } }`)).opsEvents.edges.map((edge) => edge.node.payload);
           const nths = events.map((payload) => payload.nth).sort();
           if (nths.join() !== '1,2' || events.some((payload) => payload.day !== clock(0).slice(0, 10))) throw new Error(`Badr's nudge events read ${JSON.stringify(events)}`);

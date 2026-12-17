@@ -76,7 +76,7 @@ const handleIntake = async (
       occurredAt: message.sentAt ?? deps.now,
       refs: { personId: asker.personId },
       dedupeKey: message.id,
-      payload: voice ? { ...payload, voice: true } : payload,
+      payload: { ...payload, wa: message.from, ...(voice ? { voice: true as const } : {}) },
     });
   if (move.kind === 'step') return { row: intakeRow(move.payload), reply: move.reply };
 
