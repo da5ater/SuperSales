@@ -15,8 +15,9 @@ export type RealtorAsked = {
   tools: ToolName[];
   recordIds: string[];
   answered: boolean;
-  // Slice 4: asked by voice note. 'unheard': it could not be transcribed, and question is ''.
-  voice?: 'heard' | 'unheard';
+  // Slice 4: asked by voice note. 'unheard': it could not be fetched or transcribed; 'off': voice is not set up.
+  // Either way question is '' and nothing was asked.
+  voice?: 'heard' | 'unheard' | 'off';
 };
 
 // A listing a realtor added on the line (slice 2). Ids only: who owns it stays on the listing.
@@ -60,7 +61,7 @@ export const realtor = defineModule({
       version: 1,
       subject: 'person',
       source: { jobs: [LOGIC_FUNCTION_B18.realtorLine] },
-      line: (payload) => (payload.voice === 'unheard' ? 'وسيط بعت رسالة صوتية على الخط ومتسمعتش' : `وسيط سأل على الخط عن ${KIND_LABEL[payload.kind]}`),
+      line: (payload) => (payload.voice === 'unheard' || payload.voice === 'off' ? 'وسيط بعت رسالة صوتية على الخط ومتسمعتش' : `وسيط سأل على الخط عن ${KIND_LABEL[payload.kind]}`),
     }),
     // One per message of a listing he is adding; the draft is the fold of these (src/realtor-line/intake.ts).
     intake: event<RealtorIntake>({

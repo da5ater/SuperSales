@@ -128,7 +128,7 @@ export const sendText = async ({ graphUrl, phoneNumberId, token, to, body, fetch
 export const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 
 // family: what the message said the file is; Graph must agree, so a "photo" is never stored from audio bytes.
-export type FetchMedia = { graphUrl: string; token: string; mediaId: string; family: MediaFamily; fetch: typeof fetch };
+export type FetchMedia = { graphUrl: string; token: string; mediaId: string; family: MediaFamily; fetch: typeof fetch; downloadMs?: number };
 
 // The download url may only point at Meta's CDN over https, or at the stand-in's own origin (verify): the token goes
 // with it.
@@ -145,7 +145,7 @@ const downloadUrl = (raw: unknown, graphUrl: string): string | null => {
 
 // One photo's, video's or voice note's bytes: Graph gives a short-lived url for the media id, and the url gives the bytes, both
 // with the line's token. Throws with a reason, never with the token.
-export const fetchMedia = async ({ graphUrl, token, mediaId, family, fetch: fetchImpl }: FetchMedia): Promise<{ bytes: Uint8Array; mimeType: string }> => {
+export const fetchMedia = async ({ graphUrl, token, mediaId, family, fetch: fetchImpl, downloadMs = 30_000 }: FetchMedia): Promise<{ bytes: Uint8Array; mimeType: string }> => {
   const auth = { Authorization: `Bearer ${token}` };
   // Both calls leave room in the route's 60 s for the upload and the reply.
   const info = await fetchImpl(`${graphUrl}/${mediaId}`, { headers: auth, signal: AbortSignal.timeout(10_000) });
@@ -156,7 +156,7 @@ export const fetchMedia = async ({ graphUrl, token, mediaId, family, fetch: fetc
   const size = isRecord(meta) && typeof meta.file_size === 'number' ? meta.file_size : null;
   if (!url || !mimeType) throw new Error('WhatsApp media lookup gave no usable url or type');
   if (size !== null && size > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media is ${size} bytes, over the cap`);
-  const file = await fetchImpl(url, { headers: auth, signal: AbortSignal.timeout(30_000) });
+  const file = await fetchImpl(url, { headers: auth, signal: AbortSignal.timeout(downloadMs) });
   if (!file.ok) throw new Error(`WhatsApp media download answered ${file.status}`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.length === 0 || bytes.length > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media download has ${bytes.length} bytes`);

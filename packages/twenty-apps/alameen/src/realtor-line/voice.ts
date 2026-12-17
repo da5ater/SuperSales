@@ -48,7 +48,7 @@ export const transcribe = async (
     method: 'POST',
     headers: { Authorization: `Bearer ${service.apiKey}` },
     body: form,
-    // The media fetch takes up to 40 s of the route's 60; this leaves room for the reply.
+    // With the voice note's 10 s lookup and 10 s download, at most 35 s of the route's 60.
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`speech-to-text answered ${response.status}`);
@@ -69,7 +69,8 @@ export const hear = async (
   if (!service) return { outcome: 'off' };
   if (!graph) return { outcome: 'failed' };
   try {
-    const audio = await fetchMedia({ ...graph, family: 'audio' });
+    // A voice note is a few hundred KB: a shorter download than a video's leaves the route its reply and writes.
+    const audio = await fetchMedia({ ...graph, family: 'audio', downloadMs: 10_000 });
     return { outcome: 'heard', text: await transcribe(service, audio, graph.fetch) };
   } catch (error) {
     console.error(`realtor line: voice note ${context.messageId} not heard: ${error instanceof Error ? error.message : String(error)}`);
@@ -81,4 +82,7 @@ export const VOICE_OFF_REPLY = 'الرسايل الصوتية لسه مش شغا
 export const VOICE_FAILED_REPLY = 'مسمعتش الرسالة الصوتية كويس. ابعتها تاني أو اكتبها.';
 
 // What the line heard, said back first, so the realtor catches a word it got wrong.
-export const heardLine = (text: string) => `سمعت: «${text.length > 300 ? `${text.slice(0, 300)}…` : text}»`;
+export const heardLine = (text: string) => {
+  const characters = Array.from(text);
+  return `سمعت: «${characters.length > 300 ? `${characters.slice(0, 300).join('')}…` : text}»`;
+};

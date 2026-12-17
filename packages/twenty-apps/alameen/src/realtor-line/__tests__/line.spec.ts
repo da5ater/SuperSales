@@ -424,8 +424,11 @@ describe('voice notes on the line', () => {
   });
 
   it('answers a question asked by voice, and keeps the transcript on its event', async () => {
-    const { post, sent, events } = line(VOICE_ENV);
+    const { post, sent, events, heard } = line(VOICE_ENV);
     await post(voice('802'), 'wamid.v5');
+    // A webhook retry of it is neither transcribed nor answered again.
+    expect(await post(voice('802'), 'wamid.v5')).toEqual({ ok: true, answered: 0, skipped: 1 });
+    expect([sent.length, heard.length]).toEqual([1, 1]);
     expect(sent[0].body).toContain(`https://crm.example.com/object/listing/${CHEAP_A}`);
     expect(sent[0].body.startsWith('سمعت: «')).toBe(true);
     expect([...events.values()][0]).toMatchObject({ eventType: 'realtor.asked', payload: { kind: 'listings', question: TRANSCRIPTS['802'], voice: 'heard', answered: true } });
@@ -437,8 +440,9 @@ describe('voice notes on the line', () => {
     await off.post(voice('801'), 'wamid.v6');
     expect(off.sent[0].body).toBe('الرسايل الصوتية لسه مش شغالة على الخط. اكتبها كتابة لو سمحت.');
     expect(off.heard).toHaveLength(0);
+    expect([...off.events.values()][0].payload).toMatchObject({ question: '', answered: false, voice: 'off' });
 
-    const { post, sent, events } = line(VOICE_ENV);
+    const { post, sent, events, heard } = line(VOICE_ENV);
     // 899 has no transcript: the service answers 500. 404 never downloads.
     for (const [mediaId, messageId] of [['899', 'wamid.v7'], ['404', 'wamid.v8']]) {
       await post(voice(mediaId), messageId);
@@ -448,8 +452,10 @@ describe('voice notes on the line', () => {
       expect.objectContaining({ messageId: 'wamid.v7', question: '', answered: false, voice: 'unheard' }),
       expect.objectContaining({ messageId: 'wamid.v8', question: '', answered: false, voice: 'unheard' }),
     ]);
+    expect(heard).toHaveLength(1);
+    // A retry is not transcribed again.
     expect(await post(voice('899'), 'wamid.v7')).toEqual({ ok: true, answered: 0, skipped: 1 });
-    expect(sent).toHaveLength(2);
+    expect([sent.length, heard.length]).toEqual([2, 1]);
     expect(String(error.mock.calls)).not.toMatch(/voice-key|secret-token/);
     error.mockRestore();
   });

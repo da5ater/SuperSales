@@ -391,6 +391,8 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
           if (made.graph.heard.some((call) => call.auth !== 'Bearer vfy-voice')) throw new Error(`the speech-to-text got ${JSON.stringify(made.graph.heard)}`);
           const unheard = await say(voice('9', null), 'voice6');
           if (unheard !== 'مسمعتش الرسالة الصوتية كويس. ابعتها تاني أو اكتبها.') throw new Error(`an unheard voice note answered: ${unheard}`);
+          const events = await asked(message('voice6'));
+          if (events.length !== 1 || events[0].payload.voice !== 'unheard' || events[0].payload.question !== '') throw new Error(`the unheard note's event reads ${JSON.stringify(events)}`);
         },
       },
       {

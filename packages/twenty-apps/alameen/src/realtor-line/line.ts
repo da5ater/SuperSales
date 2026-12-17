@@ -169,17 +169,22 @@ const handleMessage = async (deps: LineDeps, message: Inbound, asker: Realtor, a
     const handled = await handleIntake(deps, message, asker, areas, events, false);
     return handled === 'pass' ? answerQuestion(deps, message, asker, areas, false) : handled;
   }
-  const graph = graphOf(deps.env);
-  const heard = await hear(graph && { ...graph, fetch: deps.fetch, mediaId: message.attachment.mediaId }, voiceServiceOf(deps.env), { messageId: message.id });
-  if (heard.outcome !== 'heard') {
-    const row = realtorEvent('asked', {
+  const notHeard = (voice: 'unheard' | 'off') =>
+    realtorEvent('asked', {
       subjectId: asker.personId,
       occurredAt: deps.now,
       refs: { personId: asker.personId },
       dedupeKey: message.id,
-      payload: { v: 1, messageId: message.id, question: '', kind: 'unknown', tools: [], recordIds: [], answered: false, voice: 'unheard' },
+      payload: { v: 1, messageId: message.id, question: '', kind: 'unknown', tools: [], recordIds: [], answered: false, voice },
     });
-    return { row, reply: heard.outcome === 'off' ? VOICE_OFF_REPLY : VOICE_FAILED_REPLY };
+  // A retry of a voice note answered as a question (or not heard) has its asked event under the same id: it is not
+  // fetched and transcribed again, and the caller's write of that row finds it and sends nothing.
+  const answered = notHeard('unheard');
+  if ((await deps.api.readWhereIn<{ id: string }>('opsEvents', 'id', 'id', [answered.id])).length) return { row: answered, reply: '' };
+  const graph = graphOf(deps.env);
+  const heard = await hear(graph && { ...graph, fetch: deps.fetch, mediaId: message.attachment.mediaId }, voiceServiceOf(deps.env), { messageId: message.id });
+  if (heard.outcome !== 'heard') {
+    return heard.outcome === 'off' ? { row: notHeard('off'), reply: VOICE_OFF_REPLY } : { row: answered, reply: VOICE_FAILED_REPLY };
   }
   const spoken: Inbound = { ...message, text: heard.text, attachment: null };
   const handled = await handleIntake(deps, spoken, asker, areas, events, true);
