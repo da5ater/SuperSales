@@ -1,10 +1,14 @@
 import { type ObjectsPermissions } from 'twenty-shared/types';
 import { Brackets, NotBrackets, type ObjectLiteral } from 'typeorm';
 
-import { type ObjectRecordFilter } from 'src/engine/api/graphql/workspace-query-builder/interfaces/object-record.interface';
+import {
+  type ObjectRecordFilter,
+  type ObjectRecordOrderBy,
+} from 'src/engine/api/graphql/workspace-query-builder/interfaces/object-record.interface';
 import { type WorkspaceInternalContext } from 'src/engine/twenty-orm/interfaces/workspace-internal-context.interface';
 
 import { GraphqlQueryFilterConditionParser } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query-filter/graphql-query-filter-condition.parser';
+import { GraphqlQueryParser } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query.parser';
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import {
   PermissionsException,
@@ -300,5 +304,79 @@ describe('row-level rules on the queried object', () => {
     expect(render()).toMatch(
       /^\(+"listing"\."name"(::text)? ILIKE "%mine%"\)+$/,
     );
+  });
+});
+
+// A sort on a relation orders the rows by the related rows' values, so it
+// answers the same questions a relation filter does.
+describe('sorts on a relation', () => {
+  const validateOrderBy = ({
+    orderBy,
+    objectRecordsPermissions = RESTRICTED_ROLE_PERMISSIONS,
+    shouldBypassPermissionChecks = false,
+    predicates = [],
+  }: {
+    orderBy: ObjectRecordOrderBy;
+    objectRecordsPermissions?: ObjectsPermissions;
+    shouldBypassPermissionChecks?: boolean;
+    predicates?: FlatRowLevelPermissionPredicate[];
+  }) => {
+    const { queryBuilder } = createFakeQueryBuilder({
+      objectRecordsPermissions,
+      shouldBypassPermissionChecks,
+      predicates,
+    });
+
+    new GraphqlQueryParser(
+      HIDDEN_FIELD_OBJECTS.listing,
+      HIDDEN_FIELD_FLAT_OBJECT_METADATA_MAPS,
+      HIDDEN_FIELD_FLAT_FIELD_METADATA_MAPS,
+    ).validateOrderByIsReadableOrThrow(queryBuilder, orderBy);
+  };
+
+  const predicates = [ROW_LEVEL_PREDICATES.memberSalaryAtMost5000];
+
+  it('should refuse a sort through a relation into an object the role cannot read', () => {
+    expectPermissionDenied(() =>
+      validateOrderBy({
+        orderBy: [{ vault: { name: 'AscNullsFirst' } }] as ObjectRecordOrderBy,
+      }),
+    );
+  });
+
+  it('should refuse a sort through a relation into an object with row-level rules for the role', () => {
+    expectPermissionDenied(() =>
+      validateOrderBy({
+        predicates,
+        orderBy: [{ owner: { name: 'AscNullsFirst' } }] as ObjectRecordOrderBy,
+      }),
+    );
+  });
+
+  it('should keep a sort through a relation the role reads in full', () => {
+    expect(() =>
+      validateOrderBy({
+        orderBy: [{ owner: { name: 'AscNullsFirst' } }] as ObjectRecordOrderBy,
+      }),
+    ).not.toThrow();
+  });
+
+  it('should keep the sort when permission checks are bypassed', () => {
+    expect(() =>
+      validateOrderBy({
+        shouldBypassPermissionChecks: true,
+        predicates,
+        orderBy: [{ vault: { name: 'AscNullsFirst' } }] as ObjectRecordOrderBy,
+      }),
+    ).not.toThrow();
+  });
+
+  it("should keep a sort on the queried object's own field when the target has rules", () => {
+    expect(() =>
+      validateOrderBy({
+        predicates,
+        orderBy: [{ name: 'AscNullsFirst' }] as ObjectRecordOrderBy,
+      }),
+    ).not.toThrow();
   });
 });
