@@ -11,3 +11,4 @@
 2026-12-17T17:46:35Z	autopilot-b16-slice-6	decision	point		cloud	claude-code		Today: viewings widget|list of BOOKED/CONFIRMED viewings from today on, soonest first (no calendar widget exists for a page)|0
 2026-12-17T17:49:46Z	autopilot-b16-slice-6	verify	start	upgrade	cloud	claude-code		
 2026-12-17T18:04:11Z	autopilot-b16-slice-6	verify	end	upgrade	cloud	claude-code		base 0.19.13 -> branch upgrade ok on 2 workspaces; --changed 68/207 steps passed
+2026-12-17T18:04:14Z	autopilot-b16-slice-6	handoff	skip		cloud	claude-code		full-send owner; no .catch-up.json in repo, root reports
