@@ -160,11 +160,20 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // #187: a filter answered on a hidden field is an oracle (repeat with another N and the value narrows down).
         await expectRefused('agent', `{ listings(filter: { bottomPrice: { amountMicros: { gte: 0 } } }) { edges { node { id } } } }`, 'filter on bottomPrice');
         await expectRefused('agent', `{ listings(filter: { or: [{ id: { eq: "${SAMPLE_LISTING}" } }, { not: { bottomPrice: { amountMicros: { lt: 1 } } } }] }) { edges { node { id } } } }`, 'filter on bottomPrice inside or/not');
+        // #214: a filter through a relation into an object he can't read (a match's sighting) answers about that object.
+        await expectRefused('agent', `{ matches(filter: { sighting: { price: { amountMicros: { gte: 0 } } } }) { edges { node { id } } } }`, 'filter through match.sighting');
+        await expectRefused('agent', `{ matches(filter: { not: { sighting: { name: { like: "%" } } } }) { edges { node { id } } } }`, 'filter through match.sighting inside not');
+        // #214: counts over the history text are an oracle on it too, for every role-checked caller.
+        const historyCounts = await asMember('agent', `{ timelineActivities { countUniqueValuesProperties countNotEmptyProperties } }`);
+        if (!historyCounts.errors?.length) throw new Error(`counts over the history text: answered ${JSON.stringify(historyCounts.data).slice(0, 200)}`);
         // #187: the record history keeps each change's before and after. The previous step wrote the probe bottom
         // price, so the Admin sees bottomPrice in a diff; the agent must not, read directly or under the listing.
         const history = `{ timelineActivities(filter: { targetListingId: { eq: "${SAMPLE_LISTING}" } }, first: 50) { edges { node { name properties } } } }`;
         const hasBottomPrice = (data) => JSON.stringify(data ?? {}).includes('"bottomPrice"');
         await untilServer('the bottom price change in the history (Admin)', async () => hasBottomPrice((await asMember('verify', history)).data), (got) => got === true);
+        // #214: whose permissions apply comes from the stored row, so a read that leaves out name keeps the Admin's diffs.
+        const historyWithoutName = history.replace('node { name properties }', 'node { properties }');
+        if (!hasBottomPrice((await asMember('verify', historyWithoutName)).data)) throw new Error('the Admin\'s history read without name lost the bottom price diff');
         for (const [what, query] of [
           ['timelineActivities', history],
           ['listing.timelineActivities', `{ listings(${one}) { edges { node { id timelineActivities(first: 50) { edges { node { name properties } } } } } } }`],
