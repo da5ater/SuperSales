@@ -74,7 +74,15 @@ export const createTwentyClient = ({ serverUrl, apiKey, maxGroups }) => {
     return { created, skipped };
   };
 
-  return { gql, watchedGroups, sendPosts };
+  // Facebook asked for a checkpoint, login or two-step: the app turns its group replies switch off. Throws when the
+  // route does not answer OK; the caller logs that and goes on.
+  const pauseReplies = async (reason) => {
+    const response = await fetch(`${serverUrl}/s/group-replies-pause`, { method: 'POST', headers, body: JSON.stringify({ reason }) });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`POST /s/group-replies-pause ${response.status}: ${text}`);
+  };
+
+  return { gql, watchedGroups, sendPosts, pauseReplies };
 };
 
 const startRow = (now) => ({

@@ -1,12 +1,13 @@
 import { createServer } from 'node:http';
 
 // Just enough of Twenty for the watcher's tests: /rest/groups, /s/group-posts (dedupes by postId like the real
-// route) and /graphql for the jobRun mutations. Everything it was asked is recorded.
+// route), /s/group-replies-pause and /graphql for the jobRun mutations. Everything it was asked is recorded.
 export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
-  const state = { stopWhen: () => false, stopRequested: false, failIngestFor: new Set() };
+  const state = { stopWhen: () => false, stopRequested: false, failIngestFor: new Set(), failPauses: false };
   const groupQueries = [];
   const ingests = [];
   const jobRuns = [];
+  const pauses = [];
   const stored = new Set();
   const read = (request) =>
     new Promise((resolve) => {
@@ -35,6 +36,11 @@ export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
       for (const post of fresh) stored.add(post.postId);
       return reply(200, { created: fresh.length, skipped: body.posts.length - fresh.length });
     }
+    if (pathname === '/s/group-replies-pause') {
+      pauses.push(body);
+      if (state.failPauses) return reply(500, { error: 'boom' });
+      return reply(200, { ok: true });
+    }
     if (pathname === '/graphql') {
       if (body.query.includes('createJobRuns')) {
         jobRuns.push({ kind: 'create', data: body.variables.data[0] });
@@ -54,9 +60,14 @@ export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
     apiKey,
     ingests,
     jobRuns,
+    // The bodies POSTed to /s/group-replies-pause.
+    pauses,
     groupQueries,
     // Answers 500 to every /s/group-posts call for this group link.
     failIngestFor: (link) => state.failIngestFor.add(link),
+    failPauses: () => {
+      state.failPauses = true;
+    },
     // Called with each jobRun update's data; once it returns true every answer carries stopRequestedAt.
     stopWhen: (predicate) => {
       state.stopWhen = predicate;
