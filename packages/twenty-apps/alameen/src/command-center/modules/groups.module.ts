@@ -3,7 +3,7 @@ import { GROUPS_DECISIONS } from 'src/command-center/groups/decisions';
 import { LOGIC_FUNCTION_B15 } from 'src/ids';
 
 // The Facebook groups (B15, #77): posts come in through POST /s/group-posts, group-sort sorts them, and a request
-// becomes a Wish with no buyer and a reply waiting on اليوم. Private until Mohamed says the family feed should see
+// becomes a Wish with no buyer and a reply waiting on اليوم; a listing becomes a Sighting with no poster. Private until Mohamed says the family feed should see
 // group requests (#49).
 export const groups = defineModule({
   id: 'groups',
@@ -31,6 +31,7 @@ export const groups = defineModule({
     'groupPost.sortedBy',
     'groupPost.sortedAt',
     'groupPost.wish',
+    'groupPost.sighting',
     'groupPost.template',
     'groupPost.draftReply',
     'groupPost.sourceCode',
@@ -40,5 +41,6 @@ export const groups = defineModule({
     'groupPost.sortError',
     'wish.*', // group-sort: a request's wish, with no buyer
     'wishArea.*', // group-sort: its areas
+    'sighting.*', // group-sort: a listing's sighting, with no poster and no Property
   ],
 });

@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Api } from 'src/command-center/contract';
 import { GROUPS_DECISIONS } from 'src/command-center/groups/decisions';
 import { groupId, groupPostId, parseIngest, runIngest } from 'src/groups/ingest';
-import { rulesSorter } from 'src/groups/rules';
-import { MAX_SORT_FAILURES, runGroupSort } from 'src/groups/sort-run';
+import { rulesSorter, sortByRules } from 'src/groups/rules';
+import { MAX_SORT_FAILURES, planPost, runGroupSort, sightingIdOfText, textHash, type UnsortedPost } from 'src/groups/sort-run';
 import { uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 
@@ -167,6 +167,47 @@ describe('group-sort', () => {
     expect(table('groupPosts').get(groupPostId('9003'))).toMatchObject({ label: 'LISTING' });
   });
 
+  it('turns a listing into a Sighting with no poster, and a repost of its text in another group into the same one', async () => {
+    const text = 'شقة للبيع ١٢٠ متر في شارع الجيش بسعر مليون و٨٠٠ ألف من المالك';
+    const other = { name: 'دسوق تاني', url: { primaryLinkUrl: 'https://www.facebook.com/groups/desouk-2' }, replyMode: 'DM_ONLY' };
+    const { api, table } = twenty({
+      groupPosts: [
+        { id: groupPostId('9101'), postId: '9101', text, postedAt: '2026-12-12T09:00:00.000Z', label: null, group: { name: 'عقارات دسوق', url: { primaryLinkUrl: GROUP_URL }, replyMode: 'DM_ONLY' } },
+        { id: groupPostId('9102'), postId: '9102', text: `  ${text.replace('١٢٠', '120')} `, postedAt: '2026-12-13T09:00:00.000Z', label: null, group: other },
+      ],
+      areas: [{ id: ARMY, name: ARMY_NAME }],
+      listings: [],
+      sightings: [],
+    });
+    const summary = await run(api as unknown as Api);
+    expect(summary).toMatchObject({ failed: 0, sightings: 1, labels: { LISTING: 2 } });
+
+    const id = sightingIdOfText(text);
+    expect([...table('sightings').keys()]).toEqual([id]);
+    const sighting = table('sightings').get(id)!;
+    expect(sighting).toMatchObject({
+      name: 'شقة للبيع في شارع الجيش 120 م² بـ 1.8 مليون',
+      source: 'FACEBOOK_GROUP',
+      postUrl: { primaryLinkUrl: `${GROUP_URL}/posts/9101` },
+      contentHash: textHash(text),
+      seenAt: '2026-12-12T09:00:00.000Z',
+      price: { amountMicros: 1_800_000_000_000, currencyCode: 'EGP' },
+      priceUnit: 'TOTAL',
+      dealType: 'SALE',
+      propertyType: 'APARTMENT',
+      areaId: ARMY,
+      sizeM2: 120,
+      locationPrecision: 'AREA',
+    });
+    expect(sighting).not.toHaveProperty('posterId');
+    expect(sighting).not.toHaveProperty('notes');
+    for (const postId of ['9101', '9102']) expect(table('groupPosts').get(groupPostId(postId))).toMatchObject({ label: 'LISTING', sightingId: id, name: sighting.name });
+
+    for (const post of table('groupPosts').values()) post.label = null;
+    expect(await run(api as unknown as Api)).toMatchObject({ sightings: 0, labels: { LISTING: 2 } });
+    expect(table('sightings').size).toBe(1);
+  });
+
   it('reads the unsorted posts oldest first', async () => {
     const { api } = setup();
     await run(api as unknown as Api);
@@ -220,5 +261,49 @@ describe('request.nudge on اليوم', () => {
     expect(await approve.run({ gql } as unknown as Api, 'gp1', NOW)).toBe(false);
     expect(gql.mock.calls[0][0]).toContain('{ replyStatus: { eq: OPEN } }');
     expect(gql.mock.calls[0][1]).toEqual({ data: { replyStatus: 'REPLIED' } });
+  });
+});
+
+describe('planPost for a listing', () => {
+  const ctx = { sortedBy: 'rules', now: NOW, areaIds: new Map([[ARMY_NAME, ARMY]]), offers: [], whatsapp: undefined };
+  const post = (postId: string, text: string, url: string | null = GROUP_URL): UnsortedPost => ({
+    id: groupPostId(postId),
+    postId,
+    text,
+    postedAt: null,
+    sortFailures: 0,
+    group: { name: 'عقارات دسوق', url: { primaryLinkUrl: url }, replyMode: 'DM_ONLY' },
+  });
+
+  it('takes the Sighting\'s id from the text, so two posts of one text plan one Sighting', () => {
+    const text = 'محل للإيجار في شارع الجيش ٤٥ متر ٣٠٠٠ جنيه في الشهر';
+    const [first, second] = [post('1', text), post('2', text, 'https://www.facebook.com/groups/other')].map((p) => planPost(p, sortByRules(text, [ARMY_NAME]), ctx));
+    expect(first.sighting?.id).toBe(uid(`sighting.fromGroupText.${textHash(text)}`));
+    expect(second.sighting?.id).toBe(first.sighting?.id);
+    expect(first.sighting).toMatchObject({ name: 'محل للإيجار في شارع الجيش 45 م² بـ 3,000 ج في الشهر', dealType: 'RENT', seenAt: NOW.toISOString() });
+    expect(first.update).toMatchObject({ label: 'LISTING', sightingId: first.sighting?.id });
+    expect(first.planned).toBeNull();
+  });
+
+  it('writes no poster, name or phone from the post, only its link', () => {
+    const text = 'شقة للبيع في شارع الجيش كلمني على 01099990050 أبو أحمد';
+    const { sighting } = planPost(post('3', text), sortByRules(text, [ARMY_NAME]), ctx);
+    expect(Object.keys(sighting!).sort()).toEqual(
+      ['areaId', 'contentHash', 'dealType', 'id', 'locationPrecision', 'name', 'postUrl', 'price', 'priceUnit', 'propertyType', 'seenAt', 'sizeM2', 'source'].sort(),
+    );
+    expect(JSON.stringify(sighting)).not.toMatch(/01099990050|أحمد/);
+  });
+
+  it('still makes a Sighting of a listing the sorter read nothing from, placed nowhere', () => {
+    const text = 'للإيجار حاجة حلوة جدا';
+    const { sighting } = planPost(post('4', text, null), { label: 'LISTING', wantsBroker: false, wish: null, offer: null }, ctx);
+    expect(sighting).toMatchObject({ name: 'عقار للإيجار', dealType: 'RENT', propertyType: null, areaId: null, sizeM2: null, locationPrecision: 'UNKNOWN', price: { amountMicros: null } });
+    expect(sighting).not.toHaveProperty('postUrl');
+  });
+
+  it('makes no Sighting of a request, a broker or noise', () => {
+    for (const text of ['مطلوب شقة في شارع الجيش', 'لدينا جميع المساحات شقق للبيع', 'صباح الخير']) {
+      expect(planPost(post('5', text), sortByRules(text, [ARMY_NAME]), ctx).sighting).toBeNull();
+    }
   });
 });
