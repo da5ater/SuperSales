@@ -20,6 +20,11 @@ const TOKEN = 'verify-page-token';
 const NOT_CONNECTED = 'صفحة فيسبوك مش متوصلة: حط FB_PAGE_ID و FB_PAGE_TOKEN في إعدادات التطبيق';
 const lookupType = (path) => ({ '.png': 'image/png', '.mp4': 'video/mp4' })[extname(path)] ?? 'application/octet-stream';
 export const postKey = (postId) => `posts.post.ready.${postId}`;
+// The market note's probe rows carry this in their name, so a cleanup finds them from any run.
+const NOTE_PROBE = 'نوت تجربة';
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+// src/jobs/market-note.ts requests(): طلب واحد, طلبين, 3 طلبات (to 10), 11 طلب.
+const requests = (count) => (count === 1 ? 'طلب واحد' : count === 2 ? 'طلبين' : `${count} ${count <= 10 ? 'طلبات' : 'طلب'}`);
 
 // A stand-in Graph API on a free local port. It answers the calls src/posts/facebook.ts makes and keeps each
 // request (path, headers, body bytes) so a step can check what was sent. `fail` makes every call an error.
@@ -61,7 +66,7 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const gql = (query, variables) => graphql(OURS, query, variables);
   const run = Date.now();
   const probe = { property: `عقار بوست تجربة ${run}`, listing: `عرض بوست تجربة ${run}` };
-  const made = { listing: null, property: null, posts: {}, saved: null, dir: null, graph: null };
+  const made = { listing: null, property: null, posts: {}, saved: null, dir: null, graph: null, note: null };
 
   // Polls `read` until `done` holds of its result (the functions run seconds after a write), else fails.
   const until = (what, read, done, seconds = 90) => untilServer(what, read, done, { seconds });
@@ -157,11 +162,25 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await gql(`mutation { deleteListings(filter: { id: { eq: "${made.listing}" } }) { id } }`);
     }
     if (made.property) await gql(`mutation { deleteProperties(filter: { id: { eq: "${made.property}" } }) { id } }`);
-    await removeEventsAbout([made.listing, made.property]);
+    // The market note's probes, by name from any run: the note post (its month is far ahead, so never a real
+    // note's), its area, property, sightings, wish and wish area.
+    const named = async (plural, filter = `{ name: { like: "%${NOTE_PROBE}%" } }`) =>
+      (await gql(`{ ${plural}(filter: ${filter}) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
+    const notePosts = [...new Set([...(made.note?.post ? [made.note.post] : []), ...(await named('posts', `{ caption: { like: "%${NOTE_PROBE}%" } }`))])];
+    if (notePosts.length) {
+      await gql(`mutation { deleteDecisionMarks(filter: { name: { in: ${JSON.stringify(notePosts.map(postKey))} } }) { id } }`);
+      await gql(`mutation { destroyPosts(filter: { id: { in: ${JSON.stringify(notePosts)} } }) { id } }`);
+    }
+    const noteRows = {};
+    for (const [plural, Plural] of [['sightings', 'Sightings'], ['wishAreas', 'WishAreas'], ['wishes', 'Wishes'], ['properties', 'Properties'], ['areas', 'Areas']]) {
+      noteRows[plural] = await named(plural);
+      if (noteRows[plural].length) await gql(`mutation { delete${Plural}(filter: { id: { in: ${JSON.stringify(noteRows[plural])} } }) { id } }`);
+    }
+    await removeEventsAbout([made.listing, made.property, ...notePosts, ...Object.values(noteRows).flat()]);
     if (made.saved) await setVariables(Object.fromEntries(VARIABLES.map((key) => [key, made.saved[key] ?? ''])));
     if (made.graph) await made.graph.close();
     if (made.dir) rmSync(made.dir, { recursive: true, force: true });
-    Object.assign(made, { listing: null, property: null, saved: null, graph: null, dir: null });
+    Object.assign(made, { listing: null, property: null, saved: null, graph: null, dir: null, note: null });
   };
 
   const steps = [
@@ -316,6 +335,70 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (!(await decisionRow(page, key).getByText(/page token expired/).count())) throw new Error('the row does not say why the publish failed');
         await shot(page, 'post-publish-failure');
         made.graph.state.fail = false;
+      },
+    },
+    {
+      // The monthly market note (#111): with a probe area (four sale prices, one far off) and an open wish in it,
+      // market-note run for a month far ahead drafts one text post: its title, how many wishes are open, and the
+      // area's price range per m², the middle half (19.5k to 39k, middle 21k). A second run drafts nothing new.
+      // On اليوم it is a ready post that says كلام بس; publishing sends the stand-in Page one feed post with the
+      // text and no photo.
+      name: 'post-market-note',
+      async run({ page }) {
+        // A month no real note has: the job's clock is moved there, and the sightings are dated in it.
+        const now = new Date(Date.UTC(2090 + (run % 40), run % 12, 15, 10));
+        const title = `نوت السوق · ${MONTHS[now.getUTCMonth()]} ${now.getUTCFullYear()}`;
+        const seenAt = new Date(now.getTime() - 86_400_000).toISOString();
+        const name = (what) => `${what} ${NOTE_PROBE} ${run}`;
+        const area = (await gql(`mutation { createArea(data: { name: ${JSON.stringify(name('منطقة'))} }) { id } }`)).createArea.id;
+        const property = (await gql(`mutation { createProperty(data: { name: ${JSON.stringify(name('عقار'))}, propertyType: APARTMENT, areaId: "${area}", sizeM2: 100 }) { id } }`)).createProperty.id;
+        await gql(`mutation { createSightings(data: [${[1_800_000, 2_000_000, 2_200_000, 9_000_000].map((price, index) => `{ name: ${JSON.stringify(name(`سعر ${index + 1}`))},
+          propertyId: "${property}", source: FACEBOOK_GROUP, dealType: SALE, priceUnit: TOTAL, price: { amountMicros: ${price * 1e6}, currencyCode: "EGP" },
+          seenAt: "${seenAt}" }`).join(', ')}]) { id } }`);
+        const wish = (await gql(`mutation { createWish(data: { name: ${JSON.stringify(name('طلب'))}, dealType: SALE, status: ACTIVE, propertyTypes: [FACTORY] }) { id } }`)).createWish.id;
+        await gql(`mutation { createWishArea(data: { name: ${JSON.stringify(name('منطقة الطلب'))}, wishId: "${wish}", areaId: "${area}" }) { id } }`);
+
+        const first = await runJob('market-note', { now: now.toISOString() });
+        made.note = { post: first.postId };
+        if (first.outcome !== 'drafted') throw new Error(`market-note's first run says ${JSON.stringify(first)}`);
+        const { wishes } = await gql('{ wishes(filter: { status: { eq: ACTIVE } }) { totalCount } }');
+        const { post } = await gql(`{ post(filter: { id: { eq: "${first.postId}" } }) { name status postType channel caption listingId } }`);
+        const priceLine = `• ${name('منطقة')}: من 19.5 ألف لـ 39 ألف (في النص 21 ألف)`;
+        const want = [`📊 ${title}`, `عندنا دلوقتي ${requests(wishes.totalCount)} شغالة`, priceLine, '🏠 أكتر حاجة مطلوبة:', 'مصنع'];
+        if (post?.name !== title || post.status !== 'DRAFT' || post.postType !== 'TEXT' || post.channel !== 'FB_PAGE' || post.listingId) {
+          throw new Error(`the note post reads ${JSON.stringify({ ...post, caption: undefined })}; expected a DRAFT TEXT post on FB_PAGE named ${title}`);
+        }
+        const missing = want.filter((line) => !post.caption?.includes(line));
+        if (missing.length) throw new Error(`the note's text lacks ${JSON.stringify(missing)}; it reads ${JSON.stringify(post.caption)}`);
+
+        const second = await runJob('market-note', { now: now.toISOString() });
+        if (second.outcome !== 'already drafted' || second.postId !== first.postId) throw new Error(`a second run says ${JSON.stringify(second)}`);
+        const { posts } = await gql(`{ posts(filter: { name: { eq: ${JSON.stringify(title)} } }) { totalCount } }`);
+        if (posts.totalCount !== 1) throw new Error(`${posts.totalCount} posts are named ${title} after two runs`);
+
+        made.graph ??= await startFakeGraph();
+        made.graph.state.fail = false;
+        if ((await variables()).FB_GRAPH_URL !== made.graph.url) await setVariables({ FB_PAGE_ID: PAGE_ID, FB_PAGE_TOKEN: TOKEN, FB_GRAPH_URL: made.graph.url });
+        const key = postKey(first.postId);
+        await openToday(page);
+        await expectDecision(page, key, 'the market note in القرارات');
+        const row = decisionRow(page, key);
+        const text = await row.innerText();
+        if (!text.includes(title) || !text.includes('كلام بس') || text.includes('مفيش ملفات')) throw new Error(`the note's row reads ${JSON.stringify(text)}`);
+        await shot(page, 'post-market-note');
+        const before = made.graph.calls.length;
+        await row.getByRole('button', { name: 'انشر على الصفحة', exact: true }).click();
+        await row.waitFor({ state: 'detached', timeout: 15000 });
+        const published = await until('the note to be published', async () =>
+          (await gql(`{ post(filter: { id: { eq: "${first.postId}" } }) { status externalPostId publishError } }`)).post, (p) => p.status === 'PUBLISHED' || p.publishError);
+        if (published.status !== 'PUBLISHED' || !published.externalPostId) throw new Error(`the published note reads ${JSON.stringify(published)}`);
+        const calls = made.graph.calls.slice(before);
+        if (calls.some((c) => c.path.endsWith(`/${PAGE_ID}/photos`))) throw new Error('publishing the note uploaded a photo');
+        const feed = calls.find((c) => c.path.endsWith(`/${PAGE_ID}/feed`));
+        const form = feed && new URLSearchParams(feed.body.toString());
+        if (!form || form.get('message') !== post.caption || [...form.keys()].some((k) => k.startsWith('attached_media'))) {
+          throw new Error(`the Page got ${form ? `a feed post of ${form}` : 'no feed post'}; expected the note's text alone`);
+        }
       },
     },
     {
