@@ -4,6 +4,7 @@ import { type Api } from 'src/command-center/contract';
 import { GROUPS_DECISIONS } from 'src/command-center/groups/decisions';
 import { groupId, groupPostId, parseIngest, runIngest } from 'src/groups/ingest';
 import { rulesSorter, sortByRules } from 'src/groups/rules';
+import { officeIdOfProfile } from 'src/groups/office';
 import { MAX_SORT_FAILURES, planPost, runGroupSort, sightingIdOfText, textHash, type UnsortedPost } from 'src/groups/sort-run';
 import { uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
@@ -206,6 +207,42 @@ describe('group-sort', () => {
     for (const post of table('groupPosts').values()) post.label = null;
     expect(await run(api as unknown as Api)).toMatchObject({ sightings: 0, labels: { LISTING: 2 } });
     expect(table('sightings').size).toBe(1);
+  });
+
+  it('makes a broker post\'s poster an office once, links their posts to it, and answers no request from a blocked office', async () => {
+    const group = { name: 'عقارات دسوق', url: { primaryLinkUrl: GROUP_URL }, replyMode: 'DM_ONLY' };
+    const author = (id: number) => ({ primaryLinkUrl: `${GROUP_URL}/user/${id}/` });
+    const post = (postId: string, text: string, by: number | null) => ({ id: groupPostId(postId), postId, text, label: null, group, authorLink: by ? author(by) : null });
+    const key = 'https://www.facebook.com/profile.php?id=100012345';
+    const { api, table } = twenty({
+      groupPosts: [
+        post('9201', 'لدينا جميع المساحات شقق ومحلات للبيع والإيجار في دسوق، مكتب البيت السعيد للتسويق العقاري', 100012345),
+        post('9202', 'يتوفر لدينا محلات تجارية للبيع والإيجار بجميع المساحات', 100012345),
+        post('9203', 'مطلوب أرض في شارع الجيش بـ ٥ مليون كاش', 7),
+        post('9204', 'تشكيلة شقق للإيجار مفروش وفاضي في وسط البلد وشارع الجيش، تواصل معنا', null),
+        post('9205', 'مطلوب شقة في شارع الجيش بـ ٢ مليون', 100012345),
+      ],
+      areas: [{ id: ARMY, name: ARMY_NAME }],
+      listings: [],
+      sightings: [],
+      companies: [{ id: 'blocked', deletedAt: null, relationship: 'BLOCKED', facebookPage: { primaryLinkUrl: 'https://www.facebook.com/profile.php?id=7' } }],
+    });
+    const summary = await run(api as unknown as Api);
+    expect(summary).toMatchObject({ failed: 0, offices: 1, labels: { BROKER: 3, REQUEST: 2 } });
+
+    const id = officeIdOfProfile(key);
+    expect(table('companies').get(id)).toEqual({ id, name: 'مكتب البيت السعيد للتسويق العقاري', officeType: 'OFFICE', facebookPage: { primaryLinkUrl: key } });
+    expect(table('companies').size).toBe(2);
+    for (const postId of ['9201', '9202', '9205']) expect(table('groupPosts').get(groupPostId(postId))).toMatchObject({ officeId: id });
+    // A broker post with no poster's link stays a label.
+    expect(table('groupPosts').get(groupPostId('9204'))).not.toHaveProperty('officeId');
+    // The blocked office's request is linked and gets no reply; a known office's request is still answered.
+    expect(table('groupPosts').get(groupPostId('9203'))).toMatchObject({ label: 'REQUEST', officeId: 'blocked', replyStatus: 'NONE' });
+    expect(table('groupPosts').get(groupPostId('9205'))).toMatchObject({ label: 'REQUEST', replyStatus: 'OPEN' });
+
+    for (const row of table('groupPosts').values()) row.label = null;
+    expect(await run(api as unknown as Api)).toMatchObject({ offices: 0, failed: 0 });
+    expect(table('companies').size).toBe(2);
   });
 
   it('reads the unsorted posts oldest first', async () => {

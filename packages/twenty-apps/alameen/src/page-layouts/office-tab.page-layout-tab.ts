@@ -1,7 +1,8 @@
 import { definePageLayoutTab, PageLayoutTabLayoutMode, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { OFFICE, OFFICE_B73, uid } from 'src/ids';
+import { OFFICE, OFFICE_B15, OFFICE_B73, uid } from 'src/ids';
 import { relationCard, relationTable } from 'src/page-layouts/record-page';
+import { GROUP_POSTS_OF_OFFICE_VIEW } from 'src/views/group-posts-of-office.view';
 import { SHARES_OF_OFFICE_VIEW } from 'src/views/listing-shares-of-office.view';
 import { OFFICE_FIELDS_VIEW } from 'src/views/office-fields.view';
 
@@ -34,5 +35,7 @@ export default definePageLayoutTab({
     // The listings we shared with this office and the split agreed (#73). A table, not a card: a card for a
     // one-to-many to an object made in the same install fails the whole install on Twenty 2.9.
     relationTable(KEY, 'listingShares', OFFICE_B73.listingShares, SHARES_OF_OFFICE_VIEW, 'عروض اتشاركت معاه', 3),
+    // Its posts in the Facebook groups (B15 slice 5), which office-nightly counts into ظهورات شفناها.
+    relationTable(KEY, 'groupPosts', OFFICE_B15.groupPosts, GROUP_POSTS_OF_OFFICE_VIEW, 'بوستاته في الجروبات', 4),
   ],
 });

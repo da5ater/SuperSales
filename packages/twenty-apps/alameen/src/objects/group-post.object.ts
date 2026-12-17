@@ -1,7 +1,7 @@
-import { defineObject, FieldType, NumberDataType } from 'twenty-sdk/define';
+import { defineObject, FieldType, NumberDataType, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, manyToOne, nullable, options } from 'src/fields';
-import { GROUP, GROUP_POST, SIGHTING, SIGHTING_B15, WISH, WISH_B15 } from 'src/ids';
+import { GROUP, GROUP_POST, OFFICE_B15, SIGHTING, SIGHTING_B15, WISH, WISH_B15 } from 'src/ids';
 
 const F = GROUP_POST.field;
 
@@ -65,6 +65,11 @@ export default defineObject({
     manyToOne(F.wish, 'wish', 'الطلب', 'IconHeartSearch', 'الطلب اللي اتعمل من البوست. مثال: طلب أحمد، شقة ٣ أوض', { object: WISH.object, field: WISH_B15.groupPosts }),
     // A listing post's Sighting; the same text posted in another group links to the same one.
     manyToOne(F.sighting, 'sighting', 'الظهور', 'IconEye', 'الظهور اللي البوست ده نسخة منه. مثال: شقة ١٢٠ متر في التجمع', { object: SIGHTING.object, field: SIGHTING_B15.groupPosts }),
+    // The poster's Office, when the poster is one we know (a broker post makes it).
+    manyToOne(F.office, 'office', 'المكتب', 'IconBuildingStore', 'المكتب اللي نزل البوست، لو عارفينه. مثال: مكتب البيت السعيد', {
+      object: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.universalIdentifier,
+      field: OFFICE_B15.groupPosts,
+    }),
     {
       universalIdentifier: F.template,
       name: 'template',
