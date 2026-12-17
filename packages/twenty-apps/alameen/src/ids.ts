@@ -643,8 +643,19 @@ export const GROUP_POST = objectIds('groupPost', [
   'replyStatus',
   'sortFailures',
   'sortError',
+  'sighting',
 ]);
 export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
+// B15 slice 4: a listing post becomes a Sighting with no Property (#80), so the Sighting carries what the post said:
+// type, area, size and how precisely it was placed. The fields live in src/fields, so sighting.object.ts stays.
+export const SIGHTING_B15 = {
+  propertyType: uid('sighting.propertyType'),
+  area: uid('sighting.area'),
+  sizeM2: uid('sighting.sizeM2'),
+  locationPrecision: uid('sighting.locationPrecision'),
+  groupPosts: uid('sighting.groupPosts'),
+};
+export const AREA_B15 = { sightings: uid('area.sightings') };
 export const LOGIC_FUNCTION_B15 = {
   groupPostsIngest: uid('logicFunction.groupPostsIngest'),
   groupSort: uid('logicFunction.groupSort'),
