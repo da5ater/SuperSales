@@ -1,0 +1,207 @@
+// Steps for الاتصالات (features/connections.md, #148). Meta and the AI provider are stand-in servers on free local
+// ports: the steps point the app's variables at them and put the variables back at cleanup. They refuse to run
+// over a real token or key (a secret reads back masked, so it can never be saved and restored, see realtor-line.mjs).
+import { createServer } from 'node:http';
+
+import { OURS, untilServer, workspaceApi } from './api.mjs';
+
+const PAGE_ID = '700100200300';
+// Under 10 characters: Twenty reads a secret that short back as the bare mask, like an empty one (realtor-line.mjs).
+const PAGE_TOKEN = 'vfy-pg148';
+const GOOD_KEY = 'vfy-ok148';
+const BAD_KEY = 'vfy-no148';
+const MASK = '********';
+const MODEL = 'verify-tiny';
+const EXPIRES_IN_DAYS = 5;
+const VARIABLES = ['FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL'];
+const SECRETS = ['FB_PAGE_TOKEN', 'AI_API_KEY'];
+const NOT_ALLOWED = 'التوصيل لصاحب الحساب بس';
+
+// Meta's debug_token for the page token (valid, the two page scopes, ends in EXPIRES_IN_DAYS days), and an
+// OpenAI-style chat completion that takes GOOD_KEY only. Every request is kept so a step can check what was sent.
+const startStandIn = async () => {
+  const calls = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const url = new URL(req.url, 'http://stand-in');
+      const body = Buffer.concat(chunks).toString();
+      calls.push({ method: req.method, path: url.pathname, query: url.searchParams, authorization: req.headers.authorization ?? null, body });
+      const send = (status, json) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(json));
+      };
+      if (url.pathname.endsWith('/debug_token')) {
+        if (url.searchParams.get('input_token') !== PAGE_TOKEN) return send(200, { data: { is_valid: false, error: { message: 'Invalid OAuth access token' } } });
+        const expiresAt = Math.floor(Date.now() / 1000) + EXPIRES_IN_DAYS * 86_400 - 3600;
+        return send(200, { data: { is_valid: true, type: 'PAGE', expires_at: expiresAt, scopes: ['pages_manage_posts', 'pages_read_engagement'] } });
+      }
+      if (url.pathname === '/v1/chat/completions') {
+        if (req.headers.authorization !== `Bearer ${GOOD_KEY}`) return send(401, { error: { message: 'Incorrect API key provided' } });
+        return send(200, { choices: [{ message: { role: 'assistant', content: 'p' } }] });
+      }
+      return send(404, { error: { message: `stand-in: no ${url.pathname}` } });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { url: `http://127.0.0.1:${server.address().port}`, calls, close: () => new Promise((resolve) => server.close(resolve)) };
+};
+
+export const connectionsSteps = ({ SERVER, DEV, shot }) => {
+  const { metadata, route } = workspaceApi({ SERVER, DEV });
+  const made = { saved: null, standIn: null };
+
+  let appId = null;
+  const variables = async () => {
+    appId ??= (await metadata(OURS, '{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين').id;
+    return Object.fromEntries(
+      (await metadata(OURS, `{ findOneApplication(id: "${appId}") { applicationVariables { key value } } }`)).findOneApplication.applicationVariables.map((v) => [v.key, v.value]),
+    );
+  };
+  // Twenty never reads a secret back, so it can't be restored: refuse to run over a real one. A secret of 10+
+  // characters reads as its first characters and the mask; empty, or this group's, as the bare mask.
+  const refuseRealSecrets = (now) => {
+    const real = SECRETS.filter((key) => now[key] && now[key] !== MASK);
+    if (real.length) throw new Error(`${real.join(', ')} already set on this stack; the steps would overwrite real keys. Clear them first.`);
+  };
+  const setVariables = async (values) => {
+    if (!made.saved) {
+      made.saved = await variables();
+      refuseRealSecrets(made.saved);
+    }
+    for (const [key, value] of Object.entries(values)) {
+      await metadata(OURS, 'mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }', { k: key, v: value, a: appId });
+    }
+    // Twenty serves a workspace's variables from a cache for about 10 s after a change.
+    await new Promise((resolve) => setTimeout(resolve, 11_000));
+  };
+  const standIn = async () => (made.standIn ??= await startStandIn());
+
+  const openConnections = async (page) => {
+    await page.getByText('الاتصالات', { exact: true }).first().click();
+    await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
+    await page.reload();
+    await page.getByTestId('connection-ai').waitFor({ state: 'visible', timeout: 30000 });
+  };
+  const chip = (page, account) => page.getByTestId(`connection-state-${account}`);
+  const chipReads = async (page, account, text, timeout = 15000) => {
+    try { await chip(page, account).filter({ hasText: text }).waitFor({ state: 'visible', timeout }); }
+    catch { throw new Error(`the ${account} card reads "${await chip(page, account).innerText().catch(() => '?')}", not "${text}"`); }
+  };
+  const status = (account) => route('/connections', {}, account);
+
+  const cleanup = async () => {
+    if (made.saved) {
+      // Secrets go back to empty: the run refused to start over a real one.
+      const back = Object.fromEntries(VARIABLES.map((key) => [key, SECRETS.includes(key) ? '' : (made.saved[key] ?? '')]));
+      for (const [key, value] of Object.entries(back)) {
+        await metadata(OURS, 'mutation($k: String!, $v: String!, $a: UUID!) { updateOneApplicationVariable(key: $k, value: $v, applicationId: $a) }', { k: key, v: value, a: appId });
+      }
+    }
+    if (made.standIn) await made.standIn.close();
+    Object.assign(made, { saved: null, standIn: null });
+  };
+
+  return Object.assign(
+    [
+      {
+        // With nothing connected: three cards, Meta and the AI مش متوصل, Vivia لسه, and the Admin's وصّل.
+        name: 'connections-cards',
+        async run({ page }) {
+          await setVariables(Object.fromEntries(VARIABLES.map((key) => [key, ''])));
+          await openConnections(page);
+          for (const account of ['meta', 'vivia', 'ai']) await page.getByTestId(`connection-${account}`).waitFor({ state: 'visible', timeout: 10000 });
+          await chipReads(page, 'meta', 'مش متوصل');
+          await chipReads(page, 'vivia', 'لسه');
+          await chipReads(page, 'ai', 'مش متوصل');
+          await page.getByTestId('connections-ai-open').waitFor({ state: 'visible', timeout: 5000 });
+          await shot(page, 'connections-empty');
+        },
+      },
+      {
+        // A page token that ends in 5 days: the Meta card reads بيخلص بعد 5 يوم; the answer carries no token.
+        name: 'connections-meta-expiring',
+        async run({ page }) {
+          const stand = await standIn();
+          await setVariables({ FB_PAGE_ID: PAGE_ID, FB_PAGE_TOKEN: PAGE_TOKEN, FB_GRAPH_URL: stand.url });
+          const answer = await status('verify');
+          const meta = answer.accounts.find((account) => account.account === 'meta');
+          if (meta?.state !== 'expiring' || meta.daysLeft !== EXPIRES_IN_DAYS) throw new Error(`/s/connections answered Meta ${JSON.stringify(meta)}`);
+          if (JSON.stringify(answer).includes(PAGE_TOKEN)) throw new Error('/s/connections answered with the page token in it');
+          if (!stand.calls.some((call) => call.path.endsWith('/debug_token') && call.query.get('input_token') === PAGE_TOKEN)) throw new Error('Meta was never asked about the token');
+          await openConnections(page);
+          await chipReads(page, 'meta', `بيخلص بعد ${EXPIRES_IN_DAYS} يوم`);
+          await shot(page, 'connections-meta-expiring');
+        },
+      },
+      {
+        // The AI card: a wrong key is refused with the provider's words and nothing is saved; the right key turns
+        // the card متوصل at once, the form empties, and the variables hold the new address.
+        name: 'connections-ai-connect',
+        async run({ page }) {
+          const stand = await standIn();
+          await openConnections(page);
+          await page.getByTestId('connections-ai-open').click();
+          await page.getByTestId('connections-ai-baseUrl').fill(`${stand.url}/v1`);
+          await page.getByTestId('connections-ai-apiKey').fill(BAD_KEY);
+          await page.getByTestId('connections-ai-model').fill(MODEL);
+          await page.getByTestId('connections-ai-save').click();
+          await page.getByText('الخدمة رفضت المفتاح: Incorrect API key provided').first().waitFor({ state: 'visible', timeout: 20000 });
+          await chipReads(page, 'ai', 'مش متوصل', 2000);
+          if ((await variables()).AI_BASE_URL) throw new Error('a refused key still saved AI_BASE_URL');
+          await page.getByTestId('connections-ai-apiKey').fill(GOOD_KEY);
+          await page.getByTestId('connections-ai-save').click();
+          await chipReads(page, 'ai', 'متوصل', 20000);
+          if (await page.getByTestId('connections-ai-apiKey').count()) throw new Error('the key field is still on the page after the save');
+          await shot(page, 'connections-ai-connected');
+          const saved = await variables();
+          if (saved.AI_BASE_URL !== `${stand.url}/v1` || saved.AI_MODEL !== MODEL) throw new Error(`the variables read ${JSON.stringify({ AI_BASE_URL: saved.AI_BASE_URL, AI_MODEL: saved.AI_MODEL })}`);
+          // A later check uses the saved key: the route reads the variables, not the form.
+          await untilServer('/s/connections to read the AI as connected', async () => (await status('verify')).accounts.find((a) => a.account === 'ai')?.state, (state) => state === 'connected');
+          const last = stand.calls.filter((call) => call.path === '/v1/chat/completions').at(-1);
+          if (last?.authorization !== `Bearer ${GOOD_KEY}` || JSON.parse(last.body).max_tokens !== 1) throw new Error(`the last AI call was ${JSON.stringify(last && { authorization: last.authorization, body: last.body })}`);
+        },
+      },
+      {
+        // A seat sees the states but no Connect: canConnect false, and a direct POST is refused before the
+        // provider is called.
+        name: 'connections-seat',
+        async run() {
+          const stand = await standIn();
+          const seat = await status('agent');
+          if (seat.canConnect !== false || seat.accounts?.length !== 3) throw new Error(`the salesperson's /s/connections answered ${JSON.stringify(seat)}`);
+          if ((await status('verify')).canConnect !== true) throw new Error("the Admin's /s/connections answered canConnect false");
+          const before = stand.calls.length;
+          const answer = await route('/connections/ai', { baseUrl: `${stand.url}/v1`, apiKey: GOOD_KEY, model: 'seat-model' }, 'agent');
+          if (answer.ok !== false || answer.reason !== NOT_ALLOWED) throw new Error(`the salesperson's connect answered ${JSON.stringify(answer)}`);
+          if (stand.calls.length !== before) throw new Error('the refused connect still called the provider');
+          if ((await variables()).AI_MODEL === 'seat-model') throw new Error("the salesperson's connect saved the model");
+        },
+      },
+      {
+        name: 'cleanup-connections',
+        async run() {
+          await cleanup();
+        },
+      },
+    ],
+    { cleanup },
+  );
+};
+
+// Registers this module's steps with verify.mjs (groups.mjs).
+const APP = 'packages/twenty-apps/alameen/src';
+export const group = {
+  name: 'connections',
+  order: 188,
+  steps: connectionsSteps,
+  scope: [
+    { glob: `${APP}/connections/**`, why: 'the account checks and their states' },
+    { glob: `${APP}/logic-functions/connections{,-ai}.logic-function.ts`, why: 'the الاتصالات routes' },
+    { glob: `${APP}/front-components/connections.front-component.tsx`, why: 'the cards' },
+    { glob: `${APP}/page-layouts/connections.page-layout.ts`, why: 'the page' },
+    { glob: `${APP}/navigation-menu-items/connections.navigation-menu-item.ts`, why: 'its menu entry' },
+    { glob: '.claude/skills/verify/connections.mjs', why: 'these steps' },
+  ],
+};
