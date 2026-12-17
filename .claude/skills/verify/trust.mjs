@@ -131,8 +131,12 @@ export const trustSteps = ({ SERVER, DEV, shot }) => {
         if (!row || row.approveLabel !== null) throw new Error(`the agent's queue row reads ${JSON.stringify(row)}`);
         const approve = await route('/decisions/act', { key: probe.key, action: 'approve', version: probe.item.version }, 'agent');
         if (approve.ok !== false || approve.reason !== CANNOT_APPROVE) throw new Error(`the agent's approve answered ${JSON.stringify(approve)}`);
-        const skip = await route('/decisions/act', { key: probe.key, action: 'skip', version: probe.item.version }, 'agent');
-        if (skip.ok !== false || skip.reason !== CANNOT_PUT_OFF) throw new Error(`the agent's skip answered ${JSON.stringify(skip)}`);
+        // Skip and snooze as the partner (dad): he may write the queue's marks, so only the approve-fields rule
+        // stops him; the salesperson is already stopped by his read-only marks.
+        for (const body of [{ action: 'skip' }, { action: 'snooze', until: new Date(Date.now() + 3_600_000).toISOString() }]) {
+          const putOff = await route('/decisions/act', { key: probe.key, version: probe.item.version, ...body }, 'dad');
+          if (putOff.ok !== false || putOff.reason !== CANNOT_PUT_OFF) throw new Error(`dad's ${body.action} answered ${JSON.stringify(putOff)}`);
+        }
         const after = await listingOf(probe.listing);
         if (after.visitApprovedAt !== null || after.visitApprovedFor !== null) throw new Error(`the approval reads ${JSON.stringify(after)} after the agent tried`);
         if (!(await queueItem(probe.key))) throw new Error('the agent hid the visit decision from the Admin');

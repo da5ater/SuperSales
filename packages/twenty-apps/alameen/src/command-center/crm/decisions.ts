@@ -347,25 +347,19 @@ const readVisits = async (api: Api): Promise<DecisionItem[]> =>
   }));
 
 // الصورة تمام: Mohamed saw the photo; the badge's visited part turns true for exactly this visit (src/trust).
-// Refused when the visit changed since the row he answered (a time or photo he has not seen) or it is already
-// approved. A change that lands between the re-read and the write is caught by the read after it, which puts the
-// old approval back; so is a read after that fails, since the write may then stand for a visit nobody saw.
+// Refused when the visit changed since the row he answered or it is already approved. The approval stores the key
+// he saw, so a time or photo that changes after the write drops the badge again by itself; no read-back is needed.
 const approveVisit = async (api: Api, recordId: string, now: Date, seen?: DecisionItem) => {
   const [listing] = await readVisitRows(api, recordId);
   if (!seen || !listing || listing.key !== seen.version) return false;
-  const write = (from: string | null, to: { visitApprovedFor: string | null; visitApprovedAt: string | null }) =>
-    api.updateByValueIds('Listing', 'Listings', [{ id: recordId, value: true }], () => to, approvalIs(from));
-  if (!(await write(listing.visitApprovedFor, { visitApprovedFor: listing.key, visitApprovedAt: now.toISOString() })).length) return false;
-
-  let refusal = 'الصورة اتغيرت، اتحدث';
-  try {
-    const [after] = await api.readAll<Pick<VisitListing, 'visitedAt' | 'visitPhoto'>>('listings', 'visitedAt visitPhoto { fileId }', `{ id: { eq: "${recordId}" } }`);
-    if (after && visitKey(after.visitedAt, after.visitPhoto) === listing.key) return true;
-  } catch {
-    refusal = 'مقدرتش أتأكد من الصورة، جرّب تاني';
-  }
-  await write(listing.key, { visitApprovedFor: listing.visitApprovedFor, visitApprovedAt: listing.visitApprovedAt });
-  return refusal;
+  const written = await api.updateByValueIds(
+    'Listing',
+    'Listings',
+    [{ id: recordId, value: true }],
+    () => ({ visitApprovedFor: listing.key, visitApprovedAt: now.toISOString() }),
+    approvalIs(listing.visitApprovedFor),
+  );
+  return written.length > 0;
 };
 
 type CrmDecision =
@@ -464,7 +458,11 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   'visit.approve': {
     label: 'صورة الزيارة',
     urgency: 1.5,
-    access: { objects: [LISTING.object], fields: VISIT_APPROVAL, money: [ASKING_PRICE] },
+    access: {
+      objects: [LISTING.object],
+      fields: [...VISIT_APPROVAL, { object: LISTING.object, field: LISTING.field.visitedAt }, { object: LISTING.object, field: LISTING.field.visitPhoto }],
+      money: [ASKING_PRICE],
+    },
     read: (api) => readVisits(api),
     approve: { label: 'الصورة تمام', run: approveVisit, fields: VISIT_APPROVAL },
   },

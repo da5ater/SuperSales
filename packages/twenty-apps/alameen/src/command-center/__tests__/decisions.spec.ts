@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type Api, type DecisionItem } from 'src/command-center/contract';
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
+import { LISTING } from 'src/ids';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
 // The item the queue re-read before an approve; the types below re-read their own record and ignore it.
@@ -403,7 +404,9 @@ describe('visit.approve', () => {
     expect(items[2].version).toBe(`${VISITED}|photo-2`);
     expect(calls.readAll.mock.calls[0][2]).toBe('{ visitedAt: { is: NOT_NULL }, status: { in: [AVAILABLE, RESERVED, UNCONFIRMED] } }');
     expect(spec.approve).toMatchObject({ label: 'الصورة تمام' });
-    expect(spec.approve?.fields?.map((f) => f.field).sort()).toEqual(spec.access.fields.map((f) => f.field).sort());
+    // A role that can't read what the row is read from, or what the approve writes, never sees the type.
+    const read = spec.access.fields.map((f) => f.field);
+    expect(read).toEqual(expect.arrayContaining([...spec.approve!.fields!.map((f) => f.field), LISTING.field.visitedAt, LISTING.field.visitPhoto]));
     expect(spec.approve?.fields).toHaveLength(2);
   });
 
@@ -427,7 +430,7 @@ describe('visit.approve', () => {
   const APPROVE = `{"visitApprovedFor":"${KEY}","visitApprovedAt":"${NOW.toISOString()}"}`;
 
   it('writes the approval of the exact visit he saw, guarded on the approval it replaces', async () => {
-    const { api, written } = sequence([[listing('l1')], [{ visitedAt: '2026-12-09T08:00:00Z', visitPhoto: PHOTO }]]);
+    const { api, written } = sequence([[listing('l1')]]);
     expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe(true);
     expect(written).toEqual([`${APPROVE} visitApprovedFor: { is: NULL }`]);
   });
@@ -442,18 +445,10 @@ describe('visit.approve', () => {
     expect([...changed.written, ...approved.written, ...unseen.written]).toEqual([]);
   });
 
-  const OLD = { visitApprovedFor: '2026-12-01T08:00:00.000Z|photo-0', visitApprovedAt: '2026-12-01T08:00:00.000Z' };
-  const RESTORE = `${JSON.stringify(OLD)} visitApprovedFor: { eq: ${JSON.stringify(KEY)} }`;
-
-  it('puts the old approval back when the photo changes during the write', async () => {
-    const { api, written } = sequence([[listing('l1', OLD)], [{ visitedAt: VISITED, visitPhoto: [{ fileId: 'photo-3' }] }]]);
-    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe('الصورة اتغيرت، اتحدث');
-    expect(written).toEqual([`${APPROVE} visitApprovedFor: { eq: ${JSON.stringify(OLD.visitApprovedFor)} }`, RESTORE]);
-  });
-
-  it('puts the old approval back when the read after the write fails, then refuses', async () => {
-    const { api, written } = sequence([[listing('l1', OLD)], () => { throw new Error('network down'); }]);
-    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe('مقدرتش أتأكد من الصورة، جرّب تاني');
-    expect(written).toEqual([`${APPROVE} visitApprovedFor: { eq: ${JSON.stringify(OLD.visitApprovedFor)} }`, RESTORE]);
+  it('replaces an older approval, guarded on it, with no read-back', async () => {
+    const OLD = { visitApprovedFor: '2026-12-01T08:00:00.000Z|photo-0', visitApprovedAt: '2026-12-01T08:00:00.000Z' };
+    const { api, written } = sequence([[listing('l1', OLD)]]);
+    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe(true);
+    expect(written).toEqual([`${APPROVE} visitApprovedFor: { eq: ${JSON.stringify(OLD.visitApprovedFor)} }`]);
   });
 });
