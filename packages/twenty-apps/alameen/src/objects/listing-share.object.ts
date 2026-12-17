@@ -20,9 +20,9 @@ export default defineObject({
   labelIdentifierFieldMetadataUniversalIdentifier: F.name,
   fields: [
     // "office ← listing", written by the deal-money job when empty.
-    nullable(F.name, 'name', FieldType.TEXT, 'المشاركة', 'IconAbc'),
-    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', { object: LISTING.object, field: LISTING_B73.shares }),
-    manyToOne(F.office, 'office', 'المكتب', 'IconBuildingStore', {
+    nullable(F.name, 'name', FieldType.TEXT, 'المشاركة', 'IconAbc', 'اسم المشاركة بيتكتب لوحده (مكتب ← عرض). مثال: مكتب النور ← عرض شقة شارع الجيش ١٢٠ م'),
+    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', 'العرض اللي بعتناه للمكتب التاني. مثال: عرض شقة شارع الجيش ١٢٠ م', { object: LISTING.object, field: LISTING_B73.shares }),
+    manyToOne(F.office, 'office', 'المكتب', 'IconBuildingStore', 'المكتب اللي بعتناله العرض. مثال: مكتب النور', {
       object: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.universalIdentifier,
       field: OFFICE_B73.listingShares,
     }),
@@ -32,7 +32,7 @@ export default defineObject({
       type: FieldType.NUMBER,
       label: 'نصيب المكتب %',
       // No default: a share someone has not filled in yet fills no deal.
-      description: 'من عمولتنا كلها (المشتري والبايع). فاضية = لسه متفقناش',
+      description: 'من عمولتنا كلها (المشتري والبايع). فاضية = لسه متفقناش. مثال: ٢٥',
       icon: 'IconPercentage',
       isNullable: true,
       defaultValue: null,
@@ -43,11 +43,12 @@ export default defineObject({
       name: 'sharedAt',
       type: FieldType.DATE_TIME,
       label: 'اتشارك يوم',
+      description: 'اليوم اللي بعتنا فيه العرض للمكتب. مثال: ١٥ ديسمبر',
       icon: 'IconCalendarShare',
       isNullable: false,
       defaultValue: 'now',
     },
-    nullable(F.notes, 'notes', FieldType.TEXT, 'ملاحظات', 'IconNotes'),
+    nullable(F.notes, 'notes', FieldType.TEXT, 'ملاحظات', 'IconNotes', 'أي حاجة تتفكر عن المشاركة دي. مثال: المكتب هيعرضه على عميل من طنطا'),
     ...arabicDefaultFields(F),
   ],
 });

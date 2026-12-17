@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.PHONES,
   name: 'phones',
   label: 'التليفونات',
+  description: 'تليفونات المكتب. مثال: +201099990001',
   icon: 'IconPhone',
   isNullable: true,
 });

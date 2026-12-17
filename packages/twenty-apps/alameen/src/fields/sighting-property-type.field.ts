@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'propertyType',
   label: 'نوع العقار',
+  description: 'نوع العقار اللي في الإعلان. مثال: شقة',
   icon: 'IconHome',
   isNullable: true,
   defaultValue: null,

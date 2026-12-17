@@ -10,7 +10,7 @@ export default defineField({
   type: FieldType.BOOLEAN,
   name: 'viviaReady',
   label: 'جاهز لفيفيا',
-  description: 'محسوب: كل اللي فيفيا محتاجاه موجود',
+  description: 'محسوب: كل اللي فيفيا محتاجاه موجود. مثال: متعلّم لو العرض جاهز',
   icon: 'IconRobot',
   isNullable: false,
   defaultValue: false,

@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'relationship',
   label: 'العلاقة',
+  description: 'علاقتنا بالمكتب (عادي أو شريك أو محظور). مثال: شريك',
   icon: 'IconHeartHandshake',
   isNullable: false,
   defaultValue: "'NONE'",

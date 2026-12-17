@@ -8,6 +8,6 @@ const PERSON = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier;
 // The post or ad that brought this lead (B11, #111): picked by hand for now; the per-post report on القمع counts
 // from it.
 export default defineField({
-  ...manyToOne(PERSON_B11.sourcePost, 'sourcePost', 'جه من بوست', 'IconSpeakerphone', { object: POST.object, field: POST_B11.leads }),
+  ...manyToOne(PERSON_B11.sourcePost, 'sourcePost', 'جه من بوست', 'IconSpeakerphone', 'البوست أو الإعلان اللي جاب العميل ده، بيتختار باليد. مثال: إعلان شقق التجمع ديسمبر', { object: POST.object, field: POST_B11.leads }),
   objectUniversalIdentifier: PERSON,
 });

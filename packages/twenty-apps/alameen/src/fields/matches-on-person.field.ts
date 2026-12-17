@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'matches',
   label: 'مطابقاته',
+  description: 'مطابقات المشتري مع العروض. مثال: مطابقة أحمد ← عرض شقة شارع الجيش ١٢٠ م',
   icon: 'IconArrowsJoin',
   relationTargetObjectMetadataUniversalIdentifier: MATCH.object,
   relationTargetFieldMetadataUniversalIdentifier: MATCH.field.buyer,

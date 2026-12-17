@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'sightings',
   label: 'ظهورات فيها',
+  description: 'إعلانات الجروبات اللي ظهرت في المنطقة دي من غير عقار معروف. مثال: شقة ١٢٠ متر للبيع',
   icon: 'IconEye',
   relationTargetObjectMetadataUniversalIdentifier: SIGHTING.object,
   relationTargetFieldMetadataUniversalIdentifier: SIGHTING_B15.area,

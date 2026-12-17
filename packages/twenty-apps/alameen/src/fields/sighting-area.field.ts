@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'area',
   label: 'المنطقة',
+  description: 'المنطقة اللي الإعلان بيقول إن العقار فيها. مثال: التجمع الخامس',
   icon: 'IconMap',
   relationTargetObjectMetadataUniversalIdentifier: AREA.object,
   relationTargetFieldMetadataUniversalIdentifier: AREA_B15.sightings,

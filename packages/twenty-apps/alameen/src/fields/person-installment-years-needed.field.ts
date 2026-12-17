@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.NUMBER,
   name: 'installmentYearsNeeded',
   label: 'سنين التقسيط',
+  description: 'أقل سنين تقسيط المشتري يقدر عليها. مثال: ٥',
   icon: 'IconCalendarRepeat',
   isNullable: true,
   defaultValue: null,

@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.BOOLEAN,
   name: 'asksALot',
   label: 'بيسأل كتير',
+  description: 'بيسأل عن عروض كتير ونادرًا بيقرر. مثال: متعلّم لعميل بيسأل كل يوم',
   icon: 'IconMessageQuestion',
   isNullable: false,
   defaultValue: false,

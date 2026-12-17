@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'partnerDeals',
   label: 'صفقات شاركنا فيها',
+  description: 'الصفقات اللي شاركنا فيها المكتب ده. مثال: صفقة شقة شارع الجيش ١٢٠ م',
   icon: 'IconHomeDollar',
   relationTargetObjectMetadataUniversalIdentifier: DEAL.object,
   relationTargetFieldMetadataUniversalIdentifier: DEAL.field.partnerOffice,

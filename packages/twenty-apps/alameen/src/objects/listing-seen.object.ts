@@ -20,13 +20,14 @@ export default defineObject({
   labelIdentifierFieldMetadataUniversalIdentifier: F.name,
   fields: [
     // The user's name when they opened it.
-    nullable(F.name, 'name', FieldType.TEXT, 'مين شافه', 'IconUser'),
-    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', { object: LISTING.object, field: LISTING_B9.seenBy }, OnDeleteAction.CASCADE),
+    nullable(F.name, 'name', FieldType.TEXT, 'مين شافه', 'IconUser', 'مين فتح العرض، بيتكتب لوحده. مثال: محمود'),
+    manyToOne(F.listing, 'listing', 'العرض', 'IconTag', 'العرض اللي اتفتح. مثال: عرض شقة شارع الجيش ١٢٠ م', { object: LISTING.object, field: LISTING_B9.seenBy }, OnDeleteAction.CASCADE),
     {
       universalIdentifier: F.userId,
       name: 'userId',
       type: FieldType.UUID,
       label: 'رقم المستخدم',
+      description: 'رقم المستخدم اللي فتح العرض، بيتسجل لوحده. مثال: 3f2a9c1e-5b7d-4e8a-9c21-7d4e6a1b2c3d',
       icon: 'IconId',
       isNullable: true,
       defaultValue: null,
@@ -36,6 +37,7 @@ export default defineObject({
       name: 'seenAt',
       type: FieldType.DATE_TIME,
       label: 'اتشاف امتى',
+      description: 'الوقت اللي العرض اتفتح فيه. مثال: ١٥ ديسمبر ٣:٣٠ م',
       icon: 'IconClock',
       isNullable: true,
       defaultValue: null,

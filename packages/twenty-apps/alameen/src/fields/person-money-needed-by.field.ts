@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.DATE,
   name: 'moneyNeededBy',
   label: 'محتاج الفلوس قبل',
+  description: 'التاريخ اللي البايع محتاج الفلوس قبله. مثال: ١ مارس',
   icon: 'IconCalendarDollar',
   isNullable: true,
   defaultValue: null,

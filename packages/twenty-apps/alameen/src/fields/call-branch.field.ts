@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'branch',
   label: 'بايع ولا مشتري',
+  description: 'المكالمة كانت مع بايع ولا مشتري (بتحدد السكريبت). مثال: مشتري',
   icon: 'IconArrowsLeftRight',
   isNullable: true,
   defaultValue: null,

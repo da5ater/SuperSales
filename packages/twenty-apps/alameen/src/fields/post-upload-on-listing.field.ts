@@ -12,7 +12,7 @@ export default defineField({
   type: FieldType.FILES,
   name: 'postUpload',
   label: 'ارفع ملفات البوست',
-  description: 'الصور والفيديوهات المتعدلة: بتتحول لوسائط على العرض وبوست جاهز على اليوم',
+  description: 'الصور والفيديوهات المتعدلة: بتتحول لوسائط على العرض وبوست جاهز على اليوم. مثال: kitchen-1.jpg',
   icon: 'IconUpload',
   universalSettings: { maxNumberOfValues: MAX_POST_UPLOAD_FILES },
 });

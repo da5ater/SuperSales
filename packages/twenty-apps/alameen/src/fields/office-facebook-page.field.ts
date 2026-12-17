@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.LINKS,
   name: 'facebookPage',
   label: 'صفحة الفيسبوك',
+  description: 'رابط صفحة المكتب على فيسبوك. مثال: facebook.com/maktab.alnoor',
   icon: 'IconBrandFacebook',
   isNullable: true,
 });

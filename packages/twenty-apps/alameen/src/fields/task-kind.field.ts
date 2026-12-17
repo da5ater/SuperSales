@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'taskKind',
   label: 'نوع المهمة',
+  description: 'المهمة دي إيه، بتتحدد بالشغل لوحده وفاضية لو شخص عملها. مثال: تأكيد العرض مع المالك',
   icon: 'IconTag',
   isNullable: true,
   defaultValue: null,

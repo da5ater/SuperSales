@@ -11,7 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'nurtureGroup',
   label: 'نتابعه ليه',
-  description: 'بيحسبها الشغل الليلي: مالك عنده عقار، أو عميل خلصنا معاه صفقة',
+  description: 'بيحسبها الشغل الليلي: مالك عنده عقار، أو عميل خلصنا معاه صفقة. مثال: مالك',
   icon: 'IconHeartHandshake',
   isNullable: true,
   defaultValue: null,

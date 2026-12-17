@@ -11,5 +11,6 @@ export default defineField({
   objectUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
   name: 'priceWanted',
   label: 'السعر اللي عايزه',
+  description: 'السعر اللي البايع عايزه قبل ما يتعمل عرض. مثال: ٢٬٥٠٠٬٠٠٠ جنيه',
   icon: 'IconCash',
 });

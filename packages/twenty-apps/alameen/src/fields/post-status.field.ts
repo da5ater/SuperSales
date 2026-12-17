@@ -17,6 +17,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'status',
   label: 'الحالة',
+  description: 'البوست مسودة ولا اتنشر. مثال: مسودة',
   icon: 'IconProgressCheck',
   isNullable: false,
   defaultValue: "'PUBLISHED'",

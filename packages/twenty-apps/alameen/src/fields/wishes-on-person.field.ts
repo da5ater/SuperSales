@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'wishes',
   label: 'طلباته',
+  description: 'طلبات المشتري. مثال: طلب شقة ٣ أوض في الحي الشرقي',
   icon: 'IconHeartSearch',
   relationTargetObjectMetadataUniversalIdentifier: WISH.object,
   relationTargetFieldMetadataUniversalIdentifier: WISH.field.buyer,

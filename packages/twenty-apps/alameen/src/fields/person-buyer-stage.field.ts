@@ -14,6 +14,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'buyerStage',
   label: 'مرحلة المشتري',
+  description: 'المشتري وصل لفين. فاضي يعني مش مشتري. مثال: مؤهل',
   icon: 'IconUserSearch',
   isNullable: true,
   defaultValue: null,

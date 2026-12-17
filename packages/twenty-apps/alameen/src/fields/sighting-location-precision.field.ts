@@ -11,6 +11,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'locationPrecision',
   label: 'دقة المكان',
+  description: 'الإعلان حدد المكان لحد فين: العقار نفسه، الشارع، المنطقة، النطاق، أو مش معروف. مثال: المنطقة',
   icon: 'IconMapPin',
   isNullable: true,
   defaultValue: null,

@@ -10,7 +10,7 @@ export default defineField({
   type: FieldType.NUMBER,
   name: 'realtorSharePercent',
   label: 'نصيبه كوسيط %',
-  description: 'بيتنقل لأي صفقة هو وسيطها ونصيب الوسيط فيها فاضي',
+  description: 'بيتنقل لأي صفقة هو وسيطها ونصيب الوسيط فيها فاضي. مثال: ١٠',
   icon: 'IconUserStar',
   isNullable: true,
   defaultValue: null,

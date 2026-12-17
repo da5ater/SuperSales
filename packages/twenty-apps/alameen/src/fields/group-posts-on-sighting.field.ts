@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'groupPosts',
   label: 'بوستات الجروبات',
+  description: 'البوستات اللي في جروبات مختلفة وفيها نفس الإعلان. مثال: نفس البوست في جروبين',
   icon: 'IconMessages',
   relationTargetObjectMetadataUniversalIdentifier: GROUP_POST.object,
   relationTargetFieldMetadataUniversalIdentifier: GROUP_POST.field.sighting,

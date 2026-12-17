@@ -13,6 +13,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'sellerStage',
   label: 'مرحلة البايع',
+  description: 'البايع وصل لفين. فاضي يعني مش بايع. مثال: اتكلمنا',
   icon: 'IconUserDollar',
   isNullable: true,
   defaultValue: null,

@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.DATE_TIME,
   name: 'followUpAt',
   label: 'المتابعة الجاية',
+  description: 'الميعاد اللي نكلمه فيه تاني. مثال: ٢٠ ديسمبر',
   icon: 'IconCalendarDue',
   isNullable: true,
   defaultValue: null,

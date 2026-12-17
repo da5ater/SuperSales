@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'residence',
   label: 'ساكن فين',
+  description: 'ساكن هنا ولا مسافر برا. مثال: مقيم هنا',
   icon: 'IconPlaneDeparture',
   isNullable: true,
   defaultValue: null,

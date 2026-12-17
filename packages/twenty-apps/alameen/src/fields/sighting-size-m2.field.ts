@@ -9,6 +9,7 @@ export default defineField({
   type: FieldType.NUMBER,
   name: 'sizeM2',
   label: 'المساحة م²',
+  description: 'المساحة بالمتر المربع زي ما الإعلان كاتبها. مثال: ١٢٠',
   icon: 'IconRuler',
   isNullable: true,
   defaultValue: null,

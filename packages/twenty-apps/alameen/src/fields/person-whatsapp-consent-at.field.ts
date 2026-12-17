@@ -10,7 +10,7 @@ export default defineField({
   type: FieldType.DATE,
   name: 'whatsappConsentAt',
   label: 'وافق على واتساب',
-  description: 'فاضي يعني مفيش موافقة',
+  description: 'فاضي يعني مفيش موافقة. مثال: ١٠ ديسمبر',
   icon: 'IconBrandWhatsapp',
   isNullable: true,
   defaultValue: null,

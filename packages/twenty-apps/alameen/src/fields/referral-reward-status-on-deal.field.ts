@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'referralRewardStatus',
   label: 'المكافأة',
+  description: 'فاضي يعني الصفقة مفيهاش مكافأة. مثال: لسه ما اتدفعتش',
   icon: 'IconGift',
   isNullable: true,
   defaultValue: null,

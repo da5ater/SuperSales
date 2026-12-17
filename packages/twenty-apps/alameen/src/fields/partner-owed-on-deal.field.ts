@@ -10,6 +10,6 @@ export default defineField({
   objectUniversalIdentifier: DEAL.object,
   name: 'partnerOwedAmount',
   label: 'باقي للشريك',
-  description: 'محسوب كل ٥ دقايق من الدفعات، متعدلوش',
+  description: 'نصيب الشريك ناقص اللي دفعناله، مش أقل من صفر. محسوب كل ٥ دقايق من الدفعات، متعدلوش. مثال: ٣٬٠٠٠ جنيه',
   icon: 'IconCashOff',
 });

@@ -8,6 +8,7 @@ export default defineField({
   type: FieldType.RELATION,
   name: 'sourcedListings',
   label: 'عروض جابها',
+  description: 'العروض اللي الشخص جابها لنا. مثال: عرض شقة شارع الجيش ١٢٠ م',
   icon: 'IconTagStarred',
   relationTargetObjectMetadataUniversalIdentifier: LISTING.object,
   relationTargetFieldMetadataUniversalIdentifier: LISTING.field.sourcedBy,

@@ -10,6 +10,7 @@ export default defineField({
   type: FieldType.SELECT,
   name: 'recordingConsent',
   label: 'موافق على التسجيل',
+  description: 'العميل وافق على تسجيل المكالمة ولا لأ. فاضي يعني محدش سأل. مثال: وافق',
   icon: 'IconMicrophone',
   isNullable: true,
   defaultValue: null,
