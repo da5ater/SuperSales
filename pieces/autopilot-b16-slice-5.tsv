@@ -7,3 +7,4 @@
 2026-12-17T12:38:50Z	autopilot-b16-slice-5	decision	point		cloud	claude-code		stage requirements per stage|table in brief: buyer/seller stages -> PHONE, LEAD_SOURCE, BUDGET, MONEY_READINESS, WISH, BOOKED_AT, VIEWING_MODE, LISTING, LOST_REASON|0
 2026-12-17T12:38:53Z	autopilot-b16-slice-5	decision	point		cloud	claude-code		how to show 'required'|computed ناقص للمرحلة chips (Twenty can't require a field per stage without core)|0
 2026-12-17T12:38:56Z	autopilot-b16-slice-5	build	start		cloud	claude-code		
+2026-12-17T12:51:51Z	autopilot-b16-slice-5	build	end		cloud	claude-code		
