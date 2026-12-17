@@ -142,7 +142,8 @@ const downloadUrl = (raw: unknown, graphUrl: string): string | null => {
 // with the line's token. Throws with a reason, never with the token.
 export const fetchMedia = async ({ graphUrl, token, mediaId, fetch: fetchImpl }: FetchMedia): Promise<{ bytes: Uint8Array; mimeType: string }> => {
   const auth = { Authorization: `Bearer ${token}` };
-  const info = await fetchImpl(`${graphUrl}/${mediaId}`, { headers: auth });
+  // Both calls leave room in the route's 60 s for the upload and the reply.
+  const info = await fetchImpl(`${graphUrl}/${mediaId}`, { headers: auth, signal: AbortSignal.timeout(10_000) });
   if (!info.ok) throw new Error(`WhatsApp media lookup answered ${info.status}`);
   const meta: unknown = await info.json();
   const url = downloadUrl(isRecord(meta) ? meta.url : null, graphUrl);
@@ -150,7 +151,7 @@ export const fetchMedia = async ({ graphUrl, token, mediaId, fetch: fetchImpl }:
   const size = isRecord(meta) && typeof meta.file_size === 'number' ? meta.file_size : null;
   if (!url || !mimeType) throw new Error('WhatsApp media lookup gave no usable url or type');
   if (size !== null && size > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media is ${size} bytes, over the cap`);
-  const file = await fetchImpl(url, { headers: auth });
+  const file = await fetchImpl(url, { headers: auth, signal: AbortSignal.timeout(30_000) });
   if (!file.ok) throw new Error(`WhatsApp media download answered ${file.status}`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.length === 0 || bytes.length > MAX_MEDIA_BYTES) throw new Error(`WhatsApp media download has ${bytes.length} bytes`);

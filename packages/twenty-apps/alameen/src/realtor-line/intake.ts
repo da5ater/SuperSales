@@ -56,6 +56,15 @@ export const cardKey = (facts: DraftFacts, media: readonly DraftMedia[]) =>
 
 const addMedia = (media: readonly DraftMedia[], added: readonly DraftMedia[] = []) => [...media, ...added.filter((file) => !media.some((had) => had.id === file.id))];
 
+const PIN_FACTS = new Set(['latitude', 'longitude']);
+const onlyPin = (facts: DraftFacts) => Object.keys(facts).every((key) => PIN_FACTS.has(key));
+
+// A photo album or a pin opens a draft in each of its webhooks when they race (Meta posts every message alone,
+// nothing orders them per realtor). An opener joins the open draft instead of replacing it when either side is
+// only files or a pin so far, so no photo is lost; an opener with facts after a draft with facts is a new flat.
+const joins = (opener: RealtorIntake, open: Open) =>
+  ((opener.media?.length ?? 0) > 0 || opener.delta.latitude !== undefined) && onlyPin(opener.delta) ? true : onlyPin(open.facts);
+
 // The realtor's draft now: his intake events in the order he sent them (WhatsApp's timestamp, then message id).
 export const foldDraft = (events: readonly IntakeEvent[], now: Date): DraftState => {
   // Same second: the opener first, so a facts message whose id sorts before it still folds in.
@@ -64,11 +73,22 @@ export const foldDraft = (events: readonly IntakeEvent[], now: Date): DraftState
     (a, b) => a.occurredAt.localeCompare(b.occurredAt) || opener(a) - opener(b) || a.payload.messageId.localeCompare(b.payload.messageId),
   );
   let state: DraftState = { kind: 'none' };
+  // The open draft's id, and the ids of openers folded into it (see joins).
+  let ids = new Set<string>();
   let lastAt = 0;
   for (const { occurredAt, payload } of ordered) {
     let open: Open;
-    if (payload.draftId === payload.messageId) open = { draftId: payload.draftId, facts: {}, rejected: [], media: [] };
-    else if (state.kind !== 'none' && state.draftId === payload.draftId) open = { draftId: state.draftId, facts: state.facts, rejected: state.rejected, media: state.media };
+    const current = state.kind === 'none' ? null : { draftId: state.draftId, facts: state.facts, rejected: state.rejected, media: state.media };
+    const live = current !== null && Date.parse(occurredAt) - lastAt <= DRAFT_IDLE_MS;
+    if (payload.draftId === payload.messageId) {
+      if (live && joins(payload, current)) {
+        open = current;
+        ids.add(payload.draftId);
+      } else {
+        open = { draftId: payload.draftId, facts: {}, rejected: [], media: [] };
+        ids = new Set([payload.draftId]);
+      }
+    } else if (current !== null && ids.has(payload.draftId)) open = current;
     else continue;
     open = { ...open, facts: mergeFacts(open.facts, payload.delta), media: addMedia(open.media, payload.media) };
     lastAt = Date.parse(occurredAt);

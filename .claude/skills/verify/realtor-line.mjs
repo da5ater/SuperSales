@@ -4,7 +4,7 @@
 // the run's stamp and +2010999900 8x phones; slice 2's steps add a flat by text, which makes an owner (…84), a
 // property and a listing; slice 3's add another (owner …85) with two photos and a pin, which makes two media.
 // Cleanup destroys all of them, their matches and events, and puts the variables back.
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { crc32, deflateSync } from 'node:zlib';
 
@@ -172,6 +172,7 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
       await destroy('Wishes', 'id', ids.wish ? [ids.wish] : []);
       await destroy('ListingSeens', 'listingId', listings);
       await destroy('Medias', 'id', ids.media ?? []);
+      await destroy('Medias', 'checksum', ids.checksums ?? []);
       await destroy('Listings', 'id', listings);
       await destroy('Properties', 'id', ['cheapAliProperty', 'cheapBadrProperty', 'dearProperty', 'addedProperty', 'withMediaProperty'].map((k) => ids[k]).filter(Boolean));
       await destroy('People', 'id', people);
@@ -307,8 +308,13 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
         name: 'realtor-line-media',
         async run() {
           const [first, second] = [`${run}1`, `${run}2`].map((id) => id.slice(-12));
-          made.graph.files.set(first, png(run % 256, 10, 200));
-          made.graph.files.set(second, png(run % 256, 200, 10));
+          // Colours from the run's milliseconds, so no two runs (or a run's leftovers) share bytes.
+          const [red, green, blue] = [run % 256, Math.floor(run / 256) % 256, Math.floor(run / 65536) % 256];
+          for (const [id, bytes] of [[first, png(red, green, blue)], [second, png(255 - red, 255 - green, 255 - blue)]]) {
+            made.graph.files.set(id, bytes);
+            // Cleanup finds the line's media by these, even when the step fails before the listing exists.
+            (ids.checksums ??= []).push(createHash('sha256').update(bytes).digest('hex'));
+          }
           const photo = (id, caption) => ({ type: 'image', image: { id, mime_type: 'image/png', ...(caption ? { caption } : {}) } });
           const opened = await say(photo(first, `شقة للبيع في ${area} ٣٠٠م ٥ أوض`), 'media1');
           if (!opened.includes('• صورة') || !opened.includes('فاضل: السعر المطلوب كام؟')) throw new Error(`a photo with a caption answered: ${opened}`);

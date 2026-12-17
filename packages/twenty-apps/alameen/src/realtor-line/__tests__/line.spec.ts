@@ -332,7 +332,8 @@ describe('photos, video and a pin on the line', () => {
     await post(photo('301'), 'wamid.r2');
     expect(await post(photo('301'), 'wamid.r2')).toEqual({ ok: true, answered: 0, skipped: 1 });
     expect([tables.medias.length, (api.uploadFile as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
-    // The same picture sent again as a new message: its checksum is on file.
+    // The same picture again once it is on a listing: its checksum is on file.
+    tables.medias[0].listingId = CHEAP_A;
     await post(photo('301'), 'wamid.r3');
     expect(last(sent).body).toContain('الملف ده عندنا قبل كده');
     await post(photo('404'), 'wamid.r4');
@@ -351,6 +352,19 @@ describe('photos, video and a pin on the line', () => {
     expect(last(sent).body).toContain('• الصور: 1');
     await ask('تمام', '201099990081', 'wamid.s4');
     expect(tables.medias[0]).toMatchObject({ listingId: draftRecordIds('wamid.s1').listing });
+  });
+
+  it('takes a photo left loose by a cancelled draft into the next one, and publishes it', async () => {
+    const { ask, post, tables } = line();
+    await ask('عندي شقة للبيع', '201099990081', 'wamid.u1');
+    await post(photo('601'), 'wamid.u2');
+    await ask('الغي', '201099990081', 'wamid.u3');
+    await ask('عندي شقة للبيع في وسط البلد ٢٠٠م ٤ أوض الدور التاني لوكس مرخصة ب ٣ مليون', '201099990081', 'wamid.u4');
+    await post(photo('601'), 'wamid.u5');
+    await ask('المالك ٠1099990085', '201099990081', 'wamid.u6');
+    await ask('تمام', '201099990081', 'wamid.u7');
+    expect(tables.medias).toHaveLength(1);
+    expect(tables.medias[0]).toMatchObject({ id: realtorMediaId('wamid.u2'), listingId: draftRecordIds('wamid.u4').listing });
   });
 
   it('leaves a media someone already put on a listing where it is', async () => {

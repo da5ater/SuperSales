@@ -200,6 +200,37 @@ describe('photos and pins in the draft', () => {
   });
 });
 
+describe('photos racing in', () => {
+  const opener = (messageId: string, at: string, more: Partial<RealtorIntake>): IntakeEvent => ({
+    occurredAt: at,
+    payload: { v: 1, messageId, draftId: messageId, step: 'opened', delta: {}, ...more },
+  });
+  const photo = (id: string) => [{ id, kind: 'PHOTO' as const }];
+
+  it('folds an album whose photos each opened a draft into one, with every photo', () => {
+    const events = [
+      opener('wamid.a', '2026-12-16T09:00:00.000Z', { media: photo('m-a') }),
+      opener('wamid.b', '2026-12-16T09:00:00.000Z', { media: photo('m-b') }),
+      opener('wamid.c', '2026-12-16T09:00:01.000Z', { media: photo('m-c') }),
+      // A later step of the second opener's draft still lands in the one draft.
+      { occurredAt: '2026-12-16T09:00:05.000Z', payload: { v: 1, messageId: 'wamid.d', draftId: 'wamid.b', step: 'facts', delta: { sizeM2: 120 } } as RealtorIntake },
+    ];
+    expect(foldDraft(events, NOW)).toMatchObject({ kind: 'collecting', draftId: 'wamid.a', facts: { sizeM2: 120 }, media: [...photo('m-a'), ...photo('m-b'), ...photo('m-c')] });
+  });
+
+  it('starts a new flat for a text opener with facts after a draft with facts, and joins a photo-only draft', () => {
+    const facts = (messageId: string, at: string, sizeM2: number) => opener(messageId, at, { delta: { propertyType: 'APARTMENT', sizeM2 } });
+    expect(foldDraft([facts('wamid.a', '2026-12-16T09:00:00Z', 100), facts('wamid.b', '2026-12-16T09:05:00Z', 200)], NOW)).toMatchObject({ draftId: 'wamid.b', facts: { sizeM2: 200 } });
+    const joined = foldDraft([opener('wamid.a', '2026-12-16T09:00:00Z', { media: photo('m-a') }), facts('wamid.b', '2026-12-16T09:01:00Z', 200)], NOW);
+    expect(joined).toMatchObject({ draftId: 'wamid.a', facts: { sizeM2: 200 }, media: photo('m-a') });
+  });
+
+  it('never joins a photo to a draft idle for 7 days', () => {
+    const old = opener('wamid.a', '2026-12-01T09:00:00Z', { delta: { sizeM2: 100 } });
+    expect(foldDraft([old, opener('wamid.b', '2026-12-16T09:00:00Z', { media: photo('m-b') })], NOW)).toMatchObject({ draftId: 'wamid.b', facts: {} });
+  });
+});
+
 describe('foldDraft', () => {
   const step = (messageId: string, draftId: string, kind: RealtorIntake['step'], at: string, delta = {}): IntakeEvent => ({
     occurredAt: at,
