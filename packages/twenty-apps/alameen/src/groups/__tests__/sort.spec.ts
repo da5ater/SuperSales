@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { chooseTemplate, draftReply, NO_WHATSAPP_NOTE, sourceCode, whatsappDigits, wishLine } from 'src/groups/draft';
 import { type AiProvider, llmSorter, MAX_SENT, openAiCompatible, sorterFromEnv } from 'src/groups/llm';
-import { areasIn, budget, normalize, size, sortByRules } from 'src/groups/rules';
+import { areasIn, budget, normalize, offerOf, size, sortByRules } from 'src/groups/rules';
 import { parseSorted, type WishFields } from 'src/groups/sort';
 
 describe('budget', () => {
@@ -74,6 +74,44 @@ describe('size and normalising', () => {
   });
 });
 
+describe('offerOf', () => {
+  const AREAS = ['وسط البلد - دسوق (عينة)', 'المنشية', 'الشيخ حسن', 'شباس'];
+
+  it('never takes a down payment or an instalment for the price', () => {
+    expect(offerOf('شقة تمليك متاحة فورًا في الشيخ حسن ١٣٠ متر مقدم ٢٠٠ ألف والباقي تقسيط', AREAS)).toEqual({
+      dealType: 'SALE',
+      propertyType: 'APARTMENT',
+      areaName: 'الشيخ حسن',
+      price: null,
+      priceUnit: 'TOTAL',
+      sizeM2: 130,
+    });
+    expect(offerOf('شقة للبيع بسعر مليون ونص مقدم ٣٠٠ ألف وقسط ٥ آلاف', AREAS).price).toBe(1_500_000);
+  });
+
+  it('reads a total with its thousands, a rent and a price per metre', () => {
+    expect(offerOf('شقة للبيع ١٢٠ متر في وسط البلد بسعر مليون و٨٠٠ ألف للتواصل 01099990012', AREAS)).toMatchObject({ price: 1_800_000, sizeM2: 120 });
+    expect(offerOf('للإيجار شقة مفروشة في المنشية ٤٠٠٠ جنيه في الشهر', AREAS)).toMatchObject({ dealType: 'RENT', price: 4000 });
+    expect(offerOf('أرض مباني للبيع ٢٠٠ متر سعر المتر ٥ آلاف', AREAS)).toMatchObject({ propertyType: 'BUILDING_LAND', price: 5000, priceUnit: 'PER_M2' });
+  });
+
+  it('names a type or an area only when the post names exactly one', () => {
+    expect(offerOf('شقة أو محل للبيع في المنشية أو شباس', AREAS)).toMatchObject({ propertyType: null, areaName: null });
+    expect(offerOf('أرض للبيع في شباس', AREAS)).toMatchObject({ propertyType: null, areaName: 'شباس' });
+  });
+
+  it('reads فدان and قيراط as metres and drops a frontage under 30 m²', () => {
+    expect(offerOf('أرض زراعية للبيع ٢ فدان في شباس', AREAS).sizeM2).toBe(8400);
+    expect(offerOf('بيت قديم للبيع على مساحة ٣ قيراط في شباس', AREAS).sizeM2).toBe(525);
+    expect(offerOf('محل للإيجار واجهة ٦ متر', AREAS).sizeM2).toBeNull();
+  });
+
+  it('gives an offer only to a listing', () => {
+    expect(sortByRules('شقة للبيع ١٢٠ متر من المالك', AREAS).offer).toMatchObject({ propertyType: 'APARTMENT', sizeM2: 120 });
+    expect(sortByRules('مطلوب شقة في المنشية', AREAS).offer).toBeNull();
+  });
+});
+
 describe('parseSorted', () => {
   it('takes a model\'s JSON, keeping only known types and our own areas', () => {
     const sorted = parseSorted(
@@ -84,7 +122,31 @@ describe('parseSorted', () => {
       label: 'REQUEST',
       wantsBroker: false,
       wish: { dealType: 'SALE', propertyTypes: ['APARTMENT'], areaNames: ['المنشية'], budgetMax: 1_500_000, budgetMin: null, paymentMode: 'EITHER', sizeM2: null },
+      offer: null,
     });
+  });
+
+  it('takes a listing\'s offer, keeping only a known type and one of our areas', () => {
+    const sorted = parseSorted(
+      '{"label":"LISTING","wantsBroker":false,"offer":{"dealType":"RENT","propertyType":"SHOP","areaName":"المنشية","price":"4000","priceUnit":"TOTAL","sizeM2":45.6}}',
+      ['المنشية'],
+    );
+    expect(sorted.offer).toEqual({ dealType: 'RENT', propertyType: 'SHOP', areaName: 'المنشية', price: 4000, priceUnit: 'TOTAL', sizeM2: 46 });
+    expect(parseSorted({ label: 'LISTING', offer: { propertyType: 'CASTLE', areaName: 'باريس', sizeM2: 6 } }, ['المنشية']).offer).toEqual({
+      dealType: 'SALE',
+      propertyType: null,
+      areaName: null,
+      price: null,
+      priceUnit: 'TOTAL',
+      sizeM2: null,
+    });
+  });
+
+  it('takes a listing with no offer, and drops an offer on anything but a listing', () => {
+    expect(parseSorted({ label: 'LISTING', wantsBroker: false })).toEqual({ label: 'LISTING', wantsBroker: false, wish: null, offer: null });
+    expect(parseSorted({ label: 'REQUEST', offer: { dealType: 'SALE' } }).offer).toBeNull();
+    expect(() => parseSorted({ label: 'LISTING', offer: { priceUnit: 'PER_FLOOR' } })).toThrow(/priceUnit/);
+    expect(() => parseSorted({ label: 'LISTING', offer: { price: 'غالي' } })).toThrow(/price/);
   });
 
   it('refuses bad JSON, an unknown label and a field of the wrong kind', () => {
@@ -105,7 +167,7 @@ describe('the AI provider', () => {
   it('sorts with the provider\'s JSON and names the model', async () => {
     const sorter = llmSorter(provider('{"label":"BROKER","wantsBroker":false,"wish":null}'), []);
     expect(sorter.id).toBe('llm:test');
-    expect(await sorter.sort('لدينا جميع المساحات')).toEqual({ label: 'BROKER', wantsBroker: false, wish: null });
+    expect(await sorter.sort('لدينا جميع المساحات')).toEqual({ label: 'BROKER', wantsBroker: false, wish: null, offer: null });
   });
 
   it('fails on bad JSON or a wrong label, so the post stays unsorted', async () => {

@@ -1,7 +1,18 @@
 // The local sorter: phrase rules over Egyptian Arabic, no network. It stands in for the AI provider when no key
 // is set, and is the yardstick the provider is measured against (src/groups/eval.ts). Every phrase below is
 // written as people write it and normalised the same way as the post, so spelling variants meet.
-import { budgetRange, type PaymentMode, type PostLabel, type PropertyType, type Sorted, type Sorter, type WishFields } from 'src/groups/sort';
+import {
+  budgetRange,
+  type OfferFields,
+  type PaymentMode,
+  type PostLabel,
+  type PriceUnit,
+  type PropertyType,
+  type Sorted,
+  type Sorter,
+  sizeOrNull,
+  type WishFields,
+} from 'src/groups/sort';
 import { QIRAT_M2 } from 'src/jobs/market';
 
 const FEDDAN_M2 = 24 * QIRAT_M2;
@@ -202,9 +213,42 @@ export const wishOf = (raw: string, areaNames: readonly string[]): WishFields | 
   };
 };
 
+export const dealTypeOf = (raw: string): 'SALE' | 'RENT' => (RENT.test(normalize(raw)) ? 'RENT' : 'SALE');
+
+// A figure right after one of these is a down payment or an instalment, never the asking price.
+const PAYMENT_PART = /(?:مقدم|قسط|اقساط|تقسيط)[^0-9]{0,8}$/;
+const PER_M2 = phrase('سعر المتر', 'المتر ب', 'للمتر', 'المتر الواحد');
+const PER_QIRAT = phrase('سعر القيراط', 'القيراط ب', 'للقيراط', 'القيراط الواحد');
+
+// The asking price: the biggest figure that is not a down payment or an instalment. A per-metre or per-qirat
+// price keeps its unit.
+const askingPrice = (text: string): { price: number | null; priceUnit: PriceUnit } => {
+  const found = [...millions(text), ...thousands(text), ...bare(text)].filter((f) => !PAYMENT_PART.test(text.slice(Math.max(0, f.at - 16), f.at)));
+  const price = found.length ? budgetRange(null, Math.max(...found.map((f) => f.value))).budgetMax : null;
+  return { price, priceUnit: PER_M2.test(text) ? 'PER_M2' : PER_QIRAT.test(text) ? 'PER_QIRAT' : 'TOTAL' };
+};
+
+export const offerOf = (raw: string, areaNames: readonly string[]): OfferFields => {
+  const text = normalize(raw);
+  const types = propertyTypes(text);
+  const areas = areasIn(text, areaNames);
+  return {
+    dealType: dealTypeOf(text),
+    propertyType: types.length === 1 ? types[0] : null,
+    areaName: areas.length === 1 ? areas[0] : null,
+    ...askingPrice(text),
+    sizeM2: sizeOrNull(size(text)),
+  };
+};
+
 export const sortByRules = (text: string, areaNames: readonly string[]): Sorted => {
   const { label, wantsBroker } = labelOf(text);
-  return { label, wantsBroker, wish: label === 'REQUEST' ? wishOf(text, areaNames) : null };
+  return {
+    label,
+    wantsBroker,
+    wish: label === 'REQUEST' ? wishOf(text, areaNames) : null,
+    offer: label === 'LISTING' ? offerOf(text, areaNames) : null,
+  };
 };
 
 export const rulesSorter = (areaNames: readonly string[]): Sorter => ({
