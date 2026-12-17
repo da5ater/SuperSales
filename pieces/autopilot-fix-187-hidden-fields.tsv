@@ -12,3 +12,4 @@
 2026-12-17T10:38:36Z	autopilot-fix-187-hidden-fields	fix	start	f1	cloud	claude-code		
 2026-12-17T10:43:00Z	autopilot-fix-187-hidden-fields	decision	point		cloud	claude-code		raise agent budget by one for a fresh fix reviewer?|keep 6 (root: last agent); review the fix by reusing the round-1 reviewer through its follow-up; out-of-scope leftovers go to a follow-up issue|1
 2026-12-17T11:01:17Z	autopilot-fix-187-hidden-fields	fix	end	f1	cloud	claude-code		
+2026-12-17T11:25:36Z	autopilot-fix-187-hidden-fields	fix	start	f2	cloud	claude-code		
