@@ -48,7 +48,7 @@ const PRIVATE = {
   ],
   media: ['checksum', 'createdBy', 'deletedAt', 'listing', 'post', 'property', 'sends', 'specIssues', 'updatedBy', 'whatsappMediaExpiresAt', 'whatsappMediaId'],
   // B99: a draft's state gates it out, and why a publish failed is ours.
-  post: ['createdBy', 'listing', 'media', 'publishError', 'publishStartedAt', 'stats', 'status', 'updatedBy'],
+  post: ['createdBy', 'leads', 'listing', 'media', 'publishError', 'publishStartedAt', 'stats', 'status', 'updatedBy'],
   question: ['askedBy', 'createdBy', 'listing', 'updatedBy'],
 } as const;
 const isPrivate = (object: ObjectName, field: string) => (PRIVATE[object] as readonly string[]).includes(field);
