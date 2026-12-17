@@ -7,6 +7,7 @@ import { type Realtor } from 'src/realtor-line/realtor';
 import { normalize } from 'src/groups/rules';
 import { type PropertyType } from 'src/groups/sort';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
+import { isTrusted } from 'src/trust/badge';
 
 export type ReadApi = Pick<ReturnType<typeof createApi>, 'readAll' | 'readWhereIn'>;
 
@@ -18,7 +19,7 @@ const MONEY = '{ amountMicros currencyCode }';
 // The selections, checked by tools.spec: no owner outside OWNER_FIELDS, no buyer, notes, record names or private
 // prices anywhere.
 export const AREA_FIELDS = `id name medianPricePerM2 ${MONEY}`;
-export const LISTING_FIELDS = `id dealType askingPrice ${MONEY} sourcedById property { propertyType areaId sizeM2 rooms street }`;
+export const LISTING_FIELDS = `id dealType askingPrice ${MONEY} sourcedById lastConfirmedAt trustedUntil property { propertyType areaId sizeM2 rooms street }`;
 export const OWNER_FIELDS = 'id sourcedById owner { name { firstName lastName } phones { primaryPhoneNumber primaryPhoneCallingCode } }';
 export const WISH_FIELDS = `id status dealType propertyTypes budgetMin ${MONEY} budgetMax ${MONEY} wishAreas(first: 50) { edges { node { areaId } } }`;
 export const MY_LISTING_FIELDS = 'id status listedAt property { propertyType areaId sizeM2 }';
@@ -35,6 +36,8 @@ export type ListingCard = {
   rooms: number | null;
   link: string | null;
   owner: { name: string; phone: string | null } | null;
+  // The موثّق badge (#114) while it holds, with the owner's last confirmation (ISO), the date the line says.
+  trusted: { confirmedAt: string } | null;
 };
 export type WishCard = { id: string; dealType: DealType | null; propertyTypes: PropertyType[]; areas: string[]; budgetMin: number | null; budgetMax: number | null };
 export type PriceAnswer = {
@@ -55,7 +58,15 @@ export type ToolResult =
 export type ToolName = ToolResult['tool'];
 
 type Property = { propertyType: PropertyType | null; areaId: string | null; sizeM2: number | null; rooms?: number | null; street?: string | null } | null;
-type Listing = { id: string; dealType: DealType | null; askingPrice: Money; sourcedById: string | null; property: Property };
+type Listing = {
+  id: string;
+  dealType: DealType | null;
+  askingPrice: Money;
+  sourcedById: string | null;
+  lastConfirmedAt: string | null;
+  trustedUntil: string | null;
+  property: Property;
+};
 
 export const TYPE_LABEL = new Map<string, string>(PROPERTY_TYPES.map(([key, label]) => [key, label]));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,9 +82,10 @@ export const cardName = (ctx: ToolContext, property: Property) =>
 
 const openListings = (ctx: ToolContext) => ctx.api.readAll<Listing>('listings', LISTING_FIELDS, '{ status: { eq: AVAILABLE } }');
 
+// Badged (موثّق) listings first, then the cheapest: a realtor quotes a listing we have checked before one we have not.
 export const searchListings = async (ctx: ToolContext, ask: Extract<Ask, { kind: 'listings' }>): Promise<ToolResult> => {
   const fits = (await openListings(ctx))
-    .map((listing) => ({ listing, price: egpAmount(listing.askingPrice) }))
+    .map((listing) => ({ listing, price: egpAmount(listing.askingPrice), trusted: isTrusted(listing.trustedUntil, ctx.now) }))
     .filter(({ listing: { dealType, property }, price }) => {
       if (ask.dealType && dealType !== ask.dealType) return false;
       if (ask.propertyTypes.length && !ask.propertyTypes.includes(property?.propertyType as PropertyType)) return false;
@@ -82,7 +94,7 @@ export const searchListings = async (ctx: ToolContext, ask: Extract<Ask, { kind:
       if (ask.priceMax !== null && (price === null || price > ask.priceMax)) return false;
       return !(ask.priceMin !== null && (price === null || price < ask.priceMin));
     })
-    .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+    .sort((a, b) => Number(b.trusted) - Number(a.trusted) || (a.price ?? Infinity) - (b.price ?? Infinity));
   const shown = fits.slice(0, ANSWER_ROWS);
 
   // The owner is read only for the asker's own listings, in its own query guarded on who brought them.
@@ -97,7 +109,7 @@ export const searchListings = async (ctx: ToolContext, ask: Extract<Ask, { kind:
     return { name: `${row.owner.name?.firstName ?? ''} ${row.owner.name?.lastName ?? ''}`.trim(), phone };
   };
 
-  const rows = shown.map(({ listing, price }) => ({
+  const rows = shown.map(({ listing, price, trusted }) => ({
     id: listing.id,
     name: cardName(ctx, listing.property),
     area: areaName(ctx, listing.property?.areaId),
@@ -106,6 +118,7 @@ export const searchListings = async (ctx: ToolContext, ask: Extract<Ask, { kind:
     rooms: listing.property?.rooms ?? null,
     link: link(ctx, listing.id),
     owner: ownerOf(listing.id),
+    trusted: trusted && listing.lastConfirmedAt ? { confirmedAt: listing.lastConfirmedAt } : null,
   }));
   return { tool: 'searchListings', rows, total: fits.length, recordIds: rows.map((row) => row.id) };
 };
