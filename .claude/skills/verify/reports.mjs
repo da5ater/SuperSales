@@ -54,7 +54,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     postViewing: `معاينة بوست تجربة ${run}`,
     postDeal: `صفقة بوست تجربة ${run}`,
   };
-  const ids = { deal: null, postLeads: [] };
+  const ids = { deal: null };
   const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
@@ -127,13 +127,13 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       ...(await remove('dealPayments', 'DealPayments', [probe.payment, probe.deposit, probe.targetPayment])),
       ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal, probe.postDeal])),
       ...(await remove('viewings', 'Viewings', [probe.postViewing])),
-      ...(await remove('posts', 'Posts', [probe.post])),
     ];
-    if (ids.postLeads.length) {
-      await gql(`mutation { deletePeople(filter: { id: { in: ${JSON.stringify(ids.postLeads)} } }) { id } }`);
-      touched.push(...ids.postLeads);
-      ids.postLeads = [];
-    }
+    // The probe post's leads are found through the post, so a step that died halfway leaves none behind.
+    const posts = await remove('posts', 'Posts', [probe.post]);
+    const { people } = await gql(`{ people(filter: { sourcePostId: { in: ${JSON.stringify(posts)} }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
+    const liveLeads = people.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
+    if (liveLeads.length) await gql(`mutation { deletePeople(filter: { id: { in: ${JSON.stringify(liveLeads)} } }) { id } }`);
+    touched.push(...posts, ...people.edges.map((e) => e.node.id));
     await removeEventsAbout(touched);
     await dealMoney();
   };
@@ -276,15 +276,14 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const person = async (first, extra) => (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(first)}, lastName: "${run}" },
           sourcePostId: "${postId}" ${extra} }) { id } }`)).createPerson.id;
         const warm = await person('عميل بوست', `, leadSource: AD, firstReplyAt: "${new Date().toISOString()}"`);
-        ids.postLeads.push(warm);
-        ids.postLeads.push(await person('عميل بوست ساكت', ''));
+        await person('عميل بوست ساكت', '');
         await gql(`mutation { createViewing(data: { name: ${JSON.stringify(probe.postViewing)}, buyerId: "${warm}", status: DONE, startsAt: "${new Date().toISOString()}" }) { id } }`);
         await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.postDeal)}, stage: AGREED, buyerId: "${warm}" }) { id } }`);
 
         await openReport(page, 'القمع', 'كل المكالمات');
         const row = page.getByTestId(`post-report-${postId}`);
         await row.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(async () => {
-          throw new Error(`no row for the probe post; the widget reads ${JSON.stringify(await page.getByTestId('post-report').innerText())}`);
+          throw new Error(`no row for the probe post (more than 20 posts outranking it would hide it); the widget reads ${JSON.stringify(await page.getByTestId('post-report').innerText())}`);
         });
         const cells = (await row.locator(':scope > span').allInnerTexts()).map((t) => t.trim());
         if (!cells[0].includes(probe.post) || !cells[0].includes('إعلان') || cells.slice(1).join(' ') !== '2 1 1 1') {
