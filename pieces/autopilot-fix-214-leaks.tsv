@@ -2,3 +2,4 @@
 2026-12-17T12:37:11Z	autopilot-fix-214-leaks	intake	end		cloud	claude-code		
 2026-12-17T12:37:14Z	autopilot-fix-214-leaks	design	start		cloud	claude-code		
 2026-12-17T12:37:18Z	autopilot-fix-214-leaks	decision	point		cloud	claude-code		Core piece: run the 2-model architect panel?|No: lead traced the code and the issue names the behaviour; invariants written into the builder brief, reviewer tests them|0
+2026-12-17T12:37:25Z	autopilot-fix-214-leaks	design	end		cloud	claude-code		
