@@ -9,6 +9,7 @@ import {
 import { type ObjectLiteral } from 'typeorm';
 
 import { RelationType } from 'src/engine/metadata-modules/field-metadata/interfaces/relation-type.interface';
+import { type FeatureFlagMap } from 'src/engine/core-modules/feature-flag/interfaces/feature-flag-map.interface';
 import { type WorkspaceInternalContext } from 'src/engine/twenty-orm/interfaces/workspace-internal-context.interface';
 
 import { createEmptyFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/constant/create-empty-flat-entity-maps.constant';
@@ -275,7 +276,7 @@ describe('applyRowLevelPermissionPredicates on a link object', () => {
         ...internalContext,
       } as unknown as WorkspaceInternalContext,
       authContext,
-      featureFlagMap: {},
+      featureFlagMap: {} as FeatureFlagMap,
     });
 
     return { where, andWhere };
