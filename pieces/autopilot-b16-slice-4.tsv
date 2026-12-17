@@ -6,3 +6,4 @@
 2026-12-17T10:30:53Z	autopilot-b16-slice-4	design	skip		cloud	claude-code		settled by issue 82 + #81 rule 1 and the root's decision; not core (field descriptions only)
 2026-12-17T10:31:17Z	autopilot-b16-slice-4	build	start		cloud	claude-code		
 2026-12-17T10:31:56Z	autopilot-b16-slice-4	handoff	skip		cloud	claude-code		no handoff: Mohamed
+2026-12-17T10:44:18Z	autopilot-b16-slice-4	build	end		cloud	claude-code		
