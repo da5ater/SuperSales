@@ -228,6 +228,8 @@ export abstract class CommonBaseQueryRunnerService<
       flatObjectMetadata: queryRunnerContext.flatObjectMetadata,
       operationName: this.operationName,
       rolePermissionConfig: extendedQueryRunnerContext.rolePermissionConfig,
+      selectedFields: processedArgs.selectedFieldsResult?.select,
+      data: 'data' in processedArgs ? processedArgs.data : undefined,
     });
 
     const results = await this.run(processedArgs, {

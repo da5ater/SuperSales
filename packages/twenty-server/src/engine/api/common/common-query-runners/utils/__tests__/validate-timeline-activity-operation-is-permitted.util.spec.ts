@@ -27,19 +27,21 @@ const WRITE_OPERATIONS = Object.values(CommonQueryNames).filter(
   (operationName) => !READ_OPERATIONS.includes(operationName),
 );
 
-const validate = (
-  overrides: Partial<
-    Parameters<typeof validateTimelineActivityOperationIsPermittedOrThrow>[0]
-  >,
-) => () =>
-  validateTimelineActivityOperationIsPermittedOrThrow({
-    flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
-    operationName: CommonQueryNames.UPDATE_MANY,
-    rolePermissionConfig: ROLE,
-    selectedFields: { id: true, updatedAt: true },
-    data: { targetPersonId: 'keeper-id' },
-    ...overrides,
-  });
+const validate =
+  (
+    overrides: Partial<
+      Parameters<typeof validateTimelineActivityOperationIsPermittedOrThrow>[0]
+    >,
+  ) =>
+  () =>
+    validateTimelineActivityOperationIsPermittedOrThrow({
+      flatObjectMetadata: HIDDEN_FIELD_OBJECTS.timelineActivity,
+      operationName: CommonQueryNames.UPDATE_MANY,
+      rolePermissionConfig: ROLE,
+      selectedFields: { id: true, updatedAt: true },
+      data: { targetPersonId: 'keeper-id' },
+      ...overrides,
+    });
 
 const expectPermissionDenied = (run: () => void) => {
   let thrownError: unknown;
@@ -81,9 +83,11 @@ describe('validateTimelineActivityOperationIsPermittedOrThrow', () => {
   });
 
   it('should refuse a role setting properties on one row', () => {
-    expectPermissionDenied(
-      validate({ data: { properties: { diff: {} } } }),
-    );
+    expectPermissionDenied(validate({ data: { properties: { diff: {} } } }));
+  });
+
+  it('should refuse a role wiping properties', () => {
+    expectPermissionDenied(validate({ data: { properties: null } }));
   });
 
   it('should refuse a role setting properties on any row of a batch', () => {

@@ -1,6 +1,9 @@
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
+import { type ObjectRecord } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 
 import { CommonQueryNames } from 'src/engine/api/common/types/common-query-args.type';
+import { type CommonSelectedFields } from 'src/engine/api/common/types/common-selected-fields-result.type';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import {
   PermissionsException,
@@ -16,21 +19,26 @@ const TIMELINE_ACTIVITY_READ_OPERATIONS = new Set<CommonQueryNames>([
   CommonQueryNames.FIND_DUPLICATES,
 ]);
 
-// timelineActivity is a system object, so every role may write it, and a
-// write returns the rows it touched with their raw properties.diff, which
-// holds the values of fields the role may not read. Users never write
-// record history (the timeline job does, bypassing permission checks), so
-// the API only lets a role read it, where the diff is stripped.
-// Server code that rewrites history rows with a role (merge moving them to
-// the kept record) uses the repository directly and is not affected.
+const PROPERTIES_FIELD_NAME = 'properties';
+
+// timelineActivity is a system object, so every role may write it. Its
+// properties hold the before/after values of fields the role may not read:
+// a read strips them, but a write answers with the raw row. A role may still
+// move history rows (an app merging people re-points them to the kept
+// record), so only a write that asks for properties back, or sets them, is
+// refused.
 export const validateTimelineActivityOperationIsPermittedOrThrow = ({
   flatObjectMetadata,
   operationName,
   rolePermissionConfig,
+  selectedFields,
+  data,
 }: {
   flatObjectMetadata: FlatObjectMetadata;
   operationName: CommonQueryNames;
   rolePermissionConfig: RolePermissionConfig;
+  selectedFields: CommonSelectedFields | undefined;
+  data: Partial<ObjectRecord> | Partial<ObjectRecord>[] | undefined;
 }): void => {
   if (
     'shouldBypassPermissionChecks' in rolePermissionConfig ||
@@ -38,6 +46,15 @@ export const validateTimelineActivityOperationIsPermittedOrThrow = ({
       STANDARD_OBJECTS.timelineActivity.universalIdentifier ||
     TIMELINE_ACTIVITY_READ_OPERATIONS.has(operationName)
   ) {
+    return;
+  }
+
+  const selectsProperties = isDefined(selectedFields?.[PROPERTIES_FIELD_NAME]);
+  const setsProperties = [data]
+    .flat()
+    .some((record) => isDefined(record) && PROPERTIES_FIELD_NAME in record);
+
+  if (!selectsProperties && !setsProperties) {
     return;
   }
 
