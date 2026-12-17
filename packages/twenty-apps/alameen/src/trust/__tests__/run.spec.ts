@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApi, MAX_ROWS } from 'src/jobs/api';
+import { visitKey } from 'src/trust/badge';
 import { runTrust } from 'src/trust/run';
 
 const NOW = new Date('2026-12-17T10:00:00Z');
@@ -14,7 +15,8 @@ type Listing = {
   dealType: string;
   lastConfirmedAt: string | null;
   visitedAt: string | null;
-  visitApprovedAt: string | null;
+  visitPhoto: { fileId: string }[] | null;
+  visitApprovedFor: string | null;
   trustedUntil: string | null;
   deletedAt: null;
 };
@@ -61,7 +63,8 @@ const listing = (id: string, over: Partial<Listing> = {}) => {
     dealType: 'SALE',
     lastConfirmedAt: ago(2),
     visitedAt: ago(5),
-    visitApprovedAt: ago(4),
+    visitPhoto: [{ fileId: 'photo-1' }],
+    visitApprovedFor: visitKey(ago(5), [{ fileId: 'photo-1' }]),
     trustedUntil: null,
     deletedAt: null,
     ...over,
@@ -87,6 +90,13 @@ describe('runTrust', () => {
     await runTrust(createApi(), { listings: ['L1'] }, NOW);
     expect(listings.get('L1')!.trustedUntil).toBe(ago(2 - 14));
     listings.get('L1')!.status = 'RESERVED';
+    await runTrust(createApi(), { listings: ['L1'] }, NOW);
+    expect(listings.get('L1')!.trustedUntil).toBeNull();
+  });
+
+  it('clears the end date when the visit photo is swapped after the approval', async () => {
+    listing('L1', { trustedUntil: ago(-28) });
+    listings.get('L1')!.visitPhoto = [{ fileId: 'photo-2' }];
     await runTrust(createApi(), { listings: ['L1'] }, NOW);
     expect(listings.get('L1')!.trustedUntil).toBeNull();
   });

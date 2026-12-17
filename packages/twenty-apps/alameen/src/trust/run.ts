@@ -1,5 +1,5 @@
 import { type createApi } from 'src/jobs/api';
-import { trustBadge } from 'src/trust/badge';
+import { trustBadge, type VisitPhoto } from 'src/trust/badge';
 
 // Recomputes trustedUntil (the موثّق badge's end date, src/trust/badge.ts) for some listings, or all, and writes
 // only the ones that changed: listings with the same end date share one update of up to 200 ids. trustedUntil is
@@ -12,12 +12,13 @@ type Listing = {
   dealType: string | null;
   lastConfirmedAt: string | null;
   visitedAt: string | null;
-  visitApprovedAt: string | null;
+  visitPhoto: VisitPhoto;
+  visitApprovedFor: string | null;
   trustedUntil: string | null;
   property: { papersCheckedAt: string | null } | null;
 };
 
-const LISTING_FIELDS = 'id status dealType lastConfirmedAt visitedAt visitApprovedAt trustedUntil property { papersCheckedAt }';
+const LISTING_FIELDS = 'id status dealType lastConfirmedAt visitedAt visitPhoto { fileId } visitApprovedFor trustedUntil property { papersCheckedAt }';
 
 // Which listings: these ids, the listings of these properties, or every listing (a backfill, or a repair after the
 // switch was off).

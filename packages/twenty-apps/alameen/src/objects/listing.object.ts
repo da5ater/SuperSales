@@ -254,13 +254,25 @@ export default defineObject({
       defaultValue: null,
     },
     {
-      // Only Mohamed writes it (src/roles/access.ts READ_ONLY_FIELDS); a newer visit needs a new approval.
+      // Only Mohamed writes it (src/roles/access.ts READ_ONLY_FIELDS), with visitApprovedFor; shown, never compared.
       universalIdentifier: F.visitApprovedAt,
       name: 'visitApprovedAt',
       type: FieldType.DATE_TIME,
       label: 'محمد وافق على الزيارة يوم',
       description: 'إمتى محمد شاف صورة الزيارة ووافق عليها. فاضي يعني لسه موافقش. مثال: ١١ ديسمبر',
       icon: 'IconRosetteDiscountCheck',
+      isNullable: true,
+      defaultValue: null,
+    },
+    {
+      // Which visit the approval was for (src/trust/badge.ts visitKey: its time and photo). Only Mohamed's approve
+      // writes it; any other time or photo no longer matches, so the visited part drops until he approves again.
+      universalIdentifier: F.visitApprovedFor,
+      name: 'visitApprovedFor',
+      type: FieldType.TEXT,
+      label: 'الموافقة على زيارة',
+      description: 'للنظام: وقت وصورة الزيارة اللي محمد وافق عليها. لو الوقت أو الصورة اتغيروا لازم يوافق تاني. مثال: 2026-12-10T08:00:00.000Z|معرّف الصورة',
+      icon: 'IconFingerprint',
       isNullable: true,
       defaultValue: null,
     },

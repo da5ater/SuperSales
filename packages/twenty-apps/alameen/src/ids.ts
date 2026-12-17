@@ -137,10 +137,12 @@ export const LISTING = objectIds('listing', [
   'sourcedBy',
   'deals',
   'viewings',
-  // #114: the موثّق badge. Our visit photo and its time, Mohamed's approval of it, and the derived end date.
+  // #114: the موثّق badge. Our visit photo and its time, Mohamed's approval of it (when, and which visit), and the
+  // derived end date.
   'visitPhoto',
   'visitedAt',
   'visitApprovedAt',
+  'visitApprovedFor',
   'trustedUntil',
 ]);
 

@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { dayLabel, isTrusted, LAPSE_DAYS, trustBadge, type TrustInput } from 'src/trust/badge';
+import { dayLabel, isTrusted, LAPSE_DAYS, trustBadge, type TrustInput, visitKey } from 'src/trust/badge';
 
 const NOW = new Date('2026-12-17T10:00:00Z');
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
 
-// A listing with all three parts: papers seen 20 days ago, visited 5 days ago and approved 4, confirmed 2 days ago.
+const PHOTO = [{ fileId: 'photo-1' }];
+// A listing with all three parts: papers seen 20 days ago, visited 5 days ago with that visit approved, confirmed
+// 2 days ago.
 const full: TrustInput = {
   status: 'AVAILABLE',
   dealType: 'SALE',
   lastConfirmedAt: ago(2),
   visitedAt: ago(5),
-  visitApprovedAt: ago(4),
+  visitPhoto: PHOTO,
+  visitApprovedFor: visitKey(ago(5), PHOTO),
   papersCheckedAt: ago(20),
 };
 
@@ -31,18 +34,34 @@ describe('the موثّق badge', () => {
   });
 
   it('has no end date while any part is missing, each part still dated', () => {
-    for (const missing of ['papersCheckedAt', 'visitedAt', 'visitApprovedAt', 'lastConfirmedAt'] as const) {
+    for (const missing of ['papersCheckedAt', 'visitedAt', 'visitPhoto', 'visitApprovedFor', 'lastConfirmedAt'] as const) {
       const badge = trustBadge({ ...full, [missing]: null }, NOW);
       expect(badge, missing).toMatchObject({ earned: false, trustedUntil: null, showing: false });
     }
     expect(trustBadge({ ...full, papersCheckedAt: null }, NOW).parts.visited).toEqual(new Date(ago(5)));
   });
 
-  it('counts a visit only once approved at or after the photo: a newer photo needs a new approval', () => {
-    expect(trustBadge({ ...full, visitApprovedAt: ago(5) }, NOW).parts.visited).toEqual(new Date(ago(5)));
-    const newer = trustBadge({ ...full, visitedAt: ago(1) }, NOW);
-    expect(newer.parts.visited).toBeNull();
-    expect(newer.trustedUntil).toBeNull();
+  it('counts a visit only while it is the exact time and photo Mohamed approved', () => {
+    // A photo taken earlier but uploaded later, a backdated time, a later time, a swapped photo: each a new visit.
+    for (const [what, change] of [
+      ['an earlier time', { visitedAt: ago(9) }],
+      ['a later time', { visitedAt: ago(1) }],
+      ['a swapped photo', { visitPhoto: [{ fileId: 'photo-2' }] }],
+    ] as const) {
+      const badge = trustBadge({ ...full, ...change }, NOW);
+      expect(badge.parts.visited, what).toBeNull();
+      expect(badge.trustedUntil, what).toBeNull();
+    }
+    // The same moment spelled another way is the same visit.
+    expect(trustBadge({ ...full, visitedAt: ago(5).replace('.000Z', 'Z') }, NOW).parts.visited).toEqual(new Date(ago(5)));
+  });
+
+  it('names a visit by its time and photo, and has no key without both', () => {
+    expect(visitKey('2026-12-10T08:00:00Z', [{ fileId: 'f1' }])).toBe('2026-12-10T08:00:00.000Z|f1');
+    expect(visitKey(null, [{ fileId: 'f1' }])).toBeNull();
+    expect(visitKey('2026-12-10T08:00:00Z', [])).toBeNull();
+    expect(visitKey('2026-12-10T08:00:00Z', null)).toBeNull();
+    expect(visitKey('not a date', [{ fileId: 'f1' }])).toBeNull();
   });
 
   it('shows on an AVAILABLE listing only', () => {

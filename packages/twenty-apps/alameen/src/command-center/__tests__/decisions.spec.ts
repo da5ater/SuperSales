@@ -363,41 +363,59 @@ describe('viewing.noFee', () => {
 });
 
 describe('visit.approve', () => {
+  const VISITED = '2026-12-09T08:00:00.000Z';
+  const PHOTO = [{ fileId: 'photo-1' }];
+  const KEY = `${VISITED}|photo-1`;
   const listing = (id: string, over: object = {}) => ({
     id,
     name: 'شقة شارع الجيش (عينة)',
     status: 'AVAILABLE',
     askingPrice: money(2_500_000),
-    visitedAt: '2026-12-09T08:00:00.000Z',
+    visitedAt: VISITED,
+    visitPhoto: PHOTO,
     visitApprovedAt: null,
+    visitApprovedFor: null,
     ...over,
   });
+  const spec = CRM_DECISIONS['visit.approve'];
 
-  it('asks about a photo never approved, or newer than its approval, with the visit day; only Mohamed may approve', async () => {
+  it('asks about a visit never approved, or another time or photo than the approved one; only Mohamed may approve', async () => {
     const { api, calls } = fakeApi({
-      listings: [listing('new'), listing('newer', { visitApprovedAt: '2026-12-01T08:00:00.000Z' }), listing('approved', { visitApprovedAt: '2026-12-09T09:00:00.000Z' })],
+      listings: [
+        listing('new'),
+        listing('backdated', { visitedAt: '2026-12-01T08:00:00.000Z', visitApprovedAt: '2026-12-09T09:00:00.000Z', visitApprovedFor: KEY }),
+        listing('swapped', { visitPhoto: [{ fileId: 'photo-2' }], visitApprovedAt: '2026-12-09T09:00:00.000Z', visitApprovedFor: KEY }),
+        listing('approved', { visitApprovedAt: '2026-12-09T09:00:00.000Z', visitApprovedFor: KEY }),
+        listing('no photo', { visitPhoto: [] }),
+      ],
     });
-    const items = await CRM_DECISIONS['visit.approve'].read(api, NOW);
+    const items = await spec.read(api, NOW);
 
-    expect(items.map((i) => i.recordId)).toEqual(['new', 'newer']);
+    expect(items.map((i) => i.recordId)).toEqual(['new', 'backdated', 'swapped']);
     expect(items[0]).toMatchObject({
       line: 'صورة زيارة مستنية موافقتك: ⁨شقة شارع الجيش (عينة)⁩',
       detail: 'زرناه 9 ديسمبر',
-      version: '2026-12-09T08:00:00.000Z',
+      version: KEY,
       money: { amount: 2_500_000, currency: 'EGP' },
       dueAt: null,
       open: { subject: 'listing', id: 'new' },
     });
+    expect(items[2].version).toBe(`${VISITED}|photo-2`);
     expect(calls.readAll.mock.calls[0][2]).toBe('{ visitedAt: { is: NOT_NULL }, status: { in: [AVAILABLE, RESERVED, UNCONFIRMED] } }');
-    expect(CRM_DECISIONS['visit.approve'].approve).toMatchObject({ label: 'الصورة تمام', fields: [{ field: CRM_DECISIONS['visit.approve'].access.fields[0].field }] });
+    expect(spec.approve).toMatchObject({ label: 'الصورة تمام' });
+    expect(spec.approve?.fields?.map((f) => f.field).sort()).toEqual(spec.access.fields.map((f) => f.field).sort());
+    expect(spec.approve?.fields).toHaveLength(2);
   });
 
-  // Each read of the listing answers the next of `reads`; writes are recorded.
-  const sequence = (reads: object[][]) => {
+  // Each read of the listing answers the next of `reads` (a function throws); writes are recorded with their guard.
+  const sequence = (reads: (object[] | (() => never))[]) => {
     const written: string[] = [];
     let read = 0;
     const api = {
-      readAll: vi.fn(async () => reads[Math.min(read++, reads.length - 1)]),
+      readAll: vi.fn(async () => {
+        const next = reads[Math.min(read++, reads.length - 1)];
+        return typeof next === 'function' ? next() : next;
+      }),
       updateByValueIds: vi.fn(async (_singular: string, _plural: string, changes: { id: string }[], data: (value: unknown) => object, guard: string) => {
         written.push(`${JSON.stringify(data(true))} ${guard}`);
         return changes.map((change) => change.id);
@@ -406,29 +424,36 @@ describe('visit.approve', () => {
     return { api: api as unknown as Api, written };
   };
   const seen = (version: string): DecisionItem => ({ ...SEEN, recordId: 'l1', version });
+  const APPROVE = `{"visitApprovedFor":"${KEY}","visitApprovedAt":"${NOW.toISOString()}"}`;
 
-  it('writes the approval when the photo is the one he saw', async () => {
-    const { api, written } = sequence([[listing('l1')], [{ visitedAt: '2026-12-09T08:00:00Z' }]]);
-    expect(await CRM_DECISIONS['visit.approve'].approve!.run(api, 'l1', NOW, seen('2026-12-09T08:00:00.000Z'))).toBe(true);
-    expect(written).toEqual([`{"visitApprovedAt":"${NOW.toISOString()}"} visitedAt: { is: NOT_NULL }`]);
+  it('writes the approval of the exact visit he saw, guarded on the approval it replaces', async () => {
+    const { api, written } = sequence([[listing('l1')], [{ visitedAt: '2026-12-09T08:00:00Z', visitPhoto: PHOTO }]]);
+    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe(true);
+    expect(written).toEqual([`${APPROVE} visitApprovedFor: { is: NULL }`]);
   });
 
-  it('refuses a photo that changed since the row, or one already approved, and writes nothing', async () => {
-    const changed = sequence([[listing('l1', { visitedAt: '2026-12-10T08:00:00.000Z' })]]);
-    expect(await CRM_DECISIONS['visit.approve'].approve!.run(changed.api, 'l1', NOW, seen('2026-12-09T08:00:00.000Z'))).toBe(false);
-    const approved = sequence([[]]);
-    expect(await CRM_DECISIONS['visit.approve'].approve!.run(approved.api, 'l1', NOW, seen('2026-12-09T08:00:00.000Z'))).toBe(false);
+  it('refuses a visit that changed since the row, or one already approved, and writes nothing', async () => {
+    const changed = sequence([[listing('l1', { visitPhoto: [{ fileId: 'photo-2' }] })]]);
+    expect(await spec.approve!.run(changed.api, 'l1', NOW, seen(KEY))).toBe(false);
+    const approved = sequence([[listing('l1', { visitApprovedFor: KEY })]]);
+    expect(await spec.approve!.run(approved.api, 'l1', NOW, seen(KEY))).toBe(false);
     const unseen = sequence([[listing('l1')]]);
-    expect(await CRM_DECISIONS['visit.approve'].approve!.run(unseen.api, 'l1', NOW)).toBe(false);
+    expect(await spec.approve!.run(unseen.api, 'l1', NOW)).toBe(false);
     expect([...changed.written, ...approved.written, ...unseen.written]).toEqual([]);
   });
 
-  it('puts the old approval back when a newer photo lands during the write', async () => {
-    const { api, written } = sequence([[listing('l1', { visitApprovedAt: '2026-12-01T08:00:00.000Z' })], [{ visitedAt: '2026-12-10T11:59:00.000Z' }]]);
-    expect(await CRM_DECISIONS['visit.approve'].approve!.run(api, 'l1', NOW, seen('2026-12-09T08:00:00.000Z'))).toBe('الصورة اتغيرت، اتحدث');
-    expect(written).toEqual([
-      `{"visitApprovedAt":"${NOW.toISOString()}"} visitedAt: { is: NOT_NULL }`,
-      '{"visitApprovedAt":"2026-12-01T08:00:00.000Z"} visitedAt: { is: NOT_NULL }',
-    ]);
+  const OLD = { visitApprovedFor: '2026-12-01T08:00:00.000Z|photo-0', visitApprovedAt: '2026-12-01T08:00:00.000Z' };
+  const RESTORE = `${JSON.stringify(OLD)} visitApprovedFor: { eq: ${JSON.stringify(KEY)} }`;
+
+  it('puts the old approval back when the photo changes during the write', async () => {
+    const { api, written } = sequence([[listing('l1', OLD)], [{ visitedAt: VISITED, visitPhoto: [{ fileId: 'photo-3' }] }]]);
+    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe('الصورة اتغيرت، اتحدث');
+    expect(written).toEqual([`${APPROVE} visitApprovedFor: { eq: ${JSON.stringify(OLD.visitApprovedFor)} }`, RESTORE]);
+  });
+
+  it('puts the old approval back when the read after the write fails, then refuses', async () => {
+    const { api, written } = sequence([[listing('l1', OLD)], () => { throw new Error('network down'); }]);
+    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe('مقدرتش أتأكد من الصورة، جرّب تاني');
+    expect(written).toEqual([`${APPROVE} visitApprovedFor: { eq: ${JSON.stringify(OLD.visitApprovedFor)} }`, RESTORE]);
   });
 });

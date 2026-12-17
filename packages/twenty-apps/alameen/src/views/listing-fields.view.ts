@@ -30,6 +30,7 @@ export default defineView(
     F.visitedAt,
     F.visitPhoto,
     F.visitApprovedAt,
+    F.visitApprovedFor,
     F.listedAt,
     F.bumpFrequency,
     F.createdAt,

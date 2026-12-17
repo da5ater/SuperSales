@@ -773,8 +773,9 @@ describe('roles', () => {
   // #114: only Mohamed (Twenty's Admin, no seat) approves a visit photo, and only the trust job writes the end date.
   it('lets no seat write the visit approval or the موثّق end date', () => {
     for (const seat of SEATS) {
-      const readOnly = READ_ONLY_FIELDS[seat].map(({ field }) => field);
-      expect(readOnly, seat).toEqual(expect.arrayContaining([LISTING.field.visitApprovedAt, LISTING.field.trustedUntil]));
+      // Read-only, or hidden outright for a seat that must not see the badge's parts at all.
+      const locked = [...READ_ONLY_FIELDS[seat], ...RESTRICTED_FIELDS[seat]].map(({ field }) => field);
+      expect(locked, seat).toEqual(expect.arrayContaining([LISTING.field.visitApprovedAt, LISTING.field.visitApprovedFor, LISTING.field.trustedUntil]));
     }
   });
 

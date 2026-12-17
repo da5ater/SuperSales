@@ -29,8 +29,9 @@ const PRIVATE = {
     'proposals',
     // #73: the offices the listing was shared with and the split agreed.
     'shares',
-    // #114: our visit photo and Mohamed's approval of it are the office's proof; the badge dates are sayable.
-    'visitApprovedAt', 'visitPhoto'],
+    // #114: the badge's raw parts read wrong without the rule (an unapproved visit, a lapsed end date); the photo
+    // and Mohamed's approval are the office's proof.
+    'trustedUntil', 'visitApprovedAt', 'visitApprovedFor', 'visitPhoto', 'visitedAt'],
   property: [
     'coOwners',
     'createdBy',

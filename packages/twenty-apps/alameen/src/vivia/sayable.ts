@@ -58,12 +58,14 @@ export const LISTING_SAYABILITY = {
   // Who brought us the listing (B6b): a realtor or a contact of ours, never something to tell a buyer.
   sourcedBy: 'PRIVATE',
   deals: 'PRIVATE',
-  // #114: the موثّق badge's dates are public ("زرناه يوم ...", "موثّق لحد ..."); the photo itself and Mohamed's
-  // approval of it are the office's own proof.
-  visitedAt: 'SAYABLE',
-  trustedUntil: 'SAYABLE',
+  // #114: the موثّق badge's raw parts. A visit date is no badge until Mohamed approves that visit, and trustedUntil
+  // may already be past, so saying either would contradict the badge; a derived "badged now" is a later slice. The
+  // photo and the approval are the office's own proof.
+  visitedAt: 'PRIVATE',
+  trustedUntil: 'PRIVATE',
   visitPhoto: 'PRIVATE',
   visitApprovedAt: 'PRIVATE',
+  visitApprovedFor: 'PRIVATE',
   viewings: 'PRIVATE',
   // Which of our users opened the listing (B17): internal, never something to tell a buyer.
   seenBy: 'PRIVATE',

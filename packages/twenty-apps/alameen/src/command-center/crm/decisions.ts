@@ -14,7 +14,7 @@ import { FOREIGN, sightingTotal } from 'src/jobs/match';
 import { logProposal } from 'src/jobs/proposals';
 import { type PriceUnit } from 'src/jobs/market';
 import { STANDARD } from 'src/make-it-ours/state';
-import { dayLabel } from 'src/trust/badge';
+import { dayLabel, visitKey, type VisitPhoto } from 'src/trust/badge';
 
 const PERSON_OBJECT = STANDARD.person.object;
 const TASK_OBJECT = STANDARD.task.object;
@@ -297,28 +297,47 @@ const approveBroker = async (api: Api, recordId: string) =>
 
 // Visit photos ------------------------------------------------------------------------------------------
 
-type VisitListing = { id: string; name: string | null; status: string; askingPrice: Money; visitedAt: string; visitApprovedAt: string | null };
+type VisitListing = {
+  id: string;
+  name: string | null;
+  status: string;
+  askingPrice: Money;
+  visitedAt: string;
+  visitPhoto: VisitPhoto;
+  visitApprovedAt: string | null;
+  visitApprovedFor: string | null;
+};
 
-const VISIT_APPROVED_AT = { object: LISTING.object, field: LISTING.field.visitApprovedAt };
-const sameMoment = (a: string | null, b: string | null) => a !== null && b !== null && Date.parse(a) === Date.parse(b);
+// What the approve writes: both are locked for the seats (READ_ONLY_FIELDS).
+const VISIT_APPROVAL = [
+  { object: LISTING.object, field: LISTING.field.visitApprovedFor },
+  { object: LISTING.object, field: LISTING.field.visitApprovedAt },
+];
 
-// Listings whose last visit photo Mohamed has not approved yet (#114): never, or only an older photo. A sold or
-// withdrawn listing shows no badge, so its photo waits for nobody. Compared in code: Twenty 2.9 breaks a DATE_TIME
-// eq filter on an app object (B17).
-const readVisitRows = async (api: Api, only?: string): Promise<VisitListing[]> =>
+// The text guard on the approval a write expects to replace. visitApprovedFor is TEXT, so this is no DATE_TIME eq
+// filter (B17).
+const approvalIs = (key: string | null) => (key === null ? 'visitApprovedFor: { is: NULL }' : `visitApprovedFor: { eq: ${JSON.stringify(key)} }`);
+
+// Listings with a visit (time and photo) Mohamed has not approved (#114): never, or another time or photo than
+// the one he approved. A sold or withdrawn listing shows no badge, so its photo waits for nobody. The photo is
+// checked in code: Twenty filters a FILES field poorly.
+const readVisitRows = async (api: Api, only?: string) =>
   (
     await api.readAll<VisitListing>(
       'listings',
-      `id name status askingPrice ${MONEY} visitedAt visitApprovedAt`,
+      `id name status askingPrice ${MONEY} visitedAt visitPhoto { fileId } visitApprovedAt visitApprovedFor`,
       `{ visitedAt: { is: NOT_NULL }, status: { in: [AVAILABLE, RESERVED, UNCONFIRMED] }${onlyId(only)} }`,
     )
-  ).filter((listing) => listing.visitApprovedAt === null || Date.parse(listing.visitApprovedAt) < Date.parse(listing.visitedAt));
+  ).flatMap((listing) => {
+    const key = visitKey(listing.visitedAt, listing.visitPhoto);
+    return key !== null && listing.visitApprovedFor !== key ? [{ ...listing, key }] : [];
+  });
 
 const readVisits = async (api: Api): Promise<DecisionItem[]> =>
   (await readVisitRows(api)).map((listing) => ({
     recordId: listing.id,
-    // A newer photo is a new item: a skip holds only for the photo it saw.
-    version: listing.visitedAt,
+    // The visit he is shown: a skip holds, and an approve writes, only for this time and photo.
+    version: listing.key,
     line: about('صورة زيارة مستنية موافقتك', listing.name ?? ''),
     detail: `زرناه ${dayLabel(listing.visitedAt)}`,
     money: toPrice(listing.askingPrice),
@@ -327,19 +346,26 @@ const readVisits = async (api: Api): Promise<DecisionItem[]> =>
     open: { subject: 'listing', id: listing.id },
   }));
 
-// الصورة تمام: Mohamed saw the photo; the badge's visited part turns true (src/trust). Re-read first: refused when
-// the photo changed since the row he answered (a newer one he has not seen) or it is already approved. A photo
-// that lands between the re-read and the write is caught by the read after it, which puts the approval back.
+// الصورة تمام: Mohamed saw the photo; the badge's visited part turns true for exactly this visit (src/trust).
+// Refused when the visit changed since the row he answered (a time or photo he has not seen) or it is already
+// approved. A change that lands between the re-read and the write is caught by the read after it, which puts the
+// old approval back; so is a read after that fails, since the write may then stand for a visit nobody saw.
 const approveVisit = async (api: Api, recordId: string, now: Date, seen?: DecisionItem) => {
   const [listing] = await readVisitRows(api, recordId);
-  if (!seen || !listing || !sameMoment(listing.visitedAt, seen.version)) return false;
-  const write = (visitApprovedAt: string | null) =>
-    api.updateByValueIds('Listing', 'Listings', [{ id: recordId, value: true }], () => ({ visitApprovedAt }), 'visitedAt: { is: NOT_NULL }');
-  if (!(await write(now.toISOString())).length) return false;
-  const [after] = await api.readAll<{ visitedAt: string | null }>('listings', 'visitedAt', `{ id: { eq: "${recordId}" } }`);
-  if (sameMoment(after?.visitedAt ?? null, seen.version)) return true;
-  await write(listing.visitApprovedAt);
-  return 'الصورة اتغيرت، اتحدث';
+  if (!seen || !listing || listing.key !== seen.version) return false;
+  const write = (from: string | null, to: { visitApprovedFor: string | null; visitApprovedAt: string | null }) =>
+    api.updateByValueIds('Listing', 'Listings', [{ id: recordId, value: true }], () => to, approvalIs(from));
+  if (!(await write(listing.visitApprovedFor, { visitApprovedFor: listing.key, visitApprovedAt: now.toISOString() })).length) return false;
+
+  let refusal = 'الصورة اتغيرت، اتحدث';
+  try {
+    const [after] = await api.readAll<Pick<VisitListing, 'visitedAt' | 'visitPhoto'>>('listings', 'visitedAt visitPhoto { fileId }', `{ id: { eq: "${recordId}" } }`);
+    if (after && visitKey(after.visitedAt, after.visitPhoto) === listing.key) return true;
+  } catch {
+    refusal = 'مقدرتش أتأكد من الصورة، جرّب تاني';
+  }
+  await write(listing.key, { visitApprovedFor: listing.visitApprovedFor, visitApprovedAt: listing.visitApprovedAt });
+  return refusal;
 };
 
 type CrmDecision =
@@ -434,12 +460,12 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     read: (api) => readViewingsWithoutFee(api),
     approve: null,
   },
-  // #114: Mohamed alone approves a visit photo; the seats read the field but cannot write it (READ_ONLY_FIELDS).
+  // #114: Mohamed alone approves a visit photo; the seats read the fields but cannot write them (READ_ONLY_FIELDS).
   'visit.approve': {
     label: 'صورة الزيارة',
     urgency: 1.5,
-    access: { objects: [LISTING.object], fields: [VISIT_APPROVED_AT], money: [ASKING_PRICE] },
+    access: { objects: [LISTING.object], fields: VISIT_APPROVAL, money: [ASKING_PRICE] },
     read: (api) => readVisits(api),
-    approve: { label: 'الصورة تمام', run: approveVisit, fields: [VISIT_APPROVED_AT] },
+    approve: { label: 'الصورة تمام', run: approveVisit, fields: VISIT_APPROVAL },
   },
 };

@@ -165,12 +165,12 @@ export const crm = defineModule({
     },
     listingTrust: {
       function: LOGIC_FUNCTION_B114.listingTrust,
-      trigger: { eventName: 'listing.*', updatedFields: ['property', 'dealType', 'status', 'lastConfirmedAt', 'visitedAt', 'visitApprovedAt'] },
+      trigger: { eventName: 'listing.*', updatedFields: ['property', 'dealType', 'status', 'lastConfirmedAt', 'visitedAt', 'visitPhoto', 'visitApprovedFor'] },
       follows: {
         'listing.*': 'the realtor line creates one listing per confirmed draft (one تمام), whose badge is then worked out once',
         'listing.status': 'listing-freshness moves a listing out of AVAILABLE once per lapsed period, and the المالك أكد approve moves one back per click: each is the badge dropping or returning',
         'listing.lastConfirmedAt': 'the المالك أكد approve writes it for one listing per click, which is the badge\'s confirmed part moving on',
-        'listing.visitApprovedAt': 'the صورة الزيارة approve writes it for one listing per click, which is the badge\'s visited part turning true',
+        'listing.visitApprovedFor': 'the صورة الزيارة approve writes it for one listing per click, which is the badge\'s visited part turning true',
       },
     },
     listingTrustProperty: {
@@ -246,6 +246,7 @@ export const crm = defineModule({
     'listing.status', // listing-freshness; decisions: UNCONFIRMED back to AVAILABLE
     'listing.lastConfirmedAt', // decisions: المالك أكد
     'listing.visitApprovedAt', // decisions: الصورة تمام, one person's click through the app, never a job
+    'listing.visitApprovedFor', // decisions: الصورة تمام, with visitApprovedAt
     'listing.trustedUntil', // listing-trust, listing-trust-property
     'person.followUpAt', // decisions: اتابعت
     'listing.askingGapPercent', // area-price-rollup

@@ -1,7 +1,7 @@
 // The موثّق badge on a listing (#114). Pure. Three dated parts: the property's papers seen, our visit to it (only
-// once Mohamed approved its photo), and the owner's last confirmation that it is still on offer. The badge means
-// exactly that and nothing more ("papers seen" is not "papers legally clean"), and it lapses: it holds until the
-// last confirmation plus LAPSE_DAYS of its deal type, so a stale listing loses it by itself.
+// once Mohamed approved that exact time and photo), and the owner's last confirmation that it is still on offer. The
+// badge means exactly that and nothing more ("papers seen" is not "papers legally clean"), and it lapses: it holds
+// until the last confirmation plus LAPSE_DAYS of its deal type, so a stale listing loses it by itself.
 
 export type DealType = 'SALE' | 'RENT';
 
@@ -16,7 +16,10 @@ export type TrustInput = {
   dealType: string | null;
   lastConfirmedAt: string | null;
   visitedAt: string | null;
-  visitApprovedAt: string | null;
+  // Twenty's FILES value: the visit photo, at most one.
+  visitPhoto: VisitPhoto;
+  // The visit key Mohamed approved (visitKey), null when none.
+  visitApprovedFor: string | null;
   // The listing's property's; null when the listing has no property.
   papersCheckedAt: string | null;
 };
@@ -34,15 +37,24 @@ const dateOf = (iso: string | null) => {
   return Number.isNaN(ms) ? null : new Date(ms);
 };
 
+export type VisitPhoto = readonly { fileId: string }[] | null | undefined;
+
+// Names one visit: its time and its photo. Mohamed's approval stores the key he saw, so a changed time or a swapped
+// photo is a new visit that needs a new approval, whatever order the edits came in. Null: no visit to approve yet
+// (no time, or no photo).
+export const visitKey = (visitedAt: string | null, visitPhoto: VisitPhoto) => {
+  const at = dateOf(visitedAt);
+  const fileId = visitPhoto?.[0]?.fileId;
+  return at && fileId ? `${at.toISOString()}|${fileId}` : null;
+};
+
 const isDealType = (value: string | null): value is DealType => value === 'SALE' || value === 'RENT';
 
 // `now` decides nothing stored: trustedUntil is absolute, so the badge lapses with no write. It only answers
 // whether the badge shows at this moment (`showing`).
 export const trustBadge = (input: TrustInput, now: Date): TrustBadge & { showing: boolean } => {
-  const visitedAt = dateOf(input.visitedAt);
-  const approvedAt = dateOf(input.visitApprovedAt);
-  // A newer visit photo than the approval needs a new approval.
-  const visited = visitedAt && approvedAt && approvedAt.getTime() >= visitedAt.getTime() ? visitedAt : null;
+  const key = visitKey(input.visitedAt, input.visitPhoto);
+  const visited = key !== null && input.visitApprovedFor === key ? dateOf(input.visitedAt) : null;
   const papers = dateOf(input.papersCheckedAt);
   const confirmed = dateOf(input.lastConfirmedAt);
 

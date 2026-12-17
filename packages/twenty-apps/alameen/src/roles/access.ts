@@ -113,11 +113,19 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
   partner: [],
 };
 
+// The موثّق badge's fields on a listing (#114): our visit (time and photo), Mohamed's approval of it, and the end
+// date. A seat that must not see them at all (one Vivia's privacy rules bind) restricts the whole list.
+export const TRUST_FIELDS: readonly FieldRef[] = (['visitPhoto', 'visitedAt', 'visitApprovedAt', 'visitApprovedFor', 'trustedUntil'] as const).map(
+  (name) => ({ object: LISTING.object, field: LISTING.field[name] }),
+);
+
 // Fields a seat may read but not write (#114): Mohamed's own approval of a visit photo, and the موثّق badge's end
 // date, which only the trust job writes. Twenty takes a field permission only as a restriction, so these rows set
-// canUpdate false and leave canRead unset (src/roles/build-role.ts).
+// canUpdate false and leave canRead unset (src/roles/build-role.ts). A seat whose RESTRICTED_FIELDS already hide
+// them takes none here.
 const TRUST_READ_ONLY: readonly FieldRef[] = [
   { object: LISTING.object, field: LISTING.field.visitApprovedAt },
+  { object: LISTING.object, field: LISTING.field.visitApprovedFor },
   { object: LISTING.object, field: LISTING.field.trustedUntil },
 ];
 export const READ_ONLY_FIELDS: Record<Seat, readonly FieldRef[]> = {
