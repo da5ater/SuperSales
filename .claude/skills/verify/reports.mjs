@@ -39,6 +39,8 @@ const cairoMonth = (now) => {
   const { year, month } = cairoWall(now.getTime());
   return { start: cairoMonthStart(year, month), end: month === 12 ? cairoMonthStart(year + 1, 1) : cairoMonthStart(year, month + 1) };
 };
+// First names of the per-post report's probe leads: the one from the ad, and the one whose post is picked in the UI.
+const POST_LEADS = ['عميل بوست تجربة', 'عميل بوست ساكت تجربة'];
 const sumField = (field) => `sum${field[0].toUpperCase()}${field.slice(1)}AmountMicros`;
 
 export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -55,7 +57,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     postDeal: `صفقة بوست تجربة ${run}`,
   };
   const ids = { deal: null };
-  const { graphql, metadata, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, runJob, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
   // The eight sums over deals that did not fall through, in pounds (null when no deal has the field).
@@ -128,9 +130,10 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal, probe.postDeal])),
       ...(await remove('viewings', 'Viewings', [probe.postViewing])),
     ];
-    // The probe post's leads are found through the post, so a step that died halfway leaves none behind.
+    // The probe post's leads by their fixed first names, from any run, so a step that died halfway (before or after
+    // the post was picked) leaves none behind.
     const posts = await remove('posts', 'Posts', [probe.post]);
-    const { people } = await gql(`{ people(filter: { sourcePostId: { in: ${JSON.stringify(posts)} }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
+    const { people } = await gql(`{ people(filter: { name: { firstName: { in: ${JSON.stringify(POST_LEADS)} } }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
     const liveLeads = people.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
     if (liveLeads.length) await gql(`mutation { deletePeople(filter: { id: { in: ${JSON.stringify(liveLeads)} } }) { id } }`);
     touched.push(...posts, ...people.edges.map((e) => e.node.id));
@@ -268,17 +271,28 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // الإعلانات والبوستات on القمع: a probe post with two leads picked on it (one from an ad, replied to, with a
-      // viewing done and a live deal; one untouched) reads 2 came, 1 replied, 1 viewed, 1 deal, tagged إعلان.
+      // الإعلانات والبوستات on القمع: a probe post with two leads (one from an ad, replied to, with a viewing done and a
+      // live deal; one untouched, its جه من بوست picked on its العميل tab) reads 2 came, 1 replied, 1 viewed, 1 deal,
+      // tagged إعلان.
       name: 'reports-post-report',
       async run({ page }) {
         const { createPost: { id: postId } } = await gql(`mutation { createPost(data: { name: ${JSON.stringify(probe.post)}, channel: INSTAGRAM }) { id } }`);
-        const person = async (first, extra) => (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(first)}, lastName: "${run}" },
-          sourcePostId: "${postId}" ${extra} }) { id } }`)).createPerson.id;
-        const warm = await person('عميل بوست', `, leadSource: AD, firstReplyAt: "${new Date().toISOString()}"`);
-        await person('عميل بوست ساكت', '');
+        const person = async (first, extra) => (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(first)}, lastName: "${run}" }
+          ${extra} }) { id } }`)).createPerson.id;
+        const warm = await person(POST_LEADS[0], `, sourcePostId: "${postId}", leadSource: AD, firstReplyAt: "${new Date().toISOString()}"`);
+        const quiet = await person(POST_LEADS[1], '');
         await gql(`mutation { createViewing(data: { name: ${JSON.stringify(probe.postViewing)}, buyerId: "${warm}", status: DONE, startsAt: "${new Date().toISOString()}" }) { id } }`);
         await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.postDeal)}, stage: AGREED, buyerId: "${warm}" }) { id } }`);
+
+        // The way a person links a lead: the جه من بوست card on the lead's العميل tab, picked by the post's name.
+        await page.goto(`${FRONT}/object/person/${quiet}`);
+        await page.reload();
+        await page.locator('a[data-testid^="tab-"]', { hasText: 'العميل' }).first().click();
+        await page.getByText('جه من بوست', { exact: true }).first().waitFor();
+        await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-sourcePost:"]').first().click();
+        await page.keyboard.type(probe.post);
+        await page.getByRole('listbox').getByText(probe.post, { exact: true }).click();
+        await untilSaved('people', quiet, 'sourcePostId', { sourcePostId: postId });
 
         await openReport(page, 'القمع', 'كل المكالمات');
         const row = page.getByTestId(`post-report-${postId}`);

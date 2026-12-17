@@ -47,7 +47,8 @@ Steps live in `reports.mjs`.
 - **Monthly target.** `reports-monthly-target`: sets MONTHLY_TARGET to 1,000,000, opens الفلوس; the headline is
   this month's commission payments from the API over the same Cairo month and the deals row its live deals.
 - **Per post.** `reports-post-report`: a probe post with two leads on it (one from an ad, replied to, a viewing
-  done and a live deal; one untouched) reads 2 1 1 1 tagged إعلان on القمع.
+  done and a live deal; one untouched, its post picked on the جه من بوست card of its العميل tab) reads 2 1 1 1
+  tagged إعلان on القمع.
 - `cleanup-reports` trashes the probes and puts MONTHLY_TARGET back.
 
 ## Next slice
