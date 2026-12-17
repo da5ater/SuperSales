@@ -16,7 +16,8 @@ export const globToRegExp = (glob) => {
 };
 
 // The files a change touches: `<base>...HEAD` plus uncommitted work, or exactly the range when `base` has `..`.
-export const changedFiles = (base, git = (args) => execFileSync('git', args, { encoding: 'utf8' })) => {
+// core.quotepath=off: git would print a non-ASCII path (an Arabic note name) quoted and escaped, which no row matches.
+export const changedFiles = (base, git = (args) => execFileSync('git', ['-c', 'core.quotepath=off', ...args], { encoding: 'utf8' })) => {
   const lines = (out) => out.split('\n').filter(Boolean);
   if (base.includes('..')) return lines(git(['diff', '--name-only', base]));
   return [...new Set([
