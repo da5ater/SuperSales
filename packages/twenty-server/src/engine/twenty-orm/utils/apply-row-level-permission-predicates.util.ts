@@ -18,6 +18,7 @@ import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/wo
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { type WorkspaceSelectQueryBuilder } from 'src/engine/twenty-orm/repository/workspace-select-query-builder';
 import { buildRowLevelPermissionRecordFilter } from 'src/engine/twenty-orm/utils/build-row-level-permission-record-filter.util';
+import { applyLinkRecordTargetPermissionPredicates } from 'src/engine/twenty-orm/utils/link-record-target-permissions.util';
 
 type ApplyRowLevelPermissionPredicatesArgs<T extends ObjectLiteral> = {
   queryBuilder: WorkspaceSelectQueryBuilder<T>;
@@ -80,6 +81,21 @@ export const applyRowLevelPermissionPredicates = <T extends ObjectLiteral>({
   authContext,
   featureFlagMap: _featureFlagMap,
 }: ApplyRowLevelPermissionPredicatesArgs<T>): void => {
+  const isUpdateOrDeleteQuery =
+    queryBuilder.expressionMap.queryType === 'update' ||
+    queryBuilder.expressionMap.queryType === 'soft-delete' ||
+    queryBuilder.expressionMap.queryType === 'delete';
+
+  // Not row-level rules, but enforced the same way and for the same queries.
+  applyLinkRecordTargetPermissionPredicates({
+    whereExpressionBuilder: queryBuilder,
+    existingWhereCount: queryBuilder.expressionMap.wheres.length,
+    objectMetadata,
+    objectsPermissions: queryBuilder.objectRecordsPermissions,
+    internalContext,
+    useDirectTableReference: isUpdateOrDeleteQuery,
+  });
+
   const recordFilter = getRowLevelPermissionRecordFilter({
     objectMetadata,
     internalContext,
@@ -89,11 +105,6 @@ export const applyRowLevelPermissionPredicates = <T extends ObjectLiteral>({
   if (!isDefined(recordFilter)) {
     return;
   }
-
-  const isUpdateOrDeleteQuery =
-    queryBuilder.expressionMap.queryType === 'update' ||
-    queryBuilder.expressionMap.queryType === 'soft-delete' ||
-    queryBuilder.expressionMap.queryType === 'delete';
 
   applyRecordFilterToWhereExpressionBuilder({
     whereExpressionBuilder: queryBuilder,

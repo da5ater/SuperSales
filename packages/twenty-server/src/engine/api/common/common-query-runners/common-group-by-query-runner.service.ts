@@ -39,7 +39,10 @@ import {
   GroupByQueryArgs,
 } from 'src/engine/api/common/types/common-query-args.type';
 import { CommonSelectedFieldsResult } from 'src/engine/api/common/types/common-selected-fields-result.type';
-import { isFieldMetadataIdReadableInQuery } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
+import {
+  isFieldMetadataIdReadableInQuery,
+  validateFieldIsReadableInQueryOrThrow,
+} from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/utils/validate-field-is-readable-in-query.util';
 import { GraphqlQueryParser } from 'src/engine/api/graphql/graphql-query-runner/graphql-query-parsers/graphql-query.parser';
 import { formatResultWithGroupByDimensionValues } from 'src/engine/api/graphql/graphql-query-runner/group-by/resolvers/utils/format-result-with-group-by-dimension-values.util';
 import { GroupByWithRecordsService } from 'src/engine/api/graphql/graphql-query-runner/group-by/services/group-by-with-records.service';
@@ -101,6 +104,21 @@ export class CommonGroupByQueryRunnerService extends CommonBaseQueryRunnerServic
         flatObjectMetadataMaps,
         flatFieldMetadataMaps,
       });
+
+    // A group key is a field's value, so it is checked like a filter.
+    groupByFields
+      .filter(
+        (groupByField) =>
+          groupByField.fieldMetadata.objectMetadataId === flatObjectMetadata.id,
+      )
+      .forEach((groupByField) =>
+        validateFieldIsReadableInQueryOrThrow({
+          queryBuilder,
+          flatObjectMetadata,
+          fieldMetadataId: groupByField.fieldMetadata.id,
+          fieldName: groupByField.fieldMetadata.name,
+        }),
+      );
 
     const objectAlias = getObjectAlias(flatObjectMetadata);
 

@@ -21,7 +21,14 @@ type FieldInQuery = {
 // A filter or sort on a field answers questions about its value, so a role
 // may only filter or sort on fields it can read. timelineActivity.properties
 // holds the before/after values of every changed field, hidden ones
-// included, so no permission-checked query may filter or sort on it.
+// included, and linkedRecordCachedName the title of a linked note or task
+// the role may not see, so no permission-checked query may filter, sort or
+// group on either.
+const TIMELINE_ACTIVITY_UNFILTERABLE_FIELD_NAMES = [
+  'properties',
+  'linkedRecordCachedName',
+];
+
 export const isFieldReadableInQuery = ({
   queryBuilder,
   flatObjectMetadata,
@@ -35,7 +42,7 @@ export const isFieldReadableInQuery = ({
   const isTimelineActivityProperties =
     flatObjectMetadata.universalIdentifier ===
       STANDARD_OBJECTS.timelineActivity.universalIdentifier &&
-    fieldName === 'properties';
+    TIMELINE_ACTIVITY_UNFILTERABLE_FIELD_NAMES.includes(fieldName);
 
   const isHiddenFromRole =
     isDefined(fieldMetadataId) &&

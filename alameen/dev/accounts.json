@@ -25,6 +25,14 @@
       "locale": "en",
       "role": "role.salesperson"
     },
+    "outsider": {
+      "email": "outsider@alameen.dev",
+      "password": "outsider@alameen.dev",
+      "firstName": "وسيط",
+      "lastName": "من برّه",
+      "locale": "en",
+      "role": "role.outsider"
+    },
     "verify": {
       "email": "verify@alameen.dev",
       "password": "verify@alameen.dev",

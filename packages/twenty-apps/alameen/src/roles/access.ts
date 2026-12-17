@@ -1,13 +1,15 @@
 import { type STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { APP_OBJECTS, AREA, LISTING, PERSON, PERSON_B60, PERSON_B73, PROPERTY, VIEWING, WISH } from 'src/ids';
+import { APP_OBJECTS, AREA, LISTING, LISTING_B9, LISTING_B99, PERSON, PERSON_B60, PERSON_B73, PROPERTY, VIEWING, WISH } from 'src/ids';
 import { STANDARD } from 'src/make-it-ours/state';
 
-// #82: what each seat of the team may do, one row per object. Mohamed keeps Twenty's built-in Admin role, so he
-// has no seat here. Outreach and content become one more Seat later; typecheck then asks for their column in
-// every row.
-export type Seat = 'salesperson' | 'partner';
-export const SEATS: readonly Seat[] = ['salesperson', 'partner'];
+// #82: what each seat may do, one row per object. Mohamed keeps Twenty's built-in Admin role, so he has no seat
+// here. Outreach and content become one more Seat later; typecheck then asks for their column in every row.
+// #117: the inside team (Mohamed, the brother, Dad) sees everything; the outsider seat is for outside agents and
+// brokers Mohamed gives a login. It reads listings, properties and areas only, never who owns them, the bottom
+// price, the commission split or a deposit: the same things Vivia never says (src/vivia/sayable.ts).
+export type Seat = 'salesperson' | 'partner' | 'outsider';
+export const SEATS: readonly Seat[] = ['salesperson', 'partner', 'outsider'];
 
 // No seat trashes or destroys records in v1: only an Admin does.
 export type ObjectAccess = 'none' | 'read' | 'edit';
@@ -16,11 +18,12 @@ export type AppObjectKey = keyof typeof APP_OBJECTS;
 export type StandardObjectKey = keyof typeof STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS;
 export type SeatAccess = Record<Seat, ObjectAccess>;
 
-const both = (access: ObjectAccess): SeatAccess => ({ salesperson: access, partner: access });
+// The team's two seats get the same access; an outsider gets nothing unless the row says so.
+const both = (access: ObjectAccess, outsider: ObjectAccess = 'none'): SeatAccess => ({ salesperson: access, partner: access, outsider });
 
 export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
-  listing: both('edit'),
-  property: both('edit'),
+  listing: both('edit', 'read'),
+  property: both('edit', 'read'),
   wish: both('edit'),
   wishArea: both('edit'),
   match: both('edit'),
@@ -31,25 +34,25 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   jobRun: both('read'),
   // صحة الأقسام on اليوم: its stream needs read; the switch route writes (any signed-in member may flip, as may stop).
   opsSwitch: both('read'),
-  area: both('edit'),
+  area: both('edit', 'read'),
   media: both('edit'),
   listingQuestion: both('edit'),
   proposal: both('edit'),
   // Every file sent to a person, Vivia's and the outreach side's log: no record page either seat uses needs it.
   mediaSend: both('none'),
-  deal: { salesperson: 'none', partner: 'edit' },
-  dealPayment: { salesperson: 'none', partner: 'edit' },
-  dealVariable: { salesperson: 'none', partner: 'edit' },
+  deal: { salesperson: 'none', partner: 'edit', outsider: 'none' },
+  dealPayment: { salesperson: 'none', partner: 'edit', outsider: 'none' },
+  dealVariable: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   variable: both('read'),
   callVariable: both('read'),
   // الأحداث carries price changes. The queue reads the marks as the caller; only a seat that edits them may skip.
-  opsEvent: { salesperson: 'none', partner: 'read' },
-  decisionMark: { salesperson: 'read', partner: 'edit' },
+  opsEvent: { salesperson: 'none', partner: 'read', outsider: 'none' },
+  decisionMark: { salesperson: 'read', partner: 'edit', outsider: 'none' },
   // A buyer's request in a Facebook group is a lead he answers within two hours (B15); the groups are read-only.
   groupPost: both('edit'),
   group: both('read'),
   // The split agreed with a partner office is our fee.
-  listingShare: { salesperson: 'none', partner: 'edit' },
+  listingShare: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   // The market and the Facebook posts are Mohamed's.
   sighting: both('none'),
   post: both('none'),
@@ -92,6 +95,12 @@ export type FieldRef = { object: string; field: string };
 // merge job reads this list at run time.
 const PERSON_OBJECT = STANDARD.person.object;
 
+// The موثّق badge's fields on a listing (#114): our visit (time and photo), Mohamed's approval of it, and the end
+// date. All are private to Vivia, so a seat that sees only what Vivia may say restricts the whole list.
+export const TRUST_FIELDS: readonly FieldRef[] = (['visitPhoto', 'visitedAt', 'visitApprovedAt', 'visitApprovedFor', 'trustedUntil'] as const).map(
+  (name) => ({ object: LISTING.object, field: LISTING.field[name] }),
+);
+
 // Fields a seat can neither read nor write, on objects it can read. Twenty applies these everywhere it reads a
 // record for that role: select, filter, sort, group by and aggregate.
 export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
@@ -111,13 +120,33 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
     { object: PERSON_OBJECT, field: PERSON_B73.realtorSharePercent },
   ],
   partner: [],
+  // The owner's side of the money and our fee, as for the salesperson, plus a property's owners by name, its notes
+  // (they carry owners' phones) and which other offices list it. He reads no people at all, but a relation's id
+  // column (ownerId) answers a select, filter and group by unless the relation itself is hidden: grouping listings
+  // by owner would tell him which ones one owner holds.
+  outsider: [
+    { object: LISTING.object, field: LISTING.field.owner },
+    { object: LISTING.object, field: LISTING.field.sourcedBy },
+    { object: LISTING.object, field: LISTING.field.bottomPrice },
+    { object: LISTING.object, field: LISTING.field.netPriceToSeller },
+    { object: LISTING.object, field: LISTING.field.priceDropPlan },
+    { object: LISTING.object, field: LISTING.field.askingGapPercent },
+    { object: LISTING.object, field: LISTING.field.feePaperSignedAt },
+    { object: PROPERTY.object, field: PROPERTY.field.ourEstimate },
+    { object: PROPERTY.object, field: PROPERTY.field.ourEstimateAt },
+    { object: PROPERTY.object, field: PROPERTY.field.marketEstimate },
+    { object: PROPERTY.object, field: PROPERTY.field.marketStatus },
+    { object: PROPERTY.object, field: PROPERTY.field.notes },
+    // Who holds title and who else owns a share, typed as names.
+    { object: PROPERTY.object, field: PROPERTY.field.titleHolder },
+    { object: PROPERTY.object, field: PROPERTY.field.coOwners },
+    { object: AREA.object, field: AREA.field.medianPricePerM2 },
+    // The brother's drop zone (#99): files on their way to becoming media, which he reads none of.
+    { object: LISTING.object, field: LISTING_B99.postUpload },
+    // The موثّق badge (#114): Vivia keeps every part of it to herself.
+    ...TRUST_FIELDS,
+  ],
 };
-
-// The موثّق badge's fields on a listing (#114): our visit (time and photo), Mohamed's approval of it, and the end
-// date. All are private to Vivia, so a seat that sees only what Vivia may say restricts the whole list.
-export const TRUST_FIELDS: readonly FieldRef[] = (['visitPhoto', 'visitedAt', 'visitApprovedAt', 'visitApprovedFor', 'trustedUntil'] as const).map(
-  (name) => ({ object: LISTING.object, field: LISTING.field[name] }),
-);
 
 // Fields a seat may read but not write (#114): Mohamed's own approval of a visit photo, and the موثّق badge's end
 // date, which only the trust job writes. Twenty takes a field permission only as a restriction, so these rows set
@@ -130,7 +159,28 @@ const TRUST_READ_ONLY: readonly FieldRef[] = [
 export const READ_ONLY_FIELDS: Record<Seat, readonly FieldRef[]> = {
   salesperson: TRUST_READ_ONLY,
   partner: TRUST_READ_ONLY,
+  // The outsider can't read these at all (RESTRICTED_FIELDS), which already stops a write.
+  outsider: [],
 };
+
+// Fields the outsider may read that Vivia keeps to herself, or that look like money, each with why
+// (src/__tests__/manifest.spec.ts makes every other one restricted).
+export const OUTSIDER_MAY_SEE: readonly (FieldRef & { why: string })[] = [
+  { object: LISTING.object, field: LISTING.field.askingPrice, why: 'the price we quote to everyone' },
+  { object: LISTING.object, field: LISTING.field.downPaymentPercent, why: 'the payment terms we quote to everyone' },
+  { object: PROPERTY.object, field: PROPERTY.field.monthlyRent, why: 'the current rent, which we tell an investor buyer' },
+  { object: PROPERTY.object, field: PROPERTY.field.landShareM2, why: 'a land share in square metres, not money' },
+  { object: PROPERTY.object, field: PROPERTY.field.listings, why: "the property's listings, which he reads anyway" },
+  ...[LISTING, PROPERTY].flatMap(({ object, field }) => [
+    { object, field: field.createdBy, why: 'which of us typed it: he deals with us by name anyway' },
+    { object, field: field.updatedBy, why: 'which of us changed it last: he deals with us by name anyway' },
+  ]),
+  ...(['viviaReady', 'viviaMissing', 'viviaProgress'] as const).map((name) => ({
+    object: LISTING.object,
+    field: LISTING_B9[name],
+    why: "how complete the listing is for Vivia: no money and no owner, only what is missing",
+  })),
+];
 
 // Money-looking fields the salesperson may read, each with why (src/__tests__/manifest.spec.ts makes every
 // other one restricted).

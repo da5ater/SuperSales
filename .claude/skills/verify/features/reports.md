@@ -12,7 +12,9 @@ Steps live in `reports.mjs`.
   commission payments against the MONTHLY_TARGET setting (EGP a month) and the pace it needs by today; this month's
   live deals, their expected commission, booked and decided calls; and the target worked back into deals (at the
   average expected commission of a live deal), booked calls (at bookings per deal so far) and decided calls (at the
-  close rate). Empty setting: the collected line alone, with a hint to set it.
+  close rate). Empty setting: the collected line alone, with a hint to set it. Under it, شهر بشهر: one row per
+  Cairo month, newest first, back to the first month with a deal or a payment (at most 12): live deals agreed that
+  month, their expected commission, and commission collected that month.
 - `funnel` القمع: people per buyer stage and per seller stage (a bar each, in the select's order, empty
   stages left out), calls by outcome, all calls, viewings by status, viewings done, wishes per area and
   properties per area (bars biggest first, labelled by the area's name).
@@ -45,7 +47,8 @@ Steps live in `reports.mjs`.
 - **Funnel rates.** `reports-funnel-rates`: open القمع; the النسب widget's close-rate line and the first buyer step
   row (advanced/reached and the whole percent) are what the API's counts give by the same rules.
 - **Monthly target.** `reports-monthly-target`: sets MONTHLY_TARGET to 1,000,000, opens الفلوس; the headline is
-  this month's commission payments from the API over the same Cairo month and the deals row its live deals.
+  this month's commission payments from the API over the same Cairo month and the deals row its live deals; the
+  first row of شهر بشهر reads the same deals, their expected commission (after a deal-money run) and collected.
 - **Per post.** `reports-post-report`: a probe post with two leads on it (one from an ad, replied to, a viewing
   done and a live deal; one untouched, its post picked on the جه من بوست card of its العميل tab) reads 2 1 1 1
   tagged إعلان on القمع.

@@ -749,6 +749,17 @@ export const LOGIC_FUNCTION_B114 = {
   listingTrustProperty: uid('logicFunction.listingTrustProperty'),
 };
 
+// #148: الاتصالات, one card per outside account (Meta business, the Vivia profile, the AI model).
+export const LOGIC_FUNCTION_CONNECTIONS = {
+  status: uid('logicFunction.connections'),
+  aiConnect: uid('logicFunction.connectionsAi'),
+};
+export const CONNECTIONS_FRONT_COMPONENT = uid('frontComponent.connections');
+export const CONNECTIONS = {
+  page: uid('pageLayout.connections'),
+  tab: uid('pageLayout.connections.tab'),
+};
+
 // #82: every object the app defines, by name, so src/roles/access.ts must give each one a row per seat. Kept last:
 // it reads every object above.
 export const APP_OBJECTS = {
@@ -782,8 +793,9 @@ export const APP_OBJECTS = {
   opsSwitch: OPS_SWITCH,
 } as const;
 
-// #82: the two team roles (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.
+// #82, #117: the app's roles for people (src/roles), assigned to people by alameen/dev/seed.mjs through these ids.
 export const ROLE = {
   salesperson: uid('role.salesperson'),
   partner: uid('role.partner'),
+  outsider: uid('role.outsider'),
 };

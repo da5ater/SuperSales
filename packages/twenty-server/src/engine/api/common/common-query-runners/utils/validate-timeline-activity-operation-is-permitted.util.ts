@@ -21,8 +21,11 @@ const TIMELINE_ACTIVITY_READ_OPERATIONS = new Set<CommonQueryNames>([
 
 const PROPERTIES_FIELD_NAME = 'properties';
 
+const LINKED_RECORD_CACHED_NAME_FIELD_NAME = 'linkedRecordCachedName';
+
 const PROTECTED_FIELD_NAMES = [
   PROPERTIES_FIELD_NAME,
+  LINKED_RECORD_CACHED_NAME_FIELD_NAME,
   'name',
   'linkedObjectMetadataId',
 ];
@@ -57,7 +60,10 @@ export const validateTimelineActivityOperationIsPermittedOrThrow = ({
     return;
   }
 
-  const selectsProperties = isDefined(selectedFields?.[PROPERTIES_FIELD_NAME]);
+  // linkedRecordCachedName holds a linked note's or task's title.
+  const selectsProperties =
+    isDefined(selectedFields?.[PROPERTIES_FIELD_NAME]) ||
+    isDefined(selectedFields?.[LINKED_RECORD_CACHED_NAME_FIELD_NAME]);
   const setsProtectedField = [data]
     .flat()
     .some(

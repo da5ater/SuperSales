@@ -1,6 +1,7 @@
-// Steps for the team's roles (features/roles.md, #82): the agent (مندوب) and Dad (شريك) each signed in in their own
-// browser context, what their menu, record pages, the record API and the app's routes give them. A state is proved
-// after a reload or by the server's own answer, never by what the client cache shows.
+// Steps for the team's roles (features/roles.md, #82, #117): the agent (مندوب), the outside agent (وسيط من برّه)
+// and Dad (شريك) each signed in in their own browser context, what their menu, record pages, the record API and
+// the app's routes give them. A state is proved after a reload or by the server's own answer, never by what the
+// client cache shows.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,7 +26,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, route, removeEventsAbout, signIn } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const accounts = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours;
-  const made = { people: [], sightings: [], matches: [], bottomPrice: undefined };
+  const made = { people: [], sightings: [], matches: [], attachments: [], bottomPrice: undefined };
   const contexts = {};
 
   // A second signed-in user in a browser context of its own. Signed in means the password field is gone and the
@@ -93,6 +94,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const remove = async (plural, ids) => {
       if (ids.length) await gql(`mutation { delete${plural}(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
     };
+    await remove('Attachments', made.attachments);
     await remove('Matches', made.matches);
     await remove('Sightings', made.sightings);
     await remove('People', made.people);
@@ -104,6 +106,30 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     }
     await closeContexts();
   };
+
+  // Puts the probe bottom price on the sample listing once per run; removeProbes puts the old value back.
+  const setProbeBottomPrice = async () => {
+    if (made.bottomPrice !== undefined) return;
+    const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros currencyCode } } } } }`);
+    const original = listings.edges[0]?.node.bottomPrice;
+    made.bottomPrice = original?.amountMicros ? original : null;
+    await gql(`mutation { updateListing(id: "${SAMPLE_LISTING}", data: { bottomPrice: ${egp(PROBE_BOTTOM_PRICE)} }) { id } }`);
+  };
+  // The sample listing's owner as the Admin reads them: a name and a phone that must never reach an outsider.
+  const sampleOwner = async () => {
+    const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { owner { id name { firstName lastName } phones { primaryPhoneNumber } } } } } }`);
+    const owner = listings.edges[0]?.node.owner;
+    if (!owner?.phones?.primaryPhoneNumber) throw new Error(`the sample listing has no owner with a phone: ${JSON.stringify(owner)}`);
+    return { id: owner.id, name: `${owner.name.firstName} ${owner.name.lastName}`.trim(), phone: owner.phones.primaryPhoneNumber.replace(/\D/g, '') };
+  };
+  // The sample listing's property; Twenty refuses a filter on properties by their listings (one-to-many).
+  const sampleProperty = async () => {
+    const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { property { id name } } } } }`);
+    const property = listings.edges[0]?.node.property;
+    if (!property) throw new Error('the sample listing has no property');
+    return property;
+  };
+  const compact = (text) => text.replace(/[\s\u200e\u200f\u2066-\u2069-]/g, '');
 
   const steps = [
     {
@@ -125,10 +151,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'roles-agent-no-bottom-price',
       async run({ page }) {
-        const { listings } = await gql(`{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros currencyCode } } } } }`);
-        const original = listings.edges[0]?.node.bottomPrice;
-        made.bottomPrice = original?.amountMicros ? original : null;
-        await gql(`mutation { updateListing(id: "${SAMPLE_LISTING}", data: { bottomPrice: ${egp(PROBE_BOTTOM_PRICE)} }) { id } }`);
+        await setProbeBottomPrice();
         const agent = await pageOf(page, 'agent');
         await agent.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await agent.reload();
@@ -206,6 +229,60 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      // #214: files, note and task links and the record history are Twenty system objects, once read in full by every
+      // role; each row now follows the record it belongs to. A probe file on the sample deal (he can't read deals) and
+      // one on the sample listing (he can), then the deal's history and a global search.
+      name: 'roles-agent-linked-rows',
+      async run() {
+        const create = async (target) => (await gql(`mutation { createAttachment(data: {
+          name: ${JSON.stringify(`ملف صلاحيات تجربة ${run} ${target}`)}, ${target}: "${target === 'targetDealId' ? SAMPLE_DEAL : SAMPLE_LISTING}" }) { id } }`)).createAttachment.id;
+        const onDeal = await create('targetDealId');
+        const onListing = await create('targetListingId');
+        made.attachments.push(onDeal, onListing);
+        const ids = (data) => (data?.attachments?.edges ?? []).map((edge) => edge.node.id);
+        const probes = `{ attachments(filter: { id: { in: ${JSON.stringify([onDeal, onListing])} } }) { totalCount edges { node { id name } } } }`;
+        const admin = await asMember('verify', probes);
+        if (ids(admin.data).length !== 2) throw new Error(`the Admin should read both probe files: ${JSON.stringify(admin).slice(0, 300)}`);
+        const agent = await asMember('agent', probes);
+        if (agent.errors?.length) throw new Error(`the agent cannot read files at all: ${agent.errors.map((e) => e.message).join(' | ')}`);
+        if (JSON.stringify(ids(agent.data)) !== JSON.stringify([onListing]) || agent.data.attachments.totalCount !== 1) {
+          throw new Error(`the agent should read only the listing's file: ${JSON.stringify(agent.data).slice(0, 300)}`);
+        }
+        const underListing = await asMember('agent', `{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { attachments(first: 100) { edges { node { id } } } } } } }`);
+        const listingFiles = (underListing.data?.listings?.edges?.[0]?.node.attachments?.edges ?? []).map((edge) => edge.node.id);
+        if (!listingFiles.includes(onListing)) throw new Error(`the listing page's files leave out the probe for the agent: ${JSON.stringify(underListing).slice(0, 300)}`);
+        // A filter on the deal column is answered as if the deal had no files.
+        const byDeal = await asMember('agent', `{ attachments(filter: { targetDealId: { eq: "${SAMPLE_DEAL}" } }) { totalCount } }`);
+        if (!byDeal.errors?.length && byDeal.data?.attachments?.totalCount !== 0) throw new Error(`files filtered by the deal: ${JSON.stringify(byDeal.data)}`);
+        // He can neither rename nor trash the deal's file.
+        await asMember('agent', `mutation { updateAttachment(id: "${onDeal}", data: { name: "renamed by the agent" }) { id } }`);
+        await asMember('agent', `mutation { deleteAttachment(id: "${onDeal}") { id } }`);
+        const still = (await gql(`{ attachments(filter: { id: { eq: "${onDeal}" } }) { edges { node { name } } } }`)).attachments.edges[0]?.node;
+        if (!still || still.name === 'renamed by the agent') throw new Error(`the agent changed the deal's file: ${JSON.stringify(still)}`);
+
+        // The deal's history: the Admin has rows (the seed made the deal), the agent none, counted or listed.
+        const dealHistory = `{ timelineActivities(filter: { targetDealId: { eq: "${SAMPLE_DEAL}" } }, first: 50) { totalCount edges { node { id name linkedRecordCachedName } } } }`;
+        await untilServer('the sample deal\'s history (Admin)', async () => (await asMember('verify', dealHistory)).data?.timelineActivities?.totalCount ?? 0, (count) => count > 0);
+        const agentHistory = await asMember('agent', dealHistory);
+        if (agentHistory.errors?.length) throw new Error(`the agent's history read fails: ${agentHistory.errors.map((e) => e.message).join(' | ')}`);
+        if (agentHistory.data.timelineActivities.totalCount !== 0) throw new Error(`the agent reads the deal's history: ${JSON.stringify(agentHistory.data).slice(0, 300)}`);
+
+        // Global search: it works for him, finds the sample listing, and never names a record of an object he can't read.
+        const search = `{ search(searchInput: "عينة", limit: 50) { edges { node { objectNameSingular recordId label } } } }`;
+        const found = async (account) => {
+          const body = await asMember(account, search);
+          if (body.errors?.length) throw new Error(`search fails for ${account}: ${body.errors.map((e) => e.message).join(' | ')}`);
+          return body.data.search.edges.map((edge) => edge.node);
+        };
+        const adminFound = await found('verify');
+        if (!adminFound.some((node) => node.recordId === SAMPLE_DEAL)) throw new Error(`the Admin's search for عينة misses the sample deal: ${JSON.stringify(adminFound).slice(0, 300)}`);
+        const agentFound = await found('agent');
+        if (!agentFound.some((node) => node.recordId === SAMPLE_LISTING)) throw new Error(`the agent's search for عينة misses the sample listing: ${JSON.stringify(agentFound).slice(0, 300)}`);
+        const hidden = agentFound.filter((node) => ['deal', 'dealPayment', 'dealVariable', 'listingShare', 'sighting', 'post', 'postStat', 'opsEvent', 'mediaSend'].includes(node.objectNameSingular));
+        if (hidden.length) throw new Error(`the agent's search names records he cannot read: ${JSON.stringify(hidden).slice(0, 300)}`);
+      },
+    },
+    {
       // The routes run with the caller's role; each leaves out what that role can't read instead of failing. A seller probe's
       // follow-up (money from priceWanted, which the agent may not read) and a match on a sighting (which he may not
       // read at all), checked against the verify login (an Admin).
@@ -271,6 +348,118 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
           }
         }
         await shot(agent, 'roles-agent-no-settings');
+      },
+    },
+    {
+      // #117: an outside agent's login. His menu has the listings and none of our people or deals; the sample
+      // listing's page, after a reload, shows its asking price and never the bottom price or the owner.
+      name: 'roles-outsider-listing',
+      async run({ page }) {
+        await setProbeBottomPrice();
+        const owner = await sampleOwner();
+        const outsider = await pageOf(page, 'outsider');
+        await outsider.reload();
+        await signedIn(outsider);
+        try { await menuItem(outsider, 'العروض').first().waitFor({ state: 'visible', timeout: 15000 }); }
+        catch { throw new Error('the outsider\'s menu does not show العروض'); }
+        for (const label of ['الناس', 'الصفقات', 'المكالمات', 'المعاينات', 'الظهورات']) {
+          if (await menuItem(outsider, label).filter({ visible: true }).count()) throw new Error(`the outsider's menu shows ${label} after a reload`);
+        }
+        await shot(outsider, 'roles-outsider-menu');
+        await outsider.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
+        await outsider.reload();
+        await outsider.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
+        await outsider.getByText('السعر المطلوب').first().waitFor({ state: 'visible' });
+        const text = await outsider.locator('body').innerText();
+        const leaked = PROBE_TEXTS.find((probe) => text.includes(probe));
+        if (leaked) throw new Error(`the listing page shows the bottom price (${leaked}) to the outsider`);
+        if (compact(text).includes(owner.phone)) throw new Error('the listing page shows the owner\'s phone to the outsider');
+        if (text.includes(owner.name)) throw new Error(`the listing page shows the owner (${owner.name}) to the outsider`);
+        await shot(outsider, 'roles-outsider-listing');
+        await menuItem(outsider, 'العروض').first().click();
+        await outsider.waitForURL(/\/objects\/listings/);
+        await outsider.reload();
+        await outsider.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
+        const table = await outsider.locator('body').innerText();
+        if (table.includes(BOTTOM_PRICE)) throw new Error(`the listings table shows ${BOTTOM_PRICE} to the outsider`);
+        if (compact(table).includes(owner.phone) || table.includes(owner.name)) throw new Error('the listings table shows the owner to the outsider');
+        await shot(outsider, 'roles-outsider-listings');
+        // The listing's property: where who holds title and the notes live for the team.
+        const property = await sampleProperty();
+        await outsider.goto(`${FRONT}/object/property/${property.id}`);
+        await outsider.reload();
+        await outsider.getByText(property.name).first().waitFor({ state: 'visible' });
+        const propertyText = await outsider.locator('body').innerText();
+        if (compact(propertyText).includes(owner.phone) || propertyText.includes(owner.name)) throw new Error('the property page shows the owner to the outsider');
+        await shot(outsider, 'roles-outsider-property');
+      },
+    },
+    {
+      // What a CSV export, a shared link or any other client would read: the record API with his token. He reads
+      // the listing and its asking price; every read of the owner, the bottom price, the split or a payment is
+      // refused or empty, while the same query answers the Admin.
+      name: 'roles-outsider-api',
+      async run() {
+        await setProbeBottomPrice();
+        const owner = await sampleOwner();
+        const one = `filter: { id: { eq: "${SAMPLE_LISTING}" } }`;
+        const node = (data) => data?.listings?.edges?.[0]?.node;
+        const own = await asMember('outsider', `{ listings(${one}) { edges { node { id askingPrice { amountMicros } } } } }`);
+        if (own.errors?.length || !node(own.data)?.askingPrice) throw new Error(`the outsider cannot read the sample listing: ${JSON.stringify(own.errors ?? own.data).slice(0, 300)}`);
+        await expectNoValue('outsider', `{ listings(${one}) { edges { node { id bottomPrice { amountMicros } } } } }`, 'select bottomPrice', (d) => node(d)?.bottomPrice?.amountMicros);
+        await expectRefused('outsider', `{ listings(filter: { bottomPrice: { amountMicros: { gte: 0 } } }) { edges { node { id } } } }`, 'filter on bottomPrice');
+        await expectNoValue('outsider', `{ listings(orderBy: [{ bottomPrice: { amountMicros: AscNullsLast } }]) { edges { node { id } } } }`, 'sort on bottomPrice', (d) => d?.listings?.edges);
+        await expectNoValue('outsider', `{ listings(${one}) { edges { node { id owner { name { firstName } phones { primaryPhoneNumber } } } } } }`, 'listing.owner', (d) => node(d)?.owner);
+        // The relation's id column answers unless the relation is hidden: a group by owner would tell which listings one owner holds.
+        await expectRefused('outsider', `{ listings(filter: { ownerId: { eq: "${owner.id}" } }) { edges { node { id } } } }`, 'filter on ownerId');
+        // Every other field hidden from him, each read the way the Admin reads it.
+        const PROPERTY_OF = `filter: { id: { eq: "${(await sampleProperty()).id}" } }`;
+        for (const [plural, filter, selection, pick] of [
+          ['listings', one, 'ownerId', (n) => n.ownerId],
+          ['listings', one, 'sourcedById', (n) => n.sourcedById],
+          ['listings', one, 'netPriceToSeller { amountMicros }', (n) => n.netPriceToSeller?.amountMicros],
+          ['listings', one, 'priceDropPlan', (n) => n.priceDropPlan],
+          ['listings', one, 'askingGapPercent', (n) => n.askingGapPercent],
+          ['listings', one, 'feePaperSignedAt', (n) => n.feePaperSignedAt],
+          ['properties', PROPERTY_OF, 'titleHolder', (n) => n.titleHolder],
+          ['properties', PROPERTY_OF, 'coOwners', (n) => n.coOwners],
+          ['properties', PROPERTY_OF, 'ourEstimate { amountMicros }', (n) => n.ourEstimate?.amountMicros],
+          ['properties', PROPERTY_OF, 'ourEstimateAt', (n) => n.ourEstimateAt],
+          ['properties', PROPERTY_OF, 'marketEstimate { amountMicros }', (n) => n.marketEstimate?.amountMicros],
+          ['properties', PROPERTY_OF, 'marketStatus', (n) => n.marketStatus],
+          ['areas', '', 'medianPricePerM2 { amountMicros }', (n) => n.medianPricePerM2?.amountMicros],
+        ]) {
+          await expectNoValue('outsider', `{ ${plural}${filter ? `(${filter})` : ''} { edges { node { id ${selection} } } } }`, `${plural}.${selection}`,
+            (d) => d?.[plural]?.edges?.map((edge) => pick(edge.node)).find((value) => value !== null && value !== undefined));
+        }
+        // The record history keeps each change's before and after: the probe bottom price must not reach him there.
+        const history = `{ timelineActivities(filter: { targetListingId: { eq: "${SAMPLE_LISTING}" } }, first: 50) { edges { node { name properties } } } }`;
+        await untilServer('the bottom price change in the history (Admin)', async () => JSON.stringify((await asMember('verify', history)).data ?? {}).includes('"bottomPrice"'), (got) => got === true);
+        const outsiderHistory = await asMember('outsider', history);
+        if (JSON.stringify(outsiderHistory.data ?? {}).includes('"bottomPrice"') || JSON.stringify(outsiderHistory.data ?? {}).includes(owner.id)) {
+          throw new Error('the outsider\'s history of the listing shows the bottom price or the owner');
+        }
+        await expectNoValue('outsider', `{ people { edges { node { id phones { primaryPhoneNumber } } } } }`, 'people', (d) => d?.people?.edges);
+        await expectNoValue('outsider', `{ properties(${PROPERTY_OF}) { edges { node { id notes } } } }`, 'property notes', (d) => d?.properties?.edges?.find((e) => e.node.notes)?.node.notes);
+        await expectNoValue('outsider', `{ listingShares { edges { node { id sharePercent } } } }`, 'listing shares', (d) => d?.listingShares?.edges);
+        await expectNoValue('outsider', `{ deals { edges { node { id soldPrice { amountMicros } } } } }`, 'deals', (d) => d?.deals?.edges);
+        await expectNoValue('outsider', `{ dealPayments { edges { node { id amount { amountMicros } } } } }`, 'deal payments', (d) => d?.dealPayments?.edges);
+        // A search answers across objects: the owner's phone finds nothing for him.
+        const search = await asMember('outsider', `{ search(searchInput: "${owner.phone.slice(-8)}", limit: 20) { edges { node { objectNameSingular recordId } } } }`);
+        if (search.data?.search?.edges?.some((edge) => edge.node.objectNameSingular === 'person')) throw new Error('a search by the owner\'s phone finds a person for the outsider');
+      },
+    },
+    {
+      // #117: the inside team sees everything. The brother takes شريك (or Admin), never مندوب: Dad's seat reads the
+      // owner's phone and the bottom price.
+      name: 'roles-brother-sees-both',
+      async run() {
+        await setProbeBottomPrice();
+        const owner = await sampleOwner();
+        const body = await asMember('dad', `{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros } owner { phones { primaryPhoneNumber } } } } } }`);
+        const node = body.data?.listings?.edges?.[0]?.node;
+        if (Number(node?.bottomPrice?.amountMicros) !== PROBE_BOTTOM_PRICE * 1e6) throw new Error(`the شريك seat cannot read the bottom price: ${JSON.stringify(body).slice(0, 300)}`);
+        if (node?.owner?.phones?.primaryPhoneNumber?.replace(/\D/g, '') !== owner.phone) throw new Error(`the شريك seat cannot read the owner's phone: ${JSON.stringify(body).slice(0, 300)}`);
       },
     },
     {
