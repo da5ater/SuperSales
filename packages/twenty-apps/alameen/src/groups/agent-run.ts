@@ -19,7 +19,8 @@ type PendingPost = {
   group: { replyMode: ReplyMode } | null;
 };
 
-export const runGroupReply = async (api: Api, { now, limit = REPLY_LIMIT }: { now: Date; limit?: number }) => {
+export const runGroupReply = async (api: Api, { now, limit = REPLY_LIMIT, budgetMs = Infinity }: { now: Date; limit?: number; budgetMs?: number }) => {
+  const started = Date.now();
   const summary = { decided: 0, wouldSend: 0, skipped: 0, held: { hours: 0, cap: 0, gap: 0 }, apiCalls: 0 };
   const { groupPosts } = await api.gql<{ groupPosts: { edges: { node: PendingPost }[] } }>(
     `query { groupPosts(first: ${READ_LIMIT}, filter: { and: [{ label: { eq: REQUEST } }, { replyStatus: { eq: OPEN } }, { template: { is: NOT_NULL } }, { agentAction: { is: NULL } }] }, orderBy: [{ postedAt: AscNullsFirst }]) {
@@ -44,21 +45,22 @@ export const runGroupReply = async (api: Api, { now, limit = REPLY_LIMIT }: { no
   };
 
   for (const post of posts) {
-    if (summary.wouldSend >= limit) break;
+    // The rest wait for the next run: the first run after a deploy can skip a backlog of 200 stale posts one write each.
+    if (summary.wouldSend >= limit || Date.now() - started > budgetMs) break;
     const decision = decide(post, { replyMode: post.group?.replyMode ?? 'DM_ONLY' }, state, now);
     if ('hold' in decision) {
       if (decision.hold !== 'draft') summary.held[decision.hold as Exclude<HoldReason, 'draft'>]++;
       continue;
     }
-    // Guarded on the post still waiting for a reply; no "agentAction is empty" guard, because Twenty 2.9 builds an
-    // `is NULL` filter on an app object's update against the wrong table (see sort-run). The read above already
-    // left out the decided ones, and runs are five minutes apart.
+    // Guarded on the post still undecided, by its DATE_TIME agentAt (an `is NULL` on a TEXT field also matches ''
+    // and broke in sort-run; on a DATE_TIME it builds plain SQL, as publish-run's claim does), so two runs that
+    // overlap decide a post once.
     const written = await api.updateByValue(
       'GroupPost',
       'GroupPosts',
       [{ id: post.id, value: { agentAction: decision.action, agentReply: decision.reply, agentAt: now.toISOString() } }],
       (data) => data,
-      ', replyStatus: { eq: OPEN }',
+      ', replyStatus: { eq: OPEN }, agentAt: { is: NULL }',
     );
     if (!written) continue;
     summary.decided++;
@@ -76,13 +78,15 @@ export const PAUSE_REASON_MAX = 200;
 
 // The desktop watcher hit Facebook's checkpoint: turn the replies switch off, once. Reads the row's current
 // version first so setSwitch's guard passes; an already-off switch writes nothing.
-export const pauseReplies = async (api: Api, modules: readonly ModuleContract[], body: unknown, now: Date): Promise<{ ok: true; alreadyOff?: true } | { error: string }> => {
+export const pauseReplies = async (api: Api, modules: readonly ModuleContract[], body: unknown, now: Date, retried = false): Promise<{ ok: true; alreadyOff?: true } | { error: string }> => {
   const reason = (body as { reason?: unknown } | null)?.reason;
   if (typeof reason !== 'string' || !reason.trim() || reason.length > PAUSE_REASON_MAX) return { error: 'reason must be a text of at most 200 characters' };
   const id = switchId('groups', 'replies');
   const [row] = await api.readAll<{ off: boolean; version: string | null; deletedAt: string | null }>('opsSwitches', 'off version deletedAt', `{ id: { eq: "${id}" }, ${WITH_DELETED} }`);
   if (row && !row.deletedAt && row.off) return { ok: true, alreadyOff: true };
   const answer = await setSwitch(api, modules, { module: 'groups', key: 'replies', off: true, version: (row && !row.deletedAt ? row.version : null) || null }, `فيسبوك: ${reason.trim()}`, now);
-  if (!answer.ok) return { error: answer.reason };
-  return { ok: true };
+  if (answer.ok) return { ok: true };
+  // Someone flipped it between the read and the write: off is always the safe side, so read it again and try once more.
+  if (retried) return { error: answer.reason };
+  return pauseReplies(api, modules, body, now, true);
 };

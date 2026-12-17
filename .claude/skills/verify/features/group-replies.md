@@ -7,7 +7,7 @@ B15 slice 6 (#77, reshaped by #100): the reply agent decides, once per request p
 - `decide` the `group-reply` job (every five minutes) reads open request posts with a drafted reply and no decision, oldest first. A group's نرد إزاي picks the action: رسايل بس (the default) is a message (`WOULD_DM`), رد علني a comment (`WOULD_COMMENT`), متردش nothing (`SKIPPED`). The text it would send (`agentReply`) is the drafted reply with its WhatsApp G-code link, and `agentAt` is when it decided. Each post is decided once.
 - `guardrails` only between 9:00 and 21:00 Cairo time, at most 20 would-sends a Cairo day, one per run with a gap of 5 to 20 minutes after the last one, and a post older than 24 hours is skipped. A held post stays undecided for a later run.
 - `mark` each would-send waits on اليوم as رد الوكيل, its detail the template's score (صح n من m). صح marks it right; غلط is set on the post (تقييم الوكيل). A template has earned auto at 95% right over at least 30 marked; the detail says when it has.
-- `kill switch` ردود الجروبات on صحة الأقسام: off refuses the next group-reply run (`{ paused: 'ردود الجروبات' }`).
+- `kill switch` ردود الجروبات on صحة الأقسام: off refuses the next group-reply run (`{ paused: 'groups.replies' }`).
 - `checkpoint` when the desktop watcher meets Facebook's checkpoint, login or two-step page it calls `POST /s/group-replies-pause`, which turns ردود الجروبات off with فيسبوك as who changed it.
 
 ## How to get to it (user POV)

@@ -57,12 +57,13 @@ const ACTION_OF_MODE: Record<ReplyMode, AgentAction> = { DM_ONLY: 'WOULD_DM', PU
 // A post older than maxAgeHours is SKIPPED, not held: a held post would be looked at again by every run, and a reply
 // to a day-old request has lost its race anyway. That check comes before the hours, so stale posts clear at night too.
 export const decide = (post: AgentPost, group: { replyMode: ReplyMode }, state: AgentState, now: Date): Decision => {
-  const reply = post.draftReply?.trim();
+  const reply = post.draftReply?.trim() ?? '';
+  // Age first: a post whose draft someone cleared would otherwise be held, and read first, by every run for ever.
+  const ageMs = now.getTime() - new Date(post.postedAt ?? post.createdAt).getTime();
+  if (ageMs > REPLY_RULES.maxAgeHours * 3_600_000) return { action: 'SKIPPED', reply };
   if (!reply) return { hold: 'draft' };
   const action = ACTION_OF_MODE[group.replyMode] ?? 'WOULD_DM';
   if (action === 'SKIPPED') return { action, reply };
-  const ageMs = now.getTime() - new Date(post.postedAt ?? post.createdAt).getTime();
-  if (ageMs > REPLY_RULES.maxAgeHours * 3_600_000) return { action: 'SKIPPED', reply };
   const hour = cairoHour(now);
   if (hour < REPLY_RULES.startHour || hour >= REPLY_RULES.endHour) return { hold: 'hours' };
   if (state.sentToday >= REPLY_RULES.dailyCap) return { hold: 'cap' };

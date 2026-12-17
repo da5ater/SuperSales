@@ -69,6 +69,10 @@ describe('decide', () => {
   it('does not decide a post with no draft', () => {
     expect(decide({ ...FRESH, draftReply: null }, { replyMode: 'DM_ONLY' }, EMPTY, NOON)).toEqual({ hold: 'draft' });
   });
+
+  it('skips an old post with no draft, so it is not held and read by every run for ever', () => {
+    expect(decide({ ...FRESH, draftReply: '', postedAt: '2026-12-13T09:00:00Z' }, { replyMode: 'DM_ONLY' }, EMPTY, NOON)).toEqual({ action: 'SKIPPED', reply: '' });
+  });
 });
 
 describe('templateScores', () => {
@@ -192,6 +196,22 @@ describe('POST /s/group-replies-pause', () => {
     const { api, gql } = pauseApi({ off: false, version: '11111111-1111-4111-8111-111111111111', deletedAt: null });
     expect(await pauseReplies(api, MODULES, { reason: 'login' }, NOON)).toEqual({ ok: true });
     expect(gql.mock.calls[0][0]).toContain('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('reads the switch again and retries once when it changed under it', async () => {
+    const rows = [{ off: false, version: '11111111-1111-4111-8111-111111111111', deletedAt: null }, { off: false, version: '22222222-2222-4222-8222-222222222222', deletedAt: null }];
+    let read = 0;
+    let flips = 0;
+    const gql = vi.fn(async (query: string) => (query.includes('updateOpsSwitches') ? { updateOpsSwitches: flips++ === 0 ? [] : [{ id: 'x' }] } : {}));
+    const api = { gql, readAll: vi.fn(async () => [rows[Math.min(read++ >> 1, 1)]]), createMany: vi.fn(async () => 1) } as unknown as ReturnType<typeof createApi>;
+    expect(await pauseReplies(api, MODULES, { reason: 'checkpoint' }, NOON)).toEqual({ ok: true });
+    expect(flips).toBe(2);
+  });
+
+  it('gives up with the reason after one retry', async () => {
+    const gql = vi.fn(async (query: string) => (query.includes('updateOpsSwitches') ? { updateOpsSwitches: [] } : {}));
+    const api = { gql, readAll: vi.fn(async () => [{ off: false, version: '11111111-1111-4111-8111-111111111111', deletedAt: null }]), createMany: vi.fn(async () => 1) } as unknown as ReturnType<typeof createApi>;
+    expect(await pauseReplies(api, MODULES, { reason: 'checkpoint' }, NOON)).toHaveProperty('error');
   });
 });
 

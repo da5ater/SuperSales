@@ -148,6 +148,15 @@ describe('group watcher', () => {
     assert.match(stderr, /could not pause the group replies/);
   });
 
+  test('a pause the route refuses with 200 and { error } is logged as failed too', async () => {
+    facebook.setMode('checkpoint');
+    twenty.failPauses('refuse');
+    const { code, stderr } = await runWatcher(environment());
+
+    assert.equal(code, 3);
+    assert.match(stderr, /could not pause the group replies/);
+  });
+
   test('a stop request after group 1 ends the run STOPPED without opening group 2', async () => {
     twenty.stopWhen((data) => data.step?.includes('(1/2)'));
     const { code, summary } = await runWatcher(environment());

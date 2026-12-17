@@ -134,7 +134,7 @@ export const groupWatcherSteps = ({ SERVER, DEV }) => {
           const replies = await repliesSwitch();
           if (!replies.off || !String(replies.changedBy ?? '').includes('فيسبوك')) throw new Error(`after the checkpoint ردود الجروبات reads ${JSON.stringify(replies)}`);
           const refused = await runJob('group-reply');
-          if (refused?.paused !== 'ردود الجروبات') throw new Error(`group-reply after the checkpoint answered ${JSON.stringify(refused)}`);
+          if (refused?.paused !== 'groups.replies') throw new Error(`group-reply after the checkpoint answered ${JSON.stringify(refused)}`);
         },
       },
       {

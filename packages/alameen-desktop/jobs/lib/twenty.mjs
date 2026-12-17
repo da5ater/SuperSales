@@ -79,7 +79,12 @@ export const createTwentyClient = ({ serverUrl, apiKey, maxGroups }) => {
   const pauseReplies = async (reason) => {
     const response = await fetch(`${serverUrl}/s/group-replies-pause`, { method: 'POST', headers, body: JSON.stringify({ reason }) });
     const text = await response.text();
-    if (!response.ok) throw new Error(`POST /s/group-replies-pause ${response.status}: ${text}`);
+    let body = null;
+    try {
+      body = JSON.parse(text);
+    } catch {}
+    // The route answers a refusal (the switch changed under it, no such switch) with 200 and { error }.
+    if (!response.ok || !body || body.error) throw new Error(`POST /s/group-replies-pause ${response.status}: ${text}`);
   };
 
   return { gql, watchedGroups, sendPosts, pauseReplies };

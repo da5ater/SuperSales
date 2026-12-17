@@ -135,7 +135,7 @@ export const groupRepliesSteps = ({ SERVER, DEV }) => {
           await route('/group-posts', { group: { link: dmLink }, posts: [{ postId: postId('late'), text: REQUESTS[7].text }] });
           await runJob('group-sort', { limit: 200 });
           const refused = await replyRun();
-          if (refused?.paused !== 'ردود الجروبات') throw new Error(`group-reply with the switch off answered ${JSON.stringify(refused)}`);
+          if (refused?.paused !== 'groups.replies') throw new Error(`group-reply with the switch off answered ${JSON.stringify(refused)}`);
           const late = (await ourPosts()).find((p) => p.postId === postId('late'));
           if (late.agentAction) throw new Error(`the switch was off and the late post was decided: ${late.agentAction}`);
           await setReplies(false);

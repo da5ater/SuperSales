@@ -25,7 +25,7 @@ were tried and every one was unavailable. A group whose page fails to load or wh
 counted as `failed`; the run goes on and ends FAILED with exit 1 at the end.
 
 **Checkpoint pauses the group replies.** When the run ends on a checkpoint, two-step or login page, the watcher first
-calls `POST /s/group-replies-pause` with `{ reason }` (`checkpoint`, `login` or `two-step`), which turns off the
+calls `POST /s/group-replies-pause` with `{ reason }` (`checkpoint`, which also covers the two-step page, or `login`), which turns off the
 `groups.replies` kill switch on صحة الأقسام so the reply agent (`group-reply`, shadow mode) stops until a person turns
 it back on. A call that fails is logged and never changes the exit code. The all-groups-unavailable end does not call it.
 

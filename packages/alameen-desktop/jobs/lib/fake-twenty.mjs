@@ -38,6 +38,7 @@ export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
     }
     if (pathname === '/s/group-replies-pause') {
       pauses.push(body);
+      if (state.failPauses === 'refuse') return reply(200, { error: 'حد غيّر المفتاح ده قبلك' });
       if (state.failPauses) return reply(500, { error: 'boom' });
       return reply(200, { ok: true });
     }
@@ -65,8 +66,9 @@ export const startFakeTwenty = async ({ groups, apiKey = 'test-key' }) => {
     groupQueries,
     // Answers 500 to every /s/group-posts call for this group link.
     failIngestFor: (link) => state.failIngestFor.add(link),
-    failPauses: () => {
-      state.failPauses = true;
+    // 'refuse' answers 200 with { error }, the way the route refuses; anything else is a 500.
+    failPauses: (how = 'crash') => {
+      state.failPauses = how;
     },
     // Called with each jobRun update's data; once it returns true every answer carries stopRequestedAt.
     stopWhen: (predicate) => {
