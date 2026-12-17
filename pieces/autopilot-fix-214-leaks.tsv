@@ -7,3 +7,4 @@
 2026-12-17T13:00:24Z	autopilot-fix-214-leaks	build	end		cloud	claude-code		
 2026-12-17T13:00:28Z	autopilot-fix-214-leaks	review	start		cloud	claude-code		
 2026-12-17T13:00:31Z	autopilot-fix-214-leaks	verify	start		cloud	claude-code		
+2026-12-17T13:01:32Z	autopilot-fix-214-leaks	handoff	skip		cloud	claude-code		full send run 3: no handoff page (root's grant)
