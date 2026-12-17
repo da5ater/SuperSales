@@ -1,3 +1,4 @@
 2026-12-17T17:55:31Z	autopilot-dockerd-stale-pid	intake	point		cloud	claude-code		kind=upkeep
 2026-12-17T17:55:38Z	autopilot-dockerd-stale-pid	build	start		cloud	claude-code		
 2026-12-17T17:55:42Z	autopilot-dockerd-stale-pid	build	end		cloud	claude-code		
+2026-12-17T17:55:46Z	autopilot-dockerd-stale-pid	ready	point		cloud	claude-code		
