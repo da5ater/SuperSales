@@ -113,7 +113,11 @@ elif command -v claude >/dev/null; then
   IP=~/.claude/plugins/installed_plugins.json; KM=~/.claude/plugins/known_marketplaces.json; pl=0; before=$SECTION_GAPS
   for id in $(jq -r '.enabledPlugins|to_entries[]|select(.value)|.key' <<<"$want"); do
     if [ -f "$IP" ] && jq -e --arg i "$id" '.plugins[$i]' "$IP" >/dev/null 2>&1; then
-      p="$(jq -r --arg i "$id" '.plugins[$i][0].installPath' "$IP")"; if [ -d "$p" ]; then pl=$((pl+1)); else stale "plugin $id installed but its folder is gone: $p"; fi
+      p="$(jq -r --arg i "$id" '.plugins[$i][0].installPath' "$IP")"
+      # A plugin from a local directory marketplace is read from that folder, so its cache path can be absent.
+      mk="${id#*@}"; dp="$(jq -r --arg m "$mk" '.[$m].source | select(.source=="directory") | .path // empty' "$KM" 2>/dev/null)"
+      [ -n "$dp" ] && [ -d "$dp/plugins/${id%@*}" ] && p="$dp/plugins/${id%@*}"
+      if [ -d "$p" ]; then pl=$((pl+1)); else stale "plugin $id installed but its folder is gone: $p"; fi
     else miss "plugin $id not installed (run plugins.sh)"; fi; done
   for m in $(jq -r '.extraKnownMarketplaces|keys[]' <<<"$want"); do
     exp="$(jq -r --arg n "$m" '.extraKnownMarketplaces[$n].source|if .source=="github" then .repo else .path end' <<<"$want")"

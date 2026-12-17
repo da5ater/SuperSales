@@ -1,11 +1,11 @@
-id b79f2a2
+id ca96d0f
 project alameen
-block	AGENTS.md	4b42d5595b903f1413a48087f29685719335390ce1d2a1a91b2e9ccaae07848e
+block	AGENTS.md	347a6c6c4bd759f9a684e7df9c48036becf272c5ed4bc1851981f004a40c6d5f
 block	.claude/CLAUDE.md	f8984a63f76604ba4122cf5e8fbc2aaa7701c4af8c5548ec8791387a114d0cfc
 link	.agents/skills	../.claude/skills
 file	.claude/baseline/bin/project-home.mjs	32bf5a2f876ed65cd1f42bea54ea5ad2c01f232497fd9c7839e0e839364b19ca
 file	.claude/baseline/core-skills.txt	dc94455b8283586ac13472de96ffeda91873d3b889f9e594f64c5dc3684363ac
-file	.claude/baseline/doctor.sh	e1c3055ce581be74a7252287c2592ef102795ffd36fe090d7d66008f28bf0519
+file	.claude/baseline/doctor.sh	7ee50bb5ad57e1a21fa1ce7f86322ae4b53100e5d56849e0bb81fbd2c73883fe
 file	.claude/baseline/home-links.sh	dafa7c4154fb2a179743bb4d01ef47767d977b52649f60de89e9d889153ec7b4
 file	.claude/baseline/playbooks/autopilot.md	2367f4131ad782a40ab12f09042b06159abeec7e6370f1689cc049d95f35df37
 file	.claude/baseline/playbooks/environments.md	459b339d5045aebce3f7e557cadbdcbc9a8ea1da09efc1ab261f6fff729a622a
