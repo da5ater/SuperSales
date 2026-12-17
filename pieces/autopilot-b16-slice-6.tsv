@@ -5,3 +5,4 @@
 2026-12-17T17:45:09Z	autopilot-b16-slice-6	build	end		cloud	claude-code		
 2026-12-17T17:45:13Z	autopilot-b16-slice-6	review	start		cloud	claude-code		
 2026-12-17T17:46:17Z	autopilot-b16-slice-6	review	end		cloud	claude-code		
+2026-12-17T17:46:26Z	autopilot-b16-slice-6	fix	start	f1	cloud	claude-code		midnight flake in today-viewings-deals probe
