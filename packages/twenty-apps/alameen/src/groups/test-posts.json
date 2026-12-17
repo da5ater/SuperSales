@@ -260,72 +260,184 @@
  {
   "postId": "990000000019",
   "text": "شقة للبيع ١٢٠ متر في وسط البلد تشطيب سوبر لوكس الدور التالت بسعر مليون و٨٠٠ ألف من المالك للتواصل 01099990012",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "APARTMENT",
+   "areaName": "وسط البلد - دسوق (عينة)",
+   "price": 1800000,
+   "priceUnit": "TOTAL",
+   "sizeM2": 120
+  }
  },
  {
   "postId": "990000000020",
   "text": "للإيجار شقة مفروشة في المنشية ٣ غرف ٤٠٠٠ جنيه في الشهر",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "RENT",
+   "propertyType": "APARTMENT",
+   "areaName": "المنشية",
+   "price": 4000,
+   "priceUnit": "TOTAL",
+   "sizeM2": null
+  }
  },
  {
   "postId": "990000000021",
   "text": "أرض زراعية للبيع ٢ فدان في شباس على الطريق، السعر قابل للتفاوض",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "AGRICULTURAL_LAND",
+   "areaName": "شباس",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": 8400
+  }
  },
  {
   "postId": "990000000022",
   "text": "بيت دورين للبيع في سيدي سالم مساحة ١٥٠م بسعر لقطة",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "HOUSE",
+   "areaName": "سيدي سالم",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": 150
+  }
  },
  {
   "postId": "990000000023",
   "text": "محل للإيجار في شارع الجيش واجهة ٦ متر بدون عمولة",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "RENT",
+   "propertyType": "SHOP",
+   "areaName": "شارع الجيش - دسوق (عينة)",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": null
+  }
  },
  {
   "postId": "990000000024",
   "text": "عمارة للبيع ٥ أدوار في كفر الشيخ تصلح عيادات أو مدرسة، للجادين فقط",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "BUILDING",
+   "areaName": "كفر الشيخ",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": null
+  }
  },
  {
   "postId": "990000000025",
   "text": "شقة تمليك متاحة فورًا في الشيخ حسن ١٣٠ متر مقدم ٢٠٠ ألف والباقي تقسيط",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "APARTMENT",
+   "areaName": "الشيخ حسن",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": 130
+  }
  },
  {
   "postId": "990000000026",
   "text": "عايز أبيع شقتي في وسط البلد ١٠٠ متر الدور الرابع من غير أسانسير",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "APARTMENT",
+   "areaName": "وسط البلد - دسوق (عينة)",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": 100
+  }
  },
  {
   "postId": "990000000027",
   "text": "أرض مباني للبيع ٢٠٠ متر داخل الكردون في مطوبس",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "BUILDING_LAND",
+   "areaName": "مطوبس",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": 200
+  }
  },
  {
   "postId": "990000000028",
   "text": "روف للإيجار في دسوق مناسب لشاب أو عروسين ٢٥٠٠ في الشهر",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "RENT",
+   "propertyType": "APARTMENT",
+   "areaName": null,
+   "price": 2500,
+   "priceUnit": "TOTAL",
+   "sizeM2": null
+  }
  },
  {
   "postId": "990000000029",
   "text": "فرصة: شقة ١٦٠ متر على النيل في دسوق للبيع كاش ٢ مليون ونص",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "APARTMENT",
+   "areaName": null,
+   "price": 2500000,
+   "priceUnit": "TOTAL",
+   "sizeM2": 160
+  }
  },
  {
   "postId": "990000000030",
   "text": "مخزن للإيجار ١٠٠ متر في المنشية يصلح لأي نشاط",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "RENT",
+   "propertyType": "SHOP",
+   "areaName": "المنشية",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": 100
+  }
  },
  {
   "postId": "990000000031",
   "text": "هبيع بيت قديم على مساحة ٣ قيراط في شباس للجادين",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "HOUSE",
+   "areaName": "شباس",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": 525
+  }
  },
  {
   "postId": "990000000032",
   "text": "دوبلكس للبيع في كفر الشيخ تشطيب ألترا سوبر لوكس استلام فوري",
-  "label": "LISTING"
+  "label": "LISTING",
+  "offer": {
+   "dealType": "SALE",
+   "propertyType": "APARTMENT",
+   "areaName": "كفر الشيخ",
+   "price": null,
+   "priceUnit": "TOTAL",
+   "sizeM2": null
+  }
  },
  {
   "postId": "990000000033",

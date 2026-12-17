@@ -1,7 +1,7 @@
 import { defineObject, FieldType, NumberDataType } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, manyToOne, nullable, options } from 'src/fields';
-import { GROUP, GROUP_POST, WISH, WISH_B15 } from 'src/ids';
+import { GROUP, GROUP_POST, SIGHTING, SIGHTING_B15, WISH, WISH_B15 } from 'src/ids';
 
 const F = GROUP_POST.field;
 
@@ -60,6 +60,8 @@ export default defineObject({
     nullable(F.sortedBy, 'sortedBy', FieldType.TEXT, 'اتفرز بإيه', 'IconRobot', 'rules: القواعد المحلية، llm: الموديل'),
     nullable(F.sortedAt, 'sortedAt', FieldType.DATE_TIME, 'اتفرز إمتى', 'IconClock'),
     manyToOne(F.wish, 'wish', 'الطلب', 'IconHeartSearch', { object: WISH.object, field: WISH_B15.groupPosts }),
+    // A listing post's Sighting; the same text posted in another group links to the same one.
+    manyToOne(F.sighting, 'sighting', 'الظهور', 'IconEye', { object: SIGHTING.object, field: SIGHTING_B15.groupPosts }),
     {
       universalIdentifier: F.template,
       name: 'template',

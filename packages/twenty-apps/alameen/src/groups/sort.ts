@@ -22,12 +22,30 @@ export type WishFields = {
   sizeM2: number | null;
 };
 
+export type PriceUnit = 'TOTAL' | 'PER_M2' | 'PER_QIRAT';
+export const PRICE_UNITS: readonly PriceUnit[] = ['TOTAL', 'PER_M2', 'PER_QIRAT'];
+
+// What a listing post offers, in the Sighting's own terms. A type or an area only when the post names exactly one:
+// a guess would match buyers the post does not serve. Money in whole EGP (a month's rent for RENT), per priceUnit.
+export type OfferFields = {
+  dealType: 'SALE' | 'RENT';
+  propertyType: PropertyType | null;
+  // The name of one of our Area records, exactly as the sorter was given it.
+  areaName: string | null;
+  price: number | null;
+  priceUnit: PriceUnit;
+  // Whole square metres, 30 or more.
+  sizeM2: number | null;
+};
+
 export type Sorted = {
   label: PostLabel;
   // The poster asks for a broker or an office number rather than a property.
   wantsBroker: boolean;
   // Only for a REQUEST that names something to look for; null otherwise.
   wish: WishFields | null;
+  // Only for a LISTING; null otherwise, or when the sorter read nothing from it (the post still becomes a Sighting).
+  offer: OfferFields | null;
 };
 
 // `id` is what the post's sortedBy records: `rules`, or `llm:<model>`.
@@ -82,6 +100,32 @@ const parseWish = (raw: unknown, areaNames: readonly string[] | null): WishField
   };
 };
 
+// Under 30 m² is a frontage or a room, not the property's size.
+export const MIN_SIZE_M2 = 30;
+export const sizeOrNull = (value: number | null): number | null => (value === null || value < MIN_SIZE_M2 || value > 10_000_000 ? null : Math.round(value));
+
+const parseOffer = (raw: unknown, areaNames: readonly string[] | null): OfferFields | null => {
+  if (raw === null || raw === undefined) return null;
+  if (!isRecord(raw)) return fail('offer is not an object');
+  const dealType = raw.dealType ?? 'SALE';
+  if (dealType !== 'SALE' && dealType !== 'RENT') return fail(`offer dealType is ${JSON.stringify(dealType)}`);
+  const priceUnit = raw.priceUnit ?? 'TOTAL';
+  if (!PRICE_UNITS.includes(priceUnit as PriceUnit)) return fail(`priceUnit is ${JSON.stringify(priceUnit)}`);
+  const type = raw.propertyType ?? null;
+  if (type !== null && typeof type !== 'string') return fail('propertyType is not a string');
+  const area = raw.areaName ?? null;
+  if (area !== null && typeof area !== 'string') return fail('areaName is not a string');
+  // A type or an area the app does not know is dropped, as in a wish.
+  return {
+    dealType,
+    propertyType: PROPERTY_TYPE_KEYS.includes(type as PropertyType) ? (type as PropertyType) : null,
+    areaName: area !== null && (!areaNames || areaNames.includes(area)) ? area : null,
+    price: budgetRange(null, amount(raw.price, 'price')).budgetMax,
+    priceUnit: priceUnit as PriceUnit,
+    sizeM2: sizeOrNull(amount(raw.sizeM2, 'sizeM2')),
+  };
+};
+
 // Validates whatever a model answered (JSON text or an object). Bad JSON, an unknown label or a field of the
 // wrong kind throws: the sort job leaves that post unsorted and counts it. `areaNames`, when given, keeps only
 // names of our own areas.
@@ -99,5 +143,10 @@ export const parseSorted = (raw: unknown, areaNames: readonly string[] | null = 
   const label = value.label as PostLabel;
   const wantsBroker = value.wantsBroker ?? false;
   if (typeof wantsBroker !== 'boolean') return fail('wantsBroker is not a boolean');
-  return { label, wantsBroker, wish: label === 'REQUEST' ? parseWish(value.wish, areaNames) : null };
+  return {
+    label,
+    wantsBroker,
+    wish: label === 'REQUEST' ? parseWish(value.wish, areaNames) : null,
+    offer: label === 'LISTING' ? parseOffer(value.offer, areaNames) : null,
+  };
 };

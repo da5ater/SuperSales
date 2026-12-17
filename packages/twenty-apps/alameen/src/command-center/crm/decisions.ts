@@ -134,12 +134,13 @@ type MatchRow = {
   updatedAt: string;
   buyer: { name: FullName } | null;
   listing: { id: string; name: string | null; askingPrice: Money } | null;
-  sighting: { id: string; name: string | null; price: Money; priceUnit: PriceUnit; property: { sizeM2: number | null } | null } | null;
+  sighting: { id: string; name: string | null; price: Money; priceUnit: PriceUnit; sizeM2: number | null; property: { sizeM2: number | null } | null } | null;
 };
 
 // A sighting's price as a whole price (a per-metre price needs the size); another currency has no amount.
 const sightingPrice = (sighting: NonNullable<MatchRow['sighting']>): Price => {
-  const total = sightingTotal(amount(sighting.price), sighting.priceUnit, sighting.property?.sizeM2 ?? null);
+  // The Property's size wins; a group's sighting with no Property carries the post's (B15 slice 4).
+  const total = sightingTotal(amount(sighting.price), sighting.priceUnit, sighting.property?.sizeM2 ?? sighting.sizeM2);
   return total === FOREIGN ? { amount: null, currency: sighting.price?.currencyCode ?? null } : { amount: total, currency: 'EGP' };
 };
 
@@ -148,7 +149,7 @@ const MATCH_FIELDS = `id fit createdAt updatedAt buyer { ${NAME} } listing { id 
 // The read runs with the caller's role: one that can't read sightings (the مندوب, #82) gets the listing matches.
 const readMatchRows = async (api: Api): Promise<MatchRow[]> => {
   try {
-    return await api.readAll<MatchRow>('matches', `${MATCH_FIELDS} sighting { id name price ${MONEY} priceUnit property { sizeM2 } }`, '{ status: { eq: NEW } }');
+    return await api.readAll<MatchRow>('matches', `${MATCH_FIELDS} sighting { id name price ${MONEY} priceUnit sizeM2 property { sizeM2 } }`, '{ status: { eq: NEW } }');
   } catch (error) {
     if (!isPermissionDenied(error)) throw error;
     return (await api.readAll<MatchRow>('matches', MATCH_FIELDS, '{ status: { eq: NEW } }')).map((match) => ({ ...match, sighting: null }));

@@ -17,7 +17,9 @@ const handler = async () => {
     api.readAll<{ dealType: DealType; source: string; priceUnit: PriceUnit; price: Money } & OnProperty>(
       'sightings',
       'dealType source propertyId priceUnit price { amountMicros currencyCode } property { areaId sizeM2 }',
-      `{ seenAt: { gte: "${since}" } }`,
+      // Only sightings on a Property: a group's propertyless sighting waits for #80's weighted estimate, and would
+      // otherwise swamp skippedSightings.
+      `{ seenAt: { gte: "${since}" }, propertyId: { is: NOT_NULL } }`,
     ),
     api.readAll<{ dealType: DealType; stage: string; soldPrice: Money } & OnProperty>(
       'deals',
