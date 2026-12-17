@@ -84,6 +84,9 @@ type Tab = {
 
 // Default fields Twenty adds to every object that the UI never shows (system columns and the
 // morph relations behind the Timeline, Files, Notes and Tasks tabs, whose tab titles Twenty translates).
+// Twenty's system fields: an installed workspace refuses any change to their description, so they carry none.
+const SYSTEM_DEFAULT_FIELDS = new Set(['createdAt', 'updatedAt', 'deletedAt', 'createdBy', 'updatedBy']);
+
 const HIDDEN_DEFAULT_FIELDS = new Set([
   'id',
   'position',
@@ -198,7 +201,7 @@ describe('alameen manifest', () => {
 
     for (const object of manifest.objects) {
       for (const field of object.fields) {
-        if (HIDDEN_DEFAULT_FIELDS.has(field.name)) continue;
+        if (HIDDEN_DEFAULT_FIELDS.has(field.name) || SYSTEM_DEFAULT_FIELDS.has(field.name)) continue;
         check(`${object.nameSingular}.${field.name}`, field.description);
       }
     }

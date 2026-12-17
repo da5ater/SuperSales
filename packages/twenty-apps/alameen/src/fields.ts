@@ -9,14 +9,14 @@ type DefaultFieldIds = Record<
 >;
 
 // Twenty's default fields with Arabic labels. Type, nullability and default match what the SDK
-// would add (twenty-sdk get-default-object-fields), so only the label differs.
+// would add (twenty-sdk get-default-object-fields), so only the label differs. No description: Twenty makes these
+// system fields and refuses to change their description once installed, so an upgrade adding one fails.
 export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
   {
     universalIdentifier: ids.createdAt,
     name: 'createdAt',
     type: FieldType.DATE_TIME,
     label: 'تاريخ التسجيل',
-    description: 'اليوم والوقت اللي السجل اتعمل فيهم، بيتسجل لوحده. مثال: ١٥ ديسمبر ٢٠٢٦ ١٠:٣٠ ص',
     icon: 'IconCalendar',
     isNullable: false,
     defaultValue: 'now',
@@ -26,7 +26,6 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'updatedAt',
     type: FieldType.DATE_TIME,
     label: 'آخر تعديل',
-    description: 'آخر مرة السجل اتعدل فيها، بتتسجل لوحدها. مثال: ١٦ ديسمبر ٢٠٢٦ ٣:٠٠ م',
     icon: 'IconCalendarClock',
     isNullable: false,
     defaultValue: 'now',
@@ -36,7 +35,6 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'deletedAt',
     type: FieldType.DATE_TIME,
     label: 'تاريخ الحذف',
-    description: 'اليوم اللي السجل اتحذف فيه (فاضي لو لسه موجود). مثال: ١٧ ديسمبر ٢٠٢٦',
     icon: 'IconCalendarClock',
     isNullable: true,
     defaultValue: null,
@@ -46,7 +44,6 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'createdBy',
     type: FieldType.ACTOR,
     label: 'سجّله',
-    description: 'مين سجّل السجل، بيتسجل لوحده. مثال: محمد (إدخال يدوي)',
     icon: 'IconCreativeCommonsSa',
     isNullable: false,
     defaultValue: { name: "''", source: "'MANUAL'" },
@@ -56,7 +53,6 @@ export const arabicDefaultFields = (ids: DefaultFieldIds): ObjectField[] => [
     name: 'updatedBy',
     type: FieldType.ACTOR,
     label: 'آخر من عدّل',
-    description: 'آخر واحد عدّل السجل، بيتسجل لوحده. مثال: محمود (إدخال يدوي)',
     icon: 'IconUserCircle',
     isNullable: false,
     defaultValue: { name: "''", source: "'MANUAL'" },
