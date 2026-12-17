@@ -14,3 +14,4 @@
 2026-12-17T18:20:06Z	autopilot-b15-slice-6	decision	point		cloud	claude-code		Closes #77 or Part of?|Closes #77: every Done-when item is met; real sending is #53|0
 2026-12-17T18:23:57Z	autopilot-b15-slice-6	fix	end	f1	cloud	claude-code		
 2026-12-17T18:24:01Z	autopilot-b15-slice-6	verify	end		cloud	claude-code		
+2026-12-17T18:25:40Z	autopilot-b15-slice-6	ready	point		cloud	claude-code		pr=236
