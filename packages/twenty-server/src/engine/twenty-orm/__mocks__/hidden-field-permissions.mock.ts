@@ -4,9 +4,13 @@ import {
   type ObjectPermissions,
   type ObjectsPermissions,
   RelationOnDeleteAction,
+  RowLevelPermissionPredicateOperand,
 } from 'twenty-shared/types';
 
 import { RelationType } from 'src/engine/metadata-modules/field-metadata/interfaces/relation-type.interface';
+import { type WorkspaceInternalContext } from 'src/engine/twenty-orm/interfaces/workspace-internal-context.interface';
+
+import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 
 import { createEmptyFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/constant/create-empty-flat-entity-maps.constant';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
@@ -15,6 +19,7 @@ import { getFlatFieldMetadataMock } from 'src/engine/metadata-modules/flat-field
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
 import { getFlatObjectMetadataMock } from 'src/engine/metadata-modules/flat-object-metadata/__mocks__/get-flat-object-metadata.mock';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
+import { type FlatRowLevelPermissionPredicate } from 'src/engine/metadata-modules/row-level-permission-predicate/types/flat-row-level-permission-predicate.type';
 
 // A listing whose bottomPrice and secretOwner are hidden from the role, a
 // member whose salary is hidden, a note with nothing hidden, and the
@@ -85,6 +90,13 @@ export const HIDDEN_FIELD_FIELDS = {
     objectMetadataId: LISTING_ID,
     name: 'secretOwner',
     targetObjectMetadataId: MEMBER_ID,
+  }),
+  // A relation into an object the restricted role cannot read at all.
+  listingVault: manyToOne({
+    id: '33333333-0000-4000-8000-000000000011',
+    objectMetadataId: LISTING_ID,
+    name: 'vault',
+    targetObjectMetadataId: HIDDEN_OBJECT_ID,
   }),
   memberName: field({
     id: '33333333-0000-4000-8000-000000000005',
@@ -211,3 +223,95 @@ export const ADMIN_ROLE_PERMISSIONS: ObjectsPermissions = Object.fromEntries(
     objectPermissions(),
   ]),
 );
+
+// Row-level permission rules for the restricted role: it sees only the
+// members whose hidden salary is at most 5000, and only the listings whose
+// name contains "mine".
+export const ROW_LEVEL_USER_WORKSPACE_ID =
+  '44444444-0000-4000-8000-000000000001';
+export const ROW_LEVEL_ROLE_ID = '44444444-0000-4000-8000-000000000002';
+
+const rowLevelPredicate = ({
+  id,
+  objectMetadataId,
+  fieldMetadataId,
+  operand,
+  value,
+}: {
+  id: string;
+  objectMetadataId: string;
+  fieldMetadataId: string;
+  operand: RowLevelPermissionPredicateOperand;
+  value: string | number;
+}): FlatRowLevelPermissionPredicate =>
+  ({
+    id,
+    universalIdentifier: id,
+    roleId: ROW_LEVEL_ROLE_ID,
+    objectMetadataId,
+    fieldMetadataId,
+    operand,
+    value,
+    subFieldName: null,
+    workspaceMemberFieldMetadataId: null,
+    workspaceMemberSubFieldName: null,
+    rowLevelPermissionPredicateGroupId: null,
+    deletedAt: null,
+  }) as unknown as FlatRowLevelPermissionPredicate;
+
+export const ROW_LEVEL_PREDICATES = {
+  memberSalaryAtMost5000: rowLevelPredicate({
+    id: '44444444-0000-4000-8000-000000000003',
+    objectMetadataId: MEMBER_ID,
+    fieldMetadataId: HIDDEN_FIELD_FIELDS.memberSalary.id,
+    operand: RowLevelPermissionPredicateOperand.LESS_THAN_OR_EQUAL,
+    value: 5000,
+  }),
+  listingNameContainsMine: rowLevelPredicate({
+    id: '44444444-0000-4000-8000-000000000004',
+    objectMetadataId: LISTING_ID,
+    fieldMetadataId: HIDDEN_FIELD_FIELDS.listingName.id,
+    operand: RowLevelPermissionPredicateOperand.CONTAINS,
+    value: 'mine',
+  }),
+};
+
+const flatEntityMapsOf = <TFlatEntity extends { universalIdentifier: string }>(
+  flatEntities: TFlatEntity[],
+) =>
+  ({
+    byUniversalIdentifier: Object.fromEntries(
+      flatEntities.map((flatEntity) => [
+        flatEntity.universalIdentifier,
+        flatEntity,
+      ]),
+    ),
+    universalIdentifierById: {},
+    universalIdentifiersByApplicationId: {},
+  }) as unknown as FlatEntityMaps<never>;
+
+// The internal context and auth context a permission-checked query of the
+// restricted role carries, with the given row-level predicates.
+export const buildRowLevelPermissionContext = (
+  predicates: FlatRowLevelPermissionPredicate[] = [],
+): {
+  internalContext: WorkspaceInternalContext;
+  authContext: WorkspaceAuthContext;
+} => ({
+  internalContext: {
+    workspaceId: 'workspace-id',
+    flatObjectMetadataMaps: HIDDEN_FIELD_FLAT_OBJECT_METADATA_MAPS,
+    flatFieldMetadataMaps: HIDDEN_FIELD_FLAT_FIELD_METADATA_MAPS,
+    flatRowLevelPermissionPredicateMaps: flatEntityMapsOf(predicates),
+    flatRowLevelPermissionPredicateGroupMaps: flatEntityMapsOf([]),
+    objectIdByNameSingular: HIDDEN_FIELD_OBJECT_ID_BY_NAME_SINGULAR,
+    userWorkspaceRoleMap: {
+      [ROW_LEVEL_USER_WORKSPACE_ID]: ROW_LEVEL_ROLE_ID,
+    },
+  } as unknown as WorkspaceInternalContext,
+  authContext: {
+    type: 'user',
+    userWorkspaceId: ROW_LEVEL_USER_WORKSPACE_ID,
+    workspaceMember: { id: 'workspace-member-id' },
+  } as unknown as WorkspaceAuthContext,
+});
