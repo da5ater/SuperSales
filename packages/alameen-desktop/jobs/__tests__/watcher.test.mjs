@@ -129,6 +129,32 @@ describe('group watcher', () => {
     assert.ok(readdirSync(join(dir, 'screenshots')).some((file) => file.endsWith('-checkpoint.png')));
     assert.ok(!facebook.requests.some((request) => request.path.startsWith(`/groups/${SLUG_B}`)));
     assert.equal(twenty.ingests.length, 0);
+    assert.deepEqual(twenty.pauses, [{ reason: 'checkpoint' }]);
+  });
+
+  test('a normal run does not pause the group replies', async () => {
+    const { code } = await runWatcher(environment());
+
+    assert.equal(code, 0);
+    assert.deepEqual(twenty.pauses, []);
+  });
+
+  test('a pause call that fails is logged and the run still exits 3', async () => {
+    facebook.setMode('checkpoint');
+    twenty.failPauses();
+    const { code, stderr } = await runWatcher(environment());
+
+    assert.equal(code, 3);
+    assert.match(stderr, /could not pause the group replies/);
+  });
+
+  test('a pause the route refuses with 200 and { error } is logged as failed too', async () => {
+    facebook.setMode('checkpoint');
+    twenty.failPauses('refuse');
+    const { code, stderr } = await runWatcher(environment());
+
+    assert.equal(code, 3);
+    assert.match(stderr, /could not pause the group replies/);
   });
 
   test('a stop request after group 1 ends the run STOPPED without opening group 2', async () => {

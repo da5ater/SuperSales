@@ -9,9 +9,9 @@ import { type JobSpec, type ModuleContract, type Reaction } from 'src/command-ce
 import { allJobs, contractProblems, type LoadedFunction, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
 import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
-import { APP_OBJECTS, MARKET, REPORTS, ROLE, uid } from 'src/ids';
+import { APP_OBJECTS, LISTING, MARKET, REPORTS, ROLE, uid } from 'src/ids';
 import { idField } from 'src/page-layouts/charts';
-import { APP_OBJECT_ACCESS, type AppObjectKey, OUTSIDER_MAY_SEE, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
+import { APP_OBJECT_ACCESS, type AppObjectKey, OUTSIDER_MAY_SEE, READ_ONLY_FIELDS, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
 import { seatObjectAccess } from 'src/roles/build-role';
 import { trackedJobOf } from 'src/running/track';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
@@ -463,16 +463,17 @@ describe('command center events', () => {
 
   // صحة الأقسام reads a module as late when a health job has not finished lately, so only jobs on a schedule (and
   // the outside processes) belong there, every scheduled function belongs to one, and each may be quiet for as long
-  // as its cron says: every five minutes 30 minutes, nightly 26 hours.
+  // as its cron says: every N minutes six runs (every five: 30 minutes), nightly 26 hours.
   it('checks the health of exactly the app\'s scheduled functions, each as quiet as its cron allows', () => {
     const scheduled = manifest.logicFunctions.filter((f) => f.cronTriggerSettings);
     const health = MODULES.flatMap((module: ModuleContract) =>
       Object.entries(module.health.jobs).map(([key, spec]) => ({ ref: `${module.id}.${key}`, job: module.jobs[key] as JobSpec | undefined, ...spec })),
     );
     const functions = health.flatMap(({ job }) => (job && 'function' in job.runs ? [job.runs.function] : []));
-    // Every five minutes: 30; daily: 26 h; monthly on one day: 34 days (a 31-day month and three spare).
+    // Every N minutes: six runs (every five: 30); daily: 26 h; monthly on one day: 34 days (a 31-day month and three spare).
+    const every = (pattern: string) => Number(pattern.split(' ')[0].match(/^(?:\*|\d+-\d+)\/(\d+)$/)?.[1] ?? NaN);
     const quietFor = (pattern: string) =>
-      pattern.split(' ')[0].endsWith('/5') ? 30 : /^\d+ \d+ \* \* \*$/.test(pattern) ? 1560 : /^\d+ \d+ \d+ \* \*$/.test(pattern) ? 34 * 24 * 60 : null;
+      every(pattern) ? 6 * every(pattern) : /^\d+ \d+ \* \* \*$/.test(pattern) ? 1560 : /^\d+ \d+ \d+ \* \*$/.test(pattern) ? 34 * 24 * 60 : null;
 
     expect(scheduled.length).toBeGreaterThan(0);
     expect([...functions].sort()).toEqual(scheduled.map((f) => f.universalIdentifier).sort());
@@ -636,12 +637,12 @@ describe('pulse audience', () => {
       .tabs!.flatMap((tab) => tab.widgets ?? [])
       .map((widget) => ({ title: widget.title, gridPosition: widget.gridPosition as Grid }));
 
-  it('puts المعاينات الجاية and الصفقات الشغالة under القرارات on اليوم, then النبض, and جديد, شغال دلوقتي then صحة الأقسام above them', () => {
+  it('puts المعاينات الجاية and الصفقات الشغالة under القرارات on اليوم, then النبض, and حصة النهارده, جديد, شغال دلوقتي then صحة الأقسام above them', () => {
     const order = [...todayWidgets()]
       .sort((a, b) => a.gridPosition.row - b.gridPosition.row || a.gridPosition.column - b.gridPosition.column)
       .map((w) => w.title);
 
-    expect(order).toEqual(['جديد', 'شغال دلوقتي', 'صحة الأقسام', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'المعاينات الجاية', 'الصفقات الشغالة', 'النبض']);
+    expect(order).toEqual(['حصة النهارده', 'جديد', 'شغال دلوقتي', 'صحة الأقسام', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'المعاينات الجاية', 'الصفقات الشغالة', 'النبض']);
   });
 
   // B16: the two lists share القرارات's rows in the columns it leaves, and no two widgets overlap.
@@ -793,9 +794,27 @@ describe('roles', () => {
         expect(labelFields.has(field), `${seat} ${field} is a label field`).toBe(false);
         expect(access(seat, object), `${seat} ${field}: a restriction on an object the seat cannot read`).not.toBe('none');
       }
-      expect((role.fieldPermissions ?? []).map((f) => [f.fieldUniversalIdentifier, f.canReadFieldValue, f.canUpdateFieldValue])).toEqual(
-        RESTRICTED_FIELDS[seat].map(({ field }) => [field, false, false]),
-      );
+      for (const { object, field } of READ_ONLY_FIELDS[seat]) {
+        expect(allFields().some((f) => f.universalIdentifier === field && f.objectUniversalIdentifier === object), `${seat} ${field}`).toBe(true);
+        expect(labelFields.has(field), `${seat} ${field} is a label field`).toBe(false);
+        expect(access(seat, object), `${seat} ${field}: read-only on an object the seat cannot edit`).toBe('edit');
+        // Twenty takes one permission per field: a field both hidden and read-only would fail the install.
+        expect(restricted(seat).has(field), `${seat} ${field} is restricted and read-only`).toBe(false);
+      }
+      // A read-only row only restricts: Twenty refuses canReadFieldValue on it (ONLY_FIELD_RESTRICTION_ALLOWED).
+      expect((role.fieldPermissions ?? []).map((f) => [f.fieldUniversalIdentifier, f.canReadFieldValue, f.canUpdateFieldValue])).toEqual([
+        ...RESTRICTED_FIELDS[seat].map(({ field }) => [field, false, false]),
+        ...READ_ONLY_FIELDS[seat].map(({ field }) => [field, undefined, false]),
+      ]);
+    }
+  });
+
+  // #114: only Mohamed (Twenty's Admin, no seat) approves a visit photo, and only the trust job writes the end date.
+  it('lets no seat write the visit approval or the موثّق end date', () => {
+    for (const seat of SEATS) {
+      // Read-only, or hidden outright for a seat that must not see the badge's parts at all.
+      const locked = [...READ_ONLY_FIELDS[seat], ...RESTRICTED_FIELDS[seat]].map(({ field }) => field);
+      expect(locked, seat).toEqual(expect.arrayContaining([LISTING.field.visitApprovedAt, LISTING.field.visitApprovedFor, LISTING.field.trustedUntil]));
     }
   });
 
@@ -804,6 +823,7 @@ describe('roles', () => {
   // leave out what the person can't read instead of failing. A route only a machine calls needs no such answer.
   const MACHINE_ROUTES: Record<string, string> = {
     'group-posts': 'the group reader posts batches, not a page a person opens; Twenty refuses a role that cannot write groups',
+    'group-replies-pause': 'the desktop watcher calls it on a Facebook checkpoint; no page of a person does',
   };
   // A route with no Twenty token at all: its caller is a machine outside, and its handler checks that caller's own
   // proof first, the call named here.

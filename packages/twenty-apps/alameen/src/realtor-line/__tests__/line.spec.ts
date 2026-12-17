@@ -169,6 +169,24 @@ describe('the realtor line', () => {
     expect(leaks(JSON.stringify(event), { name: OWNER_NAME, phone: OWNER_PHONE })).toEqual([]);
   });
 
+  // #114: a listing we checked (موثّق) is quoted first, with the day the owner last confirmed it.
+  it('ranks a badged listing above a cheaper one and says موثّق with its confirmation day; a lapsed badge counts for nothing', async () => {
+    const { ask, sent, tables } = line();
+    const [cheapA, cheapB, dear] = tables.listings as Record<string, unknown>[];
+    Object.assign(cheapB, { trustedUntil: '2027-01-09T08:00:00Z', lastConfirmedAt: '2026-12-10T08:00:00Z' });
+    Object.assign(cheapA, { trustedUntil: '2026-12-15T08:00:00Z', lastConfirmedAt: '2026-11-15T08:00:00Z' });
+    Object.assign(dear, { trustedUntil: '2027-01-09T08:00:00Z', lastConfirmedAt: '2026-12-10T08:00:00Z' });
+    await ask('فيه شقق تحت ٢ مليون؟');
+
+    const blocks = sent[0].body.split('\n• ');
+    const order = [CHEAP_B, CHEAP_A].map((listing) => blocks.findIndex((block) => block.includes(listing)));
+    expect(order[0]).toBeLessThan(order[1]);
+    expect(blocks.find((block) => block.includes(CHEAP_B))).toContain('✓ موثّق، اتأكد 10 ديسمبر');
+    expect(blocks.find((block) => block.includes(CHEAP_A))).not.toContain('موثّق');
+    // The price filter still holds: a badge does not bring in a listing over the asked price.
+    expect(sent[0].body).not.toContain(DEAR);
+  });
+
   it('never shows another realtor\'s owner: Badr (on an additional phone) sees the owner on his flat only', async () => {
     const { ask, sent, reads } = line();
     await ask('فيه شقق تحت ٢ مليون؟', '201099990082');

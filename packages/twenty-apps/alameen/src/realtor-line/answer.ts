@@ -1,6 +1,7 @@
 // The Arabic WhatsApp reply to one tool's result (B18, #90). Pure. Plain text: WhatsApp shows *, _ and ~ as
 // formatting, so names go in as they are, with nothing around them.
 import { TYPE_LABEL, type ToolResult } from 'src/realtor-line/tools';
+import { dayLabel } from 'src/trust/badge';
 
 export const HELP = [
   'اسألني عن:',
@@ -27,6 +28,7 @@ export const answerText = (result: ToolResult | null): string => {
       const lines = result.rows.map((card) =>
         [
           `• ${card.name}: ${money(card.price)}${card.rooms ? `، ${card.rooms} أوض` : ''}`,
+          card.trusted ? `  ✓ موثّق، اتأكد ${dayLabel(card.trusted.confirmedAt)}` : null,
           card.owner ? `  المالك: ${card.owner.name}${card.owner.phone ? ` ${card.owner.phone}` : ''}` : null,
           card.link ? `  ${card.link}` : null,
         ]

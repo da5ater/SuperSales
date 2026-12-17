@@ -8,7 +8,7 @@ import { openToday } from './today.mjs';
 
 const LIVE_MS = 10_000;
 const HOLD_SECONDS = 30;
-const MODULES = ['crm', 'vivia', 'deals', 'posts', 'groups', 'system'];
+const MODULES = ['crm', 'vivia', 'deals', 'posts', 'groups', 'realtor', 'system'];
 const CHIPS = ['سليم', 'متأخر', 'واقع', 'موقوف', 'مش معروف'];
 const MATCHING = 'crm.matching';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cairoMonth, cairoMonthKey, HISTORY_MONTHS, historyStart, monthByMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
+import { cairoDay, cairoMonth, cairoMonthKey, HISTORY_MONTHS, historyStart, monthByMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
 
 describe('monthlyTarget', () => {
   it('reads the setting as EGP, with commas, spaces and Arabic digits', () => {
@@ -106,6 +106,7 @@ describe('monthlyTargetReport', () => {
     ],
     outcomes: { BOOKED: 8, NOT_INTERESTED: 12, NO_ANSWER: 30 },
     monthOutcomes: { BOOKED: 2, NOT_INTERESTED: 3, CALL_BACK: 4 },
+    todayOutcomes: { BOOKED: 1, NOT_INTERESTED: 1, CALL_BACK: 2 },
   };
 
   it('counts only deals agreed inside the Cairo month', () => {
@@ -118,6 +119,61 @@ describe('monthlyTargetReport', () => {
 
   it('has no pace without a target but keeps the actuals', () => {
     expect(monthlyTargetReport({ ...input, target: null, targetInvalid: true })).toMatchObject({ target: null, targetInvalid: true, pace: null, collected: 75_000, deals: 2, plan: { dealsNeeded: null } });
+  });
+
+  // The plan as it stood this morning (today's BOOKED and NOT_INTERESTED call taken off the all-time counts): 7
+  // deals (310k at 50k each), 7 bookings over 5 deals = 1.4 a deal -> 10 bookings, close 7 of 18 -> 26 decided
+  // calls. Day 16 of 31 leaves 16 days, today included.
+  it('spreads what was left of the plan this morning over the days left, today included', () => {
+    expect(monthlyTargetReport(input).quota).toEqual({
+      daysLeft: 16,
+      gap: 235_000,
+      behind: 85_000,
+      // 10 needed, 1 booked before today: 9 over 16 days
+      booked: { needed: 1, done: 1 },
+      // 26 needed, 3 decided before today: 23 over 16 days
+      decided: { needed: 2, done: 2 },
+    });
+  });
+
+  it('keeps today\'s number put as today\'s calls come in', () => {
+    const later = (extra: number) =>
+      monthlyTargetReport({
+        ...input,
+        outcomes: { ...input.outcomes, BOOKED: 8 + extra, NOT_INTERESTED: 12 + extra },
+        monthOutcomes: { BOOKED: 2 + extra, NOT_INTERESTED: 3 + extra },
+        todayOutcomes: { BOOKED: 1 + extra, NOT_INTERESTED: 1 + extra },
+      }).quota;
+    expect(later(0)).toMatchObject({ booked: { needed: 1, done: 1 }, decided: { needed: 2, done: 2 } });
+    expect(later(6)).toMatchObject({ booked: { needed: 1, done: 7 }, decided: { needed: 2, done: 14 } });
+  });
+
+  it('asks for the whole rest on the last day, and nothing once the month\'s plan is met', () => {
+    const last = monthlyTargetReport({ ...input, month: cairoMonth(new Date('2026-12-31T10:00:00Z')), todayOutcomes: {} });
+    expect(last.quota).toMatchObject({ daysLeft: 1, booked: { needed: 10, done: 0 }, decided: { needed: 25, done: 0 } });
+    const met = monthlyTargetReport({ ...input, payments: [{ paidAt: '2026-12-02T10:00:00Z', amount: 400_000 }], monthOutcomes: { BOOKED: 20, NOT_INTERESTED: 30 }, todayOutcomes: {} });
+    expect(met.quota).toMatchObject({ gap: 0, booked: { needed: 0 }, decided: { needed: 0 } });
+    expect(met.quota.behind).toBeLessThan(0);
+  });
+
+  it('has no quota without a target, but still counts today', () => {
+    expect(monthlyTargetReport({ ...input, target: null }).quota).toEqual({ daysLeft: 16, gap: null, behind: null, booked: { needed: null, done: 1 }, decided: { needed: null, done: 2 } });
+  });
+});
+
+describe('cairoDay', () => {
+  it('runs from midnight to midnight Cairo time', () => {
+    expect(cairoDay(new Date('2026-12-16T10:00:00Z'))).toEqual({ start: '2026-12-15T22:00:00.000Z', end: '2026-12-16T22:00:00.000Z' });
+    // 23:30 UTC is already the 17th in Cairo
+    expect(cairoDay(new Date('2026-12-16T23:30:00Z')).start).toBe('2026-12-16T22:00:00.000Z');
+    // the last day of a month ends at the next month's start
+    expect(cairoDay(new Date('2026-12-31T10:00:00Z')).end).toBe('2026-12-31T22:00:00.000Z');
+  });
+
+  it('starts the spring-forward day at its own midnight', () => {
+    // Egypt moves to UTC+3 at midnight on the last Friday of April: Friday 2026-04-24 starts at 22:00Z Thursday,
+    // still on winter time, and ends at 21:00Z Friday.
+    expect(cairoDay(new Date('2026-04-24T10:00:00Z'))).toEqual({ start: '2026-04-23T22:00:00.000Z', end: '2026-04-24T21:00:00.000Z' });
   });
 });
 

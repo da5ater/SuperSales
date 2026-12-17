@@ -5,7 +5,7 @@ import { act, readQueue } from 'src/decisions/io';
 import { uid } from 'src/ids';
 import { type ViewerAccess } from 'src/roles/viewer';
 
-const ALL: ViewerAccess = { canRead: () => true, canUpdate: () => true, canReadField: () => true };
+const ALL: ViewerAccess = { canRead: () => true, canUpdate: () => true, canReadField: () => true, canUpdateField: () => true };
 
 const NOW = new Date('2026-12-10T12:00:00Z');
 const item: DecisionItem = {

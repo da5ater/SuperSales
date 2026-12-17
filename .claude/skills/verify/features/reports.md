@@ -15,6 +15,11 @@ Steps live in `reports.mjs`.
   close rate). Empty setting: the collected line alone, with a hint to set it. Under it, شهر بشهر: one row per
   Cairo month, newest first, back to the first month with a deal or a payment (at most 12): live deals agreed that
   month, their expected commission, and commission collected that month.
+- `today-quota` حصة النهارده at the top of اليوم (#74, a front component over the same `POST /s/monthly-target`):
+  what this month still misses of the target and how far collected is behind or ahead of today's pace, then
+  today's share of the decided and booked calls the target needs (what was left of the month's plan this morning,
+  spread over the days left, today included) next to how many today (Cairo day) has. Without a target it says so;
+  without history the counts show alone.
 - `funnel` القمع: people per buyer stage and per seller stage (a bar each, in the select's order, empty
   stages left out), calls by outcome, all calls, viewings by status, viewings done, wishes per area and
   properties per area (bars biggest first, labelled by the area's name).
@@ -49,6 +54,9 @@ Steps live in `reports.mjs`.
 - **Monthly target.** `reports-monthly-target`: sets MONTHLY_TARGET to 1,000,000, opens الفلوس; the headline is
   this month's commission payments from the API over the same Cairo month and the deals row its live deals; the
   first row of شهر بشهر reads the same deals, their expected commission (after a deal-money run) and collected.
+- **Today's quota.** `reports-today-quota`: with MONTHLY_TARGET at 1,000,000 and a probe call booked now, اليوم's
+  حصة النهارده headline is ناقص (1,000,000 minus this Cairo month's commission payments) ج على هدف الشهر, and
+  مواعيد تتحجز النهارده counts the API's booked calls of this Cairo day.
 - **Per post.** `reports-post-report`: a probe post with two leads on it (one from an ad, replied to, a viewing
   done and a live deal; one untouched, its post picked on the جه من بوست card of its العميل tab) reads 2 1 1 1
   tagged إعلان on القمع.

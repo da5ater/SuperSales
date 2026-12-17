@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { type Api } from 'src/command-center/contract';
+import { type Api, type DecisionItem } from 'src/command-center/contract';
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
+import { LISTING } from 'src/ids';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
+// The item the queue re-read before an approve; the types below re-read their own record and ignore it.
+const SEEN: DecisionItem = { recordId: 'x', version: 'v', line: '', detail: null, money: { amount: null, currency: null }, dueAt: null, open: { subject: 'listing', id: 'x' } };
 const money = (amount: number | null, currencyCode = 'EGP') => ({ amountMicros: amount === null ? null : amount * 1_000_000, currencyCode });
 
 // A fake Twenty: reads answer by plural name, updates are recorded and answer the ids they are given. Creates
@@ -357,5 +360,145 @@ describe('viewing.noFee', () => {
     expect(items[1]).toMatchObject({ line: 'معاينة محجوزة من غير عمولة متفق عليها', detail: null, money: { amount: null }, version: 'v2', dueAt: null });
     expect(calls.readAll.mock.calls[0][2]).toBe('{ status: { in: [BOOKED, CONFIRMED] }, feePercent: { is: NULL } }');
     expect(CRM_DECISIONS['viewing.noFee'].approve).toBeNull();
+  });
+});
+
+describe('viewing.toBook', () => {
+  const buyer = (id: string, buyerStage: string, over: object = {}) => ({
+    id,
+    name: { firstName: 'هاني', lastName: '(عينة)' },
+    phones: { primaryPhoneNumber: '10999900', primaryPhoneCallingCode: '+20' },
+    buyerStage,
+    lostReason: null,
+    ...over,
+  });
+  const viewing = (id: string, buyerId: string, status: string, startsAt: string) => ({ id, buyerId, status, startsAt, createdAt: '2026-12-01T00:00:00.000Z' });
+
+  it('lists fee-agreed buyers with nothing booked and viewing-stage buyers whose last viewing fell through', async () => {
+    const { api, calls } = fakeApi({
+      people: [
+        buyer('fee-none', 'FEE_AGREED'),
+        buyer('fee-booked', 'FEE_AGREED'),
+        buyer('fee-past-cancel', 'FEE_AGREED'),
+        buyer('viewing-done', 'VIEWING'),
+        buyer('viewing-cancelled', 'VIEWING'),
+        buyer('viewing-no-show-then-done', 'VIEWING'),
+        buyer('viewing-none', 'VIEWING'),
+        buyer('spam', 'FEE_AGREED', { lostReason: 'SPAM' }),
+      ],
+      viewings: [
+        viewing('v1', 'fee-booked', 'CONFIRMED', '2026-12-12T10:00:00.000Z'),
+        viewing('v2', 'fee-past-cancel', 'CANCELLED', '2026-12-05T10:00:00.000Z'),
+        viewing('v3', 'viewing-done', 'DONE', '2026-12-09T10:00:00.000Z'),
+        viewing('v4', 'viewing-cancelled', 'DONE', '2026-12-01T10:00:00.000Z'),
+        viewing('v5', 'viewing-cancelled', 'CANCELLED', '2026-12-08T10:00:00.000Z'),
+        viewing('v6', 'viewing-no-show-then-done', 'NO_SHOW', '2026-12-02T10:00:00.000Z'),
+        viewing('v7', 'viewing-no-show-then-done', 'DONE', '2026-12-06T10:00:00.000Z'),
+      ],
+    });
+    const items = await CRM_DECISIONS['viewing.toBook'].read(api, NOW);
+
+    expect(items.map((i) => i.recordId)).toEqual(['fee-none', 'fee-past-cancel', 'viewing-cancelled', 'viewing-none']);
+    expect(calls.readAll.mock.calls[0][2]).toBe('{ buyerStage: { in: [FEE_AGREED, VIEWING] } }');
+    expect(items[0]).toMatchObject({ line: 'محتاج معاينة تتحجز: ⁨هاني (عينة)⁩', detail: 'مشتري: وافق على العمولة · ⁨+2010999900⁩', version: 'FEE_AGREED|none', open: { subject: 'person', id: 'fee-none' } });
+    expect(items[1]).toMatchObject({ line: 'المعاينة اتلغت، احجزله تاني: ⁨هاني (عينة)⁩', version: 'FEE_AGREED|v2:CANCELLED' });
+    expect(items[2]).toMatchObject({ line: 'المعاينة اتلغت، احجزله تاني: ⁨هاني (عينة)⁩', version: 'VIEWING|v5:CANCELLED' });
+    expect(CRM_DECISIONS['viewing.toBook'].approve).toBeNull();
+  });
+
+  it('reads no viewings when no buyer is waiting on one', async () => {
+    const { api, calls } = fakeApi({ people: [] });
+    expect(await CRM_DECISIONS['viewing.toBook'].read(api, NOW)).toEqual([]);
+    expect(calls.readWhereIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('visit.approve', () => {
+  const VISITED = '2026-12-09T08:00:00.000Z';
+  const PHOTO = [{ fileId: 'photo-1' }];
+  const KEY = `${VISITED}|photo-1`;
+  const listing = (id: string, over: object = {}) => ({
+    id,
+    name: 'شقة شارع الجيش (عينة)',
+    status: 'AVAILABLE',
+    askingPrice: money(2_500_000),
+    visitedAt: VISITED,
+    visitPhoto: PHOTO,
+    visitApprovedAt: null,
+    visitApprovedFor: null,
+    ...over,
+  });
+  const spec = CRM_DECISIONS['visit.approve'];
+
+  it('asks about a visit never approved, or another time or photo than the approved one; only Mohamed may approve', async () => {
+    const { api, calls } = fakeApi({
+      listings: [
+        listing('new'),
+        listing('backdated', { visitedAt: '2026-12-01T08:00:00.000Z', visitApprovedAt: '2026-12-09T09:00:00.000Z', visitApprovedFor: KEY }),
+        listing('swapped', { visitPhoto: [{ fileId: 'photo-2' }], visitApprovedAt: '2026-12-09T09:00:00.000Z', visitApprovedFor: KEY }),
+        listing('approved', { visitApprovedAt: '2026-12-09T09:00:00.000Z', visitApprovedFor: KEY }),
+        listing('no photo', { visitPhoto: [] }),
+      ],
+    });
+    const items = await spec.read(api, NOW);
+
+    expect(items.map((i) => i.recordId)).toEqual(['new', 'backdated', 'swapped']);
+    expect(items[0]).toMatchObject({
+      line: 'صورة زيارة مستنية موافقتك: ⁨شقة شارع الجيش (عينة)⁩',
+      detail: 'زرناه 9 ديسمبر',
+      version: KEY,
+      money: { amount: 2_500_000, currency: 'EGP' },
+      dueAt: null,
+      open: { subject: 'listing', id: 'new' },
+    });
+    expect(items[2].version).toBe(`${VISITED}|photo-2`);
+    expect(calls.readAll.mock.calls[0][2]).toBe('{ visitedAt: { is: NOT_NULL }, status: { in: [AVAILABLE, RESERVED, UNCONFIRMED] } }');
+    expect(spec.approve).toMatchObject({ label: 'الصورة تمام' });
+    // A role that can't read what the row is read from, or what the approve writes, never sees the type.
+    const read = spec.access.fields.map((f) => f.field);
+    expect(read).toEqual(expect.arrayContaining([...spec.approve!.fields!.map((f) => f.field), LISTING.field.visitedAt, LISTING.field.visitPhoto]));
+    expect(spec.approve?.fields).toHaveLength(2);
+  });
+
+  // Each read of the listing answers the next of `reads` (a function throws); writes are recorded with any guard.
+  const sequence = (reads: (object[] | (() => never))[]) => {
+    const written: string[] = [];
+    let read = 0;
+    const api = {
+      readAll: vi.fn(async () => {
+        const next = reads[Math.min(read++, reads.length - 1)];
+        return typeof next === 'function' ? next() : next;
+      }),
+      updateByValueIds: vi.fn(async (_singular: string, _plural: string, changes: { id: string }[], data: (value: unknown) => object, guard?: string) => {
+        written.push(`${JSON.stringify(data(true))}${guard ? ` ${guard}` : ''}`);
+        return changes.map((change) => change.id);
+      }),
+    };
+    return { api: api as unknown as Api, written };
+  };
+  const seen = (version: string): DecisionItem => ({ ...SEEN, recordId: 'l1', version });
+  const APPROVE = `{"visitApprovedFor":"${KEY}","visitApprovedAt":"${NOW.toISOString()}"}`;
+
+  it('writes the approval of the exact visit he saw', async () => {
+    const { api, written } = sequence([[listing('l1')]]);
+    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe(true);
+    expect(written).toEqual([APPROVE]);
+  });
+
+  it('refuses a visit that changed since the row, or one already approved, and writes nothing', async () => {
+    const changed = sequence([[listing('l1', { visitPhoto: [{ fileId: 'photo-2' }] })]]);
+    expect(await spec.approve!.run(changed.api, 'l1', NOW, seen(KEY))).toBe(false);
+    const approved = sequence([[listing('l1', { visitApprovedFor: KEY })]]);
+    expect(await spec.approve!.run(approved.api, 'l1', NOW, seen(KEY))).toBe(false);
+    const unseen = sequence([[listing('l1')]]);
+    expect(await spec.approve!.run(unseen.api, 'l1', NOW)).toBe(false);
+    expect([...changed.written, ...approved.written, ...unseen.written]).toEqual([]);
+  });
+
+  it('replaces an older approval with the one he just gave', async () => {
+    const OLD = { visitApprovedFor: '2026-12-01T08:00:00.000Z|photo-0', visitApprovedAt: '2026-12-01T08:00:00.000Z' };
+    const { api, written } = sequence([[listing('l1', OLD)]]);
+    expect(await spec.approve!.run(api, 'l1', NOW, seen(KEY))).toBe(true);
+    expect(written).toEqual([APPROVE]);
   });
 });

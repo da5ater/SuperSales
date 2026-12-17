@@ -5,6 +5,7 @@ import {
   APP_OBJECT_ACCESS,
   type AppObjectKey,
   type ObjectAccess,
+  READ_ONLY_FIELDS,
   RESTRICTED_FIELDS,
   type Seat,
   STANDARD_OBJECT_ACCESS,
@@ -44,10 +45,19 @@ export const buildRole = (seat: Seat, { universalIdentifier, label, description,
     canSoftDeleteObjectRecords: false,
     canDestroyObjectRecords: false,
   })),
-  fieldPermissions: RESTRICTED_FIELDS[seat].map(({ object, field }) => ({
-    objectUniversalIdentifier: object,
-    fieldUniversalIdentifier: field,
-    canReadFieldValue: false,
-    canUpdateFieldValue: false,
-  })),
+  fieldPermissions: [
+    ...RESTRICTED_FIELDS[seat].map(({ object, field }) => ({
+      objectUniversalIdentifier: object,
+      fieldUniversalIdentifier: field,
+      canReadFieldValue: false,
+      canUpdateFieldValue: false,
+    })),
+    // Read, not write: canReadFieldValue stays unset, since Twenty refuses a field permission that grants
+    // (ONLY_FIELD_RESTRICTION_ALLOWED).
+    ...READ_ONLY_FIELDS[seat].map(({ object, field }) => ({
+      objectUniversalIdentifier: object,
+      fieldUniversalIdentifier: field,
+      canUpdateFieldValue: false,
+    })),
+  ],
 });

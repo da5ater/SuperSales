@@ -137,6 +137,13 @@ export const LISTING = objectIds('listing', [
   'sourcedBy',
   'deals',
   'viewings',
+  // #114: the موثّق badge. Our visit photo and its time, Mohamed's approval of it (when, and which visit), and the
+  // derived end date.
+  'visitPhoto',
+  'visitedAt',
+  'visitApprovedAt',
+  'visitApprovedFor',
+  'trustedUntil',
 ]);
 
 // A buyer's wish (طلب): what they want and can pay. Matching reads only the Wish, never the Person.
@@ -312,6 +319,9 @@ export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
 
 // The الهدف الشهري widget on الفلوس: this month against the commission target.
 export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
+
+// حصة النهارده on اليوم (#74): today's share of the month's plan, and the gap to the target.
+export const TODAY_QUOTA_FRONT_COMPONENT = uid('frontComponent.todayQuota');
 
 // The الإعلانات والبوستات widget on القمع: leads, replies, viewings and deals per post.
 export const POST_REPORT_FRONT_COMPONENT = uid('frontComponent.postReport');
@@ -656,6 +666,11 @@ export const GROUP_POST = objectIds('groupPost', [
   'sortError',
   'sighting',
   'office',
+  // B15 slice 6: the group reply agent's shadow-mode decision, and Mohamed's mark on it.
+  'agentAction',
+  'agentReply',
+  'agentAt',
+  'agentMark',
 ]);
 export const WISH_B15 = { groupPosts: uid('wish.groupPosts') };
 // B15 slice 4: a listing post becomes a Sighting with no Property (#80), so the Sighting carries what the post said:
@@ -673,6 +688,8 @@ export const OFFICE_B15 = { groupPosts: uid('company.groupPosts') };
 export const LOGIC_FUNCTION_B15 = {
   groupPostsIngest: uid('logicFunction.groupPostsIngest'),
   groupSort: uid('logicFunction.groupSort'),
+  groupReply: uid('logicFunction.groupReply'),
+  groupRepliesPause: uid('logicFunction.groupRepliesPause'),
 };
 
 // B8 splits (#73, #71): the split agreed with an office before a listing goes to it (one dated row per office
@@ -718,6 +735,8 @@ export const RUNNING_NOW_FRONT_COMPONENT = uid('frontComponent.runningNow');
 export const LOGIC_FUNCTION_B18 = {
   realtorLine: uid('logicFunction.realtorLine'),
   realtorLineVerify: uid('logicFunction.realtorLineVerify'),
+  // Slice 5: the nudge job.
+  realtorNudge: uid('logicFunction.realtorNudge'),
 };
 
 // B17 slice 5 (#85): one row per kill switch a person flipped (no row means on), and صحة الأقسام on اليوم.
@@ -734,6 +753,13 @@ export const LOGIC_FUNCTION_B16 = {
 };
 export const OWNER_CALLED_FRONT_COMPONENT = uid('frontComponent.ownerCalled');
 export const OWNER_CALLED_COMMAND_MENU_ITEM = uid('commandMenuItem.ownerCalled');
+
+// #114: the موثّق badge, recomputed per listing edit, and per property edit for that property's listings (a function
+// takes one database trigger).
+export const LOGIC_FUNCTION_B114 = {
+  listingTrust: uid('logicFunction.listingTrust'),
+  listingTrustProperty: uid('logicFunction.listingTrustProperty'),
+};
 
 // #148: الاتصالات, one card per outside account (Meta business, the Vivia profile, the AI model).
 export const LOGIC_FUNCTION_CONNECTIONS = {

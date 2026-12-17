@@ -95,6 +95,12 @@ export type FieldRef = { object: string; field: string };
 // merge job reads this list at run time.
 const PERSON_OBJECT = STANDARD.person.object;
 
+// The موثّق badge's fields on a listing (#114): our visit (time and photo), Mohamed's approval of it, and the end
+// date. All are private to Vivia, so a seat that sees only what Vivia may say restricts the whole list.
+export const TRUST_FIELDS: readonly FieldRef[] = (['visitPhoto', 'visitedAt', 'visitApprovedAt', 'visitApprovedFor', 'trustedUntil'] as const).map(
+  (name) => ({ object: LISTING.object, field: LISTING.field[name] }),
+);
+
 // Fields a seat can neither read nor write, on objects it can read. Twenty applies these everywhere it reads a
 // record for that role: select, filter, sort, group by and aggregate.
 export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
@@ -137,7 +143,24 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
     { object: AREA.object, field: AREA.field.medianPricePerM2 },
     // The brother's drop zone (#99): files on their way to becoming media, which he reads none of.
     { object: LISTING.object, field: LISTING_B99.postUpload },
+    // The موثّق badge (#114): Vivia keeps every part of it to herself.
+    ...TRUST_FIELDS,
   ],
+};
+
+// Fields a seat may read but not write (#114): Mohamed's own approval of a visit photo, and the موثّق badge's end
+// date, which only the trust job writes. Twenty takes a field permission only as a restriction, so these rows set
+// canUpdate false and leave canRead unset (src/roles/build-role.ts).
+const TRUST_READ_ONLY: readonly FieldRef[] = [
+  { object: LISTING.object, field: LISTING.field.visitApprovedAt },
+  { object: LISTING.object, field: LISTING.field.visitApprovedFor },
+  { object: LISTING.object, field: LISTING.field.trustedUntil },
+];
+export const READ_ONLY_FIELDS: Record<Seat, readonly FieldRef[]> = {
+  salesperson: TRUST_READ_ONLY,
+  partner: TRUST_READ_ONLY,
+  // The outsider can't read these at all (RESTRICTED_FIELDS), which already stops a write.
+  outsider: [],
 };
 
 // Fields the outsider may read that Vivia keeps to herself, or that look like money, each with why

@@ -15,10 +15,13 @@ export const groups = defineModule({
   commands: {},
   decisions: GROUPS_DECISIONS,
   reactions: {},
-  health: { jobs: { groupSort: { quietMinutes: 30 } } },
-  switches: {},
+  health: { jobs: { groupSort: { quietMinutes: 30 }, groupReply: { quietMinutes: 30 } } },
+  // The replies kill switch: off stops group-reply, and the desktop watcher turns it off itself on a checkpoint
+  // (POST /s/group-replies-pause).
+  switches: { replies: { label: 'ردود الجروبات', jobs: ['groupReply'] } },
   jobs: {
     groupSort: job('ترتيب بوستات الجروبات', { function: LOGIC_FUNCTION_B15.groupSort }),
+    groupReply: job('ردود الجروبات (تجربة)', { function: LOGIC_FUNCTION_B15.groupReply }),
     // The desktop's Facebook watcher (packages/alameen-desktop/jobs): a process, so it writes its own jobRun row
     // through the API and looks for a stop between groups.
     watcher: job('قراية الجروبات', { process: 'desktop-job:group-watcher.mjs' }, { stop: true, heartbeatSeconds: 60 }),
@@ -41,6 +44,10 @@ export const groups = defineModule({
     'groupPost.replyStatus', // group-sort: OPEN or NONE at sort time; decisions: رديت, OPEN to REPLIED
     'groupPost.sortFailures', // group-sort: a run that failed on the post
     'groupPost.sortError',
+    'groupPost.agentAction', // group-reply: shadow mode, once per post
+    'groupPost.agentReply',
+    'groupPost.agentAt',
+    'groupPost.agentMark', // decisions: صح on اليوم; غلط is Mohamed's edit
     'wish.*', // group-sort: a request's wish, with no buyer
     'wishArea.*', // group-sort: its areas
     'sighting.*', // group-sort: a listing's sighting, with no poster and no Property

@@ -28,7 +28,10 @@ const PRIVATE = {
     // #65 (full send, a decision to check): which buyers were offered the listing, like matches.
     'proposals',
     // #73: the offices the listing was shared with and the split agreed.
-    'shares'],
+    'shares',
+    // #114: the badge's raw parts read wrong without the rule (an unapproved visit, a lapsed end date); the photo
+    // and Mohamed's approval are the office's proof.
+    'trustedUntil', 'visitApprovedAt', 'visitApprovedFor', 'visitPhoto', 'visitedAt'],
   property: [
     'coOwners',
     'createdBy',
