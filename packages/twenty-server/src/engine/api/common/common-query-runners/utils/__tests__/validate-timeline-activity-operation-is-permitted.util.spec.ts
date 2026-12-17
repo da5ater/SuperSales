@@ -71,7 +71,11 @@ describe('validateTimelineActivityOperationIsPermittedOrThrow', () => {
     },
   );
 
-  it.each(WRITE_OPERATIONS)(
+  it.each(
+    WRITE_OPERATIONS.filter(
+      (operationName) => operationName !== CommonQueryNames.MERGE_MANY,
+    ),
+  )(
     'should keep %s on timeline activities for a role when it does not select properties',
     (operationName) => {
       expect(validate({ operationName, data: undefined })).not.toThrow();
@@ -88,6 +92,21 @@ describe('validateTimelineActivityOperationIsPermittedOrThrow', () => {
 
   it('should refuse a role wiping properties', () => {
     expectPermissionDenied(validate({ data: { properties: null } }));
+  });
+
+  it.each(['name', 'linkedObjectMetadataId'])(
+    'should refuse a role setting %s, which decides whose fields the diff holds',
+    (fieldName) => {
+      expectPermissionDenied(
+        validate({ data: { [fieldName]: 'note.updated' } }),
+      );
+    },
+  );
+
+  it('should refuse a role merging history rows', () => {
+    expectPermissionDenied(
+      validate({ operationName: CommonQueryNames.MERGE_MANY, data: undefined }),
+    );
   });
 
   it('should refuse a role setting properties on any row of a batch', () => {
