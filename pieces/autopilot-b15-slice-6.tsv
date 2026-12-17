@@ -9,3 +9,4 @@
 2026-12-17T17:57:02Z	autopilot-b15-slice-6	verify	start		cloud	claude-code		
 2026-12-17T18:02:35Z	autopilot-b15-slice-6	review	end		cloud	claude-code		
 2026-12-17T18:02:39Z	autopilot-b15-slice-6	fix	start	f1	cloud	claude-code		
+2026-12-17T18:19:59Z	autopilot-b15-slice-6	decision	point		cloud	claude-code		handoff page in a cloud session?|skip the HTML page; the catch-up card group-replies-shadow carries the walk|0
