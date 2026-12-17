@@ -22,6 +22,8 @@ export default defineLogicFunction({
   ...trackedFunction(crm, 'listingTrust', handler),
   name: 'listing-trust',
   description: 'Recompute a listing\'s موثّق badge end date when its visit, confirmation, status or deal type changes, or every listing\'s when run by hand',
-  timeoutSeconds: 120,
+  // A run over every listing makes one update per distinct end date (most listings have their own confirmation
+  // time), so a few thousand listings take a few thousand requests.
+  timeoutSeconds: 300,
   databaseEventTriggerSettings: reactionSettings(crm.reactions.listingTrust),
 });
