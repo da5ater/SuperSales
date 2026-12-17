@@ -120,7 +120,7 @@ export const groupRepliesSteps = ({ SERVER, DEV }) => {
           const mine = items.filter((item) => posts.some((p) => item.key === checkKey(p.id)));
           if (mine.length !== posts.length) throw new Error(`${mine.length} رد الوكيل items for ${posts.length} would-sends`);
           const first = mine[0];
-          if (!/صح \d+ من \d+|جاهز/.test(first.detail ?? '')) throw new Error(`the item's detail has no score: ${first.detail}`);
+          if (!/صح \d+ من \d+|لسه محدش قيّمه|جاهز/.test(first.detail ?? '') || !/محتاج 30 بـ 95%|جاهز/.test(first.detail ?? '')) throw new Error(`the item's detail has no score: ${first.detail}`);
           const answer = await route('/decisions/act', { key: first.key, action: 'approve', version: first.version });
           if (!answer.ok) throw new Error(`صح answered ${JSON.stringify(answer)}`);
           const marked = (await ourPosts()).find((p) => checkKey(p.id) === first.key);
