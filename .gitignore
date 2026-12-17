@@ -61,7 +61,3 @@ TRANSLATION_QA_REPORT.md
 .playwright-cli/
 output/playwright/
 screenshots/
-# BEGIN claude-config baseline (keeps the generated files tracked)
-!/.claude/CLAUDE.md
-!/.claude/baseline
-# END claude-config baseline
