@@ -163,7 +163,7 @@ describe('monthByMonth', () => {
     });
     expect(rows).toHaveLength(HISTORY_MONTHS);
     expect(rows[1].month).toBe('2026-12');
-    expect(rows.at(-1)).toEqual({ month: '2026-02', deals: 1, expected: 1, collected: 0 });
+    expect(rows[rows.length - 1]).toEqual({ month: '2026-02', deals: 1, expected: 1, collected: 0 });
   });
 
   it('skips a deal or payment with no date', () => {
