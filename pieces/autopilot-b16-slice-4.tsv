@@ -4,3 +4,4 @@
 2026-12-17T10:30:44Z	autopilot-b16-slice-4	decision	point		cloud	claude-code		where help text shows (record pages never show a field description)|In-app now, hover later: descriptions + coverage test, no core change (root decided)|0
 2026-12-17T10:30:50Z	autopilot-b16-slice-4	wait	end	helptext	cloud	claude-code		took default (root)
 2026-12-17T10:30:53Z	autopilot-b16-slice-4	design	skip		cloud	claude-code		settled by issue 82 + #81 rule 1 and the root's decision; not core (field descriptions only)
+2026-12-17T10:31:17Z	autopilot-b16-slice-4	build	start		cloud	claude-code		
