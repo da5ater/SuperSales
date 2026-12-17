@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import verifyRoute from 'src/logic-functions/realtor-line-verify.logic-function';
 import lineRoute from 'src/logic-functions/realtor-line.logic-function';
-import { challengeAnswer, GRAPH, graphBase, parseInbound, verifySignature } from 'src/realtor-line/whatsapp';
+import { challengeAnswer, fetchMedia, GRAPH, graphBase, MAX_MEDIA_BYTES, parseInbound, verifySignature } from 'src/realtor-line/whatsapp';
 
 const SECRET = 'test-app-secret';
 const sign = (body: string, secret = SECRET) => `sha256=${createHmac('sha256', secret).update(body, 'utf8').digest('hex')}`;
@@ -34,13 +34,16 @@ describe('verifySignature', () => {
 describe('parseInbound', () => {
   it('keeps text messages with their number id, id and sender', () => {
     expect(parseInbound(JSON.parse(BODY))).toEqual([
-      { phoneNumberId: '555', id: 'wamid.A1==', from: '201099990081', text: 'عندنا شقة؟', sentAt: new Date('2026-12-16T10:00:00Z') },
+      { phoneNumberId: '555', id: 'wamid.A1==', from: '201099990081', text: 'عندنا شقة؟', sentAt: new Date('2026-12-16T10:00:00Z'), attachment: null },
     ]);
   });
 
-  it('drops statuses, media and malformed messages', () => {
+  it('drops statuses, other types and malformed messages', () => {
     const value = (messages: unknown[]) => ({ entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '555' }, messages } }] }] });
     expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'image', image: {} }]))).toEqual([]);
+    expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'image', image: { id: '1', mime_type: 'video/mp4' } }]))).toEqual([]);
+    expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'audio', audio: { id: '1', mime_type: 'audio/ogg' } }]))).toEqual([]);
+    expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'location', location: { latitude: 91, longitude: 30 } }]))).toEqual([]);
     expect(parseInbound(value([{ id: 'x', from: '+2010 99', type: 'text', text: { body: 'hi' } }]))).toEqual([]);
     expect(parseInbound(value([{ id: 'x y', from: '201099990081', type: 'text', text: { body: 'hi' } }]))).toEqual([]);
     expect(parseInbound(value([{ id: 'x', from: '201099990081', type: 'text', text: { body: '  ' } }]))).toEqual([]);
@@ -48,6 +51,38 @@ describe('parseInbound', () => {
     expect(parseInbound(null)).toEqual([]);
     // No timestamp, or not one: the message is kept, its time unknown.
     expect(parseInbound(value([{ id: 'x', from: '201099990081', timestamp: 'soon', type: 'text', text: { body: 'hi' } }]))[0].sentAt).toBeNull();
+  });
+});
+
+describe('parseInbound media and pins', () => {
+  const one = (message: Record<string, unknown>) =>
+    parseInbound({ entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '555' }, messages: [{ id: 'x', from: '201099990081', ...message }] } }] }] })[0];
+
+  it('keeps a photo or video with its media id, type and caption, and a pin as two numbers with no text', () => {
+    expect(one({ type: 'image', image: { id: '123', mime_type: 'image/jpeg', caption: ' شقة للبيع ' } })).toMatchObject({ text: 'شقة للبيع', attachment: { kind: 'PHOTO', mediaId: '123', mimeType: 'image/jpeg' } });
+    expect(one({ type: 'video', video: { id: '9', mime_type: 'video/mp4' } })).toMatchObject({ text: '', attachment: { kind: 'VIDEO', mediaId: '9' } });
+    expect(one({ type: 'location', location: { latitude: 31.13, longitude: 30.64, name: 'x' } })).toMatchObject({ text: '', attachment: { kind: 'PIN', latitude: 31.13, longitude: 30.64 } });
+  });
+});
+
+describe('fetchMedia', () => {
+  const graphUrl = 'http://127.0.0.1:9';
+  const graph = (meta: unknown, file = new Response('abc')) =>
+    vi.fn(async (url: string) => (url === `${graphUrl}/42` ? Response.json(meta) : file)) as unknown as typeof fetch;
+
+  it('downloads from the url Graph gives, on its origin or Meta\'s CDN only', async () => {
+    const ok = await fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: `${graphUrl}/f/42`, mime_type: 'image/jpeg' }) });
+    expect([new TextDecoder().decode(ok.bytes), ok.mimeType]).toEqual(['abc', 'image/jpeg']);
+    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: 'https://lookaside.fbsbx.com/x', mime_type: 'image/jpeg' }) })).resolves.toBeTruthy();
+    for (const url of ['https://evil.example.com/x', 'http://lookaside.fbsbx.com/x', 'https://fbsbx.com.evil.io/x']) {
+      await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url, mime_type: 'image/jpeg' }) }), url).rejects.toThrow('no usable url');
+    }
+  });
+
+  it('refuses a file over 16 MB, by Graph\'s size or by its bytes', async () => {
+    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: `${graphUrl}/f`, mime_type: 'video/mp4', file_size: MAX_MEDIA_BYTES + 1 }) })).rejects.toThrow('over the cap');
+    const big = new Response(new Uint8Array(MAX_MEDIA_BYTES + 1));
+    await expect(fetchMedia({ graphUrl, token: 't', mediaId: '42', fetch: graph({ url: `${graphUrl}/f`, mime_type: 'video/mp4' }, big) })).rejects.toThrow('bytes');
   });
 });
 

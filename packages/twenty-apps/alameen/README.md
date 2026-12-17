@@ -346,6 +346,20 @@ B18 slice 2, listing intake by text. A realtor adds a flat on the same line, ove
   WhatsApp says he sent them (`intake.ts`). Each holds the facts that message added, never the text. No reply or
   event line carries an owner's name or phone.
 
+B18 slice 3, photos, video and a pin while adding (`src/realtor-line/media.ts`):
+
+- A photo or video (with or without a caption) or a location pin is always intake: with no draft open it opens
+  one. A caption is read as facts like any text.
+- A photo or video is fetched from Graph the moment it arrives (Meta's download url lasts minutes; 16 MB cap) with
+  WA_ACCESS_TOKEN, and kept as one RAW, INTERNAL Media with no listing yet, under an id made from the WhatsApp
+  message id. Bytes already on file (B9's checksum, trashed included) are not stored again and the reply says so;
+  a file that never arrives gets "ابعته تاني". media-file then adds a photo's thumbnail as for any upload.
+- A pin sets the draft's latitude and longitude (a later pin replaces it); it is never asked for.
+- Each reply lists "• صورة" or "• فيديو" for what came in; the card counts them (الصور: 5) and shows "الموقع:
+  متسجل على الخريطة". A photo after the card sends the card again, and تمام publishes only what the card showed.
+- تمام writes the pin on the Property and links the draft's media to the Listing and its Property, still
+  internal. A media someone already put on a listing is left there. A cancelled draft's media stay, unlinked.
+
 Plug your key here (Settings, Applications, عقارات الأمين):
 
 - WA_REALTOR_PHONE_NUMBER_ID: WhatsApp Manager, the line's number, its Phone number ID.

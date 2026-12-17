@@ -22,7 +22,7 @@ export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_B18.realtorLine,
   name: 'realtor-line',
   description: 'Answers our realtors on the WhatsApp realtor line, read-only, one event per answer',
-  timeoutSeconds: 30,
+  timeoutSeconds: 60,
   handler,
   httpRouteTriggerSettings: { path: '/realtor-line', httpMethod: 'POST', isAuthRequired: false, forwardedRequestHeaders: ['x-hub-signature-256'] },
 });

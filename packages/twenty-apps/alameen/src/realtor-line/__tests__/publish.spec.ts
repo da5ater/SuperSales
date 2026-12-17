@@ -28,7 +28,7 @@ type Row = Record<string, unknown> & { id: string; deletedAt?: string | null };
 // A Twenty that refuses a duplicate id (trashed rows included) the way createMany does, and can crash after its nth
 // create.
 const twenty = (people: Row[] = []) => {
-  const tables: Record<string, Row[]> = { people: [...people], properties: [], listings: [] };
+  const tables: Record<string, Row[]> = { people: [...people], properties: [], listings: [], medias: [] };
   let creates = 0;
   let crashAfter = Infinity;
   const api: PublishApi = {
@@ -46,11 +46,18 @@ const twenty = (people: Row[] = []) => {
       creates++;
       return rows.length;
     },
+    // Twenty's update with the guard publish sends: only live rows with no listing yet.
+    updateByValue: async (_singular: string, plural: string, changes: readonly { id: string }[], data: (value: never) => Record<string, unknown>) => {
+      const table = tables[plural[0].toLowerCase() + plural.slice(1)] ?? [];
+      const hit = table.filter((row) => changes.some((change) => change.id === row.id) && !row.deletedAt && !row.listingId);
+      for (const row of hit) Object.assign(row, data(true as never));
+      return hit.length;
+    },
   };
   return { api, tables, crashAfter: (n: number) => (crashAfter = n), heal: () => (crashAfter = Infinity) };
 };
 
-const input = { draftId: 'wamid.1', facts: FACTS, realtorId: REALTOR, areas, now: NOW };
+const input = { draftId: 'wamid.1', facts: FACTS, media: [], realtorId: REALTOR, areas, now: NOW };
 
 describe('publishDraft', () => {
   it('creates the owner, the property and one listing sourced by the realtor', async () => {

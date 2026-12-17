@@ -1,6 +1,6 @@
 # Realtor line (خط الوسطاء)
 
-B18 (#90) of the `alameen` app. Slice 1, the ask side: a realtor of ours (سمسار؟ = وسيط معانا) texts the realtor line's WhatsApp number and the CRM answers through four read-only tools; every answer is a `realtor.asked` event. Slice 2, listing intake by text: he adds a flat over several messages, one `realtor.intake` event each, and "تمام" on the summary card makes the owner, property and listing plus a `realtor.listed` event. Steps live in `realtor-line.mjs`.
+B18 (#90) of the `alameen` app. Slice 1, the ask side: a realtor of ours (سمسار؟ = وسيط معانا) texts the realtor line's WhatsApp number and the CRM answers through four read-only tools; every answer is a `realtor.asked` event. Slice 2, listing intake by text: he adds a flat over several messages, one `realtor.intake` event each, and "تمام" on the summary card makes the owner, property and listing plus a `realtor.listed` event. Slice 3: photos, videos and a location pin in the same chat become internal media and the property's coordinates. Steps live in `realtor-line.mjs`.
 
 ## Sub-features
 
@@ -12,6 +12,7 @@ B18 (#90) of the `alameen` app. Slice 1, the ask side: a realtor of ours (سمس
 - `retry` the event's id comes from the WhatsApp message id: a retry of one message sends nothing and writes nothing.
 - `challenge` `GET /s/realtor-line` answers `hub.challenge` for WA_VERIFY_TOKEN only.
 - `intake` an add phrase ("عندي شقة للبيع") opens a draft; each reply says what it got and asks the next missing fact; when complete, the summary card; "تمام" creates the owner (or links the one live person with that phone), the property and an AVAILABLE listing sourced by the realtor. No reply names the owner.
+- `media` a photo, video or pin opens or joins a draft; each photo or video is fetched from Graph at once and kept as an INTERNAL media with no listing; the card counts them; "تمام" links them to the listing and its property and writes the pin's latitude and longitude on the property.
 - `intake-duplicate` a complete draft that matches an open listing (area, type, size ±5%, rooms and floor; or the owner's phone) gets "هي دي نفس الشقة؟" with that listing's card and link; أيوه closes the draft, لا shows the card.
 
 ## How to get to it (user POV)
@@ -30,4 +31,5 @@ Preconditions: `up.sh` finished. The steps start a stand-in Graph API on 127.0.0
 - **Challenge.** `realtor-line-challenge`: the GET returns 4242 for the verify token and not for another.
 - **Intake.** `realtor-line-intake`: Ali sends a 200 m², 4-room flat in the probe area over four messages (the last carries the owner, +201099990084); the fourth reply is the summary card, "تمام" answers "نزلت العرض" with a link, and that listing is AVAILABLE, sourced by Ali, with an owner. No reply holds the owner's name, phone or its last four digits.
 - **Intake duplicate.** `realtor-line-intake-duplicate`: the same four messages again get "هي دي نفس الشقة؟" linking the listing just made, with nothing of the owner; أيوه answers "عندنا بالفعل" and Ali still has three listings.
-- **Cleanup.** `cleanup-realtor-line`: destroys the probe rows, the added owner, property and listing, their matches and every event about them, restores the variables and closes the fake.
+- **Media.** `realtor-line-media`: the stand-in Graph serves two 1×1 PNGs coloured by the run. A photo captioned with a 300 m², 5-room flat in the probe area opens a draft ("• صورة", then the price question); a second photo and a pin follow ("الموقع: متسجل على الخريطة"); the rest of the facts and an owner (+201099990085) bring the card with "• الصور: 2"; "تمام" links a new listing whose two media are PHOTO, INTERNAL, with a file and its property, and that property reads latitude 31.1311, longitude 30.6461.
+- **Cleanup.** `cleanup-realtor-line`: destroys the probe rows, the added owners, properties, listings and media, their matches and every event about them, restores the variables and closes the fake.
