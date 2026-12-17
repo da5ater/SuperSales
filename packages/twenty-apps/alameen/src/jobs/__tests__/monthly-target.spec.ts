@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cairoMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
+import { cairoMonth, cairoMonthKey, HISTORY_MONTHS, monthByMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
 
 describe('monthlyTarget', () => {
   it('reads the setting as EGP, with commas, spaces and Arabic digits', () => {
@@ -97,7 +97,13 @@ describe('monthlyTargetReport', () => {
       { agreedAt: '2026-12-31T22:00:00Z', expected: 100_000 },
     ],
     allDealCount: 5,
-    monthCollected: 75_000,
+    payments: [
+      { paidAt: '2026-11-30T21:59:59Z', amount: 1_000 },
+      { paidAt: '2026-12-02T10:00:00Z', amount: 50_000 },
+      { paidAt: '2026-12-31T21:59:59Z', amount: 25_000 },
+      { paidAt: '2026-12-31T22:00:00Z', amount: 9_000 },
+      { paidAt: null, amount: 7_000 },
+    ],
     outcomes: { BOOKED: 8, NOT_INTERESTED: 12, NO_ANSWER: 30 },
     monthOutcomes: { BOOKED: 2, NOT_INTERESTED: 3, CALL_BACK: 4 },
   };
@@ -112,5 +118,58 @@ describe('monthlyTargetReport', () => {
 
   it('has no pace without a target but keeps the actuals', () => {
     expect(monthlyTargetReport({ ...input, target: null, targetInvalid: true })).toMatchObject({ target: null, targetInvalid: true, pace: null, collected: 75_000, deals: 2, plan: { dealsNeeded: null } });
+  });
+});
+
+describe('monthByMonth', () => {
+  const month = cairoMonth(new Date('2026-12-16T10:00:00Z'));
+
+  it('puts each deal and payment in its Cairo month, newest first', () => {
+    const rows = monthByMonth(month, {
+      deals: [
+        { agreedAt: '2026-10-31T22:30:00Z', expected: 40_000 },
+        { agreedAt: '2026-12-05T10:00:00Z', expected: 60_000 },
+        { agreedAt: '2026-12-06T10:00:00Z', expected: 20_000 },
+      ],
+      payments: [
+        { paidAt: '2026-11-15T10:00:00Z', amount: 20_000 },
+        { paidAt: '2026-11-30T22:00:00Z', amount: 5_000 },
+      ],
+    });
+    expect(rows).toEqual([
+      { month: '2026-12', deals: 2, expected: 80_000, collected: 5_000 },
+      { month: '2026-11', deals: 1, expected: 40_000, collected: 20_000 },
+    ]);
+  });
+
+  it('keeps an empty month between two busy ones, and drops the empty months before the first', () => {
+    const rows = monthByMonth(month, { deals: [{ agreedAt: '2026-09-10T10:00:00Z', expected: 10_000 }], payments: [{ paidAt: '2026-12-01T10:00:00Z', amount: 3_000 }] });
+    expect(rows.map((row) => row.month)).toEqual(['2026-12', '2026-11', '2026-10', '2026-09']);
+    expect(rows[1]).toEqual({ month: '2026-11', deals: 0, expected: 0, collected: 0 });
+  });
+
+  it('always shows this month, even with nothing in it', () => {
+    expect(monthByMonth(month, { deals: [], payments: [] })).toEqual([{ month: '2026-12', deals: 0, expected: 0, collected: 0 }]);
+  });
+
+  it('goes back at most a year, across the new year', () => {
+    const january = cairoMonth(new Date('2027-01-10T10:00:00Z'));
+    const rows = monthByMonth(january, {
+      deals: [
+        { agreedAt: '2026-02-10T10:00:00Z', expected: 1 },
+        { agreedAt: '2026-01-10T10:00:00Z', expected: 1 },
+      ],
+      payments: [],
+    });
+    expect(rows).toHaveLength(HISTORY_MONTHS);
+    expect(rows[1].month).toBe('2026-12');
+    expect(rows.at(-1)).toEqual({ month: '2026-02', deals: 1, expected: 1, collected: 0 });
+  });
+
+  it('skips a deal or payment with no date', () => {
+    expect(monthByMonth(month, { deals: [{ agreedAt: null, expected: 9 }], payments: [{ paidAt: 'not a date', amount: 9 }] })).toEqual([
+      { month: '2026-12', deals: 0, expected: 0, collected: 0 },
+    ]);
+    expect(cairoMonthKey(null)).toBeNull();
   });
 });

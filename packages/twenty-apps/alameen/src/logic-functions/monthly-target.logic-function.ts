@@ -20,9 +20,9 @@ const FIELDS = [
 ];
 
 const MONEY = '{ amountMicros currencyCode }';
-type DealRow = { agreedAt: string; buyerExpected: Money; sellerExpected: Money };
+type DealRow = { agreedAt: string | null; buyerExpected: Money; sellerExpected: Money };
 
-// POST /s/monthly-target: الهدف الشهري on الفلوس, `{ report }`. Null for a caller whose role may not read deals,
+// POST /s/monthly-target: الهدف الشهري on الفلوس with its شهر بشهر table, `{ report }`. Null for a caller whose role may not read deals,
 // payments or calls (the route runs with the caller's role).
 const handler = async () => {
   const api = createApi();
@@ -34,7 +34,8 @@ const handler = async () => {
   const [deals, allDeals, payments, outcomes, monthCalls] = await Promise.all([
     api.readAll<DealRow>('deals', `agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}`, '{ stage: { neq: FELL_THROUGH } }'),
     api.gql<{ deals: { totalCount: number } }>('{ deals { totalCount } }'),
-    api.readAll<{ amount: Money }>('dealPayments', `amount ${MONEY}`, `{ ${inMonth('paidAt')}, purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
+    // every commission payment, for شهر بشهر; this month's total is that list's newest month
+    api.readAll<{ paidAt: string | null; amount: Money }>('dealPayments', `paidAt amount ${MONEY}`, `{ purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     api.gql<{ callsGroupBy: GroupRow[] }>(groupByQuery('calls', 'outcome')),
     api.readAll<{ outcome: string | null }>('calls', 'outcome', `{ ${inMonth('calledAt')} }`),
   ]);
@@ -47,7 +48,7 @@ const handler = async () => {
       month,
       deals: deals.map((deal) => ({ agreedAt: deal.agreedAt, expected: (egpAmount(deal.buyerExpected) ?? 0) + (egpAmount(deal.sellerExpected) ?? 0) })),
       allDealCount: allDeals.deals.totalCount,
-      monthCollected: payments.reduce((sum, payment) => sum + (egpAmount(payment.amount) ?? 0), 0),
+      payments: payments.map((payment) => ({ paidAt: payment.paidAt, amount: egpAmount(payment.amount) ?? 0 })),
       outcomes: countsFromGroups(outcomes.callsGroupBy ?? []),
       monthOutcomes,
     }),

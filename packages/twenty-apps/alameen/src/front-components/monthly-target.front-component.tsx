@@ -4,10 +4,11 @@ import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { MONTHLY_TARGET_FRONT_COMPONENT } from 'src/ids';
-import { type MonthlyTarget } from 'src/jobs/monthly-target';
+import { type MonthlyTarget, type MonthRow } from 'src/jobs/monthly-target';
 
 // الهدف الشهري on الفلوس: this month's commission against the target and the pace it needs by today, then the target
-// worked back into deals, booked calls and decided calls. Loads once; the numbers are as fresh as the page.
+// worked back into deals, booked calls and decided calls, then شهر بشهر: the commission expected from each month's
+// deals against what came in that month. Loads once; the numbers are as fresh as the page.
 
 const styles = {
   root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box', width: '100%' },
@@ -17,6 +18,9 @@ const styles = {
   column: { display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 280px' },
   heading: { fontWeight: 600, fontSize: 14 },
   row: { display: 'flex', gap: 12, justifyContent: 'space-between', fontSize: 13 },
+  table: { borderCollapse: 'collapse', fontSize: 13, width: '100%' },
+  cell: { padding: '4px 8px', textAlign: 'right', borderBottom: '1px solid #e5e7eb' },
+  headCell: { padding: '4px 8px', textAlign: 'right', borderBottom: '1px solid #d1d5db', fontWeight: 600 },
 } as const;
 
 const egp = (value: number | null) => (value === null ? '-' : `${Math.round(value).toLocaleString('en-US')} ج`);
@@ -28,6 +32,37 @@ const Row = ({ id, label, value }: { id: string; label: string; value: string })
   <div style={styles.row} data-testid={`monthly-target-${id}`}>
     <span>{label}</span>
     <span>{value}</span>
+  </div>
+);
+
+// Expected and collected sit side by side but are not one deal's before and after: commission comes in weeks
+// after the deal, so a month's collected is mostly earlier months' deals. The note under the table says so.
+const MonthByMonth = ({ months }: { months: MonthRow[] }) => (
+  <div style={styles.column} data-testid="monthly-target-months">
+    <span style={styles.heading}>شهر بشهر</span>
+    <table style={styles.table}>
+      <thead>
+        <tr>
+          <th style={styles.headCell}>الشهر</th>
+          <th style={styles.headCell}>صفقات اتفقنا عليها</th>
+          <th style={styles.headCell}>عمولتها المتوقعة</th>
+          <th style={styles.headCell}>اتحصّل في الشهر</th>
+        </tr>
+      </thead>
+      <tbody>
+        {months.map((row) => (
+          <tr key={row.month} data-testid={`monthly-target-month-${row.month}`}>
+            <td style={styles.cell}>
+              <bdi>{row.month}</bdi>
+            </td>
+            <td style={styles.cell}>{row.deals}</td>
+            <td style={styles.cell}>{egp(row.expected)}</td>
+            <td style={styles.cell}>{egp(row.collected)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <span style={styles.muted}>العمولة بتيجي بعد الصفقة بأسابيع، فاللي اتحصّل في شهر أغلبه من صفقات شهور قبله.</span>
   </div>
 );
 
@@ -74,6 +109,7 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
           <Row id="decided-needed" label={plan.closeRate === null ? 'مكالمات تتحسم' : `مكالمات تتحسم (نسبة القفل ${percent(plan.closeRate)})`} value={whole(plan.decidedNeeded)} />
         </div>
       </div>
+      <MonthByMonth months={report.months} />
     </>
   );
 };
