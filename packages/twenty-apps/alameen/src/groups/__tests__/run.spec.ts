@@ -215,9 +215,10 @@ describe('group-sort', () => {
     const post = (postId: string, text: string, by: number | null) => ({ id: groupPostId(postId), postId, text, label: null, group, authorLink: by ? author(by) : null });
     const key = 'https://www.facebook.com/profile.php?id=100012345';
     const { api, table } = twenty({
+      // The post that names no office comes first: the office still ends up with the name the other one gives.
       groupPosts: [
-        post('9201', 'لدينا جميع المساحات شقق ومحلات للبيع والإيجار في دسوق، مكتب البيت السعيد للتسويق العقاري', 100012345),
         post('9202', 'يتوفر لدينا محلات تجارية للبيع والإيجار بجميع المساحات', 100012345),
+        post('9201', 'لدينا جميع المساحات شقق ومحلات للبيع والإيجار في دسوق، مكتب البيت السعيد للتسويق العقاري', 100012345),
         post('9203', 'مطلوب أرض في شارع الجيش بـ ٥ مليون كاش', 7),
         post('9204', 'تشكيلة شقق للإيجار مفروش وفاضي في وسط البلد وشارع الجيش، تواصل معنا', null),
         post('9205', 'مطلوب شقة في شارع الجيش بـ ٢ مليون', 100012345),
@@ -237,7 +238,7 @@ describe('group-sort', () => {
     expect(summary).toMatchObject({ failed: 0, offices: 1, labels: { BROKER: 3, REQUEST: 2 } });
 
     const id = officeIdOfProfile(key);
-    expect(table('companies').get(id)).toEqual({ id, name: 'مكتب البيت السعيد للتسويق العقاري', officeType: 'OFFICE', facebookPage: { primaryLinkUrl: key } });
+    expect(table('companies').get(id)).toMatchObject({ id, name: 'مكتب البيت السعيد للتسويق العقاري', officeType: 'OFFICE', facebookPage: { primaryLinkUrl: key } });
     expect(table('companies').size).toBe(2);
     for (const postId of ['9201', '9202', '9205']) expect(table('groupPosts').get(groupPostId(postId))).toMatchObject({ officeId: id });
     // A broker post with no poster's link stays a label.

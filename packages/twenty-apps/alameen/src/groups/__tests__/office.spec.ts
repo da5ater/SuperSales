@@ -51,20 +51,32 @@ describe('planOffice', () => {
       officeId: officeIdOfProfile(KEY),
       create: { id: officeIdOfProfile(KEY), name: 'مكتب البيت السعيد للتسويق', officeType: 'OFFICE', facebookPage: { primaryLinkUrl: KEY } },
       blocked: false,
+      rename: null,
     });
   });
 
   it('makes no office of a request or a listing by someone we do not know, nor of a post with no poster', () => {
-    for (const label of ['REQUEST', 'LISTING', 'NOISE']) expect(planOffice(label, user(100012345), 'x', offices)).toEqual({ officeId: null, create: null, blocked: false });
-    expect(planOffice('BROKER', null, 'x', offices)).toEqual({ officeId: null, create: null, blocked: false });
+    for (const label of ['REQUEST', 'LISTING', 'NOISE']) expect(planOffice(label, user(100012345), 'x', offices)).toEqual({ officeId: null, create: null, blocked: false, rename: null });
+    expect(planOffice('BROKER', null, 'x', offices)).toEqual({ officeId: null, create: null, blocked: false, rename: null });
   });
 
   it('links any post by a known office, and says when the office is blocked', () => {
-    expect(planOffice('REQUEST', user(7), 'x', offices)).toEqual({ officeId: 'blocked', create: null, blocked: true });
-    expect(planOffice('BROKER', user(9), 'x', offices)).toEqual({ officeId: 'partner', create: null, blocked: false });
+    expect(planOffice('REQUEST', user(7), 'x', offices)).toEqual({ officeId: 'blocked', create: null, blocked: true, rename: null });
+    expect(planOffice('BROKER', user(9), 'x', offices)).toEqual({ officeId: 'partner', create: null, blocked: false, rename: null });
+  });
+
+  it('names an office we named for its poster\'s id from a later broker post that names it, and never one named by hand', () => {
+    const named = officesByProfile([
+      { id: 'ours', name: 'سمسار من الجروبات · 100012345', deletedAt: null, relationship: 'NONE', facebookPage: { primaryLinkUrl: KEY } },
+      { id: 'hand', name: 'مكتب أبو علي', deletedAt: null, relationship: 'NONE', facebookPage: { primaryLinkUrl: 'https://www.facebook.com/profile.php?id=5' } },
+    ]);
+    expect(planOffice('BROKER', user(100012345), 'مكتب البيت السعيد للتسويق', named)).toMatchObject({ officeId: 'ours', rename: 'مكتب البيت السعيد للتسويق' });
+    expect(planOffice('BROKER', user(100012345), 'عندنا شقق', named)).toMatchObject({ officeId: 'ours', rename: null });
+    expect(planOffice('REQUEST', user(100012345), 'مكتب البيت السعيد', named)).toMatchObject({ rename: null });
+    expect(planOffice('BROKER', user(5), 'مكتب البيت السعيد', named)).toMatchObject({ officeId: 'hand', rename: null });
   });
 
   it('leaves an office Mohamed put in the trash there', () => {
-    expect(planOffice('BROKER', user(8), 'x', offices)).toEqual({ officeId: null, create: null, blocked: false });
+    expect(planOffice('BROKER', user(8), 'x', offices)).toEqual({ officeId: null, create: null, blocked: false, rename: null });
   });
 });

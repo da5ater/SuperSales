@@ -55,6 +55,8 @@ export type PostPlan = {
   sighting: (Record<string, unknown> & { id: string }) | null;
   // The office a broker post makes, once.
   office: OfficePlan['create'];
+  // A better name for the poster's office (see planOffice).
+  officeRename: { id: string; name: string } | null;
 };
 
 // The text's fingerprint: the same post copied into another group, or sent again, is one Sighting.
@@ -131,9 +133,12 @@ export const planPost = (
   };
   if (sorted.label === 'LISTING') {
     const sighting = planSighting(post, sorted.offer ?? blankOffer(post.text ?? ''), ctx);
-    return { id: post.id, label: 'LISTING', planned: null, sighting, office: null, update: { ...base, sightingId: sighting.id, name: sighting.name } };
+    return { id: post.id, label: 'LISTING', planned: null, sighting, office: null, officeRename: null, update: { ...base, sightingId: sighting.id, name: sighting.name } };
   }
-  if (sorted.label !== 'REQUEST') return { id: post.id, label: sorted.label, update: base, planned: null, sighting: null, office: office.create };
+  if (sorted.label !== 'REQUEST') {
+    const officeRename = office.rename && office.officeId ? { id: office.officeId, name: office.rename } : null;
+    return { id: post.id, label: sorted.label, update: base, planned: null, sighting: null, office: office.create, officeRename };
+  }
 
   const code = sourceCode(post.id);
   const wish = sorted.wish;
@@ -181,6 +186,7 @@ export const planPost = (
     planned,
     sighting: null,
     office: null,
+    officeRename: null,
     update: {
       ...base,
       ...(planned ? { wishId: planned.wish.id, name: planned.line } : {}),
@@ -224,9 +230,15 @@ export const runGroupSort = async (
   // the trash is not made again. Read only when a post has a poster's link.
   const officeMap = posts.some((post) => post.authorLink?.primaryLinkUrl)
     ? officesByProfile(
-        await api.readAll<{ id: string; deletedAt: string | null; relationship: OfficeRelationship | null; facebookPage: { primaryLinkUrl: string | null } | null }>(
+        await api.readAll<{
+          id: string;
+          name: string | null;
+          deletedAt: string | null;
+          relationship: OfficeRelationship | null;
+          facebookPage: { primaryLinkUrl: string | null } | null;
+        }>(
           'companies',
-          'id deletedAt relationship facebookPage { primaryLinkUrl }',
+          'id name deletedAt relationship facebookPage { primaryLinkUrl }',
           `{ ${WITH_DELETED} }`,
         ),
       )
@@ -256,7 +268,12 @@ export const runGroupSort = async (
       const made = await createOnce(api, 'Company', 'Companies', [plan.office]);
       summary.offices += made;
       // The poster's later posts in this run link to it too.
-      officeMap.set(plan.office.facebookPage.primaryLinkUrl, { id: plan.office.id, relationship: 'NONE', trashed: false });
+      officeMap.set(plan.office.facebookPage.primaryLinkUrl, { id: plan.office.id, relationship: 'NONE', trashed: false, name: plan.office.name });
+    }
+    if (plan.officeRename) {
+      const { id, name } = plan.officeRename;
+      await api.updateByValue('Company', 'Companies', [{ id, value: name }], (value) => ({ name: value }));
+      for (const office of officeMap.values()) if (office.id === id) office.name = name;
     }
     // No guard on label being empty: Twenty 2.9 builds an `is NULL` filter on an app object's update against the
     // wrong table (see match-run's nameWishAreas), and two runs at once write the same values.
@@ -294,7 +311,7 @@ export const runGroupSort = async (
       if (!create) continue;
       try {
         summary.offices += await createOnce(api, 'Company', 'Companies', [create]);
-        officeMap.set(create.facebookPage.primaryLinkUrl, { id: create.id, relationship: 'NONE', trashed: false });
+        officeMap.set(create.facebookPage.primaryLinkUrl, { id: create.id, relationship: 'NONE', trashed: false, name: create.name });
       } catch (error) {
         console.error(`group-sort could not make the office of ${post.postId}: ${error instanceof Error ? error.message : String(error)}`);
       }

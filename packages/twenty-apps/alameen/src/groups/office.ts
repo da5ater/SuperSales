@@ -6,7 +6,7 @@ import { uid } from 'src/ids';
 export type OfficeRelationship = 'NONE' | 'PARTNER' | 'BLOCKED';
 
 // One office per key: a live one wins over one in the trash.
-export type KnownOffice = { id: string; relationship: OfficeRelationship; trashed: boolean };
+export type KnownOffice = { id: string; relationship: OfficeRelationship; trashed: boolean; name: string | null };
 
 const FACEBOOK = /(^|\.)facebook\.com$/i;
 
@@ -35,23 +35,31 @@ export const officeIdOfProfile = (key: string) => uid(`company.fromGroupAuthor.$
 const NAMED = /مكتب\s+([^،,.:;!؟?\n()]{2,60})/;
 const GENERIC = /^(عقار|عقارات|عقاري|للعقارات|العقارات|عقارى|للتسويق العقاري|سمسرة)$/;
 
-export const officeName = (text: string, key: string): string => {
-  const words = NAMED.exec(text)?.[1]?.trim().split(/\s+/).slice(0, 5) ?? [];
-  const named = words.join(' ');
-  if (named && !GENERIC.test(named)) return `مكتب ${named}`;
-  const handle = key.includes('profile.php?id=') ? key.split('id=')[1] : key.split('/').pop();
-  return `سمسار من الجروبات · ${handle}`;
+export const FALLBACK_NAME = 'سمسار من الجروبات · ';
+
+export const namedOffice = (text: string): string | null => {
+  const named = (NAMED.exec(text)?.[1]?.trim().split(/\s+/).slice(0, 5) ?? []).join(' ');
+  return named && !GENERIC.test(named) ? `مكتب ${named}` : null;
 };
+
+export const officeName = (text: string, key: string): string =>
+  namedOffice(text) ?? `${FALLBACK_NAME}${key.includes('profile.php?id=') ? key.split('id=')[1] : key.split('/').pop()}`;
 
 // Each office we know by its Facebook page. A live office wins over a trashed one with the same page.
 export const officesByProfile = (
-  companies: readonly { id: string; deletedAt: string | null; relationship: OfficeRelationship | null; facebookPage: { primaryLinkUrl: string | null } | null }[],
+  companies: readonly {
+    id: string;
+    name?: string | null;
+    deletedAt: string | null;
+    relationship: OfficeRelationship | null;
+    facebookPage: { primaryLinkUrl: string | null } | null;
+  }[],
 ): Map<string, KnownOffice> => {
   const known = new Map<string, KnownOffice>();
   for (const company of companies) {
     const key = profileKey(company.facebookPage?.primaryLinkUrl);
     if (!key) continue;
-    const office = { id: company.id, relationship: company.relationship ?? 'NONE', trashed: company.deletedAt !== null };
+    const office = { id: company.id, relationship: company.relationship ?? 'NONE', trashed: company.deletedAt !== null, name: company.name ?? null };
     const seen = known.get(key);
     if (!seen || (seen.trashed && !office.trashed)) known.set(key, office);
   }
@@ -65,17 +73,23 @@ export type OfficePlan = {
   create: { id: string; name: string; officeType: 'OFFICE'; facebookPage: { primaryLinkUrl: string } } | null;
   // A request from a blocked office gets no reply.
   blocked: boolean;
+  // An office we named for its poster's id takes the name a later broker post gives it.
+  rename: string | null;
 };
 
 // What a sorted post means for offices. Only a broker post makes an office: a request or a listing by a person
 // we do not know as an office stays theirs alone (#49). An office Mohamed put in the trash stays there.
 export const planOffice = (label: string, authorLink: string | null | undefined, text: string, offices: ReadonlyMap<string, KnownOffice>): OfficePlan => {
   const key = profileKey(authorLink);
-  const none = { officeId: null, create: null, blocked: false };
+  const none = { officeId: null, create: null, blocked: false, rename: null };
   if (!key) return none;
   const known = offices.get(key);
-  if (known) return known.trashed ? none : { officeId: known.id, create: null, blocked: known.relationship === 'BLOCKED' };
+  if (known) {
+    if (known.trashed) return none;
+    const named = label === 'BROKER' && known.name?.startsWith(FALLBACK_NAME) ? namedOffice(text) : null;
+    return { officeId: known.id, create: null, blocked: known.relationship === 'BLOCKED', rename: named };
+  }
   if (label !== 'BROKER') return none;
   const id = officeIdOfProfile(key);
-  return { officeId: id, create: { id, name: officeName(text, key), officeType: 'OFFICE', facebookPage: { primaryLinkUrl: key } }, blocked: false };
+  return { officeId: id, create: { id, name: officeName(text, key), officeType: 'OFFICE', facebookPage: { primaryLinkUrl: key } }, blocked: false, rename: null };
 };
