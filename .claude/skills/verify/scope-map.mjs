@@ -102,7 +102,7 @@ export const RULES = [
   row(`${VERIFY}/{loads,events-load,deals-load,jobs-at-scale,rtl-shots}.mjs`, [], 'measuring scripts outside the pass'),
   row(`${VERIFY}/today.mjs`, [O, LD, OF, DC, PS, PU, FE, GP, RN, VW, HL, 'trust'], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP, SG], 'the record-tab helpers those step files import'),
-  row(`${VERIFY}/listing-media.mjs`, [LM, PS], 'its steps, and posts.mjs imports png() from it'),
+  row(`${VERIFY}/listing-media.mjs`, [LM, PS, 'trust'], 'its steps, and posts.mjs and trust.mjs import from it'),
   // Each step module registered in groups.mjs runs its own group.
   ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
