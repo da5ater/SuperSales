@@ -293,6 +293,13 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.type(probe.post);
         await page.getByRole('listbox').getByText(probe.post, { exact: true }).click();
         await untilSaved('people', quiet, 'sourcePostId', { sourcePostId: postId });
+        // The post's own page lists the person picked on it.
+        await page.goto(`${FRONT}/object/post/${postId}`);
+        await page.reload();
+        await page.getByText('العملاء اللي جم منه', { exact: true }).first().waitFor();
+        await page.getByText(`${POST_LEADS[1]} ${run}`).first().waitFor({ timeout: 15_000 }).catch(() => {
+          throw new Error('the post page\'s العملاء اللي جم منه card does not list the lead picked on it');
+        });
 
         await openReport(page, 'القمع', 'كل المكالمات');
         const row = page.getByTestId(`post-report-${postId}`);
