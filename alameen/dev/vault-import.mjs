@@ -5,6 +5,13 @@
 // that matches nothing is reported in `unknown` and left out: nothing is guessed.
 import { createHash } from 'node:crypto';
 
+// phone.ts sits in a package with no "type" field, so Node warns it reparsed the file as a module: a line that
+// would only confuse someone reading the plan. Every other warning still prints.
+const printers = process.listeners('warning');
+process.removeAllListeners('warning');
+process.on('warning', (warning) => warning.code === 'MODULE_TYPELESS_PACKAGE_JSON' || printers.forEach((print) => print(warning)));
+const { phoneKey, phoneKeys } = await import('../../packages/twenty-apps/alameen/src/jobs/phone.ts');
+
 // Twenty refuses a create of more than 200 rows (QUERY_MAX_RECORDS).
 export const MAX_RECORDS_PER_REQUEST = 200;
 export const chunk = (rows, size = MAX_RECORDS_PER_REQUEST) => {
@@ -64,20 +71,19 @@ export const parseCsv = (text) => {
   return rows;
 };
 
+// The app's own phone key (src/jobs/phone.ts, loaded through Node's type stripping), so the importer and the
+// person merge agree on what one phone is: placeholders (01000000000) and area-less landlines have no key.
+// Only Egyptian numbers are imported; the rest are reported.
 export const normalizePhone = (raw) => {
   if (raw === null || raw === undefined) return null;
-  let digits = asciiDigits(raw).replace(/[\s\-.()]/g, '');
-  if (digits.startsWith('+20')) digits = digits.slice(3);
-  else if (digits.startsWith('0020')) digits = digits.slice(4);
-  else if (digits.startsWith('+')) return null;
-  else if (digits.startsWith('20') && digits.length === 12) digits = digits.slice(2);
-  if (!/^\d+$/.test(digits)) return null;
-  if (digits.startsWith('0')) digits = digits.slice(1);
-  const mobile = /^1\d{9}$/.test(digits);
-  const landline = /^[2-9]\d{7,8}$/.test(digits);
-  if (!mobile && !landline) return null;
-  return { primaryPhoneNumber: digits, primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' };
+  const key = phoneKey({ number: String(raw) });
+  if (!key?.startsWith('+20')) return null;
+  return { primaryPhoneNumber: key.slice(3), primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' };
 };
+
+// The local numbers of every phone a stored record has (primary and additional), for matching the vault's.
+export const localNumbersOf = (phones) =>
+  phoneKeys(phones ? { additionalPhones: null, ...phones } : null).filter((key) => key.startsWith('+20')).map((key) => key.slice(3));
 
 const unwikilink = (value) => value.replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_, target, alias) => (alias ?? target).trim());
 const unquote = (value) => {
@@ -219,8 +225,10 @@ const parseDate = (raw) => {
   if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(text)) {
     const [year, month, day] = text.split('-');
     iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T12:00:00+02:00`;
-  } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(text)) iso = `${text.replace(' ', 'T')}:00+02:00`;
-  else if (/^\d{4}-\d{2}-\d{2}T/.test(text)) iso = text;
+  } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(text)) {
+    // A time with no offset is Cairo time, the way Mohamed wrote it.
+    iso = `${text.replace(' ', 'T')}${text.length === 16 ? ':00' : ''}+02:00`;
+  } else if (/^\d{4}-\d{2}-\d{2}T/.test(text)) iso = text;
   return iso && !Number.isNaN(Date.parse(iso)) ? iso : null;
 };
 
@@ -368,7 +376,8 @@ export const planImport = ({ brokersCsv = null, calls = [], deals = [], existing
   const officeIdByPhone = existing.officeIdByPhone ?? new Map();
   const personIdByPhone = existing.personIdByPhone ?? new Map();
   const plan = { companies: [], people: [], calls: [], deals: [], notes: [], noteTargets: [], skipped: [], unknown: [] };
-  if (brokersCsv) planOffices(brokersCsv, { officeIdByPhone }, plan);
+  // NFC: a vault synced through a Mac can hold the same Arabic name decomposed, which would give it another id.
+  if (brokersCsv) planOffices(brokersCsv.normalize('NFC'), { officeIdByPhone }, plan);
 
   const peopleById = new Map();
   // The person a note names: by phone when it has one (matching an existing person), else by name.
@@ -396,7 +405,8 @@ export const planImport = ({ brokersCsv = null, calls = [], deals = [], existing
     return id;
   };
 
-  for (const { path, text } of calls) {
+  for (const note of calls) {
+    const [path, text] = [note.path.normalize('NFC'), note.text.normalize('NFC')];
     if (!isNoteFile(path)) continue;
     const { frontmatter, body } = parseNote(text);
     const { values, unknown } = readFields(frontmatter, CALL_KEYS, path);
@@ -417,7 +427,8 @@ export const planImport = ({ brokersCsv = null, calls = [], deals = [], existing
     }
   }
 
-  for (const { path, text } of deals) {
+  for (const note of deals) {
+    const [path, text] = [note.path.normalize('NFC'), note.text.normalize('NFC')];
     if (!isNoteFile(path)) continue;
     const { frontmatter, body } = parseNote(text);
     const { values, unknown } = readFields(frontmatter, DEAL_KEYS, path);

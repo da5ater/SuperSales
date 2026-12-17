@@ -3,7 +3,7 @@
 // imported office was deleted. The fake vault's rows have fixed ids, so every step starts and ends by destroying
 // them in any state: a run left behind by a failed pass would otherwise make the next run's apply a no-op.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { OURS, workspaceApi } from './api.mjs';
@@ -16,7 +16,10 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
   const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const VAULT = join(DEV, 'fixtures/vault');
-  const importVault = (...flags) => execFileSync(process.execPath, [join(DEV, 'import-vault.mjs'), VAULT, ...flags], { encoding: 'utf8' });
+  // Its own import ledger, so the fake vault's ids never sit in the workspace's real one.
+  const LEDGER = join(DEV, '.run', 'verify-vault-import-ledger.json');
+  const importVault = (...flags) => execFileSync(process.execPath, [join(DEV, 'import-vault.mjs'), VAULT, ...flags],
+    { encoding: 'utf8', env: { ...process.env, ALAMEEN_IMPORT_LEDGER: LEDGER } });
 
   // The ids the importer gives the fake vault, from its own planner (nothing in the workspace known).
   let plan;
@@ -49,6 +52,7 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
       await gql(`mutation($ids: [UUID!]) { destroy${mutation}(filter: { id: { in: $ids }, ${ANY_STATE} }) { id } }`, { ids });
     }
     await removeEventsAbout(all);
+    rmSync(LEDGER, { force: true });
   };
   const expectOutput = (output, lines) => {
     for (const line of lines) if (!output.includes(line)) throw new Error(`the importer did not print "${line}". It printed:\n${output}`);
@@ -110,20 +114,25 @@ export const vaultImportSteps = ({ FRONT, SERVER, DEV }) => {
       },
     },
     {
-      // A rerun creates nothing; an imported office someone deleted is not brought back.
+      // A rerun plans and creates nothing; an imported office someone deleted, or destroyed for good (as Twenty's
+      // trash cleanup does after 14 days), is not brought back.
       name: 'vault-import-rerun',
       async run() {
+        expectOutput(importVault(), ['  0 offices\n', '  0 people', '0 calls (2 already imported)', '0 deals (2 already imported)', 'already in the workspace (1099990060)']);
         expectOutput(importVault('--apply'), ['nothing to import']);
-        const office = await rowFor('companies', (row) => row.name === 'مكتب الأمل (عينة)');
-        await gql(`mutation($id: UUID!) { deleteCompany(id: $id) { id } }`, { id: office.id });
+        const trashed = await rowFor('companies', (row) => row.name === 'مكتب الأمل (عينة)');
+        await gql(`mutation($id: UUID!) { deleteCompany(id: $id) { id } }`, { id: trashed.id });
+        const destroyed = await rowFor('calls', (row) => row.name === 'مهتم بشقة في الحي الشرقي (عينة)');
+        const destroyedTargets = (await planned()).noteTargets.filter((row) => row.targetCallId === destroyed.id).map((row) => row.id);
+        await gql(`mutation($ids: [UUID!]) { deleteNoteTargets(filter: { id: { in: $ids } }) { id } }`, { ids: destroyedTargets });
+        await gql(`mutation($ids: [UUID!]) { destroyNoteTargets(filter: { id: { in: $ids }, ${ANY_STATE} }) { id } }`, { ids: destroyedTargets });
+        await gql(`mutation($id: UUID!) { deleteCall(id: $id) { id } }`, { id: destroyed.id });
+        await gql(`mutation($id: UUID!) { destroyCall(id: $id) { id } }`, { id: destroyed.id });
         expectOutput(importVault('--apply'), ['nothing to import']);
-        const found = (await inAnyState('companies')).find((row) => row.id === office.id);
-        if (!found?.deletedAt) throw new Error(`the deleted office came back: ${JSON.stringify(found)}`);
-        for (const [plural] of OBJECTS) {
-          const want = (await idsOf(plural)).length;
-          const got = (await inAnyState(plural)).length;
-          if (got !== want) throw new Error(`${plural}: ${got} rows after three runs, expected ${want}`);
-        }
+        const office = (await inAnyState('companies')).find((row) => row.id === trashed.id);
+        if (!office?.deletedAt) throw new Error(`the deleted office came back: ${JSON.stringify(office)}`);
+        if ((await inAnyState('calls')).some((row) => row.id === destroyed.id)) throw new Error('the destroyed call came back');
+        if ((await inAnyState('noteTargets')).length) throw new Error("the destroyed call's note link came back");
       },
     },
     {

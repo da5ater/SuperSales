@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // Loads Mohamed's Obsidian vault into the Al-Amin workspace (#52): the broker CSV as Offices (Company), the call
 // notes as Calls, the deal notes as Deals. Prints the plan and writes nothing unless --apply. A row is created
-// only when its fixed id exists in no state, live or in the trash, so a rerun writes nothing and a row someone
-// deleted stays deleted; existing rows are never updated.
+// only when its fixed id exists in no state, live or in the trash, and is not in this workspace's import ledger
+// (the ids every earlier apply created): Twenty empties the trash after 14 days, so without the ledger a row someone
+// deleted would come back. A rerun writes nothing; existing rows are never updated.
+// The ledger is <state dir>/vault-import-<workspaceId>.json, or ALAMEEN_IMPORT_LEDGER.
 // Usage: import-vault.mjs <vault dir> [--apply] [--workspace ours] [--plan-only]
 //   --plan-only skips the server (nothing exists yet) so the plan can be read offline.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { chunk, MAX_RECORDS_PER_REQUEST, normalizePhone, planImport } from './vault-import.mjs';
+import { chunk, localNumbersOf, MAX_RECORDS_PER_REQUEST, planImport } from './vault-import.mjs';
 
 const DEV = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -54,12 +56,14 @@ for (const [label, present] of [['brokers csv', csvPath], ['07 Calls', calls], [
 
 // Server access mirrors seed.mjs: ALAMEEN_BACKEND=native uses the desktop shell's env file and state dir.
 let gql = null;
+let ledgerPath = null;
 if (!PLAN_ONLY) {
   const NATIVE = process.env.ALAMEEN_BACKEND === 'native';
   const env = Object.fromEntries(readFileSync(NATIVE ? process.env.ALAMEEN_ENV_FILE : join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s)));
   const SERVER = `http://localhost:${env.SERVER_PORT}`;
   const WORKSPACE = execFileSync(join(DEV, 'workspace-id.sh'), [option('--workspace', 'ours')], { encoding: 'utf8' }).trim();
   const key = execFileSync(join(DEV, 'workspace-key.sh'), [WORKSPACE], { encoding: 'utf8' }).trim();
+  ledgerPath = process.env.ALAMEEN_IMPORT_LEDGER || join(NATIVE ? env.RUN_DIR : join(DEV, '.run'), `vault-import-${WORKSPACE}.json`);
   gql = async (query, variables) => {
     const res = await fetch(`${SERVER}/graphql`, {
       method: 'POST',
@@ -74,16 +78,23 @@ if (!PLAN_ONLY) {
 
 // Every row in any state, so a trashed office's phone still counts as taken.
 const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
+// Each local number to the record holding it, by every phone (primary and additional). A live record wins over a
+// trashed one, and a person merged into another is never linked: the merge leaves the trashed duplicate's phones.
 const phoneMap = async (plural) => {
+  const merged = plural === 'people' ? ' mergedIntoId' : '';
   const byPhone = new Map();
+  const live = new Set();
   let after = null;
   for (;;) {
     const page = (await gql(`query($after: String) { ${plural}(first: ${MAX_RECORDS_PER_REQUEST}, after: $after, filter: { ${anyState} }) {
-      edges { node { id phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode } } } pageInfo { hasNextPage endCursor } } }`, { after }))[plural];
+      edges { node { id deletedAt${merged} phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones } } } pageInfo { hasNextPage endCursor } } }`, { after }))[plural];
     for (const { node } of page.edges) {
-      const phones = node.phones;
-      const normalized = phones?.primaryPhoneNumber ? normalizePhone(`${phones.primaryPhoneCallingCode ?? ''}${phones.primaryPhoneNumber}`) ?? normalizePhone(phones.primaryPhoneNumber) : null;
-      if (normalized && !byPhone.has(normalized.primaryPhoneNumber)) byPhone.set(normalized.primaryPhoneNumber, node.id);
+      if (node.mergedIntoId) continue;
+      for (const local of localNumbersOf(node.phones)) {
+        if (byPhone.has(local) && (live.has(local) || node.deletedAt)) continue;
+        byPhone.set(local, node.id);
+        if (!node.deletedAt) live.add(local);
+      }
     }
     if (!page.pageInfo.hasNextPage) return byPhone;
     after = page.pageInfo.endCursor;
@@ -114,12 +125,26 @@ const idsInAnyState = async (plural, ids) => {
   }
   return found;
 };
+const imported = new Set(ledgerPath && existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, 'utf8')).ids : []);
+const remember = (ids) => {
+  for (const id of ids) imported.add(id);
+  mkdirSync(dirname(ledgerPath), { recursive: true });
+  writeFileSync(ledgerPath, JSON.stringify({ ids: [...imported] }, null, 1));
+};
+
+// What --apply would create: rows in no state and never imported before. The dry run asks the same, read-only.
+const fresh = {};
+for (const [key, , plural] of OBJECTS) {
+  const found = PLAN_ONLY ? new Set() : await idsInAnyState(plural, plan[key].map((row) => row.id));
+  fresh[key] = plan[key].filter((row) => !found.has(row.id) && !imported.has(row.id));
+}
 
 console.log(`\nplan${PLAN_ONLY ? ' (offline: nothing in the workspace is known)' : ''}`);
 for (const [key, label] of OBJECTS) {
-  console.log(`  ${plan[key].length} ${label}`);
+  const already = plan[key].length - fresh[key].length;
+  console.log(`  ${fresh[key].length} ${label}${already ? ` (${already} already imported)` : ''}`);
   if (['notes', 'noteTargets'].includes(key)) continue;
-  for (const row of plan[key]) console.log(`    + ${rowLabel(row)}`);
+  for (const row of fresh[key]) console.log(`    + ${rowLabel(row)}`);
 }
 for (const { source, reason } of plan.skipped) console.log(`  skipped ${source}: ${reason}`);
 for (const { source, key } of plan.unknown) console.log(`  unknown ${source}: ${key}`);
@@ -130,13 +155,14 @@ if (!APPLY) {
 }
 
 let createdAny = false;
-for (const [key, label, plural, mutation, inputType] of OBJECTS) {
-  const found = await idsInAnyState(plural, plan[key].map((row) => row.id));
-  const fresh = plan[key].filter((row) => !found.has(row.id));
-  for (const part of chunk(fresh)) await gql(`mutation($data: [${inputType}!]!) { ${mutation}(data: $data) { id } }`, { data: part });
-  if (fresh.length) {
+for (const [key, label, , mutation, inputType] of OBJECTS) {
+  for (const part of chunk(fresh[key])) {
+    await gql(`mutation($data: [${inputType}!]!) { ${mutation}(data: $data) { id } }`, { data: part });
+    remember(part.map((row) => row.id));
+  }
+  if (fresh[key].length) {
     createdAny = true;
-    console.log(`created ${fresh.length} ${label}`);
+    console.log(`created ${fresh[key].length} ${label}`);
   }
 }
 if (!createdAny) console.log('nothing to import: every row is already in the workspace');

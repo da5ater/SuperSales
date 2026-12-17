@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CALL_NOTE_TARGET_FIELD, chunk, normalizePhone, parseCsv, parseNote, planImport, vaultId } from './vault-import.mjs';
+import { CALL_NOTE_TARGET_FIELD, chunk, localNumbersOf, normalizePhone, parseCsv, parseNote, planImport, vaultId } from './vault-import.mjs';
 
 const none = { officeIdByPhone: new Map(), personIdByPhone: new Map() };
 const callNote = (frontmatter, body = '') => ({ path: '07 Calls/x.md', text: `---\n${frontmatter}\n---\n${body}` });
@@ -13,19 +13,20 @@ test('parseCsv reads quotes, BOM, CRLF and drops blank lines', () => {
 });
 
 test('normalizePhone accepts every way Mohamed writes an Egyptian number', () => {
-  for (const raw of ['01012345678', '+201012345678', '00201012345678', '201012345678', '1012345678', '010 1234-5678', '(010) 123.45678', '٠١٠١٢٣٤٥٦٧٨', '۰۱۰۱۲۳۴۵۶۷۸']) {
-    assert.deepEqual(normalizePhone(raw), { primaryPhoneNumber: '1012345678', primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' }, raw);
+  for (const raw of ['01099990074', '+201099990074', '00201099990074', '201099990074', '1099990074', '010 9999-0074', '(010) 999.90074', '٠١٠٩٩٩٩٠٠٧٤', '۰۱۰۹۹۹۹۰۰۷۴']) {
+    assert.deepEqual(normalizePhone(raw), { primaryPhoneNumber: '1099990074', primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20' }, raw);
   }
 });
 
-test('normalizePhone accepts a Cairo landline and refuses the rest', () => {
-  assert.equal(normalizePhone('02 2345 6789').primaryPhoneNumber, '223456789');
-  for (const raw of ['', '12345', '+4412345678901', 'abc', '0201012345678901', '2012345678']) assert.equal(normalizePhone(raw), null, raw);
+test('normalizePhone keys a number the way the app does: a landline with its area code, no placeholder, no foreign number', () => {
+  assert.equal(normalizePhone('02 2999 9007').primaryPhoneNumber, '229999007');
+  // An 8-digit local number (no area code), an unknown mobile prefix, placeholders and foreign numbers have no key.
+  for (const raw of ['', '12345', '29999007', '01399990074', '01000000000', '01234567890', '+97150999007', 'abc']) assert.equal(normalizePhone(raw), null, raw);
 });
 
 test('parseNote reads scalars, quotes, inline and dash lists, wikilinks and the body', () => {
-  const { frontmatter, body } = parseNote('---\ntitle: "مكالمة: أولى"\ntags: [a, "b c"]\nobjections:\n  - x\n  - [[y|why]]\nperson: [[Ali Hassan]]\nempty:\n---\n\nthe body\n');
-  assert.deepEqual(frontmatter, { title: 'مكالمة: أولى', tags: ['a', 'b c'], objections: ['x', 'why'], person: 'Ali Hassan', empty: '' });
+  const { frontmatter, body } = parseNote('---\ntitle: "مكالمة: أولى"\ntags: [a, "b c"]\nobjections:\n  - x\n  - [[y|why]]\nperson: [[عميل (عينة)]]\nempty:\n---\n\nthe body\n');
+  assert.deepEqual(frontmatter, { title: 'مكالمة: أولى', tags: ['a', 'b c'], objections: ['x', 'why'], person: 'عميل (عينة)', empty: '' });
   assert.equal(body, 'the body');
   assert.deepEqual(parseNote('just text'), { frontmatter: {}, body: 'just text' });
 });
@@ -117,10 +118,10 @@ test('call: the body becomes a note attached to the call', () => {
 });
 
 test('people: one per phone across notes, existing phone reuses its id and creates nothing', () => {
-  const calls = [callNote('date: 2026-12-10\nperson: Ali Hassan Omar\nphone: 01099990070'), { path: '07 Calls/z.md', text: '---\ndate: 2026-12-11\nclient: Ali\nرقم: ٠١٠٩٩٩٩٠٠٧٠\n---' }];
-  const plan = planImport({ calls, deals: [dealNote('buyer: Ali Hassan Omar\nbuyerPhone: +201099990070')], existing: none });
+  const calls = [callNote('date: 2026-12-10\nperson: عميل تالت (عينة)\nphone: 01099990070'), { path: '07 Calls/z.md', text: '---\ndate: 2026-12-11\nclient: عميل\nرقم: ٠١٠٩٩٩٩٠٠٧٠\n---' }];
+  const plan = planImport({ calls, deals: [dealNote('buyer: عميل تالت (عينة)\nbuyerPhone: +201099990070')], existing: none });
   assert.equal(plan.people.length, 1);
-  assert.deepEqual(plan.people[0].name, { firstName: 'Ali', lastName: 'Hassan Omar' });
+  assert.deepEqual(plan.people[0].name, { firstName: 'عميل', lastName: 'تالت (عينة)' });
   assert.equal(plan.people[0].id, vaultId('person', '1099990070'));
   assert.equal(plan.calls[0].personId, plan.people[0].id);
   assert.equal(plan.deals[0].buyerId, plan.people[0].id);
@@ -131,15 +132,15 @@ test('people: one per phone across notes, existing phone reuses its id and creat
 });
 
 test('people: a name alone is keyed by the name, no name and no phone is no person, a bad phone is reported', () => {
-  const plan = planImport({ calls: [callNote('date: 2026-12-10\nperson: Mona'), { path: '07 Calls/b.md', text: '---\ndate: 2026-12-10\n---' }, { path: '07 Calls/c.md', text: '---\ndate: 2026-12-10\nperson: Sara\nphone: 99\n---' }], existing: none });
-  assert.equal(plan.people[0].id, vaultId('person', 'name:Mona'));
+  const plan = planImport({ calls: [callNote('date: 2026-12-10\nperson: منى (عينة)'), { path: '07 Calls/b.md', text: '---\ndate: 2026-12-10\n---' }, { path: '07 Calls/c.md', text: '---\ndate: 2026-12-10\nperson: سارة (عينة)\nphone: 99\n---' }], existing: none });
+  assert.equal(plan.people[0].id, vaultId('person', 'name:منى (عينة)'));
   assert.equal('personId' in plan.calls[1], false);
-  assert.equal(plan.calls[2].personId, vaultId('person', 'name:Sara'));
+  assert.equal(plan.calls[2].personId, vaultId('person', 'name:سارة (عينة)'));
   assert.match(plan.skipped[0].reason, /bad phone "99"/);
 });
 
 test('deal: stage, type, date, prices in every written form, people and notes', () => {
-  const [deal] = planImport({ deals: [dealNote('title: D\nstage: اتكتب العقد\ndealType: rent\nagreedAt: 2026-12-14\naskingPrice: 2.5 مليون\nsoldPrice: ٢٬٤٠٠٬٠٠٠ جنيه\nbuyerFoundVia: بوست\npropertyFoundVia: owner\nseller: Mona\nsellerPhone: 01099990073', 'Deposit paid.')], existing: none }).deals;
+  const [deal] = planImport({ deals: [dealNote('title: D\nstage: اتكتب العقد\ndealType: rent\nagreedAt: 2026-12-14\naskingPrice: 2.5 مليون\nsoldPrice: ٢٬٤٠٠٬٠٠٠ جنيه\nbuyerFoundVia: بوست\npropertyFoundVia: owner\nseller: منى (عينة)\nsellerPhone: 01099990073', 'Deposit paid.')], existing: none }).deals;
   assert.equal(deal.name, 'D');
   assert.equal(deal.stage, 'CONTRACT_SIGNED');
   assert.equal(deal.dealType, 'RENT');
@@ -174,9 +175,29 @@ test('deal: Arabic keys, name falls back to the file name, an unknown stage is r
 test('a rerun over the same vault plans exactly the same rows', () => {
   const input = {
     brokersCsv: 'name,phone\nA (عينة),01099990060\n',
-    calls: [callNote('date: 2026-12-10\nperson: Ali\nphone: 01099990070', 'body')],
-    deals: [dealNote('title: D\nbuyer: Ali\nbuyerPhone: 01099990070')],
+    calls: [callNote('date: 2026-12-10\nperson: عميل (عينة)\nphone: 01099990070', 'body')],
+    deals: [dealNote('title: D\nbuyer: عميل (عينة)\nbuyerPhone: 01099990070')],
     existing: none,
   };
   assert.deepEqual(planImport(input), planImport(input));
+});
+
+test('a note name saved decomposed (NFD, a Mac sync) gets the same id as its composed form', () => {
+  const name = '07 Calls/إيجار.md';
+  const composed = planImport({ calls: [{ path: name, text: '---\ndate: 2026-12-10\n---' }], existing: none }).calls[0].id;
+  const decomposed = planImport({ calls: [{ path: name.normalize('NFD'), text: '---\ndate: 2026-12-10\n---' }], existing: none }).calls[0].id;
+  assert.equal(decomposed, composed);
+});
+
+test('a call time with no offset is Cairo time, with or without seconds', () => {
+  for (const date of ['2026-12-10 14:30', '2026-12-10T14:30', '2026-12-10 14:30:00']) {
+    assert.equal(Date.parse(planImport({ calls: [callNote(`date: ${date}`)], existing: none }).calls[0].calledAt), Date.parse('2026-12-10T12:30:00Z'), date);
+  }
+});
+
+test('a stored record is matched by every phone it has, and its placeholders by none', () => {
+  const phones = { primaryPhoneNumber: '1099990075', primaryPhoneCountryCode: 'EG', primaryPhoneCallingCode: '+20',
+    additionalPhones: [{ number: '010 9999 0076', countryCode: 'EG', callingCode: '+20' }, { number: '01000000000', countryCode: 'EG', callingCode: '+20' }] };
+  assert.deepEqual(localNumbersOf(phones), ['1099990075', '1099990076']);
+  assert.deepEqual(localNumbersOf(null), []);
 });
