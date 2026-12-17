@@ -26,7 +26,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, route, removeEventsAbout, signIn } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const accounts = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours;
-  const made = { people: [], sightings: [], matches: [], bottomPrice: undefined };
+  const made = { people: [], sightings: [], matches: [], attachments: [], bottomPrice: undefined };
   const contexts = {};
 
   // A second signed-in user in a browser context of its own. Signed in means the password field is gone and the
@@ -94,6 +94,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const remove = async (plural, ids) => {
       if (ids.length) await gql(`mutation { delete${plural}(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
     };
+    await remove('Attachments', made.attachments);
     await remove('Matches', made.matches);
     await remove('Sightings', made.sightings);
     await remove('People', made.people);
@@ -225,6 +226,60 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectNoValue('agent', `{ dealPayments { edges { node { id amount { amountMicros } } } } }`, 'deal payments', (d) => d?.dealPayments?.edges);
         await expectNoValue('agent', `{ sightings { edges { node { id price { amountMicros } } } } }`, 'sightings', (d) => d?.sightings?.edges);
         await expectNoValue('agent', `{ opsEvents { edges { node { id } } } }`, 'events', (d) => d?.opsEvents?.edges);
+      },
+    },
+    {
+      // #214: files, note and task links and the record history are Twenty system objects, once read in full by every
+      // role; each row now follows the record it belongs to. A probe file on the sample deal (he can't read deals) and
+      // one on the sample listing (he can), then the deal's history and a global search.
+      name: 'roles-agent-linked-rows',
+      async run() {
+        const create = async (target) => (await gql(`mutation { createAttachment(data: {
+          name: ${JSON.stringify(`ملف صلاحيات تجربة ${run} ${target}`)}, ${target}: "${target === 'targetDealId' ? SAMPLE_DEAL : SAMPLE_LISTING}" }) { id } }`)).createAttachment.id;
+        const onDeal = await create('targetDealId');
+        const onListing = await create('targetListingId');
+        made.attachments.push(onDeal, onListing);
+        const ids = (data) => (data?.attachments?.edges ?? []).map((edge) => edge.node.id);
+        const probes = `{ attachments(filter: { id: { in: ${JSON.stringify([onDeal, onListing])} } }) { totalCount edges { node { id name } } } }`;
+        const admin = await asMember('verify', probes);
+        if (ids(admin.data).length !== 2) throw new Error(`the Admin should read both probe files: ${JSON.stringify(admin).slice(0, 300)}`);
+        const agent = await asMember('agent', probes);
+        if (agent.errors?.length) throw new Error(`the agent cannot read files at all: ${agent.errors.map((e) => e.message).join(' | ')}`);
+        if (JSON.stringify(ids(agent.data)) !== JSON.stringify([onListing]) || agent.data.attachments.totalCount !== 1) {
+          throw new Error(`the agent should read only the listing's file: ${JSON.stringify(agent.data).slice(0, 300)}`);
+        }
+        const underListing = await asMember('agent', `{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { attachments(first: 100) { edges { node { id } } } } } } }`);
+        const listingFiles = (underListing.data?.listings?.edges?.[0]?.node.attachments?.edges ?? []).map((edge) => edge.node.id);
+        if (!listingFiles.includes(onListing)) throw new Error(`the listing page's files leave out the probe for the agent: ${JSON.stringify(underListing).slice(0, 300)}`);
+        // A filter on the deal column is answered as if the deal had no files.
+        const byDeal = await asMember('agent', `{ attachments(filter: { targetDealId: { eq: "${SAMPLE_DEAL}" } }) { totalCount } }`);
+        if (!byDeal.errors?.length && byDeal.data?.attachments?.totalCount !== 0) throw new Error(`files filtered by the deal: ${JSON.stringify(byDeal.data)}`);
+        // He can neither rename nor trash the deal's file.
+        await asMember('agent', `mutation { updateAttachment(id: "${onDeal}", data: { name: "renamed by the agent" }) { id } }`);
+        await asMember('agent', `mutation { deleteAttachment(id: "${onDeal}") { id } }`);
+        const still = (await gql(`{ attachments(filter: { id: { eq: "${onDeal}" } }) { edges { node { name } } } }`)).attachments.edges[0]?.node;
+        if (!still || still.name === 'renamed by the agent') throw new Error(`the agent changed the deal's file: ${JSON.stringify(still)}`);
+
+        // The deal's history: the Admin has rows (the seed made the deal), the agent none, counted or listed.
+        const dealHistory = `{ timelineActivities(filter: { targetDealId: { eq: "${SAMPLE_DEAL}" } }, first: 50) { totalCount edges { node { id name linkedRecordCachedName } } } }`;
+        await untilServer('the sample deal\'s history (Admin)', async () => (await asMember('verify', dealHistory)).data?.timelineActivities?.totalCount ?? 0, (count) => count > 0);
+        const agentHistory = await asMember('agent', dealHistory);
+        if (agentHistory.errors?.length) throw new Error(`the agent's history read fails: ${agentHistory.errors.map((e) => e.message).join(' | ')}`);
+        if (agentHistory.data.timelineActivities.totalCount !== 0) throw new Error(`the agent reads the deal's history: ${JSON.stringify(agentHistory.data).slice(0, 300)}`);
+
+        // Global search: it works for him, finds the sample listing, and never names a record of an object he can't read.
+        const search = `{ search(searchInput: "عينة", limit: 50) { edges { node { objectNameSingular recordId label } } } }`;
+        const found = async (account) => {
+          const body = await asMember(account, search);
+          if (body.errors?.length) throw new Error(`search fails for ${account}: ${body.errors.map((e) => e.message).join(' | ')}`);
+          return body.data.search.edges.map((edge) => edge.node);
+        };
+        const adminFound = await found('verify');
+        if (!adminFound.some((node) => node.recordId === SAMPLE_DEAL)) throw new Error(`the Admin's search for عينة misses the sample deal: ${JSON.stringify(adminFound).slice(0, 300)}`);
+        const agentFound = await found('agent');
+        if (!agentFound.some((node) => node.recordId === SAMPLE_LISTING)) throw new Error(`the agent's search for عينة misses the sample listing: ${JSON.stringify(agentFound).slice(0, 300)}`);
+        const hidden = agentFound.filter((node) => ['deal', 'dealPayment', 'dealVariable', 'listingShare', 'sighting', 'post', 'postStat', 'opsEvent', 'mediaSend'].includes(node.objectNameSingular));
+        if (hidden.length) throw new Error(`the agent's search names records he cannot read: ${JSON.stringify(hidden).slice(0, 300)}`);
       },
     },
     {

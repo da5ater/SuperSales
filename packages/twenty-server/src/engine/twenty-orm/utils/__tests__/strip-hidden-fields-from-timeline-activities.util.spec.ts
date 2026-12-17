@@ -163,6 +163,56 @@ describe('stripHiddenFieldsFromTimelineActivities', () => {
     expect(activity.properties).toEqual({});
   });
 
+  it('should drop the cached title of a linked record the role cannot read', () => {
+    const linkedActivity = (linkedObjectMetadataId: string) => ({
+      id: 'activity-linked',
+      name: 'linked-note.created',
+      linkedObjectMetadataId,
+      linkedRecordCachedName: 'Secret note title',
+    });
+
+    expect(
+      strip({
+        result: [linkedActivity(HIDDEN_FIELD_OBJECTS.hiddenObject.id)],
+      })[0],
+    ).toEqual({
+      ...linkedActivity(HIDDEN_FIELD_OBJECTS.hiddenObject.id),
+      linkedRecordCachedName: null,
+    });
+    expect(
+      strip({ result: [linkedActivity(HIDDEN_FIELD_OBJECTS.note.id)] })[0],
+    ).toEqual(linkedActivity(HIDDEN_FIELD_OBJECTS.note.id));
+    expect(
+      strip({
+        result: [linkedActivity(HIDDEN_FIELD_OBJECTS.hiddenObject.id)],
+        objectsPermissions: ADMIN_ROLE_PERMISSIONS,
+      })[0],
+    ).toEqual(linkedActivity(HIDDEN_FIELD_OBJECTS.hiddenObject.id));
+  });
+
+  it('should drop a cached title read without the row name when whose record it is stays unknown', () => {
+    const activity = {
+      id: 'activity-no-name',
+      linkedRecordCachedName: 'Secret note title',
+    };
+
+    expect(strip({ result: activity })).toEqual({
+      ...activity,
+      linkedRecordCachedName: null,
+    });
+  });
+
+  it('should keep the cached name of an activity on the record itself', () => {
+    const activity = {
+      id: 'activity-own',
+      name: 'hiddenObject.created',
+      linkedObjectMetadataId: null,
+      linkedRecordCachedName: 'Own name',
+    };
+
+    expect(strip({ result: activity })).toEqual(activity);
+  });
+
   it('should keep activities whose properties were not selected', () => {
     const records = [{ id: 'activity-1', name: 'listing.updated' }];
 
