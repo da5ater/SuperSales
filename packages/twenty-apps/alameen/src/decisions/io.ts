@@ -80,7 +80,7 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
   if (answer.action === 'approve') {
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
     if (!mayApprove(viewer, found.spec, item)) return { ok: false, reason: 'مش مسموحلك توافق على القرار ده' };
-    const approved = await found.spec.approve.run(api, found.recordId, now);
+    const approved = await found.spec.approve.run(api, found.recordId, now, item);
     if (typeof approved === 'string') return { ok: false, reason: approved };
     return approved ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
   }

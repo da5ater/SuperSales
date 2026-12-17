@@ -9,9 +9,9 @@ import { type JobSpec, type ModuleContract, type Reaction } from 'src/command-ce
 import { allJobs, contractProblems, type LoadedFunction, unregisteredJobs, untrackedJobs } from 'src/command-center/jobs';
 import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
-import { APP_OBJECTS, MARKET, REPORTS, ROLE, uid } from 'src/ids';
+import { APP_OBJECTS, LISTING, MARKET, REPORTS, ROLE, uid } from 'src/ids';
 import { idField } from 'src/page-layouts/charts';
-import { APP_OBJECT_ACCESS, type AppObjectKey, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
+import { APP_OBJECT_ACCESS, type AppObjectKey, READ_ONLY_FIELDS, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
 import { seatObjectAccess } from 'src/roles/build-role';
 import { trackedJobOf } from 'src/running/track';
 import { SAYABILITY_BY_OBJECT } from 'src/vivia/sayable';
@@ -755,9 +755,26 @@ describe('roles', () => {
         expect(labelFields.has(field), `${seat} ${field} is a label field`).toBe(false);
         expect(access(seat, object), `${seat} ${field}: a restriction on an object the seat cannot read`).not.toBe('none');
       }
-      expect((role.fieldPermissions ?? []).map((f) => [f.fieldUniversalIdentifier, f.canReadFieldValue, f.canUpdateFieldValue])).toEqual(
-        RESTRICTED_FIELDS[seat].map(({ field }) => [field, false, false]),
-      );
+      for (const { object, field } of READ_ONLY_FIELDS[seat]) {
+        expect(allFields().some((f) => f.universalIdentifier === field && f.objectUniversalIdentifier === object), `${seat} ${field}`).toBe(true);
+        expect(labelFields.has(field), `${seat} ${field} is a label field`).toBe(false);
+        expect(access(seat, object), `${seat} ${field}: read-only on an object the seat cannot edit`).toBe('edit');
+        // Twenty takes one permission per field: a field both hidden and read-only would fail the install.
+        expect(restricted(seat).has(field), `${seat} ${field} is restricted and read-only`).toBe(false);
+      }
+      // A read-only row only restricts: Twenty refuses canReadFieldValue on it (ONLY_FIELD_RESTRICTION_ALLOWED).
+      expect((role.fieldPermissions ?? []).map((f) => [f.fieldUniversalIdentifier, f.canReadFieldValue, f.canUpdateFieldValue])).toEqual([
+        ...RESTRICTED_FIELDS[seat].map(({ field }) => [field, false, false]),
+        ...READ_ONLY_FIELDS[seat].map(({ field }) => [field, undefined, false]),
+      ]);
+    }
+  });
+
+  // #114: only Mohamed (Twenty's Admin, no seat) approves a visit photo, and only the trust job writes the end date.
+  it('lets no seat write the visit approval or the موثّق end date', () => {
+    for (const seat of SEATS) {
+      const readOnly = READ_ONLY_FIELDS[seat].map(({ field }) => field);
+      expect(readOnly, seat).toEqual(expect.arrayContaining([LISTING.field.visitApprovedAt, LISTING.field.trustedUntil]));
     }
   });
 

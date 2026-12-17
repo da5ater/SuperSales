@@ -14,6 +14,7 @@ import { FOREIGN, sightingTotal } from 'src/jobs/match';
 import { logProposal } from 'src/jobs/proposals';
 import { type PriceUnit } from 'src/jobs/market';
 import { STANDARD } from 'src/make-it-ours/state';
+import { dayLabel } from 'src/trust/badge';
 
 const PERSON_OBJECT = STANDARD.person.object;
 const TASK_OBJECT = STANDARD.task.object;
@@ -294,6 +295,53 @@ const readBrokers = async (api: Api, only?: string): Promise<DecisionItem[]> => 
 const approveBroker = async (api: Api, recordId: string) =>
   (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ brokerStatus: 'BROKER' }), 'brokerStatus: { is: NULL }')).length > 0;
 
+// Visit photos ------------------------------------------------------------------------------------------
+
+type VisitListing = { id: string; name: string | null; status: string; askingPrice: Money; visitedAt: string; visitApprovedAt: string | null };
+
+const VISIT_APPROVED_AT = { object: LISTING.object, field: LISTING.field.visitApprovedAt };
+const sameMoment = (a: string | null, b: string | null) => a !== null && b !== null && Date.parse(a) === Date.parse(b);
+
+// Listings whose last visit photo Mohamed has not approved yet (#114): never, or only an older photo. A sold or
+// withdrawn listing shows no badge, so its photo waits for nobody. Compared in code: Twenty 2.9 breaks a DATE_TIME
+// eq filter on an app object (B17).
+const readVisitRows = async (api: Api, only?: string): Promise<VisitListing[]> =>
+  (
+    await api.readAll<VisitListing>(
+      'listings',
+      `id name status askingPrice ${MONEY} visitedAt visitApprovedAt`,
+      `{ visitedAt: { is: NOT_NULL }, status: { in: [AVAILABLE, RESERVED, UNCONFIRMED] }${onlyId(only)} }`,
+    )
+  ).filter((listing) => listing.visitApprovedAt === null || Date.parse(listing.visitApprovedAt) < Date.parse(listing.visitedAt));
+
+const readVisits = async (api: Api): Promise<DecisionItem[]> =>
+  (await readVisitRows(api)).map((listing) => ({
+    recordId: listing.id,
+    // A newer photo is a new item: a skip holds only for the photo it saw.
+    version: listing.visitedAt,
+    line: about('صورة زيارة مستنية موافقتك', listing.name ?? ''),
+    detail: `زرناه ${dayLabel(listing.visitedAt)}`,
+    money: toPrice(listing.askingPrice),
+    dueAt: null,
+    // The listing page holds the photo.
+    open: { subject: 'listing', id: listing.id },
+  }));
+
+// الصورة تمام: Mohamed saw the photo; the badge's visited part turns true (src/trust). Re-read first: refused when
+// the photo changed since the row he answered (a newer one he has not seen) or it is already approved. A photo
+// that lands between the re-read and the write is caught by the read after it, which puts the approval back.
+const approveVisit = async (api: Api, recordId: string, now: Date, seen?: DecisionItem) => {
+  const [listing] = await readVisitRows(api, recordId);
+  if (!seen || !listing || !sameMoment(listing.visitedAt, seen.version)) return false;
+  const write = (visitApprovedAt: string | null) =>
+    api.updateByValueIds('Listing', 'Listings', [{ id: recordId, value: true }], () => ({ visitApprovedAt }), 'visitedAt: { is: NOT_NULL }');
+  if (!(await write(now.toISOString())).length) return false;
+  const [after] = await api.readAll<{ visitedAt: string | null }>('listings', 'visitedAt', `{ id: { eq: "${recordId}" } }`);
+  if (sameMoment(after?.visitedAt ?? null, seen.version)) return true;
+  await write(listing.visitApprovedAt);
+  return 'الصورة اتغيرت، اتحدث';
+};
+
 type CrmDecision =
   | 'call.due'
   | 'call.escalation'
@@ -304,7 +352,8 @@ type CrmDecision =
   | 'lead.nudge'
   | 'lead.escalation'
   | 'lead.close'
-  | 'booking.today';
+  | 'booking.today'
+  | 'visit.approve';
 
 export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   // The two kinds of owner call are two types, so the escalation ranks above the first call by its base urgency.
@@ -384,5 +433,13 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     access: { objects: [VIEWING.object, PERSON_OBJECT, LISTING.object], fields: [{ object: VIEWING.object, field: VIEWING.field.feePercent }], money: [ASKING_PRICE] },
     read: (api) => readViewingsWithoutFee(api),
     approve: null,
+  },
+  // #114: Mohamed alone approves a visit photo; the seats read the field but cannot write it (READ_ONLY_FIELDS).
+  'visit.approve': {
+    label: 'صورة الزيارة',
+    urgency: 1.5,
+    access: { objects: [LISTING.object], fields: [VISIT_APPROVED_AT], money: [ASKING_PRICE] },
+    read: (api) => readVisits(api),
+    approve: { label: 'الصورة تمام', run: approveVisit, fields: [VISIT_APPROVED_AT] },
   },
 };

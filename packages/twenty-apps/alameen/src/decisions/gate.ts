@@ -12,5 +12,6 @@ export const maySeeType = (viewer: ViewerAccess, { access }: DecisionSpec) =>
 export const maySeeItem = (viewer: ViewerAccess, spec: DecisionSpec, item: DecisionItem) =>
   maySeeType(viewer, spec) && (item.objects ?? []).every((object) => viewer.canRead(object));
 
-export const mayApprove = (viewer: ViewerAccess, { access }: DecisionSpec, item: DecisionItem) =>
-  [...access.objects, ...(item.objects ?? [])].every((object) => viewer.canUpdate(object));
+export const mayApprove = (viewer: ViewerAccess, { access, approve }: DecisionSpec, item: DecisionItem) =>
+  [...access.objects, ...(item.objects ?? [])].every((object) => viewer.canUpdate(object)) &&
+  (approve?.fields ?? []).every(({ object, field }) => viewer.canUpdateField(object, field));

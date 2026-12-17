@@ -113,6 +113,18 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
   partner: [],
 };
 
+// Fields a seat may read but not write (#114): Mohamed's own approval of a visit photo, and the موثّق badge's end
+// date, which only the trust job writes. Twenty takes a field permission only as a restriction, so these rows set
+// canUpdate false and leave canRead unset (src/roles/build-role.ts).
+const TRUST_READ_ONLY: readonly FieldRef[] = [
+  { object: LISTING.object, field: LISTING.field.visitApprovedAt },
+  { object: LISTING.object, field: LISTING.field.trustedUntil },
+];
+export const READ_ONLY_FIELDS: Record<Seat, readonly FieldRef[]> = {
+  salesperson: TRUST_READ_ONLY,
+  partner: TRUST_READ_ONLY,
+};
+
 // Money-looking fields the salesperson may read, each with why (src/__tests__/manifest.spec.ts makes every
 // other one restricted).
 export const SALESPERSON_MAY_SEE: readonly (FieldRef & { why: string })[] = [

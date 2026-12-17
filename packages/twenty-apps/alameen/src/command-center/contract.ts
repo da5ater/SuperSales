@@ -93,8 +93,14 @@ export type DecisionSpec = {
   read: (api: Api, now: Date) => Promise<DecisionItem[]>;
   // The approve button: its Arabic verb and a guarded write (false means the item was already settled, a string
   // is why it cannot be approved yet). Null for a type with nothing to approve on its own; it then has edit,
-  // skip and snooze only.
-  approve: { label: string; run: (api: Api, recordId: string, now: Date) => Promise<boolean | string> } | null;
+  // skip and snooze only. `seen` is the item as the queue re-read it, already checked against the version the
+  // person answered (src/decisions/io.ts always passes it). `fields` are the fields the approve writes that a role may lock on its own (#114: only
+  // Mohamed approves a visit photo); a person who cannot update every one of them cannot approve.
+  approve: {
+    label: string;
+    run: (api: Api, recordId: string, now: Date, seen?: DecisionItem) => Promise<boolean | string>;
+    fields?: readonly FieldRef[];
+  } | null;
 };
 
 // One background job of a module: a logic function that runs on a schedule or a database trigger, or a named
