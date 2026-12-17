@@ -12,3 +12,4 @@
 2026-12-17T18:05:50Z	autopilot-connections-148	verify	end		cloud	claude-code		
 2026-12-17T18:05:56Z	autopilot-connections-148	handoff	skip		cloud	claude-code		full send: the catch-up card (ledger, walked by the headless verify) and the PR body stand in for the page
 2026-12-17T18:06:00Z	autopilot-connections-148	ready	point		cloud	claude-code		pr=231
+2026-12-17T18:48:37Z	autopilot-connections-148	merge	point		cloud	claude-code		pr=239
