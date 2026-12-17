@@ -56,7 +56,8 @@ export const sendNudges = async (deps: NudgeDeps): Promise<NudgeSummary> => {
   if (isQuiet(deps.now)) return { ...summary, off: 'quiet' };
 
   const since = new Date(deps.now.getTime() - WINDOW_MS).toISOString();
-  const window = `occurredAt: { gte: "${since}", lte: "${deps.now.toISOString()}" }`;
+  // Twenty takes one operator per field, so the two bounds are two filters.
+  const window = `and: [{ occurredAt: { gte: "${since}" } }, { occurredAt: { lte: "${deps.now.toISOString()}" } }]`;
   const recent = await deps.api.readAll<{ subjectId: string }>('opsEvents', 'subjectId', `{ eventType: { eq: "realtor.intake" }, ${window} }`);
   const ids = [...new Set(recent.map((event) => event.subjectId))];
   if (!ids.length) return summary;

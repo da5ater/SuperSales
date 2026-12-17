@@ -89,8 +89,8 @@ export const realtor = defineModule({
   decisions: {},
   reactions: {},
   // The webhook route's silence says nothing; the nudge job runs every 15 minutes, all night too (it reads nothing
-  // in quiet hours), so an hour without a finished run means it stopped.
-  health: { jobs: { nudge: { quietMinutes: 60 } } },
+  // in quiet hours), so six missed runs mean it stopped.
+  health: { jobs: { nudge: { quietMinutes: 90 } } },
   // Off: no realtor is nudged; the line still answers what he sends.
   switches: { nudges: { label: 'تذكير الوسطاء بالعروض الناقصة', jobs: ['nudge'] } },
   jobs: { nudge: job('تذكير الوسطاء على الخط', { function: LOGIC_FUNCTION_B18.realtorNudge }) },

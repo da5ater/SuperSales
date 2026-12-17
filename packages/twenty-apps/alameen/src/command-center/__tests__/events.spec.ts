@@ -98,6 +98,7 @@ describe('the module contract', () => {
         "realtor.asked": 1,
         "realtor.intake": 1,
         "realtor.listed": 1,
+        "realtor.nudged": 1,
       }
     `);
   });

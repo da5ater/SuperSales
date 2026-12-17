@@ -606,6 +606,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".logicFunctions/post-upload 1096070a-4541-52f1-ac38-1aea73dc28eb",
   ".logicFunctions/property-readiness bda53005-4ddb-5400-a5e7-e4c2eb79228b",
   ".logicFunctions/realtor-line 6d2ad087-6da4-58b5-929d-580edff89f55",
+  ".logicFunctions/realtor-line-nudge 6d99febd-5837-5eb9-933e-94841a26c088",
   ".logicFunctions/realtor-line-verify 41de6ba2-7714-5087-9cb8-2bb72736da6d",
   ".logicFunctions/running 4025091f-bd16-53a1-962a-b7f726b582c3",
   ".logicFunctions/running-stop 08b52cf4-cdac-5d83-bae6-9c27de4baeea",

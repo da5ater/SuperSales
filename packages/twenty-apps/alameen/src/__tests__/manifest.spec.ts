@@ -461,16 +461,17 @@ describe('command center events', () => {
 
   // صحة الأقسام reads a module as late when a health job has not finished lately, so only jobs on a schedule (and
   // the outside processes) belong there, every scheduled function belongs to one, and each may be quiet for as long
-  // as its cron says: every five minutes 30 minutes, nightly 26 hours.
+  // as its cron says: every N minutes six runs (every five: 30 minutes), nightly 26 hours.
   it('checks the health of exactly the app\'s scheduled functions, each as quiet as its cron allows', () => {
     const scheduled = manifest.logicFunctions.filter((f) => f.cronTriggerSettings);
     const health = MODULES.flatMap((module: ModuleContract) =>
       Object.entries(module.health.jobs).map(([key, spec]) => ({ ref: `${module.id}.${key}`, job: module.jobs[key] as JobSpec | undefined, ...spec })),
     );
     const functions = health.flatMap(({ job }) => (job && 'function' in job.runs ? [job.runs.function] : []));
-    // Every five minutes: 30; daily: 26 h; monthly on one day: 34 days (a 31-day month and three spare).
+    // Every N minutes: six runs (every five: 30); daily: 26 h; monthly on one day: 34 days (a 31-day month and three spare).
+    const every = (pattern: string) => Number(pattern.split(' ')[0].match(/^(?:\*|\d+-\d+)\/(\d+)$/)?.[1] ?? NaN);
     const quietFor = (pattern: string) =>
-      pattern.split(' ')[0].endsWith('/5') ? 30 : /^\d+ \d+ \* \* \*$/.test(pattern) ? 1560 : /^\d+ \d+ \d+ \* \*$/.test(pattern) ? 34 * 24 * 60 : null;
+      every(pattern) ? 6 * every(pattern) : /^\d+ \d+ \* \* \*$/.test(pattern) ? 1560 : /^\d+ \d+ \d+ \* \*$/.test(pattern) ? 34 * 24 * 60 : null;
 
     expect(scheduled.length).toBeGreaterThan(0);
     expect([...functions].sort()).toEqual(scheduled.map((f) => f.universalIdentifier).sort());

@@ -435,7 +435,9 @@ export const realtorLineSteps = ({ SERVER, DEV }) => {
           // 22:00 UTC is midnight or 01:00 in Cairo.
           await nudge(14, { sent: 0, off: 'quiet' });
           // 15:30 UTC the next day: past WhatsApp's 24 h window since his last message, so no free text may go.
-          await nudge(31.5, { sent: 0, window: 1 });
+          // He drops out of the job's 24 h read; the 23¾ h margin inside the window is unit-tested (nudge.spec.ts).
+          const late = await nudge(31.5, { sent: 0 });
+          if (late.length) throw new Error(`a nudge went past the 24 h window: ${JSON.stringify(late)}`);
           const events = (await gql(`{ opsEvents(filter: { eventType: { eq: "realtor.nudged" }, subjectId: { eq: "${ids.badr}" } }) { edges { node { payload } } } }`)).opsEvents.edges.map((edge) => edge.node.payload);
           const nths = events.map((payload) => payload.nth).sort();
           if (nths.join() !== '1,2' || events.some((payload) => payload.day !== clock(0).slice(0, 10))) throw new Error(`Badr's nudge events read ${JSON.stringify(events)}`);
