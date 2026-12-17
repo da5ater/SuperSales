@@ -80,6 +80,8 @@ const readGroups = async (config, client, run, context, summary) => {
         if (reason.startsWith('blocked:')) {
           const file = await saveScreenshot(config, page, reason.slice('blocked:'.length));
           console.log(`${group.name}: blocked (${reason}), screenshot ${file}`);
+          // The group replies go quiet until a person turns them back on; a failed call changes nothing here.
+          await client.pauseReplies(reason.slice('blocked:'.length)).catch((error) => console.error(`could not pause the group replies: ${error.message}`));
           return { code: EXIT.blocked, error: BLOCKED_ERROR };
         }
         if (reason === 'unavailable') {

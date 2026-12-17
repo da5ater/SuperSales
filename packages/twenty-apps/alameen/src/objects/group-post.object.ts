@@ -116,6 +116,39 @@ export default defineObject({
       universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
     },
     nullable(F.sortError, 'sortError', FieldType.TEXT, 'سبب فشل الفرز', 'IconBug', 'سبب فشل الفرز لو حصل. مثال: الموديل مردش في الوقت'),
+    {
+      // Written once by group-reply (shadow mode: nothing is sent to Facebook); empty until it decides.
+      universalIdentifier: F.agentAction,
+      name: 'agentAction',
+      type: FieldType.SELECT,
+      label: 'قرار الوكيل',
+      description: 'الوكيل كان هيعمل إيه في البوست ده (تجربة، مفيش حاجة بتتبعت). مثال: رسالة',
+      icon: 'IconRobot',
+      isNullable: true,
+      defaultValue: null,
+      options: options(F.agentAction, [
+        ['WOULD_DM', 'رسالة', 'green'],
+        ['WOULD_COMMENT', 'تعليق', 'blue'],
+        ['SKIPPED', 'متردش', 'gray'],
+      ]),
+    },
+    nullable(F.agentReply, 'agentReply', FieldType.TEXT, 'رد الوكيل', 'IconMessageReply', 'الكلام اللي الوكيل كان هيبعته بالظبط وقت ما قرر. مثال: أهلاً بحضرتك، عندنا عرض مناسب لطلبك'),
+    nullable(F.agentAt, 'agentAt', FieldType.DATE_TIME, 'الوكيل قرر إمتى', 'IconClock', 'الوقت اللي الوكيل قرر فيه. مثال: ١٥ ديسمبر ١٠:٣٠ ص'),
+    {
+      // Mohamed's: the agent never writes it. صح on اليوم, or غلط by editing the post.
+      universalIdentifier: F.agentMark,
+      name: 'agentMark',
+      type: FieldType.SELECT,
+      label: 'تقييم الوكيل',
+      description: 'قرار الوكيل كان صح ولا غلط، بتقيمه إنت. مثال: صح',
+      icon: 'IconChecks',
+      isNullable: true,
+      defaultValue: null,
+      options: options(F.agentMark, [
+        ['RIGHT', 'صح', 'green'],
+        ['WRONG', 'غلط', 'red'],
+      ]),
+    },
     ...arabicDefaultFields(F),
   ],
 });

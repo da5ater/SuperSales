@@ -24,6 +24,11 @@ also in the middle of a read, end the run FAILED with exit 3 and a screenshot. S
 were tried and every one was unavailable. A group whose page fails to load or whose posts fail to send is logged and
 counted as `failed`; the run goes on and ends FAILED with exit 1 at the end.
 
+**Checkpoint pauses the group replies.** When the run ends on a checkpoint, two-step or login page, the watcher first
+calls `POST /s/group-replies-pause` with `{ reason }` (`checkpoint`, which also covers the two-step page, or `login`), which turns off the
+`groups.replies` kill switch on صحة الأقسام so the reply agent (`group-reply`, shadow mode) stops until a person turns
+it back on. A call that fails is logged and never changes the exit code. The all-groups-unavailable end does not call it.
+
 ### Plug your Facebook in here
 
 ```bash
@@ -66,7 +71,3 @@ line is a JSON summary (`groups`, `read`, `sent`, `created`, `skipped`, `unavail
 (needs a browser: `WATCHER_CHROME` if set, else playwright's Chromium; CI uses the runner's Chrome). `node jobs/lib/fake-facebook-cli.mjs <port> <groups.json>` serves the fake for a live check.
 The selectors in `lib/facebook-feed.mjs` are tested only against the fake, so they may need one tuning pass on the
 real site.
-
-### Not yet
-
-The desktop shell does not start the watcher. The next slice starts it once a day.

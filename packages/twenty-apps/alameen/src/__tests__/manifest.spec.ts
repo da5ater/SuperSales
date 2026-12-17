@@ -805,6 +805,7 @@ describe('roles', () => {
   // leave out what the person can't read instead of failing. A route only a machine calls needs no such answer.
   const MACHINE_ROUTES: Record<string, string> = {
     'group-posts': 'the group reader posts batches, not a page a person opens; Twenty refuses a role that cannot write groups',
+    'group-replies-pause': 'the desktop watcher calls it on a Facebook checkpoint; no page of a person does',
   };
   // A route with no Twenty token at all: its caller is a machine outside, and its handler checks that caller's own
   // proof first, the call named here.
