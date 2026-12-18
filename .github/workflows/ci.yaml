@@ -2,9 +2,13 @@ name: CI
 # Pull requests into develop and pushes to develop. A pull_request run can restore caches saved on its base
 # branch (develop); a push to a feature branch cannot, because develop is not the repo's default branch, so
 # feature-branch pushes reinstalled 740 MB of node_modules every time (573 s measured on b6a-leads).
+# Draft pull requests run nothing: autopilot owners push to drafts many times, and the full run starts when the
+# PR is marked ready (ready_for_review), which every merge goes through. 134 of 261 PR runs in early December
+# 2026 were on drafts.
 on:
   pull_request:
     branches: [develop]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [develop]
   workflow_dispatch:
@@ -14,15 +18,24 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  checks:
+  # Each job below runs only when the change reaches what it checks; a job that starts costs at least one
+  # billed minute, so this one cheap job decides for all of them. A change to .github runs everything.
+  scope:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      root: ${{ steps.scope.outputs.root }}
+      app: ${{ steps.scope.outputs.app }}
+      desktop: ${{ steps.scope.outputs.desktop }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
           filter: blob:none
       - name: Pick the diff base
+        id: base
         shell: bash
         env:
           BEFORE: ${{ github.event.before }}
@@ -35,32 +48,46 @@ jobs:
           if [ -z "$base" ] || ! git cat-file -e "$base:nx.json" 2>/dev/null; then
             base=$(cat .github/upstream-base)
           fi
-          echo "NX_BASE=$base" >> "$GITHUB_ENV"
-          echo "NX_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           git diff --stat "$base" HEAD | tail -1
       # nx affected only sees the root yarn workspaces. A change that stays inside our own app (its own yarn
-      # project, checked by the alameen-app job), the dev lever, agent skills or Markdown cannot affect them,
-      # so such a change skips the root install and nx. Anything else, .github included, runs everything.
-      - name: Does the change reach the root workspaces?
+      # project, checked by the alameen-app job), the desktop shell (alameen-desktop-jobs), the dev lever, agent
+      # skills or Markdown cannot affect them, so such a change skips the root install and nx.
+      - name: What does the change reach?
         id: scope
         shell: bash
+        env:
+          BASE: ${{ steps.base.outputs.base }}
         run: |
-          outside=$(git diff --name-only "$NX_BASE" HEAD \
-            | grep -Ev '^(packages/twenty-apps/alameen/|alameen/|\.claude/)|\.md$' || true)
-          if [ -n "$outside" ]; then
-            echo "root=true" >> "$GITHUB_OUTPUT"
-            echo "Root workspaces may be affected by:"; echo "$outside" | head -20
-          else
-            echo "root=false" >> "$GITHUB_OUTPUT"
-            echo "Only the alameen app, alameen/, .claude/ or Markdown changed: nx has nothing to check."
-          fi
-      - if: steps.scope.outputs.root == 'true'
-        uses: ./.github/actions/yarn-install
+          changed=$(git diff --name-only "$BASE" HEAD)
+          # A manual run checks everything.
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && changed=.github/
+          reach() { if echo "$changed" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
+          outside=$(echo "$changed" | grep -Ev '^(packages/twenty-apps/alameen/|packages/alameen-desktop/|alameen/|\.claude/)|\.md$' || true)
+          echo "root=$([ -n "$outside" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          reach app '^(\.github/|packages/twenty-apps/alameen/)'
+          reach desktop '^(\.github/|packages/alameen-desktop/|\.nvmrc$)'
+          cat "$GITHUB_OUTPUT"
+  checks:
+    needs: scope
+    if: needs.scope.outputs.root == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NX_BASE: ${{ needs.scope.outputs.base }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: echo "NX_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/yarn-install
       - name: Lint and typecheck affected projects
-        if: steps.scope.outputs.root == 'true'
         run: npx nx affected -t lint,typecheck --parallel=2 --nxBail
   # The desktop shell's Facebook group watcher (jobs/) is its own yarn project too, tested against a fake Facebook.
   alameen-desktop-jobs:
+    needs: scope
+    if: needs.scope.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -83,6 +110,8 @@ jobs:
         run: yarn test:jobs
   # The alameen Twenty app is its own yarn project outside the root workspaces, so nx affected never sees it.
   alameen-app:
+    needs: scope
+    if: needs.scope.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

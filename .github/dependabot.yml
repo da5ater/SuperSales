@@ -5,8 +5,9 @@ updates:
     target-branch: "develop"
     exclude-paths:
       - "packages/twenty-apps/community/**"
+    # Each update job on this monorepo ran 56 minutes of Actions time and was cancelled (2026-12-11).
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     open-pull-requests-limit: 3
     versioning-strategy: "lockfile-only"
     assignees:
