@@ -2,3 +2,4 @@
 2026-12-18T13:35:37Z	autopilot-ci-minutes	build	start		cloud	claude-code		
 2026-12-18T13:35:41Z	autopilot-ci-minutes	build	end		cloud	claude-code		
 2026-12-18T13:35:44Z	autopilot-ci-minutes	ready	point		cloud	claude-code		
+2026-12-18T13:35:52Z	autopilot-ci-minutes	merge	point		cloud	claude-code		pr=238
