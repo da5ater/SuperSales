@@ -7,15 +7,15 @@ import { VIVIA_DECISIONS } from 'src/command-center/vivia/decisions';
 import { buildQueue } from 'src/decisions/queue';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
-const listing = (over: object) => ({ id: 'l1', name: 'شقة (عينة)', askingPrice: { amountMicros: 3_000_000 * 1_000_000, currencyCode: 'EGP' }, listedAt: null, viviaMissing: ['PRICE', 'ROOMS'], ...over });
+const listing = (over: object) => ({ id: 'l1', name: 'شقة (عينة)', askingPrice: { amountMicros: 3_000_000 * 1_000_000, currencyCode: 'EGP' }, listedAt: null, viviaProgress: 14 / 16, viviaMissing: ['PRICE', 'ROOMS'], ...over });
 const apiOf = (rows: unknown[]) => ({ readAll: vi.fn(async () => rows) }) as unknown as Api;
 
 describe('listing.notReady', () => {
   it('lists what is missing in the checklist\'s own Arabic, priced by the asking price, with nothing to approve', async () => {
-    const api = apiOf([listing({}), listing({ id: 'l2', viviaMissing: null, askingPrice: null })]);
+    const api = apiOf([listing({}), listing({ id: 'l2', viviaProgress: null, viviaMissing: null, askingPrice: null })]);
     const [first, second] = await VIVIA_DECISIONS['listing.notReady'].read(api, NOW);
 
-    expect(first).toMatchObject({ recordId: 'l1', line: 'عرض مش جاهز لفيفيا: ⁨شقة (عينة)⁩', detail: 'ناقص السعر · ناقص عدد الأوض', money: { amount: 3_000_000, currency: 'EGP' }, dueAt: null, open: { subject: 'listing', id: 'l1' } });
+    expect(first).toMatchObject({ recordId: 'l1', line: 'عرض مش جاهز لفيفيا: ⁨شقة (عينة)⁩', detail: '14/16 · ناقص السعر · ناقص عدد الأوض', money: { amount: 3_000_000, currency: 'EGP' }, dueAt: null, open: { subject: 'listing', id: 'l1' } });
     expect(first.version).toBe('PRICE,ROOMS');
     expect(second).toMatchObject({ detail: 'لسه متراجعش', money: { amount: null }, version: 'unchecked' });
     expect(VIVIA_DECISIONS['listing.notReady'].approve).toBeNull();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar, useRecordId } from 'twenty-sdk/front-component';
 
+import { ListingRepair } from 'src/front-components/listing-repair';
 import { LISTING_GALLERY_FRONT_COMPONENT } from 'src/ids';
 import { type GalleryPhoto } from 'src/media/gallery';
 
@@ -100,6 +101,7 @@ const Gallery = () => {
 
   return (
     <div style={styles.root}>
+      {recordId && <ListingRepair key={recordId} listingId={recordId} />}
       {photos === null ? <span style={styles.muted}>بحمّل الصور...</span> : null}
       {photos?.length === 0 ? (
         <>

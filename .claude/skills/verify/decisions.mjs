@@ -146,8 +146,15 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
           if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
         }
-        // A type with no approve shows edit, skip and snooze only: three buttons.
-        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 3) throw new Error('the Vivia row should have exactly three buttons (no approve)');
+        // The extra action opens a checklist. Only a successful readiness check can close this decision.
+        const review = decisionRow(page, probes.notReady).getByRole('button', { name: /راجع الناقص/ });
+        await review.waitFor({ state: 'visible' });
+        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
+        await review.click();
+        const panel = decisionRow(page, probes.notReady);
+        await panel.getByText('○ ناقص العقار', { exact: true }).waitFor({ state: 'visible' });
+        if (await panel.getByTestId('repair-floor').count()) throw new Error('cannot repair an unlinked property');
+        await panel.getByRole('button', { name: 'اقفل المراجعة' }).click();
         await shot(page, 'decisions-ranking');
       },
     },

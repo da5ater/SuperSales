@@ -4,11 +4,12 @@ import { type DecisionItem, type DecisionSpec } from 'src/command-center/contrac
 import { about, toPrice } from 'src/command-center/crm/labels';
 import { LISTING } from 'src/ids';
 import { type Money } from 'src/jobs/api';
+import { progressText } from 'src/vivia/checklist';
 import { READINESS_ITEMS } from 'src/vivia/readiness';
 
 const LABEL: Record<string, string> = Object.fromEntries(READINESS_ITEMS);
 
-type NotReadyListing = { id: string; name: string | null; askingPrice: Money; listedAt: string | null; viviaMissing: string[] | null };
+type NotReadyListing = { id: string; name: string | null; askingPrice: Money; listedAt: string | null; viviaProgress: number | null; viviaMissing: string[] | null };
 
 export const VIVIA_DECISIONS: Record<'listing.notReady', DecisionSpec> = {
   'listing.notReady': {
@@ -22,7 +23,7 @@ export const VIVIA_DECISIONS: Record<'listing.notReady', DecisionSpec> = {
     read: async (api) => {
       const listings = await api.readAll<NotReadyListing>(
         'listings',
-        'id name listedAt viviaMissing askingPrice { amountMicros currencyCode }',
+        'id name listedAt viviaMissing viviaProgress askingPrice { amountMicros currencyCode }',
         '{ status: { in: [AVAILABLE, UNCONFIRMED] }, viviaReady: { eq: false } }',
       );
       return listings.map((listing): DecisionItem => {
@@ -33,8 +34,7 @@ export const VIVIA_DECISIONS: Record<'listing.notReady', DecisionSpec> = {
           // version that is not empty: Twenty stores '' as null, and a skip would never match it.
           version: [...missing].sort().join(',') || 'unchecked',
           line: about('عرض مش جاهز لفيفيا', listing.name ?? ''),
-          // Not yet checked by the readiness job: false with nothing listed.
-          detail: missing.map((item) => LABEL[item] ?? item).join(' · ') || 'لسه متراجعش',
+          detail: [progressText(listing.viviaProgress, missing, false), ...missing.map((item) => LABEL[item] ?? item)].join(' · '),
           money: toPrice(listing.askingPrice),
           dueAt: null,
           open: { subject: 'listing', id: listing.id },

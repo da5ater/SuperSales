@@ -156,6 +156,7 @@ export const RULES = [
   row(`${SRC}/logic-functions/running{,-stop}.logic-function.ts`, [RN], 'the شغال دلوقتي routes'),
   row(`${SRC}/logic-functions/{health,switch-set}.logic-function.ts`, [HL], 'the صحة الأقسام routes'),
   row(`${SRC}/logic-functions/listing-gallery.logic-function.ts`, [LM], 'the listing gallery'),
+  row(`${SRC}/logic-functions/listing-repair.logic-function.ts`, [LM, DC], 'the listing repair route'),
   row(`${SRC}/logic-functions/media-file.logic-function.ts`, [LM, PS], 'media files'),
   row(`${SRC}/logic-functions/post-{upload,publish}.logic-function.ts`, [PS], 'the post helper'),
 
@@ -192,6 +193,7 @@ export const RULES = [
   row(`${SRC}/fields/property-types.ts`, [L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
+  row(`${SRC}/front-components/listing-repair.tsx`, [LM, DC], 'the shared listing checklist'),
   row(`${SRC}/front-components/{new-listings,seen-by}.front-component.tsx`, [PU], 'the جديد strip'),
   row(`${SRC}/front-components/running-now.front-component.tsx`, [RN], 'شغال دلوقتي'),
   row(`${SRC}/front-components/health.front-component.tsx`, [HL], 'صحة الأقسام'),
