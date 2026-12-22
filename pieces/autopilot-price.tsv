@@ -8,3 +8,4 @@
 2026-12-22T17:25:58Z	autopilot-price	review	start		laptop	codex		Independent reviewer coordinated by root
 2026-12-22T17:26:01Z	autopilot-price	verify	start		laptop	codex		7 unit and 15 scope tests pass; type, manifest, browser queued
 2026-12-22T17:26:03Z	autopilot-price	handoff	start		laptop	codex		Local interactive sample using product Summary component
+2026-12-22T17:28:05Z	autopilot-price	fix	start	f1	laptop	codex		The test spy erased the generic read signature. Offline Chromium cannot navigate to file URLs.
