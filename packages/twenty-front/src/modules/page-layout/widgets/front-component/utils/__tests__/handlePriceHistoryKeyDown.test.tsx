@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, within } from '@testing-library/react';
 import { useState } from 'react';
 
 import { handlePriceHistoryKeyDown } from '@/page-layout/widgets/front-component/utils/handlePriceHistoryKeyDown';
@@ -15,7 +15,9 @@ const PriceSources = () => {
         }
       }}
     >
+      <a href="/property">Property</a>
       <button data-testid="price-toggle">Price</button>
+      <button>Refresh</button>
       {expanded && (
         <div data-testid="price-history" tabIndex={0}>
           <a href="/office">Office</a>
@@ -26,8 +28,8 @@ const PriceSources = () => {
 };
 
 describe('handlePriceHistoryKeyDown', () => {
-  it.each(['link', 'history'])(
-    'returns focus from the %s without closing the panel',
+  it.each(['Office', 'history', 'Price', 'Refresh', 'Property'])(
+    'handles Escape from %s locally and lets the next Escape reach the panel',
     (from) => {
       const panel = jest.fn();
       const view = render(
@@ -38,14 +40,19 @@ describe('handlePriceHistoryKeyDown', () => {
           </div>
         </div>,
       );
-      const history = view.getAllByTestId('price-history')[1];
-      const source = from === 'link' ? view.getAllByRole('link')[1] : history;
+      const summary = within(view.getAllByTestId('price-sources')[1]);
+      const toggle = summary.getByTestId('price-toggle');
+      const history = summary.getByTestId('price-history');
+      const source = from === 'history' ? history : summary.getByText(from);
       source.focus();
       fireEvent.keyDown(source, { key: 'Escape' });
 
       expect(history.isConnected).toBe(false);
-      expect(document.activeElement).toBe(view.getAllByRole('button')[1]);
+      expect(document.activeElement).toBe(toggle);
       expect(panel).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(toggle, { key: 'Escape' });
+      expect(panel).toHaveBeenCalledTimes(1);
     },
   );
 
