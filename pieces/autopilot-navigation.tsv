@@ -9,3 +9,4 @@
 2026-12-22T17:24:33Z	autopilot-navigation	verify	start		laptop	codex		Changed plan selects 233 steps. Scoped sign-in and decisions plus replay and focused tests.
 2026-12-22T17:24:36Z	autopilot-navigation	handoff	start		laptop	codex		Prepare isolated Before and After while stack installs.
 2026-12-22T17:32:04Z	autopilot-navigation	fix	start	f1	laptop	codex		Consume previous Edit on restore or user intervention
+2026-12-22T17:32:53Z	autopilot-navigation	fix	end	f1	laptop	codex		Stale scroll replay 520 instead of 0 fixed. Focus and cancellation pass isolated Jest 2/2.
