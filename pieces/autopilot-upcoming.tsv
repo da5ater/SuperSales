@@ -13,3 +13,4 @@
 2026-12-22T17:41:41Z	autopilot-upcoming	verify	start		cloud	codex	gpt-6.3-astra	Audit focused tests and disposable run
 2026-12-22T17:41:44Z	autopilot-upcoming	verify	end		cloud	codex	gpt-6.3-astra	Two focused tests, lint, app typecheck, and Chromium with simulated data passed for populated and empty Today. The new installed-app steps still need a live run.
 2026-12-22T17:41:48Z	autopilot-upcoming	ready	point		cloud	codex	gpt-6.3-astra	pr=291
+2026-12-22T17:48:40Z	autopilot-upcoming	verify	start	installed	cloud	codex	gpt-6.3-astra	Installed verification required. Earlier verification covered local checks only.
