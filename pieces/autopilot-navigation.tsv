@@ -1,3 +1,4 @@
 2026-12-22T17:20:22Z	autopilot-navigation	intake	start		laptop	codex		Today sample navigation #251
 2026-12-22T17:21:17Z	autopilot-navigation	intake	end		laptop	codex		front sandbox remount and side-panel Escape
 2026-12-22T17:21:19Z	autopilot-navigation	design	start		laptop	codex		key by router entry and widget; preserve route ownership
+2026-12-22T17:21:58Z	autopilot-navigation	decision	point		laptop	codex		How to return to Today without changing record URLs?|Restore the keyed Edit control on browser traversal using widget host DOM. Keep record navigation and router history intact.|0
