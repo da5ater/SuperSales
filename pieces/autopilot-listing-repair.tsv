@@ -13,3 +13,4 @@
 2026-12-22T17:41:11Z	autopilot-listing-repair	review	end		cloud	codex	gpt-6.3-astra	The repair now checks the property link again before saving and distinguishes a later relink. The database cannot make both operations atomic.
 2026-12-22T17:41:16Z	autopilot-listing-repair	ready	point		cloud	codex	gpt-6.3-astra	pr=288
 2026-12-22T17:47:47Z	autopilot-listing-repair	verify	start	installed	cloud	codex	gpt-6.3-astra	Installed verification required. Earlier verification covered local checks only.
+2026-12-22T17:52:10Z	autopilot-listing-repair	fix	start	f2	cloud	codex	gpt-6.3-astra	
