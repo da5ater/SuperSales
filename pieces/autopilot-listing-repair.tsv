@@ -9,3 +9,4 @@
 2026-12-22T17:33:54Z	autopilot-listing-repair	verify	end		cloud	codex	gpt-6.3-astra	Seven tests and 15 scope checks passed. Blocked on live stack. Parent takes over queued browser and typecheck.
 2026-12-22T17:38:32Z	autopilot-listing-repair	fix	start	f1	cloud	codex	gpt-6.3-astra	Fix relink race in listing repair
 2026-12-22T17:39:09Z	autopilot-listing-repair	fix	end	f1	cloud	codex	gpt-6.3-astra	Two new relink regressions failed before, all five repair tests pass now. Twenty excludes inverse relations from atomic filters.
+2026-12-22T17:41:07Z	autopilot-listing-repair	review	start		cloud	codex	gpt-6.3-astra	Audit independent findings and final revision
