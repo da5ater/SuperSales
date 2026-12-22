@@ -1,3 +1,4 @@
 2026-12-22T17:19:47Z	autopilot-page-access	intake	start		laptop	codex		
 2026-12-22T17:19:52Z	autopilot-page-access	intake	end		laptop	codex		
 2026-12-22T17:19:54Z	autopilot-page-access	design	start		laptop	codex		
+2026-12-22T17:20:16Z	autopilot-page-access	decision	point		laptop	codex		Which Page and credentials for comment access?|Use the configured FB_PAGE_ID and encrypted user credential to derive one Page token on demand. Separate feed and reply checks. No public sends.|0
