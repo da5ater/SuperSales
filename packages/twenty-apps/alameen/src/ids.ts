@@ -293,6 +293,7 @@ export const LOGIC_FUNCTION = {
   brokerRecent: uid('logicFunction.brokerRecent'),
   brokerNightly: uid('logicFunction.brokerNightly'),
   dealMoney: uid('logicFunction.dealMoney'),
+  priceSources: uid('logicFunction.priceSources'),
   listingGallery: uid('logicFunction.listingGallery'),
   officeNightly: uid('logicFunction.officeNightly'),
   newListings: uid('logicFunction.newListings'),
@@ -306,6 +307,8 @@ export const LOGIC_FUNCTION = {
 
 // The القرارات front component on اليوم.
 export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
+
+export const PRICE_SOURCES_FRONT_COMPONENT = uid('frontComponent.priceSources');
 
 // The photo gallery on a Listing's فيفيا tab.
 export const LISTING_GALLERY_FRONT_COMPONENT = uid('frontComponent.listingGallery');

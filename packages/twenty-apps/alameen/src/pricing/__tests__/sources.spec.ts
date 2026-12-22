@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { DEAL, POST, SIGHTING } from 'src/ids';
+import { egpMoney } from 'src/jobs/api';
+import { calculation, exact, safeUrl } from 'src/pricing/display';
+import { readSources } from 'src/pricing/read';
+import { NO_ACCESS } from 'src/roles/viewer';
+
+const id = 'a1a00000-0000-4000-8000-000003000001';
+const sample = {
+  listings: [{ id, propertyId: 'flat', dealType: 'SALE', askingPrice: egpMoney(1_800_000) }],
+  properties: [{ id: 'flat', areaId: 'downtown', sizeM2: 120 }],
+  areas: [{ id: 'downtown', name: 'وسط البلد' }],
+  sightings: [
+    { id: 'facebook', seenAt: '2026-10-10', price: egpMoney(1_750_000), priceUnit: 'TOTAL' },
+    { id: 'office', seenAt: '2026-10-14', price: egpMoney(15_000), priceUnit: 'PER_M2' },
+  ],
+  deals: [{ id: 'signed', stage: 'CONTRACT_SIGNED', askingPrice: null, soldPrice: egpMoney(1_750_000) }],
+  groupPosts: [{ id: 'original', sightingId: 'facebook' }],
+  posts: [{ id: 'marketing' }],
+};
+const admin = { ...NO_ACCESS, canRead: () => true };
+const fixture = (rows: Record<string, unknown[]> = sample) => ({
+  readWhereIn: vi.fn(async <T,>(plural: string): Promise<T[]> => structuredClone(rows[plural]) as T[]),
+});
+
+describe('one flat on the owner call', () => {
+  it('keeps the signed ask blank, orders quotes and keeps marketing separate from original posts', async () => {
+    const api = fixture();
+    const result = await readSources(api, admin, id);
+    expect(result?.deals?.[0].askingPrice).toBeNull();
+    expect(result?.deals?.[0].soldPrice).toEqual(egpMoney(1_750_000));
+    expect(result?.quotes?.map((row) => row.id)).toEqual(['office', 'facebook']);
+    expect(result?.promotions).toEqual(sample.posts);
+    expect(result?.originals).toEqual(sample.groupPosts);
+    expect(api.readWhereIn).toHaveBeenCalledWith('sightings', expect.any(String), 'propertyId', ['flat'], 'dealType: { eq: SALE }');
+    expect(api.readWhereIn).toHaveBeenCalledWith('deals', expect.any(String), 'listingId', [id], 'dealType: { eq: SALE }');
+    expect(api.readWhereIn).toHaveBeenCalledWith('groupPosts', expect.any(String), 'sightingId', ['facebook', 'office']);
+  });
+
+  it('never queries hidden sources or exposes a post via a hidden quote', async () => {
+    const api = fixture();
+    const result = await readSources(api, { ...NO_ACCESS, canRead: (key) => ![DEAL.object, SIGHTING.object, POST.object].includes(key) }, id);
+    expect(result).toMatchObject({ quotes: null, promotions: null, deals: null, originals: [] });
+    expect(api.readWhereIn.mock.calls.map(([name]) => name)).toEqual(['listings', 'properties', 'areas']);
+  });
+
+  it('does not query the whole market for an unlinked rental', async () => {
+    const api = fixture({ ...sample, listings: [{ id, propertyId: null, dealType: 'RENT' }] });
+    expect(await readSources(api, admin, id)).toMatchObject({ home: null, quotes: [] });
+    expect(api.readWhereIn).toHaveBeenCalledWith('deals', expect.any(String), 'listingId', [id], 'dealType: { eq: RENT }');
+    expect(api.readWhereIn.mock.calls.map(([name]) => name)).toEqual(['listings', 'deals', 'posts']);
+  });
+
+  it('refuses missing access, malformed ids and missing listings', async () => {
+    const api = fixture({ listings: [] });
+    expect(await readSources(api, NO_ACCESS, id)).toBeNull();
+    expect(await readSources(api, admin, 'bad')).toBeNull();
+    expect(api.readWhereIn).not.toHaveBeenCalled();
+    expect(await readSources(api, admin, id)).toBeNull();
+    expect(api.readWhereIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps exact amounts even where abbreviated numbers look identical', () => {
+    expect(exact(egpMoney(1_800_000))).toBe('1,800,000 جنيه');
+    expect(exact(egpMoney(1_750_000))).toBe('1,750,000 جنيه');
+    expect(exact(null)).toBe('مش مسجّل');
+    expect(exact({ amountMicros: '12345678', currencyCode: 'USD' })).toBe('12.345678 USD');
+    expect(calculation(egpMoney(1_750_000), 'TOTAL', 120).formula).toBe('1,750,000 ÷ 120 ≈ 14,583');
+    expect(calculation(egpMoney(15_000), 'PER_M2', 120).formula).toBe('15,000 × 120 = 1,800,000');
+    expect(calculation(egpMoney(350_000), 'PER_QIRAT', 175).formula).toBe('350,000 × 175 ÷ 175 = 350,000');
+    expect(calculation(egpMoney(100), 'TOTAL', 0).formula).toBeNull();
+    expect(calculation(null, 'TOTAL', 120).formula).toBeNull();
+  });
+
+  it('accepts only usable web links', () => {
+    expect(safeUrl('https://facebook.com/posts/1')).toBe('https://facebook.com/posts/1');
+    for (const link of [null, '', 'https://', 'javascript:alert(1)', 'https://test@example.com/']) expect(safeUrl(link)).toBeNull();
+  });
+});
