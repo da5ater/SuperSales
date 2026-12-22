@@ -20,8 +20,7 @@ export const useCommandMenuHotKeys = () => {
 
   const { openAskAiPage } = useOpenAskAiPageInSidePanel();
 
-  const { goBackFromSidePanel, goBackOneSubPageOrMainPage } =
-    useSidePanelHistory();
+  const { goBackOneSubPageOrMainPage } = useSidePanelHistory();
 
   const sidePanelSearch = useAtomStateValue(sidePanelSearchState);
 
@@ -66,10 +65,10 @@ export const useCommandMenuHotKeys = () => {
   useHotkeysOnFocusedElement({
     keys: [Key.Escape],
     callback: () => {
-      goBackFromSidePanel();
+      goBackOneSubPageOrMainPage();
     },
     focusId: SIDE_PANEL_FOCUS_ID,
-    dependencies: [goBackFromSidePanel],
+    dependencies: [goBackOneSubPageOrMainPage],
     options: {
       enableOnFormTags: false,
     },

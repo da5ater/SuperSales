@@ -314,7 +314,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await expectDecision(page, key, `returned to ${key} in القرارات`);
           await page.waitForFunction(({ key, start }) => {
             const button = document.activeElement;
-            return button?.parentElement?.closest('[data-testid]')?.dataset.testid === `decision-${key}` &&
+            return button?.getAttribute('data-testid') === `decision-edit-${key}` &&
               button.textContent === 'تعديل' && Math.abs(button.getBoundingClientRect().top - start) < 2;
           }, { key, start }, { timeout: 15000 });
           await page.goForward();

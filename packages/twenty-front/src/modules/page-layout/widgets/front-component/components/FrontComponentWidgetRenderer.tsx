@@ -1,5 +1,8 @@
 import { styled } from '@linaria/react';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
+import { useLocation, useNavigationType } from 'react-router-dom';
+
+import { trackDecisionReturn } from '@/page-layout/widgets/front-component/utils/trackDecisionReturn';
 
 import { isDefined } from 'twenty-shared/utils';
 
@@ -38,6 +41,21 @@ export const FrontComponentWidgetRenderer = ({
   const { layoutMode } = usePageLayoutContentContext();
   const { targetRecordIdentifier } = useLayoutRenderingContext();
 
+  const container = useRef<HTMLDivElement>(null);
+  const { key } = useLocation();
+  const navigationType = useNavigationType();
+
+  useEffect(() => {
+    if (container.current && !isPageLayoutInEditMode) {
+      return trackDecisionReturn(
+        container.current,
+        widget.id,
+        key,
+        navigationType === 'POP',
+      );
+    }
+  }, [widget.id, key, navigationType, isPageLayoutInEditMode]);
+
   const configuration = widget.configuration;
 
   if (
@@ -54,6 +72,7 @@ export const FrontComponentWidgetRenderer = ({
 
   return (
     <StyledContainer
+      ref={container}
       isCanvasLayout={layoutMode === PageLayoutTabLayoutMode.CANVAS}
       isInEditMode={isPageLayoutInEditMode}
     >
