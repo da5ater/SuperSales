@@ -11,7 +11,7 @@ const propertyId = '22222222-2222-4222-8222-222222222222';
 const operator = { canRead: () => true, canUpdate: () => true, canReadField: () => true, canUpdateField: () => true };
 const floor = { listingId, action: 'save', propertyId, field: 'floor', prior: null, value: 0 };
 
-function fixture() {
+function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const listing = {
     id: listingId, propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
     viviaReady: false, viviaMissing: [] as string[], viviaProgress: null as number | null,
@@ -24,13 +24,17 @@ function fixture() {
   const tables: Record<string, { id: string }[]> = { listings: [listing], properties: [property], medias: media, opsSwitches: switches };
   const writes: unknown[] = [];
   const api: Parameters<typeof repairListing>[0] = {
-    readAll: async <T>(plural: string) => tables[plural] as T[],
+    readAll: async <T>(plural: string) => {
+      if (relink === 'duringSwitch' && plural === 'opsSwitches') listing.propertyId = 'another-property';
+      return structuredClone(tables[plural]) as T[];
+    },
     updateByValue: async (singular, _plural, changes, data, guard) => {
       const target = singular === 'Listing' ? listing : property;
       for (const change of changes) {
         expect(change.id).toBe(target.id);
         writes.push([change.id, data(change.value), guard]);
         Object.assign(target, data(change.value));
+        if (relink === 'afterWrite' && target === property) listing.propertyId = 'another-property';
       }
       return changes.length;
     },
@@ -78,6 +82,19 @@ describe('listing repair', () => {
     switches.push({ id: switchId('vivia', 'vivia'), off: true });
     expect(await run(floor)).toEqual({ ok: false, reason: 'paused' });
     expect(writes).toEqual([]);
+  });
+
+  it('refuses to write when the link changes while reading the switch', async () => {
+    const { run, property, writes } = fixture('duringSwitch');
+    expect(await run({ ...floor, value: 4 })).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toEqual([]);
+    expect(property.floor).toBeNull();
+  });
+
+  it('reports a committed write on the previous property when a relink races the mutation', async () => {
+    const { run, property } = fixture('afterWrite');
+    expect(await run({ ...floor, value: 4 })).toEqual({ ok: false, reason: 'savedRelinked' });
+    expect(property.floor).toBe(4);
   });
 
   it('distinguishes a lost race from a confirmed save whose evaluation failed', async () => {

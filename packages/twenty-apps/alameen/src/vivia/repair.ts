@@ -48,6 +48,10 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
     const property = before.property;
     if (!property || property.id !== request.propertyId || prior !== property[field]) return { ok: false, reason: 'changed' };
     const guard = `${field}: { ${prior === null ? 'is: NULL' : `eq: ${prior}`} }`;
+    // Twenty omits one-to-many relations from PropertyFilterInput. Re-read the link as the last
+    // operation before the guarded update, then report a concurrent relink separately from a rejected save.
+    const [link] = await api.readAll<{ propertyId: string | null }>('listings', 'id propertyId', `{ id: { eq: "${listingId}" } }`);
+    if (link?.propertyId !== property.id) return { ok: false, reason: 'changed' };
     const count = await api.updateByValue('Property', 'Properties', [{ id: property.id, value }], (next) => ({ [field]: next }), guard);
     if (count !== 1) return { ok: false, reason: 'changed' };
   }
@@ -55,9 +59,10 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
   try {
     const result = await runReadiness(api, [listingId], now);
     const checklist = await read(api, listingId, viewer);
-    if (!checklist || (action === 'save' && (checklist.property?.id !== request.propertyId ||
-        (field !== 'floor' && field !== 'rooms') || checklist.property?.[field] !== value))) {
-      return { ok: false, reason: 'changed' };
+    if (action === 'save' && checklist?.propertyId !== request.propertyId) return { ok: false, reason: 'savedRelinked' };
+    if (!checklist) return { ok: false, reason: 'changed' };
+    if (action === 'save' && (field === 'floor' || field === 'rooms') && checklist.property?.[field] !== value) {
+      return { ok: false, reason: 'savedUnchecked' };
     }
     return { ok: true, checklist, saved: action === 'save', checked: result.passes < 3 };
   } catch (error) {
