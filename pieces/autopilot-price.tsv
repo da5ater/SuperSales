@@ -11,3 +11,4 @@
 2026-12-22T17:28:05Z	autopilot-price	fix	start	f1	laptop	codex		The test spy erased the generic read signature. Offline Chromium cannot navigate to file URLs.
 2026-12-22T17:28:09Z	autopilot-price	fix	end	f1	laptop	codex		Wrapped the spy with a typed read. Local browser harness loads the sample markup directly.
 2026-12-22T17:30:00Z	autopilot-price	fix	start	f2	laptop	codex		Handle Escape from focused history sources and restore ask focus.
+2026-12-22T17:30:48Z	autopilot-price	fix	end	f2	laptop	codex		78a13cb5 scopes Escape to summary and attempts focus return. Seven focused tests and lint pass. Root owns browser and live checks.
