@@ -3,3 +3,4 @@
 2026-12-22T17:28:54Z	autopilot-buyer-context	design	start		cloud	codex	gpt-6.3-astra	
 2026-12-22T17:29:23Z	autopilot-buyer-context	decision	point		cloud	codex	gpt-6.3-astra	Where should request comparisons live?|Read-only on the existing customer tab alongside distinct recorded offers.|0
 2026-12-22T17:29:25Z	autopilot-buyer-context	design	end		cloud	codex	gpt-6.3-astra	Part of #261, existing relationships only
+2026-12-22T17:29:28Z	autopilot-buyer-context	build	start		cloud	codex	gpt-6.3-astra	
