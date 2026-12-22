@@ -1,3 +1,4 @@
 2026-12-22T17:35:39Z	autopilot-caller	intake	start		cloud	codex	gpt-6.3-astra	
 2026-12-22T17:35:41Z	autopilot-caller	intake	end		cloud	codex	gpt-6.3-astra	#255 find existing callers
 2026-12-22T17:35:43Z	autopilot-caller	design	start		cloud	codex	gpt-6.3-astra	
+2026-12-22T17:35:46Z	autopilot-caller	decision	point		cloud	codex	gpt-6.3-astra	How does the operator confirm a caller?|Separate Ctrl K command. Show name and masked phone, then require explicit confirmation. No writes.|0
