@@ -40,7 +40,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
   const [wishes, matches, proposals, calls] = await Promise.all([
     api.readAll<Wish & { name: string | null; notes: string | null }>('wishes', `${WISH_FIELDS} name notes`, `{ buyerId: { eq: "${id}" } status: { eq: ACTIVE } }`),
     api.readAll<Match>('matches', `id wishId listingId status${withSightings ? ' sightingId' : ''}`, visibleMatches),
-    api.readAll<Proposal>('proposals', 'id proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
+    api.readAll<Proposal & { listingId: string | null; name: string | null }>('proposals', 'id listingId name proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
     api.readAll<Call>('calls', 'calledAt channel outcome', `{ personId: { eq: "${id}" } }`),
   ]);
   const active = wishes.filter((w) => w.buyer?.id === id && w.status === 'ACTIVE').map((w) => ({ ...wishRow(w), name: w.name, notes: w.notes }));
@@ -63,7 +63,12 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
   return {
     person,
     lastCall: calls.sort((a, b) => Date.parse(b.calledAt) - Date.parse(a.calledAt))[0] ?? null,
-    history: proposals.filter((p) => p.listing !== null),
+    history: proposals.flatMap<Proposal>(({ listingId, name, ...entry }) => {
+      if (entry.listing) return [entry];
+      // New saves a blank WAITING draft. A deleted listing leaves its proposal name or a recorded answer.
+      if (listingId !== null || (!name?.trim() && entry.outcome === 'WAITING')) return [];
+      return [{ ...entry, note: null }];
+    }),
     withSightings,
     requests: active.map((wish) => ({
       id: wish.id, name: wish.name, notes: wish.notes, dealType: wish.dealType, propertyTypes: wish.propertyTypes,

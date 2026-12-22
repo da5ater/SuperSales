@@ -88,7 +88,7 @@ export const ContextView = ({ context }: { context: BuyerContext }) => {
           <div>تسجيل العرض مش تأكيد إن رسالة وصلت.</div>
           {history.map((entry) => (
             <div key={entry.id} style={section}>
-              <bdi>{entry.listing?.name || 'عرض بدون اسم'}</bdi> · <strong>{response[entry.outcome]}</strong>
+              <bdi>{entry.listing ? entry.listing.name || 'عرض بدون اسم' : 'العرض مش متاح'}</bdi> · <strong>{response[entry.outcome]}</strong>
               <div>{date(entry.proposedAt)} {entry.createdBy?.name && <>· سجله <bdi>{entry.createdBy.name}</bdi></>}</div>
               {entry.note && <div><bdi>{entry.note}</bdi></div>}
             </div>

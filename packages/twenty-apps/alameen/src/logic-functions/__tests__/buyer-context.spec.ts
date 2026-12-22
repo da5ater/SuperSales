@@ -103,6 +103,24 @@ describe('customer tab', () => {
     expect(history).toHaveLength(2);
   });
 
+  it('keeps dated responses after deletion without showing draft or inaccessible listing data', async () => {
+    const proposedAt = '2026-12-01T12:00:00Z';
+    const missing = { listingId: null, listing: null, proposedAt, outcome: 'WAITING' };
+    data.rows.proposals = [
+      { ...missing, id: 'draft', name: '' },
+      { ...missing, id: 'answered', outcome: 'INTERESTED', note: 'private details' },
+      { ...missing, id: 'logged', name: 'copied listing' },
+      { ...missing, id: 'inaccessible', listingId: 'hidden', outcome: 'NOT_INTERESTED' },
+    ];
+    const { history, html } = await view();
+    expect(history).toMatchObject([
+      { id: 'answered', proposedAt, outcome: 'INTERESTED' },
+      { id: 'logged', proposedAt, outcome: 'WAITING' },
+    ]);
+    expect(html).toContain('العرض مش متاح');
+    expect(JSON.stringify(history)).not.toMatch(/private details|copied listing|hidden/);
+  });
+
   it('rejects invalid ids and denied reads without querying records', async () => {
     expect(await call('invalid')).toMatchObject({ ok: false });
     data.hidden.add(WISH.object);

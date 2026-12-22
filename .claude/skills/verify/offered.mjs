@@ -192,7 +192,10 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'offered-listing-tab');
         await openRecordTab(page, 'person', ids.buyer, 'العميل', 'اترشح له');
         await expectText(page, 'اترشح له', "the اترشح له table on the buyer's العميل tab");
-        for (const name of [probe.offered, probe.byHand, probe.page]) await expectText(page, name, `${name} on the buyer's العميل tab`);
+        for (const name of [probe.offered, probe.byHand, probe.page]) {
+          const proposal = one(await proposalsOf(ids.listings[name]), name);
+          await expectText(page.getByTestId(`row-id-${proposal.id}`), name, `${name} in the buyer's proposal table`);
+        }
         const context = page.getByTestId('buyer-context');
         await context.getByText(probe.wish, { exact: true }).waitFor({ state: 'visible' });
         await context.getByText(probe.wish2, { exact: true }).waitFor({ state: 'visible' });
