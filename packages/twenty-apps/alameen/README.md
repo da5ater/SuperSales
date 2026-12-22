@@ -126,7 +126,7 @@ private module's events (Vivia's listings and properties) and those of a module 
 show; `manifest.spec.ts` checks it. Pulse hides private modules only on اليوم: الأحداث shows every event, and vivia declares no events today. Twenty's own table is live through its event stream, so a CRM change shows
 within seconds with no code of ours.
 
-جديد, above القرارات, is the front component `new-listings.front-component.tsx`: the listings made or listed in
+جديد, below القرارات and حصة النهارده, is the front component `new-listings.front-component.tsx`: the listings made or listed in
 the last 48 h that this user has not opened, newest first (`POST /s/new-listings`, rules in `src/pulse/new-listings.ts`).
 It hears Twenty's event stream for listings and listing views (`src/pulse/live.ts`), reloads on each event, and reloads when its next card passes 48 h. The components call the app's routes through `front-components/app-route.ts`, which renews the 30 minute app token on a 401. A card or the شافه
 widget on the listing's page posts `POST /s/new-listings/seen`, which writes one `listingSeen` row per (listing,
