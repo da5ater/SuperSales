@@ -8,3 +8,4 @@
 2026-12-22T17:24:20Z	autopilot-navigation	review	start		laptop	codex		Independent review delegated to root
 2026-12-22T17:24:33Z	autopilot-navigation	verify	start		laptop	codex		Changed plan selects 233 steps. Scoped sign-in and decisions plus replay and focused tests.
 2026-12-22T17:24:36Z	autopilot-navigation	handoff	start		laptop	codex		Prepare isolated Before and After while stack installs.
+2026-12-22T17:32:04Z	autopilot-navigation	fix	start	f1	laptop	codex		Consume previous Edit on restore or user intervention
