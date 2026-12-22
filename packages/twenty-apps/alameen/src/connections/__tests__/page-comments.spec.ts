@@ -1,8 +1,10 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import { parseComments, receiveComments } from 'src/connections/page-comments';
 import { type PageFeed } from 'src/connections/page-feed';
-import { type createApi } from 'src/jobs/api';
+import * as jobs from 'src/jobs/api';
+import route from 'src/logic-functions/page-comments.logic-function';
 
 const env = { FB_PAGE_ID: '123', FB_COMMENTS_APP_ID: '456' };
 const subscribed = (): Promise<PageFeed> => Promise.resolve({ state: 'subscribed', pageId: '123', appId: '456', replyMissing: [] });
@@ -17,9 +19,9 @@ const remove = change({ verb: 'remove', post_id: undefined, from: undefined, mes
 const storage = () => {
   const rows = new Map<string, Record<string, unknown>>();
   const batches: number[] = [];
-  const api: Pick<ReturnType<typeof createApi>, 'readWhereIn' | 'createMany' | 'updateByValueIds'> = {
-    async readWhereIn<T>(_plural: string, _fields: string, _field: string, keys: readonly string[]) {
-      return keys.filter((key) => rows.has(key)).map((key) => ({ ...rows.get(key) } as T));
+  const api: Pick<ReturnType<typeof jobs.createApi>, 'readWhereIn' | 'createMany' | 'updateByValueIds'> = {
+    async readWhereIn<T>(_plural: string, _fields: string, _field: string, keys: readonly string[], extra = '') {
+      return keys.filter((key) => rows.has(key) && (!rows.get(key)?.deletedAt || extra.includes(jobs.WITH_DELETED))).map((key) => ({ ...rows.get(key) } as T));
     },
     async createMany(_singular, _plural, records) {
       if (records.some((record) => rows.has(String(record.id)))) throw new Error('A duplicate entry was detected');
@@ -31,6 +33,7 @@ const storage = () => {
       const updated = [];
       for (const { id, value } of changes) {
         const current = rows.get(id)!;
+        if (current.deletedAt && !guard?.includes(jobs.WITH_DELETED)) continue;
         if (!guard?.includes(String(current.status))) continue;
         rows.set(id, { ...current, ...data(value) });
         updated.push(id);
@@ -59,7 +62,7 @@ describe('Page feed receipt', () => {
     const { api, rows } = storage();
     const body = payload(
       { ...change(), field: 'messages' }, change({ item: 'reaction' }), change({ verb: 'like' }),
-      change({ from: { id: '123' } }), change({ from: undefined }), change({ from: { id: 123 } }),
+      change({ from: { id: '123' } }), change({ from: undefined }), change({ from: null }), change({ from: {} }), change({ post_id: null }), change({ from: { id: 123 } }),
       change({ post_id: '1234_456' }), change({ post_id: '456' }), change({ post_id: '123_456_789' }),
       change({ comment_id: null }), change({ comment_id: '456_789?' }), change({ created_time: -1 }),
       change({ message: '' }), change({ message: 'x'.repeat(16001) }),
@@ -83,6 +86,56 @@ describe('Page feed receipt', () => {
     const body = payload(remove, change({ comment_id: '456_999' }));
     await expect(receiveComments(api, env, JSON.stringify(body), async () => ({ state: 'reconnect', detail: 'offline' }))).rejects.toThrow();
     expect([...rows.values()]).toMatchObject([{ status: 'REMOVED', commentText: null }]);
+  });
+
+  it.each([
+    { verb: 'edited', from: {} },
+    { verb: 'remove', from: null },
+    { verb: 'remove', post_id: null },
+  ])('clears text on a signed sparse callback %o', async (fields) => {
+    const { api, rows, deliver } = storage();
+    await deliver(change());
+    const rawBody = JSON.stringify(payload(change(fields)));
+    const signature = createHmac('sha256', 'local-test').update(rawBody).digest('hex');
+    vi.stubEnv('FB_PAGE_ID', env.FB_PAGE_ID);
+    vi.stubEnv('FB_COMMENTS_APP_SECRET', 'local-test');
+    const mock = vi.spyOn(jobs, 'createApi').mockReturnValue({ ...jobs.createApi(), ...api });
+    try {
+      const post = (body: string) => route.config.handler({ rawBody: body, headers: { 'x-hub-signature-256': 'sha256=' + signature } } as never);
+      expect(await post(rawBody + ' ')).toEqual({ ok: false });
+      expect([...rows.values()]).toMatchObject([{ status: 'RECEIVED', commentText: value.message }]);
+      expect(await post(rawBody)).toEqual({ ok: true });
+      expect([...rows.values()]).toMatchObject([{ status: fields.verb === 'remove' ? 'REMOVED' : 'RECHECK', commentText: null }]);
+    } finally {
+      mock.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('invalidates in the trash without restoring, even if the original arrives after restore', async () => {
+    const { rows, deliver } = storage();
+    await deliver(change());
+    const [id, original] = [...rows][0];
+    const deletedAt = '2023-11-14T22:13:21Z';
+    rows.set(id, { ...original, deletedAt });
+    await deliver(remove);
+    expect(rows.get(id)).toMatchObject({ deletedAt, status: 'REMOVED', commentText: null });
+    rows.set(id, { ...rows.get(id), deletedAt: null });
+    await deliver(change());
+    expect(rows.get(id)).toMatchObject({ status: 'REMOVED', commentText: null });
+  });
+
+  it('refuses to acknowledge a missed write unless another delivery already cleared the text', async () => {
+    const { api, rows, deliver } = storage();
+    await deliver(change());
+    api.updateByValueIds = async () => [];
+    await expect(deliver(remove)).rejects.toThrow();
+    api.updateByValueIds = async () => {
+      const [id, original] = [...rows][0];
+      rows.set(id, { ...original, status: 'REMOVED', commentText: null });
+      return [];
+    };
+    await expect(deliver(edit)).resolves.toEqual({ ok: true });
   });
 
   it('checks one subscription per delivery, chunks over 200 and deduplicates overlapping batches', async () => {

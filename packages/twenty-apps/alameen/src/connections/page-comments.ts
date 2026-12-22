@@ -1,6 +1,6 @@
 import { pageFeed } from 'src/connections/page-feed';
 import { uid } from 'src/ids';
-import { type createApi, createOnce } from 'src/jobs/api';
+import { type createApi, createOnce, WITH_DELETED } from 'src/jobs/api';
 
 type Comment = {
   id: string;
@@ -24,8 +24,9 @@ const parseChange = (pageKey: string, time: unknown, change: unknown): Comment |
   const { item, verb, from, message, post_id: post, comment_id: commentKey, created_time: created } = change.value;
   if (item !== 'comment' || typeof verb !== 'string' || !['add', 'edited', 'remove'].includes(verb)) return null;
   if (typeof commentKey !== 'string' || !/^[1-9]\d{0,39}(_[1-9]\d{0,39})?$/.test(commentKey)) return null;
-  if (from !== undefined && (!row(from) || !numericId(from.id) || from.id === pageKey)) return null;
-  if (post !== undefined && (typeof post !== 'string' || !post.startsWith(pageKey + '_') || !numericId(post.slice(pageKey.length + 1)))) return null;
+  if (row(from) && from.id === pageKey) return null;
+  if (verb === 'add' && (!row(from) || !numericId(from.id))) return null;
+  if (post != null && (typeof post !== 'string' || !post.startsWith(pageKey + '_') || !numericId(post.slice(pageKey.length + 1)))) return null;
   const seconds = verb === 'add' ? created ?? time : time ?? created;
   if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds) || seconds <= 0 || seconds > 253402300799) return null;
 
@@ -38,7 +39,7 @@ const parseChange = (pageKey: string, time: unknown, change: unknown): Comment |
     occurredAt: new Date(seconds * 1000).toISOString(),
   };
   if (verb !== 'add') return { ...identity, status: verb === 'remove' ? 'REMOVED' : 'RECHECK', commentText: null };
-  if (!post || !from || typeof message !== 'string' || !message.trim() || message.length > 16000 || message.includes('\0')) return null;
+  if (!post || typeof message !== 'string' || !message.trim() || message.length > 16000 || message.includes('\0')) return null;
   return { ...identity, status: 'RECEIVED', commentText: message };
 };
 
@@ -94,7 +95,8 @@ const store = async (api: Api, rows: Comment[]) => {
   if (await createOnce(api, 'PageComment', 'PageComments', rows) === rows.length) return;
   const comments = new Map(rows.map((comment) => [comment.id, comment]));
 
-  const saved = await api.readWhereIn<Comment>('pageComments', 'id status postKey commentText occurredAt', 'id', [...comments.keys()]);
+  const saved = await api.readWhereIn<Comment>('pageComments', 'id status postKey commentText occurredAt', 'id', [...comments.keys()], WITH_DELETED);
+  if (saved.length !== comments.size) throw new Error('Missing Page comment');
   for (const status of ['RECHECK', 'REMOVED'] as const) {
     const changes = saved.flatMap((previous) => {
       const next = merge(previous, comments.get(previous.id)!);
@@ -103,7 +105,13 @@ const store = async (api: Api, rows: Comment[]) => {
     });
     if (changes.length) {
       const guard = status === 'RECHECK' ? 'status: { eq: RECEIVED }' : 'status: { in: [RECEIVED, RECHECK] }';
-      await api.updateByValueIds('PageComment', 'PageComments', changes, (value) => value, guard);
+      await api.updateByValueIds('PageComment', 'PageComments', changes, (value) => value, guard + ' ' + WITH_DELETED);
+      // A guarded write may lose to a concurrent removal. Only acknowledge a confirmed invalidation.
+      const ids = changes.map(({ id }) => id);
+      const current = await api.readWhereIn<Comment>('pageComments', 'id status commentText', 'id', ids, WITH_DELETED);
+      if (current.length !== ids.length || current.some((row) => row.commentText || (row.status !== status && row.status !== 'REMOVED'))) {
+        throw new Error('Page comment invalidation failed');
+      }
     }
   }
 };

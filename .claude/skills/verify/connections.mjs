@@ -22,6 +22,15 @@ const VARIABLES = ['FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COM
 const SECRETS = ['FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_TOKEN', 'AI_API_KEY'];
 const NOT_ALLOWED = 'التوصيل لصاحب الحساب بس';
 
+export const confirmsPrivateComments = ({ data, errors }) => {
+  if (errors?.length) {
+    return !data?.pageComments && errors.every(({ extensions }) =>
+      extensions?.subCode === 'PERMISSION_DENIED' || extensions?.code === 'PERMISSION_DENIED');
+  }
+  const edges = data?.pageComments?.edges;
+  return Array.isArray(edges) && edges.length === 0;
+};
+
 // Meta's debug_token for the page token (valid, the two page scopes, ends in EXPIRES_IN_DAYS days), and an
 // OpenAI-style chat completion that takes GOOD_KEY only. Every request is kept so a step can check what was sent.
 const startStandIn = async () => {
@@ -237,7 +246,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
                 body: JSON.stringify({ query }),
               });
               const result = await response.json();
-              if (!response.ok || result.data?.pageComments?.edges?.length || (!result.errors?.length && !result.data?.pageComments)) {
+              if (!response.ok || !confirmsPrivateComments(result)) {
                 throw new Error(`Could not confirm private comment access for ${account}`);
               }
             }
@@ -245,10 +254,17 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
               const current = await read();
               if (current.length !== 1 || current[0].id !== row.id || current[0].status !== status || current[0].commentText) throw new Error(`Expected one cleared ${status} row`);
             };
-            const sparse = { item: 'comment', comment_id: commentKey };
-            await post([{ ...sparse, verb: 'edited' }]);
+            const sparse = { item: 'comment', comment_id: commentKey, post_id: null };
+            await graphql(OURS, `mutation { deletePageComment(id: "${row.id}") { id } }`);
+            try {
+              if ((await read()).length) throw new Error('Expected the comment to be in the trash');
+              await post([{ ...sparse, verb: 'edited', from: {} }]);
+              if ((await read()).length) throw new Error('Edit restored a trashed comment');
+            } finally {
+              await graphql(OURS, `mutation { restorePageComment(id: "${row.id}") { id } }`);
+            }
             await check('RECHECK');
-            await post([{ ...sparse, verb: 'remove' }]);
+            await post([{ ...sparse, verb: 'remove', from: null }]);
             await post([value]);
             await check('REMOVED');
             const calls = stand.calls.slice(before);
