@@ -79,8 +79,10 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
         const offer = offers.get(match.listingId ? 'listing:' + match.listingId : 'sighting:' + match.sightingId);
         if (!offer) return [];
         const { row, date, source } = offer;
+        const conflictingDealType = row.dealType === wish.dealType ? null : row.dealType;
         return [{
-          id: match.id, status: match.status, kind: row.kind, name: row.name, source, date, live: row.live, total: row.total,
+          id: match.id, status: match.status, kind: row.kind, name: row.name, source, date, live: row.live,
+          conflictingDealType, total: conflictingDealType ? null : row.total,
           type: row.propertyType, area: areaName(row.areaId), fit: matchFit(wish, row),
           proposal: row.kind === 'listing' ? proposals.find((p) => p.listing?.id === row.id)?.outcome : undefined,
         }];

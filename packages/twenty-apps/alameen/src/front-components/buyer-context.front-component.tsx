@@ -28,13 +28,16 @@ type Request = BuyerContext['requests'][number];
 const Comparison = ({ match }: { match: Request['matches'][number] }) => {
   const external = match.kind === 'sighting';
   const origin = external ? (match.source === 'OTHER_OFFICE' ? 'مكتب تاني' : 'فرصة خارجية') : 'عرض المكتب';
+  const price = match.conflictingDealType
+    ? (match.conflictingDealType === 'RENT' ? 'العرض للإيجار والطلب شراء' : 'العرض للبيع والطلب إيجار')
+    : money(match.total);
   const status = match.proposal ? response[match.proposal] : {
     NEW: 'لسه مقترح', OFFERED: 'اتعرض حسب المطابقة', INTERESTED: 'مهتم حسب المطابقة', NOT_INTERESTED: 'مش مهتم حسب المطابقة', DISMISSED: 'اتشال',
   }[match.status];
   return (
     <div style={section} data-testid="buyer-comparison">
       <strong>{origin} · <bdi>{match.name || 'بدون اسم'}</bdi></strong>
-      <div>{match.type ? typeLabel(match.type) : 'النوع مش معروف'} · <bdi>{match.area || 'المنطقة خارج الطلب أو مش معروفة'}</bdi> · {money(match.total)}</div>
+      <div>{match.type ? typeLabel(match.type) : 'النوع مش معروف'} · <bdi>{match.area || 'المنطقة خارج الطلب أو مش معروفة'}</bdi> · {price}</div>
       <div>{external ? 'آخر ظهور' : 'آخر تعديل'} {date(match.date)}</div>
       <div>{match.live ? (match.fit ? fit[match.fit] : 'مش مطابق دلوقتي') : external ? 'ظهور قديم' : 'مش متاح'} · <strong>{status}</strong></div>
       {external ? <div>اتأكد من المصدر إن العقار متاح وراجع السعر وشروط الدفع قبل ما تعرضه.</div> : null}
