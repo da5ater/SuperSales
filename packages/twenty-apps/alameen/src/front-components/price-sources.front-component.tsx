@@ -35,7 +35,7 @@ const External = ({ link }: { link: string | null | undefined }) => {
   return url ? <a href={url} target="_blank" rel="noopener noreferrer">افتح البوست ↗</a> : <span>مفيش رابط متاح</span>;
 };
 
-export const PriceHistory = ({ data }: { data: Sources }) => {
+const PriceHistory = ({ data }: { data: Sources }) => {
   const { quotes, originals, deals, promotions, home, listing } = data;
   const sale = listing.dealType === 'SALE';
   return (
@@ -61,7 +61,7 @@ export const PriceHistory = ({ data }: { data: Sources }) => {
             {quote.source === 'FACEBOOK_GROUP' || quote.postUrl?.primaryLinkUrl ? (
               <div style={row}>
                 <External link={quote.postUrl?.primaryLinkUrl} />
-                {!posts ? `البوست الأصلي ${restricted}` : !posts.length ? 'مفيش بوست أصلي مربوط بالسعر' : 'السعر متسجّل من بوست جروب'}
+                {!posts ? `البوست الأصلي ${restricted}` : !posts.length ? 'مفيش بوست أصلي مربوط بالسعر' : 'السعر المستخرج من بوست الجروب'}
               </div>
             ) : null}
             {posts?.map((post) => (
@@ -108,9 +108,9 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
   const { listing, home, area } = data;
   return (
     <div dir="rtl" style={{ padding: 12, overflowWrap: 'anywhere', lineHeight: 1.6 }} data-testid="price-sources">
-      <div>العرض عندنا · <strong><bdi>{listing.name || 'من غير اسم'}</bdi></strong> · {listing.dealType === 'SALE' ? 'بيع' : 'إيجار شهري'}</div>
+      <div>العرض (إعلاننا) · <strong><bdi>{listing.name || 'من غير اسم'}</bdi></strong> · {listing.dealType === 'SALE' ? 'بيع' : 'إيجار شهري'}</div>
       <div style={row}>
-        العقار نفسه · {home ? (
+        العقار (المكان على الطبيعة) · {home ? (
           <>
             <RecordLink kind="property" {...home} />
             <bdi>{[area?.name, home.street].filter(Boolean).join('، ') || 'الموقع مش متاح'}</bdi>
@@ -126,7 +126,7 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
         <button type="button" style={button} onClick={reload}>تحديث</button>
       </div>
       <div>التوفر · {status[listing.status] || 'مش معروف'} · آخر تأكيد {date(listing.lastConfirmedAt)}</div>
-      <div>تقدير السوق · تاريخ عقار واحد مش كفاية. محتاجين أسعار عقارات تانية مشابهة.</div>
+      <div>تقدير السوق · تاريخ عقار واحد مش كفاية. لازم نقارن بعقارات تانية مشابهة.</div>
       {expanded && (
         <>
           <div>المطلوب من خانة السعر المطلوب في العرض الحالي · تاريخ العرض {date(listing.listedAt)}</div>

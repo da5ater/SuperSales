@@ -174,6 +174,25 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload(); // the Arabic labels come from the server's metadata, not the client cache
         for (const header of ['الحالة', 'السعر المطلوب', 'آخر تأكيد', 'معروض من']) await expectText(page, header, `Listings table header ${header}`);
         await shot(page, 'open-listings');
+
+        // Read the seeded flat without opening a price editor. Reload to exclude a stale widget.
+        await page.goto(`${FRONT}/object/listing/a1a00000-0000-4000-8000-000003000001`);
+        await page.reload();
+        const summary = page.getByTestId('price-sources');
+        const toggle = summary.getByTestId('price-toggle');
+        await toggle.getByText('1,800,000 جنيه', { exact: true }).waitFor();
+        await toggle.press('Enter');
+        const history = summary.getByTestId('price-history');
+        await history.waitFor();
+        const evidence = await history.innerText();
+        for (const fact of ['1,750,000 ÷ 120 ≈ 14,583', '15,000 × 120 = 1,800,000', 'اتكتب العقد',
+          'اتباع بكام · 1,750,000 جنيه', 'السعر المطلوب وقت الصفقة · مش مسجّل', 'ريل شقة وسط البلد (عينة)']) {
+          if (!evidence.includes(fact)) throw new Error(`missing price source: ${fact}`);
+        }
+        await shot(page, 'flat-price-sources');
+        await toggle.click();
+        await history.waitFor({ state: 'hidden' });
+        await toggle.getByText('1,800,000 جنيه', { exact: true }).waitFor();
       },
     },
     {

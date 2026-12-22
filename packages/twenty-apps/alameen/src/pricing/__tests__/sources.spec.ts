@@ -45,6 +45,14 @@ describe('one flat on the owner call', () => {
     expect(api.readWhereIn.mock.calls.map(([name]) => name)).toEqual(['listings', 'properties', 'areas']);
   });
 
+  it('handles field-level denial separately from a failed read', async () => {
+    const api = fixture();
+    api.readWhereIn.mockRejectedValueOnce(new Error('PERMISSION_DENIED'));
+    expect(await readSources(api, admin, id)).toBeNull();
+    api.readWhereIn.mockRejectedValueOnce(new Error('offline'));
+    await expect(readSources(api, admin, id)).rejects.toThrow('offline');
+  });
+
   it('does not query the whole market for an unlinked rental', async () => {
     const api = fixture({ ...sample, listings: [{ id, propertyId: null, dealType: 'RENT' }] });
     expect(await readSources(api, admin, id)).toMatchObject({ home: null, quotes: [] });
