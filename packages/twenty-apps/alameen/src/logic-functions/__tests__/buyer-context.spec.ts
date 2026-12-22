@@ -89,6 +89,7 @@ describe('customer tab', () => {
     const { html, requests } = await view();
     expect(requests[0].matches.map((m) => m.id)).toEqual(['c']);
     expect(data.reads.join(' ')).not.toContain('sighting');
+    expect(data.reads.find((r) => r.startsWith('matches'))).toContain('listingId: { is: NOT_NULL }');
     expect(html).not.toContain('مكتب النور');
     expect(html).toContain('شقة المكتب');
   });

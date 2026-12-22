@@ -26,7 +26,7 @@ type Proposal = {
   outcome: Outcome;
   note: string | null;
   listing: { id: string; name: string | null } | null;
-  createdBy: { name: string | null; source: string } | null;
+  createdBy: { name: string | null } | null;
 };
 
 const NEEDS = [STANDARD.person.object, CALL.object, MATCH.object, WISH.object, WISH_AREA.object, AREA.object, LISTING.object, PROPERTY.object, PROPOSAL.object];
@@ -36,14 +36,16 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
   if (!person) return null;
 
   const byBuyer = `{ buyerId: { eq: "${id}" } }`;
+  const visibleMatches = withSightings ? byBuyer : `{ buyerId: { eq: "${id}" } listingId: { is: NOT_NULL } }`;
   const [wishes, matches, proposals, calls] = await Promise.all([
     api.readAll<Wish & { name: string | null; notes: string | null }>('wishes', `${WISH_FIELDS} name notes`, `{ buyerId: { eq: "${id}" } status: { eq: ACTIVE } }`),
-    api.readAll<Match>('matches', `id wishId listingId status${withSightings ? ' sightingId' : ''}`, byBuyer),
-    api.readAll<Proposal>('proposals', 'id proposedAt outcome note listing { id name } createdBy { name source }', byBuyer),
+    api.readAll<Match>('matches', `id wishId listingId status${withSightings ? ' sightingId' : ''}`, visibleMatches),
+    api.readAll<Proposal>('proposals', 'id proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
     api.readAll<Call>('calls', 'calledAt channel outcome', `{ personId: { eq: "${id}" } }`),
   ]);
   const active = wishes.filter((w) => w.buyer?.id === id && w.status === 'ACTIVE').map((w) => ({ ...wishRow(w), name: w.name, notes: w.notes }));
-  const relevant = matches.filter((m) => m.status !== 'DISMISSED' && active.some((w) => w.id === m.wishId));
+  const activeIds = new Set(active.map((w) => w.id));
+  const relevant = matches.filter((m) => m.status !== 'DISMISSED' && activeIds.has(m.wishId));
   const [areas, listings, sightings] = await Promise.all([
     api.readWhereIn<{ id: string; name: string }>('areas', 'id name', 'id', active.flatMap((w) => w.areaIds)),
     api.readWhereIn<Listing & { updatedAt: string }>('listings', `${LISTING_FIELDS} updatedAt`, 'id', relevant.flatMap((m) => m.listingId ? [m.listingId] : [])),
