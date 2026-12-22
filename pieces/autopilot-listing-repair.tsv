@@ -6,3 +6,4 @@
 2026-12-22T17:32:13Z	autopilot-listing-repair	build	end		cloud	codex	gpt-6.3-astra	Draft PR #288 at 9a01e41
 2026-12-22T17:32:16Z	autopilot-listing-repair	verify	start		cloud	codex	gpt-6.3-astra	Focused tests, browser fixture and scoped verify
 2026-12-22T17:33:52Z	autopilot-listing-repair	decision	point		cloud	codex	gpt-6.3-astra	Checklist interaction?|Inline, four fewer scripted clicks and Today remains in view|0
+2026-12-22T17:33:54Z	autopilot-listing-repair	verify	end		cloud	codex	gpt-6.3-astra	Seven tests and 15 scope checks passed. Blocked on live stack. Parent takes over queued browser and typecheck.
