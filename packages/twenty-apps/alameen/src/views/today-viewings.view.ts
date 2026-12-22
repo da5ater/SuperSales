@@ -18,7 +18,7 @@ export default defineView({
   objectUniversalIdentifier: VIEWING.object,
   type: ViewType.TABLE_WIDGET,
   icon: 'IconCalendarEvent',
-  fields: columns(KEY, [F.name, F.startsAt, F.status, F.buyer, F.property]),
+  fields: columns(KEY, [F.name, F.startsAt, F.buyer, F.status, F.property]),
   filterGroups: [{ universalIdentifier: WHEN, logicalOperator: ViewFilterGroupLogicalOperator.OR }],
   filters: [
     { universalIdentifier: uid(`${KEY}.filter.today`), fieldMetadataUniversalIdentifier: F.startsAt, operand: ViewFilterOperand.IS_TODAY, value: '', viewFilterGroupUniversalIdentifier: WHEN },

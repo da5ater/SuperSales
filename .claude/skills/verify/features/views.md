@@ -9,7 +9,7 @@ The screens a non-technical salesperson works from, built only from Twenty's own
 - `hot-buyers` مشترين سخنين on الناس: people who are سخن and in a buyer stage other than صفقة and ضاع, next follow-up first.
 - `property-tabs` the Property page in call order: العقار (on the full page Twenty pins it as the left panel), الورق, السعر (with the عروضنا card), الصور, سجل الأسعار, كمان, then النشاط, المهام, الملاحظات, الملفات. Each fields tab shows only its own fields.
 - `today-side-widgets` two lists beside القرارات on اليوم: مكالمات النهارده (people whose follow-up is overdue or due today, or booked today, unless a stage is ضاع or the lost reason is سبام; oldest follow-up first) and عروض ناقصها حاجة لفيفيا (available listings Vivia can't answer from yet, with what each lacks).
-- `today-viewings-deals` two more widgets on اليوم under القرارات: المعاينات الجاية (booked or confirmed viewings from today on, the soonest first; done, cancelled and past days stay out) and الصفقات الشغالة (a bar per stage counting deals still اتفقنا or اتكتب العقد; the salesperson seat gets Twenty's no-permission card, since it can't read deals).
+- `today-viewings-deals` two widgets on اليوم: المعاينات الجاية (booked or confirmed viewings from today on, the soonest first; done, cancelled and past days stay out) and الصفقات الشغالة (a bar per stage counting deals still اتفقنا or اتكتب العقد; the salesperson seat gets Twenty's no-permission card, since it can't read deals).
 - `market` السوق in the menu after الظهورات: counts of available and unconfirmed listings and of all sightings, the median price per m² by area (bars, وسيط سعر المتر), new sightings per week (line), sightings by source and listings by status (pies).
 
 ## How to get to it (user POV)
@@ -18,7 +18,7 @@ The screens a non-technical salesperson works from, built only from Twenty's own
 - الناس, the view picker, مشترين سخنين.
 - العقارات, a property: the tabs along the top.
 - السوق in the side menu.
-- اليوم in the side menu: the two lists sit beside القرارات; المعاينات الجاية and الصفقات الشغالة sit under it, above النبض.
+- اليوم in the side menu: the two lists sit beside القرارات; المعاينات الجاية comes first, directly above القرارات. Open a viewing in the side panel and close it to return in place. Check the time and buyer even with an empty queue. الصفقات الشغالة sits above النبض.
 
 ## Driving it with verify.mjs
 
