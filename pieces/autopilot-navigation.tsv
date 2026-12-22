@@ -11,3 +11,4 @@
 2026-12-22T17:32:04Z	autopilot-navigation	fix	start	f1	laptop	codex		Consume previous Edit on restore or user intervention
 2026-12-22T17:32:53Z	autopilot-navigation	fix	end	f1	laptop	codex		Stale scroll replay 520 instead of 0 fixed. Focus and cancellation pass isolated Jest 2/2.
 2026-12-22T17:40:39Z	autopilot-navigation	review	end		cloud	codex	gpt-6.3-astra	Review found stale focus after a second listing. Both regression tests passed after the fix.
+2026-12-22T17:40:41Z	autopilot-navigation	verify	end		cloud	codex	gpt-6.3-astra	Real router with simulated data restored 1252px and focus, Forward returned to the correct flat and another Back did not focus stale Edit. The separate embedded demo still needs a replay.
