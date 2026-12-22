@@ -122,9 +122,9 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
           throw new Error('the empty sale has no visible, keyboard-accessible seller button');
         await shot(page, 'buyer-money-empty-sale');
         await pickSeller.press('Enter');
-        await page.getByRole('listbox').waitFor();
-        await page.keyboard.type(String(run));
-        await page.getByRole('listbox').getByText(probe.seller, { exact: true }).click();
+        const sellerPicker = page.locator('[role="listbox"][id^="record-field-card-relation-picker:"][id*="-sellFirstLead:"][id$="-options"]');
+        await sellerPicker.locator('input').fill(String(run));
+        await sellerPicker.getByText(probe.seller, { exact: true }).click();
         await untilSaved('people', ids.buyer, 'sellFirstLeadId', { sellFirstLeadId: ids.seller });
         await chooseOnRecord(page, 'viewingMode', 'فيديوهات بس');
         await untilSaved('people', ids.buyer, 'viewingMode', { viewingMode: 'VIDEOS_ONLY' });
