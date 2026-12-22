@@ -14,3 +14,4 @@
 2026-12-22T20:54:32Z	autopilot-page-receive	fix	end	f2	cloud	codex	gpt-6.3-astra	1a561560 declared pageComment.* in posts, inspected new manifest snapshot; 12 focused tests passed
 2026-12-22T21:27:20Z	autopilot-page-receive	build	end		cloud	codex	gpt-6.3-astra	1a561560 typecheck clean, 1085 tests passed, 2 skipped, 40 manifest checks passed. Independent fix review clean, installed test pending.
 2026-12-22T21:27:23Z	autopilot-page-receive	verify	start	installed	cloud	codex	gpt-6.3-astra	Queued after price walkthrough, signed local callback, no real Page.
+2026-12-22T21:27:27Z	autopilot-page-receive	handoff	skip		cloud	codex	gpt-6.3-astra	Operator requested no handoff wait. Ledger after merge.
