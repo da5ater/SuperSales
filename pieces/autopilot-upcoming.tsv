@@ -7,3 +7,4 @@
 2026-12-22T17:36:23Z	autopilot-upcoming	handoff	start		cloud	codex	gpt-6.3-astra	Offline Today layout and queue
 2026-12-22T17:37:06Z	autopilot-upcoming	handoff	end		cloud	codex	gpt-6.3-astra	Offline layout and decision preview built. Simulated panel only. Browser and installed checks with lead.
 2026-12-22T17:40:12Z	autopilot-upcoming	fix	start	f1	cloud	codex	gpt-6.3-astra	Docs and installed viewing checks
+2026-12-22T17:41:17Z	autopilot-upcoming	fix	end	f1	cloud	codex	gpt-6.3-astra	Updated Today docs and installed checks. Focused tests and lint pass. Live verification pending.
