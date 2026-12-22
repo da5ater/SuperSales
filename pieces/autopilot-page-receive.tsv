@@ -3,3 +3,4 @@
 2026-12-22T20:24:01Z	autopilot-page-receive	design	start		cloud	codex	gpt-6.3-astra	Core public callback, workspace-private receive log
 2026-12-22T20:24:35Z	autopilot-page-receive	decision	point		cloud	codex	gpt-6.3-astra	How to accept Page comments before mapping?|Private, receive-only callback with fail-closed edits and removals; mapping and Today next|0
 2026-12-22T20:24:38Z	autopilot-page-receive	design	end		cloud	codex	gpt-6.3-astra	Both panels reviewed; monotonic comment state scoped to selected Page
+2026-12-22T20:24:42Z	autopilot-page-receive	build	start		cloud	codex	gpt-6.3-astra	Signed webhook and workspace PageComment with fake Graph fixtures
