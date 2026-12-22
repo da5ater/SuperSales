@@ -13,3 +13,4 @@
 2026-12-22T17:40:39Z	autopilot-navigation	review	end		cloud	codex	gpt-6.3-astra	Review found stale focus after a second listing. Both regression tests passed after the fix.
 2026-12-22T17:40:41Z	autopilot-navigation	verify	end		cloud	codex	gpt-6.3-astra	Real router with simulated data restored 1252px and focus, Forward returned to the correct flat and another Back did not focus stale Edit. The separate embedded demo still needs a replay.
 2026-12-22T17:40:43Z	autopilot-navigation	handoff	end		cloud	codex	gpt-6.3-astra	No handoff wait authorized. See scoped test limitations in PR.
+2026-12-22T17:40:48Z	autopilot-navigation	ready	point		cloud	codex	gpt-6.3-astra	pr=287
