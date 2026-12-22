@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { useRecordId } from 'twenty-sdk/front-component';
 
@@ -104,10 +104,23 @@ const PriceHistory = ({ data }: { data: Sources }) => {
 };
 
 export const Summary = ({ data, reload }: { data: Sources; reload: () => void }) => {
+  const toggle = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { listing, home, area } = data;
   return (
-    <div dir="rtl" style={{ padding: 12, overflowWrap: 'anywhere', lineHeight: 1.6 }} data-testid="price-sources">
+    <div
+      dir="rtl"
+      style={{ direction: 'rtl', padding: 12, overflowWrap: 'anywhere', lineHeight: 1.6 }}
+      data-testid="price-sources"
+      onKeyDown={(event) => {
+        if (!expanded || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        setExpanded(false);
+        // The worker renderer may expose only a serialized element, without a native focus method.
+        toggle.current?.focus?.();
+      }}
+    >
       <div>العرض (إعلاننا) · <strong><bdi>{listing.name || 'من غير اسم'}</bdi></strong> · {listing.dealType === 'SALE' ? 'بيع' : 'إيجار شهري'}</div>
       <div style={row}>
         العقار (المكان على الطبيعة) · {home ? (
@@ -119,8 +132,8 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
         ) : listing.propertyId ? 'العقار مش متاح' : 'لسه مش مربوط بعقار'}
       </div>
       <div style={row}>
-        <button type="button" style={button} data-testid="price-toggle" aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)} onKeyDown={(event) => { if (event.key === 'Escape') setExpanded(false); }}>
+        <button ref={toggle} type="button" style={button} data-testid="price-toggle" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>
           السعر المطلوب · <strong>{exact(listing.askingPrice)}</strong> · {expanded ? 'رجوع للعرض' : 'ليه السعر ده؟'}
         </button>
         <button type="button" style={button} onClick={reload}>تحديث</button>

@@ -190,6 +190,21 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (!evidence.includes(fact)) throw new Error(`missing price source: ${fact}`);
         }
         await shot(page, 'flat-price-sources');
+        const listingUrl = page.url();
+        const source = history.locator('a[href$="/object/sighting/a1a00000-0000-4000-8000-000004000002"]');
+        const [quote] = await Promise.all([page.waitForEvent('popup'), source.click()]);
+        try {
+          await quote.waitForURL(/\/object\/sighting\/a1a00000-0000-4000-8000-000004000002/);
+          await quote.locator('[id^="fields-"][id$="-price"]').first().waitFor();
+        } finally {
+          await quote.close();
+        }
+        await page.bringToFront();
+        if (page.url() !== listingUrl || !(await history.isVisible())) throw new Error('lost the original listing or price history');
+        await source.press('Escape');
+        await history.waitFor({ state: 'hidden' });
+        await toggle.press('Enter');
+        await history.waitFor();
         await toggle.click();
         await history.waitFor({ state: 'hidden' });
         await toggle.getByText('1,800,000 جنيه', { exact: true }).waitFor();
