@@ -3,3 +3,4 @@
 2026-12-22T17:21:01Z	autopilot-price	design	start		laptop	codex		
 2026-12-22T17:21:17Z	autopilot-price	decision	point		laptop	codex		How to inspect a price?|Expand the amount above editable listing fields, keep the signed ask blank and respect seat permissions.|0
 2026-12-22T17:21:21Z	autopilot-price	design	end		laptop	codex		Listing -> property -> sightings -> original posts; listing -> deals & marketing; restricted sources null, empty sources [].
+2026-12-22T17:21:24Z	autopilot-price	build	start		laptop	codex		
