@@ -27,7 +27,12 @@ const destination = (gap: ReadinessItem, propertyId: string | null) => {
 
 type Draft = { field: Fact; text: string };
 
-export const ListingRepair = ({ listingId, refresh }: { listingId: string; refresh?: () => void }) => {
+export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
+  listingId: string;
+  refresh?: () => void;
+  onSaving?: (saving: boolean) => void;
+  onWarning?: (message: string) => void;
+}) => {
   const [data, setData] = useState<Checklist | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(true);
@@ -41,6 +46,7 @@ export const ListingRepair = ({ listingId, refresh }: { listingId: string; refre
       setMessage(edit.field === 'floor' ? 'اكتب رقم دور صحيح من ٠ وطالع.' : 'اكتب عدد أوض صحيح من ١ وطالع.');
       return;
     }
+    if (action === 'save') onSaving?.(true);
     setBusy(true);
     setFailed(false);
     setMessage(action === 'save' ? 'بحفظ وبراجع…' : 'براجع العرض…');
@@ -51,7 +57,12 @@ export const ListingRepair = ({ listingId, refresh }: { listingId: string; refre
       });
       if (!result.ok) {
         setFailed(true);
-        setMessage(errors[result.reason]);
+        if (onWarning && (result.reason === 'savedRelinked' || result.reason === 'savedUnchecked')) {
+          onWarning(errors[result.reason]);
+          setMessage('');
+        } else {
+          setMessage(errors[result.reason]);
+        }
         if (result.reason !== 'invalid') {
           setDraft(null);
           setData(null);
@@ -65,8 +76,15 @@ export const ListingRepair = ({ listingId, refresh }: { listingId: string; refre
       if (action !== 'read') refresh?.();
     } catch {
       setFailed(true);
-      setMessage(action === 'save' ? 'مقدرتش أتأكد من الحفظ. راجع تاني.' : 'المراجعة فشلت. حاول تاني.');
+      const failure = action === 'save' ? 'مقدرتش أتأكد من الحفظ. راجع تاني.' : 'المراجعة فشلت. حاول تاني.';
+      if (action === 'save' && onWarning) {
+        onWarning(failure);
+        setMessage('');
+      } else {
+        setMessage(failure);
+      }
     } finally {
+      if (action === 'save') onSaving?.(false);
       setBusy(false);
     }
   };

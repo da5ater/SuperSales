@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
@@ -36,10 +36,12 @@ const onCopy = async (text: string) => {
   }
 };
 
-const Row = ({ entry, now, busy, onAct, onEdit, refresh }: {
+const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
   entry: QueueEntry;
   now: Date;
   busy: boolean;
+  setBusy: (key: string, busy: boolean) => void;
+  warn: (entry: QueueEntry, message: string) => void;
   onAct: (entry: QueueEntry, action: 'approve' | 'skip' | 'snooze', until?: Date) => void;
   refresh: () => void;
   onEdit: (entry: QueueEntry) => void;
@@ -82,13 +84,18 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh }: {
           </span>
         ) : null}
       </div>
-      {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh} /></div>}
+      {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh}
+        onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>
   );
 };
 
 const Decisions = () => {
   const [queue, setQueue] = useState<Queue | null>(null);
+  const latestLoad = useRef(0);
+  const [warnings, setWarnings] = useState<Record<string, { line: string; message: string }>>({});
+  const warn = (entry: QueueEntry, message: string) =>
+    setWarnings((current) => ({ ...current, [entry.key]: { line: entry.line, message } }));
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
   const setBusy = (key: string, busy: boolean) =>
     setBusyKeys((current) => {
@@ -99,9 +106,12 @@ const Decisions = () => {
     });
 
   const load = useCallback(async () => {
+    const request = ++latestLoad.current;
     try {
-      setQueue(await callRoute<Queue>('/decisions', {}));
+      const next = await callRoute<Queue>('/decisions', {});
+      if (request === latestLoad.current) setQueue(next);
     } catch (error) {
+      if (request !== latestLoad.current) return;
       enqueueSnackbar({ message: `مقدرتش أحمل القرارات: ${errorText(error)}`, variant: 'error' });
     }
   }, []);
@@ -133,10 +143,20 @@ const Decisions = () => {
 
   return (
     <div style={styles.root} dir="rtl">
+      {Object.entries(warnings).map(([key, warning]) => (
+        <div key={key} role="alert" style={styles.late}>
+          <bdi>{warning.line}</bdi> · {warning.message}{' '}
+          <button type="button" style={styles.button} onClick={() => setWarnings((current) => {
+            const next = { ...current };
+            delete next[key];
+            return next;
+          })}>إخفاء التنبيه</button>
+        </div>
+      ))}
       {queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
       {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>مفيش قرارات دلوقتي</span> : null}
       {queue?.items.map((entry) => (
-        <Row key={entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} />
+        <Row key={entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn} />
       ))}
       {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{`فيه ${queue.total - queue.items.length} قرار كمان`}</span> : null}
     </div>
