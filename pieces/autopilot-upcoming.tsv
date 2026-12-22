@@ -4,3 +4,4 @@
 2026-12-22T17:36:16Z	autopilot-upcoming	decision	point		cloud	codex	gpt-6.3-astra	Placement of upcoming viewings|Independent full-width table above decisions|0
 2026-12-22T17:36:19Z	autopilot-upcoming	build	start		cloud	codex	gpt-6.3-astra	Recording completed #252 first slice
 2026-12-22T17:36:21Z	autopilot-upcoming	build	end		cloud	codex	gpt-6.3-astra	6d886941 draft #291, focused tests and lint passed
+2026-12-22T17:36:23Z	autopilot-upcoming	handoff	start		cloud	codex	gpt-6.3-astra	Offline Today layout and queue
