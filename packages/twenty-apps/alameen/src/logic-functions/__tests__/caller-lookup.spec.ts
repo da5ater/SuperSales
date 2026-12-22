@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import route, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
@@ -31,6 +32,37 @@ describe('incoming caller', () => {
     expect(filter).toContain('mergedIntoId: { is: NULL }');
     expect(filter).toContain('deletedAt: { is: NULL }');
     expect(filter).toContain('additionalPhones');
+  });
+
+  it('includes mixed-script numbers in both phone fields before comparing full keys', async () => {
+    const people = [
+      { id: 'a', name: { firstName: 'أ' }, phones: { primaryPhoneNumber: '0109999 ٠0١-4' } },
+      { id: 'b', name: { firstName: 'ب' }, phones: { additionalPhones: [{ number: '0109999 0۰1 ۴' }] } },
+      { id: 'c', phones: { primaryPhoneNumber: '01199990014' } },
+      { id: 'd', phones: { primaryPhoneNumber: '01099990015' } },
+    ];
+    let candidateIds: string[] = [];
+    readAll.mockImplementationOnce((_table, _fields, filter: string) => {
+      const clauses = [...filter.matchAll(/(primaryPhoneNumber|additionalPhones): \{ like: "([^"]+)"/g)];
+      const db = new DatabaseSync(':memory:');
+      try {
+        const like = db.prepare('SELECT ? LIKE ? AS hit');
+        const candidates = people.filter(({ phones }) => clauses.some(([, field, pattern]) => {
+          const value = field === 'primaryPhoneNumber' ? phones.primaryPhoneNumber : JSON.stringify(phones.additionalPhones);
+          return like.get(value ?? '', pattern)?.hit;
+        }));
+        candidateIds = candidates.map(({ id }) => id);
+        return candidates;
+      } finally {
+        db.close();
+      }
+    });
+    const result = await search('01099990014');
+    expect(candidateIds).toEqual(['a', 'b', 'c']);
+    expect(result).toEqual({ ok: true, matches: [
+      { id: 'a', name: 'أ', ending: '0014' },
+      { id: 'b', name: 'ب', ending: '0014' },
+    ] });
   });
 
   it('narrows a repeated name without revealing unrelated phone numbers', async () => {

@@ -3,7 +3,7 @@ import { type RoutePayload } from 'twenty-sdk/logic-function';
 
 import { CALLER_LOOKUP } from 'src/ids';
 import { createApi } from 'src/jobs/api';
-import { asciiDigits, keySuffixes, phoneKey, phoneKeys, type Phones } from 'src/jobs/phone';
+import { asciiDigits, phoneKey, phoneKeys, type Phones } from 'src/jobs/phone';
 import { STANDARD } from 'src/make-it-ours/state';
 import { readViewerAccess } from 'src/roles/viewer';
 
@@ -16,9 +16,11 @@ const candidates = (query: string, key: string | null) => {
     const pattern = JSON.stringify(`%${query.split(' ')[0]}%`);
     return [`{ name: { firstName: { ilike: ${pattern} } } }`, `{ name: { lastName: { ilike: ${pattern} } } }`];
   }
-  const eastern = key.slice(-4).replace(/\d/g, (digit) => String.fromCharCode(0x06f0 + Number(digit)));
-  return [...keySuffixes(key), eastern].flatMap((suffix) => {
-    const pattern = JSON.stringify(`%${suffix.split('').join('%')}%`);
+  // Each digit can use a different script. Two positions keep the filter to nine pairs per field.
+  const forms = (digit: string) => ['0', '٠', '۰'].map((zero) => String.fromCharCode(zero.charCodeAt(0) + Number(digit)));
+  const pairs = forms(key.slice(-2, -1)).flatMap((first) => forms(key.slice(-1)).map((last) => `%${first}%${last}%`));
+  return pairs.flatMap((pair) => {
+    const pattern = JSON.stringify(pair);
     return [`{ phones: { primaryPhoneNumber: { like: ${pattern} } } }`, `{ phones: { additionalPhones: { like: ${pattern} } } }`];
   });
 };
