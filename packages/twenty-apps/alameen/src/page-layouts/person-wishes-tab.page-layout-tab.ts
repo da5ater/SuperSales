@@ -1,8 +1,8 @@
 import { definePageLayoutTab, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { PERSON, PERSON_B11, PERSON_B60, PERSON_B65, PERSON_B67, uid } from 'src/ids';
+import { BUYER_CONTEXT_FRONT_COMPONENT, PERSON, PERSON_B11, PERSON_B60, PERSON_B65, PERSON_B67, uid } from 'src/ids';
 import { PERSON_RECORD_PAGE } from 'src/page-layouts/person-market-tab.page-layout-tab';
-import { relationCard, relationTable } from 'src/page-layouts/record-page';
+import { frontComponent, relationCard, relationTable } from 'src/page-layouts/record-page';
 import { PERSON_LEAD_FIELDS_VIEW } from 'src/views/person-lead-fields.view';
 import { PROPOSALS_OF_BUYER_VIEW } from 'src/views/proposals-of-buyer.view';
 
@@ -26,8 +26,8 @@ export default definePageLayoutTab({
       type: 'FIELDS',
       configuration: { configurationType: 'FIELDS', viewUniversalIdentifier: PERSON_LEAD_FIELDS_VIEW } as never,
     },
-    relationCard(KEY, PERSON.wishes, 'طلباته', 1),
-    relationCard(KEY, PERSON.matches, 'مطابقاته', 2),
+    frontComponent(KEY, 'buyerContext', BUYER_CONTEXT_FRONT_COMPONENT, 'طلب المشتري والعروض', 1),
+    relationCard(KEY, PERSON.wishes, 'طلباته', 2),
     relationTable(KEY, 'proposals', PERSON_B65.proposals, PROPOSALS_OF_BUYER_VIEW, 'اترشح له', 3),
     relationCard(KEY, PERSON.calls, 'مكالماته', 4),
     relationCard(KEY, PERSON_B67.referredBy, 'جه عن طريق', 5),

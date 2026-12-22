@@ -1,0 +1,108 @@
+import { defineLogicFunction } from 'twenty-sdk/define';
+import { type RoutePayload } from 'twenty-sdk/logic-function';
+
+import { AREA, CALL, LISTING, LOGIC_FUNCTION, MATCH, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
+import { createApi } from 'src/jobs/api';
+import { type MatchStatus } from 'src/jobs/buyers-waiting';
+import { matchFit, type OfferRow } from 'src/jobs/match';
+import { type Listing, LISTING_FIELDS, listingRow, type Sighting, SIGHTING_FIELDS, sightingRow, type Wish, WISH_FIELDS, wishRow } from 'src/jobs/match-run';
+import { type Outcome } from 'src/jobs/proposals';
+import { STANDARD } from 'src/make-it-ours/state';
+import { mayRead, readViewerAccess } from 'src/roles/viewer';
+
+type Person = {
+  name: { firstName: string; lastName: string };
+  buyerStage: string | null;
+  sellerStage: string | null;
+  leadSource: string | null;
+  followUpAt: string | null;
+  moneyReadiness: string | null;
+};
+type Call = { calledAt: string; channel: string; outcome: string | null };
+type Match = { id: string; wishId: string; listingId: string | null; sightingId?: string | null; status: MatchStatus };
+type Proposal = {
+  id: string;
+  proposedAt: string;
+  outcome: Outcome;
+  note: string | null;
+  listing: { id: string; name: string | null } | null;
+  createdBy: { name: string | null; source: string } | null;
+};
+
+const NEEDS = [STANDARD.person.object, CALL.object, MATCH.object, WISH.object, WISH_AREA.object, AREA.object, LISTING.object, PROPERTY.object, PROPOSAL.object];
+
+const readContext = async (api: ReturnType<typeof createApi>, id: string, withSightings: boolean) => {
+  const [person] = await api.readAll<Person>('people', 'name { firstName lastName } buyerStage sellerStage leadSource followUpAt moneyReadiness', `{ id: { eq: "${id}" } }`);
+  if (!person) return null;
+
+  const byBuyer = `{ buyerId: { eq: "${id}" } }`;
+  const [wishes, matches, proposals, calls] = await Promise.all([
+    api.readAll<Wish & { name: string | null; notes: string | null }>('wishes', `${WISH_FIELDS} name notes`, `{ buyerId: { eq: "${id}" } status: { eq: ACTIVE } }`),
+    api.readAll<Match>('matches', `id wishId listingId status${withSightings ? ' sightingId' : ''}`, byBuyer),
+    api.readAll<Proposal>('proposals', 'id proposedAt outcome note listing { id name } createdBy { name source }', byBuyer),
+    api.readAll<Call>('calls', 'calledAt channel outcome', `{ personId: { eq: "${id}" } }`),
+  ]);
+  const active = wishes.filter((w) => w.buyer?.id === id && w.status === 'ACTIVE').map((w) => ({ ...wishRow(w), name: w.name, notes: w.notes }));
+  const relevant = matches.filter((m) => m.status !== 'DISMISSED' && active.some((w) => w.id === m.wishId));
+  const [areas, listings, sightings] = await Promise.all([
+    api.readWhereIn<{ id: string; name: string }>('areas', 'id name', 'id', active.flatMap((w) => w.areaIds)),
+    api.readWhereIn<Listing & { updatedAt: string }>('listings', `${LISTING_FIELDS} updatedAt`, 'id', relevant.flatMap((m) => m.listingId ? [m.listingId] : [])),
+    withSightings
+      ? api.readWhereIn<Sighting & { source: string }>('sightings', `${SIGHTING_FIELDS} source`, 'id', relevant.flatMap((m) => m.sightingId && !m.listingId ? [m.sightingId] : []))
+      : [],
+  ]);
+  const now = new Date();
+  const areaName = (areaId: string | null) => areas.find((area) => area.id === areaId)?.name;
+  const offers = new Map<string, { row: OfferRow; date: string; source: string | null }>();
+  for (const l of listings) offers.set('listing:' + l.id, { row: listingRow(l), date: l.updatedAt, source: null });
+  for (const s of sightings) offers.set('sighting:' + s.id, { row: sightingRow(s, now), date: s.seenAt, source: s.source });
+
+  proposals.sort((a, b) => Date.parse(b.proposedAt) - Date.parse(a.proposedAt));
+  return {
+    person,
+    lastCall: calls.sort((a, b) => Date.parse(b.calledAt) - Date.parse(a.calledAt))[0] ?? null,
+    history: proposals.filter((p) => p.listing !== null),
+    withSightings,
+    requests: active.map((wish) => ({
+      id: wish.id, name: wish.name, notes: wish.notes, dealType: wish.dealType, propertyTypes: wish.propertyTypes,
+      budgetMin: wish.budgetMin, budgetMax: wish.budgetMax, paymentMode: wish.paymentMode,
+      areas: wish.areaIds.map(areaName).filter(Boolean),
+      matches: relevant.flatMap((match) => {
+        if (match.wishId !== wish.id) return [];
+        const offer = offers.get(match.listingId ? 'listing:' + match.listingId : 'sighting:' + match.sightingId);
+        if (!offer) return [];
+        const { row, date, source } = offer;
+        return [{
+          id: match.id, status: match.status, kind: row.kind, name: row.name, source, date, live: row.live, total: row.total,
+          type: row.propertyType, area: areaName(row.areaId), fit: matchFit(wish, row),
+          proposal: row.kind === 'listing' ? proposals.find((p) => p.listing?.id === row.id)?.outcome : undefined,
+        }];
+      }),
+    })),
+  };
+};
+
+export type BuyerContext = NonNullable<Awaited<ReturnType<typeof readContext>>>;
+export type ContextAnswer = { ok: false; reason: string } | { ok: true; context: BuyerContext };
+
+const handler = async (event: RoutePayload<{ recordId?: unknown }>): Promise<ContextAnswer> => {
+  const id = event.body?.recordId;
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return { ok: false, reason: 'اختار عميل' };
+  }
+  const api = createApi();
+  const viewer = await readViewerAccess(api);
+  const unavailable = { ok: false, reason: 'مش قادر أعرض بيانات العميل بالصلاحيات الحالية' } as const;
+  if (!mayRead(viewer, NEEDS)) return unavailable;
+  const context = await readContext(api, id.toLowerCase(), viewer.canRead(SIGHTING.object) && viewer.canReadField(MATCH.object, MATCH.field.sighting));
+  return context ? { ok: true, context } : unavailable;
+};
+
+export default defineLogicFunction({
+  universalIdentifier: LOGIC_FUNCTION.buyerContext,
+  name: 'buyer-context',
+  description: 'Compare active buyer requests with visible matches and the buyer’s recorded offer history',
+  timeoutSeconds: 30,
+  handler,
+  httpRouteTriggerSettings: { path: '/buyer-context', httpMethod: 'POST', isAuthRequired: true },
+});

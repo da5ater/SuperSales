@@ -1,0 +1,132 @@
+import { useEffect, useState } from 'react';
+import { defineFrontComponent } from 'twenty-sdk/define';
+import { AppPath, navigate, useSelectedRecordIds } from 'twenty-sdk/front-component';
+
+import { BUYER_STAGES, SELLER_STAGES } from 'src/fields/person-stages';
+import { PROPERTY_TYPES } from 'src/fields/property-types';
+import { callRoute } from 'src/front-components/app-route';
+import { BUYER_CONTEXT_FRONT_COMPONENT } from 'src/ids';
+import { type Amount } from 'src/jobs/match';
+import { type BuyerContext, type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
+
+const source: Record<string, string> = {
+  AD: 'إعلان', POST: 'بوست', GROUP: 'جروب', PAGE_DM: 'رسالة للصفحة', DIRECT_OUTREACH: 'احنا كلمناه', REFERRAL: 'ترشيح', SIGN: 'يافطة', DAD: 'بابا',
+};
+const channel: Record<string, string> = { PHONE: 'تليفون', WHATSAPP: 'واتساب', MESSENGER: 'ماسنجر', IN_PERSON: 'مقابلة' };
+const response = { WAITING: 'اتعرض ومستني رد', INTERESTED: 'مهتم', NOT_INTERESTED: 'مش مهتم' };
+const callResult: Record<string, string> = { NO_ANSWER: 'مردش', CALL_BACK: 'نكلمه تاني', BOOKED: 'حجز معاد', WRONG_NUMBER: 'رقم غلط', ...response };
+const fit = { EXACT: 'مناسب للطلب', OVER_BUDGET: 'فوق الميزانية', PRICE_UNKNOWN: 'السعر محتاج تأكيد', OTHER_CURRENCY: 'بعملة تانية' };
+const payment = { CASH: 'كاش', INSTALLMENTS: 'تقسيط', EITHER: 'كاش أو تقسيط' };
+const typeLabel = (key: string) => PROPERTY_TYPES.find(([value]) => value === key)?.[1];
+const money = (value: Amount) => typeof value === 'number' ? `${value.toLocaleString('ar-EG')} جنيه` : value === 'FOREIGN' ? 'عملة تانية' : 'السعر مش معروف';
+const date = (value: string) => new Date(value).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+
+const section = { borderTop: '1px solid #94a3b866', paddingBlock: 10 } as const;
+const button = { font: 'inherit', background: 'transparent', color: 'inherit', border: '1px solid #94a3b888', borderRadius: 6, cursor: 'pointer', padding: '2px 8px' };
+
+type Request = BuyerContext['requests'][number];
+const Comparison = ({ match }: { match: Request['matches'][number] }) => {
+  const external = match.kind === 'sighting';
+  const origin = external ? (match.source === 'OTHER_OFFICE' ? 'مكتب تاني' : 'فرصة خارجية') : 'عرض المكتب';
+  const status = match.proposal ? response[match.proposal] : {
+    NEW: 'لسه مقترح', OFFERED: 'اتعرض حسب المطابقة', INTERESTED: 'مهتم حسب المطابقة', NOT_INTERESTED: 'مش مهتم حسب المطابقة', DISMISSED: 'اتشال',
+  }[match.status];
+  return (
+    <div style={section} data-testid="buyer-comparison">
+      <strong>{origin} · <bdi>{match.name || 'بدون اسم'}</bdi></strong>
+      <div>{match.type ? typeLabel(match.type) : 'النوع مش معروف'} · <bdi>{match.area || 'المنطقة خارج الطلب أو مش معروفة'}</bdi> · {money(match.total)}</div>
+      <div>{external ? 'آخر ظهور' : 'آخر تعديل'} {date(match.date)}</div>
+      <div>{match.live ? (match.fit ? fit[match.fit] : 'مش مطابق دلوقتي') : external ? 'ظهور قديم' : 'مش متاح'} · <strong>{status}</strong></div>
+      {external ? <div>اتأكد من المصدر إن العقار متاح وراجع السعر وشروط الدفع قبل ما تعرضه.</div> : null}
+      <button style={button} type="button" onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'match', objectRecordId: match.id })}>افتح المطابقة</button>
+    </div>
+  );
+};
+
+const RequestCard = ({ request }: { request: Request }) => {
+  const [open, setOpen] = useState(true);
+  const budget = [
+    request.budgetMin !== null && `من ${money(request.budgetMin)}`,
+    request.budgetMax !== null && `لحد ${money(request.budgetMax)}`,
+  ].filter(Boolean).join(' ');
+  return (
+    <div style={section} data-testid="buyer-request">
+      <button style={button} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? '−' : '+'} <bdi>{request.name || 'طلب شغال'}</bdi>
+      </button>
+      <div>{request.dealType === 'SALE' ? 'شراء' : 'إيجار'} · {request.propertyTypes.map(typeLabel).join(' أو ') || 'أي نوع'} · <bdi>{request.areas.join(' أو ') || 'المنطقة مش مسجلة'}</bdi></div>
+      <div>{budget || 'الميزانية مش مسجلة'} {request.dealType === 'RENT' ? 'شهريًا' : payment[request.paymentMode]}</div>
+      {open ? (
+        <div>
+          {request.notes ? <div><bdi>{request.notes}</bdi></div> : null}
+          {request.matches.length === 0 ? <div>مفيش مطابقات ظاهرة للطلب ده</div> : null}
+          {request.matches.map((match) => <Comparison key={match.id} match={match} />)}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+export const ContextView = ({ context }: { context: BuyerContext }) => {
+  const { person, lastCall, requests, history, withSightings } = context;
+  const seller = SELLER_STAGES.find(([value]) => value === person.sellerStage)?.[1];
+  const buyer = BUYER_STAGES.find(([value]) => value === person.buyerStage)?.[1];
+  return (
+    <div data-testid="buyer-context">
+      <strong><bdi>{person.name.firstName} {person.name.lastName}</bdi>{buyer && ` · مشتري ${buyer}`}{seller && ` · بايع ${seller}`}</strong>
+      {person.leadSource && <div>جه منين؟ {source[person.leadSource]}</div>}
+      {lastCall && <div>آخر تواصل · {date(lastCall.calledAt)} · {channel[lastCall.channel]} {lastCall.outcome && `· ${callResult[lastCall.outcome]}`}</div>}
+      {person.followUpAt && <div>المتابعة الجاية · {date(person.followUpAt)}</div>}
+      {person.moneyReadiness && <div>الفلوس · {person.moneyReadiness === 'READY' ? 'جاهزة' : 'لازم يبيع الأول'}</div>}
+      {requests.length > 0 && <strong>بيدوّر على إيه؟</strong>}
+      {!withSightings && requests.length > 0 && <div>صلاحياتك بتعرض عروض المكتب بس.</div>}
+      {requests.map((request) => <RequestCard key={request.id} request={request} />)}
+      {buyer && requests.length === 0 && <div>مفيش طلب شغال</div>}
+      {history.length > 0 && (
+        <div style={section} data-testid="buyer-offers">
+          <strong>سجل العروض لكل الطلبات</strong>
+          <div>تسجيل العرض مش تأكيد إن رسالة وصلت.</div>
+          {history.map((entry) => (
+            <div key={entry.id} style={section}>
+              <bdi>{entry.listing?.name || 'عرض بدون اسم'}</bdi> · <strong>{response[entry.outcome]}</strong>
+              <div>{date(entry.proposedAt)} {entry.createdBy?.name && <>· سجله <bdi>{entry.createdBy.name}</bdi></>}</div>
+              {entry.note && <div><bdi>{entry.note}</bdi></div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const Customer = ({ recordId }: { recordId: string }) => {
+  const [answer, setAnswer] = useState<ContextAnswer | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void callRoute<ContextAnswer>('/buyer-context', { recordId }).then(
+      (result) => { if (!cancelled) setAnswer(result); },
+      () => { if (!cancelled) setAnswer({ ok: false, reason: 'مقدرتش أحمّل بيانات العميل' }); },
+    );
+    return () => { cancelled = true; };
+  }, [recordId, attempt]);
+
+  return (
+    <div dir="rtl" style={{ padding: 12, fontSize: 14, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
+      {answer === null ? 'بحمّل...' : answer.ok ? <ContextView context={answer.context} /> : <div role="alert">{answer.reason}</div>}
+      {answer && <button style={button} type="button" onClick={() => { setAnswer(null); setAttempt(attempt + 1); }}>تحديث</button>}
+    </div>
+  );
+};
+
+const BuyerPanel = () => {
+  const [recordId] = useSelectedRecordIds();
+  return recordId ? <Customer key={recordId} recordId={recordId} /> : null;
+};
+
+export default defineFrontComponent({
+  universalIdentifier: BUYER_CONTEXT_FRONT_COMPONENT,
+  name: 'buyer-context-front-component',
+  description: 'طلبات المشتري والمطابقات وسجل العروض',
+  component: BuyerPanel,
+});

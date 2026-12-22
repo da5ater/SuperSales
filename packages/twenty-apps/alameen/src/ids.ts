@@ -297,6 +297,7 @@ export const LOGIC_FUNCTION = {
   officeNightly: uid('logicFunction.officeNightly'),
   newListings: uid('logicFunction.newListings'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
+  buyerContext: uid('logicFunction.buyerContext'),
   buyersWaiting: uid('logicFunction.buyersWaiting'),
   funnelRates: uid('logicFunction.funnelRates'),
   monthlyTarget: uid('logicFunction.monthlyTarget'),
@@ -327,6 +328,7 @@ export const TODAY_QUOTA_FRONT_COMPONENT = uid('frontComponent.todayQuota');
 export const POST_REPORT_FRONT_COMPONENT = uid('frontComponent.postReport');
 
 // #66: مستنيين ده, the buyers waiting on a listing or a property, on each one's record page.
+export const BUYER_CONTEXT_FRONT_COMPONENT = uid('frontComponent.buyerContext');
 export const LISTING_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.listingBuyersWaiting');
 export const PROPERTY_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.propertyBuyersWaiting');
 
