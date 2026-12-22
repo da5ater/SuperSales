@@ -1,4 +1,4 @@
-import { trackDecisionReturn } from '../trackDecisionReturn';
+import { trackDecisionReturn } from '@/page-layout/widgets/front-component/utils/trackDecisionReturn';
 
 const queue = () => {
   const container = document.createElement('div');
