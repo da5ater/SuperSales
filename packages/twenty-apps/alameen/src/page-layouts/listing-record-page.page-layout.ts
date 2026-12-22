@@ -32,13 +32,13 @@ const listingPage = (page: ReturnType<typeof recordPage>) => {
   page.tabs[0].widgets = widgets.map((widget, row) => ({
     ...widget, gridPosition: { row, column: 0, rowSpan: 1, columnSpan: 12 },
   }));
-  return definePageLayout(page);
+  return page;
 };
 
 // The فيفيا tab: is the listing ready for Vivia and what it lacks, the public photos as a gallery, then
 // everything she answers from, one table under the other. The photo and video tables are two views of the
 // one media relation; people edit a photo's visibility and shot in the photos table.
-export default listingPage(
+export default definePageLayout(listingPage(
   recordPage(
     KEY,
     'صفحة العرض',
@@ -108,4 +108,4 @@ export default listingPage(
       ],
     },
   ),
-);
+));
