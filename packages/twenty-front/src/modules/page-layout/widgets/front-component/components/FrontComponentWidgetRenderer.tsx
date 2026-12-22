@@ -7,6 +7,7 @@ import { usePageLayoutContentContext } from '@/page-layout/contexts/PageLayoutCo
 import { useIsPageLayoutInEditMode } from '@/page-layout/hooks/useIsPageLayoutInEditMode';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
 import { PageLayoutWidgetNoDataDisplay } from '@/page-layout/widgets/components/PageLayoutWidgetNoDataDisplay';
+import { handlePriceHistoryKeyDown } from '@/page-layout/widgets/front-component/utils/handlePriceHistoryKeyDown';
 import { isWidgetConfigurationOfType } from '@/side-panel/pages/page-layout/utils/isWidgetConfigurationOfType';
 import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingContext';
 import { PageLayoutTabLayoutMode } from '~/generated-metadata/graphql';
@@ -56,6 +57,7 @@ export const FrontComponentWidgetRenderer = ({
     <StyledContainer
       isCanvasLayout={layoutMode === PageLayoutTabLayoutMode.CANVAS}
       isInEditMode={isPageLayoutInEditMode}
+      onKeyDown={isPageLayoutInEditMode ? undefined : handlePriceHistoryKeyDown}
     >
       <Suspense fallback={null}>
         <FrontComponentRenderer
