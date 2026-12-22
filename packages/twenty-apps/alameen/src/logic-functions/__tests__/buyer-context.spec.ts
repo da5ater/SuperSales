@@ -84,6 +84,22 @@ describe('customer tab', () => {
     for (const plural of ['wishes', 'matches', 'proposals']) expect(data.reads.find((r) => r.startsWith(plural))).toContain(`buyerId: { eq: "${buyer}" }`);
   });
 
+  it('hides monthly rent when a matched office listing switches from sale to rent', async () => {
+    Object.assign(data.rows.listings[0] as object, { dealType: 'RENT', askingPrice: egpMoney(9000) });
+    const { requests, html } = await view();
+    expect(requests[0].matches[2]).toMatchObject({ total: null, fit: null, proposal: 'WAITING' });
+    expect(html).not.toContain((9000).toLocaleString('ar-EG'));
+    expect(html).toContain('العرض للإيجار والطلب شراء');
+  });
+
+  it('hides sale prices on office and outside matches when the buyer switches to renting', async () => {
+    data.rows.wishes = [{ ...wish, dealType: 'RENT', budgetMin: null, budgetMax: egpMoney(9000) }];
+    const { requests, html } = await view();
+    expect(requests[0].matches.map((m) => m.total)).toEqual([null, null, null]);
+    expect(html).not.toContain((1800000).toLocaleString('ar-EG'));
+    expect(html).toContain('العرض للبيع والطلب إيجار');
+  });
+
   it('omits external matches, including ids and copied names, for a team seat', async () => {
     data.hidden.add(SIGHTING.object);
     const { html, requests } = await view();
