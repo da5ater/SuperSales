@@ -11,3 +11,4 @@
 2026-12-22T17:39:09Z	autopilot-listing-repair	fix	end	f1	cloud	codex	gpt-6.3-astra	Two new relink regressions failed before, all five repair tests pass now. Twenty excludes inverse relations from atomic filters.
 2026-12-22T17:41:07Z	autopilot-listing-repair	review	start		cloud	codex	gpt-6.3-astra	Audit independent findings and final revision
 2026-12-22T17:41:11Z	autopilot-listing-repair	review	end		cloud	codex	gpt-6.3-astra	The repair now checks the property link again before saving and distinguishes a later relink. The database cannot make both operations atomic.
+2026-12-22T17:41:16Z	autopilot-listing-repair	ready	point		cloud	codex	gpt-6.3-astra	pr=288
