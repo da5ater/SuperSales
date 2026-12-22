@@ -5,3 +5,4 @@
 2026-12-22T17:22:01Z	autopilot-navigation	design	end		laptop	codex		Settled by #251. Transient widget memory keyed by history entry and widget id, plus stable edit id and scroll offsets. Skip changing browser history.
 2026-12-22T17:22:29Z	autopilot-navigation	build	start		laptop	codex		Test navigation first. Escape hotkey invokes whole-page pop even with subpages.
 2026-12-22T17:24:17Z	autopilot-navigation	build	end		laptop	codex		Host returns to last decision on POP and focused Escape pops nested subpage first
+2026-12-22T17:24:20Z	autopilot-navigation	review	start		laptop	codex		Independent review delegated to root
