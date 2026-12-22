@@ -203,6 +203,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (page.url() !== listingUrl || !(await history.isVisible())) throw new Error('lost the original listing or price history');
         await source.press('Escape');
         await history.waitFor({ state: 'hidden' });
+        if (!(await toggle.evaluate((button) => button === document.activeElement))) {
+          throw new Error('Escape did not return focus to the listing price button');
+        }
         await toggle.press('Enter');
         await history.waitFor();
         await toggle.click();
