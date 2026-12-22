@@ -303,7 +303,21 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         ]) {
           await openToday(page);
           await expectDecision(page, key, `${key} in القرارات`);
-          await rowButton(page, key, 'تعديل').click();
+          const edit = rowButton(page, key, 'تعديل');
+          await edit.scrollIntoViewIfNeeded();
+          const start = await edit.evaluate((button) => button.getBoundingClientRect().top);
+          const today = page.url();
+          await edit.click();
+          await page.waitForURL(new RegExp(`/object/${path}/${record}`), { timeout: 15000 });
+          await page.goBack();
+          await page.waitForURL(today);
+          await expectDecision(page, key, `returned to ${key} in القرارات`);
+          await page.waitForFunction(({ key, start }) => {
+            const button = document.activeElement;
+            return button?.parentElement?.closest('[data-testid]')?.dataset.testid === `decision-${key}` &&
+              button.textContent === 'تعديل' && Math.abs(button.getBoundingClientRect().top - start) < 2;
+          }, { key, start }, { timeout: 15000 });
+          await page.goForward();
           await page.waitForURL(new RegExp(`/object/${path}/${record}`), { timeout: 15000 });
           await page.reload();
           if (!page.url().includes(`/object/${path}/${record}`)) throw new Error(`تعديل on ${key} ended at ${page.url()}`);
