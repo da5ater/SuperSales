@@ -88,6 +88,20 @@ describe('selected Page feed', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it.each([
+    [{ subscribed_fields: ['messages'] }],
+    [{ id: 456, subscribed_fields: ['messages'] }],
+    [{ id: 'unknown', subscribed_fields: [] }],
+    [{ id: '456', subscribed_fields: ['feed'] }, { id: '456', subscribed_fields: ['messages'] }],
+    [{ id: '456', subscribed_fields: ['messages'] }, { id: '456', subscribed_fields: ['feed'] }],
+    [{ id: '456', subscribed_fields: ['feed'] }, { id: '999', subscribed_fields: [null] }],
+  ].map((data) => ({ data })))('rejects ambiguous subscription rows before preview or write %#', async (list) => {
+    const { impl, writes } = fakeGraph({ '123/subscribed_apps?fields=id,subscribed_fields&limit=100': list });
+    expect((await pageFeed(env, undefined, impl)).state).toBe('reconnect');
+    expect((await pageFeed(env, selected, impl)).state).toBe('reconnect');
+    expect(writes()).toHaveLength(0);
+  });
+
   it('does not report success on an unconfirmed write', async () => {
     const { impl, writes } = fakeGraph({ '123/subscribed_apps?fields=id,subscribed_fields&limit=100': { data: [] } });
     expect((await pageFeed(env, selected, impl)).state).toBe('reconnect');

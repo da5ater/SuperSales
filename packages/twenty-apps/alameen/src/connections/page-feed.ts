@@ -73,11 +73,18 @@ export const pageFeed = async (
     const path = `${pageId}/subscribed_apps`;
     const readFields = async (): Promise<string[]> => {
       const list = await graph(`${path}?fields=id,subscribed_fields&limit=100`, token);
-      const current = rows(list).find((item) => item.id === appId);
-      if (!current && !(list.paging as { next?: unknown } | undefined)?.next) return [];
-      const fields = current?.subscribed_fields;
-      if (!Array.isArray(fields) || !fields.every((field) => typeof field === 'string' && /^\w+$/.test(field))) throw new Error('Unknown subscriptions');
-      return fields;
+      // A row without an identifiable app might hold our existing fields.
+      // Check the complete response before deciding that adding feed is safe.
+      if (list.paging !== undefined && (!list.paging || typeof list.paging !== 'object' || Array.isArray(list.paging) || 'next' in list.paging)) {
+        throw new Error('Incomplete subscriptions');
+      }
+      const subscriptions = new Map<string, string[]>();
+      for (const { id, subscribed_fields: fields } of rows(list)) {
+        if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id) || subscriptions.has(id)) throw new Error('Ambiguous app identity');
+        if (!Array.isArray(fields) || !fields.every((field) => typeof field === 'string' && /^\w+$/.test(field))) throw new Error('Unknown subscriptions');
+        subscriptions.set(id, fields);
+      }
+      return subscriptions.get(appId) ?? [];
     };
     const fields = await readFields();
     const checked = { appId, pageId, replyMissing };
