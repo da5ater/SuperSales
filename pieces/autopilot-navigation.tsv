@@ -16,3 +16,4 @@
 2026-12-22T17:40:48Z	autopilot-navigation	ready	point		cloud	codex	gpt-6.3-astra	pr=287
 2026-12-22T17:45:28Z	autopilot-navigation	fix	start	f2	cloud	codex	gpt-6.3-astra	CI restricted relative import in regression test
 2026-12-22T17:45:34Z	autopilot-navigation	fix	end	f2	cloud	codex	gpt-6.3-astra	Use same import as widget renderer. CI rerun triggered.
+2026-12-22T17:46:21Z	autopilot-navigation	verify	start	installed	cloud	codex	gpt-6.3-astra	Installed verification required. Earlier verification covered local checks only.
