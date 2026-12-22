@@ -1,6 +1,6 @@
 # الاتصالات (Connections)
 
-#148 slice 1: one card per outside account the system works through, with its live state, and a one-time Connect for the AI model. Steps live in `connections.mjs`. Meta and the AI provider are stand-in servers on local ports; the steps refuse to run over a real `FB_PAGE_TOKEN` or `AI_API_KEY` and put every variable back at cleanup (secrets to empty).
+#148 slice 1: one card per outside account the system works through, with its live state, and a one-time Connect for the AI model. Steps live in `connections.mjs`. Meta and the AI provider are stand-in servers on local ports; the steps refuse to run over a real `FB_COMMENTS_USER_TOKEN`, `FB_PAGE_TOKEN` or `AI_API_KEY` and put every variable back at cleanup (secrets to empty).
 
 ## Sub-features
 
@@ -17,8 +17,15 @@
 
 - `connections-cards`: every variable emptied; three cards; Meta and the AI مش متوصل, Vivia لسه; the Admin's وصّل.
 - `connections-meta-expiring`: a stand-in page token that ends in 5 days; `/s/connections` answers Meta expiring with daysLeft 5 and no token in it; the card reads بيخلص بعد 5 يوم.
+- `connections-page-feed` checks an Admin can preview, subscribe once and reload the selected Page while a salesperson cannot call the provider. The fake grants no reply access.
 - `connections-ai-connect`: a wrong key shows 'الخدمة رفضت المفتاح: Incorrect API key provided' and saves nothing; the right key turns the card متوصل, the key field is gone, the variables hold the address and model, and a later `/s/connections` reads connected with the saved key.
 - `connections-seat`: the salesperson (`agent`) gets canConnect false with three accounts; their connect answers 'التوصيل لصاحب الحساب بس' with no call to the provider. Needs the seeded seats (`ALAMEEN_TEST_LOGINS=1`, set by up.sh).
-- `cleanup-connections`: the six variables back (secrets empty), the stand-in closed.
+- `cleanup-connections`: all connection variables back (secrets empty), the stand-in closed.
 
-`--only sign-in,connections-cards,connections-meta-expiring,connections-ai-connect,connections-seat,cleanup-connections`.
+`--only sign-in,connections-cards,connections-meta-expiring,connections-page-feed,connections-ai-connect,connections-seat,cleanup-connections`.
+
+## #235 · Page feed only
+
+In Settings → Applications → عقارات الأمين use the office's existing `FB_PAGE_ID`, the Meta app ID in `FB_COMMENTS_APP_ID` and a user token from that app in the encrypted `FB_COMMENTS_USER_TOKEN`. Leave `FB_GRAPH_URL` empty outside local tests. Changing the Page ID also changes the publishing destination. On الاتصالات check the Page and app numbers before choosing اشترك في تحديثات الصفحة. To reconnect, renew the user grant in Facebook, replace the secret in Settings and press اتأكد تاني.
+
+The Graph v26.0 stand-in exercises `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content` and Page management access. The Page token is fetched for this Page only. The card reports missing `pages_manage_engagement` or moderation separately. No public reply endpoint is called. A readback of the app's `feed` subscription cannot prove callback setup, app review or access to a non-role user's comment. Verify those with an authorized real Page pilot after the receiving webhook lands. Real grants, endpoint and task behavior remain unverified.

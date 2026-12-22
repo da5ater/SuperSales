@@ -8,19 +8,22 @@ import { OURS, untilServer, workspaceApi } from './api.mjs';
 const PAGE_ID = '700100200300';
 // Under 10 characters: Twenty reads a secret that short back as the bare mask, like an empty one (realtor-line.mjs).
 const PAGE_TOKEN = 'vfy-pg148';
+const USER_TOKEN = 'vfy-u235';
+const FB_APP = '90235';
 const GOOD_KEY = 'vfy-ok148';
 const BAD_KEY = 'vfy-no148';
 const MASK = '********';
 const MODEL = 'verify-tiny';
 const EXPIRES_IN_DAYS = 5;
-const VARIABLES = ['FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL'];
-const SECRETS = ['FB_PAGE_TOKEN', 'AI_API_KEY'];
+const VARIABLES = ['FB_COMMENTS_APP_ID', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL'];
+const SECRETS = ['FB_COMMENTS_USER_TOKEN', 'FB_PAGE_TOKEN', 'AI_API_KEY'];
 const NOT_ALLOWED = 'التوصيل لصاحب الحساب بس';
 
 // Meta's debug_token for the page token (valid, the two page scopes, ends in EXPIRES_IN_DAYS days), and an
 // OpenAI-style chat completion that takes GOOD_KEY only. Every request is kept so a step can check what was sent.
 const startStandIn = async () => {
   const calls = [];
+  let subscribed = false;
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
@@ -36,6 +39,25 @@ const startStandIn = async () => {
         if (url.searchParams.get('input_token') !== PAGE_TOKEN) return send(200, { data: { is_valid: false, error: { message: 'Invalid OAuth access token' } } });
         const expiresAt = Math.floor(Date.now() / 1000) + EXPIRES_IN_DAYS * 86_400 - 3600;
         return send(200, { data: { is_valid: true, type: 'PAGE', expires_at: expiresAt, scopes: ['pages_manage_posts', 'pages_read_engagement'] } });
+      }
+      if (req.headers.authorization === `Bearer ${USER_TOKEN}`) {
+        if (url.pathname === '/v26.0/app') return send(200, { id: FB_APP });
+        if (url.pathname === '/v26.0/me/permissions') {
+          const grants = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
+          return send(200, { data: grants.map((permission) => ({ permission, status: 'granted' })) });
+        }
+        if (url.pathname === '/v26.0/me/accounts') return send(200, { data: [{ id: PAGE_ID, tasks: ['MANAGE'] }] });
+        if (url.pathname === `/v26.0/${PAGE_ID}`) return send(200, { access_token: PAGE_TOKEN });
+      }
+      if (req.headers.authorization === `Bearer ${PAGE_TOKEN}`) {
+        if (url.pathname === '/v26.0/me') return send(200, { id: PAGE_ID });
+        if (url.pathname === `/v26.0/${PAGE_ID}/subscribed_apps`) {
+          if (req.method === 'GET') return send(200, { data: subscribed ? [{ id: FB_APP, subscribed_fields: ['feed'] }] : [] });
+          if (req.method === 'POST' && body === 'subscribed_fields=feed') {
+            subscribed = true;
+            return send(200, { success: true });
+          }
+        }
       }
       if (url.pathname === '/v1/chat/completions') {
         if (req.headers.authorization !== `Bearer ${GOOD_KEY}`) return send(401, { error: { message: 'Incorrect API key provided' } });
@@ -127,7 +149,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
         name: 'connections-meta-expiring',
         async run({ page }) {
           const stand = await standIn();
-          await setVariables({ FB_PAGE_ID: PAGE_ID, FB_PAGE_TOKEN: PAGE_TOKEN, FB_GRAPH_URL: stand.url });
+          await setVariables({ FB_GRAPH_URL: stand.url, FB_PAGE_ID: PAGE_ID, FB_PAGE_TOKEN: PAGE_TOKEN, FB_COMMENTS_APP_ID: FB_APP, FB_COMMENTS_USER_TOKEN: USER_TOKEN });
           const answer = await status('verify');
           const meta = answer.accounts.find((account) => account.account === 'meta');
           if (meta?.state !== 'expiring' || meta.daysLeft !== EXPIRES_IN_DAYS) throw new Error(`/s/connections answered Meta ${JSON.stringify(meta)}`);
@@ -136,6 +158,33 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           await openConnections(page);
           await chipReads(page, 'meta', `بيخلص بعد ${EXPIRES_IN_DAYS} يوم`);
           await shot(page, 'connections-meta-expiring');
+        },
+      },
+      {
+        name: 'connections-page-feed',
+        async run({ page }) {
+          const stand = await standIn();
+          await setVariables({ FB_GRAPH_URL: stand.url, FB_PAGE_ID: PAGE_ID, FB_COMMENTS_APP_ID: FB_APP, FB_COMMENTS_USER_TOKEN: USER_TOKEN });
+          const action = { action: 'subscribe', pageId: PAGE_ID, appId: FB_APP };
+          const before = stand.calls.length;
+          const seat = await route('/connections/page-feed', action, 'agent');
+          if (seat.detail !== NOT_ALLOWED || stand.calls.length !== before) throw new Error('seat subscription was not denied before contacting Meta');
+          await openConnections(page);
+          const writes = () => stand.calls.filter((call) => call.method === 'POST' && call.path.startsWith('/v26.0/'));
+          const feed = page.getByTestId('connection-feed');
+          await feed.getByText(/pages_manage_engagement/).waitFor({ state: 'visible' });
+          if (writes().length || !(await feed.innerText()).includes(PAGE_ID)) throw new Error('expected only a preview for the configured Page');
+          await page.getByTestId('connections-feed-subscribe').click();
+          const confirmed = page.getByTestId('connections-feed-confirmed');
+          await confirmed.waitFor({ state: 'visible' });
+          await page.reload();
+          await confirmed.waitFor({ state: 'visible' });
+          const answer = await route('/connections/page-feed', {}, 'verify');
+          if (answer.state !== 'subscribed' || answer.pageId !== PAGE_ID || answer.appId !== FB_APP) throw new Error('subscription missing on readback');
+          const visible = JSON.stringify(answer) + (await feed.innerText());
+          if ([PAGE_TOKEN, USER_TOKEN].some((token) => visible.includes(token))) throw new Error('token visible in subscription response');
+          if (writes().length !== 1 || writes()[0].path !== `/v26.0/${PAGE_ID}/subscribed_apps`) throw new Error('expected one Page subscription only');
+          await shot(page, 'connections-page-feed');
         },
       },
       {
@@ -204,7 +253,7 @@ export const group = {
   steps: connectionsSteps,
   scope: [
     { glob: `${APP}/connections/**`, why: 'the account checks and their states' },
-    { glob: `${APP}/logic-functions/connections{,-ai}.logic-function.ts`, why: 'the الاتصالات routes' },
+    { glob: `${APP}/logic-functions/connections{,-ai,-page-feed}.logic-function.ts`, why: 'the الاتصالات routes' },
     { glob: `${APP}/front-components/connections.front-component.tsx`, why: 'the cards' },
     { glob: `${APP}/page-layouts/connections.page-layout.ts`, why: 'the page' },
     { glob: `${APP}/navigation-menu-items/connections.navigation-menu-item.ts`, why: 'its menu entry' },
