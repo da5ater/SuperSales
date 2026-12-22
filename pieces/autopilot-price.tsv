@@ -19,3 +19,4 @@
 2026-12-22T17:54:46Z	autopilot-price	handoff	end		cloud	codex	gpt-6.3-astra	Local 375 and 1280 fixtures passed. No handoff wait as requested. Signed-in walkthrough still required.
 2026-12-22T17:54:57Z	autopilot-price	review	end		cloud	codex	gpt-6.3-astra	Retrospective panel and final change inspected. Direct outer definePageLayout export restores SDK discovery. Earlier Escape and focus fix still requires installed verification.
 2026-12-22T21:34:10Z	autopilot-price	fix	start	f4	cloud	codex	gpt-6.3-astra	installed Escape focus
+2026-12-22T21:35:41Z	autopilot-price	fix	end	f4	cloud	codex	gpt-6.3-astra	3 host tests passed, scoped TypeScript and lint clean, installed assertion added
