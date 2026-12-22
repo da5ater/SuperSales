@@ -764,6 +764,7 @@ export const LOGIC_FUNCTION_B114 = {
 // #148: الاتصالات, one card per outside account (Meta business, the Vivia profile, the AI model).
 export const LOGIC_FUNCTION_CONNECTIONS = {
   status: uid('logicFunction.connections'),
+  pageFeed: uid('logicFunction.connectionsPageFeed'),
   aiConnect: uid('logicFunction.connectionsAi'),
 };
 export const CONNECTIONS_FRONT_COMPONENT = uid('frontComponent.connections');

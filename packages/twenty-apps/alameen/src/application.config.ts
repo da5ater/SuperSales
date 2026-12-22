@@ -41,6 +41,17 @@ export default defineApplication({
       description: 'Page access token للصفحة، بصلاحية pages_manage_posts و pages_read_engagement',
       isSecret: true,
     },
+    FB_COMMENTS_APP_ID: {
+      universalIdentifier: uid('applicationVariable.fbCommentsAppId'),
+      description: 'رقم تطبيق فيسبوك لاستقبال تعليقات الصفحة',
+      isSecret: false,
+      value: '',
+    },
+    FB_COMMENTS_USER_TOKEN: {
+      universalIdentifier: uid('applicationVariable.fbCommentsUserToken'),
+      description: 'توكن مستخدم فيسبوك لإدارة اشتراك الصفحة في التعليقات، منفصل عن توكن النشر',
+      isSecret: true,
+    },
     // Only for testing against a stand-in server; empty means Facebook itself.
     FB_GRAPH_URL: {
       universalIdentifier: uid('applicationVariable.fbGraphUrl'),
