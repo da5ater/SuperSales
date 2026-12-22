@@ -5,18 +5,10 @@ import { type createApi } from 'src/jobs/api';
 import { runReadiness } from 'src/jobs/readiness-run';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { offSwitch } from 'src/running/track';
-import { type ReadinessItem } from 'src/vivia/readiness';
+import { type Checklist, type Fact, type Listing, type Property, type RepairResult, validFact } from 'src/vivia/checklist';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue'>;
-export type Fact = 'floor' | 'rooms';
-type Property = { id: string; floor: number | null; rooms: number | null };
-type Listing = { id: string; propertyId: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
-export type Checklist = Listing & { property: Property | null; editable: Fact[] };
 export type RepairRequest = { listingId?: unknown; action?: unknown; propertyId?: unknown; field?: unknown; prior?: unknown; value?: unknown };
-export type RepairResult =
-  | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' }
-  | { ok: true; checklist: Checklist; saved: boolean; checked: boolean }
-  | { ok: false; reason: 'savedUnchecked' };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const facts: Fact[] = ['floor', 'rooms'];
@@ -49,8 +41,7 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
   if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { ok: false, reason: 'paused' };
 
   if (action === 'save') {
-    if ((field !== 'floor' && field !== 'rooms') ||
-        (value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < (field === 'floor' ? 0 : 1) || value > 2147483647))) {
+    if ((field !== 'floor' && field !== 'rooms') || (value !== null && !validFact(field, value))) {
       return { ok: false, reason: 'invalid' };
     }
     if (!before.editable.includes(field)) return { ok: false, reason: 'access' };

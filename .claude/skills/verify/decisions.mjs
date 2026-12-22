@@ -152,6 +152,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
         await review.click();
         const panel = decisionRow(page, probes.notReady);
+        await panel.getByRole('button', { name: 'راجع تاني' }).click();
         await panel.getByText('○ ناقص العقار', { exact: true }).waitFor({ state: 'visible' });
         if (await panel.getByTestId('repair-floor').count()) throw new Error('cannot repair an unlinked property');
         await panel.getByRole('button', { name: 'اقفل المراجعة' }).click();

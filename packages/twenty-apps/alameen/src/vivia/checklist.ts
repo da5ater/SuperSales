@@ -1,5 +1,12 @@
-import { READINESS_ITEMS } from 'src/vivia/readiness';
-import { type Fact } from 'src/vivia/repair';
+import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
+
+export type Fact = 'floor' | 'rooms';
+export type Property = { id: string; floor: number | null; rooms: number | null };
+export type Listing = { id: string; propertyId: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
+export type Checklist = Listing & { property: Property | null; editable: Fact[] };
+export type RepairResult =
+  | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'savedUnchecked' }
+  | { ok: true; checklist: Checklist; saved: boolean; checked: boolean };
 
 const total = READINESS_ITEMS.length;
 
@@ -10,10 +17,12 @@ export const progressText = (progress: number | null, missing: readonly string[]
   return `${done}/${total}`;
 };
 
+export const validFact = (field: Fact, value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= (field === 'floor' ? 0 : 1) && value <= 2147483647;
+
 export const parseFact = (field: Fact, raw: string): number | null | undefined => {
   const digits = raw.trim().replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660));
   if (!digits) return null;
   const value = Number(digits);
-  if (!/^\d+$/.test(digits) || value > 2147483647 || value < (field === 'floor' ? 0 : 1)) return undefined;
-  return value;
+  return /^\d+$/.test(digits) && validFact(field, value) ? value : undefined;
 };

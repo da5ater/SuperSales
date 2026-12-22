@@ -3,9 +3,8 @@ import { AppPath, navigate } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
-import { parseFact, progressText } from 'src/vivia/checklist';
+import { type Checklist, type Fact, parseFact, progressText, type RepairResult } from 'src/vivia/checklist';
 import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
-import { type Checklist, type Fact, type RepairResult } from 'src/vivia/repair';
 
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
 const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
