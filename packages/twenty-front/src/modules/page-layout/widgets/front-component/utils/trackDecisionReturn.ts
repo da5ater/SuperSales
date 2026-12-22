@@ -63,6 +63,10 @@ export const trackDecisionReturn = (
     const timeout = window.setTimeout(stop, 30000);
 
     function stop() {
+      // Strict Mode can tear down the effect before the queue has loaded.
+      if (!signal.aborted && lastEdit === edit) {
+        lastEdit = undefined;
+      }
       observer.disconnect();
       window.clearTimeout(timeout);
       window.removeEventListener('pointerdown', stop, true);
