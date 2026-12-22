@@ -725,6 +725,10 @@ describe('roles', () => {
     for (const key of ['deal', 'dealPayment'] as const) expect(access('partner', APP_OBJECTS[key].object), key).toBe('edit');
   });
 
+  it('keeps incoming Page comments private to the admin', () => {
+    for (const seat of SEATS) expect(access(seat, APP_OBJECTS.pageComment.object)).toBe('none');
+  });
+
   it('does not let anyone be given the app role', () => {
     expect(appRole()).toMatchObject({ canBeAssignedToUsers: false, canBeAssignedToAgents: false, canBeAssignedToApiKeys: false });
   });
@@ -828,6 +832,8 @@ describe('roles', () => {
   // A route with no Twenty token at all: its caller is a machine outside, and its handler checks that caller's own
   // proof first, the call named here.
   const PUBLIC_ROUTES: Record<string, { why: string; gate: string }> = {
+    'page-comments': { why: 'Meta signs the original Page callback body with the comment app secret', gate: 'verifySignature(' },
+    'page-comments-verify': { why: 'Meta proves the Page callback verification token', gate: 'challengeAnswer(' },
     'realtor-line': { why: "WhatsApp's webhook (B18): Meta cannot send a Twenty token, it signs the body", gate: 'verifySignature(' },
     'realtor-line-verify': { why: "Meta's webhook challenge: answers only for WA_VERIFY_TOKEN, reads nothing", gate: 'challengeAnswer(' },
   };

@@ -428,6 +428,16 @@ export const POST = objectIds('post', [
   'stats',
 ]);
 
+export const PAGE_COMMENT = objectIds('pageComment', [
+  ...DEFAULT,
+  'pageKey',
+  'postKey',
+  'commentKey',
+  'commentText',
+  'occurredAt',
+  'status',
+]);
+
 export const POST_STAT = objectIds('postStat', [
   ...DEFAULT,
   'post',
@@ -764,6 +774,8 @@ export const LOGIC_FUNCTION_B114 = {
 // #148: الاتصالات, one card per outside account (Meta business, the Vivia profile, the AI model).
 export const LOGIC_FUNCTION_CONNECTIONS = {
   status: uid('logicFunction.connections'),
+  pageComments: uid('logicFunction.pageComments'),
+  pageCommentsVerify: uid('logicFunction.pageCommentsVerify'),
   pageFeed: uid('logicFunction.connectionsPageFeed'),
   aiConnect: uid('logicFunction.connectionsAi'),
 };
@@ -792,6 +804,7 @@ export const APP_OBJECTS = {
   listingSeen: LISTING_SEEN,
   media: MEDIA,
   post: POST,
+  pageComment: PAGE_COMMENT,
   postStat: POST_STAT,
   listingQuestion: LISTING_QUESTION,
   mediaSend: MEDIA_SEND,
