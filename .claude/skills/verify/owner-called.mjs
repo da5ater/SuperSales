@@ -37,6 +37,37 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
   const steps = [
     {
+      name: 'caller-lookup',
+      async run({ page }) {
+        const buyer = 'a1a00000-0000-4000-8000-000006000004';
+        for (const query of ['هالة', '01099990014', '+20 10 9999 0014']) {
+          const result = await route('/caller-lookup', { query });
+          const match = result.matches?.find((row) => row.id === buyer);
+          if (!match || match.ending !== '0014' || Object.keys(match).sort().join() !== 'ending,id,name') {
+            throw new Error('Expected the sample buyer with only a masked identity');
+          }
+        }
+
+        await page.goto(`${FRONT}/objects/listings`);
+        await page.getByText(/\(عينة\)/).first().waitFor({ timeout: 30000 });
+        await page.keyboard.press('Control+k');
+        await page.locator('input:focus').waitFor();
+        await page.keyboard.type('مين بيتصل؟');
+        await page.getByText('مين بيتصل؟', { exact: true }).last().click();
+        const input = page.getByTestId('caller-query');
+        await input.fill('٠١٠٩٩٩٩٠٠١٤');
+        await page.getByTestId('caller-search').click();
+        await page.getByTestId('caller-match').filter({ hasText: 'هالة' }).click();
+        const confirm = page.getByTestId('caller-confirm');
+        await confirm.waitFor();
+        if (page.url().includes(buyer)) throw new Error('Opened the buyer before confirmation');
+        await shot(page, 'caller-confirm');
+        await confirm.click();
+        await page.waitForURL((url) => url.pathname === `/object/person/${buyer}`);
+        await page.getByText(/هالة.*عينة/).first().waitFor();
+      },
+    },
+    {
       // The form from the command menu, as a person fills it: Ctrl K, مالك كلمنا, the fields, سجّل. It lands on
       // the new listing, and the server holds the three records linked, with what was typed.
       name: 'owner-called-form',
@@ -164,6 +195,8 @@ export const group = {
   order: 225,
   steps: ownerCalledSteps,
   scope: [
+    { glob: 'packages/twenty-apps/alameen/src/logic-functions/caller-lookup.logic-function.ts', why: 'incoming caller search' },
+    { glob: 'packages/twenty-apps/alameen/src/front-components/caller-lookup.front-component.tsx', why: 'incoming caller confirmation' },
     { glob: 'packages/twenty-apps/alameen/src/quick-add/**', why: 'the quick-add form and its plan' },
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/owner-called.logic-function.ts', why: 'its route' },
     { glob: 'packages/twenty-apps/alameen/src/front-components/owner-called.front-component.tsx', why: 'its form' },
