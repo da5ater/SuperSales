@@ -20,3 +20,4 @@
 2026-12-23T17:51:45Z	ap11-page-match	fix	end	match-fix2	laptop	codex	gpt-6.3-astra	141 scoped tests, app typecheck, lint and independent source review clear e73ce8c9b764fdc459dd9082123cd72699bc763f
 2026-12-23T17:51:47Z	ap11-page-match	verify	start	match-live-302-2	laptop	codex	gpt-6.3-astra	Independent installed repeat edit, skip reappearance and full scoped checks on e73ce8c9b764fdc459dd9082123cd72699bc763f
 2026-12-23T18:14:15Z	ap11-page-match	verify	end	match-live-302-2	laptop	codex	gpt-6.3-astra	failed head=e73ce8c9b764fdc459dd9082123cd72699bc763f Signed edits fixed. The installed buyer verification re-read both deleted test wishes on an open record. Reproduced twice, including without delay.
+2026-12-23T18:14:37Z	ap11-page-match	fix	start	match-fix3	laptop	codex	gpt-6.3-astra	Confirmed browser cleanup race in offered verifier after successful Page proof
