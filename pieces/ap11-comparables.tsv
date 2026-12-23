@@ -4,3 +4,4 @@
 2026-12-23T17:40:56Z	ap11-comparables	design	end		laptop	codex	gpt-6.3-astra	same-area property links plus unresolved ads, native correction and refresh
 2026-12-23T17:40:59Z	ap11-comparables	build	start		laptop	codex	gpt-6.3-astra	extend existing price card and permission-aware reads
 2026-12-23T17:43:54Z	ap11-comparables	build	end		laptop	codex	gpt-6.3-astra	pricing tests, types and scoped lint passed
+2026-12-23T17:43:59Z	ap11-comparables	review	start		laptop	codex	gpt-6.3-astra	independent code and UI review
