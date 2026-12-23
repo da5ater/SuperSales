@@ -48,3 +48,4 @@
 2026-12-23T21:45:00Z	ap11-limited-replies	build	end	grouped246-fix1	laptop	codex	gpt-6.3-astra	157 tests plus 30 verifier tests, type and lint. Completed viewing, retry, interleaving, expiry, focus and source links.
 2026-12-23T21:45:02Z	ap11-limited-replies	review	start	grouped246-review2	laptop	codex	gpt-6.3-astra	Recheck reviewed concerns on updated grouped head.
 2026-12-23T21:45:30Z	ap11-limited-replies	review	end	grouped246-review2	laptop	codex	gpt-6.3-astra	Manual follow-ups need displayed buyer match and saved viewing authorization.
+2026-12-23T21:45:32Z	ap11-limited-replies	build	start	grouped246-fix2	laptop	codex	gpt-6.3-astra	Bind displayed buyer, mask inaccessible sources, reject unauthorized closure.
