@@ -27,3 +27,4 @@
 2026-12-23T19:38:37Z	ap11-comparables	verify	end	comparables-full-303-2	laptop	codex	gpt-6.3-astra	pass head=47afef63c1ea26a845da71726b531864a4b7d7a7 full 236 checks, 13 installed groups, 36 cleanup steps. Independent Arabic filter labels, native relation correction and restricted use passed.
 2026-12-23T19:38:47Z	ap11-comparables	ready	point		laptop	codex	gpt-6.3-astra	pr=303 head=47afef63c1ea26a845da71726b531864a4b7d7a7
 2026-12-23T19:38:53Z	ap11-comparables	ci	start	ready303	laptop	codex	gpt-6.3-astra	
+2026-12-23T19:41:31Z	ap11-comparables	ci	end	ready303	laptop	codex	gpt-6.3-astra	pass head=47afef63c1ea26a845da71726b531864a4b7d7a7 promotion checks clean and threads clear
