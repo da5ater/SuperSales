@@ -36,6 +36,7 @@ export const confirmsPrivateComments = ({ data, errors }) => {
 const startStandIn = async () => {
   const calls = [];
   let subscribed = false;
+  const access = { revoked: false };
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
@@ -56,7 +57,7 @@ const startStandIn = async () => {
         if (url.pathname === '/v26.0/app') return send(200, { id: FB_APP });
         if (url.pathname === '/v26.0/me/permissions') {
           const grants = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
-          return send(200, { data: grants.map((permission) => ({ permission, status: 'granted' })) });
+          return send(200, { data: grants.map((permission) => ({ permission, status: access.revoked && permission === 'pages_read_user_content' ? 'declined' : 'granted' })) });
         }
         if (url.pathname === '/v26.0/me/accounts') return send(200, { data: [{ id: PAGE_ID, tasks: ['MANAGE'] }] });
         if (url.pathname === `/v26.0/${PAGE_ID}`) return send(200, { access_token: PAGE_TOKEN });
@@ -79,7 +80,7 @@ const startStandIn = async () => {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, calls, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, calls, access, close: () => new Promise((resolve) => server.close(resolve)) };
 };
 
 export const connectionsSteps = ({ SERVER, DEV, shot }) => {
@@ -153,6 +154,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           await chipReads(page, 'vivia', 'لسه');
           await chipReads(page, 'ai', 'مش متوصل');
           await page.getByTestId('connections-ai-open').waitFor({ state: 'visible', timeout: 5000 });
+          await page.getByTestId('connection-feed').getByText(/FB_COMMENTS_APP_ID/).waitFor({ state: 'visible' });
           await shot(page, 'connections-empty');
         },
       },
@@ -197,6 +199,22 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           if ([PAGE_TOKEN, USER_TOKEN].some((token) => visible.includes(token))) throw new Error('token visible in subscription response');
           if (writes().length !== 1 || writes()[0].path !== `/v26.0/${PAGE_ID}/subscribed_apps`) throw new Error('expected one Page subscription only');
           await shot(page, 'connections-page-feed');
+          const recheck = page.getByTestId('connections-recheck');
+          stand.access.revoked = true;
+          try {
+            await recheck.press('Enter');
+            await feed.getByText(/pages_read_user_content/).waitFor({ state: 'visible' });
+            if (await confirmed.count() || await page.getByTestId('connections-feed-subscribe').count()) throw new Error('revoked Page still actionable');
+            const detail = await feed.innerText();
+            if (!detail.includes(PAGE_ID) || !detail.includes('FB_COMMENTS_USER_TOKEN') || !detail.includes('اتأكد تاني')) throw new Error('missing Page recovery steps');
+            if ([PAGE_TOKEN, USER_TOKEN].some((token) => detail.includes(token))) throw new Error('token visible during recovery');
+            await shot(page, 'connections-page-revoked');
+          } finally {
+            stand.access.revoked = false;
+          }
+          await recheck.click();
+          await confirmed.waitFor({ state: 'visible' });
+          if (writes().length !== 1) throw new Error('rechecking Page access wrote another subscription');
         },
       },
       {

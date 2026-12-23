@@ -17,7 +17,7 @@
 
 - `connections-cards`: every variable emptied; three cards; Meta and the AI مش متوصل, Vivia لسه; the Admin's وصّل.
 - `connections-meta-expiring`: a stand-in page token that ends in 5 days; `/s/connections` answers Meta expiring with daysLeft 5 and no token in it; the card reads بيخلص بعد 5 يوم.
-- `connections-page-feed` checks an Admin can preview, subscribe once and reload the selected Page while a salesperson cannot call the provider. The fake grants no reply access.
+- `connections-page-feed` checks an Admin can preview, subscribe once and reload the selected Page while a salesperson cannot call the provider. The fake grants no reply access. Revoke comment reading, recheck with Enter, inspect the missing permission and recovery instructions, then restore access and confirm the subscription without another write.
 - `connections-page-comments` runs after the local feed subscription. It checks the challenge token, tampered signature, self reply, original Arabic text, replay, edit and removal through the installed callback and reads the private row after each transition. It fails on any provider write.
 - `connections-ai-connect`: a wrong key shows 'الخدمة رفضت المفتاح: Incorrect API key provided' and saves nothing; the right key turns the card متوصل, the key field is gone, the variables hold the address and model, and a later `/s/connections` reads connected with the saved key.
 - `connections-seat`: the salesperson (`agent`) gets canConnect false with three accounts; their connect answers 'التوصيل لصاحب الحساب بس' with no call to the provider. Needs the seeded seats (`ALAMEEN_TEST_LOGINS=1`, set by up.sh).
