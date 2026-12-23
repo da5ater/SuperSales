@@ -74,3 +74,4 @@
 2026-12-23T22:53:51Z	ap11-limited-replies	build	end	grouped246-fix6	laptop	codex	gpt-6.3-astra	Nested property deletion gate and installed locality regression. Scoped tests types and lint passed.
 2026-12-23T22:53:53Z	ap11-limited-replies	review	start	grouped246-review7	laptop	codex	gpt-6.3-astra	
 2026-12-23T22:54:21Z	ap11-limited-replies	review	end	grouped246-review7	laptop	codex	gpt-6.3-astra	Independent pass 214c71a1, no blockers
+2026-12-23T22:55:08Z	ap11-limited-replies	verify	start	limited-full-300-4	laptop	codex	gpt-6.3-astra	head=214c71a154a779bcd5d4718bf0e2c6290d11a0b2 Recheck actual limited-reply neighborhood names on all three samples, denied deleted and mismatched properties, complete listing workflow and fresh full suite.
