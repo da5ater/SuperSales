@@ -7,3 +7,4 @@
 2026-12-23T17:17:22Z	ap11-page-match	build	start	match-build	laptop	codex	gpt-6.3-astra	
 2026-12-23T17:19:26Z	ap11-page-match	build	end	match-build	laptop	codex	gpt-6.3-astra	PR 302 scoped tests 138 green and typecheck lint clean
 2026-12-23T17:19:29Z	ap11-page-match	review	start	match-review	laptop	codex	gpt-6.3-astra	
+2026-12-23T17:19:52Z	ap11-page-match	review	end	match-review	laptop	codex	gpt-6.3-astra	P2 sparse edit before add and repeat edit lost on stable RECHECK
