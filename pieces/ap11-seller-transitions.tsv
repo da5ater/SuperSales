@@ -4,3 +4,4 @@
 2026-12-23T17:44:30Z	ap11-seller-transitions	decision	point		laptop	codex	gpt-6.3-astra	How to resolve a linked sale?|Use explicit clear and ready-with-clear controls alongside native picker, retain timeline and appointment|0
 2026-12-23T17:44:33Z	ap11-seller-transitions	design	end	seller-design	laptop	codex	gpt-6.3-astra	read-only design and snapshot guards
 2026-12-23T17:44:35Z	ap11-seller-transitions	build	start	seller-build	laptop	codex	gpt-6.3-astra	buyer context actions
+2026-12-23T17:45:58Z	ap11-seller-transitions	build	end	seller-build	laptop	codex	gpt-6.3-astra	draft 304 ff383e1e 18 tests lint types passed
