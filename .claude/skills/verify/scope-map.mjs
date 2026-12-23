@@ -227,7 +227,7 @@ export const RULES = [
   row(`${SRC}/fields/{matches-on-person,wishes-on-person}.field.ts`, [LD, OF, EV, DC, VW, BW], 'matches and wishes on a person'),
   row(`${SRC}/fields/{media-on-listing,media-on-post,media-on-property,media-sends-on-person,post-on-media,spec-issues-on-media}.field.ts`, [LM, PS], 'media fields'),
   row(`${SRC}/fields/{questions-asked-on-person,questions-on-listing}.field.ts`, [LM], 'listing questions'),
-  row(`${SRC}/fields/vivia-{missing,progress,ready}-on-listing.field.ts`, [LM, DC, PS, SG], 'the readiness checklist'),
+  row(`${SRC}/fields/vivia-{limited-replies,missing,progress,ready}-on-listing.field.ts`, [LM, DC, PS, SG], 'the readiness checklist'),
   row(`${SRC}/fields/{posts-on-listing,post-publish-error,post-publish-started-at,post-status,post-upload-on-listing}.field.ts`, [PS], 'post fields'),
   row(`${SRC}/fields/proposals-on-*.field.ts`, [OF], 'proposals'),
   row(`${SRC}/fields/{owned-listings-on-person,sourced-listings-on-person}.field.ts`, [L, BR, VW, NU], 'listings tied to a person'),

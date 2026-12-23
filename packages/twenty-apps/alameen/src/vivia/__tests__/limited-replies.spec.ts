@@ -4,7 +4,7 @@ import { switchId } from 'src/command-center/jobs';
 import { type InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
 
 const now = new Date('2026-12-23T00:00:00Z');
-const policy: InboundPolicy = { direction: 'inbound', channelAllowed: true, consent: true, optedOut: false, humanTakeover: false, paused: false };
+const policy: InboundPolicy = { direction: 'inbound', audience: 'direct', channelAllowed: true, consent: true, optedOut: false, humanTakeover: false, paused: false };
 
 function fixture() {
   const property = { id: 'flat', floor: 0, rooms: 3, sizeM2: 90, area: { name: 'وسط البلد' }, titleHolder: 'private' };
@@ -63,7 +63,7 @@ describe('limited inbound facts', () => {
     expect(await facts()).toBeNull();
   });
 
-  it.each([{ channelAllowed: false }, { consent: false }, { optedOut: true }, { humanTakeover: true }, { paused: true }])('honours holds %o', async (change) => {
+  it.each<Partial<InboundPolicy>>([{ direction: 'outbound' }, { audience: 'group' }, { channelAllowed: false }, { consent: false }, { optedOut: true }, { humanTakeover: true }, { paused: true }])('honours holds %o', async (change) => {
     const { facts, calls } = fixture();
     expect(await facts(async () => ({ ...policy, ...change }))).toBeNull();
     expect(calls).toEqual([]);

@@ -252,6 +252,25 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openViviaTab(page, listing.id);
         const panel = page.getByTestId(`listing-repair-${listing.id}`);
         await panel.getByText('13/16').waitFor({ state: 'visible' });
+        const permission = async () => (await graphql(OURS, `{ listing(filter: { id: { eq: "${listing.id}" } }) {
+          limitedReplies viviaReady viviaProgress viviaMissing } }`)).listing;
+        const toggle = async (enable) => {
+          await panel.getByRole('button', { name: enable ? 'كمّل بردود محدودة' : 'إلغاء الردود المحدودة', exact: true }).click();
+          await panel.getByText(enable ? '✓ الردود المحدودة مفعّلة' : 'الردود المحدودة مقفولة', { exact: true }).waitFor({ state: 'visible' });
+          const row = await permission();
+          if (!row.limitedReplies?.startsWith(enable ? 'on:' : 'off:') || row.viviaReady || row.viviaProgress !== 13 / 16 ||
+              !missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO'])(row)) throw new Error('permission changed checklist or failed to persist');
+          await shot(page, enable ? 'listing-limited-enabled' : 'listing-limited-revoked');
+          execFileSync('yarn', ['vitest', 'run', 'src/vivia/__tests__/live.spec.ts', '-t', 'limited permission'], {
+            cwd: APP, stdio: 'inherit',
+            env: { ...process.env, VIVIA_LIVE_LISTING: listing.id, VIVIA_PROBE_PERMISSION: enable ? 'on' : 'off',
+              TWENTY_API_URL: SERVER, TWENTY_APP_ACCESS_TOKEN: token() },
+          });
+        };
+        await toggle(true);
+        await openViviaTab(page, listing.id);
+        await toggle(false);
+
         for (const [field, input, expected] of [['floor', '٠', '14/16'], ['rooms', '٣', '15/16']]) {
           await panel.getByTestId(`repair-${field}`).fill(input);
           await panel.getByRole('button', { name: 'حفظ', exact: true }).click();

@@ -19,7 +19,8 @@ export const repliesEnabled = ({ id, propertyId, limitedReplies }: Permission) =
 // The channel supplies live decisions, never flags from a request body. A group post or outbound
 // draft cannot enter this path. Re-evaluate on each use, including after an operator takeover.
 export type InboundPolicy = {
-  direction: 'inbound';
+  direction: 'inbound' | 'outbound';
+  audience: 'direct' | 'group';
   channelAllowed: boolean;
   consent: boolean;
   optedOut: boolean;
@@ -28,7 +29,7 @@ export type InboundPolicy = {
 };
 
 const allowed = (policy: InboundPolicy) =>
-  policy.direction === 'inbound' && policy.channelAllowed === true && policy.consent === true &&
+  policy.direction === 'inbound' && policy.audience === 'direct' && policy.channelAllowed === true && policy.consent === true &&
   policy.optedOut === false && policy.humanTakeover === false && policy.paused === false;
 
 const fields = `id limitedReplies propertyId status lastConfirmedAt askingPrice { amountMicros currencyCode }
@@ -66,6 +67,6 @@ export const limitedReplyFacts = async (
     sizeM2: typeof property?.sizeM2 === 'number' && property.sizeM2 > 0 ? property.sizeM2 : null,
     finishing: property?.finishing ?? null,
     licenceStatus: property?.licenceStatus ?? null,
-    videoIds: context.media.filter((item) => item.kind === 'VIDEO' && (item.stage === 'EDITED' || item.stage === 'PUBLISHED')).map((item) => item.id),
+    videoIds: context.media.filter((item) => typeof item.id === 'string' && item.kind === 'VIDEO' && (item.stage === 'EDITED' || item.stage === 'PUBLISHED')).map((item) => item.id),
   };
 };
