@@ -171,3 +171,25 @@ describe('Page feed receipt', () => {
     expect(parse(change(), remove, edit)).toMatchObject([{ status: 'REMOVED', commentText: null }]);
   });
 });
+
+describe('comment privacy after a Page change', () => {
+  it('retains the post for a sparse edit and honors moderator deletion', async () => {
+    const { rows, deliver } = storage();
+    await deliver(change(), change({ verb: 'edited', post_id: undefined }));
+    expect([...rows.values()]).toMatchObject([{ postKey: '123_456', status: 'RECHECK', commentText: null }]);
+    await deliver(change({ verb: 'remove', from: { id: '123' } }));
+    expect([...rows.values()]).toMatchObject([{ status: 'REMOVED', commentText: null }]);
+  });
+
+  it('only invalidates existing identities from a former Page without requesting access or creating unrelated records', async () => {
+    const { api, rows, deliver } = storage();
+    await deliver(change());
+    const check = vi.fn(subscribed);
+    await receiveComments(api, { FB_PAGE_ID: '999' }, JSON.stringify(payload(edit, change({ comment_id: '456_123' }), change({ verb: 'remove', comment_id: '456_444' }))), check);
+    expect([...rows.values()]).toMatchObject([{ status: 'RECHECK', commentText: null }]);
+    await receiveComments(api, {}, JSON.stringify(payload(remove)), check);
+    await deliver(change());
+    expect([...rows.values()]).toMatchObject([{ status: 'REMOVED', commentText: null }]);
+    expect(check).not.toHaveBeenCalled();
+  });
+});

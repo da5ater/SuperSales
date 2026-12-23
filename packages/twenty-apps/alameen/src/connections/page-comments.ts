@@ -24,7 +24,7 @@ const parseChange = (pageKey: string, time: unknown, change: unknown): Comment |
   const { item, verb, from, message, post_id: post, comment_id: commentKey, created_time: created } = change.value;
   if (item !== 'comment' || typeof verb !== 'string' || !['add', 'edited', 'remove'].includes(verb)) return null;
   if (typeof commentKey !== 'string' || !/^[1-9]\d{0,39}(_[1-9]\d{0,39})?$/.test(commentKey)) return null;
-  if (row(from) && from.id === pageKey) return null;
+  if (verb !== 'remove' && row(from) && from.id === pageKey) return null;
   if (verb === 'add' && (!row(from) || !numericId(from.id))) return null;
   if (post != null && (typeof post !== 'string' || !post.startsWith(pageKey + '_') || !numericId(post.slice(pageKey.length + 1)))) return null;
   const seconds = verb === 'add' ? created ?? time : time ?? created;
@@ -45,21 +45,24 @@ const parseChange = (pageKey: string, time: unknown, change: unknown): Comment |
 
 // A later delivery can invalidate a comment but cannot prove it is current again.
 const merge = (previous: Comment, incoming: Comment): Comment => {
-  if (previous.status === 'REMOVED') return previous;
-  if (incoming.status === 'REMOVED') return incoming;
-  if (previous.status === 'RECHECK') return previous;
-  if (incoming.status === 'RECHECK') return incoming;
+  const postKey = previous.postKey || incoming.postKey;
+  if (previous.status === 'REMOVED') return { ...previous, postKey };
+  if (incoming.status === 'REMOVED') return { ...incoming, postKey };
+  if (previous.status === 'RECHECK') return { ...previous, postKey };
+  if (incoming.status === 'RECHECK') return { ...incoming, postKey };
   if (previous.postKey === incoming.postKey && previous.commentText === incoming.commentText) return previous;
   return { ...previous, status: 'RECHECK', commentText: null };
 };
 
-export const parseComments = (body: unknown, page: unknown) => {
+const collectComments = (body: unknown, page: unknown, scope: 'selected' | 'retired') => {
   const comments = new Map<string, Comment>();
-  if (!numericId(page) || !row(body) || body.object !== 'page' || !Array.isArray(body.entry)) return comments;
+  if (!row(body) || body.object !== 'page' || !Array.isArray(body.entry)) return comments;
   for (const entry of body.entry) {
-    if (!row(entry) || entry.id !== page || !Array.isArray(entry.changes)) continue;
+    if (!row(entry) || !numericId(entry.id) || !Array.isArray(entry.changes)) continue;
+    if (scope === 'selected' ? entry.id !== page : entry.id === page) continue;
     for (const change of entry.changes) {
-      const incoming = parseChange(page, entry.time, change);
+      if (scope === 'retired' && row(change) && row(change.value) && change.value.verb === 'add') continue;
+      const incoming = parseChange(entry.id, entry.time, change);
       if (!incoming) continue;
       const previous = comments.get(incoming.id);
       comments.set(incoming.id, previous ? merge(previous, incoming) : incoming);
@@ -68,6 +71,8 @@ export const parseComments = (body: unknown, page: unknown) => {
   return comments;
 };
 
+export const parseComments = (body: unknown, page: unknown) => collectComments(body, page, 'selected');
+
 export const receiveComments = async (
   api: Api,
   env: Readonly<Record<string, string | undefined>>,
@@ -75,7 +80,11 @@ export const receiveComments = async (
   checkFeed = pageFeed,
 ) => {
   const page = env.FB_PAGE_ID?.trim();
-  const comments = parseComments(JSON.parse(rawBody), page);
+  const body: unknown = JSON.parse(rawBody);
+  // A Page switch must not keep a deleted question alive. Never create records for another Page.
+  const retired = collectComments(body, page, 'retired');
+  if (retired.size) await invalidate(api, retired, false);
+  const comments = parseComments(body, page);
   if (!comments.size) return { ok: true };
   const changes = [...comments.values()];
   const invalidations = changes.filter((change) => change.status !== 'RECEIVED');
@@ -93,10 +102,12 @@ export const receiveComments = async (
 
 const store = async (api: Api, rows: Comment[]) => {
   if (await createOnce(api, 'PageComment', 'PageComments', rows) === rows.length) return;
-  const comments = new Map(rows.map((comment) => [comment.id, comment]));
+  await invalidate(api, new Map(rows.map((comment) => [comment.id, comment])), true);
+};
 
+const invalidate = async (api: Api, comments: Map<string, Comment>, requireAll: boolean) => {
   const saved = await api.readWhereIn<Comment>('pageComments', 'id status postKey commentText occurredAt', 'id', [...comments.keys()], WITH_DELETED);
-  if (saved.length !== comments.size) throw new Error('Missing Page comment');
+  if (requireAll && saved.length !== comments.size) throw new Error('Missing Page comment');
   for (const status of ['RECHECK', 'REMOVED'] as const) {
     const changes = saved.flatMap((previous) => {
       const next = merge(previous, comments.get(previous.id)!);

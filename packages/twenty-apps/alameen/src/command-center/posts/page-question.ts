@@ -1,0 +1,75 @@
+import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
+import { isolate } from 'src/command-center/emit';
+import { LISTING, PAGE_COMMENT, POST, uid } from 'src/ids';
+
+type Question = {
+  id: string;
+  pageKey: string;
+  postKey: string;
+  commentKey: string;
+  commentText: string | null;
+  occurredAt: string;
+  updatedAt: string;
+  status: 'RECEIVED' | 'RECHECK' | 'REMOVED';
+};
+type Publication = {
+  id: string;
+  externalPostId: string;
+  channel: string;
+  status: string;
+  listing: { id: string; name: string | null } | null;
+};
+
+const eventTime = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' });
+
+export const pageQuestion: DecisionSpec = {
+  label: 'تعليق فيسبوك',
+  urgency: 3,
+  access: { objects: [PAGE_COMMENT.object, POST.object, LISTING.object], fields: [], money: [] },
+  approve: null,
+  read: async (api) => {
+    const page = process.env.FB_PAGE_ID?.trim();
+    if (!page || !/^[1-9]\d{0,39}$/.test(page)) return [];
+    const rows = await api.readAll<Question>(
+      'pageComments', 'id pageKey postKey commentKey commentText occurredAt updatedAt status',
+      `{ pageKey: { eq: "${page}" }, status: { in: [RECEIVED, RECHECK] } }`,
+    );
+    const questions = rows.filter((q) =>
+      q.pageKey === page && (q.status === 'RECEIVED' || q.status === 'RECHECK') && q.postKey?.startsWith(page + '_') &&
+      /^[1-9]\d{0,39}$/.test(q.postKey.slice(page.length + 1)) && /^[1-9]\d{0,39}(_[1-9]\d{0,39})?$/.test(q.commentKey) &&
+      q.id === uid(`pageComment.${page}.${q.commentKey}`) && Number.isFinite(Date.parse(q.occurredAt)),
+    );
+    const keys = [...new Set(questions.map((q) => q.postKey))];
+    const posts = await api.readWhereIn<Publication>(
+      'posts', 'id externalPostId status channel listing { id name }', 'externalPostId', keys, 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }',
+    );
+    const byKey = new Map<string, Publication[]>();
+    for (const post of posts) {
+      if (post.status !== 'PUBLISHED' || post.channel !== 'FB_PAGE') continue;
+      const matches = byKey.get(post.externalPostId) ?? [];
+      matches.push(post);
+      byKey.set(post.externalPostId, matches);
+    }
+    return questions.map((q): DecisionItem => {
+      const matches = byKey.get(q.postKey) ?? [];
+      const post = matches.length === 1 ? matches[0] : null;
+      const listing = post?.listing?.id ? post.listing : null;
+      const source = matches.length > 1 ? 'أكتر من بوست بنفس الرقم، راجع الربط'
+        : !post ? 'مفيش بوست مطابق. راجع الرابط وافتح العرض ← البوست ← البوستات. سجّل الرقم كامل في «رقم البوست على القناة» لبوست صفحة فيسبوك منشور'
+        : !listing ? 'البوست مش مربوط بعرض، افتحه واختار العرض'
+        : `العرض من بوست الصفحة · ${isolate(listing.name?.trim() || listing.id)}`;
+      const postId = q.postKey.slice(page.length + 1);
+      const commentId = q.commentKey.split('_').pop();
+      return {
+        recordId: q.id,
+        version: uid(JSON.stringify([q.status, q.updatedAt, q.postKey, matches.length, post?.id, listing?.id, listing?.name])),
+        line: q.status === 'RECEIVED' && q.commentText?.trim() ? isolate(q.commentText) : 'التعليق اتغيّر، راجع النص على فيسبوك',
+        detail: [`بوست ${isolate(q.postKey)}`, eventTime.format(new Date(q.occurredAt)), source].join(' · '),
+        commentUrl: `https://www.facebook.com/${page}/posts/${postId}?comment_id=${commentId}`,
+        money: { amount: null, currency: null },
+        dueAt: null,
+        open: post ? { subject: 'post', id: post.id } : { subject: 'pageComment', id: q.id },
+      };
+    });
+  },
+};
