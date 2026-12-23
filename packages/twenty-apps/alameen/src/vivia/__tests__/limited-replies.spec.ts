@@ -19,6 +19,7 @@ function fixture() {
   const tables: Record<string, unknown[]> = { listings: [listing], medias: media, opsSwitches: switches };
   const calls: string[] = [];
   const api = {
+    gql: async <T>() => structuredClone({ listing, medias: { edges: media.map((node) => ({ node })) } }) as T,
     readAll: async <T>(plural: string) => {
       calls.push(plural);
       return structuredClone(tables[plural]) as T[];
@@ -67,6 +68,15 @@ describe('limited inbound facts', () => {
     const { facts, calls } = fixture();
     expect(await facts(async () => ({ ...policy, ...change }))).toBeNull();
     expect(calls).toEqual([]);
+  });
+
+  it('checks the current video after the channel policy returns', async () => {
+    const { facts, video } = fixture();
+    let checks = 0;
+    expect(await facts(async () => {
+      if (++checks === 2) video.visibility = 'INTERNAL';
+      return policy;
+    })).toMatchObject({ videoIds: [], floor: 0 });
   });
 
   it('fails closed across listings, pause, revocation and takeover during a read', async () => {

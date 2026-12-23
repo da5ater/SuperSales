@@ -24,6 +24,7 @@ function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const tables: Record<string, { id: string }[]> = { listings: [listing], properties: [property], medias: media, opsSwitches: switches };
   const writes: unknown[] = [];
   const api: Parameters<typeof repairListing>[0] = {
+    gql: async <T>() => structuredClone({ listing: { ...listing, property, status: 'AVAILABLE' }, medias: { edges: [] } }) as T,
     readAll: async <T>(plural: string) => {
       if (relink === 'duringSwitch' && plural === 'opsSwitches') listing.propertyId = 'another-property';
       return structuredClone(tables[plural]) as T[];
@@ -130,6 +131,27 @@ describe('limited reply permission', () => {
     expect(await run({ ...enable, prior: revoke.checklist.limitedReplies })).toEqual({ ok: false, reason: 'paused' });
     expect(writes).toHaveLength(2);
     expect(listing).toMatchObject({ viviaReady: false, viviaMissing: [], viviaProgress: null });
+  });
+
+  it('previews only verified facts for an operator and withholds them after expiry, pause or revoke', async () => {
+    const { run, listing, switches, api, writes } = fixture();
+    const preview = { listingId, action: 'preview' };
+    const blocked = { ok: true, preview: expect.stringMatching(/^مفيش رد متاح/) };
+    expect(await run(preview)).toMatchObject(blocked);
+    const grant = await run(enable);
+    if (!grant.ok) throw new Error(grant.reason);
+    listing.lastConfirmedAt = new Date().toISOString();
+    expect(await run(preview)).toMatchObject({ ok: true, preview: 'المساحة 120 متر مربع. الدور لسه مش متأكد عندي. تحب أتأكد لك، ولا نتكلم فيه وقت المعاينة؟' });
+    expect(await repairListing(api, NO_ACCESS, preview, now)).toEqual({ ok: false, reason: 'access' });
+    listing.lastConfirmedAt = '2020-01-01';
+    expect(await run(preview)).toMatchObject(blocked);
+    listing.lastConfirmedAt = new Date().toISOString();
+    switches.push({ id: switchId('vivia', 'vivia'), off: true });
+    expect(await run(preview)).toMatchObject(blocked);
+    await run({ listingId, action: 'revokeReplies', prior: grant.checklist.limitedReplies });
+    switches.length = 0;
+    expect(await run(preview)).toMatchObject(blocked);
+    expect(writes).toHaveLength(2);
   });
 
   it('rejects access loss, a different property and a lost compare-and-set', async () => {

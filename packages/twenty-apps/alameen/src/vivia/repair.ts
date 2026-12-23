@@ -4,13 +4,13 @@ import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
-import { repliesEnabled } from 'src/vivia/limited-replies';
+import { previewReply, repliesEnabled } from 'src/vivia/limited-replies';
 import { runReadiness } from 'src/jobs/readiness-run';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { offSwitch } from 'src/running/track';
 import { type Checklist, type Fact, type Listing, type Property, type RepairResult, validFact } from 'src/vivia/checklist';
 
-type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue'>;
+type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue' | 'gql'>;
 export type RepairRequest = { listingId?: unknown; action?: unknown; propertyId?: unknown; field?: unknown; prior?: unknown; value?: unknown };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,7 +36,7 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
 export const repairListing = async (api: Api, viewer: ViewerAccess, request: RepairRequest, now: Date): Promise<RepairResult> => {
   const { listingId, action, field, value, prior } = request;
   const permission = action === 'enableReplies' || action === 'revokeReplies';
-  if (typeof listingId !== 'string' || !uuid.test(listingId) || (!permission && action !== 'read' && action !== 'check' && action !== 'save')) {
+  if (typeof listingId !== 'string' || !uuid.test(listingId) || (!permission && action !== 'preview' && action !== 'read' && action !== 'check' && action !== 'save')) {
     return { ok: false, reason: 'invalid' };
   }
   if (!mayRead(viewer, [LISTING.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) ||
@@ -46,6 +46,11 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
   const before = await read(api, listingId, viewer);
   if (!before) return { ok: false, reason: 'changed' };
   if (action === 'read') return { ok: true, checklist: before, saved: false, checked: false };
+  if (action === 'preview') {
+    if (!before.canManageReplies || !viewer.canReadField(PROPERTY.object, PROPERTY.field.sizeM2)) return { ok: false, reason: 'access' };
+    const preview = await previewReply(api, listingId, { viewer, revision: before.limitedReplies });
+    return { ok: true, checklist: before, saved: false, checked: false, preview };
+  }
   if (permission) {
     if (!before.canManageReplies) return { ok: false, reason: 'access' };
     const enable = action === 'enableReplies';

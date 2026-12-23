@@ -1,5 +1,7 @@
 import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
+import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
+import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { type createApi } from 'src/jobs/api';
 import { offSwitch } from 'src/running/track';
 import { type Listing, validFact } from 'src/vivia/checklist';
@@ -8,7 +10,7 @@ import { type MediaRow } from 'src/vivia/media';
 
 type Permission = Pick<Listing, 'id' | 'limitedReplies' | 'propertyId'>;
 type Source = Permission & ViviaInput['listing'] & { property: ViviaInput['property'] };
-type Api = Pick<ReturnType<typeof createApi>, 'readAll'>;
+type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'gql'>;
 
 export const repliesEnabled = ({ id, propertyId, limitedReplies }: Permission) => {
   const prefix = `on:${id}:${propertyId}:`;
@@ -32,22 +34,40 @@ const allowed = (policy: InboundPolicy) =>
   policy.direction === 'inbound' && policy.audience === 'direct' && policy.channelAllowed === true && policy.consent === true &&
   policy.optedOut === false && policy.humanTakeover === false && policy.paused === false;
 
-const fields = `id limitedReplies propertyId status lastConfirmedAt askingPrice { amountMicros currencyCode }
-  property { id area { name } floor rooms sizeM2 finishing licenceStatus }`;
+const query = `query LimitedReplyFacts($id: UUID!) {
+  listing(filter: { id: { eq: $id } }) {
+    id limitedReplies propertyId status lastConfirmedAt askingPrice { amountMicros currencyCode }
+    property { id area { name } floor rooms sizeM2 finishing licenceStatus }
+  }
+  medias(first: 200, filter: { listingId: { eq: $id }${VIVIA_MEDIA_FILTER}, kind: { eq: VIDEO }, stage: { in: [EDITED, PUBLISHED] } }) {
+    edges { node { id listingId visibility kind stage shot checksum deletedAt file { fileId } } }
+  }
+}`;
+
+type Preview = { viewer: ViewerAccess; revision: string | null };
+type Policy = (() => Promise<InboundPolicy>) | Preview;
+
+const eligible = async (policy: Policy) => {
+  if (typeof policy === 'function') return allowed(await policy());
+  const { viewer } = policy;
+  return mayRead(viewer, [LISTING.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) &&
+    viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies) &&
+    viewer.canUpdateField(LISTING.object, LISTING_B9.limitedReplies) &&
+    viewer.canReadField(PROPERTY.object, PROPERTY.field.sizeM2) && viewer.canReadField(PROPERTY.object, PROPERTY.field.floor);
+};
 
 export const limitedReplyFacts = async (
-  api: Api, listingId: string, policy: () => Promise<InboundPolicy>, clock = () => new Date(),
+  api: Api, listingId: string, policy: Policy, clock = () => new Date(),
 ) => {
-  if (!allowed(await policy())) return null;
-  const id = JSON.stringify(listingId);
-  const filter = `{ id: { eq: ${id} } }`;
+  if (!await eligible(policy)) return null;
+  const filter = `{ id: { eq: ${JSON.stringify(listingId)} } }`;
   const [grant] = await api.readAll<Permission>('listings', 'id limitedReplies propertyId', filter);
   if (!grant || grant.id !== listingId || !repliesEnabled(grant)) return null;
+  if (typeof policy !== 'function' && grant.limitedReplies !== policy.revision) return null;
+  if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness')) || !await eligible(policy)) return null;
 
-  const media = await api.readAll<MediaRow>('medias', 'id listingId visibility kind stage shot checksum deletedAt file { fileId }',
-    `{ listingId: { eq: ${id} }${VIVIA_MEDIA_FILTER}, kind: { eq: VIDEO }, stage: { in: [EDITED, PUBLISHED] } }`);
-  if (!allowed(await policy()) || await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return null;
-  const [listing] = await api.readAll<Source>('listings', fields, filter);
+  const { listing, medias } = await api.gql<{ listing: Source | null; medias: { edges: { node: MediaRow }[] } }>(query, { id: listingId });
+  const media = medias.edges.map(({ node }) => node);
   if (!listing || listing.id !== listingId || listing.limitedReplies !== grant.limitedReplies || !repliesEnabled(listing) ||
       !listing.property || listing.property.id !== listing.propertyId || listing.status !== 'AVAILABLE') return null;
 
@@ -69,4 +89,13 @@ export const limitedReplyFacts = async (
     licenceStatus: property?.licenceStatus ?? null,
     videoIds: context.media.filter((item) => typeof item.id === 'string' && item.kind === 'VIDEO' && (item.stage === 'EDITED' || item.stage === 'PUBLISHED')).map((item) => item.id),
   };
+};
+
+export const previewReply = async (api: Api, listingId: string, preview: Preview) => {
+  const facts = await limitedReplyFacts(api, listingId, preview);
+  if (!facts) return 'مفيش رد متاح دلوقتي. راجع الإذن وتأكيد العرض وربط العقار وتشغيل فيفيا.';
+  const size = facts.sizeM2 === null ? 'المساحة لسه مش متأكد منها.' : `المساحة ${facts.sizeM2} متر مربع.`;
+  const floor = facts.floor === null ? 'الدور لسه مش متأكد عندي. تحب أتأكد لك، ولا نتكلم فيه وقت المعاينة؟'
+    : facts.floor === 0 ? 'الشقة أرضي.' : `الدور ${facts.floor}.`;
+  return `${size} ${floor}`;
 };

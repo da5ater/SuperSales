@@ -39,7 +39,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
 
-  const request = async (action: 'read' | 'check' | 'save' | 'enableReplies' | 'revokeReplies', edit?: Draft) => {
+  const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies', edit?: Draft) => {
     const value = edit && parseFact(edit.field, edit.text);
     if (edit && value === undefined) {
       setFailed(true);
@@ -73,6 +73,10 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
       }
       setDraft(null);
       setData(result.checklist);
+      if (action === 'preview') {
+        setMessage(result.preview ?? '');
+        return;
+      }
       if (permission) {
         setMessage(result.checklist.repliesEnabled ? '✓ الردود المحدودة شغّالة.' : '✓ اتلغى الإذن.');
         return;
@@ -122,13 +126,14 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
       </div>
       {data?.canManageReplies && (
         <div style={row}>
-          <strong>{data.repliesEnabled ? '✓ الردود المحدودة مفعّلة' : 'الردود المحدودة مقفولة'}</strong>
+          <strong>{data.repliesEnabled ? '✓ الردود المحدودة مفعّلة' : data.limitedReplies?.startsWith('on:') ? 'الإذن متوقف بسبب تغيير العقار' : 'الردود المحدودة مقفولة'}</strong>
           <span>للعرض ده بس، فيفيا ترد على اللي بيسأل بالمعلومات العامة المؤكدة بس. من غير ما تبدأ تواصل أو تغيّر التقدم.</span>
           {data.limitedReplies?.startsWith('on:') ? (
             <button type="button" style={button} disabled={busy || !!draft} onClick={() => void request('revokeReplies')}>إلغاء الردود المحدودة</button>
           ) : (
             <button type="button" style={button} disabled={busy || !!draft || !property} onClick={() => void request('enableReplies')}>كمّل بردود محدودة</button>
           )}
+          <button type="button" style={button} disabled={busy || !!draft} onClick={() => void request('preview')}>عاين الرد من غير إرسال: المساحة كام والدور كام؟</button>
         </div>
       )}
       {property && data && (['floor', 'rooms'] as const).map((field) => {

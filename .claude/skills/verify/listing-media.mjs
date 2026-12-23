@@ -260,14 +260,20 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
           const row = await permission();
           if (!row.limitedReplies?.startsWith(enable ? 'on:' : 'off:') || row.viviaReady || row.viviaProgress !== 13 / 16 ||
               !missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO'])(row)) throw new Error('permission changed checklist or failed to persist');
+          await panel.getByRole('button', { name: /عاين الرد من غير إرسال/ }).click();
+          const answer = enable ? 'المساحة 110 متر مربع. الدور لسه مش متأكد عندي.' : 'مفيش رد متاح دلوقتي.';
+          await panel.getByText(answer).waitFor({ state: 'visible' });
           await shot(page, enable ? 'listing-limited-enabled' : 'listing-limited-revoked');
-          execFileSync('yarn', ['vitest', 'run', 'src/vivia/__tests__/live.spec.ts', '-t', 'limited permission'], {
-            cwd: APP, stdio: 'inherit',
-            env: { ...process.env, VIVIA_LIVE_LISTING: listing.id, VIVIA_PROBE_PERMISSION: enable ? 'on' : 'off',
-              TWENTY_API_URL: SERVER, TWENTY_APP_ACCESS_TOKEN: token() },
-          });
         };
         await toggle(true);
+        const confirm = (days) => graphql(OURS, `mutation { updateListing(id: "${listing.id}", data: { lastConfirmedAt: "${daysAgo(days)}" }) { id } }`);
+        await confirm(31);
+        await panel.getByRole('button', { name: /عاين الرد من غير إرسال/ }).click();
+        await panel.getByText('مفيش رد متاح دلوقتي.').waitFor({ state: 'visible' });
+        await shot(page, 'listing-limited-stale');
+        await until('stale confirmation gap', () => readinessOf(listing.id), missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO', 'CONFIRMED']));
+        await confirm(1);
+        await until('fresh confirmation', () => readinessOf(listing.id), missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO']));
         await openViviaTab(page, listing.id);
         await toggle(false);
 

@@ -6,7 +6,7 @@ export type Listing = { id: string; propertyId: string | null; limitedReplies: s
 export type Checklist = Listing & { property: Property | null; editable: Fact[]; canManageReplies: boolean; repliesEnabled: boolean };
 export type RepairResult =
   | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'savedRelinked' | 'savedUnchecked' }
-  | { ok: true; checklist: Checklist; saved: boolean; checked: boolean };
+  | { ok: true; checklist: Checklist; saved: boolean; checked: boolean; preview?: string };
 
 const total = READINESS_ITEMS.length;
 
