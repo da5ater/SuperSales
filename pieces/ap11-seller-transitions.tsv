@@ -26,3 +26,4 @@
 2026-12-23T19:59:47Z	ap11-seller-transitions	review	start	seller-review-resolution	laptop	codex	gpt-6.3-astra	single winner and marker permission head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e
 2026-12-23T20:01:05Z	ap11-seller-transitions	review	end	seller-review-resolution	laptop	codex	gpt-6.3-astra	approved 7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e exact state reversion remains indistinguishable
 2026-12-23T20:01:08Z	ap11-seller-transitions	fix	end	seller-fix2-rapid	laptop	codex	gpt-6.3-astra	UI and server guard 78 tests 40 manifest lint types passed head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e
+2026-12-23T20:01:47Z	ap11-seller-transitions	verify	start	seller-full-304-2	laptop	codex	gpt-6.3-astra	head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e Corrected duplicate intent and concurrent audit, full installed verification.
