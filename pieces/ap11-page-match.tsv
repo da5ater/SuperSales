@@ -3,3 +3,4 @@
 2026-12-23T17:17:02Z	ap11-page-match	design	start	match-design	laptop	codex	gpt-6.3-astra	
 2026-12-23T17:17:04Z	ap11-page-match	handoff	skip		laptop	codex	gpt-6.3-astra	Batch 1.1 no handoff
 2026-12-23T17:17:18Z	ap11-page-match	decision	point		laptop	codex	gpt-6.3-astra	How to review a manual Page match?|Use the listing Posts relation and deliberately enter full Page_post on a published Page post after checking its link. No inference from captions or bare IDs.|0
+2026-12-23T17:17:20Z	ap11-page-match	design	end	match-design	laptop	codex	gpt-6.3-astra	Read-only architect design complete
