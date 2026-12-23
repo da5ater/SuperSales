@@ -33,3 +33,4 @@
 2026-12-23T21:27:40Z	ap11-limited-replies	verify	end	installed300b	laptop	codex	gpt-6.3-astra	failed head=8740f826cd3b6ef69199f66b2c3060183c2affcb Superseded by develop 9cb994d9 and grouped #246 coverage. Previous checks retained. Reverify the integrated head.
 2026-12-23T21:28:10Z	ap11-limited-replies	intake	start	grouped246	laptop	codex	gpt-6.3-astra	
 2026-12-23T21:28:13Z	ap11-limited-replies	base	start	grouped246-base	laptop	codex	gpt-6.3-astra	
+2026-12-23T21:28:30Z	ap11-limited-replies	base	end	grouped246-base	laptop	codex	gpt-6.3-astra	Expected merged tree c723ddbe retained prior IDs, snapshots and verifier mappings
