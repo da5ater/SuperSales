@@ -6,3 +6,4 @@
 2026-12-23T16:56:39Z	ap11-seller-followup	handoff	skip	seller-h1	laptop	codex	gpt-6.3-astra	explicit no handoff
 2026-12-23T16:56:41Z	ap11-seller-followup	build	start	seller-b1	laptop	codex	gpt-6.3-astra	buyer context and verifier
 2026-12-23T16:58:15Z	ap11-seller-followup	build	end	seller-b1	laptop	codex	gpt-6.3-astra	draft 301 head=a74fac85e04195b74d6c5267c5903f4c1639f98e
+2026-12-23T16:58:18Z	ap11-seller-followup	review	start	seller-r1	laptop	codex	gpt-6.3-astra	independent review a74fac85
