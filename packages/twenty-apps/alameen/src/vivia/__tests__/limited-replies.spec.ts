@@ -70,6 +70,15 @@ describe('limited inbound facts', () => {
     expect(calls).toEqual([]);
   });
 
+  it('honours a Vivia pause during the last channel check', async () => {
+    const { facts, switches } = fixture();
+    let checks = 0;
+    expect(await facts(async () => {
+      if (++checks === 2) switches.push({ id: switchId('vivia', 'vivia'), off: true });
+      return policy;
+    })).toBeNull();
+  });
+
   it('checks the current video after the channel policy returns', async () => {
     const { facts, video } = fixture();
     let checks = 0;

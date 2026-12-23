@@ -64,7 +64,7 @@ export const limitedReplyFacts = async (
   const [grant] = await api.readAll<Permission>('listings', 'id limitedReplies propertyId', filter);
   if (!grant || grant.id !== listingId || !repliesEnabled(grant)) return null;
   if (typeof policy !== 'function' && grant.limitedReplies !== policy.revision) return null;
-  if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness')) || !await eligible(policy)) return null;
+  if (!await eligible(policy) || await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return null;
 
   const { listing, medias } = await api.gql<{ listing: Source | null; medias: { edges: { node: MediaRow }[] } }>(query, { id: listingId });
   const media = medias.edges.map(({ node }) => node);
