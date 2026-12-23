@@ -2,3 +2,4 @@
 2026-12-23T16:44:14Z	ap11-price-sources	intake	end	trace245	laptop	codex	gpt-6.3-astra	merged baseline inspected
 2026-12-23T16:44:17Z	ap11-price-sources	handoff	skip		laptop	codex	gpt-6.3-astra	explicit orchestration opt-out
 2026-12-23T16:44:19Z	ap11-price-sources	design	start	wording	laptop	codex	gpt-6.3-astra	
+2026-12-23T16:44:34Z	ap11-price-sources	design	end	wording	laptop	codex	gpt-6.3-astra	separate listing ask and quote provenance
