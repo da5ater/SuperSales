@@ -29,3 +29,4 @@
 2026-12-23T19:38:53Z	ap11-comparables	ci	start	ready303	laptop	codex	gpt-6.3-astra	
 2026-12-23T19:41:31Z	ap11-comparables	ci	end	ready303	laptop	codex	gpt-6.3-astra	pass head=47afef63c1ea26a845da71726b531864a4b7d7a7 promotion checks clean and threads clear
 2026-12-23T19:41:40Z	ap11-comparables	merge	point		laptop	codex	gpt-6.3-astra	pr=303 head=47afef63c1ea26a845da71726b531864a4b7d7a7
+2026-12-23T19:41:45Z	ap11-comparables	catchup	start	ledger303	laptop	codex	gpt-6.3-astra	
