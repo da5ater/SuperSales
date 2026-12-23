@@ -194,6 +194,8 @@ describe('customer tab', () => {
     expect(data.gql).toHaveBeenCalledTimes(1);
     const [query, variables] = data.gql.mock.calls[0];
     for (const guard of ['id: { eq: $id }', 'sellFirstLeadId: { eq: $seller }', 'moneyReadiness: { eq: MUST_SELL_FIRST }']) expect(query).toContain(guard);
+    expect(query).toContain('deletedAt: { is: NULL } mergedIntoId: { is: NULL } or: [');
+    expect(query).toContain(`{ sellFirstLeadId: { is: NULL } moneyReadiness: { eq: ${action === 'ready' ? 'READY' : 'MUST_SELL_FIRST'} } }`);
     expect(variables).toEqual({ id: buyer, seller: sellerId, data: patch });
     expect((await view()).html).not.toContain('افصل البيعة');
   });

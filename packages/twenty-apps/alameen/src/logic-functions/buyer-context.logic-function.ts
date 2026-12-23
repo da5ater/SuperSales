@@ -123,8 +123,13 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFol
     if (readiness !== 'MUST_SELL_FIRST' && readiness !== 'READY' && readiness !== null) return unavailable;
     if (action !== 'clear' && !(action === 'ready' && canMarkReady && readiness === 'MUST_SELL_FIRST')) return unavailable;
     const guard = readiness === null ? 'is: NULL' : 'eq: ' + readiness;
+    // Twenty rereads the same filter for its change event. Match only the original or already resolved state.
+    const resolved = action === 'ready' ? 'eq: READY' : guard;
     const result = await api.gql<{ updatePeople: { id: string }[] }>(`mutation($id: UUID!, $seller: UUID!, $data: PersonUpdateInput!) {
-      updatePeople(filter: { id: { eq: $id } sellFirstLeadId: { eq: $seller } moneyReadiness: { ${guard} } }, data: $data) { id }
+      updatePeople(filter: { id: { eq: $id } deletedAt: { is: NULL } mergedIntoId: { is: NULL } or: [
+        { sellFirstLeadId: { eq: $seller } moneyReadiness: { ${guard} } }
+        { sellFirstLeadId: { is: NULL } moneyReadiness: { ${resolved} } }
+      ] }, data: $data) { id }
     }`, { id, seller: sellerId, data: { sellFirstLeadId: null, ...(action === 'ready' && { moneyReadiness: 'READY' }) } });
     if (result.updatePeople.length !== 1) return { ok: false, reason: 'الرابط أو حالة الفلوس اتغيّرت. اضغط تحديث وراجع البيانات.' };
   } else if (event.body?.scheduleSaleFollowUp === true) {
