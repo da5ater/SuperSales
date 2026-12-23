@@ -30,3 +30,4 @@
 2026-12-23T20:49:24Z	ap11-seller-transitions	verify	end	seller-full-304-2	laptop	codex	gpt-6.3-astra	pass head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e Independent updated seller journey, two-session race, role visibility, timed 5-step walkthrough and cleanup. Full installed 236 unique checks and 13 receipts. Recovered group 13 using fresh test sockets with paced fixture import.
 2026-12-23T20:49:32Z	ap11-seller-transitions	ready	point		laptop	codex	gpt-6.3-astra	pr=304 head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e
 2026-12-23T20:49:35Z	ap11-seller-transitions	ci	start	ready304	laptop	codex	gpt-6.3-astra	
+2026-12-23T20:53:45Z	ap11-seller-transitions	ci	end	ready304	laptop	codex	gpt-6.3-astra	pass head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e promotion checks clean and threads clear
