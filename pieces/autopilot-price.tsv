@@ -21,3 +21,4 @@
 2026-12-22T21:34:10Z	autopilot-price	fix	start	f4	cloud	codex	gpt-6.3-astra	installed Escape focus
 2026-12-22T21:35:41Z	autopilot-price	fix	end	f4	cloud	codex	gpt-6.3-astra	3 host tests passed, scoped TypeScript and lint clean, installed assertion added
 2026-12-23T06:26:51Z	autopilot-price	fix	start	f5	cloud	codex	gpt-6.3-astra	Installed panel Escape saved changed price after reload
+2026-12-23T06:28:20Z	autopilot-price	fix	end	f5	cloud	codex	gpt-6.3-astra	Currency Escape now closes with skipPersist. Jest reproduced draft save before fix, both tests pass after, lint and formatting clean. Installed replay with lead.
