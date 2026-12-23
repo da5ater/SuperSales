@@ -7,3 +7,4 @@
 2026-12-23T17:45:58Z	ap11-seller-transitions	build	end	seller-build	laptop	codex	gpt-6.3-astra	draft 304 ff383e1e 18 tests lint types passed
 2026-12-23T17:46:01Z	ap11-seller-transitions	review	start	seller-review	laptop	codex	gpt-6.3-astra	independent review ff383e1e
 2026-12-23T17:46:42Z	ap11-seller-transitions	handoff	skip	seller-handoff	laptop	codex	gpt-6.3-astra	explicit no handoff for 1.1
+2026-12-23T17:47:14Z	ap11-seller-transitions	review	end	seller-review	laptop	codex	gpt-6.3-astra	changes requested ff383e1e conditional filter can suppress timeline after image
