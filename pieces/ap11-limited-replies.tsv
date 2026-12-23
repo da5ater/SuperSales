@@ -21,3 +21,4 @@
 2026-12-23T17:33:18Z	ap11-limited-replies	review	end	limited-review-3-snapshot	laptop	codex	gpt-6.3-astra	pass head=8d4e13598a518de728ea705600f431db44fe4fca
 2026-12-23T17:36:58Z	ap11-limited-replies	base	start	limited-base-301	laptop	codex	gpt-6.3-astra	Integrate landed seller verifier mappings
 2026-12-23T17:37:03Z	ap11-limited-replies	review	start	limited-base-review-301	laptop	codex	gpt-6.3-astra	
+2026-12-23T17:37:31Z	ap11-limited-replies	review	end	limited-base-review-301	laptop	codex	gpt-6.3-astra	pass head=a423f592cf14246186cedfa867c5a68f25bc1ee5
