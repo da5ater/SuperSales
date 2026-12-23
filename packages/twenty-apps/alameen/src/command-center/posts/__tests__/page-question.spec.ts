@@ -44,6 +44,14 @@ describe('Today Page questions', () => {
     expect(new Set(versions).size).toBe(3);
   });
 
+  it('changes a skipped review version only when a later edit arrives', async () => {
+    const edit = { ...question, status: 'RECHECK', commentText: null };
+    const version = async (occurredAt: string) => (await view([published], [{ ...edit, occurredAt }]).queue).items[0].version;
+    const original = await version(edit.occurredAt);
+    expect(await version(edit.occurredAt)).toBe(original);
+    expect(await version('2026-01-01T10:22:30Z')).not.toBe(original);
+  });
+
   it('never guesses from another Page, a suffix, a group, a draft, a missing listing or conflicting rows', async () => {
     for (const matches of [
       [{ ...published, externalPostId: '321_456' }], [{ ...published, externalPostId: '456' }],

@@ -173,6 +173,20 @@ describe('Page feed receipt', () => {
 });
 
 describe('comment privacy after a Page change', () => {
+  it('fills the post after a sparse edit and advances only on a newer edit without reviving text', async () => {
+    const { api, rows, deliver } = storage();
+    await deliver(change({ verb: 'edited', post_id: null }));
+    await deliver(change());
+    expect([...rows.values()]).toMatchObject([{ status: 'RECHECK', postKey: '123_456', commentText: null, occurredAt: '2023-11-14T22:13:21.000Z' }]);
+    const later = { object: 'page', entry: [{ ...entry(edit), time: 1700000005 }] };
+    await receiveComments(api, env, JSON.stringify(later), subscribed);
+    await deliver(edit, change());
+    expect([...rows.values()]).toMatchObject([{ status: 'RECHECK', postKey: '123_456', commentText: null, occurredAt: '2023-11-14T22:13:25.000Z' }]);
+    await deliver(remove);
+    await receiveComments(api, env, JSON.stringify(later), subscribed);
+    expect([...rows.values()]).toMatchObject([{ status: 'REMOVED', commentText: null }]);
+  });
+
   it('retains the post for a sparse edit and honors moderator deletion', async () => {
     const { rows, deliver } = storage();
     await deliver(change(), change({ verb: 'edited', post_id: undefined }));

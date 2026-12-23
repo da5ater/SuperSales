@@ -48,7 +48,10 @@ const merge = (previous: Comment, incoming: Comment): Comment => {
   const postKey = previous.postKey || incoming.postKey;
   if (previous.status === 'REMOVED') return { ...previous, postKey };
   if (incoming.status === 'REMOVED') return { ...incoming, postKey };
-  if (previous.status === 'RECHECK') return { ...previous, postKey };
+  if (previous.status === 'RECHECK') {
+    const newer = incoming.status === 'RECHECK' && Date.parse(incoming.occurredAt) > Date.parse(previous.occurredAt);
+    return { ...(newer ? incoming : previous), postKey };
+  }
   if (incoming.status === 'RECHECK') return { ...incoming, postKey };
   if (previous.postKey === incoming.postKey && previous.commentText === incoming.commentText) return previous;
   return { ...previous, status: 'RECHECK', commentText: null };
@@ -81,9 +84,8 @@ export const receiveComments = async (
 ) => {
   const page = env.FB_PAGE_ID?.trim();
   const body: unknown = JSON.parse(rawBody);
-  // A Page switch must not keep a deleted question alive. Never create records for another Page.
   const retired = collectComments(body, page, 'retired');
-  if (retired.size) await invalidate(api, retired, false);
+  if (retired.size) await invalidateExistingPageComments(api, retired, false);
   const comments = parseComments(body, page);
   if (!comments.size) return { ok: true };
   const changes = [...comments.values()];
@@ -102,27 +104,40 @@ export const receiveComments = async (
 
 const store = async (api: Api, rows: Comment[]) => {
   if (await createOnce(api, 'PageComment', 'PageComments', rows) === rows.length) return;
-  await invalidate(api, new Map(rows.map((comment) => [comment.id, comment])), true);
+  await invalidateExistingPageComments(api, new Map(rows.map((comment) => [comment.id, comment])), true);
 };
 
-const invalidate = async (api: Api, comments: Map<string, Comment>, requireAll: boolean) => {
+const invalidateExistingPageComments = async (api: Api, comments: Map<string, Comment>, requireAll: boolean) => {
   const saved = await api.readWhereIn<Comment>('pageComments', 'id status postKey commentText occurredAt', 'id', [...comments.keys()], WITH_DELETED);
   if (requireAll && saved.length !== comments.size) throw new Error('Missing Page comment');
-  for (const status of ['RECHECK', 'REMOVED'] as const) {
-    const changes = saved.flatMap((previous) => {
-      const next = merge(previous, comments.get(previous.id)!);
-      if (next.status !== status || previous.status === status) return [];
-      return [{ id: previous.id, value: { status, commentText: null, occurredAt: next.occurredAt } }];
-    });
-    if (changes.length) {
-      const guard = status === 'RECHECK' ? 'status: { eq: RECEIVED }' : 'status: { in: [RECEIVED, RECHECK] }';
-      await api.updateByValueIds('PageComment', 'PageComments', changes, (value) => value, guard + ' ' + WITH_DELETED);
-      // A guarded write may lose to a concurrent removal. Only acknowledge a confirmed invalidation.
-      const ids = changes.map(({ id }) => id);
-      const current = await api.readWhereIn<Comment>('pageComments', 'id status commentText', 'id', ids, WITH_DELETED);
-      if (current.length !== ids.length || current.some((row) => row.commentText || (row.status !== status && row.status !== 'REMOVED'))) {
-        throw new Error('Page comment invalidation failed');
-      }
-    }
+  const updates = new Map<string, { id: string; value: Partial<Comment> }[]>();
+  const expected = new Map<string, Comment>();
+  for (const previous of saved) {
+    const next = merge(previous, comments.get(previous.id)!);
+    if (next.status === 'RECEIVED' || previous.status === 'REMOVED') continue;
+    const fillPost = !previous.postKey && next.postKey;
+    if (previous.status === next.status && !fillPost && next.occurredAt === previous.occurredAt) continue;
+    const guard = next.status === 'REMOVED' ? 'status: { in: [RECEIVED, RECHECK] }'
+      : previous.status === 'RECEIVED' ? 'status: { eq: RECEIVED }'
+      : `status: { eq: RECHECK } occurredAt: { eq: ${JSON.stringify(previous.occurredAt)} }`;
+    const changes = updates.get(guard) ?? [];
+    changes.push({ id: previous.id, value: {
+      status: next.status, commentText: null, occurredAt: next.occurredAt, ...(fillPost ? { postKey: fillPost } : {}),
+    } });
+    updates.set(guard, changes);
+    expected.set(previous.id, next);
   }
+  for (const [guard, changes] of updates) {
+    await api.updateByValueIds('PageComment', 'PageComments', changes, (value) => value, guard + ' ' + WITH_DELETED);
+  }
+  if (!expected.size) return;
+  const current = await api.readWhereIn<Comment>('pageComments', 'id status commentText postKey occurredAt', 'id', [...expected.keys()], WITH_DELETED);
+  const confirmed = current.every((record) => {
+    const next = expected.get(record.id)!;
+    if (record.commentText) return false;
+    if (record.status === 'REMOVED') return true;
+    return record.status === next.status && (!next.postKey || record.postKey === next.postKey) &&
+      Date.parse(record.occurredAt) >= Date.parse(next.occurredAt);
+  });
+  if (current.length !== expected.size || !confirmed) throw new Error('Page comment invalidation failed');
 };

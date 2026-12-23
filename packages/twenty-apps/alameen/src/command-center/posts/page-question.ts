@@ -62,7 +62,7 @@ export const pageQuestion: DecisionSpec = {
       const commentId = q.commentKey.split('_').pop();
       return {
         recordId: q.id,
-        version: uid(JSON.stringify([q.status, q.updatedAt, q.postKey, matches.length, post?.id, listing?.id, listing?.name])),
+        version: uid(JSON.stringify([q.status, q.occurredAt, q.updatedAt, q.postKey, matches.length, post?.id, listing?.id, listing?.name])),
         line: q.status === 'RECEIVED' && q.commentText?.trim() ? isolate(q.commentText) : 'التعليق اتغيّر، راجع النص على فيسبوك',
         detail: [`بوست ${isolate(q.postKey)}`, eventTime.format(new Date(q.occurredAt)), source].join(' · '),
         commentUrl: `https://www.facebook.com/${page}/posts/${postId}?comment_id=${commentId}`,
