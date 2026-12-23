@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import panel, { ContextView } from 'src/front-components/buyer-context.front-component';
+import panel, { beginPanelRequest, ContextView } from 'src/front-components/buyer-context.front-component';
 import { PERSON_B60, SIGHTING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
@@ -179,6 +179,28 @@ describe('customer tab', () => {
     data.rows.people = [person];
     return person;
   };
+
+  it('accepts one rapid save, ignores stale clicks and allows refresh and retry after settlement', async () => {
+    link(change.readiness);
+    const displayed = { request: {}, answer: await call() };
+    const ready = () => ({ saleChange: { ...change, action: 'ready' as const } });
+    const saving = beginPanelRequest(displayed, displayed, ready());
+    expect(saving).toEqual({ request: ready(), answer: null });
+    expect(beginPanelRequest(saving, displayed, ready())).toBe(saving);
+    expect(beginPanelRequest(saving, displayed, {})).toBe(saving);
+
+    const failed = { request: saving.request, answer: { ok: false as const, reason: 'offline' } };
+    expect(beginPanelRequest(failed, displayed, ready())).toBe(failed);
+    const refreshing = beginPanelRequest(failed, failed, {});
+    expect(refreshing).toEqual({ request: {}, answer: null });
+    const refreshed = { request: refreshing.request, answer: await call() };
+    expect(beginPanelRequest(refreshed, displayed, ready())).toBe(refreshed);
+    const retry = beginPanelRequest(refreshed, refreshed, ready());
+    expect(retry).toEqual({ request: ready(), answer: null });
+    const settled = { request: retry.request, answer: await call() };
+    expect(beginPanelRequest(settled, refreshed, ready())).toBe(settled);
+    expect(beginPanelRequest(settled, settled, {})).toEqual({ request: {}, answer: null });
+  });
 
   it.each(['clear', 'ready'])('guards %s by the displayed buyer, seller and readiness and retains the appointment', async (action) => {
     const person = link(change.readiness);

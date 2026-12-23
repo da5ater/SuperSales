@@ -135,23 +135,28 @@ export const ContextView = ({ context, onSchedule, onChangeSale }: { context: Bu
 
 type PanelRequest = { scheduleSaleFollowUp?: boolean; saleChange?: SaleChange };
 
+type PanelState = { request: PanelRequest; answer: ContextAnswer | null };
+
+// The host can queue two clicks before the worker removes the button. Only the displayed state may start a request.
+export const beginPanelRequest = (current: PanelState, displayed: PanelState, next: PanelRequest): PanelState =>
+  current === displayed && current.answer ? { request: next, answer: null } : current;
+
 const Customer = ({ recordId }: { recordId: string }) => {
-  const [answer, setAnswer] = useState<ContextAnswer | null>(null);
-  const [request, setRequest] = useState<PanelRequest>({});
+  const [panel, setPanel] = useState<PanelState>({ request: {}, answer: null });
+  const { request, answer } = panel;
   const pending = request.saleChange ? 'بفصل البيعة...' : request.scheduleSaleFollowUp ? 'بسجّل المتابعة...' : 'بحمّل...';
   useEffect(() => {
     const reason = request.saleChange ? 'مقدرتش أتأكد من فصل البيعة. اضغط تحديث.'
       : request.scheduleSaleFollowUp ? 'مقدرتش أتأكد من حفظ المتابعة. اضغط تحديث.' : 'مقدرتش أحمّل بيانات العميل والمطابقات';
     let cancelled = false;
     void callRoute<ContextAnswer>('/buyer-context', { recordId, ...request }).then(
-      (result) => { if (!cancelled) setAnswer(result); },
-      () => { if (!cancelled) setAnswer({ ok: false, reason }); },
+      (result) => { if (!cancelled) setPanel({ request, answer: result }); },
+      () => { if (!cancelled) setPanel({ request, answer: { ok: false, reason } }); },
     );
     return () => { cancelled = true; };
   }, [recordId, request]);
   const load = (next: PanelRequest) => {
-    setAnswer(null);
-    setRequest(next);
+    setPanel((current) => beginPanelRequest(current, panel, next));
   };
 
   return (
