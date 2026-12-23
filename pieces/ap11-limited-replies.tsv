@@ -57,3 +57,4 @@
 2026-12-23T21:53:30Z	ap11-limited-replies	build	start	grouped246-fix3	laptop	codex	gpt-6.3-astra	Trace installed update alias on dev.8 and protect first use and question CAS.
 2026-12-23T21:59:09Z	ap11-limited-replies	build	end	grouped246-fix3	laptop	codex	gpt-6.3-astra	Exact diag6 update guards across permission, review, media and gap writes. Preserve focused control. 162 scoped + 30 verifier tests, scoped type and lint clean.
 2026-12-23T21:59:12Z	ap11-limited-replies	review	start	grouped246-review4	laptop	codex	gpt-6.3-astra	Fresh review of 3f787b19e6dc804ebaa06a93efc958559136a1ad against 9cb994d9 and installed dev.8 findings.
+2026-12-23T21:59:48Z	ap11-limited-replies	review	end	grouped246-review4	laptop	codex	gpt-6.3-astra	Exact guards accepted at 3f787b19. Follow-up on Escape from number inputs in other gap options.
