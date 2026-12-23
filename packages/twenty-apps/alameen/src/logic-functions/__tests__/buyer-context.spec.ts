@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import panel, { ContextView } from 'src/front-components/buyer-context.front-component';
-import { SIGHTING, WISH } from 'src/ids';
+import { PERSON_B60, SIGHTING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
 
@@ -21,12 +21,15 @@ const wish = {
 };
 const data = vi.hoisted(() => ({
   rows: {} as Record<string, unknown[]>,
+  gql: vi.fn(),
+  writable: true,
   reads: [] as string[],
   hidden: new Set<string>(),
 }));
 vi.mock('src/jobs/api', async (original) => ({
   ...(await original<typeof import('src/jobs/api')>()),
   createApi: () => ({
+    gql: data.gql,
     readAll: async (plural: string, fields: string, filter: string) => {
       data.reads.push(`${plural} ${fields} ${filter}`);
       return data.rows[plural];
@@ -39,13 +42,13 @@ vi.mock('src/jobs/api', async (original) => ({
 }));
 vi.mock('src/roles/viewer', async (original) => ({
   ...(await original<typeof import('src/roles/viewer')>()),
-  readViewerAccess: async () => ({ canRead: (object: string) => !data.hidden.has(object), canReadField: () => true }),
+  readViewerAccess: async () => ({ canRead: (object: string) => !data.hidden.has(object), canReadField: (_: string, field: string) => !data.hidden.has(field), canUpdateField: () => data.writable }),
 }));
-const call = (recordId = buyer) => route.config.handler({ body: { recordId } } as Parameters<typeof route.config.handler>[0]) as Promise<ContextAnswer>;
+const call = (recordId = buyer, scheduleSaleFollowUp = false) => route.config.handler({ body: { recordId, scheduleSaleFollowUp } } as Parameters<typeof route.config.handler>[0]) as Promise<ContextAnswer>;
 const view = async () => {
   const answer = await call();
   if (!answer.ok) throw new Error(answer.reason);
-  return { ...answer.context, html: renderToStaticMarkup(createElement(ContextView, { context: answer.context })) };
+  return { ...answer.context, html: renderToStaticMarkup(createElement(ContextView, { context: answer.context, onSchedule: vi.fn() })) };
 };
 
 describe('customer tab', () => {
@@ -55,6 +58,8 @@ describe('customer tab', () => {
   });
 
   beforeEach(() => {
+    data.gql.mockReset();
+    data.writable = true;
     data.reads = [];
     data.hidden.clear();
     const now = new Date().toISOString();
@@ -62,7 +67,7 @@ describe('customer tab', () => {
     const match = { wishId: 'flat', status: 'NEW' };
     const listing = { id: 'office', name: 'شقة المكتب', updatedAt: now, property, dealType: 'SALE', askingPrice: egpMoney(1800000), ownerId: null, status: 'AVAILABLE' };
     data.rows = {
-      people: [{ name, buyerStage: 'QUALIFIED', sellerStage: 'STARTED', moneyReadiness: 'MUST_SELL_FIRST' }],
+      people: [{ name, sellFirstLeadId: null, buyerStage: 'QUALIFIED', sellerStage: 'STARTED', moneyReadiness: 'MUST_SELL_FIRST' }],
       calls: [{ calledAt: now, channel: 'PHONE', outcome: 'CALL_BACK' }],
       wishes: [wish, { ...wish, id: 'shop', propertyTypes: ['SHOP'] }],
       areas: [{ id: 'center', name: 'وسط البلد' }, { id: 'army', name: 'شارع الجيش' }],
@@ -144,6 +149,57 @@ describe('customer tab', () => {
     ]);
     expect(html).toContain('العرض مش متاح');
     expect(JSON.stringify(history)).not.toMatch(/private details|copied listing|hidden/);
+  });
+
+  it('distinguishes fit, an unrecorded offer and unknown funds', async () => {
+    data.rows.proposals = [];
+    data.rows.people = [{ name, moneyReadiness: null }];
+    const { html } = await view();
+    for (const label of ['المطابقة · مناسب للطلب', 'مفيش عرض مسجّل', 'الفلوس · مش معروفة']) expect(html).toContain(label);
+    expect(html).not.toContain('سجّل متابعة');
+  });
+
+  it('opens the linked seller and never treats an inaccessible link as unknown', async () => {
+    const person = { name, moneyReadiness: 'MUST_SELL_FIRST', sellFirstLeadId: 'adel' };
+    data.rows.people = [{ ...person, sellFirstLead: { id: 'adel', name: { firstName: 'عادل', lastName: 'عينة' } } }];
+    expect((await view()).html).toContain('عادل');
+    data.rows.people = [person];
+    const { html } = await view();
+    expect(html).toContain('بيانات البائع مش متاحة');
+    expect(html).not.toContain('سجّل متابعة');
+  });
+
+  it('uses a single guarded appointment and reads back the winning date', async () => {
+    expect((await view()).html).toContain('سجّل متابعة النهارده');
+    expect(data.gql).not.toHaveBeenCalled();
+    const followUpAt = '2026-12-24T10:00:00Z';
+    data.gql.mockImplementation(() => {
+      Object.assign(data.rows.people[0]!, { followUpAt });
+      return { updatePeople: [] };
+    });
+    expect(await call(buyer, true)).toMatchObject({ context: { person: { followUpAt } } });
+    const [mutation, variables] = data.gql.mock.calls[0];
+    for (const guard of [buyer, 'moneyReadiness: { eq: MUST_SELL_FIRST }', 'sellFirstLeadId: { is: NULL }', 'followUpAt: { is: NULL }']) expect(mutation).toContain(guard);
+    expect(variables).toEqual({ data: { followUpAt: expect.any(String) } });
+    expect((await view()).html).not.toContain('سجّل متابعة');
+  });
+
+  it('denies restricted actions and omits hidden seller fields', async () => {
+    data.writable = false;
+    expect((await view()).html).not.toContain('سجّل متابعة');
+    expect(await call(buyer, true)).toMatchObject({ ok: false });
+    data.writable = true;
+    data.hidden.add(PERSON_B60.sellFirstLead);
+    data.reads = [];
+    await view();
+    expect(data.reads.join(' ')).not.toContain('sellFirstLead');
+    expect(await call(buyer, true)).toMatchObject({ ok: false });
+    expect(data.gql).not.toHaveBeenCalled();
+  });
+
+  it('propagates unavailable matches instead of reporting an empty list', async () => {
+    Object.defineProperty(data.rows, 'matches', { get() { throw new Error('offline'); } });
+    await expect(view()).rejects.toThrow('offline');
   });
 
   it('rejects invalid ids and denied reads without querying records', async () => {

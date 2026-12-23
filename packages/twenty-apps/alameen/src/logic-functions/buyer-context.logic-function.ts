@@ -1,7 +1,7 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
-import { AREA, CALL, LISTING, LOGIC_FUNCTION, MATCH, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
+import { AREA, CALL, LISTING, LOGIC_FUNCTION, MATCH, PERSON, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { type MatchStatus } from 'src/jobs/buyers-waiting';
 import { matchFit, type OfferRow } from 'src/jobs/match';
@@ -17,6 +17,8 @@ type Person = {
   leadSource: string | null;
   followUpAt: string | null;
   moneyReadiness: string | null;
+  sellFirstLeadId?: string | null;
+  sellFirstLead?: { id: string; name: Person['name'] } | null;
 };
 type Call = { calledAt: string; channel: string; outcome: string | null };
 type Match = { id: string; wishId: string; listingId: string | null; sightingId?: string | null; status: MatchStatus };
@@ -31,8 +33,9 @@ type Proposal = {
 
 const NEEDS = [STANDARD.person.object, CALL.object, MATCH.object, WISH.object, WISH_AREA.object, AREA.object, LISTING.object, PROPERTY.object, PROPOSAL.object];
 
-const readContext = async (api: ReturnType<typeof createApi>, id: string, withSightings: boolean) => {
-  const [person] = await api.readAll<Person>('people', 'name { firstName lastName } buyerStage sellerStage leadSource followUpAt moneyReadiness', `{ id: { eq: "${id}" } }`);
+const readContext = async (api: ReturnType<typeof createApi>, id: string, withSightings: boolean, showSale: boolean, canSchedule: boolean) => {
+  const [person] = await api.readAll<Person>('people', `name { firstName lastName } buyerStage sellerStage leadSource followUpAt moneyReadiness
+    ${showSale ? 'sellFirstLeadId sellFirstLead { id name { firstName lastName } }' : ''}`, `{ id: { eq: "${id}" } }`);
   if (!person) return null;
 
   const byBuyer = `{ buyerId: { eq: "${id}" } }`;
@@ -62,6 +65,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
   proposals.sort((a, b) => Date.parse(b.proposedAt) - Date.parse(a.proposedAt));
   return {
     person,
+    canSchedule,
     lastCall: calls.sort((a, b) => Date.parse(b.calledAt) - Date.parse(a.calledAt))[0] ?? null,
     history: proposals.flatMap<Proposal>(({ listingId, name, ...entry }) => {
       if (entry.listing) return [entry];
@@ -94,7 +98,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
 export type BuyerContext = NonNullable<Awaited<ReturnType<typeof readContext>>>;
 export type ContextAnswer = { ok: false; reason: string } | { ok: true; context: BuyerContext };
 
-const handler = async (event: RoutePayload<{ recordId?: unknown }>): Promise<ContextAnswer> => {
+const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFollowUp?: unknown }>): Promise<ContextAnswer> => {
   const id = event.body?.recordId;
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
     return { ok: false, reason: 'اختار عميل' };
@@ -103,7 +107,18 @@ const handler = async (event: RoutePayload<{ recordId?: unknown }>): Promise<Con
   const viewer = await readViewerAccess(api);
   const unavailable = { ok: false, reason: 'مش قادر أعرض بيانات العميل بالصلاحيات الحالية' } as const;
   if (!mayRead(viewer, NEEDS)) return unavailable;
-  const context = await readContext(api, id.toLowerCase(), viewer.canRead(SIGHTING.object) && viewer.canReadField(MATCH.object, MATCH.field.sighting));
+  const showSale = viewer.canReadField(STANDARD.person.object, PERSON_B60.sellFirstLead);
+  const canSchedule = showSale && viewer.canReadField(STANDARD.person.object, PERSON_B60.moneyReadiness)
+    && viewer.canReadField(STANDARD.person.object, PERSON.followUpAt) && viewer.canUpdateField(STANDARD.person.object, PERSON.followUpAt);
+  if (event.body?.scheduleSaleFollowUp === true) {
+    if (!canSchedule) return unavailable;
+    await api.gql(`mutation($data: PersonUpdateInput!) {
+      updatePeople(filter: { id: { eq: "${id}" } moneyReadiness: { eq: MUST_SELL_FIRST }
+        sellFirstLeadId: { is: NULL } followUpAt: { is: NULL } }, data: $data) { id }
+    }`, { data: { followUpAt: new Date().toISOString() } });
+  }
+  const withSightings = viewer.canRead(SIGHTING.object) && viewer.canReadField(MATCH.object, MATCH.field.sighting);
+  const context = await readContext(api, id.toLowerCase(), withSightings, showSale, canSchedule);
   return context ? { ok: true, context } : unavailable;
 };
 
