@@ -19,9 +19,10 @@ import { isFieldMorphRelation } from '@/object-record/record-field/ui/types/guar
 import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { styled } from '@linaria/react';
+import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { CustomError, isDefined } from 'twenty-shared/utils';
 import { IconPencil, IconPlus } from 'twenty-ui/display';
-import { LightIconButton } from 'twenty-ui/input';
+import { Button, LightIconButton } from 'twenty-ui/input';
 import { RelationType } from '~/generated-metadata/graphql';
 
 type FieldWidgetRelationEditActionProps = {
@@ -89,7 +90,18 @@ export const FieldWidgetRelationEditAction = ({
       ? IconPencil
       : IconPlus;
 
-  const dropdownTriggerClickableComponent = (
+  const isSellerLink =
+    objectMetadataItem.nameSingular === CoreObjectNameSingular.Person &&
+    fieldDefinition.metadata.fieldName === 'sellFirstLead';
+
+  const dropdownTriggerClickableComponent = isSellerLink ? (
+    <Button
+      type="button"
+      title={hasAtLeastOneRelationRecord ? 'غيّر البائع' : 'اختار البائع'}
+      accent="blue"
+      variant="secondary"
+    />
+  ) : (
     <StyledEditButtonWrapper>
       <LightIconButton Icon={triggerIcon} accent="secondary" />
     </StyledEditButtonWrapper>

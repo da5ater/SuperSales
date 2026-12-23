@@ -146,8 +146,16 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
           if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
         }
-        // A type with no approve shows edit, skip and snooze only: three buttons.
-        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 3) throw new Error('the Vivia row should have exactly three buttons (no approve)');
+        // The extra action opens a checklist. Only a successful readiness check can close this decision.
+        const review = decisionRow(page, probes.notReady).getByRole('button', { name: /راجع الناقص/ });
+        await review.waitFor({ state: 'visible' });
+        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
+        await review.click();
+        const panel = decisionRow(page, probes.notReady);
+        await panel.getByRole('button', { name: 'راجع تاني' }).click();
+        await panel.getByText('○ ناقص العقار', { exact: true }).waitFor({ state: 'visible' });
+        if (await panel.getByTestId('repair-floor').count()) throw new Error('cannot repair an unlinked property');
+        await panel.getByRole('button', { name: 'اقفل المراجعة' }).click();
         await shot(page, 'decisions-ranking');
       },
     },
@@ -303,7 +311,21 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         ]) {
           await openToday(page);
           await expectDecision(page, key, `${key} in القرارات`);
-          await rowButton(page, key, 'تعديل').click();
+          const edit = rowButton(page, key, 'تعديل');
+          await edit.scrollIntoViewIfNeeded();
+          const start = await edit.evaluate((button) => button.getBoundingClientRect().top);
+          const today = page.url();
+          await edit.click();
+          await page.waitForURL(new RegExp(`/object/${path}/${record}`), { timeout: 15000 });
+          await page.goBack();
+          await page.waitForURL(today);
+          await expectDecision(page, key, `returned to ${key} in القرارات`);
+          await page.waitForFunction(({ key, start }) => {
+            const button = document.activeElement;
+            return button?.getAttribute('data-testid') === `decision-edit-${key}` &&
+              button.textContent === 'تعديل' && Math.abs(button.getBoundingClientRect().top - start) < 2;
+          }, { key, start }, { timeout: 15000 });
+          await page.goForward();
           await page.waitForURL(new RegExp(`/object/${path}/${record}`), { timeout: 15000 });
           await page.reload();
           if (!page.url().includes(`/object/${path}/${record}`)) throw new Error(`تعديل on ${key} ended at ${page.url()}`);

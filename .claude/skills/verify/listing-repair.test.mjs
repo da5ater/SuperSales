@@ -1,0 +1,131 @@
+// Run with node --test after installing the repository and alameen dependencies.
+// Exercise the actual Today component with controlled, out-of-order route replies.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
+import { JSDOM } from 'jsdom';
+
+const app = fileURLToPath(new URL('../../../packages/twenty-apps/alameen/', import.meta.url));
+const script = buildSync({
+  absWorkingDir: app,
+  stdin: {
+    resolveDir: app,
+    contents: `
+      import React, { createElement, act } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { createHtmlHostWrapper } from '../../twenty-front-component-renderer/src/host/utils/createHtmlHostWrapper';
+      import Decisions from 'src/front-components/decisions.front-component';
+      // Use Twenty's value synchronization and serialized input events.
+      window.React = React;
+      const Input = createHtmlHostWrapper('input');
+      window.renderElement = (type, ...args) => createElement(type === 'input' ? Input : type, ...args);
+      const root = createRoot(document.querySelector('main'));
+      window.act = act;
+      window.mountInput = (props) => root.render(createElement(Input, props));
+      window.mount = () => root.render(createElement(Decisions));
+      window.unmount = () => root.unmount();
+    `,
+  },
+  external: ['twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
+  define: { 'process.env.NODE_ENV': '"development"' },
+  alias: { react: './node_modules/react', '@': '../../twenty-front-component-renderer/src' },
+  tsconfigRaw: { compilerOptions: { paths: { 'src/*': ['./src/*'] }, baseUrl: app } }, jsxFactory: 'window.renderElement', bundle: true, write: false,
+}).outputFiles[0].text;
+
+const queue = (detail) => ({
+  items: [{ key: 'listing', module: 'vivia', type: 'listing.notReady', recordId: 'one',
+    line: 'شقة', detail, money: { amount: null }, dueAt: null }],
+  total: 1,
+});
+const checked = (floor = null, rooms = null) => ({
+  ok: true, saved: floor !== null, checked: true,
+  checklist: { property: { id: 'flat', floor, rooms }, editable: ['floor', 'rooms'] },
+});
+
+async function openReview(t, replies) {
+  const { window } = new JSDOM('<main></main>', { runScripts: 'outside-only' });
+  window.setImmediate = setImmediate;
+  const channels = [];
+  window.MessageChannel = class extends MessageChannel {
+    constructor() { super(); channels.push(this); }
+  };
+  window.IS_REACT_ACT_ENVIRONMENT = true;
+  window.require = () => ({
+    defineFrontComponent: ({ component }) => component, uid: () => '',
+    callRoute: async () => replies.shift(),
+  });
+  window.eval(script);
+  const { act, document } = window;
+  t.after(async () => { await act(window.unmount); window.close(); channels.forEach(({ port1 }) => port1.close()); });
+  const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(text));
+  const click = async (label) => act(() => button(label).click());
+  const edit = async (field, value) => {
+    const input = document.querySelector(`[data-testid="repair-${field}"]`);
+    await act(() => {
+      input.value = value;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    return input;
+  };
+  const save = async (field, value) => {
+    await edit(field, value);
+    await click('حفظ');
+  };
+  await act(window.mount);
+  await click('راجع الناقص');
+  return { act, button, click, edit, save, document, window };
+}
+
+test('a pending repair blocks competing actions and a relink warning survives closing', async (t) => {
+  const saveReply = Promise.withResolvers();
+  const { act, button, click, save, document } = await openReview(t, [queue('13/16'), checked(), saveReply.promise]);
+  await save('floor', '٠');
+  for (const label of ['اقفل المراجعة', 'تعديل', 'تخطي', 'أجّل']) assert.equal(button(label).disabled, true, label);
+  await click('اقفل المراجعة');
+  await act(async () => saveReply.resolve({ ok: false, reason: 'savedRelinked' }));
+  await click('اقفل المراجعة');
+  assert.match(document.body.textContent, /اتحفظ على العقار السابق/);
+});
+
+test('slow floor refresh cannot replace the more recent room count', async (t) => {
+  const floor = Promise.withResolvers(), rooms = Promise.withResolvers();
+  const { act, button, click, save } = await openReview(t, [
+    queue('13/16'), checked(), checked(0), floor.promise, checked(0, 3), rooms.promise,
+  ]);
+  await save('floor', '٠');
+  await save('rooms', '٣');
+  await act(async () => rooms.resolve(queue('15/16')));
+  await act(async () => floor.resolve(queue('14/16')));
+  await click('اقفل المراجعة');
+  assert.match(button('راجع الناقص').textContent, /15\/16/);
+});
+
+test('cancel restores the persisted value in the host and Escape keeps focus', async (t) => {
+  const { act, click, edit, save, document, window } = await openReview(t, [
+    queue('13/16'), checked(), checked(0), queue('14/16'),
+  ]);
+  const floor = await edit('floor', '٨');
+  floor.focus();
+  await act(() => floor.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(floor.value, '');
+  assert.equal(document.activeElement, floor);
+  await edit('floor', '٥');
+  await click('إلغاء');
+  assert.equal(floor.value, '');
+  await save('floor', '٠');
+  assert.equal(floor.value, '0');
+  await edit('floor', '٩');
+  await click('إلغاء');
+  assert.equal(floor.value, '0');
+});
+
+test('a host input without a controlled value preserves edits on rerender', async (t) => {
+  const { act, document, window } = await openReview(t, [queue('13/16'), checked()]);
+  await act(() => window.mountInput({ defaultValue: '4' }));
+  const input = document.querySelector('input');
+  assert.equal(input.value, '4');
+  input.value = '5';
+  await act(() => window.mountInput({ defaultValue: '4', title: 'updated' }));
+  assert.equal(input.value, '5');
+});

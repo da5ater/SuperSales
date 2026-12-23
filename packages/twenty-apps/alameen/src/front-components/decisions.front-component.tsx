@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
+import { ListingRepair } from 'src/front-components/listing-repair';
 import { callRoute } from 'src/front-components/app-route';
 import { DECISIONS_FRONT_COMPONENT } from 'src/ids';
 import { dueText, moneyText } from 'src/decisions/display';
@@ -14,13 +15,13 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 
 const styles = {
   root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 8, boxSizing: 'border-box', width: '100%' },
-  row: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', border: '1px solid #e5e5e5', borderRadius: 8, background: '#fff' },
+  row: { flexWrap: 'wrap', color: '#1f2937', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', border: '1px solid #e5e5e5', borderRadius: 8, background: '#fff' },
   chip: { fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#eef2ff', color: '#3730a3', whiteSpace: 'nowrap' },
-  main: { flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 },
+  main: { flex: '1 1 180px', display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 },
   muted: { fontSize: 12, color: '#6b7280' },
   late: { fontSize: 12, color: '#b91c1c' },
-  actions: { display: 'flex', gap: 6, alignItems: 'center', position: 'relative' },
-  button: { padding: '4px 10px', borderRadius: 6, border: '1px solid #d4d4d8', background: '#fff', cursor: 'pointer', fontSize: 13 },
+  actions: { flexWrap: 'wrap', display: 'flex', gap: 6, alignItems: 'center', position: 'relative' },
+  button: { color: '#1f2937', padding: '4px 10px', borderRadius: 6, border: '1px solid #d4d4d8', background: '#fff', cursor: 'pointer', fontSize: 13 },
   primary: { padding: '4px 12px', borderRadius: 6, border: '1px solid #2563eb', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 13 },
   menu: { display: 'flex', gap: 6, marginInlineStart: 4 },
 } as const;
@@ -35,13 +36,17 @@ const onCopy = async (text: string) => {
   }
 };
 
-const Row = ({ entry, now, busy, onAct, onEdit }: {
+const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
   entry: QueueEntry;
   now: Date;
   busy: boolean;
+  setBusy: (key: string, busy: boolean) => void;
+  warn: (entry: QueueEntry, message: string) => void;
   onAct: (entry: QueueEntry, action: 'approve' | 'skip' | 'snooze', until?: Date) => void;
+  refresh: () => void;
   onEdit: (entry: QueueEntry) => void;
 }) => {
+  const [repairing, setRepairing] = useState(false);
   const [snoozing, setSnoozing] = useState(false);
   const money = moneyText(entry.money);
   const due = dueText(entry.dueAt, now);
@@ -51,7 +56,12 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
       <span style={styles.chip}>{entry.label}</span>
       <div style={styles.main}>
         <bdi>{entry.line}</bdi>
-        {entry.detail ? <span style={styles.muted}><bdi>{entry.detail}</bdi></span> : null}
+        {entry.module === 'vivia' && entry.type === 'listing.notReady' ? (
+          <button type="button" style={{ ...styles.button, textAlign: 'right' }} disabled={busy}
+            data-testid={`decision-repair-${entry.recordId}`} onClick={() => setRepairing((open) => !open)}>
+            {repairing ? 'اقفل المراجعة' : `راجع الناقص · ${entry.detail}`}
+          </button>
+        ) : entry.detail ? <span style={styles.muted}><bdi>{entry.detail}</bdi></span> : null}
       </div>
       <div style={{ ...styles.main, flex: '0 0 auto', alignItems: 'flex-end' }}>
         {money ? <span><bdi>{money}</bdi></span> : null}
@@ -60,7 +70,7 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
       <div style={styles.actions}>
         {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
         {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
-        <button type="button" style={styles.button} disabled={busy} onClick={() => onEdit(entry)}>تعديل</button>
+        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy} onClick={() => onEdit(entry)}>تعديل</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'skip')}>تخطي</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
         {snoozing ? (
@@ -74,12 +84,18 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
           </span>
         ) : null}
       </div>
+      {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh}
+        onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>
   );
 };
 
 const Decisions = () => {
   const [queue, setQueue] = useState<Queue | null>(null);
+  const latestLoad = useRef(0);
+  const [warnings, setWarnings] = useState<Record<string, { line: string; message: string }>>({});
+  const warn = (entry: QueueEntry, message: string) =>
+    setWarnings((current) => ({ ...current, [entry.key]: { line: entry.line, message } }));
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
   const setBusy = (key: string, busy: boolean) =>
     setBusyKeys((current) => {
@@ -90,9 +106,12 @@ const Decisions = () => {
     });
 
   const load = useCallback(async () => {
+    const request = ++latestLoad.current;
     try {
-      setQueue(await callRoute<Queue>('/decisions', {}));
+      const next = await callRoute<Queue>('/decisions', {});
+      if (request === latestLoad.current) setQueue(next);
     } catch (error) {
+      if (request !== latestLoad.current) return;
       enqueueSnackbar({ message: `مقدرتش أحمل القرارات: ${errorText(error)}`, variant: 'error' });
     }
   }, []);
@@ -124,10 +143,20 @@ const Decisions = () => {
 
   return (
     <div style={styles.root} dir="rtl">
+      {Object.entries(warnings).map(([key, warning]) => (
+        <div key={key} role="alert" style={styles.late}>
+          <bdi>{warning.line}</bdi> · {warning.message}{' '}
+          <button type="button" style={styles.button} onClick={() => setWarnings((current) => {
+            const next = { ...current };
+            delete next[key];
+            return next;
+          })}>إخفاء التنبيه</button>
+        </div>
+      ))}
       {queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
       {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>مفيش قرارات دلوقتي</span> : null}
       {queue?.items.map((entry) => (
-        <Row key={entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} />
+        <Row key={entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn} />
       ))}
       {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{`فيه ${queue.total - queue.items.length} قرار كمان`}</span> : null}
     </div>

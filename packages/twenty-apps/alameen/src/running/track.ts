@@ -203,7 +203,7 @@ export const trackedJobOf = (handler: unknown): string | null =>
 // Which switch, if any, keeps a job off: the switches covering it are read in one query on every call. A read that
 // fails throws, so the function fails visibly: a kill switch that let the job run when it could not be read would
 // not be one.
-const offSwitch = async (api: Pick<Api, 'readAll'>, switches: readonly SwitchRef[]): Promise<SwitchRef | null> => {
+export const offSwitch = async (api: Pick<Api, 'readAll'>, switches: readonly SwitchRef[]): Promise<SwitchRef | null> => {
   const rows = await api.readAll<{ id: string; off: boolean | null }>('opsSwitches', 'id off', `{ id: { in: ${JSON.stringify(switches.map((s) => s.id))} } }`);
   const off = new Set(rows.filter((row) => row.off === true).map((row) => row.id));
   return switches.find((s) => off.has(s.id)) ?? null;

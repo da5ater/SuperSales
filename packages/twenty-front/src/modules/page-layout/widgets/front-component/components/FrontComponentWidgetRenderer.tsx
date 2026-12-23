@@ -1,5 +1,8 @@
 import { styled } from '@linaria/react';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
+import { useLocation, useNavigationType } from 'react-router-dom';
+
+import { trackDecisionReturn } from '@/page-layout/widgets/front-component/utils/trackDecisionReturn';
 
 import { isDefined } from 'twenty-shared/utils';
 
@@ -7,6 +10,7 @@ import { usePageLayoutContentContext } from '@/page-layout/contexts/PageLayoutCo
 import { useIsPageLayoutInEditMode } from '@/page-layout/hooks/useIsPageLayoutInEditMode';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
 import { PageLayoutWidgetNoDataDisplay } from '@/page-layout/widgets/components/PageLayoutWidgetNoDataDisplay';
+import { handlePriceHistoryKeyDown } from '@/page-layout/widgets/front-component/utils/handlePriceHistoryKeyDown';
 import { isWidgetConfigurationOfType } from '@/side-panel/pages/page-layout/utils/isWidgetConfigurationOfType';
 import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingContext';
 import { PageLayoutTabLayoutMode } from '~/generated-metadata/graphql';
@@ -38,6 +42,21 @@ export const FrontComponentWidgetRenderer = ({
   const { layoutMode } = usePageLayoutContentContext();
   const { targetRecordIdentifier } = useLayoutRenderingContext();
 
+  const container = useRef<HTMLDivElement>(null);
+  const { key } = useLocation();
+  const navigationType = useNavigationType();
+
+  useEffect(() => {
+    if (container.current && !isPageLayoutInEditMode) {
+      return trackDecisionReturn(
+        container.current,
+        widget.id,
+        key,
+        navigationType === 'POP',
+      );
+    }
+  }, [widget.id, key, navigationType, isPageLayoutInEditMode]);
+
   const configuration = widget.configuration;
 
   if (
@@ -54,8 +73,10 @@ export const FrontComponentWidgetRenderer = ({
 
   return (
     <StyledContainer
+      ref={container}
       isCanvasLayout={layoutMode === PageLayoutTabLayoutMode.CANVAS}
       isInEditMode={isPageLayoutInEditMode}
+      onKeyDown={isPageLayoutInEditMode ? undefined : handlePriceHistoryKeyDown}
     >
       <Suspense fallback={null}>
         <FrontComponentRenderer

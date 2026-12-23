@@ -51,19 +51,46 @@ describe('sortWidgetsByVerticalListPosition', () => {
     expect(widgets.map((w) => w.id)).toEqual(original.map((w) => w.id));
   });
 
-  it('should handle widgets with undefined positions by treating as index 0', () => {
-    const widgetWithPosition = makeWidget('b', 1);
-    const widgetWithoutPosition = {
-      ...makeWidget('a', 0),
-      position: undefined,
-    } as unknown as PageLayoutWidget;
+  it('orders manifest widgets by row when positions are missing, preserving ties', () => {
+    const byRow = (id: string, row: number) => ({
+      ...makeWidget(id, 0),
+      gridPosition: { row, column: 0, rowSpan: 1, columnSpan: 12 },
+      position: null,
+    });
 
     const sorted = sortWidgetsByVerticalListPosition([
-      widgetWithPosition,
-      widgetWithoutPosition,
+      { ...byRow('wishes', 2), position: undefined },
+      byRow('fields', 0),
+      byRow('seller', 1),
+      byRow('another', 1),
     ]);
 
-    expect(sorted.map((w) => w.id)).toEqual(['a', 'b']);
+    expect(sorted.map((w) => w.id)).toEqual([
+      'fields',
+      'seller',
+      'another',
+      'wishes',
+    ]);
+  });
+
+  it('ignores grid rows for explicit vertical and non-vertical positions', () => {
+    const widget = makeWidget('first', 0);
+    const gridPosition = { ...widget.gridPosition, row: 5 };
+    const sorted = sortWidgetsByVerticalListPosition([
+      makeWidget('second', 1),
+      { ...widget, gridPosition },
+      {
+        ...widget,
+        id: 'canvas',
+        gridPosition,
+        position: {
+          __typename: 'PageLayoutWidgetCanvasPosition',
+          layoutMode: PageLayoutTabLayoutMode.CANVAS,
+        },
+      },
+    ]);
+
+    expect(sorted.map((w) => w.id)).toEqual(['first', 'canvas', 'second']);
   });
 
   it('should return empty array when given empty array', () => {

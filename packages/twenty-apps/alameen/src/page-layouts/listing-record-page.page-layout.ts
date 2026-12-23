@@ -7,6 +7,7 @@ import {
   LISTING_B9,
   LISTING_BUYERS_WAITING_FRONT_COMPONENT,
   LISTING_GALLERY_FRONT_COMPONENT,
+  PRICE_SOURCES_FRONT_COMPONENT,
   SEEN_BY_FRONT_COMPONENT,
   uid,
 } from 'src/ids';
@@ -23,10 +24,21 @@ import { PROPOSALS_OF_LISTING_VIEW } from 'src/views/proposals-of-listing.view';
 
 const KEY = 'pageLayout.listing';
 
+// Put the read-only price before the editor. Give each widget a distinct row, including
+// fields and home widgets whose missing positions would otherwise default to row zero.
+const listingPage = (page: ReturnType<typeof recordPage>) => {
+  const widgets = page.tabs[0].widgets;
+  widgets.unshift(frontComponent(KEY, 'priceSources', PRICE_SOURCES_FRONT_COMPONENT, 'السعر ومصادره', 0));
+  page.tabs[0].widgets = widgets.map((widget, row) => ({
+    ...widget, gridPosition: { row, column: 0, rowSpan: 1, columnSpan: 12 },
+  }));
+  return page;
+};
+
 // The فيفيا tab: is the listing ready for Vivia and what it lacks, the public photos as a gallery, then
 // everything she answers from, one table under the other. The photo and video tables are two views of the
 // one media relation; people edit a photo's visibility and shot in the photos table.
-export default definePageLayout(
+export default definePageLayout(listingPage(
   recordPage(
     KEY,
     'صفحة العرض',
@@ -96,4 +108,4 @@ export default definePageLayout(
       ],
     },
   ),
-);
+));

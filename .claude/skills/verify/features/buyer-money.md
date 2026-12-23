@@ -12,7 +12,7 @@ Whether a buyer can pay now or must sell their own place first (and which seller
 
 | Step | End state checked |
 | --- | --- |
-| `buyer-money-fields` | On a probe buyer's العميل tab, الفلوس set to لازم يبيع الأول and المعاينة to فيديوهات بس by clicking are saved (MUST_SELL_FIRST, VIDEOS_ONLY on the server). With the seller lead, 150,000 down and 5 years set through the API, a fresh page load shows all five on the buyer's tab, and the seller's العميل tab lists the buyer under مشترين مستنيين بيعته. |
+| `buyer-money-fields` | On a probe buyer's العميل tab, الفلوس set to لازم يبيع الأول and المعاينة to فيديوهات بس by clicking are saved (MUST_SELL_FIRST, VIDEOS_ONLY on the server). On the unlinked buyer, Enter on اختار البائع opens the existing picker. Choosing عادل saves his id. With 150,000 down and 5 years set through the API, a fresh page load shows all five on the buyer's tab, and the seller's العميل tab lists the buyer under مشترين مستنيين بيعته. |
 | `buyer-money-match` | An installments wish with no caps of its own, three 1M listings on the sample flat: at 150,000 down and 5 years match-recent matches only the 10%-over-5-years one; after the lead's down payment goes to 250,000 the next match-recent adds the 20%-over-5-years one; the 10%-over-3-years one never matches. |
 | `cleanup-buyer-money` | Probe people, wish, listings, matches and their events are trashed. |
 

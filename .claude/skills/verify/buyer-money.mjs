@@ -16,8 +16,8 @@ const PLURAL = { Match: 'Matches', WishArea: 'WishAreas', Wish: 'Wishes', Listin
 
 export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
-  const buyer = { first: 'مشتري فلوس', last: `تجربة ${run}` };
-  const seller = { first: 'بايع قبله', last: `تجربة ${run}` };
+  const buyer = { first: 'هالة', last: `تجربة ${run}` };
+  const seller = { first: 'عادل', last: `تجربة ${run}` };
   const probe = {
     buyer: `${buyer.first} ${buyer.last}`,
     seller: `${seller.first} ${seller.last}`,
@@ -106,8 +106,6 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
 
   const steps = [
     {
-      // الفلوس and المعاينة chosen on the buyer's العميل tab are saved; the seller lead, down payment and years
-      // (set through the API) show on that tab after a reload, and the seller's العميل tab lists the buyer.
       name: 'buyer-money-fields',
       async run({ page }) {
         ids.buyer = (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(buyer.first)}, lastName: ${JSON.stringify(buyer.last)} },
@@ -117,9 +115,20 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openLeadTab(page, ids.buyer, 'الفلوس');
         await chooseOnRecord(page, 'moneyReadiness', 'لازم يبيع الأول');
         await untilSaved('people', ids.buyer, 'moneyReadiness', { moneyReadiness: 'MUST_SELL_FIRST' });
+        await untilSaved('people', ids.buyer, 'sellFirstLeadId', { sellFirstLeadId: null });
+        const pickSeller = page.locator('button').filter({ hasText: 'اختار البائع' });
+        await pickSeller.scrollIntoViewIfNeeded();
+        if (!await pickSeller.evaluate((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.tabIndex >= 0))
+          throw new Error('the empty sale has no visible, keyboard-accessible seller button');
+        await shot(page, 'buyer-money-empty-sale');
+        await pickSeller.press('Enter');
+        const sellerPicker = page.locator('[role="listbox"][id^="record-field-card-relation-picker:"][id*="-sellFirstLead:"][id$="-options"]');
+        await sellerPicker.locator('input').fill(String(run));
+        await sellerPicker.getByText(probe.seller, { exact: true }).click();
+        await untilSaved('people', ids.buyer, 'sellFirstLeadId', { sellFirstLeadId: ids.seller });
         await chooseOnRecord(page, 'viewingMode', 'فيديوهات بس');
         await untilSaved('people', ids.buyer, 'viewingMode', { viewingMode: 'VIDEOS_ONLY' });
-        await gql(`mutation { updatePerson(id: "${ids.buyer}", data: { sellFirstLeadId: "${ids.seller}",
+        await gql(`mutation { updatePerson(id: "${ids.buyer}", data: {
           downPaymentAffordable: ${egp(150_000)}, installmentYearsNeeded: 5 }) { id } }`);
 
         await openLeadTab(page, ids.buyer, 'الفلوس');
