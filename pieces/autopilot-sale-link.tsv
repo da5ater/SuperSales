@@ -15,3 +15,4 @@
 2026-12-22T17:40:58Z	autopilot-sale-link	verify	end		cloud	codex	gpt-6.3-astra	App typecheck and isolated touch, keyboard and pointer checks passed. The seller picker and save were simulated.
 2026-12-22T17:41:03Z	autopilot-sale-link	ready	point		cloud	codex	gpt-6.3-astra	pr=290
 2026-12-22T17:47:53Z	autopilot-sale-link	verify	start	installed	cloud	codex	gpt-6.3-astra	Installed verification required. Earlier verification covered local checks only.
+2026-12-23T11:16:43Z	autopilot-sale-link	fix	start	f2	cloud	codex	gpt-6.3-astra	Installed customer tab displays seller after wishes despite earlier grid row
