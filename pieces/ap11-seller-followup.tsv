@@ -16,3 +16,4 @@
 2026-12-23T17:32:43Z	ap11-seller-followup	verify	end	installed301	laptop	codex	gpt-6.3-astra	pass head=d7e6af985526d6e5699f9cf340676cb19c0ad6ad 9 of 9 signed-in checks, exact seller and return, concurrent follow-up, outsider refusal and cleanup passed
 2026-12-23T17:32:52Z	ap11-seller-followup	ready	point		laptop	codex	gpt-6.3-astra	pr=301 head=d7e6af985526d6e5699f9cf340676cb19c0ad6ad
 2026-12-23T17:32:54Z	ap11-seller-followup	ci	start	ready301	laptop	codex	gpt-6.3-astra	
+2026-12-23T17:35:55Z	ap11-seller-followup	ci	end	ready301	laptop	codex	gpt-6.3-astra	pass head=d7e6af985526d6e5699f9cf340676cb19c0ad6ad promotion checks clean and threads clear
