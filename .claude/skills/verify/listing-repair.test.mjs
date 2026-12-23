@@ -12,9 +12,14 @@ const script = buildSync({
   stdin: {
     resolveDir: app,
     contents: `
-      import { createElement, act } from 'react';
+      import React, { createElement, act } from 'react';
       import { createRoot } from 'react-dom/client';
+      import { createHtmlHostWrapper } from '../../twenty-front-component-renderer/src/host/utils/createHtmlHostWrapper';
       import Decisions from 'src/front-components/decisions.front-component';
+      // Use Twenty's value synchronization and serialized input events.
+      window.React = React;
+      const Input = createHtmlHostWrapper('input');
+      window.renderElement = (type, ...args) => createElement(type === 'input' ? Input : type, ...args);
       const root = createRoot(document.querySelector('main'));
       window.act = act;
       window.mount = () => root.render(createElement(Decisions));
@@ -23,7 +28,8 @@ const script = buildSync({
   },
   external: ['twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
   define: { 'process.env.NODE_ENV': '"development"' },
-  jsx: 'automatic', bundle: true, write: false,
+  alias: { react: './node_modules/react', '@': '../../twenty-front-component-renderer/src' },
+  tsconfigRaw: { compilerOptions: { paths: { 'src/*': ['./src/*'] }, baseUrl: app } }, jsxFactory: 'window.renderElement', bundle: true, write: false,
 }).outputFiles[0].text;
 
 const queue = (detail) => ({
@@ -53,17 +59,21 @@ async function openReview(t, replies) {
   t.after(async () => { await act(window.unmount); window.close(); channels.forEach(({ port1 }) => port1.close()); });
   const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(text));
   const click = async (label) => act(() => button(label).click());
-  const save = async (field, value) => {
+  const edit = async (field, value) => {
     const input = document.querySelector(`[data-testid="repair-${field}"]`);
     await act(() => {
       input.value = value;
       input.dispatchEvent(new window.Event('input', { bubbles: true }));
     });
+    return input;
+  };
+  const save = async (field, value) => {
+    await edit(field, value);
     await click('حفظ');
   };
   await act(window.mount);
   await click('راجع الناقص');
-  return { act, button, click, save, document };
+  return { act, button, click, edit, save, document, window };
 }
 
 test('a pending repair blocks competing actions and a relink warning survives closing', async (t) => {
@@ -88,4 +98,23 @@ test('slow floor refresh cannot replace the more recent room count', async (t) =
   await act(async () => floor.resolve(queue('14/16')));
   await click('اقفل المراجعة');
   assert.match(button('راجع الناقص').textContent, /15\/16/);
+});
+
+test('cancel restores the persisted value in the host and Escape keeps focus', async (t) => {
+  const { act, click, edit, save, document, window } = await openReview(t, [
+    queue('13/16'), checked(), checked(0), queue('14/16'),
+  ]);
+  const floor = await edit('floor', '٨');
+  floor.focus();
+  await act(() => floor.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(floor.value, '');
+  assert.equal(document.activeElement, floor);
+  await edit('floor', '٥');
+  await click('إلغاء');
+  assert.equal(floor.value, '');
+  await save('floor', '٠');
+  assert.equal(floor.value, '0');
+  await edit('floor', '٩');
+  await click('إلغاء');
+  assert.equal(floor.value, '0');
 });
