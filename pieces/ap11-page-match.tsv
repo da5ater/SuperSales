@@ -1,3 +1,4 @@
 2026-12-23T17:16:09Z	ap11-page-match	intake	start	match-in	laptop	codex	gpt-6.3-astra	
 2026-12-23T17:16:59Z	ap11-page-match	intake	end	match-in	laptop	codex	gpt-6.3-astra	Existing signed intake and Page checks. Missing Today and exact post resolution
 2026-12-23T17:17:02Z	ap11-page-match	design	start	match-design	laptop	codex	gpt-6.3-astra	
+2026-12-23T17:17:04Z	ap11-page-match	handoff	skip		laptop	codex	gpt-6.3-astra	Batch 1.1 no handoff
