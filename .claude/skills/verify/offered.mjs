@@ -207,6 +207,7 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await history.getByText(probe.before, { exact: true }).waitFor({ state: 'visible' });
         if (await history.getByText(probe.control, { exact: true }).count()) throw new Error('a suggestion appeared as a recorded offer');
         await shot(page, 'offered-person-tab');
+        await openToday(page);
       },
     },
     {

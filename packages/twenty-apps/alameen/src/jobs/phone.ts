@@ -78,3 +78,13 @@ export const phoneEntries = (phones: Phones) => {
 export const phoneKeys = (phones: Phones): string[] => [
   ...new Set(phoneEntries(phones).flatMap((p) => (p.key ? [p.key] : []))),
 ];
+
+export const phoneCandidates = (key: string) => {
+  // Each digit can use a different script. Two positions keep the filter to nine pairs per field.
+  const forms = (digit: string) => ['0', '٠', '۰'].map((zero) => String.fromCharCode(zero.charCodeAt(0) + Number(digit)));
+  const pairs = forms(key.slice(-2, -1)).flatMap((first) => forms(key.slice(-1)).map((last) => `%${first}%${last}%`));
+  return pairs.flatMap((pair) => {
+    const pattern = JSON.stringify(pair);
+    return [`{ phones: { primaryPhoneNumber: { like: ${pattern} } } }`, `{ phones: { additionalPhones: { like: ${pattern} } } }`];
+  });
+};

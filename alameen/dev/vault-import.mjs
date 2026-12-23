@@ -380,7 +380,8 @@ export const planImport = ({ brokersCsv = null, calls = [], deals = [], existing
   if (brokersCsv) planOffices(brokersCsv.normalize('NFC'), { officeIdByPhone }, plan);
 
   const peopleById = new Map();
-  // The person a note names: by phone when it has one (matching an existing person), else by name.
+  const review = Symbol('review');
+  const fullName = (row) => [row?.name?.firstName, row?.name?.lastName].filter(Boolean).join(' ').trim().replace(/\s+/g, ' ').normalize('NFC').toLowerCase();
   const resolvePerson = (name, rawPhone, source) => {
     let personName = (name ?? '').trim();
     let phoneText = (rawPhone ?? '').trim();
@@ -392,11 +393,15 @@ export const planImport = ({ brokersCsv = null, calls = [], deals = [], existing
     if (phones) {
       const local = phones.primaryPhoneNumber;
       const known = personIdByPhone.get(local);
-      if (known) return known;
-      const id = vaultId('person', local);
-      const row = peopleById.get(id);
+      const id = known ?? vaultId('person', local);
+      const stored = existing.peopleById?.get(id);
+      const row = stored ?? peopleById.get(id);
+      if (known === null || (stored && !known) || (known && !stored) ||
+          (row && (!nameInput || fullName(row) !== fullName({ name: nameInput })))) {
+        plan.skipped.push({ source, reason: 'verify caller identity before importing this shared or changed number' });
+        return review;
+      }
       if (!row) peopleById.set(id, { id, name: nameInput, phones });
-      else if (!row.name && nameInput) row.name = nameInput;
       return id;
     }
     if (!personName) return null;
@@ -416,6 +421,7 @@ export const planImport = ({ brokersCsv = null, calls = [], deals = [], existing
       continue;
     }
     const personId = resolvePerson(values.person, values.personPhone, path);
+    if (personId === review) continue;
     const { person, personPhone, ...fields } = values;
     const name = fields.name ?? stem(path);
     const id = vaultId('call', path);
@@ -433,8 +439,13 @@ export const planImport = ({ brokersCsv = null, calls = [], deals = [], existing
     const { frontmatter, body } = parseNote(text);
     const { values, unknown } = readFields(frontmatter, DEAL_KEYS, path);
     plan.unknown.push(...unknown);
+    const previousSize = peopleById.size;
     const buyerId = resolvePerson(values.buyer, values.buyerPhone, path);
     const sellerId = resolvePerson(values.seller, values.sellerPhone, path);
+    if (buyerId === review || sellerId === review) {
+      for (const id of [...peopleById.keys()].slice(previousSize)) peopleById.delete(id);
+      continue;
+    }
     const { buyer, buyerPhone, seller, sellerPhone, notes, ...fields } = values;
     // No deal field is required (stage, type and agreedAt default), so nothing here makes a note unimportable.
     plan.deals.push(compact({ ...fields, id: vaultId('deal', path), name: fields.name ?? stem(path), buyerId, sellerId, notes: body || notes }));
