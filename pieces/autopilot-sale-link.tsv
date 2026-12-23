@@ -17,3 +17,4 @@
 2026-12-22T17:47:53Z	autopilot-sale-link	verify	start	installed	cloud	codex	gpt-6.3-astra	Installed verification required. Earlier verification covered local checks only.
 2026-12-23T11:16:43Z	autopilot-sale-link	fix	start	f2	cloud	codex	gpt-6.3-astra	Installed customer tab displays seller after wishes despite earlier grid row
 2026-12-23T11:17:33Z	autopilot-sale-link	fix	end	f2	cloud	codex	gpt-6.3-astra	Jest reproduced order failure at 97d751c6 then passed 6/6 with row fallback. Oxlint clean on both files. Installed check with lead.
+2026-12-23T11:45:42Z	autopilot-sale-link	verify	end	installed	cloud	codex	gpt-6.3-astra	baeeb756 all four installed checks passed. Keyboard, touch and mouse each selected Adel, verified both directions after reload and restored the sample record. Six focus and ordering tests passed. Vertical lists that lack explicit positions now use their manifest rows. This affects other manifest-defined vertical lists too.
