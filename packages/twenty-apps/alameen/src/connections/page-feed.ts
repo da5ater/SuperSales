@@ -25,6 +25,7 @@ export const pageFeed = async (
   env: Env,
   subscribe?: { pageId: unknown; appId: unknown },
   fetchImpl: typeof fetch = fetch,
+  onAuthorized?: (token: string) => void,
 ): Promise<PageFeed> => {
   const pageId = env.FB_PAGE_ID?.trim();
   const appId = env.FB_COMMENTS_APP_ID?.trim();
@@ -99,7 +100,10 @@ export const pageFeed = async (
     };
     const fields = await readFields();
     const checked = { appId, pageId, replyMissing };
-    if (fields.includes('feed')) return { ...checked, state: 'subscribed' };
+    if (fields.includes('feed')) {
+      if (!replyMissing.length) onAuthorized?.(token);
+      return { ...checked, state: 'subscribed' };
+    }
     if (!subscribe) return { ...checked, state: 'available' };
 
     const wanted = [...fields, 'feed'];

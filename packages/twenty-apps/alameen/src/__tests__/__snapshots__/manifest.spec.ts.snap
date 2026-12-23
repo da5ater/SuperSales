@@ -1274,6 +1274,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".objects/pageComment.fields/pageKey c5ed8e9f-c14b-5c11-87b5-733e189c7c3c",
   ".objects/pageComment.fields/position bbb45536-0e3f-5b63-bd14-7178e2a691e6",
   ".objects/pageComment.fields/postKey 85903a0a-c227-5edb-9833-84f5d3002a6c",
+  ".objects/pageComment.fields/replyState 9aa66f2d-21b1-5a3e-a835-830176992fda",
   ".objects/pageComment.fields/searchVector 3d299f2b-523c-5179-a7e7-d2489e99b967",
   ".objects/pageComment.fields/status 6a8fe095-d10b-59f5-abc6-d2e846af5022",
   ".objects/pageComment.fields/status.options/RECEIVED d5270585-8419-548e-8c78-458bad718e33",

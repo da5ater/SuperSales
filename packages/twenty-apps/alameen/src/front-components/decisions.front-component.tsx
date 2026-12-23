@@ -1,3 +1,4 @@
+import { PageReview } from 'src/front-components/page-review';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
@@ -88,6 +89,7 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
           </span>
         ) : null}
       </div>
+      {entry.commentUrl && entry.trialReply && <PageReview key={entry.version} id={entry.recordId} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh}
         onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>

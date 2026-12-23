@@ -1,0 +1,153 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { type Listing, pageAnswer } from 'src/connections/page-answer';
+import { reviewReply } from 'src/connections/page-reply';
+import { sessionAction, trialHealth, trialOrigin } from 'src/connections/trial';
+import { uid } from 'src/ids';
+import { answers, approvalWindow, prompts } from 'src/vivia/answer';
+
+const listing = (): Listing => ({
+  id: randomUUID(), propertyId: randomUUID(), status: 'AVAILABLE', lastConfirmedAt: new Date().toISOString(), updatedAt: '1',
+  viviaReady: true, limitedReplies: null, installmentYears: null, askingPrice: { amountMicros: '1500000000000', currencyCode: 'EGP' },
+});
+const caption = 'السعر المعلن: 1500000 جنيه';
+const page = '700100200300';
+const parent = '456_789';
+const after: (() => Promise<void>)[] = [];
+afterEach(async () => { for (const close of after.splice(0)) await close(); });
+
+const fixture = async () => {
+  const path = '../../../../../../.claude/skills/verify/connections.mjs';
+  const { startStandIn } = await import(path);
+  const stand = await startStandIn();
+  after.push(stand.close);
+  const env: Record<string, string> = { FB_PAGE_ID: page, FB_COMMENTS_APP_ID: '90235', APPLICATION_ID: randomUUID(),
+    FB_GRAPH_URL: stand.url, TEST_CONNECTION_ORIGIN: stand.url,
+    TWENTY_APP_ACCESS_TOKEN: 'a.' + Buffer.from(JSON.stringify({ userWorkspaceId: 'caller' })).toString('base64url') + '.b' };
+  const meta = { metadata: async <T>(_q: string, vars?: Record<string, unknown>) => {
+    env[String(vars?.k)] = String(vars?.v);
+    return {} as T;
+  } };
+  const login = async (account: string) => {
+    const start = await sessionAction(meta, env, { account, action: 'start' });
+    const finish = { account, action: 'finish', challenge: start.challenge };
+    expect((await sessionAction(meta, env, finish)).done).toBeFalsy();
+    const response = await fetch(start.url!, { method: 'POST', headers: { origin: stand.url } });
+    expect(response.headers.get('set-cookie')).toContain('HttpOnly');
+    expect((await sessionAction(meta, { ...env, APPLICATION_ID: 'other' }, finish)).done).toBeFalsy();
+    const result = await sessionAction(meta, env, finish);
+    expect(result.done).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('trial-');
+    expect((await sessionAction(meta, env, finish)).done).toBeFalsy();
+  };
+  await login('page');
+  const comment = { id: uid('pageComment.' + page + '.' + parent), commentKey: parent, pageKey: page, postKey: page + '_456',
+    commentText: 'بكام؟', status: 'RECEIVED', replyState: null as string | null };
+  const row = { id: parent, post: { id: comment.postKey }, message: comment.commentText, can_comment: true, paused: false,
+    takeover: false, optedOut: false, replies: [] as Record<string, unknown>[], loseAck: false };
+  stand.trial.parents.set(parent, row);
+  const post = { id: randomUUID(), listing: listing(), caption, status: 'PUBLISHED', channel: 'FB_PAGE', externalPostId: comment.postKey };
+  const posts = [post];
+  const control = { stop: false };
+  const api = {
+    readWhereIn: async <T>(name: string) => (name === 'pageComments' ? [{ ...comment }] : name === 'posts' ? posts : []) as T[],
+    readAll: async <T>(_name: string, _fields: string, filter?: string) => (control.stop ? [{ id: filter?.match(/[a-f0-9-]{36}/)?.[0], off: true }] : []) as T[],
+    updateByValue: async <T>(_name: string, _plural: string, changes: readonly { value: T }[], _data: unknown, guard = '') => {
+      if (comment.replyState ? !guard.includes(JSON.stringify(comment.replyState)) : !guard.includes('NOT_NULL')) return 0;
+      comment.replyState = String(changes[0].value);
+      return 1;
+    },
+  };
+  const run = (action = 'preview', revision?: string) => reviewReply(api, env, { action, revision, id: comment.id });
+  const issue = (revision?: string) => run('deliver', revision);
+  const subscribe = await fetch(stand.url + '/v26.0/' + page + '/subscribed_apps', { method: 'POST',
+    headers: { Authorization: 'Bearer vfy-pg148' }, body: 'subscribed_fields=feed' });
+  expect(subscribe.ok).toBe(true);
+  return { stand, row, env, meta, login, run, issue, post, posts, control, comment };
+};
+
+describe('local Page trial', () => {
+  it('binds consent to the operator and application, keeps revocable sessions and rejects non-loopback origins', async () => {
+    const { login, meta, env, stand } = await fixture();
+    stand.trial.access.expiresIn = 3;
+    await login('vivia');
+    const healthy = await trialHealth({ ...env });
+    expect(healthy[0].warning).toBeNull();
+    expect(healthy[1].lastAlive).toBeTruthy();
+    expect(healthy[1].warning).toContain('قربت');
+    const cached = { ...env };
+    await sessionAction(meta, env, { account: 'vivia', action: 'revoke' });
+    expect(env.VIVIA_TEST_SESSION).toBe('');
+    expect((await trialHealth(cached))[1].warning).toContain('سجّل');
+    for (const origin of ['https://graph.facebook.com', 'http://127.0.0.1:8010@evil.test', 'http://localhost:8000']) {
+      expect(trialOrigin({ TEST_CONNECTION_ORIGIN: origin, FB_GRAPH_URL: origin })).toBeNull();
+    }
+  });
+  it('allows only the public asking price, current availability and exactly one reviewed term', () => {
+    const l = listing();
+    const now = new Date();
+    const ask = (words: string, text = caption) => pageAnswer(words, l, text, [], now, []);
+    expect(ask('بكام؟').text).toContain('جنيه');
+    expect(ask('لسه متاحة؟').text).toContain('أيوه');
+    expect(ask('ينفع تقسيط خمس سنين؟').text).toBeUndefined();
+    const proof = { id: 'q', listingId: l.id, propertyId: l.propertyId, topic: 'terms', source: 'document', decision: 'yes', from: +now, until: +now + approvalWindow };
+    const item = { id: 'q', listingId: l.id, question: prompts.terms, answer: answers.terms.yes, answerApproval: JSON.stringify(proof) };
+    expect(pageAnswer('ينفع تقسيط خمس سنين؟', l, caption, [item], now, []).text).toBe(answers.terms.yes);
+    l.installmentYears = 3;
+    expect(pageAnswer('ينفع تقسيط خمس سنين؟', l, caption, [item], now, []).text).toBeUndefined();
+    expect(ask('بكام؟', 'رقم المالك 01000000000').text).toBeUndefined();
+    expect(ask('بكام؟ عنوان ورقم المالك').text).toBeUndefined();
+    l.lastConfirmedAt = '2000-01-01';
+    expect(ask('بكام؟').message).toContain('قديم');
+  });
+  it('races two approvals, then replays one nested receipt', async () => {
+    const { run, issue, stand } = await fixture();
+    const { revision, text } = await run();
+    expect(text).toContain('جنيه');
+    await Promise.all([issue(revision), issue(revision)]);
+    expect((await issue(revision)).receipt).toBeTruthy();
+    expect(stand.trial.access.posts).toBe(1);
+    expect(stand.trial.delivered).toMatchObject([{ parent: { id: parent }, message: text }]);
+  });
+  it('never unlocks a lost acknowledgment on delayed history, another author, parent or changed wording', async () => {
+    const { run, issue, stand, row } = await fixture();
+    row.loseAck = true;
+    const { revision } = await run();
+    expect((await issue(revision)).message).toContain('مش مؤكدة');
+    const reply = row.replies.pop()!;
+    expect((await issue(revision)).receipt).toBeUndefined();
+    for (const change of [{ from: { id: 'other' } }, { message: 'different' }, { parent: { id: 'wrong' } }]) {
+      row.replies = [{ ...reply, ...change }];
+      expect((await issue(revision)).receipt).toBeUndefined();
+    }
+    row.replies = [reply];
+    expect((await run()).receipt).toBe(reply.id);
+    expect(stand.trial.access.posts).toBe(1);
+  });
+  it('stops on changed terms, ambiguity, missing access, a manual reply and takeover', async () => {
+    const { run, issue, stand, row, post, posts, control, env } = await fixture();
+    const { revision } = await run();
+    post.listing.installmentYears = 5;
+    expect((await issue(revision)).message).toContain('اتغيّرت');
+    post.listing.installmentYears = null;
+    posts.push(post);
+    expect((await run()).text).toBeUndefined();
+    posts.pop();
+    const access = stand.trial.access;
+    for (const [value, field] of [[row, 'takeover'], [row, 'paused'], [row, 'optedOut'], [row, 'can_comment'],
+      [access, 'appFeed'], [access, 'moderate'], [access, 'engagement'], [access, 'revoked'], [control, 'stop']] as const) {
+      value[field] = !value[field];
+      expect((await issue(revision)).receipt, field).toBeUndefined();
+      value[field] = !value[field];
+    }
+    row.replies.push({ id: '123' });
+    expect((await issue(revision)).message).toContain('بالفعل');
+    row.replies.pop();
+    await run('takeover');
+    expect((await issue(revision)).message).toContain('يدويًا');
+    expect(stand.trial.access.posts).toBe(0);
+    env.FB_COMMENTS_USER_TOKEN = '';
+    expect((await trialHealth(env))[0].warning).toContain('سجّل');
+  });
+});

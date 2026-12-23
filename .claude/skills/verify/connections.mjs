@@ -1,7 +1,9 @@
 // Steps for الاتصالات (features/connections.md, #148). Meta and the AI provider are stand-in servers on free local
 // ports: the steps point the app's variables at them and put the variables back at cleanup. They refuse to run
 // over a real token or key (a secret reads back masked, so it can never be saved and restored, see realtor-line.mjs).
-import { createHmac } from 'node:crypto';
+import { trialProvider } from './trial-provider.mjs';
+import { openToday } from './today.mjs';
+import { createHmac, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
@@ -18,8 +20,8 @@ const BAD_KEY = 'vfy-no148';
 const MASK = '********';
 const MODEL = 'verify-tiny';
 const EXPIRES_IN_DAYS = 5;
-const VARIABLES = ['FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_APP_ID', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL'];
-const SECRETS = ['FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_TOKEN', 'AI_API_KEY'];
+const VARIABLES = ['TEST_CONNECTION_ORIGIN', 'VIVIA_TEST_SESSION', 'FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_APP_ID', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL'];
+const SECRETS = ['VIVIA_TEST_SESSION', 'FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_TOKEN', 'AI_API_KEY'];
 const NOT_ALLOWED = 'التوصيل لصاحب الحساب بس';
 
 export const confirmsPrivateComments = ({ data, errors }) => {
@@ -33,7 +35,8 @@ export const confirmsPrivateComments = ({ data, errors }) => {
 
 // Meta's debug_token for the page token (valid, the two page scopes, ends in EXPIRES_IN_DAYS days), and an
 // OpenAI-style chat completion that takes GOOD_KEY only. Every request is kept so a step can check what was sent.
-const startStandIn = async () => {
+export const startStandIn = async () => {
+  const trial = trialProvider(PAGE_ID, FB_APP, PAGE_TOKEN);
   const calls = [];
   let subscribed = false;
   const access = { revoked: false };
@@ -43,23 +46,26 @@ const startStandIn = async () => {
     req.on('end', () => {
       const url = new URL(req.url, 'http://stand-in');
       const body = Buffer.concat(chunks).toString();
-      calls.push({ method: req.method, path: url.pathname, query: url.searchParams, authorization: req.headers.authorization ?? null, body });
+      if (!url.pathname.startsWith('/trial/')) calls.push({ method: req.method, path: url.pathname, query: url.searchParams, authorization: req.headers.authorization ?? null, body });
       const send = (status, json) => {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(json));
       };
+      if (url.pathname.startsWith('/trial/') || trial.parents.has(url.pathname.split('/')[2])) return trial.handle(req, res, url, body, send);
+      const signedIn = trial.signedIn(req.headers.authorization);
       if (url.pathname.endsWith('/debug_token')) {
         if (url.searchParams.get('input_token') !== PAGE_TOKEN) return send(200, { data: { is_valid: false, error: { message: 'Invalid OAuth access token' } } });
         const expiresAt = Math.floor(Date.now() / 1000) + EXPIRES_IN_DAYS * 86_400 - 3600;
         return send(200, { data: { is_valid: true, type: 'PAGE', expires_at: expiresAt, scopes: ['pages_manage_posts', 'pages_read_engagement'] } });
       }
-      if (req.headers.authorization === `Bearer ${USER_TOKEN}`) {
+      if (signedIn || req.headers.authorization === `Bearer ${USER_TOKEN}`) {
         if (url.pathname === '/v26.0/app') return send(200, { id: FB_APP });
         if (url.pathname === '/v26.0/me/permissions') {
           const grants = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
+          if (signedIn && trial.access.engagement) grants.push('pages_manage_engagement');
           return send(200, { data: grants.map((permission) => ({ permission, status: access.revoked && permission === 'pages_read_user_content' ? 'declined' : 'granted' })) });
         }
-        if (url.pathname === '/v26.0/me/accounts') return send(200, { data: [{ id: PAGE_ID, tasks: ['MANAGE'] }] });
+        if (url.pathname === '/v26.0/me/accounts') return send(200, { data: [{ id: PAGE_ID, tasks: signedIn && trial.access.moderate ? ['MANAGE', 'MODERATE'] : ['MANAGE'] }] });
         if (url.pathname === `/v26.0/${PAGE_ID}`) return send(200, { access_token: PAGE_TOKEN });
       }
       if (req.headers.authorization === `Bearer ${PAGE_TOKEN}`) {
@@ -80,7 +86,7 @@ const startStandIn = async () => {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, calls, access, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, calls, access, trial, close: () => new Promise((resolve) => server.close(resolve)) };
 };
 
 export const connectionsSteps = ({ SERVER, DEV, shot }) => {
@@ -294,6 +300,103 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
         },
       },
       {
+        name: 'connections-recovery',
+        async run({ page }) {
+          const stand = await standIn();
+          await setVariables({ TEST_CONNECTION_ORIGIN: stand.url, FB_COMMENTS_USER_TOKEN: '', VIVIA_TEST_SESSION: '' });
+          await openToday(page);
+          await page.getByTestId('trial-start-page').first().waitFor({ state: 'visible' });
+          await shot(page, 'connections-reconnect-today');
+          const denied = await route('/connections/page-feed', { action: 'start', account: 'page' }, 'agent');
+          if (denied.url || denied.detail !== NOT_ALLOWED) throw new Error('Restricted seat could start consent');
+          await openConnections(page);
+          for (const account of ['page', 'vivia']) {
+            await page.getByTestId('trial-start-' + account).click();
+            const link = page.getByTestId('trial-open-' + account);
+            await link.waitFor({ state: 'visible' });
+            if (!(await link.getAttribute('href'))?.startsWith(stand.url + '/trial/consent/')) throw new Error('Consent escaped loopback');
+            const popup = page.waitForEvent('popup');
+            await link.click();
+            const window = await popup;
+            try {
+              await window.getByText('موافق', { exact: true }).click();
+              await window.getByText('تمت الموافقة').waitFor();
+            } finally { await window.close(); }
+            await page.getByTestId('trial-finish-' + account).click();
+            await page.getByTestId(account === 'page' ? 'connection-meta' : 'connection-vivia').getByText(/تم الدخول التجريبي/).waitFor();
+          }
+          await untilServer('both trial sessions survive reload', async () => (await status('verify')).trial, (rows) =>
+            rows?.length === 2 && rows.every((item) => item.lastAlive && !item.warning));
+          await page.reload();
+          await page.getByTestId('connection-vivia').getByText(/آخر اتصال/).waitFor();
+          if ((await page.locator('body').innerText()).includes('trial-')) throw new Error('Visible trial credential');
+          await shot(page, 'connections-trial-alive');
+        },
+      },
+      {
+        name: 'connections-reply-once',
+        async run({ page }) {
+          const stand = await standIn();
+          const gql = (query) => graphql(OURS, query);
+          const suffix = String(Date.now());
+          const postKey = PAGE_ID + '_' + suffix;
+          const parent = suffix + '_125';
+          const second = suffix + '_126';
+          const value = (id) => ({ item: 'comment', verb: 'add', post_id: postKey, comment_id: id, from: { id: '987' }, message: 'بكام؟', created_time: Math.floor(Date.now() / 1000) });
+          const notify = async () => {
+            const body = JSON.stringify({ object: 'page', entry: [{ id: PAGE_ID, changes: [parent, second].map((id) => ({ field: 'feed', value: value(id) })) }] });
+            const signature = createHmac('sha256', COMMENT_SECRET).update(body).digest('hex');
+            const response = await fetch(SERVER + '/s/page-comments', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + signature }, body });
+            if (!response.ok || !(await response.json()).ok) throw new Error('Trial callback failed');
+          };
+          const comments = async () => (await gql(`{ pageComments(filter: { postKey: { eq: "${postKey}" } }) { edges { node { id commentKey replyState } } } }`)).pageComments.edges.map((e) => e.node);
+          let property, listing, post;
+          try {
+            property = (await gql(`mutation { createProperty(data: { name: "تجربة رد ${suffix}", propertyType: APARTMENT }) { id } }`)).createProperty.id;
+            listing = (await gql(`mutation { createListing(data: { name: "عرض تجربة ${suffix}", propertyId: "${property}", dealType: SALE, status: AVAILABLE,
+              askingPrice: { amountMicros: 1500000000000, currencyCode: "EGP" }, bottomPrice: { amountMicros: 999777000000, currencyCode: "EGP" },
+              lastConfirmedAt: "${new Date().toISOString()}" }) { id } }`)).createListing.id;
+            await gql(`mutation { updateListing(id: "${listing}", data: { limitedReplies: "on:${listing}:${property}:${randomUUID()}" }) { id } }`);
+            post = (await gql(`mutation { createPost(data: { name: "بوست تجربة ${suffix}", listingId: "${listing}", caption: "السعر المعلن: 1500000 جنيه", channel: FB_PAGE, status: PUBLISHED, externalPostId: "${postKey}" }) { id } }`)).createPost.id;
+            for (const id of [parent, second]) stand.trial.parents.set(id, { id, post: { id: postKey }, message: 'بكام؟', can_comment: true, paused: false, takeover: false, optedOut: false, replies: [] });
+            await notify();
+            const rows = await comments();
+            if (rows.length !== 2) throw new Error('Expected two trial questions');
+            const id = rows.find((q) => q.commentKey === parent).id;
+            const pending = rows.find((q) => q.commentKey === second).id;
+            await openToday(page);
+            const card = page.getByTestId('page-review-' + id).first();
+            await card.getByText('راجع الرد التجريبي').click();
+            await card.getByText(/السعر المطلوب مطابق/).waitFor();
+            if (!(await card.innerText()).includes(parent)) throw new Error('Missing exact nested parent');
+            const preview = await route('/connections/page-feed', { action: 'preview', id: pending });
+            if (!preview.revision || !preview.text || JSON.stringify(preview).includes('999777')) throw new Error('Missing or unsafe preview');
+            await shot(page, 'connections-review-price');
+            await card.getByText('اعتمد وجرّب الرد محليًا').click();
+            await card.getByText(/رقم الرد/).waitFor();
+            await notify();
+            await card.getByText('راجع الرد التجريبي').click();
+            await card.getByText(/رقم الرد/).waitFor();
+            const sent = stand.trial.delivered;
+            if (sent.length !== 1 || sent[0].parent.id !== parent || sent[0].message !== preview.text || stand.trial.access.posts !== 1 ||
+                (await comments()).find((q) => q.id === id)?.replyState !== 'sent:' + sent[0].id) throw new Error('Expected one persisted nested receipt');
+            await shot(page, 'connections-replayed');
+            await gql(`mutation { updateListing(id: "${listing}", data: { installmentYears: 3 }) { id } }`);
+            const stale = await route('/connections/page-feed', { action: 'deliver', id: pending, revision: preview.revision });
+            if (!stale.message?.includes('اتغيّرت') || stand.trial.access.posts !== 1) throw new Error('Changed terms did not invalidate preview');
+            await route('/connections/page-feed', { action: 'revoke', account: 'vivia' });
+            await openToday(page);
+            await page.getByTestId('trial-start-vivia').first().waitFor({ state: 'visible' });
+          } finally {
+            const ids = (await comments()).map((q) => q.id);
+            if (ids.length) await gql(`mutation { destroyPageComments(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
+            if (post) await gql(`mutation { destroyPosts(filter: { id: { eq: "${post}" } }) { id } }`);
+            if (listing) await gql(`mutation { deleteListings(filter: { id: { eq: "${listing}" } }) { id } }`);
+            if (property) await gql(`mutation { deleteProperties(filter: { id: { eq: "${property}" } }) { id } }`);
+          }
+        },
+      },
+      {
         // The AI card: a wrong key is refused with the provider's words and nothing is saved; the right key turns
         // the card متوصل at once, the form empties, and the variables hold the new address.
         name: 'connections-ai-connect',
@@ -358,11 +461,15 @@ export const group = {
   order: 188,
   steps: connectionsSteps,
   scope: [
+    { glob: '.claude/skills/verify/trial-provider.mjs', why: 'the local approval and delivery server' },
+    { glob: `${APP}/front-components/{page-review,trial-session}.tsx`, why: 'the consent and review actions' },
+    { glob: `${APP}/front-components/decisions.front-component.tsx`, why: 'review in Today' },
+    { glob: `${APP}/command-center/posts/page-question.ts`, why: 'the parent of each reply' },
     { glob: `${APP}/logic-functions/page-comments{,-verify}.logic-function.ts`, why: 'the public Facebook callback' },
     { glob: `${APP}/objects/page-comment.object.ts`, why: 'the private Page comment record' },
     { glob: `${APP}/realtor-line/whatsapp.ts`, why: 'the shared signature and challenge checks' },
     { glob: `${APP}/connections/**`, why: 'the account checks and their states' },
-    { glob: `${APP}/logic-functions/connections{,-ai,-page-feed}.logic-function.ts`, why: 'the الاتصالات routes' },
+    { glob: `${APP}/logic-functions/connections{,-ai,-page-feed,-daily}.logic-function.ts`, why: 'the الاتصالات routes' },
     { glob: `${APP}/front-components/connections.front-component.tsx`, why: 'the cards' },
     { glob: `${APP}/page-layouts/connections.page-layout.ts`, why: 'the page' },
     { glob: `${APP}/navigation-menu-items/connections.navigation-menu-item.ts`, why: 'its menu entry' },
