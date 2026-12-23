@@ -80,13 +80,8 @@ export const CurrencyFieldInput = () => {
     });
   };
 
-  const handleEscape = (newValue: string) => {
-    onEscape?.({
-      newValue: getNewCurrencyValue({
-        amountText: newValue,
-        currencyCode,
-      }),
-    });
+  const handleEscape = () => {
+    onEscape?.({ skipPersist: true });
   };
 
   const handleClickOutside = (
