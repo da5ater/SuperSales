@@ -7,7 +7,7 @@ import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { callRoute } from 'src/front-components/app-route';
 import { BUYER_CONTEXT_FRONT_COMPONENT } from 'src/ids';
 import { type Amount } from 'src/jobs/match';
-import { type BuyerContext, type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
+import { type BuyerContext, type ContextAnswer, type SaleChange } from 'src/logic-functions/buyer-context.logic-function';
 
 const source: Record<string, string> = {
   AD: 'إعلان', POST: 'بوست', GROUP: 'جروب', PAGE_DM: 'رسالة للصفحة', DIRECT_OUTREACH: 'احنا كلمناه', REFERRAL: 'ترشيح', SIGN: 'يافطة', DAD: 'بابا',
@@ -71,9 +71,11 @@ const RequestCard = ({ request }: { request: Request }) => {
   );
 };
 
-export const ContextView = ({ context, onSchedule }: { context: BuyerContext; onSchedule: () => void }) => {
+export const ContextView = ({ context, onSchedule, onChangeSale }: { context: BuyerContext; onSchedule: () => void; onChangeSale: (change: SaleChange) => void }) => {
   const { person, lastCall, requests, history, withSightings } = context;
   const linkedSeller = person.sellFirstLead;
+  const { sellFirstLeadId, moneyReadiness } = person;
+  const waiting = moneyReadiness === 'MUST_SELL_FIRST';
   const seller = SELLER_STAGES.find(([value]) => value === person.sellerStage)?.[1];
   const buyer = BUYER_STAGES.find(([value]) => value === person.buyerStage)?.[1];
   return (
@@ -83,8 +85,9 @@ export const ContextView = ({ context, onSchedule }: { context: BuyerContext; on
       {lastCall && <div>آخر تواصل · {date(lastCall.calledAt)} · {channel[lastCall.channel]} {lastCall.outcome && `· ${callResult[lastCall.outcome]}`}</div>}
       {person.followUpAt && <div>المتابعة الجاية · {date(person.followUpAt)}</div>}
       <div>الفلوس · {person.moneyReadiness === 'READY' ? 'جاهزة' : person.moneyReadiness === 'MUST_SELL_FIRST' ? 'لازم يبيع الأول' : 'مش معروفة'}</div>
-      {person.moneyReadiness === 'MUST_SELL_FIRST' && (
+      {(waiting || sellFirstLeadId) && (
         <div data-testid="buyer-sale">
+          {!waiting && <strong>لسه فيه بيعة مرتبطة بالمشتري. راجع الرابط قبل ما تفصله.</strong>}
           {linkedSeller ? (
             <button style={button} type="button" onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'person', objectRecordId: linkedSeller.id })}>
               افتح بيانات البائع · <bdi>{linkedSeller.name.firstName} {linkedSeller.name.lastName}</bdi>
@@ -95,6 +98,18 @@ export const ContextView = ({ context, onSchedule }: { context: BuyerContext; on
               {!person.followUpAt && context.canSchedule && <button style={button} type="button" onClick={onSchedule}>سجّل متابعة النهارده</button>}
             </>
           ) : <div>بيانات البائع مش متاحة</div>}
+          {sellFirstLeadId && context.canClear && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBlock: 8 }}>
+              <button style={button} type="button" onClick={() => onChangeSale({ sellerId: sellFirstLeadId, readiness: moneyReadiness, action: 'clear' })}>
+                افصل البيعة بس
+              </button>
+              {waiting && context.canMarkReady && (
+                <button style={button} type="button" onClick={() => onChangeSale({ sellerId: sellFirstLeadId, readiness: moneyReadiness, action: 'ready' })}>
+                  الفلوس جاهزة · افصل البيعة
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {requests.length > 0 && <strong>بيدوّر على إيه؟</strong>}
@@ -118,27 +133,37 @@ export const ContextView = ({ context, onSchedule }: { context: BuyerContext; on
   );
 };
 
+type PanelRequest = { scheduleSaleFollowUp?: boolean; saleChange?: SaleChange };
+
 const Customer = ({ recordId }: { recordId: string }) => {
   const [answer, setAnswer] = useState<ContextAnswer | null>(null);
-  const [request, setRequest] = useState({ scheduleSaleFollowUp: false });
+  const [request, setRequest] = useState<PanelRequest>({});
+  const pending = request.saleChange ? 'بفصل البيعة...' : request.scheduleSaleFollowUp ? 'بسجّل المتابعة...' : 'بحمّل...';
   useEffect(() => {
+    const reason = request.saleChange ? 'مقدرتش أتأكد من فصل البيعة. اضغط تحديث.'
+      : request.scheduleSaleFollowUp ? 'مقدرتش أتأكد من حفظ المتابعة. اضغط تحديث.' : 'مقدرتش أحمّل بيانات العميل والمطابقات';
     let cancelled = false;
     void callRoute<ContextAnswer>('/buyer-context', { recordId, ...request }).then(
       (result) => { if (!cancelled) setAnswer(result); },
-      () => { if (!cancelled) setAnswer({ ok: false, reason: request.scheduleSaleFollowUp ? 'مقدرتش أتأكد من حفظ المتابعة. اضغط تحديث.' : 'مقدرتش أحمّل بيانات العميل والمطابقات' }); },
+      () => { if (!cancelled) setAnswer({ ok: false, reason }); },
     );
     return () => { cancelled = true; };
   }, [recordId, request]);
-  const load = (scheduleSaleFollowUp: boolean) => {
+  const load = (next: PanelRequest) => {
     setAnswer(null);
-    setRequest({ scheduleSaleFollowUp });
+    setRequest(next);
   };
 
   return (
     <div dir="rtl" style={{ direction: 'rtl', padding: 12, fontSize: 14, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
       {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
-      {answer === null ? (request.scheduleSaleFollowUp ? 'بسجّل المتابعة...' : 'بحمّل...') : answer.ok ? <ContextView context={answer.context} onSchedule={() => load(true)} /> : <div role="alert">{answer.reason}</div>}
-      {answer && <button style={button} type="button" onClick={() => load(false)}>تحديث</button>}
+      {answer?.ok && request.saleChange && answer.context.person.sellFirstLeadId === null && (
+        <div role="status">اتفصلت البيعة. لو الرابط لسه ظاهر فوق، افتح الصفحة من جديد.</div>
+      )}
+      {answer === null ? <div role="status">{pending}</div> : answer.ok ? (
+        <ContextView context={answer.context} onSchedule={() => load({ scheduleSaleFollowUp: true })} onChangeSale={(saleChange) => load({ saleChange })} />
+      ) : <div role="alert">{answer.reason}</div>}
+      {answer && <button style={button} type="button" onClick={() => load({})}>تحديث</button>}
     </div>
   );
 };

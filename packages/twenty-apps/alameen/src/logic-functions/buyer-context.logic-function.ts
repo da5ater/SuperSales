@@ -33,7 +33,7 @@ type Proposal = {
 
 const NEEDS = [STANDARD.person.object, CALL.object, MATCH.object, WISH.object, WISH_AREA.object, AREA.object, LISTING.object, PROPERTY.object, PROPOSAL.object];
 
-const readContext = async (api: ReturnType<typeof createApi>, id: string, withSightings: boolean, showSale: boolean, canSchedule: boolean) => {
+const readContext = async (api: ReturnType<typeof createApi>, id: string, withSightings: boolean, showSale: boolean, actions: { canSchedule: boolean; canClear: boolean; canMarkReady: boolean }) => {
   const [person] = await api.readAll<Person>('people', `name { firstName lastName } buyerStage sellerStage leadSource followUpAt moneyReadiness
     ${showSale ? 'sellFirstLeadId sellFirstLead { id name { firstName lastName } }' : ''}`, `{ id: { eq: "${id}" } }`);
   if (!person) return null;
@@ -65,7 +65,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
   proposals.sort((a, b) => Date.parse(b.proposedAt) - Date.parse(a.proposedAt));
   return {
     person,
-    canSchedule,
+    ...actions,
     lastCall: calls.sort((a, b) => Date.parse(b.calledAt) - Date.parse(a.calledAt))[0] ?? null,
     history: proposals.flatMap<Proposal>(({ listingId, name, ...entry }) => {
       if (entry.listing) return [entry];
@@ -98,19 +98,36 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, withSi
 export type BuyerContext = NonNullable<Awaited<ReturnType<typeof readContext>>>;
 export type ContextAnswer = { ok: false; reason: string } | { ok: true; context: BuyerContext };
 
-const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFollowUp?: unknown }>): Promise<ContextAnswer> => {
+export type SaleChange = { sellerId: string; readiness: string | null; action: 'clear' | 'ready' };
+const isId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFollowUp?: unknown; saleChange?: SaleChange }>): Promise<ContextAnswer> => {
   const id = event.body?.recordId;
-  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+  if (!isId(id)) {
     return { ok: false, reason: 'اختار عميل' };
   }
   const api = createApi();
   const viewer = await readViewerAccess(api);
   const unavailable = { ok: false, reason: 'مش قادر أعرض بيانات العميل بالصلاحيات الحالية' } as const;
   if (!mayRead(viewer, NEEDS)) return unavailable;
+  if (!viewer.canReadField(STANDARD.person.object, PERSON_B60.moneyReadiness)) return unavailable;
   const showSale = viewer.canReadField(STANDARD.person.object, PERSON_B60.sellFirstLead);
-  const canSchedule = showSale && viewer.canReadField(STANDARD.person.object, PERSON_B60.moneyReadiness)
+  const canClear = showSale && viewer.canUpdateField(STANDARD.person.object, PERSON_B60.sellFirstLead);
+  const canMarkReady = canClear && viewer.canUpdateField(STANDARD.person.object, PERSON_B60.moneyReadiness);
+  const canSchedule = showSale
     && viewer.canReadField(STANDARD.person.object, PERSON.followUpAt) && viewer.canUpdateField(STANDARD.person.object, PERSON.followUpAt);
-  if (event.body?.scheduleSaleFollowUp === true) {
+  const change = event.body?.saleChange;
+  if (change !== undefined) {
+    if (!canClear || !isId(change?.sellerId) || event.body?.scheduleSaleFollowUp === true) return unavailable;
+    const { readiness, action, sellerId } = change;
+    if (readiness !== 'MUST_SELL_FIRST' && readiness !== 'READY' && readiness !== null) return unavailable;
+    if (action !== 'clear' && !(action === 'ready' && canMarkReady && readiness === 'MUST_SELL_FIRST')) return unavailable;
+    const guard = readiness === null ? 'is: NULL' : 'eq: ' + readiness;
+    const result = await api.gql<{ updatePeople: { id: string }[] }>(`mutation($id: UUID!, $seller: UUID!, $data: PersonUpdateInput!) {
+      updatePeople(filter: { id: { eq: $id } sellFirstLeadId: { eq: $seller } moneyReadiness: { ${guard} } }, data: $data) { id }
+    }`, { id, seller: sellerId, data: { sellFirstLeadId: null, ...(action === 'ready' && { moneyReadiness: 'READY' }) } });
+    if (result.updatePeople.length !== 1) return { ok: false, reason: 'الرابط أو حالة الفلوس اتغيّرت. اضغط تحديث وراجع البيانات.' };
+  } else if (event.body?.scheduleSaleFollowUp === true) {
     if (!canSchedule) return unavailable;
     await api.gql(`mutation($data: PersonUpdateInput!) {
       updatePeople(filter: { id: { eq: "${id}" } moneyReadiness: { eq: MUST_SELL_FIRST }
@@ -118,7 +135,7 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFol
     }`, { data: { followUpAt: new Date().toISOString() } });
   }
   const withSightings = viewer.canRead(SIGHTING.object) && viewer.canReadField(MATCH.object, MATCH.field.sighting);
-  const context = await readContext(api, id.toLowerCase(), withSightings, showSale, canSchedule);
+  const context = await readContext(api, id.toLowerCase(), withSightings, showSale, { canSchedule, canClear, canMarkReady });
   return context ? { ok: true, context } : unavailable;
 };
 

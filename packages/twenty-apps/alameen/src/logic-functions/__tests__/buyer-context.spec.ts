@@ -23,6 +23,7 @@ const data = vi.hoisted(() => ({
   rows: {} as Record<string, unknown[]>,
   gql: vi.fn(),
   writable: true,
+  locked: new Set<string>(),
   reads: [] as string[],
   hidden: new Set<string>(),
 }));
@@ -42,13 +43,13 @@ vi.mock('src/jobs/api', async (original) => ({
 }));
 vi.mock('src/roles/viewer', async (original) => ({
   ...(await original<typeof import('src/roles/viewer')>()),
-  readViewerAccess: async () => ({ canRead: (object: string) => !data.hidden.has(object), canReadField: (_: string, field: string) => !data.hidden.has(field), canUpdateField: () => data.writable }),
+  readViewerAccess: async () => ({ canRead: (object: string) => !data.hidden.has(object), canReadField: (_: string, field: string) => !data.hidden.has(field), canUpdateField: (_: string, field: string) => data.writable && !data.locked.has(field) }),
 }));
-const call = (recordId = buyer, scheduleSaleFollowUp = false) => route.config.handler({ body: { recordId, scheduleSaleFollowUp } } as Parameters<typeof route.config.handler>[0]) as Promise<ContextAnswer>;
+const call = (recordId = buyer, scheduleSaleFollowUp = false, saleChange?: unknown) => route.config.handler({ body: { recordId, scheduleSaleFollowUp, saleChange } } as Parameters<typeof route.config.handler>[0]) as Promise<ContextAnswer>;
 const view = async () => {
   const answer = await call();
   if (!answer.ok) throw new Error(answer.reason);
-  return { ...answer.context, html: renderToStaticMarkup(createElement(ContextView, { context: answer.context, onSchedule: vi.fn() })) };
+  return { ...answer.context, html: renderToStaticMarkup(createElement(ContextView, { context: answer.context, onSchedule: vi.fn(), onChangeSale: vi.fn() })) };
 };
 
 describe('customer tab', () => {
@@ -62,6 +63,7 @@ describe('customer tab', () => {
     data.writable = true;
     data.reads = [];
     data.hidden.clear();
+    data.locked.clear();
     const now = new Date().toISOString();
     const sighting = { seenAt: now, property, dealType: 'SALE', priceUnit: 'PER_M2', price: egpMoney(15000), posterId: null };
     const match = { wishId: 'flat', status: 'NEW' };
@@ -167,6 +169,67 @@ describe('customer tab', () => {
     const { html } = await view();
     expect(html).toContain('بيانات البائع مش متاحة');
     expect(html).not.toContain('سجّل متابعة');
+  });
+
+  const sellerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const change = { sellerId, readiness: 'MUST_SELL_FIRST', action: 'clear' };
+  const link = (moneyReadiness: string | null) => {
+    const person = { name, moneyReadiness, followUpAt: '2026-12-24T10:00:00Z', sellFirstLeadId: sellerId,
+      sellFirstLead: { id: sellerId, name: { firstName: 'عادل', lastName: 'عينة' } } };
+    data.rows.people = [person];
+    return person;
+  };
+
+  it.each(['clear', 'ready'])('guards %s by the displayed buyer, seller and readiness and retains the appointment', async (action) => {
+    const person = link(change.readiness);
+    const html = (await view()).html;
+    expect(html).toContain('افصل البيعة بس');
+    expect(html).toContain('الفلوس جاهزة · افصل البيعة');
+    data.gql.mockImplementation((_, variables) => {
+      data.rows.people = [{ ...person, ...variables.data, sellFirstLead: null }];
+      return { updatePeople: [{ id: buyer }] };
+    });
+    const patch = action === 'ready' ? { sellFirstLeadId: null, moneyReadiness: 'READY' } : { sellFirstLeadId: null };
+    expect(await call(buyer, false, { ...change, action })).toMatchObject({ context: { person: { ...person, ...patch, sellFirstLead: null } } });
+    expect(data.gql).toHaveBeenCalledTimes(1);
+    const [query, variables] = data.gql.mock.calls[0];
+    for (const guard of ['id: { eq: $id }', 'sellFirstLeadId: { eq: $seller }', 'moneyReadiness: { eq: MUST_SELL_FIRST }']) expect(query).toContain(guard);
+    expect(variables).toEqual({ id: buyer, seller: sellerId, data: patch });
+    expect((await view()).html).not.toContain('افصل البيعة');
+  });
+
+  it.each(['READY', null])('exposes a leftover link at %s and reports a concurrent edit', async (readiness) => {
+    link(readiness);
+    const { html } = await view();
+    expect(html).toContain('لسه فيه بيعة');
+    expect(html).toContain('عادل');
+    expect(html).toContain('افصل البيعة بس');
+    expect(html).not.toContain('الفلوس جاهزة · افصل البيعة');
+    data.gql.mockResolvedValue({ updatePeople: [] });
+    expect(await call(buyer, false, { ...change, readiness })).toMatchObject({ ok: false, reason: expect.stringContaining('اضغط تحديث') });
+    expect(data.gql.mock.calls[0][0]).toContain(readiness ? 'moneyReadiness: { eq: READY }' : 'moneyReadiness: { is: NULL }');
+  });
+
+  it('rejects malformed, mixed and unauthorized actions before writing', async () => {
+    link(change.readiness);
+    for (const invalid of [null, {}, { ...change, action: 'delete' }, { ...change, readiness: 'bad' }, { ...change, sellerId: 'bad' }]) {
+      expect(await call(buyer, false, invalid)).toMatchObject({ ok: false });
+    }
+    expect(await call(buyer, true, change)).toMatchObject({ ok: false });
+    data.locked.add(PERSON_B60.moneyReadiness);
+    expect((await view()).html).not.toContain('الفلوس جاهزة · افصل البيعة');
+    expect(await call(buyer, false, { ...change, action: 'ready' })).toMatchObject({ ok: false });
+    data.locked.clear();
+    data.locked.add(PERSON_B60.sellFirstLead);
+    expect((await view()).html).not.toContain('افصل البيعة');
+    expect(await call(buyer, false, change)).toMatchObject({ ok: false });
+    data.locked.clear();
+    for (const field of [PERSON_B60.moneyReadiness, PERSON_B60.sellFirstLead]) {
+      data.hidden.clear();
+      data.hidden.add(field);
+      expect(await call(buyer, false, change)).toMatchObject({ ok: false });
+    }
+    expect(data.gql).not.toHaveBeenCalled();
   });
 
   it('uses a single guarded appointment and reads back the winning date', async () => {
