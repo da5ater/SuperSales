@@ -242,7 +242,7 @@ export const noteMarkdown = (input: {
   const hiddenLine = (field: string) => `- ${label(field)}: كانت مختلفة (القيمة مش ظاهرة للكل، شوفها في نسخته القديمة)`;
   const show = (value: unknown) => isolate(typeof value === 'string' && input.names?.has(value) ? input.names.get(value)! : describeValue(value));
   const lines = [
-    `اتدمج هنا ${who} لأن ليهم نفس رقم التليفون (${input.keys.map(isolate).join('، ')}). نسخته القديمة في سلة المحذوفات 14 يوم بس، وكل اللي كان عنده هنا أو في الملاحظة دي.`,
+    `اتدمج هنا ${who} بعد تأكيد إنهم نفس الشخص (${input.keys.map(isolate).join('، ')}). نسخته القديمة في سلة المحذوفات 14 يوم بس، وكل اللي كان عنده هنا أو في الملاحظة دي.`,
   ];
   const kept = input.conflicts.filter((c) => !c.replaced);
   const replaced = input.conflicts.filter((c) => c.replaced);
@@ -270,7 +270,7 @@ export const failWhenNothingMerged = (summary: MergeSummary) => {
 export type MergeSummary = {
   clusters: number;
   merged: number;
-  skipped: { ids: string[]; keys: string[]; reason: 'too-big' | 'settling' }[];
+  skipped: { ids: string[]; keys: string[]; reason: 'too-big' | 'settling' | 'unverified' }[];
   failed: { keeperId: string; duplicateIds: string[]; error: string }[];
   unread: string[];
   written: number;
@@ -296,7 +296,7 @@ type Context = {
 };
 
 // The updatedAt guard of one record: the millisecond it was read at (it may be stored finer).
-const guardOn = (updatedAt: string) => {
+export const guardOn = (updatedAt: string) => {
   const read = new Date(updatedAt);
   return `and: [{ updatedAt: { gte: "${read.toISOString()}" } }, { updatedAt: { lt: "${new Date(read.getTime() + 1).toISOString()}" } }]`;
 };
@@ -525,6 +525,7 @@ export const runPersonMerge = async (
   api: Api,
   { now, since, maxClusters, budgetMs }: { now: Date; since: Date | null; maxClusters: number; budgetMs: number },
   run: Run = NO_RUN,
+  verified: readonly { keeperId: string; duplicateId: string; keeperVersion: string; duplicateVersion: string }[] = [],
 ): Promise<MergeSummary> => {
   const started = Date.now();
   run.step('بدور على الأرقام المكررة');
@@ -549,11 +550,15 @@ export const runPersonMerge = async (
     unread,
   };
 
-  const light =
-    since === null ? await api.readAll<Light>('people', LIGHT) : await recentCandidates(api, since, maxClusters * (MAX_CLUSTER + 1));
-  const ids = clusters(light).flatMap((c) => c.members.map((m) => m.id));
+  const manual = verified.length === 1 && maxClusters === 1;
+  const light = manual
+    ? await api.readWhereIn<Light>('people', LIGHT, 'id', [verified[0].keeperId, verified[0].duplicateId])
+    : since === null ? await api.readAll<Light>('people', LIGHT) : await recentCandidates(api, since, maxClusters * (MAX_CLUSTER + 1));
+  const groups = clusters(light);
+  const ids = groups.flatMap((c) => c.members.map((m) => m.id));
+  const approvedIds = new Set(verified.flatMap((pair) => [pair.keeperId, pair.duplicateId]));
   const selection = ['id createdAt updatedAt', PHONES, 'emails { primaryEmail additionalEmails }', ...fields.map((f) => f.select), ...selfFields.map((r) => r.joinColumn)];
-  const rows = await api.readWhereIn<Record<string, unknown>>('people', [...new Set(selection)].join(' '), 'id', ids);
+  const rows = await api.readWhereIn<Record<string, unknown>>('people', [...new Set(selection)].join(' '), 'id', ids.filter((id) => approvedIds.has(id)));
   const people = new Map<string, Full>(
     rows.map((raw) => [
       raw.id as string,
@@ -571,6 +576,11 @@ export const runPersonMerge = async (
 
   const { plans, skipped } = planMerges([...people.values()].sort(byAge), { skip: COMPUTED_BY_JOBS, kinds });
   const summarySkipped: MergeSummary['skipped'] = [...skipped];
+  for (const { members, keys } of groups) {
+    if (!members.some(({ id }) => approvedIds.has(id))) {
+      summarySkipped.push({ ids: members.map(({ id }) => id), keys, reason: 'unverified' });
+    }
+  }
   const failed: MergeSummary['failed'] = [];
   const settledBefore = now.getTime() - SETTLE_MINUTES * 60_000;
   let merged = 0;
@@ -582,7 +592,14 @@ export const runPersonMerge = async (
     if (stopped) break;
     run.step(`بدمج ${index + 1} من ${plans.length}`, (index / plans.length) * 100);
     const members = [plan.keeperId, ...plan.duplicateIds];
-    if (members.some((id) => Date.parse(people.get(id)!.updatedAt) > settledBefore)) {
+    const approved = plan.duplicateIds.length === 1 && verified.some((pair) =>
+      pair.keeperId === plan.keeperId && pair.duplicateId === plan.duplicateIds[0] &&
+      pair.keeperVersion === people.get(pair.keeperId)?.updatedAt && pair.duplicateVersion === people.get(pair.duplicateId)?.updatedAt);
+    if (!approved) {
+      summarySkipped.push({ ids: members, keys: plan.keys, reason: 'unverified' });
+      continue;
+    }
+    if (!manual && members.some((id) => Date.parse(people.get(id)!.updatedAt) > settledBefore)) {
       summarySkipped.push({ ids: members, keys: plan.keys, reason: 'settling' });
       continue;
     }
@@ -594,10 +611,10 @@ export const runPersonMerge = async (
     }
   }
   stopped ||= run.stopRequested;
-  const swept = Date.now() - started > budgetMs || stopped ? 0 : await sweep(ctx, failed);
+  const swept = manual || Date.now() - started > budgetMs || stopped ? 0 : await sweep(ctx, failed);
 
   return {
-    clusters: plans.length,
+    clusters: groups.length,
     merged,
     skipped: summarySkipped,
     failed,

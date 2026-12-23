@@ -298,8 +298,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const nightly = () => runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 });
-const recent = () => runPersonMerge(createApi(), { now: NOW, since: new Date(NOW.getTime() - 15 * 60_000), maxClusters: 20, budgetMs: 60_000 });
+const approvals = () => {
+  const rows = [...tables.people.values()].filter((p) => !p.deletedAt);
+  return rows.flatMap((keeper) => rows.map((duplicate) => ({
+    keeperId: keeper.id, duplicateId: duplicate.id,
+    keeperVersion: String(keeper.updatedAt), duplicateVersion: String(duplicate.updatedAt),
+  })));
+};
+const nightly = () => runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 }, undefined, approvals());
+const recent = () => runPersonMerge(createApi(), { now: NOW, since: new Date(NOW.getTime() - 15 * 60_000), maxClusters: 20, budgetMs: 60_000 }, undefined, approvals());
 
 // The two sample people of the verify step: A made first (UI, phone typed nationally), B later with +20.
 const sample = () => {
@@ -346,6 +353,24 @@ const noteOf = (_duplicateId: string) => {
 };
 
 describe('runPersonMerge', () => {
+  it.each([null, new Date('2025-01-01')])('leaves shared lines alone without verification (since %s)', async (since) => {
+    sample();
+    const before = state();
+    const result = await runPersonMerge(createApi(), { now: NOW, since, maxClusters: 20, budgetMs: 60_000 });
+    expect(result).toMatchObject({ merged: 0, written: 0, skipped: [{ reason: 'unverified' }] });
+    expect(state()).toEqual(before);
+  });
+
+  it('rejects stale approval before moving any links', async () => {
+    sample();
+    const verified = approvals();
+    tables.people.get(D)!.updatedAt = tick();
+    const before = state();
+    const result = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 1, budgetMs: 60_000 }, undefined, verified);
+    expect(result).toMatchObject({ merged: 0, written: 0, skipped: [{ reason: 'unverified' }] });
+    expect(state()).toEqual(before);
+  });
+
   it('merges two people on one phone: references moved, keeper filled, note and event, duplicate trashed', async () => {
     sample();
     const summary = await nightly();
@@ -450,14 +475,14 @@ describe('runPersonMerge', () => {
     expect(tables.people.get(D)!.deletedAt).toBeTruthy();
   });
 
-  it("does not trip a duplicate's guard with the run's own moves", async () => {
+  it("never extends a verified pair to a third relative", async () => {
     sample();
     const D2 = 'e0000000-0000-4000-8000-00000000000e';
     addPerson(D2, '2026-08-01T00:00:00.000Z', { phones: phones('1099990071'), referredById: D });
-    const summary = await nightly();
-    expect(summary.failed).toEqual([]);
-    expect(tables.people.get(D2)).toMatchObject({ mergedIntoId: K, referredById: K });
-    expect(tables.people.get(D2)!.deletedAt).toBeTruthy();
+    const verified = approvals().filter((pair) => pair.keeperId === K && pair.duplicateId === D);
+    const summary = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 1, budgetMs: 60_000 }, undefined, verified);
+    expect(summary.merged).toBe(1);
+    expect(tables.people.get(D2)).toMatchObject({ mergedIntoId: null, referredById: K, deletedAt: null });
   });
 
   it('keeps a value the patch replaced in the Note when the run is killed right after the keeper patch', async () => {
@@ -537,7 +562,7 @@ describe('runPersonMerge', () => {
     let steps = 0;
     const run: Run = { step: () => void steps++, get stopRequested() { return steps >= 2; }, throwIfStopped: () => {} };
 
-    const summary = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 }, run);
+    const summary = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 }, run, approvals());
 
     expect(summary).toMatchObject({ merged: 0, stopped: true, failed: [{ keeperId: P, duplicateIds: [Q], error: expect.stringMatching(/refused/) }] });
     expect(tables.people.get(D)!.deletedAt).toBeNull();
