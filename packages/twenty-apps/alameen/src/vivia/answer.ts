@@ -40,15 +40,16 @@ export const approved = (row: Candidate, listing: Listing, propertyId: unknown, 
   return row.answer === answer ? { question: prompts[proof.topic], answer } : null;
 };
 
-export type Command = { op: 'read' | 'ask' | 'accept' | 'resolve' | 'approve' | 'withdraw' | 'conflict' | 'expire';
-  id?: string; version?: string; words?: string; conversation?: string; source?: Approval['source'];
+export type Command = { op: 'read' | 'record' | 'ask' | 'accept' | 'resolve' | 'approve' | 'withdraw' | 'conflict' | 'expire';
+  viewingId?: string; resolution?: string; id?: string; version?: string; words?: string; conversation?: string; source?: Approval['source'];
   evidence?: string; decision?: Approval['decision']; propertyId?: string; revision?: string | null };
 
 export type Board = {
-  reply: string; pendingId: string; propertyId: string; to: string; person: string | null;
+  buyers: { id: string; name: string; buyerId: string }[];
+  pendingToken: string; reply: string; pendingId: string; propertyId: string; to: string; person: string | null;
   rows: {
     id: string; version: string; topic?: Topic; question: string; answer: string; origin: string;
     publicAnswer?: string; evidence?: string; at?: string; status: string;
-    waiters: { conversation: string; label: string; person?: string; words: string[]; owner: string; resolvedAt?: string; resolution?: string }[];
+    waiters: { conversation: string; label: string; viewingId?: string; sources: string[]; person?: string; words: string[]; owner: string; resolvedAt?: string; resolution?: string }[];
   }[];
 };

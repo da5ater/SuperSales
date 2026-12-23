@@ -60,7 +60,7 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
         {entry.module === 'vivia' && entry.type === 'listing.notReady' ? (
           <button type="button" style={{ ...styles.button, textAlign: 'right' }} disabled={busy}
             data-testid={`decision-repair-${entry.recordId}`} onClick={() => setRepairing((open) => !open)}>
-            {repairing ? 'اقفل المراجعة' : `راجع الناقص · ${entry.detail}`}
+            {repairing ? 'اقفل المراجعة' : <><span>راجع الناقص</span> · {entry.detail}</>}
           </button>
         ) : entry.detail ? <span style={{ ...styles.muted, overflowWrap: 'anywhere' }}><bdi>{entry.detail}</bdi></span> : null}
       </div>

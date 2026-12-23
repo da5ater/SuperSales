@@ -17,7 +17,7 @@ export default defineLogicFunction({
     const viewer = await readViewerAccess(api);
     if (event.body?.action === 'questions') {
       const { currentUser } = await api.metadata<{ currentUser: { firstName: string; lastName: string } }>('{ currentUser { firstName lastName } }');
-      return questionReview(api, viewer, userWorkspaceIdOfToken(process.env.TWENTY_APP_ACCESS_TOKEN), event.body.listingId, event.body.value, new Date(), [currentUser.firstName, currentUser.lastName].join(' ').trim());
+      return questionReview(api, viewer, userWorkspaceIdOfToken(process.env.TWENTY_APP_ACCESS_TOKEN), event.body.listingId, event.body.value, () => new Date(), [currentUser.firstName, currentUser.lastName].join(' ').trim());
     }
     return repairListing(api, viewer, event.body ?? {}, new Date());
   },

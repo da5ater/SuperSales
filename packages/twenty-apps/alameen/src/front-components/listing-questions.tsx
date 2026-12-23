@@ -16,6 +16,8 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
   const [board, setBoard] = useState<Board>();
   const [conversation, choose] = useState('أ');
   const [words, setWords] = useState(prompts.floor);
+  const [selected, select] = useState('');
+  const [note, setNote] = useState({ key: '', resolution: '', evidence: '' });
   const [review, setReview] = useState('');
   const [source, setSource] = useState<'owner' | 'document'>('document');
   const [evidence, setEvidence] = useState('');
@@ -34,6 +36,7 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
       });
       if ('error' in result) { setError(result.error); setBoard(undefined); }
       else setBoard(result);
+      setNote({ key: '', resolution: '', evidence: '' });
       setReview('');
       setEvidence('');
     } catch {
@@ -69,9 +72,19 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
           onInput={(e) => setWords(readSerializedValue(e) ?? '')} /></label>
         <button type="button" style={button} disabled={locked || !words.trim()} onClick={() => void send({ op: 'ask', conversation, words })}>اسأل فيفيا</button>
       </div>
+      {!!board.buyers?.length && <div style={row}>
+        <strong>متابعة مكتب من معاينة تمت · مفيش إرسال</strong>
+        {board.buyers.map((buyer) => <button key={buyer.id} type="button" style={button} disabled={locked}
+          aria-pressed={selected === buyer.id} onClick={() => select(buyer.id)}>{selected === buyer.id ? '✓ ' : ''}{buyer.name}</button>)}
+        {board.buyers.some((b) => b.id === selected) && <>
+          <button type="button" style={button} onClick={() => void open('viewing', selected)}>افتح المعاينة</button>
+          <button type="button" style={button} disabled={locked || !words.trim()}
+            onClick={() => void send({ op: 'record', words, viewingId: selected })}>سجل متابعة داخلية</button>
+        </>}
+      </div>}
       {board.reply && <div role="status">{board.reply}
         {question && <button type="button" style={button} disabled={locked}
-          onClick={() => void send({ op: 'accept', id: question.id, version: question.version, conversation })}>آه، اتأكد لي</button>}
+          onClick={() => void send({ op: 'accept', id: question.id, version: board.pendingToken, conversation })}>آه، اتأكد لي</button>}
       </div>}
       <div style={row}>
         <span>لو الإجابة ناقصة، راجع {board.to} · من غير تواصل تلقائي</span>
@@ -91,7 +104,18 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
             <span>{w.label} · {w.words.join(' / ')}</span>
             {w.person && <button type="button" style={button} onClick={() => void open('person', w.person!)}>صاحب السؤال</button>}
             {w.owner && <strong>{w.resolvedAt ? '✓ تمت المتابعة · ' + w.resolution : 'متابعة مفتوحة'} · المسؤول {w.owner}</strong>}
-            {w.owner && !w.resolvedAt && <button type="button" style={button} disabled={locked}
+            {w.viewingId && <button type="button" style={button} onClick={() => void open('viewing', w.viewingId!)}>مصدر المتابعة</button>}
+            {w.person && !w.viewingId && <span>مرجع الرسالة · {w.sources.join(' / ')}</span>}
+            {w.owner && !w.resolvedAt && (!q.topic || w.viewingId) && <div style={row}>
+              <button type="button" style={button} disabled={locked} onClick={() => setNote({ key: q.id + w.conversation, resolution: '', evidence: '' })}>سجل إجابة داخلية</button>
+              {note.key === q.id + w.conversation && <>
+                <label>الإجابة المؤكدة <input value={note.resolution} readOnly={locked} onInput={(e) => setNote({ ...note, resolution: readSerializedValue(e) ?? '' })} /></label>
+                <label>مصدر التأكيد <input value={note.evidence} readOnly={locked} onInput={(e) => setNote({ ...note, evidence: readSerializedValue(e) ?? '' })} /></label>
+                <button type="button" style={button} disabled={locked || !note.resolution.trim() || note.evidence.trim().length < 4}
+                  onClick={() => void send({ ...target, op: 'resolve', conversation: w.conversation, evidence: note.evidence, resolution: note.resolution })}>اقفل المتابعة من غير نشر</button>
+              </>}
+            </div>}
+            {w.owner && !w.resolvedAt && q.topic && !w.viewingId && <button type="button" style={button} disabled={locked}
               onClick={() => void send({ ...target, op: 'resolve', conversation: w.conversation })}>اقفل بإجابة مؤكدة</button>}
           </div>)}
           {choices && <div style={row}>

@@ -1,18 +1,20 @@
 import { randomUUID } from 'node:crypto';
 
-import { LISTING, LISTING_B9, LISTING_QUESTION as Q, MEDIA, OPS_SWITCH, PROPERTY, uid } from 'src/ids';
+import { LISTING, LISTING_B9, LISTING_QUESTION as Q, MEDIA, OPS_SWITCH, PROPERTY, VIEWING, uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
+import { STANDARD } from 'src/make-it-ours/state';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { type Board, type Command, type Approval, approvalWindow, approved, answers, prompts, type Topic, topicOf } from 'src/vivia/answer';
 import { type InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'gql' | 'updateByValue' | 'createMany'>;
-type Listing = { id: string; propertyId: string; limitedReplies: string; ownerId?: string; sourcedById?: string;
+type Buyer = { id: string; listingId: string; propertyId: string; buyerId: string; name: string; status: string };
+type Listing = { buyers: Buyer[]; id: string; propertyId: string; limitedReplies: string; ownerId?: string; sourcedById?: string;
   status: string; lastConfirmedAt: string; installmentYears: number | null };
 type Question = { id: string; listingId: string; question: string; answer: string; askedById?: string;
   updatedAt: string; reviewState: string; answerApproval: string };
 type Inbound = { channel: string; conversationId: string; personId: string; messageId: string; policy: () => Promise<InboundPolicy> };
-type Waiter = { conversation: string; label: string; person?: string; sources: string[]; ownerName?: string; words: string[]; owner?: string; acceptedAt?: string; resolvedAt?: string; resolution?: string };
+type Waiter = { token: string; viewingId?: string; evidence?: string; conversation: string; label: string; person?: string; sources: string[]; ownerName?: string; words: string[]; owner?: string; acceptedAt?: string; resolvedAt?: string; resolution?: string };
 type Review = { revision: string; waiters: Waiter[]; evidence?: string; reviewer?: string; at?: string;
   status?: 'approved' | 'withdrawn' | 'conflict' | 'expired' };
 const state = (q: Question): Review => q.reviewState ? JSON.parse(q.reviewState) : { revision: '', waiters: [] };
@@ -30,7 +32,8 @@ const fact = (topic: Topic, facts: NonNullable<Awaited<ReturnType<typeof limited
   return matches.length === 1 && typeof matches[0].answer === 'string' ? matches[0].answer : null;
 };
 
-const board = (listing: Listing, rows: Question[], actor: string, now: Date, reply = '', pendingId = '') => ({
+const board = (listing: Listing, rows: Question[], actor: string, now: Date, reply = '', pendingId = '', pendingToken = '') => ({
+  buyers: listing.buyers.map(({ id, name, buyerId }) => ({ id, name, buyerId })), pendingToken,
   reply, pendingId, propertyId: listing.propertyId,
   to: listing.ownerId ? 'المالك' : listing.sourcedById ? 'مصدر العرض' : 'مسؤول المكتب',
   person: listing.ownerId || listing.sourcedById || null,
@@ -45,20 +48,23 @@ const board = (listing: Listing, rows: Question[], actor: string, now: Date, rep
       status: publicAnswer ? 'معتمد للعميل' : review.status === 'withdrawn' ? 'مسحوب' : review.status === 'conflict' ? 'تعارض · مستني مراجعة'
         : review.status === 'expired' || (review.at && Date.parse(review.at) + approvalWindow <= +now) ? 'انتهت الصلاحية'
         : q.answer ? 'إجابة غير موثقة' : 'مستني إجابة',
-      waiters: review.waiters.map(({ conversation, label, person, words, owner, ownerName, resolvedAt, resolution }) =>
-        ({ conversation, label, person, words, owner: owner ? ownerName || (owner === actor ? 'أنا' : 'زميل المكتب') : '', resolvedAt, resolution })),
+      waiters: review.waiters.map(({ conversation, label, viewingId, sources, person, words, owner, ownerName, resolvedAt, resolution }) =>
+        ({ conversation, label, viewingId, sources, person, words, owner: owner ? ownerName || (owner === actor ? 'أنا' : 'زميل المكتب') : '', resolvedAt, resolution })),
     };
   }),
 });
 
 
-async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, id: unknown, input: unknown, now: Date, actorName: string, inbound?: Inbound): Promise<Board | { error: string }> {
+async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, id: unknown, input: unknown, clock: () => Date, actorName: string, inbound?: Inbound, retries = 2): Promise<Board | { error: string }> {
   if (!actor || !mayRead(viewer, [LISTING.object, Q.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) ||
       ![Q.field.listing, Q.field.question, Q.field.askedBy, Q.field.answer, Q.field.reviewState, Q.field.answerApproval].every((f) => viewer.canReadField(Q.object, f)) ||
       ![LISTING_B9.limitedReplies, LISTING.field.property, LISTING.field.installmentYears].every((f) => viewer.canReadField(LISTING.object, f)) ||
       !viewer.canUpdateField(Q.object, Q.field.reviewState)) return { error: 'معندكش صلاحية لمراجعة الأسئلة.' };
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || !input || typeof input !== 'object') return invalid;
   const cmd = input as Command;
+  const retry = (): Promise<Board | { error: string }> => retries && ['ask', 'accept', 'record'].includes(cmd.op)
+    ? runReview(api, viewer, actor, id, input, clock, actorName, inbound, retries - 1) : Promise.resolve(changed);
+  if (!viewer.canRead(STANDARD.person.object)) return invalid;
   const links = ['owner', 'sourcedBy'] as const;
   const fields = links.filter((key) => viewer.canReadField(LISTING.object, LISTING.field[key])).map((key) => key + 'Id');
   const [listing] = await api.readAll<Listing>('listings', 'id propertyId limitedReplies status lastConfirmedAt installmentYears ' + fields.join(' '), `{ id: { eq: "${id}" } }`);
@@ -66,13 +72,22 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
   const read = async () => (await api.readAll<Question>('listingQuestions', 'id listingId question answer askedById updatedAt answerApproval reviewState',
     `{ listingId: { eq: "${id}" } }`)).filter((q) => q.listingId === id);
   const rows = await read();
+  const canReadBuyers = mayRead(viewer, [VIEWING.object, STANDARD.person.object]) &&
+    [VIEWING.field.name, VIEWING.field.buyer, VIEWING.field.property, VIEWING.field.listing, VIEWING.field.status].every((f) => viewer.canReadField(VIEWING.object, f));
+  listing.buyers = !inbound && canReadBuyers ? (await api.readAll<Buyer>('viewings', 'id name buyerId propertyId listingId status',
+    `{ listingId: { eq: "${id}" }, status: { eq: DONE } }`)).filter((v) =>
+    v.listingId === id && v.status === 'DONE' && !!v.buyerId && !!listing.propertyId && v.propertyId === listing.propertyId) : [];
+  const now = clock();
+  const manual = cmd.op === 'record';
+  const buyer = manual && listing.buyers.find((v) => v.id === cmd.viewingId);
+  if (manual && !buyer) return invalid;
   if (cmd.op === 'read') return board(listing, rows, actor, now);
   if (!inbound && cmd.propertyId !== listing.propertyId) return changed;
   const words = cmd.words;
-  const asking = cmd.op === 'ask';
+  const asking = manual || cmd.op === 'ask';
   if (asking && (typeof words !== 'string' || !words.trim() || words.length > 1000)) return invalid;
   const asked = asking && words ? topicOf(words) : undefined;
-  const key = asked ?? words?.trim().replace(/\s+/g, ' ');
+  const key = asked ?? (typeof words === 'string' ? words : '').trim().replace(/\s+/g, ' ');
   const candidateId = uid(`listing-question.${id}.${key}`);
   const matches = rows.filter((q) => asked ? topicOf(q.question) === asked : q.id === (asking ? candidateId : cmd.id));
   if (matches.length > 1) return { error: 'فيه أسئلة مكررة. راجع التعارض الأول.' };
@@ -83,37 +98,53 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
   const data: Record<string, unknown> = {};
   let reply = '';
   let pendingId = '';
+  let pendingToken = '';
   const questionId = row?.id ?? candidateId;
   if (asking || cmd.op === 'accept' || cmd.op === 'resolve') {
-    if (!inbound && cmd.op !== 'resolve' && !['أ', 'ب', 'ج'].includes(cmd.conversation ?? '')) return invalid;
-    const conversation = inbound ? uid(JSON.stringify([inbound.channel, inbound.conversationId, inbound.personId]))
+    if (!manual && !inbound && cmd.op !== 'resolve' && !['أ', 'ب', 'ج'].includes(cmd.conversation ?? '')) return invalid;
+    const conversation = buyer ? uid(JSON.stringify(['office', id, buyer.buyerId])) : inbound ? uid(JSON.stringify([inbound.channel, inbound.conversationId, inbound.personId]))
       : cmd.op === 'resolve' ? cmd.conversation : uid(JSON.stringify(['demo', id, actor, cmd.conversation]));
     if (!conversation || !viewer.canReadField(PROPERTY.object, PROPERTY.field.rooms)) return invalid;
-    const facts = await limitedReplyFacts(api, id, inbound?.policy ?? { viewer, revision: cmd.revision ?? null }, () => now);
-    if (!facts) return unavailable;
-    const known = topic ? fact(topic, facts) : null;
-    if (known && asking) return board(listing, rows, actor, now, known);
     const waiter = review.waiters.find((w) => w.conversation === conversation);
-    if (asking && words) {
-      const source = inbound?.messageId ?? questionId;
-      if (!waiter) review.waiters.push({ conversation, words: [words], sources: [source],
-        label: inbound ? 'محادثة ' + inbound.conversationId : 'تجربة ' + cmd.conversation, person: inbound?.personId });
+    if (buyer) {
+      if (!words) return invalid;
+      if (!waiter) review.waiters.push({ token: randomUUID(), conversation, person: buyer.buyerId, viewingId: buyer.id,
+        label: buyer.name, sources: [buyer.id], words: [words], owner: actor, ownerName: actorName, acceptedAt: now.toISOString() });
       else {
         if (!waiter.words.includes(words)) waiter.words.push(words);
-        if (!waiter.sources.includes(source)) waiter.sources.push(source);
+        if (!waiter.sources.includes(buyer.id)) waiter.sources.push(buyer.id);
+        if (waiter.resolvedAt) Object.assign(waiter, { resolvedAt: undefined, resolution: undefined, owner: actor, ownerName: actorName, acceptedAt: now.toISOString() });
       }
-      pendingId = questionId;
-      reply = (topic === 'floor' ? 'الدور لسه مش متأكد عندي.' : 'لسه معنديش إجابة مؤكدة.') + ' تحب أتأكد لك، ولا نتكلم فيه وقت المعاينة؟';
-    } else if (!waiter) return invalid;
-    else if (cmd.op === 'accept') {
-      if (known) return changed;
-      if (!waiter.owner || waiter.resolvedAt) {
-        if (cmd.version !== version(row)) return changed;
-        Object.assign(waiter, { owner: actor, ownerName: actorName, acceptedAt: now.toISOString(), resolvedAt: undefined, resolution: undefined });
-      }
+    } else if (cmd.op === 'resolve' && (!topic || waiter?.viewingId)) {
+      if (!waiter?.owner || waiter.resolvedAt || cmd.version !== version(row) ||
+          typeof cmd.resolution !== 'string' || !cmd.resolution.trim() || cmd.resolution.length > 500 ||
+          typeof cmd.evidence !== 'string' || cmd.evidence.trim().length < 4 || cmd.evidence.length > 500) return invalid;
+      Object.assign(waiter, { token: randomUUID(), resolvedAt: now.toISOString(), resolution: cmd.resolution.trim(), evidence: cmd.evidence.trim() });
     } else {
-      if (!known || !waiter.owner || waiter.resolvedAt || cmd.version !== version(row)) return { error: 'ثبّت الإجابة الأول، وبعدها اقفل المتابعة.' };
-      Object.assign(waiter, { resolvedAt: now.toISOString(), resolution: known });
+      const facts = await limitedReplyFacts(api, id, inbound?.policy ?? { viewer, revision: cmd.revision ?? null }, clock);
+      if (!facts) return unavailable;
+      const known = topic ? fact(topic, facts) : null;
+      if (known && asking) return board(listing, rows, actor, now, known);
+      if (asking && words) {
+        const source = inbound?.messageId ?? questionId;
+        pendingToken = waiter?.token || randomUUID();
+        if (!waiter) review.waiters.push({ token: pendingToken, conversation, words: [words], sources: [source],
+          label: inbound ? 'محادثة ' + inbound.conversationId : 'تجربة ' + cmd.conversation, person: inbound?.personId });
+        else {
+          if (!waiter.words.includes(words)) waiter.words.push(words);
+          if (!waiter.sources.includes(source)) waiter.sources.push(source);
+        }
+        pendingId = questionId;
+        reply = (topic === 'floor' ? 'الدور لسه مش متأكد عندي.' : 'لسه معنديش إجابة مؤكدة.') + ' تحب أتأكد لك، ولا نتكلم فيه وقت المعاينة؟';
+      } else if (!waiter) return invalid;
+      else if (cmd.op === 'accept') {
+        if (known || !waiter.token || cmd.version !== waiter.token) return changed;
+        if (waiter.owner && !waiter.resolvedAt) return board(listing, rows, actor, clock());
+        Object.assign(waiter, { owner: actor, ownerName: actorName, acceptedAt: now.toISOString(), resolvedAt: undefined, resolution: undefined });
+      } else {
+        if (!known || !waiter.owner || waiter.resolvedAt || cmd.version !== version(row)) return { error: 'ثبّت الإجابة الأول، وبعدها اقفل المتابعة.' };
+        Object.assign(waiter, { token: randomUUID(), resolvedAt: now.toISOString(), resolution: known });
+      }
     }
   } else {
     if (cmd.version !== version(row) || !viewer.canUpdateField(Q.object, Q.field.answerApproval) || !viewer.canUpdateField(Q.object, Q.field.answer)) return changed;
@@ -143,27 +174,27 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
       await api.createMany('ListingQuestion', 'ListingQuestions', [{ id: questionId, listingId: id, name: topic ? prompts[topic] : 'سؤال للمراجعة', question: words, askedAt: now.toISOString(), ...data }]);
     } catch {
       if (!(await read()).some((q) => q.id === questionId)) throw new Error('Question could not be saved');
-      return changed;
+      return retry();
     }
   } else {
     const revision = row.reviewState ? 'eq: ' + JSON.stringify(row.reviewState) : 'is: NULL';
     const guard = `listingId: { eq: "${id}" } updatedAt: { eq: "${row.updatedAt}" } and: [{ reviewState: { ${revision} } }]`;
-    if (await api.updateByValue('ListingQuestion', 'ListingQuestions', [{ id: row.id, value: data }], (value) => value, guard) !== 1) return changed;
+    if (await api.updateByValue('ListingQuestion', 'ListingQuestions', [{ id: row.id, value: data }], (value) => value, guard) !== 1) return retry();
   }
-  return board(listing, await read(), actor, now, reply, pendingId);
+  return board(listing, await read(), actor, clock(), reply, pendingId, pendingToken);
 }
 
-export const questionReview = (api: Api, viewer: ViewerAccess, actor: string | null, id: unknown, input: unknown, now: Date, actorName: string) =>
-  runReview(api, viewer, actor, id, input, now, actorName);
+export const questionReview = (api: Api, viewer: ViewerAccess, actor: string | null, id: unknown, input: unknown, clock: () => Date, actorName: string) =>
+  runReview(api, viewer, actor, id, input, clock, actorName);
 
 // Only a trusted direct-channel adapter supplies identity and the live policy. The signed-in
 // simulator never accepts an inbound envelope, and this boundary never returns the office board.
 export async function inboundQuestion(api: Api, viewer: ViewerAccess, owner: { id: string; name: string },
-  listingId: string, source: Inbound, command: { op: 'ask'; words: string } | { op: 'accept'; id: string; version: string }, now: Date) {
+  listingId: string, source: Inbound, command: { op: 'ask'; words: string } | { op: 'accept'; id: string; version: string }, clock: () => Date = () => new Date()) {
   if (![source.channel, source.conversationId, source.personId, source.messageId, owner.id, owner.name].every((value) => value?.trim())) return null;
   if (command.op !== 'ask' && command.op !== 'accept') return null;
-  const result = await runReview(api, viewer, owner.id, listingId, command, now, owner.name, source);
+  const result = await runReview(api, viewer, owner.id, listingId, command, clock, owner.name, source);
   if ('error' in result) return null;
   const pending = result.rows.find((q) => q.id === result.pendingId);
-  return { reply: result.reply, pending: pending && { id: pending.id, version: pending.version } };
+  return { reply: result.reply, pending: pending && { id: pending.id, version: result.pendingToken } };
 }

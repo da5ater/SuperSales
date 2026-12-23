@@ -34,6 +34,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
   const [data, setData] = useState<Checklist | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [gap, setGap] = useState<Gap | null>(null);
+  const [returnTo, setReturnTo] = useState<ReadinessItem | null>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('');
@@ -199,11 +200,11 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         const amount = active ? parseFact('rooms', gap.text) : null;
         return (
           <div key={gapKey} style={row}>
-            <button type="button" style={button} disabled={busy || !!draft} aria-expanded={active}
-              onClick={() => active ? setGap(null) : void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey)}>
+            <button type="button" key={returnTo === gapKey ? "return" : "open"} autoFocus={returnTo === gapKey} style={button} disabled={busy || !!draft} aria-expanded={active}
+              onClick={() => { setReturnTo(null); if (active) setGap(null); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); }}>
               {active ? 'إقفل' : '○'} {label}{needsProperty ? ' · اربط العقار الأول' : ''}
             </button>
-            {active && <div style={{ ...row, flexBasis: '100%' }} onKeyDown={(event) => { if (event.key === 'Escape') setGap(null); }}>
+            {active && <div style={{ ...row, flexBasis: '100%' }} onKeyDown={(event) => { if (event.key === 'Escape' && !busy) { setReturnTo(gapKey); setGap(null); } }}>
               {media && <>
                 <span>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>
                 <button type="button" style={button} disabled={busy} onClick={() => void request('prepareMedia', undefined, gapKey)}>

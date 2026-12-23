@@ -22,8 +22,9 @@ function fixture() {
     id: 'a1a00000-0000-4000-8000-00001200000' + (i + 1), question: (key === 'gas' ? prompts.gas : prompts.terms) + ' (عينة)',
     answer: i === 0 ? 'أيوه، عداد غاز متركب' : null, listingId: id, updatedAt: now.toISOString(),
   }));
+  const viewings = [{ id: 'visit', name: 'هالة', listingId: id, propertyId, buyerId: 'hala', status: 'DONE' }];
   const api: Parameters<typeof questionReview>[0] = {
-    readAll: async <T>(table: string) => structuredClone(table === 'listings' ? [listing] : table === 'listingQuestions' ? rows : []) as T[],
+    readAll: async <T>(table: string) => structuredClone(table === 'listings' ? [listing] : table === 'listingQuestions' ? rows : table === 'viewings' ? viewings : []) as T[],
     gql: async <T>() => structuredClone({ listing, medias: { edges: [] }, listingQuestions: { edges: rows.map((node) => ({ node })) } }) as T,
     createMany: async (singular, plural, values) => {
       expect([singular, plural]).toEqual(['ListingQuestion', 'ListingQuestions']);
@@ -41,16 +42,16 @@ function fixture() {
     },
   };
   const run = async (cmd: Command, at = now) => {
-    const result = await questionReview(api, viewer, owner.id, id, { revision, propertyId, conversation: 'أ', ...cmd }, at, owner.name);
+    const result = await questionReview(api, viewer, owner.id, id, { revision, propertyId, conversation: 'أ', ...cmd }, () => at, owner.name);
     if ('error' in result) throw new Error(result.error);
     return result;
   };
   const ask = (words: string) => run({ op: 'ask', words });
   const inbound = (key: string, cmd: Parameters<typeof inboundQuestion>[5], hold: Partial<InboundPolicy> = {}) =>
     inboundQuestion(api, viewer, owner, id, { channel: 'test', conversationId: key, personId: 'person-' + key,
-      messageId: 'message-' + key, policy: async () => ({ ...policy, ...hold }) }, cmd, now);
+      messageId: 'message-' + key, policy: async () => ({ ...policy, ...hold }) }, cmd, () => now);
   const context = (at = now) => buildViviaContext({ listing, property, media: [], posts: [], questions: rows }, at);
-  return { api, property, listing, rows, run, ask, inbound, context };
+  return { api, property, listing, rows, run, ask, inbound, context, viewings };
 }
 
 const target = (q: Board['rows'][number]) => ({ id: q.id, version: q.version });
@@ -87,6 +88,40 @@ describe('listing questions', () => {
     property.floor = 0;
     expect((await run(resolve)).rows[2].waiters.map((w) => w.resolution)).toEqual(['الشقة أرضي.', undefined, undefined]);
     expect((await inbound('third', { op: 'ask', words: prompts.floor }))?.reply).toBe('الشقة أرضي.');
+  });
+
+  it('accepts the first request after a later buyer and does not rewrite a repeated acceptance', async () => {
+    const { inbound, rows, api } = fixture();
+    const first = await inbound('first', { op: 'ask', words: prompts.floor });
+    await inbound('second', { op: 'ask', words: prompts.floor });
+    const accept = { op: 'accept', ...first!.pending! } as const;
+    const update = api.updateByValue;
+    let calls = 0;
+    api.updateByValue = (...args) => ++calls === 1 ? Promise.resolve(0) : update(...args);
+    expect(await inbound('first', accept)).toBeTruthy();
+    const snapshot = rows[2].reviewState;
+    expect(await inbound('first', accept)).toBeTruthy();
+    expect(rows[2].reviewState).toBe(snapshot);
+    expect(calls).toBe(2);
+  });
+
+  it('records a real office follow-up only against a completed viewing on this listing, with private resolution', async () => {
+    const { run, viewings, rows, context, listing } = fixture();
+    listing.limitedReplies = 'off';
+    const cmd = { op: 'record', words: 'ينفع قطط؟', viewingId: 'visit' } as const;
+    viewings[0].listingId = 'other';
+    await expect(run(cmd)).rejects.toThrow();
+    viewings[0].listingId = id;
+    await run(cmd);
+    const row = (await run(cmd)).rows[2];
+    expect(row.waiters).toHaveLength(1);
+    expect(row.waiters[0]).toMatchObject({ owner: owner.name, person: 'hala', viewingId: 'visit' });
+    const close = { ...target(row), op: 'resolve', conversation: row.waiters[0].conversation, resolution: 'مسموح حسب العقد' } as const;
+    await expect(run(close)).rejects.toThrow();
+    await run({ ...close, evidence: 'بند ٣ في العقد' });
+    expect((await run({ op: 'read' })).rows[2].waiters[0].resolution).toBe(close.resolution);
+    expect(rows[2].reviewState).toContain('بند ٣');
+    expect(context().questions).toEqual([]);
   });
 
   it('retains unfamiliar wording, deduplicates retries and cannot promote arbitrary text', async () => {
@@ -134,9 +169,21 @@ describe('listing questions', () => {
     expect(rows).toHaveLength(2);
   });
 
+  it('samples the clock after policy and data reads when a term expires in flight', async () => {
+    const { api, run } = fixture();
+    const question = (await run({ op: 'read' })).rows[1];
+    await run({ ...target(question), ...approve });
+    let current = now;
+    const response = await inboundQuestion(api, viewer, owner, id, {
+      channel: 'test', personId: 'buyer', conversationId: 'thread', messageId: 'message',
+      policy: async () => { current = new Date(+now + approvalWindow); return policy; },
+    }, { op: 'ask', words: prompts.terms }, () => current);
+    expect(response?.reply).toContain('لسه معنديش إجابة مؤكدة');
+  });
+
   it('rejects non-operators, forged conversations, stale facts and revoked grants', async () => {
     const { api, run, listing, ask } = fixture();
-    expect(await questionReview(api, NO_ACCESS, owner.id, id, { op: 'read' }, now, owner.name)).toHaveProperty('error');
+    expect(await questionReview(api, NO_ACCESS, owner.id, id, { op: 'read' }, () => now, owner.name)).toHaveProperty('error');
     await expect(run({ op: 'ask', conversation: 'first', words: prompts.size })).rejects.toThrow();
     listing.lastConfirmedAt = '2001-01-01';
     await expect(ask(prompts.size)).rejects.toThrow();
