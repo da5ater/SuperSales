@@ -8,7 +8,7 @@ import { asciiDigits, phoneEntries, phoneCandidates, phoneKey, phoneKeys, type P
 import { STANDARD } from 'src/make-it-ours/state';
 import { readViewerAccess } from 'src/roles/viewer';
 
-type Person = { updatedAt: string; id: string; name: { firstName?: string | null; lastName?: string | null } | null; phones: Phones };
+type Person = { mergedIntoId?: string | null; updatedAt: string; id: string; name: { firstName?: string | null; lastName?: string | null } | null; phones: Phones };
 export type Caller = { id: string; name: string; ending: string | null };
 export type CallerAnswer = { ok: true; matches: Caller[]; revision?: string; savedId?: string } | { ok: false; reason: string };
 
@@ -24,7 +24,7 @@ type Body = Record<string, unknown>;
 type Api = ReturnType<typeof createApi>;
 const stale = { ok: false, reason: 'البيانات اتغيّرت. ابحث تاني قبل الحفظ.' } as const;
 const validName = (name: string) => /^\p{L}[\p{L}\p{M} '’().-]*\p{L}\)?$/u.test(name) && name.length <= 100;
-const phoneOf = (value: string) => /^\+?[\d ().-]+$/.test(asciiDigits(value)) ? phoneKey({ number: value }) : null;
+const phoneOf = (value: string) => value.length <= 100 && /^\+?[\d ().-]+$/.test(asciiDigits(value)) ? phoneKey({ number: value }) : null;
 
 const changePhones = async (api: Api, person: Person, phones: Phones) => {
   const result = await api.gql<{ updatePeople: { id: string }[] }>(
@@ -38,7 +38,8 @@ const save = async (api: Api, body: Body, key: string | null, matched: Person[],
   if (body.revision !== revision || body.confirmed !== true) return stale;
   if (body.action === 'merge') {
     const [keeper, duplicate] = [body.keeperId, body.duplicateId].map((id) => matched.find((row) => row.id === id));
-    if (!key || !keeper || !duplicate || keeper.id === duplicate.id) return stale;
+    if (!key || !keeper || !duplicate || keeper.id === duplicate.id || keeper.mergedIntoId ||
+      (duplicate.mergedIntoId && duplicate.mergedIntoId !== keeper.id)) return stale;
     const summary = await runPersonMerge(api, { now: new Date(), since: null, maxClusters: 1, budgetMs: 90_000 }, undefined, [{
       keeperId: keeper.id, duplicateId: duplicate.id, keeperVersion: keeper.updatedAt, duplicateVersion: duplicate.updatedAt,
     }]);
@@ -46,7 +47,7 @@ const save = async (api: Api, body: Body, key: string | null, matched: Person[],
   }
   if (body.action === 'add') {
     const person = matched.find((row) => row.id === body.personId);
-    const second = typeof body.phone === 'string' && body.phone.length <= 100 ? phoneOf(body.phone) : null;
+    const second = typeof body.phone === 'string' ? phoneOf(body.phone) : null;
     if (!person || !second?.startsWith('+20')) return { ok: false, reason: 'اكتب رقم مصري كامل.' };
     const owners = await api.readAll<{ id: string; phones: Phones }>('people',
       'id phones { primaryPhoneNumber primaryPhoneCallingCode additionalPhones }',
@@ -102,17 +103,18 @@ const handler = async (event: RoutePayload<Body>): Promise<CallerAnswer> => {
   if (!viewer.canRead(STANDARD.person.object)) return { ok: false, reason: 'مش مسموح لك تشوف سجل الناس.' };
 
   const body = event.body ?? {};
-  const editing = body.review === true || body.action !== undefined;
-  if (body.action !== undefined && (!viewer.canUpdate(STANDARD.person.object) ||
-    (body.action === 'merge' && !viewer.canSoftDelete?.(STANDARD.person.object)))) {
+  const mergeReview = body.action === 'merge' || (body.action === undefined && body.review === 'merge');
+  const editing = mergeReview || body.review === true || body.action !== undefined;
+  if ((mergeReview || body.action !== undefined) && (!viewer.canUpdate(STANDARD.person.object) ||
+    (mergeReview && !viewer.canSoftDelete?.(STANDARD.person.object)))) {
     return { ok: false, reason: 'مش مسموح لك تعدّل الملفات دي.' };
   }
   try {
     const people = await api.readAll<Person>(
       'people',
-      editing ? 'id updatedAt name { firstName lastName } phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }'
+      editing ? 'id updatedAt mergedIntoId name { firstName lastName } phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }'
         : 'id name { firstName lastName } phones { primaryPhoneNumber primaryPhoneCallingCode additionalPhones }',
-      `{ deletedAt: { is: NULL }, mergedIntoId: { is: NULL }, or: [${candidates(query, key).join(', ')}] }`,
+      `{ deletedAt: { is: NULL }, ${mergeReview ? '' : 'mergedIntoId: { is: NULL }, '}or: [${candidates(query, key).join(', ')}] }`,
     );
     const matches: Caller[] = [];
     const matched: Person[] = [];
@@ -125,7 +127,7 @@ const handler = async (event: RoutePayload<Body>): Promise<CallerAnswer> => {
     }
     if (matches.length > 20) return { ok: false, reason: 'فيه أكتر من ٢٠ نتيجة. اكتب الاسم بالكامل أو رقم التليفون.' };
     if (!editing) return { ok: true, matches };
-    const revision = uid(JSON.stringify([key ?? query, matched.map((row) => [row.id, row.updatedAt]).sort()]));
+    const revision = uid(JSON.stringify([mergeReview, key ?? query, matched.map((row) => [row.id, row.updatedAt]).sort()]));
     if (body.action === undefined) return { ok: true, matches, revision };
     return await save(api, body, key, matched, matches, revision);
   } catch {

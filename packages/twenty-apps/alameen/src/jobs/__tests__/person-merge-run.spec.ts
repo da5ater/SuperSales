@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import callerLookup, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
 import { uid } from 'src/ids';
 import { createApi, MAX_ROWS } from 'src/jobs/api';
 import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, noteMarkdown, runPersonMerge } from 'src/jobs/person-merge-run';
 import { type Run } from 'src/running/track';
+
+vi.mock('src/roles/viewer', () => ({ readViewerAccess: async () => ({ canRead: () => true, canUpdate: () => true, canSoftDelete: () => true }) }));
 
 const NOW = new Date('2026-12-13T12:00:00.000Z');
 
@@ -507,6 +510,29 @@ describe('runPersonMerge', () => {
     expect(summary.failed).toEqual([]);
     expect(summary.merged).toBe(1);
     expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it('recovers a marked but live duplicate only through a fresh review with its original keeper', async () => {
+    sample();
+    const lookup = (body: Record<string, unknown>) =>
+      callerLookup.config.handler({ body: { query: '01099990071', ...body } } as Parameters<typeof callerLookup.config.handler>[0]) as Promise<CallerAnswer>;
+    const review = async () => {
+      const answer = await lookup({ review: 'merge' });
+      if (!answer.ok || !answer.revision) throw new Error('Missing merge review');
+      return answer.revision;
+    };
+    const merge = { action: 'merge', keeperId: K, duplicateId: D, confirmed: true, revision: await review() };
+    hooks.push({ match: (q) => q.includes('deletePeople('), failBefore: true });
+    expect(await lookup(merge)).toMatchObject({ ok: false });
+    expect(tables.people.get(D)).toMatchObject({ mergedIntoId: K, deletedAt: null });
+    expect(await lookup({})).toMatchObject({ matches: [{ id: K }] });
+    expect(await lookup(merge)).toMatchObject({ ok: false });
+    tables.people.get(C)!.phones = phones('1099990071');
+    const revision = await review();
+    expect(await lookup({ ...merge, keeperId: C, revision })).toMatchObject({ ok: false });
+    expect(await lookup({ ...merge, revision })).toMatchObject({ savedId: K });
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+    expect(tables.calls.get('call-d')!.personId).toBe(K);
   });
 
   it('leaves a duplicate edited between its mergedInto and its trash live', async () => {

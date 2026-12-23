@@ -2,9 +2,9 @@
 
 Both scheduled jobs report shared phones and repair links to previously merged records. Neither job authorizes
 a merge. A verified pair requires a signed-in operator with update and soft-delete rights. In the authenticated
-caller lookup, request review with the shared number and review=true. After independent identity verification,
+caller lookup, request review with the shared number and review=merge. After independent identity verification,
 submit action=merge with that query, the returned revision, confirmed=true, the older keeperId and the exact
-duplicateId. A changed revision requires another review. This maintenance operation is separate from answering a call.
+duplicateId. A changed revision requires another review. If the final trash operation failed, repeat this review for the same pair. Only merge review can see an unfinished duplicate, and it cannot redirect it to another keeper. This maintenance operation is separate from answering a call.
 
 The oldest person stays (the keeper). It takes what it lacks from the others: an empty field is filled from the
 oldest duplicate that has it, phones, emails, lists and links are unioned, a yes (true) wins over a no, and سمسار

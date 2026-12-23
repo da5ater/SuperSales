@@ -161,7 +161,9 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
           }
         }
         const query = '+20' + PHONE.a;
-        const review = await route('/caller-lookup', { query, review: true });
+        const denied = await route('/caller-lookup', { query, review: 'merge' }, 'agent');
+        if (denied.ok !== false) throw new Error('A salesperson could review a destructive merge');
+        const review = await route('/caller-lookup', { query, review: 'merge' });
         if (!review.revision || review.matches.length !== 2) throw new Error('Expected two masked callers');
         const approved = await route('/caller-lookup', {
           query, action: 'merge', confirmed: true, revision: review.revision, keeperId: ids.a, duplicateId: ids.b,

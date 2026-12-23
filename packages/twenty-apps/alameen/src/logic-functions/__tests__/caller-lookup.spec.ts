@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import ownerCalled from 'src/logic-functions/owner-called.logic-function';
 import route, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
 
 const { readAll, canRead, canUpdate, gql } = vi.hoisted(() => ({ readAll: vi.fn(), canRead: vi.fn(), canUpdate: vi.fn(), gql: vi.fn() }));
@@ -135,6 +136,14 @@ describe('incoming caller', () => {
     expect(gql.mock.calls[1][1]).toMatchObject({ id: 'b', data: { phones: { primaryPhoneNumber: '1099990014', additionalPhones: [] } } });
     gql.mockResolvedValue({ updatePeople: [] });
     expect(await write('01099990015', request)).toMatchObject({ ok: false, reason: expect.stringContaining('الملف القديم') });
+  });
+
+  it('does not attach a listing to a relative or former owner through quick-add', async () => {
+    for (const phone of ['01099990014', '01099990015']) {
+      const body = { action: 'save', ownerName: 'ابن عينة', phone, propertyType: 'APARTMENT', dealType: 'SALE' };
+      expect(await ownerCalled.config.handler({ body } as Parameters<typeof ownerCalled.config.handler>[0])).toMatchObject({ ok: false });
+    }
+    expect(gql).not.toHaveBeenCalled();
   });
 
   it('refuses stale, unconfirmed and unauthorized writes', async () => {

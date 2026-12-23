@@ -14,7 +14,7 @@ import { readViewerAccess } from 'src/roles/viewer';
 
 type Api = ReturnType<typeof createApi>;
 type Body = Record<string, unknown> & { action?: unknown };
-type Found = { id: string; sellerStage: string | null; lostReason: string | null; phones: Phones };
+type Found = { id: string; name: { firstName?: string; lastName?: string } | null; sellerStage: string | null; lostReason: string | null; phones: Phones };
 
 const PERSON_OBJECT = STANDARD.person.object;
 const NOT_ALLOWED = { ok: false, reason: 'مش مسموحلك تسجّل مالك وعقار وعرض' } as const;
@@ -29,7 +29,7 @@ const findOwners = async (api: Api, key: string) => {
   const or = phoneCandidates(key);
   const people = await api.readAll<Found>(
     'people',
-    'id sellerStage lostReason phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }',
+    'id name { firstName lastName } sellerStage lostReason phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }',
     `{ deletedAt: { is: NULL }, mergedIntoId: { is: NULL }, or: [${or.join(', ')}] }`,
   );
   return people.filter((person) => phoneKeys(person.phones).includes(key));
@@ -64,6 +64,11 @@ const handler = async (event: RoutePayload<Body>) => {
     const owners = await findOwners(api, phoneKey({ number: input.phone }) as string);
     if (owners.length > 1) return { ok: false, reason: 'الرقم مشترك. اتأكد من المالك وافتح ملفه من «مين بيتصل؟».' };
     const existing = owners[0] ?? null;
+    const storedName = [existing?.name?.firstName, existing?.name?.lastName].filter(Boolean).join(' ');
+    const normalize = (name: string) => name.trim().replace(/\s+/g, ' ').normalize('NFC').toLowerCase();
+    if (existing && normalize(storedName) !== normalize(input.ownerName)) {
+      return { ok: false, reason: 'الرقم باسم مختلف. اتأكد من صاحبه من «مين بيتصل؟» قبل تسجيل العرض.' };
+    }
     const areaName = input.areaId ? ((await api.readAll<{ id: string; name: string | null }>('areas', 'id name', `{ id: { eq: ${JSON.stringify(input.areaId)} } }`))[0]?.name ?? null) : null;
     if (input.areaId && areaName === null) return { ok: false, reason: 'المنطقة مش موجودة' };
     const plan = planOwnerCalled(input, existing && { id: existing.id, sellerStage: existing.sellerStage, lostReason: existing.lostReason }, areaName);
