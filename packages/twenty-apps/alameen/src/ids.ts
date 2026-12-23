@@ -481,6 +481,7 @@ export const LISTING_B9 = {
   media: uid('listing.media'),
   posts: uid('listing.posts'),
   questions: uid('listing.questions'),
+  limitedReplies: uid('listing.limitedReplies'),
   viviaReady: uid('listing.viviaReady'),
   viviaMissing: uid('listing.viviaMissing'),
   viviaProgress: uid('listing.viviaProgress'),

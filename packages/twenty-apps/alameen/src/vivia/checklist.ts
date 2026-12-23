@@ -2,8 +2,8 @@ import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
 
 export type Fact = 'floor' | 'rooms';
 export type Property = { id: string; floor: number | null; rooms: number | null };
-export type Listing = { id: string; propertyId: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
-export type Checklist = Listing & { property: Property | null; editable: Fact[] };
+export type Listing = { id: string; propertyId: string | null; limitedReplies: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
+export type Checklist = Listing & { property: Property | null; editable: Fact[]; canManageReplies: boolean; repliesEnabled: boolean };
 export type RepairResult =
   | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'savedRelinked' | 'savedUnchecked' }
   | { ok: true; checklist: Checklist; saved: boolean; checked: boolean };

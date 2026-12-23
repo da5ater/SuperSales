@@ -110,3 +110,36 @@ describe('listing repair', () => {
     expect(property.floor).toBe(0);
   });
 });
+
+describe('limited reply permission', () => {
+  const enable = { listingId, action: 'enableReplies', propertyId, prior: null };
+
+  it('changes only this permission, rotates on revoke even while paused and rejects stale enables', async () => {
+    const { run, listing, writes, switches } = fixture();
+    const result = await run(enable);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.checklist.repliesEnabled).toBe(true);
+    const revision = result.checklist.limitedReplies;
+    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `limitedReplies: { is: NULL } propertyId: { eq: "${propertyId}" }`]]);
+    switches.push({ id: switchId('vivia', 'vivia'), off: true });
+    const revoke = await run({ listingId, action: 'revokeReplies', prior: revision });
+    if (!revoke.ok) throw new Error(revoke.reason);
+    expect(revoke.checklist.repliesEnabled).toBe(false);
+    expect(revoke.checklist.limitedReplies).toMatch(/^off:/);
+    expect(await run(enable)).toEqual({ ok: false, reason: 'changed' });
+    expect(await run({ ...enable, prior: revoke.checklist.limitedReplies })).toEqual({ ok: false, reason: 'paused' });
+    expect(writes).toHaveLength(2);
+    expect(listing).toMatchObject({ viviaReady: false, viviaMissing: [], viviaProgress: null });
+  });
+
+  it('rejects access loss, a different property and a lost compare-and-set', async () => {
+    const { api, run, writes } = fixture();
+    for (const viewer of [NO_ACCESS, { ...operator, canUpdateField: () => false }]) {
+      expect(await repairListing(api, viewer, enable, now)).toEqual({ ok: false, reason: 'access' });
+    }
+    expect(await run({ ...enable, propertyId: listingId })).toEqual({ ok: false, reason: 'changed' });
+    api.updateByValue = async () => 0;
+    expect(await run(enable)).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toEqual([]);
+  });
+});

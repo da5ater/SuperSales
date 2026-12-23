@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
+
 import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
+import { repliesEnabled } from 'src/vivia/limited-replies';
 import { runReadiness } from 'src/jobs/readiness-run';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { offSwitch } from 'src/running/track';
@@ -14,18 +17,26 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const facts: Fact[] = ['floor', 'rooms'];
 
 const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<Checklist | null> => {
-  const [listing] = await api.readAll<Listing>('listings', 'id propertyId viviaReady viviaMissing viviaProgress', `{ id: { eq: "${listingId}" } }`);
+  const canReadReplies = viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies);
+  const fields = 'id propertyId viviaReady viviaMissing viviaProgress' + (canReadReplies ? ' limitedReplies' : '');
+  const [listing] = await api.readAll<Listing>('listings', fields, `{ id: { eq: "${listingId}" } }`);
   if (!listing) return null;
   const [property] = listing.propertyId
     ? await api.readAll<Property>('properties', 'id floor rooms', `{ id: { eq: "${listing.propertyId}" } }`)
     : [];
   const editable = facts.filter((field) => viewer.canUpdateField(PROPERTY.object, PROPERTY.field[field]));
-  return { ...listing, property: property ?? null, editable };
+  return {
+    ...listing, property: property ?? null, editable,
+    limitedReplies: canReadReplies ? listing.limitedReplies ?? null : null,
+    repliesEnabled: canReadReplies && repliesEnabled(listing),
+    canManageReplies: canReadReplies && viewer.canUpdateField(LISTING.object, LISTING_B9.limitedReplies),
+  };
 };
 
 export const repairListing = async (api: Api, viewer: ViewerAccess, request: RepairRequest, now: Date): Promise<RepairResult> => {
   const { listingId, action, field, value, prior } = request;
-  if (typeof listingId !== 'string' || !uuid.test(listingId) || (action !== 'read' && action !== 'check' && action !== 'save')) {
+  const permission = action === 'enableReplies' || action === 'revokeReplies';
+  if (typeof listingId !== 'string' || !uuid.test(listingId) || (!permission && action !== 'read' && action !== 'check' && action !== 'save')) {
     return { ok: false, reason: 'invalid' };
   }
   if (!mayRead(viewer, [LISTING.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) ||
@@ -35,6 +46,23 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
   const before = await read(api, listingId, viewer);
   if (!before) return { ok: false, reason: 'changed' };
   if (action === 'read') return { ok: true, checklist: before, saved: false, checked: false };
+  if (permission) {
+    if (!before.canManageReplies) return { ok: false, reason: 'access' };
+    const enable = action === 'enableReplies';
+    if (prior !== before.limitedReplies || (enable ? before.repliesEnabled : !before.limitedReplies?.startsWith('on:'))) return { ok: false, reason: 'changed' };
+    if (enable && (!before.property || before.propertyId !== request.propertyId)) return { ok: false, reason: 'changed' };
+    if (enable && await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { ok: false, reason: 'paused' };
+
+    // Rotate on revoke too. An old enable from another tab must never match the initial state again.
+    const value = enable ? `on:${before.id}:${before.propertyId}:${randomUUID()}` : `off:${randomUUID()}`;
+    const revision = prior === null ? 'is: NULL' : `eq: ${JSON.stringify(prior)}`;
+    const guard = `limitedReplies: { ${revision} }` + (enable ? ` propertyId: { eq: "${before.propertyId}" }` : '');
+    const count = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value }], (limitedReplies) => ({ limitedReplies }), guard);
+    if (count !== 1) return { ok: false, reason: 'changed' };
+    const checklist = await read(api, listingId, viewer);
+    if (checklist?.limitedReplies !== value || checklist.repliesEnabled !== enable) return { ok: false, reason: 'changed' };
+    return { ok: true, checklist, saved: false, checked: false };
+  }
   if (![LISTING_B9.viviaReady, LISTING_B9.viviaMissing, LISTING_B9.viviaProgress].every((id) => viewer.canUpdateField(LISTING.object, id))) {
     return { ok: false, reason: 'access' };
   }

@@ -39,20 +39,22 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
 
-  const request = async (action: 'read' | 'check' | 'save', edit?: Draft) => {
+  const request = async (action: 'read' | 'check' | 'save' | 'enableReplies' | 'revokeReplies', edit?: Draft) => {
     const value = edit && parseFact(edit.field, edit.text);
     if (edit && value === undefined) {
       setFailed(true);
       setMessage(edit.field === 'floor' ? 'اكتب رقم دور صحيح من ٠ وطالع.' : 'اكتب عدد أوض صحيح من ١ وطالع.');
       return;
     }
-    if (action === 'save') onSaving?.(true);
+    const permission = action === 'enableReplies' || action === 'revokeReplies';
+    if (permission || action === 'save') onSaving?.(true);
     setBusy(true);
     setFailed(false);
-    setMessage(action === 'save' ? 'بحفظ وبراجع…' : 'براجع العرض…');
+    setMessage(permission ? 'بحفظ اختيارك…' : action === 'save' ? 'بحفظ وبراجع…' : 'براجع العرض…');
     try {
       const result = await callRoute<RepairResult>('/listing-repair', {
         listingId, action,
+        ...(permission && { prior: data?.limitedReplies, propertyId: data?.propertyId }),
         ...(edit && { propertyId: data?.property?.id, field: edit.field, prior: data?.property?.[edit.field], value }),
       });
       if (!result.ok) {
@@ -71,11 +73,20 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
       }
       setDraft(null);
       setData(result.checklist);
+      if (permission) {
+        setMessage(result.checklist.repliesEnabled ? '✓ الردود المحدودة شغّالة.' : '✓ اتلغى الإذن.');
+        return;
+      }
       const saved = result.saved ? '✓ اتحفظ على العقار. ' : '';
       setMessage(saved + (action === 'read' ? '' : result.checked ? 'المراجعة تمت.' : 'محتاج مراجعة تانية.'));
       if (action !== 'read') refresh?.();
     } catch {
       setFailed(true);
+      if (permission) {
+        setData(null);
+        setMessage('مقدرتش أتأكد من الإذن. حمّل العرض تاني.');
+        return;
+      }
       const failure = action === 'save' ? 'مقدرتش أتأكد من الحفظ. راجع تاني.' : 'المراجعة فشلت. حاول تاني.';
       if (action === 'save' && onWarning) {
         onWarning(failure);
@@ -84,7 +95,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         setMessage(failure);
       }
     } finally {
-      if (action === 'save') onSaving?.(false);
+      if (permission || action === 'save') onSaving?.(false);
       setBusy(false);
     }
   };
@@ -106,9 +117,20 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
       <div style={row}>
         <strong>تقدم فيفيا</strong>
         {data && <bdi dir="ltr">{progressText(data.viviaProgress, missing, data.viviaReady)}</bdi>}
-        <button type="button" style={button} disabled={busy || (!!draft && !failed)} onClick={() => void request('check')}>راجع تاني</button>
+        <button type="button" style={button} disabled={busy || (!!draft && !failed)} onClick={() => void request(data ? 'check' : 'read')}>راجع تاني</button>
         <span role={failed ? 'alert' : 'status'}>{message}</span>
       </div>
+      {data?.canManageReplies && (
+        <div style={row}>
+          <strong>{data.repliesEnabled ? '✓ الردود المحدودة مفعّلة' : 'الردود المحدودة مقفولة'}</strong>
+          <span>للعرض ده بس، فيفيا ترد على اللي بيسأل بالمعلومات العامة المؤكدة بس. من غير ما تبدأ تواصل أو تغيّر التقدم.</span>
+          {data.limitedReplies?.startsWith('on:') ? (
+            <button type="button" style={button} disabled={busy || !!draft} onClick={() => void request('revokeReplies')}>إلغاء الردود المحدودة</button>
+          ) : (
+            <button type="button" style={button} disabled={busy || !!draft || !property} onClick={() => void request('enableReplies')}>كمّل بردود محدودة</button>
+          )}
+        </div>
+      )}
       {property && data && (['floor', 'rooms'] as const).map((field) => {
         const editing = draft?.field === field;
         const text = editing ? draft.text : String(property[field] ?? '');

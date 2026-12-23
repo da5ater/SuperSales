@@ -1,0 +1,71 @@
+import { switchesCovering } from 'src/command-center/jobs';
+import { vivia } from 'src/command-center/modules/vivia.module';
+import { type createApi } from 'src/jobs/api';
+import { offSwitch } from 'src/running/track';
+import { type Listing, validFact } from 'src/vivia/checklist';
+import { buildViviaContext, VIVIA_MEDIA_FILTER, type ViviaInput } from 'src/vivia/context';
+import { type MediaRow } from 'src/vivia/media';
+
+type Permission = Pick<Listing, 'id' | 'limitedReplies' | 'propertyId'>;
+type Source = Permission & ViviaInput['listing'] & { property: ViviaInput['property'] };
+type Api = Pick<ReturnType<typeof createApi>, 'readAll'>;
+
+export const repliesEnabled = ({ id, propertyId, limitedReplies }: Permission) => {
+  const prefix = `on:${id}:${propertyId}:`;
+  return !!propertyId && !!limitedReplies?.startsWith(prefix) &&
+    /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(limitedReplies.slice(prefix.length));
+};
+
+// The channel supplies live decisions, never flags from a request body. A group post or outbound
+// draft cannot enter this path. Re-evaluate on each use, including after an operator takeover.
+export type InboundPolicy = {
+  direction: 'inbound';
+  channelAllowed: boolean;
+  consent: boolean;
+  optedOut: boolean;
+  humanTakeover: boolean;
+  paused: boolean;
+};
+
+const allowed = (policy: InboundPolicy) =>
+  policy.direction === 'inbound' && policy.channelAllowed === true && policy.consent === true &&
+  policy.optedOut === false && policy.humanTakeover === false && policy.paused === false;
+
+const fields = `id limitedReplies propertyId status lastConfirmedAt askingPrice { amountMicros currencyCode }
+  property { id area { name } floor rooms sizeM2 finishing licenceStatus }`;
+
+export const limitedReplyFacts = async (
+  api: Api, listingId: string, policy: () => Promise<InboundPolicy>, clock = () => new Date(),
+) => {
+  if (!allowed(await policy())) return null;
+  const id = JSON.stringify(listingId);
+  const filter = `{ id: { eq: ${id} } }`;
+  const [grant] = await api.readAll<Permission>('listings', 'id limitedReplies propertyId', filter);
+  if (!grant || grant.id !== listingId || !repliesEnabled(grant)) return null;
+
+  const media = await api.readAll<MediaRow>('medias', 'id listingId visibility kind stage shot checksum deletedAt file { fileId }',
+    `{ listingId: { eq: ${id} }${VIVIA_MEDIA_FILTER}, kind: { eq: VIDEO }, stage: { in: [EDITED, PUBLISHED] } }`);
+  if (!allowed(await policy()) || await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return null;
+  const [listing] = await api.readAll<Source>('listings', fields, filter);
+  if (!listing || listing.id !== listingId || listing.limitedReplies !== grant.limitedReplies || !repliesEnabled(listing) ||
+      !listing.property || listing.property.id !== listing.propertyId || listing.status !== 'AVAILABLE') return null;
+
+  const now = clock();
+  const context = buildViviaContext({ listing, property: listing.property, media, posts: [], questions: [] }, now);
+  if (context.readiness.missing.includes('CONFIRMED') || new Date(listing.lastConfirmedAt) > now) return null;
+  const property = context.property;
+  const price = context.listing.askingPrice as { amountMicros: unknown; currencyCode: unknown } | null;
+  const amount = Number(price?.amountMicros);
+  const area = property?.area as { name?: string } | null;
+  return {
+    available: true,
+    askingPrice: Number.isSafeInteger(amount) && amount > 0 && price?.currencyCode === 'EGP' ? { amountMicros: amount, currencyCode: 'EGP' } : null,
+    area: area?.name?.trim() || null,
+    floor: validFact('floor', property?.floor) ? property.floor : null,
+    rooms: validFact('rooms', property?.rooms) ? property.rooms : null,
+    sizeM2: typeof property?.sizeM2 === 'number' && property.sizeM2 > 0 ? property.sizeM2 : null,
+    finishing: property?.finishing ?? null,
+    licenceStatus: property?.licenceStatus ?? null,
+    videoIds: context.media.filter((item) => item.kind === 'VIDEO' && (item.stage === 'EDITED' || item.stage === 'PUBLISHED')).map((item) => item.id),
+  };
+};
