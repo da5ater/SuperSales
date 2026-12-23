@@ -16,8 +16,10 @@ covered with no code change. Then the duplicate gets اتدمج في = the keepe
 destroyed. A keeper or duplicate edited by someone while the job ran is left alone until another explicit review. Fields the
 app's jobs recompute (broker likelihood and counts, reply speed, nurture) are not copied: the jobs recompute them.
 
-Undo (by hand): take the shared phone off the keeper, restore the duplicate from the trash and clear its اتدمج في.
-Records already moved stay on the keeper.
+To undo within 14 days, restore the duplicate, clear اتدمج في and check both phone lists. The merge note records
+the original duplicate ID and the row IDs grouped by relation column before any links move. Reassign those rows
+to the restored ID after checking their current owner. Leave later edits alone. Compare the recorded conflicts
+with the restored contact before reverting any copied fields. Keep the merge event and note as the audit trail.
 
 ## Sub-features
 

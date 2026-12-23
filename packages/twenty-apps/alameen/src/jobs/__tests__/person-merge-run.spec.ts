@@ -394,6 +394,8 @@ describe('runPersonMerge', () => {
     expect(note.title).toBe('اتدمج: Hala Probe');
     const markdown = (note.bodyV2 as { markdown: string }).markdown;
     expect(markdown).toContain('⁨Hala Probe⁩');
+    expect(markdown).toContain('calls.personId call-d call-d-trashed');
+    expect(markdown).toContain('noteTargets.targetPersonId nt-d');
     expect(markdown).toContain('لjobTitle: هنا ⁨مهندسة⁩، وعنده ⁨محاسبة⁩');
     expect(markdown).not.toContain('brokerLikelihood');
     expect(tables.noteTargets.get(uid(`merge.noteTarget.${note.id}`))).toMatchObject({ targetPersonId: K, noteId: note.id });
@@ -605,9 +607,7 @@ describe('runPersonMerge', () => {
   it('leaves the duplicate live when a reference is still there after moving them', async () => {
     sample();
     // A call attached to the duplicate between the move and the re-read.
-    // The first count is the Note's, before the move; the second is the re-read after it.
-    let counts = 0;
-    hooks.push({ match: (q) => q.includes('calls(filter: { personId: { in: ["d0000000') && ++counts === 2, before: () => add('calls', { id: 'late', personId: D }) });
+    hooks.push({ match: (q) => q.includes('calls(filter: { personId: { in: ["d0000000'), before: () => add('calls', { id: 'late', personId: D }) });
     const summary = await nightly();
     expect(summary.failed).toEqual([{ keeperId: K, duplicateIds: [D], error: expect.stringMatching(/still referenced.*calls\.personId \(1\)/) }]);
     expect(tables.people.get(D)!.deletedAt).toBeNull();

@@ -118,7 +118,7 @@ test('call: the body becomes a note attached to the call', () => {
 });
 
 test('people: one per phone across notes, existing phone reuses its id and creates nothing', () => {
-  const calls = [callNote('date: 2026-12-10\nperson: عميل تالت (عينة)\nphone: 01099990070'), { path: '07 Calls/z.md', text: '---\ndate: 2026-12-11\nclient: عميل\nرقم: ٠١٠٩٩٩٩٠٠٧٠\n---' }];
+  const calls = [callNote('date: 2026-12-10\nperson: عميل تالت (عينة)\nphone: 01099990070'), { path: '07 Calls/z.md', text: '---\ndate: 2026-12-11\nclient: عميل تالت (عينة)\nرقم: ٠١٠٩٩٩٩٠٠٧٠\n---' }];
   const plan = planImport({ calls, deals: [dealNote('buyer: عميل تالت (عينة)\nbuyerPhone: +201099990070')], existing: none });
   assert.equal(plan.people.length, 1);
   assert.deepEqual(plan.people[0].name, { firstName: 'عميل', lastName: 'تالت (عينة)' });
@@ -126,7 +126,7 @@ test('people: one per phone across notes, existing phone reuses its id and creat
   assert.equal(plan.calls[0].personId, plan.people[0].id);
   assert.equal(plan.deals[0].buyerId, plan.people[0].id);
 
-  const reused = planImport({ calls, deals: [], existing: { ...none, personIdByPhone: new Map([['1099990070', 'person-existing']]) } });
+  const reused = planImport({ calls, deals: [], existing: { ...none, personIdByPhone: new Map([['1099990070', 'person-existing']]), peopleById: new Map([['person-existing', plan.people[0]]]) } });
   assert.equal(reused.people.length, 0);
   assert.deepEqual(reused.calls.map((call) => call.personId), ['person-existing', 'person-existing']);
 });
@@ -200,4 +200,24 @@ test('a stored record is matched by every phone it has, and its placeholders by 
     additionalPhones: [{ number: '010 9999 0076', countryCode: 'EG', callingCode: '+20' }, { number: '01000000000', countryCode: 'EG', callingCode: '+20' }] };
   assert.deepEqual(localNumbersOf(phones), ['1099990075', '1099990076']);
   assert.deepEqual(localNumbersOf(null), []);
+});
+
+test('shared or reassigned lines hold the source for review without a call, private note or orphan deal contact', () => {
+  const calls = [callNote('date: 2026-12-10\nperson: ابن عينة\nphone: 01099990070', 'Private')];
+  const deals = [dealNote('buyer: شخص عينة\nbuyerPhone: 01099990071\nseller: ابن عينة\nsellerPhone: 01099990070')];
+  for (const known of [null, 'father']) {
+    const existing = { personIdByPhone: new Map([['1099990070', known]]), peopleById: new Map([['father', { name: { firstName: 'أب عينة' } }]]) };
+    const plan = planImport({ calls, deals, existing });
+    for (const group of ['people', 'calls', 'notes', 'noteTargets', 'deals']) assert.deepEqual(plan[group], []);
+    assert.equal(plan.skipped.length, 2);
+    assert.deepEqual(planImport({ calls, deals, existing }), plan);
+  }
+});
+
+test('a later relative in the same batch cannot inherit the first caller history', () => {
+  const calls = [callNote('date: 2026-12-10\nperson: أب عينة\nphone: 01099990070'),
+    { path: '07 Calls/son.md', text: '---\ndate: 2026-12-11\nperson: ابن عينة\nphone: +201099990070\n---' }];
+  const plan = planImport({ calls });
+  assert.equal(plan.calls.length, 1);
+  assert.equal(plan.skipped[0].source, calls[1].path);
 });

@@ -393,10 +393,16 @@ const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<s
 
     // Counted before anything moves: a rerun after a partial move finds the Note already written.
     const moved: { label: string; count: number }[] = [];
-    for (const ref of ctx.refs) moved.push({ label: ref.label, count: await countRefs(api, ref, duplicateId) });
+    const recovery: string[] = [];
+    for (const ref of ctx.refs) {
+      const links = await api.readAll<{ id: string }>(ref.plural, 'id', refFilter(ref, [duplicateId], ref.singular === 'person' ? duplicateId : null));
+      moved.push({ label: ref.label, count: links.length });
+      if (links.length) recovery.push([ref.plural + '.' + ref.joinColumn, ...links.map((row) => row.id)].join(' '));
+    }
 
     const notCopied = [...plan.notCopied.filter((n) => n.fromId === duplicateId).map((n) => n.field), ...ctx.unread];
-    const markdown = noteMarkdown({ duplicateName, keys: plan.keys, conflicts, notCopied, labels: ctx.labels, names, hidden: HIDDEN_PERSON_FIELDS, clearedSelfLinks, moved });
+    const details = noteMarkdown({ duplicateName, keys: plan.keys, conflicts, notCopied, labels: ctx.labels, names, hidden: HIDDEN_PERSON_FIELDS, clearedSelfLinks, moved });
+    const markdown = [details, '', 'روابط الملف القديم قبل الدمج للاسترجاع:', duplicateId, ...recovery].join('\n');
     // The id holds what the Note records (not the moved counts, which shrink on a rerun after a partial move): a
     // rerun of the same plan finds its Note written, and a plan that changed (the keeper was edited and its patch
     // missed the guard) writes its own Note instead of being skipped as done.
@@ -550,7 +556,7 @@ export const runPersonMerge = async (
     unread,
   };
 
-  const manual = verified.length === 1 && maxClusters === 1;
+  const manual = verified.length === 1;
   const light = manual
     ? await api.readWhereIn<Light>('people', LIGHT, 'id', [verified[0].keeperId, verified[0].duplicateId])
     : since === null ? await api.readAll<Light>('people', LIGHT) : await recentCandidates(api, since, maxClusters * (MAX_CLUSTER + 1));
