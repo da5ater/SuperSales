@@ -20,7 +20,7 @@ const errors = {
   savedUnchecked: 'اتحفظ التعديل، بس المراجعة فشلت. راجع تاني.',
 };
 
-type Gap = { field: ReadinessItem; items: GapOption[]; version: string; text: string };
+type Gap = { canUpload?: boolean; field: ReadinessItem; items: GapOption[]; version: string; text: string };
 const isMedia = (gap: ReadinessItem) => gap === 'EDITED_VIDEO' || gap === 'FIVE_PHOTOS' || gap.startsWith('SHOT_');
 
 type Draft = { field: Fact; text: string };
@@ -213,7 +213,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
           click: () => { if (active) closeGap('toggle'); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); },
         }];
         if (active) {
-          if (media) controls.push({ key: 'upload', text: gapKey === 'EDITED_VIDEO' ? 'ارفع فيديو متعدل' : 'ضيف صورة للعرض',
+          if (media && gap.canUpload) controls.push({ key: 'upload', text: gapKey === 'EDITED_VIDEO' ? 'ارفع فيديو متعدل' : 'ضيف صورة للعرض',
             click: () => void request('prepareMedia', undefined, gapKey) });
           for (const item of gap.items) {
             if (media) controls.push({ key: 'review-' + item.id, text: 'راجع ' + (item.name || 'الملف') + (item.usable ? '' : ' · محتاج ملف وبصمة'),
@@ -247,7 +247,11 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         </label>);
         return (
           <div key={gapKey} style={row}>
-            {active && media && <span style={{ flexBasis: '100%' }}>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>}
+            {active && media && !gap.canUpload && <span role="status" style={{ flexBasis: '100%' }}>
+              {!gap.items.length && 'مفيش ملف مناسب على العرض ده دلوقتي. '}
+              رفع ملف جديد محتاج حد عنده صلاحية الرفع. بعد ما يرفعه، اقفل الناقص وافتحه تاني.
+            </span>}
+            {active && media && (gap.canUpload || gap.items.length > 0) && <span style={{ flexBasis: '100%' }}>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>}
             {elements}
             {active && !gap.items.length && ['AREA', 'PROPERTY'].includes(gapKey) && <span>مفيش اختيارات متاحة دلوقتي.</span>}
           </div>

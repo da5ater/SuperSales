@@ -52,7 +52,7 @@ const MEDIA_FILE_FIELD = appUid('media.file');
 
 export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const APP = join(DEV, '../../packages/twenty-apps/alameen');
-  const { graphql, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, runJob, removeEventsAbout, route } = workspaceApi({ SERVER, DEV });
   const run = Date.now();
   const probe = { property: `عقار فيفيا تجربة ${run}`, listing: `عرض فيفيا تجربة ${run}`, media: `ملف تجربة ${run}` };
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
@@ -324,6 +324,18 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'listing-checklist-missing-video');
 
         await until('video fingerprint', () => mediaRow(video), (row) => !!row?.checksum);
+        const mediaAction = (account, action) => route('/listing-repair', {
+          listingId: listing.id, propertyId: property.id, field: 'EDITED_VIDEO', action,
+        }, account);
+        for (const account of ['dad', 'agent']) {
+          const { options } = await mediaAction(account, 'options');
+          if (options?.canUpload !== false || options.items.length !== 1 || options.items[0].id !== video || !options.items[0].usable) {
+            throw new Error(`${account} must be able to review only the attached edited clip`);
+          }
+          if ((await mediaAction(account, 'prepareMedia')).reason !== 'access') throw new Error(`${account} could prepare an unauthorized upload`);
+        }
+        if ((await mediaAction('outsider', 'options')).reason !== 'access') throw new Error('outsider saw media options');
+        if ((await mediaAction('verify', 'options')).options?.canUpload !== true) throw new Error('admin cannot upload');
         await panel.getByRole('button', { name: /ناقص فيديو متعدل/ }).click();
         await panel.getByRole('button', { name: 'خلي الملف عام لفيفيا' }).click();
         await until('the probe to be ready', () => readinessOf(listing.id), (r) => r.viviaReady === true && missing([])(r));

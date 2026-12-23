@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { NO_ACCESS } from 'src/roles/viewer';
+import { MEDIA } from 'src/ids';
+import { buildRole } from 'src/roles/build-role';
+import { NO_ACCESS, toViewerAccess } from 'src/roles/viewer';
 import { type Checklist } from 'src/vivia/checklist';
 import { repairGap } from 'src/vivia/gap-actions';
 import { type ReadinessItem } from 'src/vivia/readiness';
 
 const now = new Date('2026-12-23T12:00:00Z');
-const operator = { canRead: () => true, canReadField: () => true, canUpdate: () => true, canUpdateField: () => true };
+const operator = { canUploadFiles: true, canRead: () => true, canReadField: () => true, canUpdate: () => true, canUpdateField: () => true };
 
 function fixture(field: ReadinessItem) {
   const before: Checklist = {
@@ -37,7 +39,46 @@ function fixture(field: ReadinessItem) {
   return { run, media, writes, before };
 }
 
+const seatViewer = (seat: 'partner' | 'salesperson' | 'outsider') => {
+  const role = buildRole(seat, { universalIdentifier: seat, label: seat, icon: '', description: '' });
+  expect(role.permissionFlagUniversalIdentifiers).toEqual([]);
+  const media = role.objectPermissions.find((row) => row.objectUniversalIdentifier === MEDIA.object)!;
+  return toViewerAccess({
+    currentUser: { currentUserWorkspace: { permissionFlags: [], objectsPermissions: [{
+      ...media, objectMetadataId: 'media', restrictedFields: Object.fromEntries(role.fieldPermissions
+        .filter((p) => p.objectUniversalIdentifier === MEDIA.object).map((p) => [p.fieldUniversalIdentifier, { canUpdate: false }])),
+    }] } },
+    objects: { edges: [{ node: { id: 'media', universalIdentifier: MEDIA.object, fieldsList: [] } }] },
+  });
+};
+
 describe('checklist actions', () => {
+  it.each(['partner', 'salesperson'] as const)('lets the %s review attached media without preparing upload slots', async (seat) => {
+    const { run, writes, media } = fixture('EDITED_VIDEO');
+    const viewer = seatViewer(seat);
+    expect(await run(null, 'options', undefined, viewer)).toMatchObject({ options: { canUpload: false, items: [{ id: 'file', usable: true }] } });
+    expect(await run(null, 'prepareMedia', undefined, viewer)).toEqual({ ok: false, reason: 'access' });
+    media.file = [];
+    expect(await run(null, 'prepareMedia', undefined, viewer)).toEqual({ ok: false, reason: 'access' });
+    expect(await run(null, 'options', undefined, viewer)).toMatchObject({ options: { canUpload: false, items: [] } });
+    expect(await run('file', 'saveGap', undefined, viewer)).toMatchObject({ ok: false });
+    expect(writes).toEqual([]);
+    media.file = [{ fileId: 'id' }];
+    expect(await run('file', 'saveGap', undefined, viewer)).toBe('saved');
+    expect(writes).toEqual([['Media', 'file', { visibility: 'PUBLIC' }, expect.stringContaining('visibility: { eq: INTERNAL }')]]);
+  });
+
+  it('keeps the outsider and field-restricted callers out even with an upload flag', async () => {
+    const { run, writes } = fixture('EDITED_VIDEO');
+    for (const viewer of [seatViewer('outsider'), { ...seatViewer('outsider'), canUploadFiles: true },
+      ...[MEDIA.field.file, MEDIA.field.visibility].map((restricted) => ({ ...operator, canUpdateField: (_object: string, field: string) => field !== restricted }))]) {
+      for (const action of ['options', 'prepareMedia', 'saveGap']) {
+        expect(await run('file', action, undefined, viewer)).toEqual({ ok: false, reason: 'access' });
+      }
+    }
+    expect(writes).toEqual([]);
+  });
+
   it.each([
     ['PRICE', 1500000, 'Listing', { askingPrice: { amountMicros: 1500000000000, currencyCode: 'EGP' } }],
     ['CONFIRMED', true, 'Listing', { lastConfirmedAt: now.toISOString() }],
@@ -69,6 +110,7 @@ describe('checklist actions', () => {
 
   it('creates a private file slot, then requires explicit consent for the selected edited video', async () => {
     const { run, writes } = fixture('EDITED_VIDEO');
+    expect(await run(null, 'options')).toMatchObject({ options: { canUpload: true } });
     await run(null, 'prepareMedia');
     expect(writes[0]).toMatchObject({ listingId: 'one', visibility: 'INTERNAL', kind: 'VIDEO', stage: 'EDITED' });
     expect(await run('file', 'saveGap', now.toISOString(), NO_ACCESS)).toMatchObject({ reason: 'access' });

@@ -133,7 +133,7 @@ test('a host input without a controlled value preserves edits on rerender', asyn
 test('the video action offers only reviewed attachments and refreshes Today after saving', async (t) => {
   const sample = checked(0, 3);
   Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
-  const options = { items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true }], version: 'one' };
+  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true }], version: 'one' };
   const ready = { ...sample, checklist: { ...sample.checklist, viviaProgress: 1, viviaReady: true, viviaMissing: [] } };
   const { click, document, button } = await openReview(t, [queue('15/16'), sample, { ...sample, options }, ready, queue('16/16')]);
   await click('ناقص فيديو متعدل');
@@ -166,7 +166,7 @@ test('an operator asks and accepts twice from Today without losing the question 
 test('Escape returns from an upload action to its original gap', async (t) => {
   const sample = checked(0, 3);
   Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
-  const empty = { ...sample, options: { version: '', items: [] } };
+  const empty = { ...sample, options: { version: '', items: [], canUpload: true } };
   const { act, window, document, button, click } = await openReview(t, [queue('15/16'), sample, empty, empty]);
   assert.equal(button('راجع الناقص'), undefined);
   await click('ناقص فيديو متعدل');
@@ -206,3 +206,23 @@ for (const [field, label] of [['PRICE', 'ناقص السعر'], ['SIZE', 'ناق
     assert.equal(button('حفظ').disabled, true);
   });
 }
+
+test('a partner can review an attached clip from Today without a dead upload action', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
+  const empty = { ...sample, options: { canUpload: false, version: '', items: [] } };
+  const attached = { ...sample, options: { canUpload: false, version: '', items: [{ id: 'clip', name: 'جولة', usable: true }] } };
+  const ready = { ...sample, checklist: { ...sample.checklist, viviaReady: true, viviaProgress: 1, viviaMissing: [] } };
+  const { click, button, document } = await openReview(t, [queue('15/16'), sample, empty, attached, ready, queue('16/16')]);
+  await click('ناقص فيديو متعدل');
+  assert.equal(button('ارفع فيديو متعدل'), undefined);
+  assert.equal(button('خلي الملف عام لفيفيا'), undefined);
+  assert.match(document.body.textContent, /مفيش ملف مناسب/);
+  assert.match(document.body.textContent, /صلاحية الرفع/);
+  await click('إقفل ناقص فيديو متعدل');
+  await click('ناقص فيديو متعدل');
+  assert.equal(button('ارفع فيديو متعدل'), undefined);
+  assert.ok(button('راجع جولة'));
+  await click('خلي الملف عام لفيفيا');
+  assert.match(document.body.textContent, /16\/16/);
+});

@@ -7,7 +7,7 @@ export type Checklist = Listing & { property: Property | null; editable: Fact[];
 export type GapOption = { id: string; name: string; version?: string; usable?: boolean };
 export type RepairResult =
   | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'permissionUnchecked' | 'savedRelinked' | 'savedUnchecked' }
-  | { ok: true; checklist: Checklist; saved: boolean; checked: boolean; preview?: string; options?: { items: GapOption[]; version: string }; mediaId?: string };
+  | { ok: true; checklist: Checklist; saved: boolean; checked: boolean; preview?: string; options?: { items: GapOption[]; version: string; canUpload?: boolean }; mediaId?: string };
 
 const total = READINESS_ITEMS.length;
 

@@ -37,6 +37,16 @@ const data = (over: Partial<{ read: boolean | null; update: boolean | null; rest
 });
 
 describe('toViewerAccess', () => {
+  it('takes the effective upload permission only from the signed-in workspace flags', () => {
+    const permissions = data({ update: true });
+    for (const flags of [undefined, null, [], ['DOWNLOAD_FILE'], 'UPLOAD_FILE', { UPLOAD_FILE: true }]) {
+      permissions.currentUser!.currentUserWorkspace!.permissionFlags = flags;
+      expect(toViewerAccess(permissions).canUploadFiles).toBe(false);
+    }
+    permissions.currentUser!.currentUserWorkspace!.permissionFlags = ['UPLOAD_FILE'];
+    expect(toViewerAccess(permissions).canUploadFiles).toBe(true);
+  });
+
   it('requires an explicit soft-delete grant on the requested object', () => {
     const permissions = data({ update: true });
     expect(toViewerAccess(permissions).canSoftDelete?.('u-listing')).toBe(false);
@@ -128,7 +138,7 @@ describe('readViewerAccess', () => {
     const viewer = await readViewerAccess({ metadata } as never, token({ userId: 'u', userWorkspaceId: 'uw' }));
 
     expect(viewer.canRead('u-listing')).toBe(true);
-    expect(metadata.mock.calls[0]).toEqual([expect.stringContaining('objectsPermissions')]);
+    expect(metadata.mock.calls[0]).toEqual([expect.stringContaining('permissionFlags objectsPermissions')]);
   });
 
   it('finds the caller in the token', () => {

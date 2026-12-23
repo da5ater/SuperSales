@@ -8,6 +8,7 @@ import { type FieldRef } from 'src/roles/access';
 // caller can't read, so a salesperson gets a smaller answer, not an error. currentUser with the same token answers
 // that role (user.resolver.ts currentUser).
 export type ViewerAccess = {
+  canUploadFiles?: boolean;
   canRead: (object: string) => boolean;
   canSoftDelete?: (object: string) => boolean;
   canUpdate: (object: string) => boolean;
@@ -19,14 +20,14 @@ export type ViewerAccess = {
 export const NO_ACCESS: ViewerAccess = { canRead: () => false, canUpdate: () => false, canReadField: () => false, canUpdateField: () => false };
 
 export const VIEWER_QUERY = `{
-  currentUser { currentUserWorkspace { objectsPermissions { objectMetadataId canReadObjectRecords canUpdateObjectRecords canSoftDeleteObjectRecords restrictedFields } } }
+  currentUser { currentUserWorkspace { permissionFlags objectsPermissions { objectMetadataId canReadObjectRecords canUpdateObjectRecords canSoftDeleteObjectRecords restrictedFields } } }
   objects(paging: { first: 1000 }, filter: {}) { edges { node { id universalIdentifier fieldsList { id universalIdentifier } } } }
 }`;
 
 type Permission = { canSoftDeleteObjectRecords?: boolean | null; objectMetadataId: string; canReadObjectRecords: boolean | null; canUpdateObjectRecords: boolean | null; restrictedFields: unknown };
 type ObjectNode = { id: string; universalIdentifier: string | null; fieldsList: { id: string; universalIdentifier: string | null }[] };
 export type ViewerData = {
-  currentUser: { currentUserWorkspace: { objectsPermissions: Permission[] | null } | null } | null;
+  currentUser: { currentUserWorkspace: { permissionFlags?: unknown; objectsPermissions: Permission[] | null } | null } | null;
   objects: { edges: { node: ObjectNode }[] };
 };
 
@@ -36,6 +37,7 @@ type Entry = { softDelete: boolean; read: boolean; update: boolean; hiddenFields
 // does not list, a field restriction whose field it cannot name (that object's fields all read as hidden, or as
 // locked for a write restriction).
 export const toViewerAccess = (data: ViewerData | null | undefined): ViewerAccess => {
+  const flags = data?.currentUser?.currentUserWorkspace?.permissionFlags;
   const permissions = data?.currentUser?.currentUserWorkspace?.objectsPermissions;
   const nodes = data?.objects?.edges;
   if (!Array.isArray(permissions) || !Array.isArray(nodes)) return NO_ACCESS;
@@ -78,6 +80,7 @@ export const toViewerAccess = (data: ViewerData | null | undefined): ViewerAcces
   }
 
   return {
+    canUploadFiles: Array.isArray(flags) && flags.includes('UPLOAD_FILE'),
     canRead: (object) => entries.get(object)?.read === true,
     canSoftDelete: (object) => entries.get(object)?.softDelete === true,
     canUpdate: (object) => entries.get(object)?.update === true,

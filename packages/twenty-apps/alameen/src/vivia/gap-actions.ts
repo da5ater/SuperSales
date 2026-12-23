@@ -23,8 +23,8 @@ export const repairGap = async (api: Api, viewer: ViewerAccess, before: Checklis
   const gap = (before.viviaMissing ?? []).find((item) => item === request.field);
   if (!gap || request.propertyId !== before.propertyId) return stale;
   const selecting = request.action === 'options';
-  const options = (items: GapOption[], version: string): RepairResult =>
-    ({ ok: true, saved: false, checked: false, checklist: before, options: { items, version } });
+  const options = (items: GapOption[], version: string, canUpload = false): RepairResult =>
+    ({ ok: true, saved: false, checked: false, checklist: before, options: { items, version, canUpload } });
   const { value, prior } = request;
   const listingFilter = `{ id: { eq: "${before.id}" } }`;
   if (gap.startsWith('SHOT_') || gap === 'FIVE_PHOTOS' || gap === 'EDITED_VIDEO') {
@@ -33,12 +33,17 @@ export const repairGap = async (api: Api, viewer: ViewerAccess, before: Checklis
     const kind = video ? 'VIDEO' : 'PHOTO';
     if (![MEDIA.field.visibility, MEDIA.field.kind, MEDIA.field.stage, MEDIA.field.file, MEDIA.field.listing, MEDIA.field.shot, MEDIA.field.name]
       .every((field) => viewer.canUpdateField(MEDIA.object, field))) return denied;
+    // UPLOAD_FILE is workspace-wide. Editing an already attached clip only needs
+    // the existing media rights. Never prepare an upload the caller cannot finish.
+    const canUpload = viewer.canUploadFiles === true;
+    if (request.action === 'prepareMedia' && !canUpload) return denied;
     const rows = await api.readAll<Candidate>('medias', 'id updatedAt name listingId visibility kind stage shot checksum deletedAt file { fileId }',
       `{ listingId: { eq: "${before.id}" }, kind: { eq: ${kind} }, visibility: { eq: INTERNAL } }`);
     const candidates = rows.filter((m) => m.listingId === before.id && m.kind === kind && m.visibility === 'INTERNAL' &&
       m.deletedAt === null && m.shot !== 'PAPERS' && (!shot || shot === m.shot) && (!video || ['EDITED', 'PUBLISHED'].includes(m.stage)));
     const available = (m: Candidate) => !!m.checksum?.trim() && !!m.file?.length;
-    if (selecting) return options(candidates.map((m) => ({ id: m.id, name: m.name, version: m.updatedAt, usable: available(m) })), '');
+    if (selecting) return options(candidates.filter((m) => canUpload || available(m))
+      .map((m) => ({ id: m.id, name: m.name, version: m.updatedAt, usable: available(m) })), '', canUpload);
     if (request.action === 'prepareMedia') {
       const pending = candidates.find((m) => !m.file?.length);
       if (pending) return { ok: true, checklist: before, checked: false, saved: false, mediaId: pending.id };
