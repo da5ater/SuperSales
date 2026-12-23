@@ -215,11 +215,46 @@ describe('customer tab', () => {
     expect(await call(buyer, false, { ...change, action })).toMatchObject({ context: { person: { ...person, ...patch, sellFirstLead: null } } });
     expect(data.gql).toHaveBeenCalledTimes(1);
     const [query, variables] = data.gql.mock.calls[0];
-    for (const guard of ['id: { eq: $id }', 'sellFirstLeadId: { eq: $seller }', 'moneyReadiness: { eq: MUST_SELL_FIRST }']) expect(query).toContain(guard);
-    expect(query).toContain('deletedAt: { is: NULL } mergedIntoId: { is: NULL } or: [');
-    expect(query).toContain(`{ sellFirstLeadId: { is: NULL } moneyReadiness: { eq: ${action === 'ready' ? 'READY' : 'MUST_SELL_FIRST'} } }`);
-    expect(variables).toEqual({ id: buyer, seller: sellerId, data: patch });
+    expect(query).toContain('updatePeople(filter: $filter, data: $data)');
+    const marker = variables.data.saleResolutionId;
+    expect(marker).toMatch(/^[0-9a-f-]{36}$/);
+    expect(variables.data).toEqual({ ...patch, saleResolutionId: marker });
+    expect(variables.filter).toEqual({
+      id: { eq: buyer }, deletedAt: { is: 'NULL' }, mergedIntoId: { is: 'NULL' },
+      or: [
+        { sellFirstLeadId: { eq: sellerId }, moneyReadiness: { eq: 'MUST_SELL_FIRST' } },
+        { sellFirstLeadId: { is: 'NULL' }, moneyReadiness: { eq: action === 'ready' ? 'READY' : 'MUST_SELL_FIRST' }, saleResolutionId: { eq: marker } },
+      ],
+    });
     expect((await view()).html).not.toContain('افصل البيعة');
+  });
+
+  it.each(['clear', 'ready'])('allows only the winner of competing %s requests to reread its event, then permits a new relink', async (action) => {
+    const person = link(change.readiness);
+    const row: Record<string, unknown> = { ...person };
+    const history: string[] = [];
+    type Condition = Record<string, { eq?: string; is?: string }>;
+    const matches = (branch: Condition) => Object.entries(branch).every(([field, rule]) =>
+      row[field] === (rule.is === 'NULL' ? null : rule.eq));
+    data.gql.mockImplementation(async (_, { filter, data: patch }) => {
+      // Both callers observe the same before image. The second update rechecks the committed row.
+      const eligible = () => filter.or.some(matches);
+      expect(eligible()).toBe(true);
+      await Promise.resolve();
+      const won = eligible();
+      if (won) Object.assign(row, patch);
+      if (eligible()) history.push(patch.saleResolutionId);
+      return { updatePeople: won ? [{ id: buyer }] : [] };
+    });
+    const request = { ...change, action, saleResolutionId: sellerId };
+    const answers = await Promise.all([call(buyer, false, request), call(buyer, false, request)]);
+    expect(answers.map((answer) => answer.ok).sort()).toEqual([false, true]);
+    expect(history).toEqual([row.saleResolutionId]);
+    expect(history[0]).not.toBe(request.saleResolutionId);
+    Object.assign(row, person);
+    expect(await call(buyer, false, request)).toMatchObject({ ok: true });
+    expect(history).toHaveLength(2);
+    expect(new Set(history).size).toBe(2);
   });
 
   it.each(['READY', null])('exposes a leftover link at %s and reports a concurrent edit', async (readiness) => {
@@ -231,7 +266,7 @@ describe('customer tab', () => {
     expect(html).not.toContain('الفلوس جاهزة · افصل البيعة');
     data.gql.mockResolvedValue({ updatePeople: [] });
     expect(await call(buyer, false, { ...change, readiness })).toMatchObject({ ok: false, reason: expect.stringContaining('اضغط تحديث') });
-    expect(data.gql.mock.calls[0][0]).toContain(readiness ? 'moneyReadiness: { eq: READY }' : 'moneyReadiness: { is: NULL }');
+    for (const branch of data.gql.mock.calls[0][1].filter.or) expect(branch.moneyReadiness).toEqual(readiness ? { eq: 'READY' } : { is: 'NULL' });
   });
 
   it('rejects malformed, mixed and unauthorized actions before writing', async () => {
@@ -248,7 +283,11 @@ describe('customer tab', () => {
     expect((await view()).html).not.toContain('افصل البيعة');
     expect(await call(buyer, false, change)).toMatchObject({ ok: false });
     data.locked.clear();
-    for (const field of [PERSON_B60.moneyReadiness, PERSON_B60.sellFirstLead]) {
+    data.locked.add(PERSON_B60.saleResolutionId);
+    expect((await view()).html).not.toContain('افصل البيعة');
+    expect(await call(buyer, false, change)).toMatchObject({ ok: false });
+    data.locked.clear();
+    for (const field of [PERSON_B60.moneyReadiness, PERSON_B60.sellFirstLead, PERSON_B60.saleResolutionId]) {
       data.hidden.clear();
       data.hidden.add(field);
       expect(await call(buyer, false, change)).toMatchObject({ ok: false });

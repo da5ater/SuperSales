@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { defineLogicFunction } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
@@ -112,7 +113,9 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFol
   if (!mayRead(viewer, NEEDS)) return unavailable;
   if (!viewer.canReadField(STANDARD.person.object, PERSON_B60.moneyReadiness)) return unavailable;
   const showSale = viewer.canReadField(STANDARD.person.object, PERSON_B60.sellFirstLead);
-  const canClear = showSale && viewer.canUpdateField(STANDARD.person.object, PERSON_B60.sellFirstLead);
+  const canClear = showSale && viewer.canUpdateField(STANDARD.person.object, PERSON_B60.sellFirstLead)
+    && viewer.canReadField(STANDARD.person.object, PERSON_B60.saleResolutionId)
+    && viewer.canUpdateField(STANDARD.person.object, PERSON_B60.saleResolutionId);
   const canMarkReady = canClear && viewer.canUpdateField(STANDARD.person.object, PERSON_B60.moneyReadiness);
   const canSchedule = showSale
     && viewer.canReadField(STANDARD.person.object, PERSON.followUpAt) && viewer.canUpdateField(STANDARD.person.object, PERSON.followUpAt);
@@ -122,15 +125,19 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFol
     const { readiness, action, sellerId } = change;
     if (readiness !== 'MUST_SELL_FIRST' && readiness !== 'READY' && readiness !== null) return unavailable;
     if (action !== 'clear' && !(action === 'ready' && canMarkReady && readiness === 'MUST_SELL_FIRST')) return unavailable;
-    const guard = readiness === null ? 'is: NULL' : 'eq: ' + readiness;
-    // Twenty rereads the same filter for its change event. Match only the original or already resolved state.
-    const resolved = action === 'ready' ? 'eq: READY' : guard;
-    const result = await api.gql<{ updatePeople: { id: string }[] }>(`mutation($id: UUID!, $seller: UUID!, $data: PersonUpdateInput!) {
-      updatePeople(filter: { id: { eq: $id } deletedAt: { is: NULL } mergedIntoId: { is: NULL } or: [
-        { sellFirstLeadId: { eq: $seller } moneyReadiness: { ${guard} } }
-        { sellFirstLeadId: { is: NULL } moneyReadiness: { ${resolved} } }
-      ] }, data: $data) { id }
-    }`, { id, seller: sellerId, data: { sellFirstLeadId: null, ...(action === 'ready' && { moneyReadiness: 'READY' }) } });
+    // Twenty reuses the update filter to read the event's after image. Only the winning write may match it.
+    const saleResolutionId = randomUUID();
+    const funds = readiness === null ? { is: 'NULL' } : { eq: readiness };
+    const filter = {
+      id: { eq: id }, deletedAt: { is: 'NULL' }, mergedIntoId: { is: 'NULL' },
+      or: [
+        { sellFirstLeadId: { eq: sellerId }, moneyReadiness: funds },
+        { sellFirstLeadId: { is: 'NULL' }, moneyReadiness: action === 'ready' ? { eq: 'READY' } : funds, saleResolutionId: { eq: saleResolutionId } },
+      ],
+    };
+    const result = await api.gql<{ updatePeople: { id: string }[] }>(`mutation($filter: PersonFilterInput!, $data: PersonUpdateInput!) {
+      updatePeople(filter: $filter, data: $data) { id }
+    }`, { filter, data: { sellFirstLeadId: null, saleResolutionId, ...(action === 'ready' && { moneyReadiness: 'READY' }) } });
     if (result.updatePeople.length !== 1) return { ok: false, reason: 'الرابط أو حالة الفلوس اتغيّرت. اضغط تحديث وراجع البيانات.' };
   } else if (event.body?.scheduleSaleFollowUp === true) {
     if (!canSchedule) return unavailable;

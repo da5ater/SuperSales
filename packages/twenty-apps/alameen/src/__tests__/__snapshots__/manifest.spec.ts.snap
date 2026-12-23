@@ -202,6 +202,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".fields/residence 72884df6-2a73-5b0b-8872-21b09166fbcd",
   ".fields/residence.options/ABROAD e0c775d0-7b34-50ea-967b-a201cbcdf024",
   ".fields/residence.options/LOCAL fd2bc21a-b82c-5690-b538-35e1e5f0ce64",
+  ".fields/saleResolutionId e6569166-a566-5642-ab24-420c7e05de76",
   ".fields/seenBy df95ff18-2924-5ccb-b062-33b68219aa98",
   ".fields/sellFirstLead 9aac4113-4c85-58f8-a720-41fbc17fad13",
   ".fields/sellerStage 2003bb27-4d27-5062-9341-614caea65060",
