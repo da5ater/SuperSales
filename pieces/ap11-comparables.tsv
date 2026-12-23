@@ -18,3 +18,4 @@
 2026-12-23T18:54:39Z	ap11-comparables	review	start	merged-dd1d2480	laptop	codex	gpt-6.3-astra	current head after develop merge
 2026-12-23T18:55:13Z	ap11-comparables	review	end	merged-dd1d2480	laptop	codex	gpt-6.3-astra	pass independent review head=b084d801d2f83f5a5bcdea500cd657d24482d2a4
 2026-12-23T18:55:42Z	ap11-comparables	verify	start	comparables-full-303	laptop	codex	gpt-6.3-astra	head=b084d801d2f83f5a5bcdea500cd657d24482d2a4 Independent upgraded installation and whole landing plan on develop dd1d2480.
+2026-12-23T19:00:51Z	ap11-comparables	verify	end	comparables-full-303	laptop	codex	gpt-6.3-astra	failed head=b084d801d2f83f5a5bcdea500cd657d24482d2a4 Live keyboard changed active filter but it was not exposed through the actual renderer. DOM captured in aria-1798052413647/results.json. Stop before full and collect remaining diagnostics.
