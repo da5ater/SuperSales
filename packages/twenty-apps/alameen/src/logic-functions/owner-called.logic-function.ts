@@ -3,7 +3,7 @@ import { type RoutePayload } from 'twenty-sdk/logic-function';
 
 import { AREA, LISTING, LOGIC_FUNCTION_B16, PROPERTY } from 'src/ids';
 import { createApi, isPermissionDenied } from 'src/jobs/api';
-import { keySuffixes, phoneKey, phoneKeys, type Phones } from 'src/jobs/phone';
+import { phoneCandidates, phoneKey, phoneKeys, type Phones } from 'src/jobs/phone';
 import { STANDARD } from 'src/make-it-ours/state';
 import { parseOwnerCalled, planOwnerCalled } from 'src/quick-add/owner-called';
 import { readViewerAccess } from 'src/roles/viewer';
@@ -14,7 +14,7 @@ import { readViewerAccess } from 'src/roles/viewer';
 
 type Api = ReturnType<typeof createApi>;
 type Body = Record<string, unknown> & { action?: unknown };
-type Found = { id: string; sellerStage: string | null; lostReason: string | null; phones: Phones };
+type Found = { id: string; name: { firstName?: string; lastName?: string } | null; sellerStage: string | null; lostReason: string | null; phones: Phones };
 
 const PERSON_OBJECT = STANDARD.person.object;
 const NOT_ALLOWED = { ok: false, reason: 'مش مسموحلك تسجّل مالك وعقار وعرض' } as const;
@@ -25,19 +25,14 @@ const readAreas = async (api: Api) => {
   return areas.map(({ id, name }) => ({ id, name: name ?? '' })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 };
 
-// The live person whose phone has this key: candidates by the last 4 digits (stored formatted or in Arabic digits
-// too), then the keys compared exactly.
-const findOwner = async (api: Api, key: string): Promise<Found | null> => {
-  const or = keySuffixes(key).flatMap((digits) => [
-    `{ phones: { primaryPhoneNumber: { like: ${JSON.stringify(`%${digits}`)} } } }`,
-    `{ phones: { additionalPhones: { like: ${JSON.stringify(`%${digits}%`)} } } }`,
-  ]);
+const findOwners = async (api: Api, key: string) => {
+  const or = phoneCandidates(key);
   const people = await api.readAll<Found>(
     'people',
-    'id sellerStage lostReason phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }',
-    `{ deletedAt: { is: NULL }, or: [${or.join(', ')}] }`,
+    'id name { firstName lastName } sellerStage lostReason phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones }',
+    `{ deletedAt: { is: NULL }, mergedIntoId: { is: NULL }, or: [${or.join(', ')}] }`,
   );
-  return people.find((person) => phoneKeys(person.phones).includes(key)) ?? null;
+  return people.filter((person) => phoneKeys(person.phones).includes(key));
 };
 
 const create = async (api: Api, singular: string, data: Record<string, unknown>): Promise<string> => {
@@ -66,7 +61,14 @@ const handler = async (event: RoutePayload<Body>) => {
   const saved: { personId?: string; propertyId?: string } = {};
   let reusedPerson = false;
   try {
-    const existing = await findOwner(api, phoneKey({ number: input.phone }) as string);
+    const owners = await findOwners(api, phoneKey({ number: input.phone }) as string);
+    if (owners.length > 1) return { ok: false, reason: 'الرقم مشترك. اتأكد من المالك وافتح ملفه من «مين بيتصل؟».' };
+    const existing = owners[0] ?? null;
+    const storedName = [existing?.name?.firstName, existing?.name?.lastName].filter(Boolean).join(' ');
+    const normalize = (name: string) => name.trim().replace(/\s+/g, ' ').normalize('NFC').toLowerCase();
+    if (existing && normalize(storedName) !== normalize(input.ownerName)) {
+      return { ok: false, reason: 'الرقم باسم مختلف. اتأكد من صاحبه من «مين بيتصل؟» قبل تسجيل العرض.' };
+    }
     const areaName = input.areaId ? ((await api.readAll<{ id: string; name: string | null }>('areas', 'id name', `{ id: { eq: ${JSON.stringify(input.areaId)} } }`))[0]?.name ?? null) : null;
     if (input.areaId && areaName === null) return { ok: false, reason: 'المنطقة مش موجودة' };
     const plan = planOwnerCalled(input, existing && { id: existing.id, sellerStage: existing.sellerStage, lostReason: existing.lostReason }, areaName);

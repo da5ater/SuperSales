@@ -1,22 +1,33 @@
 import { DatabaseSync } from 'node:sqlite';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import panel from 'src/front-components/caller-lookup.front-component';
+import ownerCalled from 'src/logic-functions/owner-called.logic-function';
 import route, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
 
-const { readAll, canRead } = vi.hoisted(() => ({ readAll: vi.fn(), canRead: vi.fn() }));
-vi.mock('src/jobs/api', () => ({ createApi: () => ({ readAll }) }));
-vi.mock('src/roles/viewer', () => ({ readViewerAccess: async () => ({ canRead }) }));
+const { readAll, canRead, canUpdate, gql } = vi.hoisted(() => ({ readAll: vi.fn(), canRead: vi.fn(), canUpdate: vi.fn(), gql: vi.fn() }));
+vi.mock('twenty-sdk/front-component', () => ({}));
+vi.mock('src/jobs/api', () => ({ createApi: () => ({ readAll, gql }) }));
+vi.mock('src/roles/viewer', () => ({ readViewerAccess: async () => ({ canRead, canUpdate }) }));
 
-const search = (query: unknown) =>
-  route.config.handler({ body: { query } } as Parameters<typeof route.config.handler>[0]) as Promise<CallerAnswer>;
+const search = (query: unknown, extra: Record<string, unknown> = {}) =>
+  route.config.handler({ body: { query, ...extra } } as Parameters<typeof route.config.handler>[0]) as Promise<CallerAnswer>;
 
 describe('incoming caller', () => {
+  it('keeps the panel RTL when Twenty drops the dir attribute in an English workspace', () => {
+    const html = renderToStaticMarkup(createElement(panel.config.component));
+    expect(html).toMatch(/^<div[^>]*style="[^"]*direction:rtl/);
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     canRead.mockReturnValue(true);
+    canUpdate.mockReturnValue(true);
     readAll.mockResolvedValue([
       { id: 'a', name: { firstName: 'هالة', lastName: 'عينة' }, phones: { primaryPhoneNumber: '٠١٠ ٩٩٩٩ ٠٠١٤' }, notes: 'private' },
-      { id: 'b', name: { firstName: 'هالة', lastName: 'تجربة' }, phones: { primaryPhoneNumber: '01099990015', additionalPhones: [{ number: '1099990014', callingCode: '+20' }] } },
+      { id: 'b', updatedAt: '2026-10-01T00:00:00Z', name: { firstName: 'هالة', lastName: 'تجربة' }, phones: { primaryPhoneNumber: '01099990015', additionalPhones: [{ number: '1099990014', callingCode: '+20' }] } },
       { id: 'c', name: { firstName: 'Other' }, phones: { primaryPhoneNumber: '01199990014' } },
     ]);
   });
@@ -89,5 +100,68 @@ describe('incoming caller', () => {
     canRead.mockReturnValue(false);
     expect(await search('هالة')).toMatchObject({ ok: false });
     expect(readAll).not.toHaveBeenCalled();
+  });
+
+  const write = async (query: string, request: Record<string, unknown>) => {
+    const review = await search(query, { review: true });
+    if (!review.ok || !review.revision) throw new Error('Missing caller revision');
+    return search(query, { confirmed: true, revision: review.revision, ...request });
+  };
+
+  it('makes one minimal person with a stable retry id across number formats', async () => {
+    const request = { action: 'create', name: 'متصل عينة' };
+    const first = await write('01099990018', request);
+    expect(first).toMatchObject({ ok: true, savedId: expect.any(String) });
+    expect(await write('+201099990018', request)).toEqual(first);
+    expect(gql.mock.calls[0][1].data).toEqual({ id: expect.any(String), name: { firstName: 'متصل', lastName: 'عينة' },
+      phones: { primaryPhoneNumber: '1099990018', primaryPhoneCallingCode: '+20', primaryPhoneCountryCode: 'EG' } });
+  });
+
+  it('requires a separate shared-line choice and never edits relatives', async () => {
+    const name = 'ابن عينة';
+    expect(await write('01099990014', { action: 'create', name })).toMatchObject({ ok: false });
+    expect(await write('01099990014', { action: 'reassign', name, previousId: 'a' })).toMatchObject({ ok: false });
+    expect(await write('01099990014', { action: 'share', name })).toMatchObject({ ok: true });
+    expect(gql).toHaveBeenCalledTimes(1);
+    expect(gql.mock.calls[0][0]).toContain('createPerson');
+  });
+
+  it('adds a verified number once, preserving all other numbers and refusing a different owner', async () => {
+    const request = { action: 'add', personId: 'b' };
+    expect(await write('هالة تجربة', { ...request, phone: '01099990015' })).toMatchObject({ savedId: 'b' });
+    expect(await write('هالة تجربة', { ...request, phone: '01199990014' })).toMatchObject({ ok: false });
+    expect(gql).not.toHaveBeenCalled();
+    gql.mockResolvedValue({ updatePeople: [{ id: 'b' }] });
+    expect(await write('هالة تجربة', { ...request, phone: '01099990018' })).toMatchObject({ savedId: 'b' });
+    expect(gql.mock.calls[0][1].data.phones).toMatchObject({ primaryPhoneNumber: '01099990015',
+      additionalPhones: [{ number: '1099990014' }, { number: '1099990018' }] });
+  });
+
+  it('reassigns only the selected line after saving its new owner and reports a partial write', async () => {
+    const request = { action: 'reassign', previousId: 'b', name: 'متصل جديد' };
+    gql.mockResolvedValue({ updatePeople: [{ id: 'b' }] });
+    expect(await write('01099990015', request)).toMatchObject({ ok: true });
+    expect(gql.mock.calls[0][0]).toContain('createPerson');
+    expect(gql.mock.calls[1][1]).toMatchObject({ id: 'b', data: { phones: { primaryPhoneNumber: '1099990014', additionalPhones: [] } } });
+    gql.mockResolvedValue({ updatePeople: [] });
+    expect(await write('01099990015', request)).toMatchObject({ ok: false, reason: expect.stringContaining('الملف القديم') });
+  });
+
+  it('does not attach a listing to a relative or former owner through quick-add', async () => {
+    for (const phone of ['01099990014', '01099990015']) {
+      const body = { action: 'save', ownerName: 'ابن عينة', phone, propertyType: 'APARTMENT', dealType: 'SALE' };
+      expect(await ownerCalled.config.handler({ body } as Parameters<typeof ownerCalled.config.handler>[0])).toMatchObject({ ok: false });
+    }
+    expect(gql).not.toHaveBeenCalled();
+  });
+
+  it('refuses stale, unconfirmed and unauthorized writes', async () => {
+    const request = { action: 'share', name: 'ابن عينة' };
+    for (const change of [{ revision: 'old' }, { confirmed: false }, { action: 'merge', keeperId: 'a', duplicateId: 'b' }]) {
+      expect(await write('01099990014', { ...request, ...change })).toMatchObject({ ok: false });
+    }
+    canUpdate.mockReturnValue(false);
+    expect(await write('01099990014', request)).toMatchObject({ ok: false });
+    expect(gql).not.toHaveBeenCalled();
   });
 });

@@ -1,14 +1,10 @@
-# One person per phone (B6, #64)
+# Verified caller duplicates (#64, #255)
 
-The same customer typed in twice (010 9999 0071 on one record, +20 1099990071 on another) becomes one person. Two
-jobs do it: `person-merge-recent` every five minutes (minute 3, 8, 13, …) for people changed in the last 15 minutes
-and whoever shares a phone with them, and `person-merge-nightly` at 03:07 for everyone. A phone is compared as a
-key (`+20` and the national number; Arabic-Indic digits, spaces, a leading 0, 00 or + all read the same), over the
-primary and every additional phone. A phone that is not a plausible number (a landline without its area code, a
-placeholder such as 01000000000 or 01234567890) never merges, and more than five people on one phone (a shared
-office line) is reported in the run's summary, not merged. A cluster where anyone was saved in the last 3 minutes
-waits for a later run (someone may still be typing). One cluster that fails is listed in the summary's `failed`
-and the run goes on.
+Both scheduled jobs report shared phones and repair links to previously merged records. Neither job authorizes
+a merge. A verified pair requires a signed-in operator with update and soft-delete rights. In the authenticated
+caller lookup, request review with the shared number and review=merge. After independent identity verification,
+submit action=merge with that query, the returned revision, confirmed=true, the older keeperId and the exact
+duplicateId. A changed revision requires another review. If the final trash operation failed, repeat this review for the same pair. Only merge review can see an unfinished duplicate, and it cannot redirect it to another keeper. This maintenance operation is separate from answering a call.
 
 The oldest person stays (the keeper). It takes what it lacks from the others: an empty field is filled from the
 oldest duplicate that has it, phones, emails, lists and links are unioned, a yes (true) wins over a no, and سمسار
@@ -17,11 +13,13 @@ keeper (اتدمج: <name>) with the duplicate's value, and in the merge event i
 is named there too, and the Note counts the rows that moved, per kind. The trash keeps the duplicate 14 days only. Every Call, Task, Note, file, timeline row, deal, match, event and any other record pointing at the
 duplicate, trashed ones included, moves to the keeper; the relations come from Twenty's metadata, so a new one is
 covered with no code change. Then the duplicate gets اتدمج في = the keeper and goes to the trash. Nothing is
-destroyed. A keeper or duplicate edited by someone while the job ran is left alone until the next run. Fields the
+destroyed. A keeper or duplicate edited by someone while the job ran is left alone until another explicit review. Fields the
 app's jobs recompute (broker likelihood and counts, reply speed, nurture) are not copied: the jobs recompute them.
 
-Undo (by hand): take the shared phone off the keeper, restore the duplicate from the trash and clear its اتدمج في.
-Records already moved stay on the keeper.
+To undo within 14 days, restore the duplicate, clear اتدمج في and check both phone lists. The merge note records
+the original duplicate ID and the row IDs grouped by relation column before any links move. Reassign those rows
+to the restored ID after checking their current owner. Leave later edits alone. Compare the recorded conflicts
+with the restored contact before reverting any copied fields. Keep the merge event and note as the audit trail.
 
 ## Sub-features
 
@@ -32,9 +30,8 @@ Records already moved stay on the keeper.
 
 ## How to get to it (user POV)
 
-- Add a person with New on الناس and type their phone; later add them again with the phone written another way.
-  Within five minutes the second one is gone from الناس, the first one's page lists both people's calls, tasks and
-  notes, and its الملاحظات tab has اتدمج: <the other name>.
+- Search for a shared phone in مين بيتصل؟. Both names remain available after scheduled checks.
+  Only a separately verified merge moves the duplicate's history to the older file.
 
 ## Driving it with verify.mjs
 
@@ -44,7 +41,7 @@ Records already moved stay on the keeper.
   Call and a trashed Call. C (API): 1099990072. The job's clock is B's save plus 15 minutes less a second: only B is
   in the window (and settled), so A is found by the phone search. Twenty normalizes a phone on save, so a number
   stored formatted (old imports) cannot be made here; the unit tests cover that search.
-- **Merge.** `person-merge-run`: person-merge-recent with `payload.now`; the API has B trashed with mergedIntoId =
+- **Merge.** `person-merge-run`: both schedules leave the pair alone, then an explicit administrator merge leaves B trashed with mergedIntoId =
   A, C live and untouched, A's city = B's, A's own job title kept, A سمسار and in the leads group, all three Calls (the trashed one read with
   trashed rows) and B's task target on A, a merge Note on A naming B and holding B's job title, the 14 days and
   the moved counts. After a reload A's
