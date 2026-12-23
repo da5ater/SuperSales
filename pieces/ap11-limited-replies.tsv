@@ -71,3 +71,4 @@
 2026-12-23T22:17:58Z	ap11-limited-replies	verify	start	limited-full-300-3	laptop	codex	gpt-6.3-astra	head=327590ccd54784297cb674f27bd928b86b5f6255 Keep original role policy. Recheck upload authorization and attached clip completion for all four seats, then all listing, permission, buyer and installed cases.
 2026-12-23T22:51:59Z	ap11-limited-replies	verify	end	limited-full-300-3	laptop	codex	gpt-6.3-astra	failed head=327590ccd54784297cb674f27bd928b86b5f6255 All 236 passed, but 3/3 extra signed projection checks found missing verified area in limited facts. Public projection and stored values correct; fix before release.
 2026-12-23T22:52:09Z	ap11-limited-replies	build	start	grouped246-fix6	laptop	codex	gpt-6.3-astra	
+2026-12-23T22:53:51Z	ap11-limited-replies	build	end	grouped246-fix6	laptop	codex	gpt-6.3-astra	Nested property deletion gate and installed locality regression. Scoped tests types and lint passed.
