@@ -80,3 +80,4 @@
 2026-12-23T23:31:01Z	ap11-limited-replies	ci	start	ready300	laptop	codex	gpt-6.3-astra	
 2026-12-23T23:34:28Z	ap11-limited-replies	ci	end	ready300	laptop	codex	gpt-6.3-astra	pass head=214c71a154a779bcd5d4718bf0e2c6290d11a0b2 promotion checks clean and threads clear
 2026-12-23T23:34:38Z	ap11-limited-replies	merge	point		laptop	codex	gpt-6.3-astra	pr=300 head=214c71a154a779bcd5d4718bf0e2c6290d11a0b2
+2026-12-23T23:34:43Z	ap11-limited-replies	catchup	start	ledger300	laptop	codex	gpt-6.3-astra	
