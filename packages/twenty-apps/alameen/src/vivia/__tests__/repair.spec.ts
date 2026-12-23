@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+
+import { switchId } from 'src/command-center/jobs';
+import { PROPERTY } from 'src/ids';
+import { NO_ACCESS } from 'src/roles/viewer';
+import { repairListing, type RepairRequest } from 'src/vivia/repair';
+
+const now = new Date('2026-12-18T00:00:00Z');
+const listingId = '11111111-1111-4111-8111-111111111111';
+const propertyId = '22222222-2222-4222-8222-222222222222';
+const operator = { canRead: () => true, canUpdate: () => true, canReadField: () => true, canUpdateField: () => true };
+const floor = { listingId, action: 'save', propertyId, field: 'floor', prior: null, value: 0 };
+
+function fixture(relink?: 'duringSwitch' | 'afterWrite') {
+  const listing = {
+    id: listingId, propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
+    viviaReady: false, viviaMissing: [] as string[], viviaProgress: null as number | null,
+  };
+  const property = { id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED' };
+  const media = ['LIVING_ROOM', 'KITCHEN', 'BATH', 'VIEW', 'BUILDING'].map((shot) => ({
+    id: shot, shot, listingId, visibility: 'PUBLIC', checksum: shot, deletedAt: null, file: [{}], kind: 'PHOTO', stage: 'RAW',
+  }));
+  const switches: { id: string; off: boolean }[] = [];
+  const tables: Record<string, { id: string }[]> = { listings: [listing], properties: [property], medias: media, opsSwitches: switches };
+  const writes: unknown[] = [];
+  const api: Parameters<typeof repairListing>[0] = {
+    readAll: async <T>(plural: string) => {
+      if (relink === 'duringSwitch' && plural === 'opsSwitches') listing.propertyId = 'another-property';
+      return structuredClone(tables[plural]) as T[];
+    },
+    updateByValue: async (singular, _plural, changes, data, guard) => {
+      const target = singular === 'Listing' ? listing : property;
+      for (const change of changes) {
+        expect(change.id).toBe(target.id);
+        writes.push([change.id, data(change.value), guard]);
+        Object.assign(target, data(change.value));
+        if (relink === 'afterWrite' && target === property) listing.propertyId = 'another-property';
+      }
+      return changes.length;
+    },
+  };
+  const run = (request: RepairRequest = { action: 'check', listingId }) => repairListing(api, operator, request, now);
+  return { run, listing, property, media, writes, api, switches };
+}
+
+describe('listing repair', () => {
+  it('checks a blank score, saves ground and rooms, and reopens after expiry, clear and media changes', async () => {
+    const { run, listing, property, media, writes } = fixture();
+    await run({ action: 'read', listingId });
+    expect(writes).toEqual([]);
+    await run();
+    expect(listing.viviaProgress).toBe(13 / 16);
+    expect(await run(floor)).toMatchObject({ ok: true, saved: true, checked: true });
+    expect(property.floor).toBe(0);
+    expect(writes[1]).toEqual([propertyId, { floor: 0 }, 'floor: { is: NULL }']);
+    expect(listing.viviaProgress).toBe(14 / 16);
+    await run({ ...floor, field: 'rooms', value: 3 });
+    expect(property.rooms).toBe(3);
+    expect(listing.viviaProgress).toBe(15 / 16);
+    media.push({ ...media[0], kind: 'VIDEO' });
+    await run();
+    expect(listing.viviaMissing).toEqual(['EDITED_VIDEO']);
+    media[5].stage = 'EDITED';
+    await run();
+    expect(listing).toMatchObject({ viviaProgress: 1, viviaReady: true, viviaMissing: [] });
+    await run({ ...floor, prior: 0, value: null });
+    expect(listing).toMatchObject({ viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['FLOOR'] });
+    media[5].visibility = 'INTERNAL';
+    listing.lastConfirmedAt = '2026-11-01T00:00:00Z';
+    await run();
+    expect(listing.viviaMissing).toEqual(['FLOOR', 'EDITED_VIDEO', 'CONFIRMED']);
+  });
+
+  it('never writes through stale links, bad input, restricted fields or a paused switch', async () => {
+    const { run, writes, api, switches } = fixture();
+    for (const patch of [{ propertyId: listingId }, { prior: 4 }, { field: 'rooms' }, { field: 'owner' }, { value: 1.1 }, { value: -1 }, { value: '0' }]) {
+      expect(await run({ ...floor, ...patch })).toMatchObject({ ok: false });
+    }
+    for (const viewer of [NO_ACCESS, { ...operator, canUpdateField: (object: string) => object !== PROPERTY.object }]) {
+      expect(await repairListing(api, viewer, floor, now)).toEqual({ ok: false, reason: 'access' });
+    }
+    switches.push({ id: switchId('vivia', 'vivia'), off: true });
+    expect(await run(floor)).toEqual({ ok: false, reason: 'paused' });
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses to write when the link changes while reading the switch', async () => {
+    const { run, property, writes } = fixture('duringSwitch');
+    expect(await run({ ...floor, value: 4 })).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toEqual([]);
+    expect(property.floor).toBeNull();
+  });
+
+  it('reports a committed write on the previous property when a relink races the mutation', async () => {
+    const { run, property } = fixture('afterWrite');
+    expect(await run({ ...floor, value: 4 })).toEqual({ ok: false, reason: 'savedRelinked' });
+    expect(property.floor).toBe(4);
+  });
+
+  it('distinguishes a lost race from a confirmed save whose evaluation failed', async () => {
+    const { run, api, property } = fixture();
+    const update = api.updateByValue;
+    api.updateByValue = async () => 0;
+    expect(await run(floor)).toEqual({ ok: false, reason: 'changed' });
+    api.updateByValue = async (...args) => {
+      if (args[0] === 'Listing') throw new Error('offline');
+      return update(...args);
+    };
+    expect(await run(floor)).toEqual({ ok: false, reason: 'savedUnchecked' });
+    expect(property.floor).toBe(0);
+  });
+});

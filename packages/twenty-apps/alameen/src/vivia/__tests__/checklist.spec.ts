@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest';
+
+import { parseFact, progressText } from 'src/vivia/checklist';
+
+describe('listing checklist display', () => {
+  it('distinguishes an unchecked listing, a stale score, and a checked result', () => {
+    expect(progressText(null, [], false)).toBe('لسه متراجعش');
+    expect(progressText(null, ['FLOOR'], false)).toBe('لسه متراجعش');
+    expect(progressText(1, [], false)).toBe('محتاج مراجعة');
+    expect(progressText(0.75, ['FLOOR'], false)).toBe('محتاج مراجعة');
+    expect(progressText(13 / 16, ['FLOOR', 'ROOMS', 'EDITED_VIDEO'], false)).toBe('13/16');
+    expect(progressText(1, [], true)).toBe('16/16');
+  });
+  it('keeps Arabic zero distinct from clearing, and rejects invalid counts', () => {
+    expect(parseFact('floor', ' ٠ ')).toBe(0);
+    expect(parseFact('rooms', '٣')).toBe(3);
+    expect(parseFact('rooms', '  ')).toBeNull();
+    for (const raw of ['٠', '4.2', '1e3', '٣٠٠٠٠٠٠٠٠٠', '-1', '٣ أوض']) expect(parseFact('rooms', raw)).toBeUndefined();
+  });
+});

@@ -231,14 +231,14 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // A probe listing with every fact and five public photos, one per shot, lacks only an edited video. Making
+      // Repair the floor and rooms on a disposable listing with five qualifying photos. Making
       // its internal edited video public makes it ready; internal again, not; confirmed 31 days ago, it lacks
-      // the confirmation. Each change reaches viviaReady through the readiness triggers alone, and the page
+      // the confirmation. The media and confirmation changes rely on the triggers alone, and the page
       // shows the result after a reload. Then the nightly run over every listing, its numbers printed.
       name: 'listing-checklist',
       async run({ page }) {
         const { createProperty: property } = await graphql(OURS, `mutation { createProperty(data: { name: ${JSON.stringify(probe.property)},
-          areaId: "a1a00000-0000-4000-8000-000001000001", sizeM2: 110, rooms: 3, floor: 0, finishing: LUX, licenceStatus: LICENSED }) { id } }`);
+          areaId: "a1a00000-0000-4000-8000-000001000001", sizeM2: 110, finishing: LUX, licenceStatus: LICENSED }) { id } }`);
         const { createListing: listing } = await graphql(OURS, `mutation { createListing(data: { name: ${JSON.stringify(probe.listing)},
           propertyId: "${property.id}", askingPrice: { amountMicros: 1500000000000, currencyCode: "EGP" }, lastConfirmedAt: "${daysAgo(1)}" }) { id } }`);
         // A media counts once the media-file function has hashed it, a few seconds after it is created.
@@ -248,6 +248,17 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const video = await createMedia({ listingId: listing.id, kind: 'VIDEO', stage: 'EDITED', visibility: 'INTERNAL' });
         const missing = (items) => (r) => JSON.stringify([...(r.viviaMissing ?? [])].sort()) === JSON.stringify([...items].sort());
 
+        await until('three outstanding repairs', () => readinessOf(listing.id), missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO']));
+        await openViviaTab(page, listing.id);
+        const panel = page.getByTestId(`listing-repair-${listing.id}`);
+        await panel.getByText('13/16').waitFor({ state: 'visible' });
+        for (const [field, input, expected] of [['floor', '٠', '14/16'], ['rooms', '٣', '15/16']]) {
+          await panel.getByTestId(`repair-${field}`).fill(input);
+          await panel.getByRole('button', { name: 'حفظ', exact: true }).click();
+          await panel.getByText(expected).waitFor({ state: 'visible' });
+        }
+        const saved = await graphql(OURS, `{ property(filter: { id: { eq: "${property.id}" } }) { floor rooms } }`);
+        if (saved.property.floor !== 0 || saved.property.rooms !== 3) throw new Error('repairs missing on linked property');
         await until('the probe to lack only the edited video', () => readinessOf(listing.id), missing(['EDITED_VIDEO']));
         await openViviaTab(page, listing.id);
         await visible(page, 'ناقص فيديو متعدل', 'the فيفيا tab shows ناقص فيديو متعدل');

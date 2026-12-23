@@ -21,19 +21,19 @@ const CHIP: Record<HealthState, { text: string; color: string; background: strin
   late: { text: 'متأخر', color: '#92400e', background: '#fef3c7' },
   failing: { text: 'واقع', color: '#991b1b', background: '#fee2e2' },
   paused: { text: 'موقوف', color: '#374151', background: '#e5e7eb' },
-  unknown: { text: 'مش معروف', color: '#6b7280', background: '#f3f4f6' },
+  unknown: { text: 'مش معروف', color: '#4b5563', background: '#f3f4f6' },
 };
 
 const styles = {
   root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', boxSizing: 'border-box', width: '100%' },
-  card: { display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 240px', maxWidth: 360, padding: 8, borderRadius: 8, border: '1px solid #e5e5e5', background: '#fff', textAlign: 'right' },
+  card: { color: '#1f2937', display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 240px', maxWidth: 360, padding: 8, borderRadius: 8, border: '1px solid #e5e5e5', background: '#fff', textAlign: 'right' },
   head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   title: { fontWeight: 600, fontSize: 14 },
   chip: { fontSize: 12, padding: '1px 8px', borderRadius: 10, fontWeight: 600 },
   muted: { fontSize: 12, color: '#6b7280' },
   alert: { fontSize: 12, color: '#b91c1c' },
   row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  button: { font: 'inherit', fontSize: 12, padding: '2px 10px', borderRadius: 6, border: '1px solid #9ca3af', background: '#fff', cursor: 'pointer' },
+  button: { color: '#1f2937', font: 'inherit', fontSize: 12, padding: '2px 10px', borderRadius: 6, border: '1px solid #9ca3af', background: '#fff', cursor: 'pointer' },
   danger: { font: 'inherit', fontSize: 12, padding: '2px 10px', borderRadius: 6, border: '1px solid #dc2626', background: '#dc2626', color: '#fff', cursor: 'pointer' },
 } as const;
 
