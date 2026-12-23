@@ -74,15 +74,13 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     ].edges.map((e) => e.node.id);
 
   // Twenty mounts a field's editor on hover, so a click lands only after the pointer has rested on it.
-  const sidePanelField = (page, name) => page.locator(`[id*="side-panel"][id$="-${name}"]`).first();
+  const sidePanelField = (page, name) => page.locator(`[id*="side-panel"][id$="-${name}"]`).filter({ visible: true }).first();
   const clickField = async (page, name) => {
     const field = sidePanelField(page, name);
-    await field.waitFor();
-    await field.scrollIntoViewIfNeeded();
-    const box = await field.boundingBox();
-    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    const position = { x: 20, y: 12 };
+    await field.hover({ position });
     await page.waitForTimeout(300);
-    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await field.click({ position });
   };
   const choose = async (page, name, option) => {
     await clickField(page, name);
@@ -332,6 +330,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await openMenu(page, 'العروض', 'listings');
         await openInSidePanel(page, probe.listing, 'الرئيسية', 'dealType');
+        // The listing's price card expands above the fields once its record arrives.
+        await page.getByTestId('price-sources').filter({ hasText: probe.listing }).getByTestId('price-toggle').waitFor();
         await choose(page, 'dealType', 'إيجار');
         await page.getByRole('button', { name: 'Close side panel' }).click();
         await untilSaved('listings', byName(probe.listing), 'dealType', { dealType: 'RENT' });
