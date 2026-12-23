@@ -59,3 +59,4 @@
 2026-12-23T21:59:12Z	ap11-limited-replies	review	start	grouped246-review4	laptop	codex	gpt-6.3-astra	Fresh review of 3f787b19e6dc804ebaa06a93efc958559136a1ad against 9cb994d9 and installed dev.8 findings.
 2026-12-23T21:59:48Z	ap11-limited-replies	review	end	grouped246-review4	laptop	codex	gpt-6.3-astra	Exact guards accepted at 3f787b19. Follow-up on Escape from number inputs in other gap options.
 2026-12-23T21:59:50Z	ap11-limited-replies	build	start	grouped246-fix4	laptop	codex	gpt-6.3-astra	Preserve focus when cancelling gap amount editor with the same host constraints.
+2026-12-23T22:00:49Z	ap11-limited-replies	build	end	grouped246-fix4	laptop	codex	gpt-6.3-astra	Kept numeric Escape and Enter focus in place with readOnly. 162 focused + 32 verifier tests, type and lint clean.
