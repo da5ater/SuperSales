@@ -23,3 +23,4 @@
 2026-12-23T18:14:37Z	ap11-page-match	fix	start	match-fix3	laptop	codex	gpt-6.3-astra	Confirmed browser cleanup race in offered verifier after successful Page proof
 2026-12-23T18:14:49Z	ap11-page-match	review	start	match-review4	laptop	codex	gpt-6.3-astra	Review merged develop and offered cleanup on final revision
 2026-12-23T18:15:30Z	ap11-page-match	review	end	match-review4	laptop	codex	gpt-6.3-astra	Clean independent source review fb64ad3d9b51eb0e479d15dc9d303082e10217f3
+2026-12-23T18:15:33Z	ap11-page-match	fix	end	match-fix3	laptop	codex	gpt-6.3-astra	Offered cleanup leaves buyer after screenshot. Scoped checks green. Separate upstream scope-map failure and absent root esbuild recorded.
