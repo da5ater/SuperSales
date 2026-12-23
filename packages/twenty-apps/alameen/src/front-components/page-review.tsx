@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { type Review } from 'src/connections/page-answer';
 import { callRoute } from 'src/front-components/app-route';
 
-export const PageReview = ({ id }: { id: string }) => {
+export const PageReview = ({ id, mapping }: { id: string; mapping: string }) => {
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -12,7 +12,7 @@ export const PageReview = ({ id }: { id: string }) => {
     lock.current = true;
     setBusy(true);
     try {
-      const next = await callRoute<Review>('/connections/page-feed', { id, action, revision: review?.revision });
+      const next = await callRoute<Review>('/connections/page-feed', { id, mapping, action, revision: review?.revision });
       setReview(next.message ? next : { message: 'راجع صلاحيات الحساب' });
     } catch {
       setReview({ message: 'تعذّر التأكيد، راجع الردود الأول' });
@@ -30,7 +30,7 @@ export const PageReview = ({ id }: { id: string }) => {
       <span>{review.source}</span>
       <strong>{review.text}</strong>
       <button type="button" disabled={busy} onClick={() => void run('deliver')}>اعتمد وجرّب الرد محليًا</button>
-      <button type="button" disabled={busy} onClick={() => void run('takeover')}>هرد بنفسي</button>
     </>}
+    {review?.canTakeOver && <button type="button" disabled={busy} onClick={() => void run('takeover')}>هرد بنفسي</button>}
   </div>;
 };

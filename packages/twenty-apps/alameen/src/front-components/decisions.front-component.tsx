@@ -89,7 +89,7 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
           </span>
         ) : null}
       </div>
-      {entry.commentUrl && entry.trialReply && <PageReview key={entry.version} id={entry.recordId} />}
+      {entry.commentUrl && entry.trialReply && <PageReview key={entry.version} id={entry.recordId} mapping={entry.trialReply} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh}
         onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>

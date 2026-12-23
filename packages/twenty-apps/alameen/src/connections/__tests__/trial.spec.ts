@@ -59,7 +59,8 @@ const fixture = async () => {
       return 1;
     },
   };
-  const run = (action = 'preview', revision?: string) => reviewReply(api, env, { action, revision, id: comment.id });
+  const mapping = uid(JSON.stringify([comment.postKey, post.id, post.listing.id, null]));
+  const run = (action = 'preview', revision?: string) => reviewReply(api, env, { action, revision, id: comment.id, mapping });
   const issue = (revision?: string) => run('deliver', revision);
   const subscribe = await fetch(stand.url + '/v26.0/' + page + '/subscribed_apps', { method: 'POST',
     headers: { Authorization: 'Bearer vfy-pg148' }, body: 'subscribed_fields=feed' });
@@ -83,6 +84,24 @@ describe('local Page trial', () => {
     for (const origin of ['https://graph.facebook.com', 'http://127.0.0.1:8010@evil.test', 'http://localhost:8000']) {
       expect(trialOrigin({ TEST_CONNECTION_ORIGIN: origin, FB_GRAPH_URL: origin })).toBeNull();
     }
+  });
+  it('recovers after provider state loss and refuses an expired grant', async () => {
+    const { env, login, run, issue, stand } = await fixture();
+    const { revision } = await run();
+    const old = env.FB_COMMENTS_USER_TOKEN;
+    stand.trial.expire();
+    expect((await issue(revision)).receipt).toBeUndefined();
+    expect(stand.trial.access.posts).toBe(0);
+    stand.trial.forgetSessions();
+    await login('page');
+    expect(env.FB_COMMENTS_USER_TOKEN).not.toBe(old);
+    expect((await run()).text).toContain('جنيه');
+  });
+  it('holds before review if the published post changed listings and lets a human take over', async () => {
+    const { post, run } = await fixture();
+    post.listing = listing();
+    expect(await run()).toMatchObject({ canTakeOver: true, message: expect.stringContaining('ربط البوست') });
+    expect((await run('takeover')).message).toContain('يدويًا');
   });
   it('allows only the public asking price, current availability and exactly one reviewed term', () => {
     const l = listing();

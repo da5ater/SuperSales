@@ -27,7 +27,7 @@ export const trialProvider = (page, app, pageToken) => {
         challenge.approved = true;
         res.setHeader('Set-Cookie', 'trial_' + challenge.account + '=' + challenge.browser + '; HttpOnly; SameSite=Strict; Path=/trial/consent/; Max-Age=2592000');
       }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin',
         'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'" });
       const label = challenge.account === 'page' ? 'صفحة ' + page + ' · ' + scopes.join(' · ') : 'فيفيا';
       res.end('<main dir="rtl"><h1>تجربة محلية</h1>' + label + (confirmed ? '<p>تمت الموافقة</p>' : '<form method="post"><button>موافق</button></form>') + '</main>');
@@ -55,6 +55,7 @@ export const trialProvider = (page, app, pageToken) => {
         return send(200, { session, appFeed: access.appFeed });
       }
       const session = sessions.get(auth);
+      if (!session && path === '/trial/revoke' && /^Bearer trial-[a-f0-9]{32}$/.test(auth)) return send(200, { revoked: true });
       if (!session || session.account !== account || session.application !== application) return send(403, {});
       if (path === '/trial/revoke') {
         session.revoked = true;
@@ -80,5 +81,6 @@ export const trialProvider = (page, app, pageToken) => {
     if (parent.loseAck) return res.destroy();
     return send(200, reply);
   };
-  return { handle, signedIn, parents, delivered, access };
+  return { handle, signedIn, parents, delivered, access, forgetSessions: () => sessions.clear(),
+    expire: () => { for (const session of sessions.values()) session.expires = Date.now() - 1; } };
 };

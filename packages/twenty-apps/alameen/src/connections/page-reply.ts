@@ -13,7 +13,7 @@ import { textRevision } from 'src/vivia/update-guards';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn' | 'readAll' | 'updateByValue'>;
 type Comment = { id: string; pageKey: string; postKey: string; commentKey: string; commentText: string; status: string; replyState: string | null };
-type Post = { id: string; caption: string | null; listing: Listing | null; externalPostId: string; channel: string; status: string };
+type Post = { id: string; caption: string | null; listing: (Listing & { name?: string | null }) | null; externalPostId: string; channel: string; status: string };
 type Env = Readonly<Record<string, string | undefined>>;
 const changed = { message: 'البيانات اتغيّرت، راجع المعاينة من جديد' };
 const unknown = { message: 'النتيجة مش مؤكدة، راجع الردود قبل أي محاولة تانية' };
@@ -66,10 +66,11 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   }
   const draft = async (): Promise<Review> => {
     if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { message: 'فيفيا متوقفة، راجع مفتاح التشغيل' };
-    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status caption listing { id propertyId status updatedAt viviaReady limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
+    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status caption listing { id name propertyId status updatedAt viviaReady limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
       'externalPostId', [q.postKey], 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }');
     const post = posts[0];
     if (posts.length !== 1 || post.externalPostId !== q.postKey || post.status !== 'PUBLISHED' || post.channel !== 'FB_PAGE' || !post.listing) return { message: 'راجع ربط البوست المنشور بعرض واحد' };
+    if (body.mapping !== uid(JSON.stringify([q.postKey, post.id, post.listing.id, post.listing.name]))) return { message: 'ربط البوست اتغيّر، حدّث اليوم وراجع العرض' };
     const evidence = await api.readWhereIn<Evidence>('listingQuestions', 'id listingId question answer answerApproval', 'listingId', [post.listing.id], 'answerApproval: { is: NOT_NULL }');
     return pageAnswer(q.commentText, post.listing, post.caption, evidence, new Date(), [page, q.postKey, q.commentKey, post.id]);
   };
@@ -89,7 +90,7 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   // timeout proves absence. Only a matching receipt can settle that attempt.
   if (q.replyState) return unknown;
   const review = await draft();
-  if (body.action !== 'deliver') return { ...review, parent: q.commentKey };
+  if (body.action !== 'deliver') return { ...review, parent: q.commentKey, canTakeOver: true };
   if (!review.text || !review.revision || review.revision !== body.revision) return changed;
   const claim = 'pending:' + randomUUID() + ':' + fingerprint(review.text);
   if (!await save(q.replyState, claim)) return unknown;

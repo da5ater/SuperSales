@@ -369,12 +369,15 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             await card.getByText('راجع الرد التجريبي').click();
             await card.getByText(/السعر المطلوب مطابق/).waitFor();
             if (!(await card.innerText()).includes(parent)) throw new Error('Missing exact nested parent');
-            const preview = await route('/connections/page-feed', { action: 'preview', id: pending });
+            const mapping = (await route('/decisions', { limit: 1000 })).items.find((item) => item.recordId === pending)?.trialReply;
+            if (!mapping) throw new Error('Missing pending listing mapping');
+            const preview = await route('/connections/page-feed', { action: 'preview', id: pending, mapping });
             if (!preview.revision || !preview.text || JSON.stringify(preview).includes('999777')) throw new Error('Missing or unsafe preview');
             await shot(page, 'connections-review-price');
             await card.getByText('اعتمد وجرّب الرد محليًا').click();
             await card.getByText(/رقم الرد/).waitFor();
             await notify();
+            await page.reload();
             await card.getByText('راجع الرد التجريبي').click();
             await card.getByText(/رقم الرد/).waitFor();
             const sent = stand.trial.delivered;
@@ -382,7 +385,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
                 (await comments()).find((q) => q.id === id)?.replyState !== 'sent:' + sent[0].id) throw new Error('Expected one persisted nested receipt');
             await shot(page, 'connections-replayed');
             await gql(`mutation { updateListing(id: "${listing}", data: { installmentYears: 3 }) { id } }`);
-            const stale = await route('/connections/page-feed', { action: 'deliver', id: pending, revision: preview.revision });
+            const stale = await route('/connections/page-feed', { action: 'deliver', id: pending, mapping, revision: preview.revision });
             if (!stale.message?.includes('اتغيّرت') || stand.trial.access.posts !== 1) throw new Error('Changed terms did not invalidate preview');
             await route('/connections/page-feed', { action: 'revoke', account: 'vivia' });
             await openToday(page);
