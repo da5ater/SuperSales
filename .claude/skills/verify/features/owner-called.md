@@ -24,3 +24,10 @@ property and our listing on it, linked, and opens the new listing. Steps live in
 
 `owner-called-form` (the UI path, then the server's records), `owner-called-same-owner` (as the salesperson seat,
 the phone typed another way), `owner-called-refused`, `cleanup-owner-called`.
+
+## An existing caller
+
+With the sample buyer هالة (عينة), `caller-lookup` checks the name, local number and +20 number
+against the same record. Use Ctrl K → مين بيتصل؟ and enter ٠١٠٩٩٩٩٠٠١٤. Select هالة.
+Only her name and the last four digits should appear. Confirm to open her person record.
+This path creates no contact, listing or call.
