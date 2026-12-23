@@ -23,3 +23,4 @@
 2026-12-23T17:39:10Z	ap11-caller-identity	ready	point		laptop	codex	gpt-6.3-astra	pr=299 head=4921f5164adb5e7d6a6454127f2110560c53f8bf
 2026-12-23T17:39:12Z	ap11-caller-identity	ci	start	ready299	laptop	codex	gpt-6.3-astra	
 2026-12-23T17:42:14Z	ap11-caller-identity	ci	end	ready299	laptop	codex	gpt-6.3-astra	pass head=4921f5164adb5e7d6a6454127f2110560c53f8bf promotion checks clean and threads clear
+2026-12-23T17:42:24Z	ap11-caller-identity	merge	point		laptop	codex	gpt-6.3-astra	pr=299 head=4921f5164adb5e7d6a6454127f2110560c53f8bf
