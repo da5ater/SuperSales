@@ -27,7 +27,7 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
   const editable = facts.filter((field) => viewer.canUpdateField(PROPERTY.object, PROPERTY.field[field]));
   return {
     ...listing, property: property ?? null, editable,
-    limitedReplies: canReadReplies ? listing.limitedReplies ?? null : null,
+    limitedReplies: canReadReplies && listing.limitedReplies ? listing.limitedReplies : null,
     repliesEnabled: canReadReplies && repliesEnabled(listing),
     canManageReplies: canReadReplies && viewer.canUpdateField(LISTING.object, LISTING_B9.limitedReplies),
   };
@@ -54,19 +54,26 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
   if (permission) {
     if (!before.canManageReplies) return { ok: false, reason: 'access' };
     const enable = action === 'enableReplies';
-    if (prior !== before.limitedReplies || (enable ? before.repliesEnabled : !before.limitedReplies?.startsWith('on:'))) return { ok: false, reason: 'changed' };
+    const expected = prior === '' ? null : prior;
+    if (expected !== before.limitedReplies || (enable ? before.repliesEnabled : !before.limitedReplies?.startsWith('on:'))) return { ok: false, reason: 'changed' };
     if (enable && (!before.property || before.propertyId !== request.propertyId)) return { ok: false, reason: 'changed' };
     if (enable && await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { ok: false, reason: 'paused' };
 
     // Rotate on revoke too. An old enable from another tab must never match the initial state again.
     const value = enable ? `on:${before.id}:${before.propertyId}:${randomUUID()}` : `off:${randomUUID()}`;
-    const revision = prior === null ? 'is: NULL' : `eq: ${JSON.stringify(prior)}`;
-    const guard = `limitedReplies: { ${revision} }` + (enable ? ` propertyId: { eq: "${before.propertyId}" }` : '');
-    const count = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value }], (limitedReplies) => ({ limitedReplies }), guard);
-    if (count !== 1) return { ok: false, reason: 'changed' };
-    const checklist = await read(api, listingId, viewer);
-    if (checklist?.limitedReplies !== value || checklist.repliesEnabled !== enable) return { ok: false, reason: 'changed' };
-    return { ok: true, checklist, saved: false, checked: false };
+    // Twenty reads a NULL text field as ''. Its null comparison expands to an OR, so bracket
+    // that predicate separately from the listing ID and property link in the same update.
+    const revision = expected === null ? 'is: NULL' : `eq: ${JSON.stringify(expected)}`;
+    const guard = `and: [{ limitedReplies: { ${revision} } }]` + (enable ? ` propertyId: { eq: "${before.propertyId}" }` : '');
+    try {
+      const count = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value }], (limitedReplies) => ({ limitedReplies }), guard);
+      if (count !== 1) return { ok: false, reason: 'changed' };
+      const checklist = await read(api, listingId, viewer);
+      if (checklist?.limitedReplies !== value || checklist.repliesEnabled !== enable) return { ok: false, reason: 'changed' };
+      return { ok: true, checklist, saved: false, checked: false };
+    } catch {
+      return { ok: false, reason: 'permissionUnchecked' };
+    }
   }
   if (![LISTING_B9.viviaReady, LISTING_B9.viviaMissing, LISTING_B9.viviaProgress].every((id) => viewer.canUpdateField(LISTING.object, id))) {
     return { ok: false, reason: 'access' };

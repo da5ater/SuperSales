@@ -115,22 +115,40 @@ describe('listing repair', () => {
 describe('limited reply permission', () => {
   const enable = { listingId, action: 'enableReplies', propertyId, prior: null };
 
-  it('changes only this permission, rotates on revoke even while paused and rejects stale enables', async () => {
+  it.each([null, ''])('guards the SQL NULL first grant when Twenty reads %j and rejects replay after revoke', async (initial) => {
     const { run, listing, writes, switches } = fixture();
-    const result = await run(enable);
+    Object.assign(listing, { limitedReplies: initial });
+    const read = await run({ action: 'read', listingId });
+    if (!read.ok) throw new Error(read.reason);
+    expect(read.checklist.limitedReplies).toBeNull();
+    const firstEnable = { ...enable, prior: read.checklist.limitedReplies };
+    const result = await run(firstEnable);
     if (!result.ok) throw new Error(result.reason);
     expect(result.checklist.repliesEnabled).toBe(true);
     const revision = result.checklist.limitedReplies;
-    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `limitedReplies: { is: NULL } propertyId: { eq: "${propertyId}" }`]]);
+    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `and: [{ limitedReplies: { is: NULL } }] propertyId: { eq: "${propertyId}" }`]]);
     switches.push({ id: switchId('vivia', 'vivia'), off: true });
     const revoke = await run({ listingId, action: 'revokeReplies', prior: revision });
     if (!revoke.ok) throw new Error(revoke.reason);
     expect(revoke.checklist.repliesEnabled).toBe(false);
     expect(revoke.checklist.limitedReplies).toMatch(/^off:/);
-    expect(await run(enable)).toEqual({ ok: false, reason: 'changed' });
+    expect(await run(firstEnable)).toEqual({ ok: false, reason: 'changed' });
     expect(await run({ ...enable, prior: revoke.checklist.limitedReplies })).toEqual({ ok: false, reason: 'paused' });
     expect(writes).toHaveLength(2);
     expect(listing).toMatchObject({ viviaReady: false, viviaMissing: [], viviaProgress: null });
+  });
+
+  it('does not retry an uncertain permission write or expose server errors', async () => {
+    const { run, api, writes } = fixture();
+    const update = api.updateByValue;
+    api.updateByValue = async (...args) => {
+      await update(...args);
+      throw new Error('GraphQL data validation error');
+    };
+    expect(await run(enable)).toEqual({ ok: false, reason: 'permissionUnchecked' });
+    expect(writes).toHaveLength(1);
+    expect(await run({ ...enable, prior: '' })).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toHaveLength(1);
   });
 
   it('previews only verified facts for an operator and withholds them after expiry, pause or revoke', async () => {

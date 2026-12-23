@@ -14,6 +14,7 @@ const errors = {
   changed: 'البيانات اتغيرت. راجع العرض تاني قبل الحفظ.',
   paused: 'فيفيا موقوفة. المراجعة مش متاحة دلوقتي.',
   invalid: 'راجع الرقم وحاول تاني.',
+  permissionUnchecked: 'مقدرتش أتأكد من الإذن. حمّل العرض تاني.',
   savedRelinked: 'اتحفظ على العقار السابق، بس رابط العرض اتغيّر. راجع العقارين قبل أي تعديل تاني.',
   savedUnchecked: 'اتحفظ على العقار، بس المراجعة فشلت. راجع تاني.',
 };
@@ -88,7 +89,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
       setFailed(true);
       if (permission) {
         setData(null);
-        setMessage('مقدرتش أتأكد من الإذن. حمّل العرض تاني.');
+        setMessage(errors.permissionUnchecked);
         return;
       }
       const failure = action === 'save' ? 'مقدرتش أتأكد من الحفظ. راجع تاني.' : 'المراجعة فشلت. حاول تاني.';

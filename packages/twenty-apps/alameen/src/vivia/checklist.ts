@@ -5,7 +5,7 @@ export type Property = { id: string; floor: number | null; rooms: number | null 
 export type Listing = { id: string; propertyId: string | null; limitedReplies: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
 export type Checklist = Listing & { property: Property | null; editable: Fact[]; canManageReplies: boolean; repliesEnabled: boolean };
 export type RepairResult =
-  | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'savedRelinked' | 'savedUnchecked' }
+  | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'permissionUnchecked' | 'savedRelinked' | 'savedUnchecked' }
   | { ok: true; checklist: Checklist; saved: boolean; checked: boolean; preview?: string };
 
 const total = READINESS_ITEMS.length;
