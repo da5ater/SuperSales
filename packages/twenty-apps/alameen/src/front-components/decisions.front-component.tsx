@@ -60,7 +60,7 @@ const Row = ({ entry, now, busy, onAct, onEdit }: {
       <div style={styles.actions}>
         {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
         {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
-        <button type="button" style={styles.button} disabled={busy} onClick={() => onEdit(entry)}>تعديل</button>
+        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy} onClick={() => onEdit(entry)}>تعديل</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'skip')}>تخطي</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
         {snoozing ? (

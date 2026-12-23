@@ -1,4 +1,7 @@
-import { renderHook } from '@testing-library/react';
+import { useCommandMenuHotKeys } from '@/command-menu/hooks/useCommandMenuHotKeys';
+import { sidePanelSubPageStackComponentState } from '@/side-panel/states/sidePanelSubPageStackComponentState';
+import { SidePanelSubPages } from '@/side-panel/types/SidePanelSubPages';
+import { fireEvent, renderHook } from '@testing-library/react';
 import { Provider as JotaiProvider } from 'jotai';
 import { act } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -41,6 +44,51 @@ const renderHooks = () => {
 };
 
 describe('useSidePanelHistory', () => {
+  it('dismisses one nested subpage per Escape before closing the panel', () => {
+    const { result } = renderHooks();
+    renderHook(useCommandMenuHotKeys, { wrapper: Wrapper });
+    const pageId = 'nested';
+    const stack = sidePanelSubPageStackComponentState.atomFamily({
+      instanceId: pageId,
+    });
+    const fields = {
+      id: 'fields',
+      title: 'Fields',
+      subPage: SidePanelSubPages.PageLayoutFieldsLayout,
+    };
+
+    act(() => {
+      result.current.commandMenu.navigateSidePanelMenu({
+        page: SidePanelPages.ViewRecord,
+        pageTitle: 'Listing',
+        pageIcon: IconList,
+        pageId,
+      });
+      jotaiStore.set(stack, [
+        fields,
+        {
+          id: 'relation',
+          title: 'Relation',
+          subPage: SidePanelSubPages.PageLayoutFieldRelationTableFields,
+        },
+      ]);
+    });
+
+    const escape = () =>
+      fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+
+    escape();
+    expect(jotaiStore.get(stack)).toEqual([fields]);
+    escape();
+    expect(jotaiStore.get(stack)).toEqual([]);
+    expect(jotaiStore.get(isSidePanelOpenedState.atom)).toBe(true);
+    escape();
+    expect(jotaiStore.get(isSidePanelOpenedState.atom)).toBe(false);
+    act(() => {
+      result.current.sidePanelCloseAnimationCompleteCleanup.sidePanelCloseAnimationCompleteCleanup();
+    });
+  });
+
   it('should go back from a page', () => {
     const { result } = renderHooks();
 
