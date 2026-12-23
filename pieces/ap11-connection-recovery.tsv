@@ -7,3 +7,4 @@
 2026-12-23T23:47:09Z	ap11-connection-recovery	build	end	grouped	laptop	codex	gpt-6.3-astra	
 2026-12-23T23:47:11Z	ap11-connection-recovery	review	start	independent	laptop	codex	gpt-6.3-astra	
 2026-12-23T23:48:09Z	ap11-connection-recovery	review	end	independent	laptop	codex	gpt-6.3-astra	changes requested: consent, recovery, stale mapping, takeover and replay
+2026-12-23T23:48:26Z	ap11-connection-recovery	fix	start	review-1	laptop	codex	gpt-6.3-astra	Chrome consent 403 and independent review findings
