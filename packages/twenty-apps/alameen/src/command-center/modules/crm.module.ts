@@ -5,8 +5,12 @@ import { isolate } from 'src/command-center/emit';
 import { LOGIC_FUNCTION, LOGIC_FUNCTION_B114, LOGIC_FUNCTION_B16, LOGIC_FUNCTION_B64, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
 import { type ChainStep, type Reason, REASON_LINE } from 'src/jobs/lead-lifecycle';
 
-// The CRM: people and their stages, listings, wishes and matches. Human edits come in through one narrow trigger
-// per event; the match and freshness jobs emit their own events in the run that made the change.
+type SaleState = { sellerId: string | null; sellerName: string; readiness: string | null };
+const saleLabel = ({ sellerId, sellerName, readiness }: SaleState) => {
+  const funds = readiness === 'READY' ? 'الفلوس جاهزة' : readiness === 'MUST_SELL_FIRST' ? 'لازم يبيع الأول' : 'الفلوس مش معروفة';
+  return sellerId ? `${isolate(sellerName || sellerId)} (${funds})` : `من غير بائع (${funds})`;
+};
+
 export const crm = defineModule({
   id: 'crm',
   pulse: 'shown',
@@ -29,7 +33,7 @@ export const crm = defineModule({
       source: {
         trigger: {
           eventName: 'person.updated',
-          updatedFields: ['buyerStage', 'sellerStage'],
+          updatedFields: ['buyerStage', 'sellerStage', 'sellFirstLead', 'moneyReadiness'],
           follows: {
             'person.buyerStage':
               'person-merge fills an empty stage from a duplicate once per merge (one guarded keeper update per cluster), which is a real stage change',
@@ -41,6 +45,12 @@ export const crm = defineModule({
       },
       line: (p) =>
         about(`${p.side === 'buyer' ? 'مشتري' : 'بايع'} اتنقل من ${stage(p.side, p.from)} لـ ${stage(p.side, p.to)}`, p.name),
+    }),
+    'lead.sale_changed': event<{ v: 1; name: string; from: SaleState; to: SaleState }>({
+      version: 1,
+      subject: 'person',
+      source: { jobs: [LOGIC_FUNCTION.crmLeadStageChanged] },
+      line: (p) => about(`البيعة اتغيّرت من ${saleLabel(p.from)} لـ ${saleLabel(p.to)}`, p.name),
     }),
     'listing.created': event<{ v: 1; name: string; askingPrice: Price }>({
       version: 1,
@@ -224,7 +234,7 @@ export const crm = defineModule({
     listingTrust: job('موثّق: عرض', { function: LOGIC_FUNCTION_B114.listingTrust }, { lane: 'hidden' }),
     listingTrustProperty: job('موثّق: عقار', { function: LOGIC_FUNCTION_B114.listingTrustProperty }, { lane: 'hidden' }),
     personCreated: job('حدث: عميل جديد', { function: LOGIC_FUNCTION.crmPersonCreated }, { lane: 'hidden' }),
-    leadStageChanged: job('حدث: مرحلة عميل', { function: LOGIC_FUNCTION.crmLeadStageChanged }, { lane: 'hidden' }),
+    leadStageChanged: job('حدث: مرحلة عميل أو بيعة', { function: LOGIC_FUNCTION.crmLeadStageChanged }, { lane: 'hidden' }),
     listingCreated: job('حدث: عرض جديد', { function: LOGIC_FUNCTION.crmListingCreated }, { lane: 'hidden' }),
     listingPriceChanged: job('حدث: سعر عرض', { function: LOGIC_FUNCTION.crmListingPriceChanged }, { lane: 'hidden' }),
     wishCreated: job('حدث: طلب جديد', { function: LOGIC_FUNCTION.crmWishCreated }, { lane: 'hidden' }),

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import callerLookup, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
 import { uid } from 'src/ids';
 import { createApi, MAX_ROWS } from 'src/jobs/api';
-import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, noteMarkdown, runPersonMerge } from 'src/jobs/person-merge-run';
+import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, noteMarkdown, personFields, runPersonMerge } from 'src/jobs/person-merge-run';
 import { type Run } from 'src/running/track';
 
 vi.mock('src/roles/viewer', () => ({ readViewerAccess: async () => ({ canRead: () => true, canUpdate: () => true, canSoftDelete: () => true }) }));
@@ -92,6 +92,13 @@ const baseObjects = (): MetaObject[] => [
   { nameSingular: 'company', namePlural: 'companies', isActive: true, fieldsList: [] },
   { nameSingular: 'note', namePlural: 'notes', isActive: true, fieldsList: [] },
 ];
+
+it('never copies the sale resolution marker or includes it in the merge note', () => {
+  const objects = baseObjects();
+  const original = personFields(objects);
+  objects[0].fieldsList.push(field('saleResolutionId', 'UUID'));
+  expect(personFields(objects)).toEqual(original);
+});
 
 describe('discoverPersonRefs', () => {
   it('finds plain, self and morph relations to Person and leaves inactive ones out', () => {

@@ -14,11 +14,13 @@ export type PersonRecord = Stamped & {
   name: { firstName: string | null; lastName: string | null } | null;
   buyerStage: string | null;
   sellerStage: string | null;
+  sellFirstLeadId: string | null;
+  moneyReadiness: string | null;
 };
 export type ListingRecord = Stamped & { name: string | null; askingPrice: Money; propertyId: string | null; ownerId: string | null };
 export type WishRecord = Stamped & { name: string | null; buyerId: string | null };
 
-const personName = (p: PersonRecord) => `${p.name?.firstName ?? ''} ${p.name?.lastName ?? ''}`.trim();
+const personName = (p: Pick<PersonRecord, 'name'>) => `${p.name?.firstName ?? ''} ${p.name?.lastName ?? ''}`.trim();
 const actor = (e: RecordEvent<unknown>) => e.workspaceMemberId ?? null;
 
 export const personCreated = (e: RecordEvent<PersonRecord>): OpsEventRow[] => {
@@ -53,6 +55,25 @@ export const leadStageChanged = (e: RecordEvent<PersonRecord>): OpsEventRow[] =>
       }),
     ];
   });
+};
+
+export const saleChanged = (e: RecordEvent<PersonRecord>, sellers: { id: string; name: PersonRecord['name'] }[]): OpsEventRow[] => {
+  const { before, after } = e.properties;
+  if (!before || !after || (!before.sellFirstLeadId && !after.sellFirstLeadId)) return [];
+  if (before.sellFirstLeadId === after.sellFirstLeadId && before.moneyReadiness === after.moneyReadiness) return [];
+  const state = (p: PersonRecord) => ({
+    sellerId: p.sellFirstLeadId,
+    sellerName: personName(sellers.find((seller) => seller.id === p.sellFirstLeadId) ?? { name: null }),
+    readiness: p.moneyReadiness,
+  });
+  return [crmEvent('lead.sale_changed', {
+    subjectId: e.recordId,
+    occurredAt: new Date(after.updatedAt),
+    payload: { v: 1, name: personName(after), from: state(before), to: state(after) },
+    refs: { personId: e.recordId },
+    actorId: actor(e),
+    dedupeKey: [new Date(after.updatedAt).toISOString(), before.sellFirstLeadId, after.sellFirstLeadId, before.moneyReadiness, after.moneyReadiness].join('.'),
+  })];
 };
 
 const listingRefs = (id: string, l: ListingRecord) => ({ listingId: id, propertyId: l.propertyId, personId: l.ownerId });

@@ -610,6 +610,7 @@ export const DEAL_B67 = {
 export const PERSON_B60 = {
   moneyReadiness: uid('person.moneyReadiness'),
   sellFirstLead: uid('person.sellFirstLead'),
+  saleResolutionId: uid('person.saleResolutionId'),
   buyersWaitingOnSale: uid('person.buyersWaitingOnSale'),
   viewingMode: uid('person.viewingMode'),
   downPaymentAffordable: uid('person.downPaymentAffordable'),
