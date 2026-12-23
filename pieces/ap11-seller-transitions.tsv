@@ -28,3 +28,4 @@
 2026-12-23T20:01:08Z	ap11-seller-transitions	fix	end	seller-fix2-rapid	laptop	codex	gpt-6.3-astra	UI and server guard 78 tests 40 manifest lint types passed head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e
 2026-12-23T20:01:47Z	ap11-seller-transitions	verify	start	seller-full-304-2	laptop	codex	gpt-6.3-astra	head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e Corrected duplicate intent and concurrent audit, full installed verification.
 2026-12-23T20:49:24Z	ap11-seller-transitions	verify	end	seller-full-304-2	laptop	codex	gpt-6.3-astra	pass head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e Independent updated seller journey, two-session race, role visibility, timed 5-step walkthrough and cleanup. Full installed 236 unique checks and 13 receipts. Recovered group 13 using fresh test sockets with paced fixture import.
+2026-12-23T20:49:32Z	ap11-seller-transitions	ready	point		laptop	codex	gpt-6.3-astra	pr=304 head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e
