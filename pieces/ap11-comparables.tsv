@@ -5,3 +5,4 @@
 2026-12-23T17:40:59Z	ap11-comparables	build	start		laptop	codex	gpt-6.3-astra	extend existing price card and permission-aware reads
 2026-12-23T17:43:54Z	ap11-comparables	build	end		laptop	codex	gpt-6.3-astra	pricing tests, types and scoped lint passed
 2026-12-23T17:43:59Z	ap11-comparables	review	start		laptop	codex	gpt-6.3-astra	independent code and UI review
+2026-12-23T17:44:01Z	ap11-comparables	handoff	skip		laptop	codex	gpt-6.3-astra	explicit full send no handoff
