@@ -12,3 +12,4 @@
 2026-12-23T16:52:33Z	ap11-caller-identity	fix	end	ci-fix1	laptop	codex	gpt-6.3-astra	both P1 fixed
 2026-12-23T16:52:36Z	ap11-caller-identity	review	start	ci-review2	laptop	codex	gpt-6.3-astra	independent recheck
 2026-12-23T16:52:39Z	ap11-caller-identity	review	end	ci-review2	laptop	codex	gpt-6.3-astra	pass head=e5fb3100533494217ba68d3e2b89e026f7c85f43
+2026-12-23T16:52:41Z	ap11-caller-identity	verify	start	ci-live	laptop	codex	gpt-6.3-astra	scoped checks passed, pending independent installed operator head=e5fb3100533494217ba68d3e2b89e026f7c85f43
