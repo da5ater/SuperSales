@@ -13,3 +13,4 @@
 2026-12-23T17:47:52Z	ap11-comparables	review	end		laptop	codex	gpt-6.3-astra	pass independent review fc251dde29995a70f79c1e9b15a3d7cc1c56082a
 2026-12-23T17:47:54Z	ap11-comparables	verify	start	comparables-fc251dde	laptop	codex	gpt-6.3-astra	awaiting exclusive installed lane and guarded manifest check
 2026-12-23T18:53:59Z	ap11-comparables	verify	end	comparables-fc251dde	laptop	codex	gpt-6.3-astra	failed head=fc251dde29995a70f79c1e9b15a3d7cc1c56082a Superseded before live. Include the new #302 offered test cleanup on the landing head.
+2026-12-23T18:54:34Z	ap11-comparables	base	start	develop-dd1d2480	laptop	codex	gpt-6.3-astra	merge develop after 302
