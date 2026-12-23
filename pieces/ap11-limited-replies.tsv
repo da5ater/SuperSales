@@ -22,3 +22,4 @@
 2026-12-23T17:36:58Z	ap11-limited-replies	base	start	limited-base-301	laptop	codex	gpt-6.3-astra	Integrate landed seller verifier mappings
 2026-12-23T17:37:03Z	ap11-limited-replies	review	start	limited-base-review-301	laptop	codex	gpt-6.3-astra	
 2026-12-23T17:37:31Z	ap11-limited-replies	review	end	limited-base-review-301	laptop	codex	gpt-6.3-astra	pass head=a423f592cf14246186cedfa867c5a68f25bc1ee5
+2026-12-23T17:37:33Z	ap11-limited-replies	base	end	limited-base-301	laptop	codex	gpt-6.3-astra	16 scope tests passed, expected tree and independent review confirmed head=a423f592cf14246186cedfa867c5a68f25bc1ee5
