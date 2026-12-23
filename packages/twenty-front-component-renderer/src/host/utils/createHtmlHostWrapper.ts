@@ -396,7 +396,7 @@ const createCaretPreservingElement = (
       if (!isDefined(node)) {
         return;
       }
-      if (isNonEmptyString(value)) {
+      if (isString(value)) {
         syncValuePreservingCaret(node, value);
       }
     },

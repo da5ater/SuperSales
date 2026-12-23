@@ -22,6 +22,7 @@ const script = buildSync({
       window.renderElement = (type, ...args) => createElement(type === 'input' ? Input : type, ...args);
       const root = createRoot(document.querySelector('main'));
       window.act = act;
+      window.mountInput = (props) => root.render(createElement(Input, props));
       window.mount = () => root.render(createElement(Decisions));
       window.unmount = () => root.unmount();
     `,
@@ -117,4 +118,14 @@ test('cancel restores the persisted value in the host and Escape keeps focus', a
   await edit('floor', '٩');
   await click('إلغاء');
   assert.equal(floor.value, '0');
+});
+
+test('a host input without a controlled value preserves edits on rerender', async (t) => {
+  const { act, document, window } = await openReview(t, [queue('13/16'), checked()]);
+  await act(() => window.mountInput({ defaultValue: '4' }));
+  const input = document.querySelector('input');
+  assert.equal(input.value, '4');
+  input.value = '5';
+  await act(() => window.mountInput({ defaultValue: '4', title: 'updated' }));
+  assert.equal(input.value, '5');
 });
