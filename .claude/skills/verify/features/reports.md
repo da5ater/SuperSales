@@ -15,7 +15,7 @@ Steps live in `reports.mjs`.
   close rate). Empty setting: the collected line alone, with a hint to set it. Under it, شهر بشهر: one row per
   Cairo month, newest first, back to the first month with a deal or a payment (at most 12): live deals agreed that
   month, their expected commission, and commission collected that month.
-- `today-quota` حصة النهارده at the top of اليوم (#74, a front component over the same `POST /s/monthly-target`):
+- `today-quota` حصة النهارده below the decisions and calls on اليوم (#74, a front component over the same `POST /s/monthly-target`):
   what this month still misses of the target and how far collected is behind or ahead of today's pace, then
   today's share of the decided and booked calls the target needs (what was left of the month's plan this morning,
   spread over the days left, today included) next to how many today (Cairo day) has. Without a target it says so;

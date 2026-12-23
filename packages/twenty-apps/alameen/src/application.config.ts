@@ -47,6 +47,16 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
+    FB_COMMENTS_APP_SECRET: {
+      universalIdentifier: uid('applicationVariable.fbCommentsAppSecret'),
+      description: 'سر تطبيق فيسبوك للتحقق من توقيع إشعارات التعليقات',
+      isSecret: true,
+    },
+    FB_COMMENTS_VERIFY_TOKEN: {
+      universalIdentifier: uid('applicationVariable.fbCommentsVerifyToken'),
+      description: 'رمز التحقق اللي بتختاره لرابط استقبال تعليقات الصفحة في إعدادات فيسبوك',
+      isSecret: true,
+    },
     FB_COMMENTS_USER_TOKEN: {
       universalIdentifier: uid('applicationVariable.fbCommentsUserToken'),
       description: 'توكن مستخدم فيسبوك لإدارة اشتراك الصفحة في التعليقات، منفصل عن توكن النشر',

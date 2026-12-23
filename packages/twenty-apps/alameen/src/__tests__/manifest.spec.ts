@@ -637,12 +637,12 @@ describe('pulse audience', () => {
       .tabs!.flatMap((tab) => tab.widgets ?? [])
       .map((widget) => ({ title: widget.title, gridPosition: widget.gridPosition as Grid }));
 
-  it('puts المعاينات الجاية and الصفقات الشغالة under القرارات on اليوم, then النبض, and حصة النهارده, جديد, شغال دلوقتي then صحة الأقسام above them', () => {
+  it('leads اليوم with upcoming viewings and decisions before activity and diagnostics', () => {
     const order = [...todayWidgets()]
       .sort((a, b) => a.gridPosition.row - b.gridPosition.row || a.gridPosition.column - b.gridPosition.column)
       .map((w) => w.title);
 
-    expect(order).toEqual(['حصة النهارده', 'جديد', 'شغال دلوقتي', 'صحة الأقسام', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'المعاينات الجاية', 'الصفقات الشغالة', 'النبض']);
+    expect(order).toEqual(['المعاينات الجاية', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'حصة النهارده', 'جديد', 'شغال دلوقتي', 'صحة الأقسام', 'الصفقات الشغالة', 'النبض']);
   });
 
   // B16: the two lists share القرارات's rows in the columns it leaves, and no two widgets overlap.
@@ -723,6 +723,10 @@ describe('roles', () => {
       expect(access('salesperson', APP_OBJECTS[key].object), key).toBe('none');
     }
     for (const key of ['deal', 'dealPayment'] as const) expect(access('partner', APP_OBJECTS[key].object), key).toBe('edit');
+  });
+
+  it('keeps incoming Page comments private to the admin', () => {
+    for (const seat of SEATS) expect(access(seat, APP_OBJECTS.pageComment.object)).toBe('none');
   });
 
   it('does not let anyone be given the app role', () => {
@@ -828,6 +832,8 @@ describe('roles', () => {
   // A route with no Twenty token at all: its caller is a machine outside, and its handler checks that caller's own
   // proof first, the call named here.
   const PUBLIC_ROUTES: Record<string, { why: string; gate: string }> = {
+    'page-comments': { why: 'Meta signs the original Page callback body with the comment app secret', gate: 'verifySignature(' },
+    'page-comments-verify': { why: 'Meta proves the Page callback verification token', gate: 'challengeAnswer(' },
     'realtor-line': { why: "WhatsApp's webhook (B18): Meta cannot send a Twenty token, it signs the body", gate: 'verifySignature(' },
     'realtor-line-verify': { why: "Meta's webhook challenge: answers only for WA_VERIFY_TOKEN, reads nothing", gate: 'challengeAnswer(' },
   };
