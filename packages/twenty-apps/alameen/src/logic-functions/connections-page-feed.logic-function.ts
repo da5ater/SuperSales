@@ -1,3 +1,4 @@
+import { sessionAction, type Result } from 'src/connections/trial';
 import { defineLogicFunction } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
@@ -6,9 +7,12 @@ import { pageFeed, type PageFeed } from 'src/connections/page-feed';
 import { LOGIC_FUNCTION_CONNECTIONS } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 
-const handler = async (event: RoutePayload<Record<string, unknown>>): Promise<PageFeed> => {
+const handler = async (event: RoutePayload<Record<string, unknown>>): Promise<PageFeed | Result> => {
   if (!(await mayConnect(createApi()))) return { state: 'reconnect', detail: 'التوصيل لصاحب الحساب بس' };
   const { action, pageId, appId } = event.body ?? {};
+  if (['health', 'start', 'finish', 'revoke'].includes(String(action))) {
+    try { return await sessionAction(createApi(), process.env, event.body ?? {}); } catch { return { message: 'تعذّر الاتصال، اتأكد تاني' }; }
+  }
   return pageFeed(process.env, action === 'subscribe' ? { pageId, appId } : undefined);
 };
 

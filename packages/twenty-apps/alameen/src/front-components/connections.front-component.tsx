@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
+import { type Health } from 'src/connections/trial';
+import { TrialSession } from 'src/front-components/trial-session';
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { type AccountKey, type Connection, type ConnectionState } from 'src/connections/connections';
@@ -12,7 +14,7 @@ import { CONNECTIONS_FRONT_COMPONENT } from 'src/ids';
 // اتأكد تاني. The AI card connects from here: the key is pasted once, tried, then saved. Meta's sign-in and the
 // Vivia session come in the next steps; until then their cards say so.
 
-type Status = { now: string; canConnect: boolean; accounts: Connection[] };
+type Status = { now: string; canConnect: boolean; accounts: Connection[]; trial?: Health[] };
 type AiForm = { baseUrl: string; apiKey: string; model: string };
 
 const EMPTY_FORM: AiForm = { baseUrl: '', apiKey: '', model: '' };
@@ -258,6 +260,8 @@ const Connections = () => {
               </span>
             ) : null}
             {action(connection)}
+            {status?.trial?.filter(({ account }) => connection.account === (account === 'page' ? 'meta' : 'vivia')).map((item) =>
+              <TrialSession key={item.account} account={item.account} health={item} />)}
           </div>
         ))}
       </div>

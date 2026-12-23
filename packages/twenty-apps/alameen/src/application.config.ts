@@ -63,6 +63,8 @@ export default defineApplication({
       isSecret: true,
     },
     // Only for testing against a stand-in server; empty means Facebook itself.
+    TEST_CONNECTION_ORIGIN: { universalIdentifier: uid('applicationVariable.testConnectionOrigin'), description: 'للتجربة المحلية فقط، نفس عنوان بديل فيسبوك', isSecret: false, value: '' },
+    VIVIA_TEST_SESSION: { universalIdentifier: uid('applicationVariable.viviaTestSession'), description: 'جلسة فيفيا التجريبية من غير كلمة سر', isSecret: true },
     FB_GRAPH_URL: {
       universalIdentifier: uid('applicationVariable.fbGraphUrl'),
       description: 'سيبه فاضي. للتجربة بس: عنوان سيرفر بديل لفيسبوك',

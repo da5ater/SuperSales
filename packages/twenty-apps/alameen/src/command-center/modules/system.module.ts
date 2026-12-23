@@ -1,3 +1,5 @@
+import { reconnect } from 'src/connections/reconnect';
+import { LOGIC_FUNCTION_CONNECTIONS } from 'src/ids';
 import { defineModule, job } from 'src/command-center/contract';
 
 // What runs outside Twenty: the box's timers and the desktop shell's sidecars, as src/command-center/processes.ts
@@ -10,14 +12,15 @@ export const system = defineModule({
   pulse: 'private',
   events: {},
   commands: {},
-  decisions: {},
+  decisions: { 'session.reconnect': reconnect },
   reactions: {},
   // The box's nightly backup will write its jobRun row through the REST API under system.backup (README); until
   // it does, it reads مش معروف.
-  health: { jobs: { backup: { quietMinutes: 1560 } } },
+  health: { jobs: { connectionsDaily: { quietMinutes: 1560 }, backup: { quietMinutes: 1560 } } },
   switches: {},
   // The sidecars run as long as the desktop app does, so a card for each would never leave: hidden.
   jobs: {
+    connectionsDaily: job('فحص الاتصالات', { function: LOGIC_FUNCTION_CONNECTIONS.daily }),
     backup: job('النسخة الاحتياطية بالليل', { process: 'box:alameen-backup' }, { heartbeatSeconds: 600 }),
     desktopPostgres: job('قاعدة البيانات على الجهاز', { process: 'desktop:postgres' }, { lane: 'hidden' }),
     desktopRedis: job('ريديس على الجهاز', { process: 'desktop:redis' }, { lane: 'hidden' }),

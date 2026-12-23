@@ -384,6 +384,8 @@ mod window {
                             || ((host == "localhost" || host == "127.0.0.1")
                                 && [Some(ports.front), Some(ports.server)].contains(&url.port()))
                     };
+                    let handle = app.handle().clone();
+                    let profile = paths.webview.join("trial-sign-in");
                     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("splash.html".into()))
                         .title("الأمين")
                         .inner_size(1280.0, 800.0)
@@ -392,6 +394,35 @@ mod window {
                         // it. 800 x 600 keeps half-screen tiling above it; Twenty's own breakpoint is 768.
                         .min_inner_size(800.0, 600.0)
                         .data_directory(paths.webview.clone())
+                        .on_new_window(move |url, _| {
+                            use tauri::webview::NewWindowResponse;
+                            let Ok(origin) = std::env::var("ALAMEEN_TRIAL_ORIGIN") else {
+                                return NewWindowResponse::Allow;
+                            };
+                            if url.scheme() != "http" || url.host_str() != Some("127.0.0.1")
+                                || url.origin().ascii_serialization() != origin
+                                || !url.path().starts_with("/trial/consent/")
+                            {
+                                return NewWindowResponse::Deny;
+                            }
+                            let handle = handle.clone();
+                            let profile = profile.clone();
+                            tauri::async_runtime::spawn(async move {
+                                if let Some(window) = handle.get_webview_window("trial-sign-in") {
+                                    let _ = window.navigate(url);
+                                    let _ = window.set_focus();
+                                    return;
+                                }
+                                let _ = WebviewWindowBuilder::new(&handle, "trial-sign-in", WebviewUrl::External(url))
+                                    .title("تسجيل دخول تجريبي")
+                                    .data_directory(profile)
+                                    .on_new_window(|_, _| NewWindowResponse::Deny)
+                                    .on_navigation(move |next| next.origin().ascii_serialization() == origin
+                                        && next.path().starts_with("/trial/consent/"))
+                                    .build();
+                            });
+                            NewWindowResponse::Deny
+                        })
                         .on_navigation(move |url| {
                             let ok = allowed(url);
                             if !ok {
@@ -446,7 +477,7 @@ mod window {
             .build(tauri::generate_context!())
             .expect("tauri app");
         app.run_return(move |app, event| match event {
-            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { api, .. }, .. } => {
+            RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } if label == "main" => {
                 api.prevent_close();
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();

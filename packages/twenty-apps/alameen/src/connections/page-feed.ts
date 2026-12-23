@@ -2,8 +2,8 @@ import { GRAPH_VERSION } from 'src/posts/facebook';
 
 // Publishing is a separate grant. A Page token alone cannot tell us which tasks
 // the operator has or whether the user declined part of the requested access.
-const READ = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
-const REPLY = 'pages_manage_engagement';
+export const READ = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
+export const REPLY = 'pages_manage_engagement';
 
 export type PageFeed =
   | { state: 'missing' | 'reconnect'; detail: string; retryOnly?: boolean }
