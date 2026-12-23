@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { VIEWING } from 'src/ids';
 import { NO_ACCESS } from 'src/roles/viewer';
 import { approvalWindow, type Board, type Command, prompts } from 'src/vivia/answer';
 import { buildViviaContext } from 'src/vivia/context';
@@ -108,7 +109,7 @@ describe('listing questions', () => {
   it('records a real office follow-up only against a completed viewing on this listing, with private resolution', async () => {
     const { run, viewings, rows, context, listing } = fixture();
     listing.limitedReplies = 'off';
-    const cmd = { op: 'record', words: 'ينفع قطط؟', viewingId: 'visit' } as const;
+    const cmd = { op: 'record', words: 'ينفع قطط؟', viewingId: 'visit', buyerId: 'hala' } as const;
     viewings[0].listingId = 'other';
     await expect(run(cmd)).rejects.toThrow();
     viewings[0].listingId = id;
@@ -122,6 +123,23 @@ describe('listing questions', () => {
     expect((await run({ op: 'read' })).rows[2].waiters[0].resolution).toBe(close.resolution);
     expect(rows[2].reviewState).toContain('بند ٣');
     expect(context().questions).toEqual([]);
+  });
+
+  it('rejects a reassigned buyer and hides both the saved viewing and closure action without access', async () => {
+    const { api, viewings, run } = fixture();
+    const record = { op: 'record', words: 'فيه أسانسير؟', viewingId: 'visit', buyerId: 'hala' } as const;
+    viewings[0].buyerId = 'someone-else';
+    await expect(run(record)).rejects.toThrow();
+    viewings[0].buyerId = 'hala';
+    const row = (await run(record)).rows[2];
+    const limited = { ...viewer, canRead: (object: string) => object !== VIEWING.object };
+    const restricted = (cmd: Command) => questionReview(api, limited, owner.id, id, { ...cmd, propertyId }, () => now, owner.name);
+    const result = await restricted({ op: 'read' });
+    expect(result).toMatchObject({ buyers: [] });
+    expect(JSON.stringify(result)).not.toMatch(/هالة|visit|hala/);
+    expect(await restricted({ op: 'resolve', ...target(row), conversation: row.waiters[0].conversation,
+      resolution: 'موجود', evidence: 'عقد ١٢٣' })).toHaveProperty('error');
+    expect((await run({ op: 'read' })).rows[2].waiters[0].resolvedAt).toBeUndefined();
   });
 
   it('retains unfamiliar wording, deduplicates retries and cannot promote arbitrary text', async () => {

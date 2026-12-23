@@ -16,7 +16,7 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
   const [board, setBoard] = useState<Board>();
   const [conversation, choose] = useState('أ');
   const [words, setWords] = useState(prompts.floor);
-  const [selected, select] = useState('');
+  const [selected, select] = useState<Board['buyers'][number]>();
   const [note, setNote] = useState({ key: '', resolution: '', evidence: '' });
   const [review, setReview] = useState('');
   const [source, setSource] = useState<'owner' | 'document'>('document');
@@ -75,11 +75,11 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
       {!!board.buyers?.length && <div style={row}>
         <strong>متابعة مكتب من معاينة تمت · مفيش إرسال</strong>
         {board.buyers.map((buyer) => <button key={buyer.id} type="button" style={button} disabled={locked}
-          aria-pressed={selected === buyer.id} onClick={() => select(buyer.id)}>{selected === buyer.id ? '✓ ' : ''}{buyer.name}</button>)}
-        {board.buyers.some((b) => b.id === selected) && <>
-          <button type="button" style={button} onClick={() => void open('viewing', selected)}>افتح المعاينة</button>
+          aria-pressed={selected?.id === buyer.id && selected.buyerId === buyer.buyerId} onClick={() => select(buyer)}>{selected?.id === buyer.id && selected.buyerId === buyer.buyerId ? '✓ ' : ''}{buyer.name}</button>)}
+        {selected && board.buyers.some((b) => b.id === selected.id && b.buyerId === selected.buyerId) && <>
+          <button type="button" style={button} onClick={() => void open('viewing', selected.id)}>افتح المعاينة</button>
           <button type="button" style={button} disabled={locked || !words.trim()}
-            onClick={() => void send({ op: 'record', words, viewingId: selected })}>سجل متابعة داخلية</button>
+            onClick={() => void send({ op: 'record', words, viewingId: selected.id, buyerId: selected.buyerId })}>سجل متابعة داخلية</button>
         </>}
       </div>}
       {board.reply && <div role="status">{board.reply}

@@ -41,7 +41,7 @@ export const approved = (row: Candidate, listing: Listing, propertyId: unknown, 
 };
 
 export type Command = { op: 'read' | 'record' | 'ask' | 'accept' | 'resolve' | 'approve' | 'withdraw' | 'conflict' | 'expire';
-  viewingId?: string; resolution?: string; id?: string; version?: string; words?: string; conversation?: string; source?: Approval['source'];
+  buyerId?: string; viewingId?: string; resolution?: string; id?: string; version?: string; words?: string; conversation?: string; source?: Approval['source'];
   evidence?: string; decision?: Approval['decision']; propertyId?: string; revision?: string | null };
 
 export type Board = {

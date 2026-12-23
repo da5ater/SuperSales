@@ -32,6 +32,9 @@ const fact = (topic: Topic, facts: NonNullable<Awaited<ReturnType<typeof limited
   return matches.length === 1 && typeof matches[0].answer === 'string' ? matches[0].answer : null;
 };
 
+const visibleWaiter = (listing: Listing, waiter: Waiter) => !waiter.viewingId ||
+  listing.buyers.some((v) => v.id === waiter.viewingId && v.buyerId === waiter.person);
+
 const board = (listing: Listing, rows: Question[], actor: string, now: Date, reply = '', pendingId = '', pendingToken = '') => ({
   buyers: listing.buyers.map(({ id, name, buyerId }) => ({ id, name, buyerId })), pendingToken,
   reply, pendingId, propertyId: listing.propertyId,
@@ -39,16 +42,17 @@ const board = (listing: Listing, rows: Question[], actor: string, now: Date, rep
   person: listing.ownerId || listing.sourcedById || null,
   rows: rows.map((q) => {
     const review = state(q);
+    const waiters = review.waiters.filter((w) => visibleWaiter(listing, w));
     const publicAnswer = approved(q, listing, listing.propertyId, now);
     return {
       id: q.id, version: version(q), topic: topicOf(q.question), question: q.question, answer: q.answer,
-      origin: q.askedById || review.waiters.some((w) => w.person) && !prepared(q.id) ? 'سؤال مسجّل لشخص' :
-        prepared(q.id) ? 'عينة مجهزة' : review.waiters.length ? 'محادثة تجريبية' : 'سجل المكتب',
+      origin: q.askedById || waiters.some((w) => w.person) && !prepared(q.id) ? 'سؤال مسجّل لشخص' :
+        prepared(q.id) ? 'عينة مجهزة' : waiters.length ? 'محادثة تجريبية' : 'سجل المكتب',
       publicAnswer: publicAnswer?.answer, evidence: review.evidence, at: review.at,
       status: publicAnswer ? 'معتمد للعميل' : review.status === 'withdrawn' ? 'مسحوب' : review.status === 'conflict' ? 'تعارض · مستني مراجعة'
         : review.status === 'expired' || (review.at && Date.parse(review.at) + approvalWindow <= +now) ? 'انتهت الصلاحية'
         : q.answer ? 'إجابة غير موثقة' : 'مستني إجابة',
-      waiters: review.waiters.map(({ conversation, label, viewingId, sources, person, words, owner, ownerName, resolvedAt, resolution }) =>
+      waiters: waiters.map(({ conversation, label, viewingId, sources, person, words, owner, ownerName, resolvedAt, resolution }) =>
         ({ conversation, label, viewingId, sources, person, words, owner: owner ? ownerName || (owner === actor ? 'أنا' : 'زميل المكتب') : '', resolvedAt, resolution })),
     };
   }),
@@ -79,7 +83,7 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
     v.listingId === id && v.status === 'DONE' && !!v.buyerId && !!listing.propertyId && v.propertyId === listing.propertyId) : [];
   const now = clock();
   const manual = cmd.op === 'record';
-  const buyer = manual && listing.buyers.find((v) => v.id === cmd.viewingId);
+  const buyer = manual && listing.buyers.find((v) => v.id === cmd.viewingId && v.buyerId === cmd.buyerId);
   if (manual && !buyer) return invalid;
   if (cmd.op === 'read') return board(listing, rows, actor, now);
   if (!inbound && cmd.propertyId !== listing.propertyId) return changed;
@@ -106,13 +110,16 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
       : cmd.op === 'resolve' ? cmd.conversation : uid(JSON.stringify(['demo', id, actor, cmd.conversation]));
     if (!conversation || !viewer.canReadField(PROPERTY.object, PROPERTY.field.rooms)) return invalid;
     const waiter = review.waiters.find((w) => w.conversation === conversation);
+    if (waiter && !visibleWaiter(listing, waiter)) return changed;
     if (buyer) {
       if (!words) return invalid;
       if (!waiter) review.waiters.push({ token: randomUUID(), conversation, person: buyer.buyerId, viewingId: buyer.id,
         label: buyer.name, sources: [buyer.id], words: [words], owner: actor, ownerName: actorName, acceptedAt: now.toISOString() });
       else {
         if (!waiter.words.includes(words)) waiter.words.push(words);
-        if (!waiter.sources.includes(buyer.id)) waiter.sources.push(buyer.id);
+        waiter.viewingId = buyer.id;
+        waiter.label = buyer.name;
+        waiter.sources = [buyer.id];
         if (waiter.resolvedAt) Object.assign(waiter, { resolvedAt: undefined, resolution: undefined, owner: actor, ownerName: actorName, acceptedAt: now.toISOString() });
       }
     } else if (cmd.op === 'resolve' && (!topic || waiter?.viewingId)) {
