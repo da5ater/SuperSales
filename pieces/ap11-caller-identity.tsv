@@ -1,3 +1,4 @@
 2026-12-23T16:45:07Z	ap11-caller-identity	intake	start	ci-intake	laptop	codex	gpt-6.3-astra	
 2026-12-23T16:45:10Z	ap11-caller-identity	handoff	skip		laptop	codex	gpt-6.3-astra	full send no handoff
 2026-12-23T16:45:49Z	ap11-caller-identity	intake	end	ci-intake	laptop	codex	gpt-6.3-astra	292 search only
+2026-12-23T16:45:51Z	ap11-caller-identity	design	start	ci-design	laptop	codex	gpt-6.3-astra	
