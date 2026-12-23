@@ -16,7 +16,7 @@ const propertyId = 'flat';
 const revision = `on:${id}:flat:11111111-1111-4111-8111-111111111111`;
 type Row = { id: string; question: string; listingId: string; answer: string | null; reviewState?: string; answerApproval?: string; updatedAt: string };
 function fixture() {
-  const property = { id: propertyId, floor: null as number | null, rooms: 3, sizeM2: 90, area: {}, finishing: 'LUX', licenceStatus: 'LICENSED' };
+  const property = { deletedAt: null, id: propertyId, floor: null as number | null, rooms: 3, sizeM2: 90, area: {}, finishing: 'LUX', licenceStatus: 'LICENSED' };
   const listing = { id, propertyId, property, ownerId: 'owner', limitedReplies: revision, status: 'AVAILABLE', askingPrice: null,
     lastConfirmedAt: now.toISOString(), installmentYears: null as number | null };
   const rows: Row[] = ['gas', 'terms'].map((key, i) => ({

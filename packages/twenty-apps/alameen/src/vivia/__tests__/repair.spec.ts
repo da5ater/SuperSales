@@ -16,7 +16,7 @@ function fixture(relink?: 'duringSwitch' | 'afterWrite') {
     id: listingId, updatedAt: now.toISOString(), propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
     viviaReady: false, viviaMissing: [] as string[], viviaProgress: null as number | null,
   };
-  const property = { id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED' };
+  const property = { deletedAt: null, id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED' };
   const media = ['LIVING_ROOM', 'KITCHEN', 'BATH', 'VIEW', 'BUILDING'].map((shot) => ({
     id: shot, shot, listingId, visibility: 'PUBLIC', checksum: shot, deletedAt: null, file: [{}], kind: 'PHOTO', stage: 'RAW',
   }));

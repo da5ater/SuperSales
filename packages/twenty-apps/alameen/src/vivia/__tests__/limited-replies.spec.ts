@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { switchId } from 'src/command-center/jobs';
+import { createApi } from 'src/jobs/api';
 import { type InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
 
 const now = new Date('2026-12-23T00:00:00Z');
 const policy: InboundPolicy = { direction: 'inbound', audience: 'direct', channelAllowed: true, consent: true, optedOut: false, humanTakeover: false, paused: false };
 
 function fixture() {
-  const property = { id: 'flat', floor: 0, rooms: 3, sizeM2: 90, area: { name: 'وسط البلد' }, titleHolder: 'private' };
+  const property = { deletedAt: null, id: 'flat', floor: 0, rooms: 3, sizeM2: 90, area: { name: 'وسط البلد' }, titleHolder: 'private' };
   const listing = {
     id: 'one', propertyId: property.id, property, limitedReplies: 'on:one:flat:11111111-1111-4111-8111-111111111111',
     lastConfirmedAt: now.toISOString(), status: 'AVAILABLE', bottomPrice: 123, owner: 'private',
@@ -30,6 +31,22 @@ function fixture() {
 }
 
 describe('limited inbound facts', () => {
+  const grantedListing = process.env.VIVIA_GRANTED_LISTING;
+  if (grantedListing) {
+    it('reads the granted listing locality on the installed stack', async () => {
+      const facts = await limitedReplyFacts(createApi(), grantedListing, async () => policy);
+      expect(facts?.area).toBe('وسط البلد - دسوق (عينة)');
+    });
+  }
+
+  it('withholds facts for a deleted or mismatched property', async () => {
+    const { facts, property } = fixture();
+    Object.assign(property, { deletedAt: now.toISOString() });
+    expect(await facts()).toBeNull();
+    Object.assign(property, { deletedAt: null, id: 'another' });
+    expect(await facts()).toBeNull();
+  });
+
   it('projects only live public facts and drops each missing value independently', async () => {
     const { facts, property, listing, media } = fixture();
     const expected = {

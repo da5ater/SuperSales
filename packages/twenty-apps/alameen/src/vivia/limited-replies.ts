@@ -34,10 +34,11 @@ const allowed = (policy: InboundPolicy) =>
   policy.direction === 'inbound' && policy.audience === 'direct' && policy.channelAllowed === true && policy.consent === true &&
   policy.optedOut === false && policy.humanTakeover === false && policy.paused === false;
 
+// Twenty returns a null nested area unless the property selection includes deletedAt.
 const query = `query LimitedReplyFacts($id: UUID!) {
   listing(filter: { id: { eq: $id } }) {
     id limitedReplies propertyId status installmentYears lastConfirmedAt askingPrice { amountMicros currencyCode }
-    property { id area { name } floor rooms sizeM2 finishing licenceStatus }
+    property { id deletedAt area { name } floor rooms sizeM2 finishing licenceStatus }
   }
   listingQuestions(first: 200, filter: { listingId: { eq: $id }, answerApproval: { is: NOT_NULL } }) {
     edges { node { id listingId question answer answerApproval } }
@@ -72,7 +73,8 @@ export const limitedReplyFacts = async (
   const { listing, medias, listingQuestions } = await api.gql<{ listingQuestions?: { edges: { node: QuestionRow }[] }; listing: Source | null; medias: { edges: { node: MediaRow }[] } }>(query, { id: listingId });
   const media = medias.edges.map(({ node }) => node);
   if (!listing || listing.id !== listingId || listing.limitedReplies !== grant.limitedReplies || !repliesEnabled(listing) ||
-      !listing.property || listing.property.id !== listing.propertyId || listing.status !== 'AVAILABLE') return null;
+      listing.propertyId !== grant.propertyId || !listing.property || listing.property.id !== grant.propertyId ||
+      listing.property.deletedAt !== null || listing.status !== 'AVAILABLE') return null;
 
   const now = clock();
   const context = buildViviaContext({ listing, property: listing.property, media, posts: [], questions: listingQuestions?.edges.map(({ node }) => node) ?? [] }, now);

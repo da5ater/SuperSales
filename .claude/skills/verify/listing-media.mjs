@@ -272,6 +272,12 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await shot(page, enable ? 'listing-limited-enabled' : 'listing-limited-revoked');
         };
         await toggle(true);
+        const locality = execFileSync('yarn', ['vitest', 'run', 'src/vivia/__tests__/limited-replies.spec.ts', '-t', 'reads the granted listing locality'], {
+          cwd: APP,
+          encoding: 'utf8',
+          env: { ...process.env, VIVIA_GRANTED_LISTING: listing.id, TWENTY_API_URL: SERVER, TWENTY_APP_ACCESS_TOKEN: token() },
+        });
+        if (!/Tests\s+1 passed/.test(locality)) throw new Error('the granted listing locality regression did not run');
         const action = (name) => panel.getByRole('button', { name, exact: true }).click();
         const questions = async () => (await graphql(OURS, `{ listingQuestions(filter: { listingId: { eq: "${listing.id}" } }) {
           edges { node { id question answer answerApproval reviewState } } } }`)).listingQuestions.edges.map(({ node }) => node);
