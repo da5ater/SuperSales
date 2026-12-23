@@ -11,3 +11,4 @@
 2026-12-23T23:49:19Z	ap11-connection-recovery	fix	end	review-1	laptop	codex	gpt-6.3-astra	Chrome form POST 200, 97 app tests, 33 verifier tests, typecheck and lint passed
 2026-12-23T23:49:21Z	ap11-connection-recovery	review	start	recheck-1	laptop	codex	gpt-6.3-astra	
 2026-12-23T23:49:50Z	ap11-connection-recovery	review	end	recheck-1	laptop	codex	gpt-6.3-astra	pass head=d0b4b09e7184ec9031e87472b382ae0fef594861
+2026-12-23T23:50:13Z	ap11-connection-recovery	verify	start	group-full-306-1	laptop	codex	gpt-6.3-astra	head=d0b4b09e7184ec9031e87472b382ae0fef594861 Verify scoped local sign-in, native Vivia trial profile, daily recovery, Arabic draft, privacy, parallel decisions and reconciliation without real sends.
