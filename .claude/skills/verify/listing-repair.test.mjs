@@ -180,3 +180,29 @@ test('Escape returns from an upload action to its original gap', async (t) => {
   assert.equal(button('ارفع فيديو متعدل'), upload);
   assert.equal(button('ناقص فيديو متعدل').getAttribute('aria-expanded'), 'true');
 });
+
+for (const [field, label] of [['PRICE', 'ناقص السعر'], ['SIZE', 'ناقص المساحة']]) {
+  test(`Escape clears ${field} and preserves the inline keyboard control`, async (t) => {
+    const sample = checked(0, 3);
+    Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: [field] });
+    const open = { ...sample, options: { version: 'one', items: [] } };
+    const { act, window, document, button, click } = await openReview(t, [queue('15/16'), sample, open, open]);
+    await click(label);
+    const input = document.querySelector('input:not([data-testid])');
+    input.focus();
+    await act(() => {
+      input.value = '١١٠';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    assert.equal(button('حفظ').disabled, false);
+    const press = (key) => act(() => input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })));
+    await press('Escape');
+    assert.equal(document.activeElement, input);
+    assert.equal(input.value, '');
+    assert.equal(button('حفظ'), undefined);
+    assert.equal(button(label).getAttribute('aria-expanded'), 'false');
+    await press('Enter');
+    assert.equal(document.activeElement, input);
+    assert.equal(button('حفظ').disabled, true);
+  });
+}

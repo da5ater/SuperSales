@@ -200,11 +200,17 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         const amount = active ? parseFact('rooms', gap.text) : null;
         // The remote host does not forward autoFocus. On Escape keep the focused
         // button mounted and turn it back into this gap's opener.
-        const opener = !active && returnTo?.field === gapKey ? returnTo.key : 'toggle';
+        const numeric = gapKey === 'PRICE' || gapKey === 'SIZE';
+        const returned = !active && returnTo?.field === gapKey ? returnTo.key : undefined;
+        const opener = returned && returned !== 'amount' ? returned : 'toggle';
+        const closeGap = (key: string) => {
+          setReturnTo({ field: gapKey, key });
+          setGap(null);
+        };
         const controls = [{
           key: opener,
           text: (active ? 'إقفل' : '○') + ' ' + label + (needsProperty ? ' · اربط العقار الأول' : ''),
-          click: () => { if (active) setGap(null); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); },
+          click: () => { if (active) closeGap('toggle'); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); },
         }];
         if (active) {
           if (media) controls.push({ key: 'upload', text: gapKey === 'EDITED_VIDEO' ? 'ارفع فيديو متعدل' : 'ضيف صورة للعرض',
@@ -215,29 +221,35 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
             if (!media || item.usable) controls.push({ key: 'save-' + item.id, text: media ? 'خلي الملف عام لفيفيا' : item.name,
               click: () => void request('saveGap', undefined, gapKey, item) });
           }
+          if (numeric) controls.push({ key: 'save-amount', text: 'حفظ',
+            click: () => void request('saveGap', undefined, gapKey, amount ?? undefined) });
           if (gapKey === 'CONFIRMED') controls.push({ key: 'confirm', text: 'المالك أكّد لي العرض دلوقتي',
             click: () => void request('saveGap', undefined, gapKey, true) });
         }
+        const elements = controls.map((control) => <button type="button" key={control.key} style={button}
+          disabled={busy || !!draft || (active && control.key === 'save-amount' && !amount)}
+          aria-expanded={control.key === opener ? active : undefined} onClick={control.click}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && active && !busy) closeGap(control.key);
+          }}>{control.text}</button>);
+        if (numeric && (active || returned === 'amount')) elements.splice(1, 0, <label key="amount" style={row}>
+          {gapKey === 'PRICE' ? 'السعر المطلوب بالجنيه' : 'المساحة بالمتر'}
+          <input dir="ltr" inputMode="numeric" value={active ? gap.text : ''} readOnly={busy || !active}
+            disabled={!!draft} placeholder={active ? '' : 'اضغط للتعديل'}
+            onClick={() => { if (!active && !busy) void request('options', undefined, gapKey); }}
+            onKeyDown={(event) => {
+              if (busy) return;
+              if (event.key === 'Escape' && active) closeGap('amount');
+              if (event.key === 'Enter' && !active) void request('options', undefined, gapKey);
+              else if (event.key === 'Enter' && amount) void request('saveGap', undefined, gapKey, amount);
+            }}
+            onInput={(event) => { if (active && !busy) setGap({ ...gap, text: readSerializedValue(event) ?? '' }); }} />
+        </label>);
         return (
           <div key={gapKey} style={row}>
             {active && media && <span style={{ flexBasis: '100%' }}>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>}
-            {controls.map((control) => <button type="button" key={control.key} style={button} disabled={busy || !!draft}
-              aria-expanded={control.key === opener ? active : undefined} onClick={control.click}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && active && !busy) {
-                  setReturnTo({ field: gapKey, key: control.key });
-                  setGap(null);
-                }
-              }}>{control.text}</button>)}
-            {active && <div style={{ ...row, flexBasis: '100%' }} onKeyDown={(event) => { if (event.key === 'Escape' && !busy) setGap(null); }}>
-              {(gapKey === 'PRICE' || gapKey === 'SIZE') && <>
-                <label>{gapKey === 'PRICE' ? 'السعر المطلوب بالجنيه' : 'المساحة بالمتر'}
-                  <input dir="ltr" inputMode="numeric" value={gap.text} disabled={busy} onInput={(event) => setGap({ ...gap, text: readSerializedValue(event) ?? '' })} />
-                </label>
-                <button type="button" style={button} disabled={busy || !amount} onClick={() => void request('saveGap', undefined, gapKey, amount ?? undefined)}>حفظ</button>
-              </>}
-              {!media && !gap.items.length && ['AREA', 'PROPERTY'].includes(gapKey) && <span>مفيش اختيارات متاحة دلوقتي.</span>}
-            </div>}
+            {elements}
+            {active && !gap.items.length && ['AREA', 'PROPERTY'].includes(gapKey) && <span>مفيش اختيارات متاحة دلوقتي.</span>}
           </div>
         );
       })}
