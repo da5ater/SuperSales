@@ -24,3 +24,4 @@
 2026-12-23T19:04:18Z	ap11-comparables	review	start	filter-access-b084d801	laptop	codex	gpt-6.3-astra	recheck accessible selection and keyboard return regression
 2026-12-23T19:04:43Z	ap11-comparables	review	end	filter-access-b084d801	laptop	codex	gpt-6.3-astra	pass independent code review head=47afef63c1ea26a845da71726b531864a4b7d7a7
 2026-12-23T19:05:04Z	ap11-comparables	verify	start	comparables-full-303-2	laptop	codex	gpt-6.3-astra	head=47afef63c1ea26a845da71726b531864a4b7d7a7 Filter correction. Rebuild, two-workspace upgrade, signed probes, full installed plan.
+2026-12-23T19:38:37Z	ap11-comparables	verify	end	comparables-full-303-2	laptop	codex	gpt-6.3-astra	pass head=47afef63c1ea26a845da71726b531864a4b7d7a7 full 236 checks, 13 installed groups, 36 cleanup steps. Independent Arabic filter labels, native relation correction and restricted use passed.
