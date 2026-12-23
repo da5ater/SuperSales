@@ -30,3 +30,4 @@
 2026-12-23T17:56:50Z	ap11-limited-replies	review	start	limited-review-4	laptop	codex	gpt-6.3-astra	
 2026-12-23T17:57:12Z	ap11-limited-replies	review	end	limited-review-4	laptop	codex	gpt-6.3-astra	pass head=8740f826cd3b6ef69199f66b2c3060183c2affcb
 2026-12-23T17:58:05Z	ap11-limited-replies	verify	start	installed300b	laptop	codex	gpt-6.3-astra	head=8740f826cd3b6ef69199f66b2c3060183c2affcb Fresh manifest and app proof after HTTP 500 on first grant
+2026-12-23T21:27:40Z	ap11-limited-replies	verify	end	installed300b	laptop	codex	gpt-6.3-astra	failed head=8740f826cd3b6ef69199f66b2c3060183c2affcb Superseded by develop 9cb994d9 and grouped #246 coverage. Previous checks retained. Reverify the integrated head.
