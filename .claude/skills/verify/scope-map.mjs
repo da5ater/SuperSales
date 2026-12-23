@@ -64,6 +64,7 @@ const BY_OBJECT = {
   media: [LM, PS],
   'media-send': [LM, PS],
   post: [PS],
+  'page-comment': [PS, 'connections', 'roles'],
   'job-run': [RN, HL],
   'ops-switch': [HL],
   'post-stat': [PS],
