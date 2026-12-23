@@ -176,7 +176,7 @@ const SELECTION: Record<string, string> = {
 // Types the merge reads but cannot copy: a duplicate's value is listed in the Note.
 const NOTE_ONLY: Record<string, string> = { FILES: '{ fileId label extension }', RAW_JSON: '', UUID: '' };
 // Read and written apart from the planner's fields, or never merged.
-const OWN_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'createdBy', 'updatedBy', 'position', 'searchVector', 'phones', 'emails', 'mergedInto']);
+const OWN_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'createdBy', 'updatedBy', 'position', 'searchVector', 'phones', 'emails', 'mergedInto', 'saleResolutionId']);
 
 // A Person field the planner merges: its name in the patch, what to select, its Arabic label for the Note, and how
 // it merges when its value's shape does not say.

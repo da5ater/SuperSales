@@ -3,6 +3,7 @@
 // the post-publish function does the rest). Edit opens the post, where Mohamed changes the caption. A text post
 // (the monthly market note, #111) has no files and is named by its own name, as it is about no listing.
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
+import { pageQuestion } from 'src/command-center/posts/page-question';
 import { about, toPrice } from 'src/command-center/crm/labels';
 import { LISTING, MEDIA, POST } from 'src/ids';
 import { type Money } from 'src/jobs/api';
@@ -52,7 +53,8 @@ export const draftDetail = (post: Pick<DraftRow, 'postType' | 'status' | 'publis
   ].join(' · ');
 };
 
-export const POSTS_DECISIONS: Record<'post.ready', DecisionSpec> = {
+export const POSTS_DECISIONS: Record<'post.ready' | 'page.question', DecisionSpec> = {
+  'page.question': pageQuestion,
   'post.ready': {
     label: 'بوست جاهز',
     urgency: 2,
