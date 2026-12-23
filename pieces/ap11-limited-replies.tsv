@@ -46,3 +46,4 @@
 2026-12-23T21:42:51Z	ap11-limited-replies	review	end	grouped246-review1	laptop	codex	gpt-6.3-astra	Changes requested cf1e139c, distinct pending tokens, final clock, original sources, manual closure, gap focus.
 2026-12-23T21:42:53Z	ap11-limited-replies	build	start	grouped246-fix1	laptop	codex	gpt-6.3-astra	Persist each buyer source with operator entry, per-buyer acceptance, manual closure and final projection checks.
 2026-12-23T21:45:00Z	ap11-limited-replies	build	end	grouped246-fix1	laptop	codex	gpt-6.3-astra	157 tests plus 30 verifier tests, type and lint. Completed viewing, retry, interleaving, expiry, focus and source links.
+2026-12-23T21:45:02Z	ap11-limited-replies	review	start	grouped246-review2	laptop	codex	gpt-6.3-astra	Recheck reviewed concerns on updated grouped head.
