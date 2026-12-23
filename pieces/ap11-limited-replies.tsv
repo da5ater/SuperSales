@@ -25,3 +25,4 @@
 2026-12-23T17:37:33Z	ap11-limited-replies	base	end	limited-base-301	laptop	codex	gpt-6.3-astra	16 scope tests passed, expected tree and independent review confirmed head=a423f592cf14246186cedfa867c5a68f25bc1ee5
 2026-12-23T17:48:31Z	ap11-limited-replies	verify	start	installed300	laptop	codex	gpt-6.3-astra	head=a423f592cf14246186cedfa867c5a68f25bc1ee5 40 of 40 manifest tests passed, install real PR base and upgrade both workspaces
 2026-12-23T17:54:24Z	ap11-limited-replies	verify	end	installed300	laptop	codex	gpt-6.3-astra	fail head=a423f592cf14246186cedfa867c5a68f25bc1ee5 First listing grant returned HTTP 500 in signed-in CRM, existing field SQL NULL read back by Twenty as empty. Storage unchanged.
+2026-12-23T17:54:43Z	ap11-limited-replies	fix	start	limited-fix-4	laptop	codex	gpt-6.3-astra	Installed first enable failed: Twenty projects a SQL NULL permission as empty TEXT
