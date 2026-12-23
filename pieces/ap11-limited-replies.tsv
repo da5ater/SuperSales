@@ -42,3 +42,4 @@
 2026-12-23T21:36:09Z	ap11-limited-replies	build	end	grouped246-readiness	laptop	codex	gpt-6.3-astra	Guarded group-first3.log, 140 focused tests and 28 verifier tests, scoped types and lint. Installed run pending.
 2026-12-23T21:36:12Z	ap11-limited-replies	build	start	grouped246-questions	laptop	codex	gpt-6.3-astra	Question provenance, limited answers and scoped follow-ups
 2026-12-23T21:41:41Z	ap11-limited-replies	build	end	grouped246-questions	laptop	codex	gpt-6.3-astra	cf1e139c, 154 focused tests, 29 verifier tests, types and lint clean. Signed-in run pending.
+2026-12-23T21:41:43Z	ap11-limited-replies	review	start	grouped246-review1	laptop	codex	gpt-6.3-astra	Independent grouped #246 review cf1e139c against 9cb994d9
