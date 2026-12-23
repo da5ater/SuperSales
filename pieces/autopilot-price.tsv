@@ -23,3 +23,4 @@
 2026-12-23T06:26:51Z	autopilot-price	fix	start	f5	cloud	codex	gpt-6.3-astra	Installed panel Escape saved changed price after reload
 2026-12-23T06:28:20Z	autopilot-price	fix	end	f5	cloud	codex	gpt-6.3-astra	Currency Escape now closes with skipPersist. Jest reproduced draft save before fix, both tests pass after, lint and formatting clean. Installed replay with lead.
 2026-12-23T09:19:50Z	autopilot-price	verify	end	installed	cloud	codex	gpt-6.3-astra	2de8e97e installed steps and Arabic walkthrough passed. Both editors cancel after reload, focus retained, restricted UI and responses safe. Test records removed.
+2026-12-23T09:19:53Z	autopilot-price	ready	point		cloud	codex	gpt-6.3-astra	pr=286
