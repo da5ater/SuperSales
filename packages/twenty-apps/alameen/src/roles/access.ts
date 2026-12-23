@@ -126,6 +126,7 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
   // column (ownerId) answers a select, filter and group by unless the relation itself is hidden: grouping listings
   // by owner would tell him which ones one owner holds.
   outsider: [
+    { object: LISTING.object, field: LISTING_B9.limitedReplies },
     { object: LISTING.object, field: LISTING.field.owner },
     { object: LISTING.object, field: LISTING.field.sourcedBy },
     { object: LISTING.object, field: LISTING.field.bottomPrice },
@@ -176,7 +177,7 @@ export const OUTSIDER_MAY_SEE: readonly (FieldRef & { why: string })[] = [
     { object, field: field.createdBy, why: 'which of us typed it: he deals with us by name anyway' },
     { object, field: field.updatedBy, why: 'which of us changed it last: he deals with us by name anyway' },
   ]),
-  ...(['viviaReady', 'viviaMissing', 'viviaProgress'] as const).map((name) => ({
+  ...(['viviaReady', 'viviaMissing', 'viviaProgress', 'viviaCheckedAt'] as const).map((name) => ({
     object: LISTING.object,
     field: LISTING_B9[name],
     why: "how complete the listing is for Vivia: no money and no owner, only what is missing",

@@ -129,3 +129,100 @@ test('a host input without a controlled value preserves edits on rerender', asyn
   await act(() => window.mountInput({ defaultValue: '4', title: 'updated' }));
   assert.equal(input.value, '5');
 });
+
+test('the video action offers only reviewed attachments and refreshes Today after saving', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
+  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true }], version: 'one' };
+  const ready = { ...sample, checklist: { ...sample.checklist, viviaProgress: 1, viviaReady: true, viviaMissing: [] } };
+  const { click, document, button } = await openReview(t, [queue('15/16'), sample, { ...sample, options }, ready, queue('16/16')]);
+  await click('ناقص فيديو متعدل');
+  assert.match(document.body.textContent, /محتاج ملف وبصمة/);
+  assert.ok(button('راجع جولة'));
+  assert.equal([...document.querySelectorAll('button')].filter((b) => b.textContent.includes('خلي الملف عام')).length, 1);
+  await click('خلي الملف عام');
+  assert.match(document.body.textContent, /16\/16/);
+  assert.equal(button('ناقص فيديو متعدل'), undefined);
+});
+
+test('an operator asks and accepts twice from Today without losing the question source', async (t) => {
+  const sample = checked();
+  Object.assign(sample.checklist, { canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: true });
+  const item = { id: 'q', version: '1', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
+  const pending = { rows: [item], pendingId: 'q', reply: 'الدور لسه مش متأكد عندي.' };
+  const accepted = { rows: [{ ...item, waiters: [{ conversation: 'one', words: [item.question], owner: 'محمود' }] }] };
+  const { click, button, document } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, accepted, pending, accepted]);
+  await click('راجع الأسئلة');
+  for (let i = 0; i < 2; i++) {
+    await click('اسأل فيفيا');
+    assert.match(document.body.textContent, /الدور لسه مش متأكد/);
+    await click('آه، اتأكد لي');
+    assert.ok(button('افتح مصدر السؤال'));
+    assert.equal(document.body.textContent.match(/متابعة مفتوحة/g)?.length, 1);
+    assert.match(document.body.textContent, /المسؤول محمود/);
+  }
+});
+
+test('Escape returns from an upload action to its original gap', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
+  const empty = { ...sample, options: { version: '', items: [], canUpload: true } };
+  const { act, window, document, button, click } = await openReview(t, [queue('15/16'), sample, empty, empty]);
+  assert.equal(button('راجع الناقص'), undefined);
+  await click('ناقص فيديو متعدل');
+  const upload = button('ارفع فيديو متعدل');
+  upload.focus();
+  await act(() => upload.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(button('ناقص فيديو متعدل'), upload, 'the remote host must retain the actual focused node');
+  assert.equal(document.activeElement, button('ناقص فيديو متعدل'));
+  assert.equal(button('ارفع فيديو متعدل'), undefined);
+  await click('ناقص فيديو متعدل');
+  assert.equal(button('ارفع فيديو متعدل'), upload);
+  assert.equal(button('ناقص فيديو متعدل').getAttribute('aria-expanded'), 'true');
+});
+
+for (const [field, label] of [['PRICE', 'ناقص السعر'], ['SIZE', 'ناقص المساحة']]) {
+  test(`Escape clears ${field} and preserves the inline keyboard control`, async (t) => {
+    const sample = checked(0, 3);
+    Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: [field] });
+    const open = { ...sample, options: { version: 'one', items: [] } };
+    const { act, window, document, button, click } = await openReview(t, [queue('15/16'), sample, open, open]);
+    await click(label);
+    const input = document.querySelector('input:not([data-testid])');
+    input.focus();
+    await act(() => {
+      input.value = '١١٠';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    assert.equal(button('حفظ').disabled, false);
+    const press = (key) => act(() => input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })));
+    await press('Escape');
+    assert.equal(document.activeElement, input);
+    assert.equal(input.value, '');
+    assert.equal(button('حفظ'), undefined);
+    assert.equal(button(label).getAttribute('aria-expanded'), 'false');
+    await press('Enter');
+    assert.equal(document.activeElement, input);
+    assert.equal(button('حفظ').disabled, true);
+  });
+}
+
+test('a partner can review an attached clip from Today without a dead upload action', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
+  const empty = { ...sample, options: { canUpload: false, version: '', items: [] } };
+  const attached = { ...sample, options: { canUpload: false, version: '', items: [{ id: 'clip', name: 'جولة', usable: true }] } };
+  const ready = { ...sample, checklist: { ...sample.checklist, viviaReady: true, viviaProgress: 1, viviaMissing: [] } };
+  const { click, button, document } = await openReview(t, [queue('15/16'), sample, empty, attached, ready, queue('16/16')]);
+  await click('ناقص فيديو متعدل');
+  assert.equal(button('ارفع فيديو متعدل'), undefined);
+  assert.equal(button('خلي الملف عام لفيفيا'), undefined);
+  assert.match(document.body.textContent, /مفيش ملف مناسب/);
+  assert.match(document.body.textContent, /صلاحية الرفع/);
+  await click('إقفل ناقص فيديو متعدل');
+  await click('ناقص فيديو متعدل');
+  assert.equal(button('ارفع فيديو متعدل'), undefined);
+  assert.ok(button('راجع جولة'));
+  await click('خلي الملف عام لفيفيا');
+  assert.match(document.body.textContent, /16\/16/);
+});

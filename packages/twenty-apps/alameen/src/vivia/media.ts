@@ -18,7 +18,7 @@ export type MediaRow = Row & {
 export const isViviaMedia = (media: MediaRow, listingId: string): boolean =>
   media.listingId === listingId &&
   media.visibility === 'PUBLIC' &&
-  media.checksum !== null &&
+  !!media.checksum?.trim() &&
   media.deletedAt === null &&
   (media.file?.length ?? 0) > 0 &&
   media.kind !== 'DOCUMENT' &&

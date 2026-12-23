@@ -463,6 +463,8 @@ export const LISTING_QUESTION = objectIds('listingQuestion', [
   'answer',
   'askedAt',
   'askedBy',
+  'reviewState',
+  'answerApproval',
 ]);
 
 export const MEDIA_SEND = objectIds('mediaSend', [
@@ -481,6 +483,8 @@ export const LISTING_B9 = {
   media: uid('listing.media'),
   posts: uid('listing.posts'),
   questions: uid('listing.questions'),
+  limitedReplies: uid('listing.limitedReplies'),
+  viviaCheckedAt: uid('listing.viviaCheckedAt'),
   viviaReady: uid('listing.viviaReady'),
   viviaMissing: uid('listing.viviaMissing'),
   viviaProgress: uid('listing.viviaProgress'),

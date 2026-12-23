@@ -7,10 +7,10 @@ import { readiness, type Readiness, type ReadinessListing, type ReadinessPropert
 // no readiness trigger listens to any, so a write never starts another run.
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue'>;
-type Listing = ReadinessListing & { propertyId: string | null; viviaReady: boolean; viviaMissing: string[] | null; viviaProgress: number | null };
+type Listing = ReadinessListing & { propertyId: string | null; viviaReady: boolean; viviaMissing: string[] | null; viviaProgress: number | null; viviaCheckedAt: string | null };
 type Property = ReadinessProperty & { id: string };
 
-const LISTING_FIELDS = 'id askingPrice { amountMicros } lastConfirmedAt propertyId viviaReady viviaMissing viviaProgress';
+const LISTING_FIELDS = 'id askingPrice { amountMicros } lastConfirmedAt propertyId viviaReady viviaMissing viviaProgress viviaCheckedAt';
 const PROPERTY_FIELDS = 'id area { id } sizeM2 rooms floor finishing licenceStatus';
 const MEDIA_FIELDS = 'id listingId visibility kind stage shot checksum deletedAt file { fileId }';
 
@@ -29,7 +29,7 @@ const same = (stored: Listing, computed: Readiness) =>
 // Passes at most: one, and a re-read after each pass that wrote.
 const MAX_PASSES = 3;
 
-const computeChanges = async (api: Api, scope: 'all' | readonly string[], now: Date) => {
+const computeChanges = async (api: Api, scope: 'all' | readonly string[], now: Date, refresh: boolean) => {
   const listings =
     scope === 'all' ? await api.readAll<Listing>('listings', LISTING_FIELDS) : await readWhereIn<Listing>(api, 'listings', LISTING_FIELDS, 'id', scope);
   const properties = new Map(
@@ -40,7 +40,7 @@ const computeChanges = async (api: Api, scope: 'all' | readonly string[], now: D
   const changes = listings.flatMap((listing) => {
     const property = listing.propertyId ? (properties.get(listing.propertyId) ?? null) : null;
     const computed = readiness(listing, property, media.filter((m) => m.listingId === listing.id), now);
-    return same(listing, computed) ? [] : [{ id: listing.id, value: computed }];
+    return listing.viviaCheckedAt && !refresh && same(listing, computed) ? [] : [{ id: listing.id, value: computed }];
   });
   return { changes, read: { listings: listings.length, properties: properties.size, media: media.length } };
 };
@@ -50,7 +50,7 @@ const computeChanges = async (api: Api, scope: 'all' | readonly string[], now: D
 // last writer always checks, so a stale result never stays. A guard filter cannot do it: Twenty has no
 // equality filter on a multi-select (viviaMissing). Runs that still disagree after MAX_PASSES are left to the
 // nightly run.
-export const runReadiness = async (api: Api, scope: 'all' | readonly string[], now: Date) => {
+export const runReadiness = async (api: Api, scope: 'all' | readonly string[], now: Date, refresh = false) => {
   let ids = scope;
   let read: Awaited<ReturnType<typeof computeChanges>>['read'] | null = null;
   let written = 0;
@@ -58,10 +58,10 @@ export const runReadiness = async (api: Api, scope: 'all' | readonly string[], n
 
   while (passes < MAX_PASSES) {
     passes++;
-    const pass = await computeChanges(api, ids, now);
+    const pass = await computeChanges(api, ids, now, refresh && passes === 1);
     read ??= pass.read;
     if (pass.changes.length === 0) break;
-    written += await api.updateByValue('Listing', 'Listings', pass.changes, ({ ready, missing, progress }) => ({ viviaReady: ready, viviaMissing: missing, viviaProgress: progress }));
+    written += await api.updateByValue('Listing', 'Listings', pass.changes, ({ ready, missing, progress }) => ({ viviaReady: ready, viviaMissing: missing, viviaProgress: progress, viviaCheckedAt: now.toISOString() }));
     ids = pass.changes.map((c) => c.id);
   }
 

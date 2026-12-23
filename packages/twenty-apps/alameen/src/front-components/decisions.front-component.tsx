@@ -53,13 +53,14 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
 
   return (
     <div style={styles.row} data-testid={`decision-${entry.key}`}>
+      {entry.type === 'listing.notReady' && <span aria-hidden="true">○</span>}
       <span style={styles.chip}>{entry.label}</span>
       <div style={styles.main}>
         <bdi style={{ overflowWrap: 'anywhere' }}>{entry.line}</bdi>
         {entry.module === 'vivia' && entry.type === 'listing.notReady' ? (
           <button type="button" style={{ ...styles.button, textAlign: 'right' }} disabled={busy}
             data-testid={`decision-repair-${entry.recordId}`} onClick={() => setRepairing((open) => !open)}>
-            {repairing ? 'اقفل المراجعة' : `راجع الناقص · ${entry.detail}`}
+            {repairing ? 'اقفل المراجعة' : <><span>راجع الناقص</span> · {entry.detail}</>}
           </button>
         ) : entry.detail ? <span style={{ ...styles.muted, overflowWrap: 'anywhere' }}><bdi>{entry.detail}</bdi></span> : null}
       </div>

@@ -15,6 +15,7 @@ const view = fieldsView(LISTING_FIELDS_VIEW, 'بيانات العرض', LISTING.
   LISTING_B9.viviaReady,
   LISTING_B9.viviaProgress,
   LISTING_B9.viviaMissing,
+  LISTING_B9.viviaCheckedAt,
   F.askingPrice,
   F.askingGapPercent,
   F.bottomPrice,

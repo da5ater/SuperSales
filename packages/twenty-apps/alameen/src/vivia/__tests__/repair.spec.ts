@@ -13,10 +13,10 @@ const floor = { listingId, action: 'save', propertyId, field: 'floor', prior: nu
 
 function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const listing = {
-    id: listingId, propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
+    id: listingId, updatedAt: now.toISOString(), propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
     viviaReady: false, viviaMissing: [] as string[], viviaProgress: null as number | null,
   };
-  const property = { id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED' };
+  const property = { deletedAt: null, id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED' };
   const media = ['LIVING_ROOM', 'KITCHEN', 'BATH', 'VIEW', 'BUILDING'].map((shot) => ({
     id: shot, shot, listingId, visibility: 'PUBLIC', checksum: shot, deletedAt: null, file: [{}], kind: 'PHOTO', stage: 'RAW',
   }));
@@ -24,6 +24,7 @@ function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const tables: Record<string, { id: string }[]> = { listings: [listing], properties: [property], medias: media, opsSwitches: switches };
   const writes: unknown[] = [];
   const api: Parameters<typeof repairListing>[0] = {
+    gql: async <T>() => structuredClone({ listing: { ...listing, property, status: 'AVAILABLE' }, medias: { edges: [] } }) as T,
     readAll: async <T>(plural: string) => {
       if (relink === 'duringSwitch' && plural === 'opsSwitches') listing.propertyId = 'another-property';
       return structuredClone(tables[plural]) as T[];
@@ -108,5 +109,85 @@ describe('listing repair', () => {
     };
     expect(await run(floor)).toEqual({ ok: false, reason: 'savedUnchecked' });
     expect(property.floor).toBe(0);
+  });
+});
+
+describe('limited reply permission', () => {
+  const enable = { listingId, action: 'enableReplies', propertyId, prior: null };
+
+  it.each([null, ''])('guards the SQL NULL first grant when Twenty reads %j and rejects replay after revoke', async (initial) => {
+    const { run, listing, writes, switches } = fixture();
+    Object.assign(listing, { limitedReplies: initial });
+    const read = await run({ action: 'read', listingId });
+    if (!read.ok) throw new Error(read.reason);
+    expect(read.checklist.limitedReplies).toBeNull();
+    const firstEnable = { ...enable, prior: read.checklist.limitedReplies };
+    const result = await run(firstEnable);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.checklist.repliesEnabled).toBe(true);
+    const revision = result.checklist.limitedReplies;
+    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `and: [{ updatedAt: { gte: "${now.toISOString()}" } }, { updatedAt: { lt: "${new Date(+now + 1).toISOString()}" } }] or: [{ not: { limitedReplies: { is: NOT_NULL } } }, { limitedReplies: { in: [""] } }] propertyId: { eq: "${propertyId}" }`]]);
+    switches.push({ id: switchId('vivia', 'vivia'), off: true });
+    const revoke = await run({ listingId, action: 'revokeReplies', prior: revision });
+    if (!revoke.ok) throw new Error(revoke.reason);
+    expect(revoke.checklist.repliesEnabled).toBe(false);
+    expect(writes[1]).toEqual([listingId, { limitedReplies: revoke.checklist.limitedReplies }, `limitedReplies: { eq: "${revision}" }`]);
+    expect(revoke.checklist.limitedReplies).toMatch(/^off:/);
+    expect(await run(firstEnable)).toEqual({ ok: false, reason: 'changed' });
+    expect(await run({ ...enable, prior: revoke.checklist.limitedReplies })).toEqual({ ok: false, reason: 'paused' });
+    expect(writes).toHaveLength(2);
+    expect(listing).toMatchObject({ viviaReady: false, viviaMissing: [], viviaProgress: null });
+  });
+
+  it('rejects a first grant without a usable update time before any write', async () => {
+    const { run, listing, writes } = fixture();
+    listing.updatedAt = '';
+    expect(await run(enable)).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toEqual([]);
+  });
+
+  it('does not retry an uncertain permission write or expose server errors', async () => {
+    const { run, api, writes } = fixture();
+    const update = api.updateByValue;
+    api.updateByValue = async (...args) => {
+      await update(...args);
+      throw new Error('GraphQL data validation error');
+    };
+    expect(await run(enable)).toEqual({ ok: false, reason: 'permissionUnchecked' });
+    expect(writes).toHaveLength(1);
+    expect(await run({ ...enable, prior: '' })).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toHaveLength(1);
+  });
+
+  it('previews only verified facts for an operator and withholds them after expiry, pause or revoke', async () => {
+    const { run, listing, switches, api, writes } = fixture();
+    const preview = { listingId, action: 'preview' };
+    const blocked = { ok: true, preview: expect.stringMatching(/^مفيش رد متاح/) };
+    expect(await run(preview)).toMatchObject(blocked);
+    const grant = await run(enable);
+    if (!grant.ok) throw new Error(grant.reason);
+    listing.lastConfirmedAt = new Date().toISOString();
+    expect(await run(preview)).toMatchObject({ ok: true, preview: 'المساحة 120 متر مربع. الدور لسه مش متأكد عندي. تحب أتأكد لك، ولا نتكلم فيه وقت المعاينة؟' });
+    expect(await repairListing(api, NO_ACCESS, preview, now)).toEqual({ ok: false, reason: 'access' });
+    listing.lastConfirmedAt = '2020-01-01';
+    expect(await run(preview)).toMatchObject(blocked);
+    listing.lastConfirmedAt = new Date().toISOString();
+    switches.push({ id: switchId('vivia', 'vivia'), off: true });
+    expect(await run(preview)).toMatchObject(blocked);
+    await run({ listingId, action: 'revokeReplies', prior: grant.checklist.limitedReplies });
+    switches.length = 0;
+    expect(await run(preview)).toMatchObject(blocked);
+    expect(writes).toHaveLength(2);
+  });
+
+  it('rejects access loss, a different property and a lost compare-and-set', async () => {
+    const { api, run, writes } = fixture();
+    for (const viewer of [NO_ACCESS, { ...operator, canUpdateField: () => false }]) {
+      expect(await repairListing(api, viewer, enable, now)).toEqual({ ok: false, reason: 'access' });
+    }
+    expect(await run({ ...enable, propertyId: listingId })).toEqual({ ok: false, reason: 'changed' });
+    api.updateByValue = async () => 0;
+    expect(await run(enable)).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toEqual([]);
   });
 });

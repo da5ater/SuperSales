@@ -70,7 +70,12 @@ describe('runReadiness', () => {
     writes.length = 0;
     const second = await runReadiness(api, 'all', NOW);
     expect(second.written).toBe(0);
+    expect(tables.listings[0].viviaCheckedAt).toBe(NOW.toISOString());
     expect(writes).toEqual([]);
+    const later = new Date(NOW.getTime() + 60000);
+    expect((await runReadiness(api, ['L0'], later, true)).written).toBe(1);
+    expect(tables.listings[0].viviaCheckedAt).toBe(later.toISOString());
+    expect(tables.listings[1].viviaCheckedAt).toBe(NOW.toISOString());
   });
 
   it('fills viviaProgress on a listing whose ready and missing already agree, once', async () => {

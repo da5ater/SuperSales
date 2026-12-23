@@ -22,7 +22,7 @@ const PRIVATE = {
     // B6b (full send, a decision to check): who brought us the listing is a person, like owner.
     'sourcedBy',
     // Not private: the stored copy of the readiness the context computes itself.
-    'viviaMissing', 'viviaProgress', 'viviaReady',
+    'limitedReplies', 'viviaCheckedAt', 'viviaMissing', 'viviaProgress', 'viviaReady',
     // B99: the brother's drop zone.
     'postUpload',
     // #65 (full send, a decision to check): which buyers were offered the listing, like matches.
@@ -52,7 +52,7 @@ const PRIVATE = {
   media: ['checksum', 'createdBy', 'deletedAt', 'listing', 'post', 'property', 'sends', 'specIssues', 'updatedBy', 'whatsappMediaExpiresAt', 'whatsappMediaId'],
   // B99: a draft's state gates it out, and why a publish failed is ours.
   post: ['createdBy', 'leads', 'listing', 'media', 'publishError', 'publishStartedAt', 'stats', 'status', 'updatedBy'],
-  question: ['askedBy', 'createdBy', 'listing', 'updatedBy'],
+  question: Object.keys(LISTING_QUESTION_SAYABILITY).concat('listingId'),
 } as const;
 const isPrivate = (object: ObjectName, field: string) => (PRIVATE[object] as readonly string[]).includes(field);
 
@@ -94,6 +94,7 @@ const LISTING_ID = 'listing-1';
 const GATES = {
   visibility: ['PUBLIC', 'INTERNAL'],
   kind: ['PHOTO', 'VIDEO', 'DOCUMENT'],
+  stage: ['EDITED', 'RAW'],
   shot: ['KITCHEN', 'PAPERS', null],
   deletedAt: [null, '2026-12-01T00:00:00Z'],
   checksum: ['«PRIVATE:media.checksum»', null],
@@ -112,6 +113,7 @@ const kept = media.filter(
   (m) =>
     m.visibility === 'PUBLIC' &&
     m.kind !== 'DOCUMENT' &&
+    (m.kind !== 'VIDEO' || m.stage === 'EDITED') &&
     m.shot !== 'PAPERS' &&
     m.deletedAt === null &&
     m.checksum !== null &&
@@ -159,7 +161,7 @@ describe('buildViviaContext', () => {
 
   it('holds no internal, unhashed, trashed, fileless, paper or other-listing media', () => {
     expect(found(/media-\d+/g)).toEqual(kept.map((m) => m.id).sort());
-    expect(kept.length).toBe(4);
+    expect(kept.length).toBe(6);
   });
 
   it('holds no draft post (#99)', () => {
@@ -184,7 +186,7 @@ describe('buildViviaContext', () => {
     ].sort();
 
     expect(found(/«SAY:[^»]*»/g)).toEqual(expected);
-    expect(json).toContain('question-answered');
+    expect(json).not.toContain('question-answered');
     expect(json).toContain('post-1');
   });
 
@@ -205,7 +207,7 @@ describe('buildViviaContext', () => {
 
 describe('viviaQuery', () => {
   // The private fields each selection may hold: only the gate columns, read to decide which rows she sees.
-  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: ['status'], question: [] };
+  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: ['status'], question: ['answer', 'answerApproval', 'listingId', 'question'] };
 
   it.each([
     ['listing', LISTING_SAYABILITY],

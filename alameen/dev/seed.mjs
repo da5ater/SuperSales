@@ -437,10 +437,12 @@ for (const [plural, singular, rows] of SAMPLE) {
     created++;
   }
 }
-if (created) {
-  said.push(`${created} sample row(s) created`);
+if (created || TEST_LOGINS) {
+  if (created) said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
-  for (const name of ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture']) {
+  const jobs = created ? ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture'] : [];
+  if (TEST_LOGINS) jobs.push('listing-readiness');
+  for (const name of jobs) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',
