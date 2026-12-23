@@ -217,6 +217,8 @@ export const group = {
   scope: [
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/caller-lookup.logic-function.ts', why: 'incoming caller search' },
     { glob: 'packages/twenty-apps/alameen/src/front-components/caller-lookup.front-component.tsx', why: 'incoming caller confirmation' },
+    { glob: 'packages/twenty-apps/alameen/src/jobs/{person-merge,person-merge-run}.ts', why: 'caller lookup reviews and merges verified duplicates' },
+    { glob: 'packages/twenty-apps/alameen/src/command-center/crm/merge-events.ts', why: 'the event emitted by a confirmed merge' },
     { glob: 'packages/twenty-apps/alameen/src/quick-add/**', why: 'the quick-add form and its plan' },
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/owner-called.logic-function.ts', why: 'its route' },
     { glob: 'packages/twenty-apps/alameen/src/front-components/owner-called.front-component.tsx', why: 'its form' },

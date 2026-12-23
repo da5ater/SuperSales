@@ -35,7 +35,7 @@ const script = buildSync({
 
 const queue = (detail) => ({
   items: [{ key: 'listing', module: 'vivia', type: 'listing.notReady', recordId: 'one',
-    line: 'شقة', detail, money: { amount: null }, dueAt: null }],
+    open: { subject: 'listing', id: 'one' }, line: 'شقة', detail, money: { amount: null }, dueAt: null }],
   total: 1,
 });
 const checked = (floor = null, rooms = null) => ({
