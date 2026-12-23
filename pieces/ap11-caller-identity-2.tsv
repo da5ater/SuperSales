@@ -9,3 +9,4 @@
 2026-12-23T18:19:28Z	ap11-caller-identity-2	review	end	ci2-review	laptop	codex	gpt-6.3-astra	Independent review passed, zero findings head=dc8e797fa86a0168e4b9634c88f4b3bf2e09ebcc
 2026-12-23T18:21:59Z	ap11-caller-identity-2	verify	start	caller-map-305	laptop	codex	gpt-6.3-astra	head=dc8e797fa86a0168e4b9634c88f4b3bf2e09ebcc Independent dependency probes and 26/26 full verifier unit cases on this revision. Awaiting live slot.
 2026-12-23T20:57:40Z	ap11-caller-identity-2	verify	end	caller-map-305	laptop	codex	gpt-6.3-astra	failed head=dc8e797fa86a0168e4b9634c88f4b3bf2e09ebcc Superseded before live run by latest develop with #304, no prior installed claim. Fresh verification on integrated verifier-only draft.
+2026-12-23T20:58:07Z	ap11-caller-identity-2	build	start	ci2-467-build	laptop	codex	gpt-6.3-astra	Integrate develop 467bfd68 and validate scope
