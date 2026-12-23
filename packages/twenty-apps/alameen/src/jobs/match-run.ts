@@ -46,7 +46,7 @@ export type Wish = {
   wishAreas: { edges: { node: { areaId: string | null } }[] };
 };
 type Property = { propertyType: string; areaId: string | null; sizeM2: number | null } | null;
-type Listing = {
+export type Listing = {
   id: string;
   name: string | null;
   status: string;
@@ -73,11 +73,11 @@ export type Sighting = {
 };
 
 const MONEY = '{ amountMicros currencyCode }';
-const WISH_FIELDS = `id status dealType propertyTypes budgetMin ${MONEY} budgetMax ${MONEY} paymentMode downPaymentMax ${MONEY}
+export const WISH_FIELDS = `id status dealType propertyTypes budgetMin ${MONEY} budgetMax ${MONEY} paymentMode downPaymentMax ${MONEY}
   installmentYearsMin buyer { id buyerStage name { firstName lastName } downPaymentAffordable ${MONEY} installmentYearsNeeded } wishAreas(first: 200) { edges { node { areaId } } }`;
 const PROPERTY = 'property { propertyType areaId sizeM2 }';
-const LISTING_FIELDS = `id name status dealType askingPrice ${MONEY} downPaymentPercent installmentYears ownerId ${PROPERTY}`;
-const SIGHTING_FIELDS = `id name seenAt dealType price ${MONEY} priceUnit posterId propertyType areaId sizeM2 ${PROPERTY}`;
+export const LISTING_FIELDS = `id name status dealType askingPrice ${MONEY} downPaymentPercent installmentYears ownerId ${PROPERTY}`;
+export const SIGHTING_FIELDS = `id name seenAt dealType price ${MONEY} priceUnit posterId propertyType areaId sizeM2 ${PROPERTY}`;
 const MATCH_FIELDS = 'id name status updatedAt deletedAt buyerId listingId sightingId';
 const PROPOSAL_FIELDS = 'buyerId listingId';
 
@@ -108,7 +108,7 @@ export const wishRow = (w: Wish): WishRow => ({
   installmentYearsMin: w.installmentYearsMin ?? w.buyer?.installmentYearsNeeded ?? null,
 });
 
-const listingRow = (l: Listing): OfferRow => {
+export const listingRow = (l: Listing): OfferRow => {
   const asking = amount(l.askingPrice);
   return {
     kind: 'listing',

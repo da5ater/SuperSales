@@ -192,7 +192,20 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'offered-listing-tab');
         await openRecordTab(page, 'person', ids.buyer, 'العميل', 'اترشح له');
         await expectText(page, 'اترشح له', "the اترشح له table on the buyer's العميل tab");
-        for (const name of [probe.offered, probe.byHand, probe.page]) await expectText(page, name, `${name} on the buyer's العميل tab`);
+        for (const name of [probe.offered, probe.byHand, probe.page]) {
+          const proposal = one(await proposalsOf(ids.listings[name]), name);
+          await expectText(page.getByTestId(`row-id-${proposal.id}`), name, `${name} in the buyer's proposal table`);
+        }
+        const context = page.getByTestId('buyer-context');
+        await context.getByText(probe.wish, { exact: true }).waitFor({ state: 'visible' });
+        await context.getByText(probe.wish2, { exact: true }).waitFor({ state: 'visible' });
+        const comparison = (name) => context.getByTestId('buyer-comparison').filter({ hasText: name });
+        for (const [name, state] of [[probe.control, 'لسه مقترح'], [probe.offered, 'اتعرض ومستني رد'], [probe.page, 'مهتم']]) {
+          await comparison(name).getByText(state, { exact: true }).waitFor({ state: 'visible' });
+        }
+        const history = context.getByTestId('buyer-offers');
+        await history.getByText(probe.before, { exact: true }).waitFor({ state: 'visible' });
+        if (await history.getByText(probe.control, { exact: true }).count()) throw new Error('a suggestion appeared as a recorded offer');
         await shot(page, 'offered-person-tab');
       },
     },
