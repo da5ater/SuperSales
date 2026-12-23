@@ -20,3 +20,4 @@
 2026-12-23T19:46:19Z	ap11-seller-transitions	review	end	seller-review-9da6632c	laptop	codex	gpt-6.3-astra	approved unchanged seven-file patch head=b901561ad6d5814a03f72babece897bea4fd09d9
 2026-12-23T19:46:51Z	ap11-seller-transitions	verify	start	seller-full-304	laptop	codex	gpt-6.3-astra	head=b901561ad6d5814a03f72babece897bea4fd09d9 Full isolated upgrade from current develop, native seller lifecycle, history, role/error checks, walkthrough and full landing.
 2026-12-23T19:54:34Z	ap11-seller-transitions	verify	end	seller-full-304	laptop	codex	gpt-6.3-astra	failed head=b901561ad6d5814a03f72babece897bea4fd09d9 Installed CRM actual double Enter dispatched two identical combined sales change writes. Hold before full. See b901561a/product-2.log and operator evidence.
+2026-12-23T19:54:53Z	ap11-seller-transitions	fix	start	seller-fix2-rapid	laptop	codex	gpt-6.3-astra	b901561a product-2 two Enter intents while response held
