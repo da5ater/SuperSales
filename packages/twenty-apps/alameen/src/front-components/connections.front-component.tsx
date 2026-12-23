@@ -5,6 +5,7 @@ import { enqueueSnackbar } from 'twenty-sdk/front-component';
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { type AccountKey, type Connection, type ConnectionState } from 'src/connections/connections';
+import { type PageFeed } from 'src/connections/page-feed';
 import { CONNECTIONS_FRONT_COMPONENT } from 'src/ids';
 
 // الاتصالات (#148): one card per outside account, each with its state, checked live when the page opens and on
@@ -18,7 +19,7 @@ const EMPTY_FORM: AiForm = { baseUrl: '', apiKey: '', model: '' };
 const SAVED_STANDS_MS = 15_000;
 
 const TITLE: Record<AccountKey, { title: string; what: string }> = {
-  meta: { title: 'Meta (فيسبوك)', what: 'الصفحة والإعلانات وإنستجرام وواتساب' },
+  meta: { title: 'النشر على فيسبوك', what: 'حالة النشر على الصفحة' },
   vivia: { title: 'بروفايل فيفيا', what: 'الحساب الشخصي اللي بيتابع الجروبات' },
   ai: { title: 'الذكاء الاصطناعي', what: 'بيفرز بوستات الجروبات' },
 };
@@ -59,6 +60,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 
 const Connections = () => {
   const [status, setStatus] = useState<Status | null>(null);
+  const [feed, setFeed] = useState<PageFeed | null>(null);
   const [checking, setChecking] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [form, setForm] = useState<AiForm>(EMPTY_FORM);
@@ -68,12 +70,22 @@ const Connections = () => {
   // window would still read the old key; the saved state stands until then.
   const saved = useRef<{ at: number; account: Connection } | null>(null);
 
+  const checkFeed = useCallback(async (body: Record<string, unknown>) => {
+    try {
+      setFeed(await callRoute<PageFeed>('/connections/page-feed', body));
+    } catch {
+      setFeed({ state: 'reconnect', detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' });
+    }
+  }, []);
+
   const load = useCallback(async () => {
     const loadId = ++latestLoad.current;
     setChecking(true);
     try {
       const answer = await callRoute<Status>('/connections', {});
       if (loadId !== latestLoad.current) return;
+      if (answer.canConnect) await checkFeed({});
+      else setFeed(null);
       const fresh = saved.current && Date.now() - saved.current.at < SAVED_STANDS_MS ? saved.current.account : null;
       setStatus(fresh ? { ...answer, accounts: answer.accounts.map((account) => (account.account === fresh.account ? fresh : account)) } : answer);
     } catch (error) {
@@ -81,7 +93,7 @@ const Connections = () => {
     } finally {
       setChecking(false);
     }
-  }, []);
+  }, [checkFeed]);
 
   useEffect(() => {
     void load();
@@ -133,11 +145,45 @@ const Connections = () => {
   );
 
   const action = (connection: Connection) => {
-    if (connection.account === 'meta') return (
-        <span style={styles.muted}>
-          زرار <bdi>Continue with Facebook</bdi> جاي في الخطوة الجاية
-        </span>
+    if (connection.account === 'meta' && status?.canConnect && feed) {
+      return (
+        <div data-testid="connection-feed" style={{ ...styles.field, borderTop: '1px solid #e5e5e5', paddingTop: 8, gap: 6 }}>
+          <strong>تعليقات الصفحة</strong>
+          {'detail' in feed ? (
+            <>
+              <bdi>{feed.detail}</bdi>
+              <span style={styles.muted}>
+                من الإعدادات ← التطبيقات ← عقارات الأمين، راجع <bdi>FB_PAGE_ID</bdi> و<bdi>FB_COMMENTS_APP_ID</bdi> وجدّد
+                {' '}<bdi>FB_COMMENTS_USER_TOKEN</bdi>، وبعدها اضغط «اتأكد تاني».
+              </span>
+            </>
+          ) : (
+            <>
+              <span>الصفحة <bdi>{feed.pageId}</bdi> · التطبيق <bdi>{feed.appId}</bdi></span>
+              {feed.state === 'available' ? (
+                <button
+                  type="button"
+                  style={styles.primary}
+                  data-testid="connections-feed-subscribe"
+                  disabled={checking}
+                  onClick={async () => {
+                    setChecking(true);
+                    await checkFeed({ action: 'subscribe', pageId: feed.pageId, appId: feed.appId });
+                    setChecking(false);
+                  }}
+                >
+                  اشترك في تحديثات الصفحة
+                </button>
+              ) : (
+                <strong data-testid="connections-feed-confirmed">فيسبوك أكّد الاشتراك</strong>
+              )}
+              <span>لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.</span>
+              {feed.replyMissing.length > 0 && <span>ناقص للرد العلني: <bdi>{feed.replyMissing.join('، ')}</bdi></span>}
+            </>
+          )}
+        </div>
       );
+    }
     if (connection.account !== 'ai') return null;
     if (!status?.canConnect) return <span style={styles.muted}>التوصيل لصاحب الحساب بس</span>;
     if (!aiOpen) {

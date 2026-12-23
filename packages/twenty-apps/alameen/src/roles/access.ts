@@ -56,6 +56,7 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   // The market and the Facebook posts are Mohamed's.
   sighting: both('none'),
   post: both('none'),
+  pageComment: both('none'),
   postStat: both('none'),
 };
 

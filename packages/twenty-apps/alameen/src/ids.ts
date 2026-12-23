@@ -430,6 +430,16 @@ export const POST = objectIds('post', [
   'stats',
 ]);
 
+export const PAGE_COMMENT = objectIds('pageComment', [
+  ...DEFAULT,
+  'pageKey',
+  'postKey',
+  'commentKey',
+  'commentText',
+  'occurredAt',
+  'status',
+]);
+
 export const POST_STAT = objectIds('postStat', [
   ...DEFAULT,
   'post',
@@ -756,6 +766,12 @@ export const LOGIC_FUNCTION_B16 = {
 export const OWNER_CALLED_FRONT_COMPONENT = uid('frontComponent.ownerCalled');
 export const OWNER_CALLED_COMMAND_MENU_ITEM = uid('commandMenuItem.ownerCalled');
 
+export const CALLER_LOOKUP = {
+  route: uid('logicFunction.callerLookup'),
+  component: uid('frontComponent.callerLookup'),
+  command: uid('commandMenuItem.callerLookup'),
+};
+
 // #114: the موثّق badge, recomputed per listing edit, and per property edit for that property's listings (a function
 // takes one database trigger).
 export const LOGIC_FUNCTION_B114 = {
@@ -766,6 +782,9 @@ export const LOGIC_FUNCTION_B114 = {
 // #148: الاتصالات, one card per outside account (Meta business, the Vivia profile, the AI model).
 export const LOGIC_FUNCTION_CONNECTIONS = {
   status: uid('logicFunction.connections'),
+  pageComments: uid('logicFunction.pageComments'),
+  pageCommentsVerify: uid('logicFunction.pageCommentsVerify'),
+  pageFeed: uid('logicFunction.connectionsPageFeed'),
   aiConnect: uid('logicFunction.connectionsAi'),
 };
 export const CONNECTIONS_FRONT_COMPONENT = uid('frontComponent.connections');
@@ -793,6 +812,7 @@ export const APP_OBJECTS = {
   listingSeen: LISTING_SEEN,
   media: MEDIA,
   post: POST,
+  pageComment: PAGE_COMMENT,
   postStat: POST_STAT,
   listingQuestion: LISTING_QUESTION,
   mediaSend: MEDIA_SEND,

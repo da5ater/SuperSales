@@ -221,9 +221,11 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
         if (hour === 0 && minute < 2) await new Promise((resolve) => setTimeout(resolve, (2 - minute) * 60 * 1000));
         const at = (minutes) => new Date(Date.now() + minutes * 60 * 1000).toISOString();
+        const name = { firstName: 'هالة', lastName: `معاينة تجربة ${run}` };
+        const { createPerson } = await gql(`mutation($data: PersonCreateInput!) { createPerson(data: $data) { id } }`, { data: { name } });
         const viewingProbes = {
           due: { startsAt: at(-1), status: 'BOOKED' },
-          confirmed: { startsAt: at(48 * 60), status: 'CONFIRMED' },
+          confirmed: { startsAt: at(48 * 60), status: 'CONFIRMED', buyerId: createPerson.id },
           done: { startsAt: at(60), status: 'DONE' },
           cancelled: { startsAt: at(120), status: 'CANCELLED' },
           yesterday: { startsAt: at(-26 * 60), status: 'BOOKED' },
@@ -245,6 +247,28 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         const rows = await widget('المعاينات الجاية').getByText(new RegExp(`^معاينة (due|confirmed) تجربة ${run}$`)).allInnerTexts();
         if (rows[0] !== viewingName('due')) throw new Error(`expected the soonest viewing first in المعاينات الجاية, got ${JSON.stringify(rows)}`);
+        const appointment = widget('المعاينات الجاية').locator('[data-testid^="row-id-"]', { hasText: viewingName('confirmed') });
+        await expectText(appointment, `${name.firstName} ${name.lastName}`, 'the buyer on the confirmed viewing');
+        // The verify account uses the browser time zone. Twenty supports both 12- and 24-hour clocks.
+        const times = await page.evaluate((iso) => ['en-GB', 'en-US'].map((locale) =>
+          new Date(iso).toLocaleTimeString(locale, { hour: locale === 'en-GB' ? '2-digit' : 'numeric', minute: '2-digit' }).replace(/\s/g, ' ')), viewingProbes.confirmed.startsAt);
+        const text = (await appointment.innerText()).replace(/\s/g, ' ');
+        if (!times.some((time) => text.includes(time))) throw new Error(`expected ${times.join(' or ')} on the confirmed viewing, got "${text}"`);
+
+        const queue = widget('القرارات');
+        const anchor = queue.locator('[data-testid^="decision-"]').or(queue.getByText('مفيش قرارات دلوقتي', { exact: true })).first();
+        const key = await anchor.getAttribute('data-testid');
+        const offset = async () => (await anchor.boundingBox()).y - (await queue.boundingBox()).y;
+        const before = await offset();
+        const today = page.url();
+        await appointment.getByText(viewingName('confirmed'), { exact: true }).click();
+        const close = page.getByRole('button', { name: 'Close side panel' });
+        await page.getByText(viewingName('confirmed'), { exact: true }).filter({ visible: true }).nth(1).waitFor();
+        await close.click();
+        await close.waitFor({ state: 'hidden' });
+        if (page.url() !== today || await anchor.getAttribute('data-testid') !== key || Math.abs(await offset() - before) > 1)
+          throw new Error('closing the viewing did not return to the same position in القرارات');
+
         try { await widget('الصفقات الشغالة').locator('svg, canvas').first().waitFor({ timeout: 15000 }); }
         catch { throw new Error(`the الصفقات الشغالة chart drew nothing: "${await shows('الصفقات الشغالة')}"`); }
         await shot(page, 'today-viewings-deals');
