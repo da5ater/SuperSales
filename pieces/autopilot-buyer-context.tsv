@@ -18,3 +18,4 @@
 2026-12-23T10:54:32Z	autopilot-buyer-context	fix	start	f3	cloud	codex	gpt-6.3-astra	Installed English sales shell renders Arabic panel ltr, walk289.cjs
 2026-12-23T10:54:35Z	autopilot-buyer-context	base	start	6dd77fda	cloud	codex	gpt-6.3-astra	Merge caller lookup snapshot
 2026-12-23T10:54:42Z	autopilot-buyer-context	base	end	6dd77fda	cloud	codex	gpt-6.3-astra	Kept both buyer-context and caller-lookup snapshot entries in order
+2026-12-23T10:55:20Z	autopilot-buyer-context	fix	end	f3	cloud	codex	gpt-6.3-astra	31f3bc66 remote div forwards style but omits dir. Regression red then 8/8 passed, lint clean. Lead owns installed recheck.
