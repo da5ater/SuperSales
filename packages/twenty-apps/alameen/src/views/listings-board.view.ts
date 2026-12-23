@@ -17,6 +17,8 @@ export default defineView({
   icon: 'IconLayoutKanban',
   position: 5,
   mainGroupByFieldMetadataUniversalIdentifier: F.status,
-  fields: columns(KEY, [F.name, F.askingPrice, F.dealType, F.lastConfirmedAt, F.askingGapPercent, LISTING_B9.viviaProgress]),
+  fields: columns(KEY, [F.name, F.askingPrice, F.dealType, F.lastConfirmedAt, F.askingGapPercent, LISTING_B9.viviaProgress]).map((column) => ({
+    ...column, isVisible: column.fieldMetadataUniversalIdentifier !== F.askingGapPercent,
+  })),
   groups: kanbanGroups(KEY, ['AVAILABLE', 'UNCONFIRMED', 'RESERVED', 'SOLD', 'WITHDRAWN']),
 });

@@ -218,7 +218,7 @@ describe('alameen manifest', () => {
   // A record page's fields widgets show only the visible fields of the views they name (every field when one
   // names none), so a field left out of all of them, or a page pointing at another view, never shows. A page
   // may split its fields over several tabs, one fields widget each (the Property page, B16).
-  it('shows every field of an object on its record page', () => {
+  it('shows record fields except the legacy area gap, which stays off the owner call', () => {
     const missing: string[] = [];
 
     for (const object of manifest.objects) {
@@ -242,6 +242,10 @@ describe('alameen manifest', () => {
       );
 
       for (const field of object.fields) {
+        if (field.universalIdentifier === LISTING.field.askingGapPercent) {
+          expect(shown.has(field.universalIdentifier)).toBe(false);
+          continue;
+        }
         const shownElsewhere =
           field.type === 'RELATION' ||
           field.universalIdentifier === object.labelIdentifierFieldMetadataUniversalIdentifier ||

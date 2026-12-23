@@ -4,6 +4,8 @@ import { QIRAT_M2, type PriceUnit } from 'src/jobs/market';
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 const units = { PER_M2: 'للمتر', TOTAL: 'إجمالي', PER_QIRAT: 'للقيراط' };
 
+export const unitLabel = (unit: PriceUnit) => units[unit] || 'الوحدة مش مسجّلة';
+
 const amount = (money: Money) => {
   const raw = money?.amountMicros;
   if (raw == null || String(raw).trim() === '' || !Number.isFinite(Number(raw))) return null;
@@ -19,7 +21,7 @@ export const exact = (money: Money) => {
 export const calculation = (money: Money, unit: PriceUnit, size: number | null) => {
   const value = amount(money);
   const label = units[unit];
-  if (value === null || money?.currencyCode !== 'EGP' || value <= 0) return { label, formula: null, result: null };
+  if (!label || value === null || money?.currencyCode !== 'EGP' || value <= 0) return { label, formula: null, result: null };
   if (!size || size <= 0) return { label, formula: null, result: 'محتاجين المساحة عشان نحسب السعر' };
   const total = unit === 'TOTAL';
   const result = total ? value / size : (value * size) / (unit === 'PER_QIRAT' ? QIRAT_M2 : 1);
@@ -41,4 +43,15 @@ export const safeUrl = (value: string | null | undefined) => {
   } catch {
     return null;
   }
+};
+
+export const mapTarget = (home: { latitude: number | null; longitude: number | null } | null, area: string | null) => {
+  const lat = home?.latitude;
+  const lon = home?.longitude;
+  if (typeof lat === 'number' && Math.abs(lat) <= 90 && typeof lon === 'number' && Math.abs(lon) <= 180) {
+    return { href: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`, label: 'موقع العقار المسجّل' };
+  }
+  return area?.trim()
+    ? { href: `https://www.openstreetmap.org/search?query=${encodeURIComponent(area.trim())}`, label: 'بحث عن المنطقة بس، مش مكان العقار' }
+    : null;
 };
