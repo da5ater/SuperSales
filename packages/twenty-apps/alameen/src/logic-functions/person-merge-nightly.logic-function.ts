@@ -7,12 +7,10 @@ import { type Run, trackedFunction } from 'src/running/track';
 
 const TIMEOUT_SECONDS = 300;
 
-// Nightly: merges every set of live people sharing a phone (#64). It backfills after an install and catches what
-// the five-minute run missed. `payload.now` (an ISO time) stands in for the clock, for the verify steps.
 const handler = async (payload: { now?: string } | undefined, run: Run) => {
   const now = payload?.now ? new Date(payload.now) : new Date();
   const summary = await runPersonMerge(createApi(), { now, since: null, maxClusters: 200, budgetMs: TIMEOUT_SECONDS * 1000 * 0.8 }, run);
-  console.log(JSON.stringify(summary));
+  console.log(JSON.stringify({ clusters: summary.clusters, swept: summary.swept, failed: summary.failed.length }));
   failWhenNothingMerged(summary);
   return summary;
 };
@@ -20,7 +18,7 @@ const handler = async (payload: { now?: string } | undefined, run: Run) => {
 export default defineLogicFunction({
   ...trackedFunction(crm, 'personMergeNightly', handler),
   name: 'person-merge-nightly',
-  description: 'Nightly: merge every set of people sharing a phone number',
+  description: 'Check shared numbers and repair links to previously merged contacts',
   timeoutSeconds: TIMEOUT_SECONDS,
   // 03:07 worker local time, before the other nightly jobs (broker 03:17, 03:27, 03:30, match-nightly 03:47), so
   // they count the merged people once.

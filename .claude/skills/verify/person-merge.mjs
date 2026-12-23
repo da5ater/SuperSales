@@ -1,6 +1,6 @@
 // Steps for one person per phone (features/person-merge.md, #64): A made with New in the UI and its phone typed
 // there (+20 10 9999 0071), B made later through the API with the same phone, a different name, a city A
-// lacks and a job title that differs, C on the next phone. person-merge-recent merges B into A: B leaves الناس and
+// lacks and a job title that differs, C on the next phone. Only a verified pair merges B into A: B leaves الناس and
 // sits in the trash with اتدمج في = A, every Call, Task and Note of B (a trashed Call too) is A's, A's empty city is
 // B's, the differing job title is written in a Note on A that names B, the merge is in الأحداث, C is untouched, and
 // a second run changes none of the probes. A is saved well before B and the job runs with payload.now set so that
@@ -42,7 +42,7 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // The clock the job runs at: B's save plus the window less a second, so B (settled for 14 minutes) is in the
   // window and A, saved at least 5 s before B, is not.
   let jobNow = null;
-  const { graphql, untilSaved, runJob, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, runJob, removeEventsAbout, route } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
 
   const expectText = async (page, text, what) => {
@@ -151,10 +151,24 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'person-merge-run',
       async run({ page }) {
-        const summary = await mergeRecent();
-        const ours = (list) => (list ?? []).filter((c) => [c.keeperId, ...(c.duplicateIds ?? c.ids ?? [])].some((id) => [ids.a, ids.b, ids.c].includes(id)));
-        if (ours(summary?.failed).length || ours(summary?.skipped).length) throw new Error(`person-merge-recent did not merge the probes: ${JSON.stringify(summary)}`);
-        if (!(summary?.merged >= 1)) throw new Error(`person-merge-recent merged nothing: ${JSON.stringify(summary)}`);
+        for (const summary of [await mergeRecent(), await runJob('person-merge-nightly')]) {
+          if (!summary.skipped?.some((row) => row.reason === 'unverified' && row.ids.includes(ids.a) && row.ids.includes(ids.b))) {
+            throw new Error('Shared line was not held for verification');
+          }
+          for (const id of [ids.a, ids.b]) {
+            const person = await personAnyState(id);
+            if (!person || person.deletedAt || person.mergedIntoId) throw new Error('Scheduled job merged an unverified caller');
+          }
+        }
+        const query = '+20' + PHONE.a;
+        const denied = await route('/caller-lookup', { query, review: 'merge' }, 'agent');
+        if (denied.ok !== false) throw new Error('A salesperson could review a destructive merge');
+        const review = await route('/caller-lookup', { query, review: 'merge' });
+        if (!review.revision || review.matches.length !== 2) throw new Error('Expected two masked callers');
+        const approved = await route('/caller-lookup', {
+          query, action: 'merge', confirmed: true, revision: review.revision, keeperId: ids.a, duplicateId: ids.b,
+        });
+        if (approved.savedId !== ids.a) throw new Error('Verified merge failed: ' + JSON.stringify(approved));
 
         // B: in the trash, merged into A. C: live and untouched.
         const b = await untilServer('B in the trash, merged into A', () => personAnyState(ids.b), (p) => !!p?.deletedAt && p.mergedIntoId === ids.a);

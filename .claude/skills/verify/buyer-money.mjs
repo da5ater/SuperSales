@@ -121,6 +121,17 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (!await pickSeller.evaluate((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.tabIndex >= 0))
           throw new Error('the empty sale has no visible, keyboard-accessible seller button');
         await shot(page, 'buyer-money-empty-sale');
+        const context = page.getByTestId('buyer-context');
+        const sale = context.getByTestId('buyer-sale');
+        await openLeadTab(page, ids.buyer, 'الفلوس');
+        await sale.getByText('سجّل متابعة النهارده', { exact: true }).click();
+        await context.getByText(/المتابعة الجاية ·/).waitFor({ state: 'visible' });
+        const appointment = (await gql(`{ people(filter: { id: { eq: "${ids.buyer}" } }) { edges { node { followUpAt } } } }`)).people.edges[0].node.followUpAt;
+        if (!appointment) throw new Error('the buyer has no saved follow-up');
+        await openLeadTab(page, ids.buyer, 'الفلوس');
+        await sale.getByText(/البائع مش معروف/).waitFor({ state: 'visible' });
+        if (await sale.getByText('سجّل متابعة النهارده').count()) throw new Error('a second appointment was offered');
+        await shot(page, 'buyer-money-follow-up');
         await pickSeller.press('Enter');
         const sellerPicker = page.locator('[role="listbox"][id^="record-field-card-relation-picker:"][id*="-sellFirstLead:"][id$="-options"]');
         await sellerPicker.locator('input').fill(String(run));
@@ -143,7 +154,10 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByText(probe.seller).filter({ visible: true }).first().scrollIntoViewIfNeeded();
         await shot(page, 'buyer-money-buyer-tab');
 
-        await openLeadTab(page, ids.seller, 'الفلوس');
+        await untilSaved('people', ids.buyer, 'followUpAt', { followUpAt: appointment });
+        await sale.getByText(probe.seller, { exact: true }).click();
+        await page.waitForURL((url) => url.pathname.endsWith(`/object/person/${ids.seller}`));
+        await openTab(page, 'العميل', { shows: page.getByText('مشترين مستنيين بيعته', { exact: true }).first() });
         await expectText(page, 'مشترين مستنيين بيعته', "the مشترين مستنيين بيعته card on the seller's العميل tab");
         await expectText(page, probe.buyer, "the waiting buyer on the seller's العميل tab");
         await page.getByText(probe.buyer).filter({ visible: true }).first().scrollIntoViewIfNeeded();

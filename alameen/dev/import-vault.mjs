@@ -81,7 +81,7 @@ const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: N
 // Each local number to the record holding it, by every phone (primary and additional). A live record wins over a
 // trashed one, and a person merged into another is never linked: the merge leaves the trashed duplicate's phones.
 const phoneMap = async (plural) => {
-  const merged = plural === 'people' ? ' mergedIntoId' : '';
+  const merged = plural === 'people' ? ' mergedIntoId name { firstName lastName }' : '';
   const byPhone = new Map();
   const live = new Set();
   let after = null;
@@ -89,7 +89,14 @@ const phoneMap = async (plural) => {
     const page = (await gql(`query($after: String) { ${plural}(first: ${MAX_RECORDS_PER_REQUEST}, after: $after, filter: { ${anyState} }) {
       edges { node { id deletedAt${merged} phones { primaryPhoneNumber primaryPhoneCountryCode primaryPhoneCallingCode additionalPhones } } } pageInfo { hasNextPage endCursor } } }`, { after }))[plural];
     for (const { node } of page.edges) {
-      if (node.mergedIntoId) continue;
+      if (plural === 'people') {
+        peopleById.set(node.id, node);
+        if (node.deletedAt || node.mergedIntoId) continue;
+        for (const local of localNumbersOf(node.phones)) {
+          byPhone.set(local, byPhone.has(local) ? null : node.id);
+        }
+        continue;
+      }
       for (const local of localNumbersOf(node.phones)) {
         if (byPhone.has(local) && (live.has(local) || node.deletedAt)) continue;
         byPhone.set(local, node.id);
@@ -100,9 +107,10 @@ const phoneMap = async (plural) => {
     after = page.pageInfo.endCursor;
   }
 };
+const peopleById = new Map();
 const existing = PLAN_ONLY
   ? { officeIdByPhone: new Map(), personIdByPhone: new Map() }
-  : { officeIdByPhone: await phoneMap('companies'), personIdByPhone: await phoneMap('people') };
+  : { officeIdByPhone: await phoneMap('companies'), personIdByPhone: await phoneMap('people'), peopleById };
 
 const plan = planImport({ brokersCsv: csvPath ? readFileSync(csvPath, 'utf8') : null, calls: calls ?? [], deals: deals ?? [], existing });
 
