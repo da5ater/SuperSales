@@ -4,7 +4,8 @@ import { useRecordId } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { PRICE_SOURCES_FRONT_COMPONENT } from 'src/ids';
-import { calculation, exact, safeUrl } from 'src/pricing/display';
+import { type Comparisons, type Group } from 'src/pricing/comparisons';
+import { calculation, exact, mapTarget, safeUrl, unitLabel } from 'src/pricing/display';
 import { type Sources } from 'src/pricing/read';
 
 const source: Record<string, string> = {
@@ -103,7 +104,92 @@ const PriceHistory = ({ data }: { data: Sources }) => {
   );
 };
 
-export const Summary = ({ data, reload }: { data: Sources; reload: () => void }) => {
+const precision: Record<string, string> = {
+  PROPERTY: 'العقار نفسه', STREET: 'الشارع', AREA: 'المنطقة', RING: 'النطاق', UNKNOWN: 'مش معروف',
+};
+
+const EvidenceRow = ({ record }: { record: Group['rows'][number]['record'] }) => {
+  if (record.kind === 'deal') {
+    const deal = record.item;
+    return <div style={row}>
+      <strong>{stage[deal.stage] || 'مرحلة غير معروفة'}</strong>
+      {date(deal.agreedAt)} · قيمة الاتفاق {exact(deal.soldPrice)}
+      <RecordLink kind="deal" {...deal} />
+    </div>;
+  }
+  const q = record.item;
+  return <>
+    <div style={row}>
+      <strong>{source[q.source] || 'مصدر مش معروف'}</strong>
+      {date(q.seenAt)} · {q.source === 'OUR_DEAL' ? 'سعر منقول' : 'سعر مطلوب'} {exact(q.price)} {unitLabel(q.priceUnit)}
+      <RecordLink kind="sighting" {...q} />
+    </div>
+    <div>دقة مكان الإعلان · {precision[q.locationPrecision ?? ''] || 'مش مسجّلة'} {q.sizeM2 && q.sizeM2 > 0 ? `· ${q.sizeM2} م²` : ''}</div>
+    {q.postUrl?.primaryLinkUrl && <External link={q.postUrl.primaryLinkUrl} />}
+    {record.posts?.map((post) => <div key={post.id}>البوست الأصلي · <RecordLink kind="groupPost" {...post} /></div>)}
+    {q.source === 'FACEBOOK_GROUP' && !record.posts?.length && <div>{record.posts ? 'مفيش بوست أصلي مربوط' : restricted}</div>}
+  </>;
+};
+
+const filters = { all: 'الكل', included: 'عقارات مشابهة', excluded: 'سجلات مستبعدة' };
+const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: string | null; sale: boolean }) => {
+  const [filter, setFilter] = useState<keyof typeof filters>('all');
+  const [selected, setSelected] = useState<string | null>(null);
+  const { records, distinct, subject, comparable, groups } = result;
+  const visible = groups.map((group) => ({
+    ...group,
+    key: group.home?.id ?? group.rows[0].record.item.id,
+    rows: group.rows.filter(({ exclusion }) => filter === 'all' || (filter === 'excluded') === Boolean(exclusion)),
+  })).filter((group) => group.rows.length);
+  return <div data-testid="price-comparisons" style={section}>
+    <strong>{sale ? 'بيع' : 'إيجار شهري'} · {area} · السجلات المتاحة ليك</strong>
+    {result.restricted && <div>بعض المصادر {restricted}. الأعداد دي جزئية.</div>}
+    <div>عدد السجلات {records} · عقارات محددة {distinct} · سجلات العقار ده {subject}</div>
+    <strong>عقارات تانية مشابهة {comparable}</strong>
+    <div>{comparable < 3
+      ? 'البيانات مش كفاية لتقدير السوق. تكرار إعلان نفس العقار مش دليل على سعر المنطقة. دور على عقود لعقارات تانية مشابهة.'
+      : 'ده عدد العقارات المشابهة بس. المطلوب غير العقد، ولازم نراجع الصفقات قبل التقدير.'}</div>
+    <div>بنعدّ كل عقار مرة واحدة لو النوع والتشطيب والمنطقة زي العرض وفرق المساحة في حدود ٢٥٪.</div>
+    <div style={row}>
+      {(Object.keys(filters) as (keyof typeof filters)[]).map((key) => (
+        <button key={key} type="button" style={{ ...button, fontWeight: filter === key ? 700 : 400 }}
+          aria-pressed={filter === key} onClick={() => setFilter(key)}>{filters[key]}</button>
+      ))}
+    </div>
+    <div style={{ maxHeight: '36vh', overflowY: 'auto' }} tabIndex={0} data-testid="comparison-list">
+      {!visible.length && <div>مفيش سجلات في الاختيار ده.</div>}
+      {visible.map(({ home, rows, key, included }) => {
+        const map = mapTarget(home, area);
+        const open = selected === key;
+        return <div key={key} style={section}>
+          <button type="button" aria-expanded={open} style={{ ...button, maxWidth: '100%', overflowWrap: 'anywhere' }}
+            onClick={() => setSelected(open ? null : key)}>
+            {home ? home.name || 'عقار من غير اسم' : rows[0].record.item.name || 'سجل من غير عقار'} · {rows.length} سجل · {open ? 'إخفاء' : 'التفاصيل'}
+          </button>
+          <div>{included && filter !== 'excluded' ? 'محسوب مرة واحدة · موافق لشروط المقارنة' : rows[0].exclusion}</div>
+          {open && <>
+            <div style={row}>
+              {home && <RecordLink kind="property" {...home} />}
+              {home?.street} {home?.sizeM2 && home.sizeM2 > 0 ? `${home.sizeM2} م²` : ''}
+              {map && <a href={map.href} target="_blank" rel="noopener noreferrer">{map.label} ↗</a>}
+            </div>
+            {rows.map(({ record, exclusion }) => <div key={record.item.id} style={section}>
+              <EvidenceRow record={record} />
+              {exclusion && <div>مستبعد · {exclusion}</div>}
+            </div>)}
+          </>}
+        </div>;
+      })}
+    </div>
+    <div>لو الربط غلط، افتح السجل وعدّل «العقار» لو عندك صلاحية. اقفل التبويب وادوس «تحديث» هنا.</div>
+  </div>;
+};
+
+type Card = { sources: Sources; comparisons?: Comparisons | null };
+
+export const Summary = ({ data, reload, comparisons, loading, failed }: {
+  data: Sources; reload: () => void; comparisons?: Comparisons | null; loading: boolean; failed: boolean;
+}) => {
   const toggle = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { listing, home, area } = data;
@@ -133,16 +219,23 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
       </div>
       <div style={row}>
         <button ref={toggle} type="button" style={button} data-testid="price-toggle" aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}>
+          onClick={() => {
+            if (!expanded && comparisons === undefined && !loading) reload();
+            setExpanded(!expanded);
+          }}>
           السعر المطلوب في العرض · <strong>{exact(listing.askingPrice)}</strong> · {expanded ? 'رجوع للعرض' : 'ليه السعر ده؟'}
         </button>
-        <button type="button" style={button} onClick={reload}>تحديث</button>
+        <button type="button" style={button} disabled={loading} onClick={reload}>تحديث</button>
       </div>
       <div>الأسعار والمصادر وقت آخر تحديث. لو عدّلت العرض، اضغط تحديث قبل ما تقول السعر للعميل.</div>
       <div>التوفر · {status[listing.status] || 'مش معروف'} · آخر تأكيد {date(listing.lastConfirmedAt)}</div>
-      <div>تقدير السوق · تاريخ عقار واحد مش كفاية. لازم نقارن بعقارات تانية مشابهة.</div>
+      {failed && <div role="alert">التحديث ما تمّش. البيانات القديمة ممكن تكون اتغيّرت، جرّب تحديث تاني.</div>}
+      {loading && <div role="status">بنراجع السجلات…</div>}
+      {!expanded && <div>تقدير السوق · افتح السعر لمراجعة العقارات المشابهة قبل التقدير.</div>}
       {expanded && (
         <>
+          {comparisons && <ComparisonPanel result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}
+          {comparisons === null && <div>البيانات مش كفاية. راجع ربط العرض بالعقار والمنطقة وصلاحية الوصول.</div>}
           <div>تاريخ العرض {date(listing.listedAt)}</div>
           <PriceHistory data={data} />
         </>
@@ -152,19 +245,26 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
 };
 
 const Load = ({ id }: { id: string }) => {
-  const [data, setData] = useState<Sources | null>();
+  const [data, setData] = useState<Card | null>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const reload = () => { setData(undefined); setAttempt(attempt + 1); };
+  const reload = () => { setLoading(true); setFailed(false); setAttempt((n) => n + 1); };
   useEffect(() => {
     let active = true;
-    callRoute<{ sources: Sources | null }>('/price-sources', { listingId: id })
-      .then(({ sources }) => { if (active) setData(sources); })
-      .catch(() => { if (active) setData(null); });
+    callRoute<Card | { sources: null }>('/price-sources', { listingId: id, compare: attempt > 0 })
+      .then((response) => { if (active) setData(response.sources ? response : null); })
+      .catch(() => {
+        if (!active) return;
+        setFailed(true);
+        setData((previous) => previous ?? null);
+      })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, attempt]);
   if (data === undefined) return <div dir="rtl" style={{ direction: 'rtl' }}>بنحمّل الأسعار…</div>;
   if (!data) return <div dir="rtl" style={{ direction: 'rtl' }}>الأسعار مش متاحة دلوقتي. <button type="button" onClick={reload}>جرّب تاني</button></div>;
-  return <Summary data={data} reload={reload} />;
+  return <Summary data={data.sources} comparisons={data.comparisons} loading={loading} failed={failed} reload={reload} />;
 };
 
 const PriceSources = () => {
