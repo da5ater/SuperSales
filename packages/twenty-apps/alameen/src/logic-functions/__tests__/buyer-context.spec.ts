@@ -2,12 +2,16 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ContextView } from 'src/front-components/buyer-context.front-component';
+import panel, { ContextView } from 'src/front-components/buyer-context.front-component';
 import { SIGHTING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
 
 const buyer = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+vi.mock('twenty-sdk/front-component', () => ({
+  useSelectedRecordIds: () => [buyer],
+}));
+
 const name = { firstName: 'هالة', lastName: 'عينة' };
 const property = { areaId: 'center', propertyType: 'APARTMENT', sizeM2: 120 };
 const wish = {
@@ -45,6 +49,11 @@ const view = async () => {
 };
 
 describe('customer tab', () => {
+  it('sets RTL on the panel through the style forwarded by the remote renderer', () => {
+    const html = renderToStaticMarkup(createElement(panel.config.component));
+    expect(html).toMatch(/^<div[^>]*style="[^"]*direction:rtl/);
+  });
+
   beforeEach(() => {
     data.reads = [];
     data.hidden.clear();
