@@ -15,3 +15,4 @@
 2026-12-22T17:41:48Z	autopilot-upcoming	ready	point		cloud	codex	gpt-6.3-astra	pr=291
 2026-12-22T17:48:40Z	autopilot-upcoming	verify	start	installed	cloud	codex	gpt-6.3-astra	Installed verification required. Earlier verification covered local checks only.
 2026-12-23T07:13:06Z	autopilot-upcoming	verify	end	installed	cloud	codex	gpt-6.3-astra	3775422a all 77 scoped steps passed. Both Arabic accounts checked the appointment, buyer and time, returned to the same scroll position, and repeated the lookup. The empty decisions response was simulated. The appointment table was installed.
+2026-12-23T08:39:05Z	autopilot-upcoming	ready	point		cloud	codex	gpt-6.3-astra	pr=294
