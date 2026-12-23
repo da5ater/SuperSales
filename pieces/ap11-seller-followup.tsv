@@ -3,3 +3,4 @@
 2026-12-23T16:56:31Z	ap11-seller-followup	design	start	seller-d1	laptop	codex	gpt-6.3-astra	buyer context
 2026-12-23T16:56:34Z	ap11-seller-followup	decision	point		laptop	codex	gpt-6.3-astra	Unknown seller|Offer one follow-up due today using existing buyer appointment and preserve it on link|0
 2026-12-23T16:56:36Z	ap11-seller-followup	design	end	seller-d1	laptop	codex	gpt-6.3-astra	independent shape agrees on guarded buyer appointment
+2026-12-23T16:56:39Z	ap11-seller-followup	handoff	skip	seller-h1	laptop	codex	gpt-6.3-astra	explicit no handoff
