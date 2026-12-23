@@ -16,3 +16,4 @@
 2026-12-22T17:52:17Z	autopilot-caller	fix	start	f1	cloud	codex	gpt-6.3-astra	
 2026-12-22T17:53:08Z	autopilot-caller	fix	end	f1	cloud	codex	gpt-6.3-astra	Mixed scripts in both fields. SQLite LIKE regression red then green, 14 route tests passed, focused lint clean.
 2026-12-23T06:35:46Z	autopilot-caller	verify	end	installed	cloud	codex	gpt-6.3-astra	1f8ff8e8 14 focused tests, typecheck, independent review and the two installed checks passed. The Arabic walkthrough found the masked number by name, local, international and mixed-script digits, confirmed the identity and opened the correct record. The repeat lookup passed.
+2026-12-23T08:41:32Z	autopilot-caller	merge	point		cloud	codex	gpt-6.3-astra	pr=294
