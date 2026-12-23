@@ -482,6 +482,7 @@ export const LISTING_B9 = {
   posts: uid('listing.posts'),
   questions: uid('listing.questions'),
   limitedReplies: uid('listing.limitedReplies'),
+  viviaCheckedAt: uid('listing.viviaCheckedAt'),
   viviaReady: uid('listing.viviaReady'),
   viviaMissing: uid('listing.viviaMissing'),
   viviaProgress: uid('listing.viviaProgress'),

@@ -4,6 +4,7 @@ import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
+import { repairGap } from 'src/vivia/gap-actions';
 import { previewReply, repliesEnabled } from 'src/vivia/limited-replies';
 import { runReadiness } from 'src/jobs/readiness-run';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
@@ -18,7 +19,7 @@ const facts: Fact[] = ['floor', 'rooms'];
 
 const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<Checklist | null> => {
   const canReadReplies = viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies);
-  const fields = 'id propertyId viviaReady viviaMissing viviaProgress' + (canReadReplies ? ' limitedReplies' : '');
+  const fields = 'id propertyId viviaReady viviaMissing viviaProgress viviaCheckedAt lastConfirmedAt' + (canReadReplies ? ' limitedReplies' : '');
   const [listing] = await api.readAll<Listing>('listings', fields, `{ id: { eq: "${listingId}" } }`);
   if (!listing) return null;
   const [property] = listing.propertyId
@@ -35,8 +36,9 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
 
 export const repairListing = async (api: Api, viewer: ViewerAccess, request: RepairRequest, now: Date): Promise<RepairResult> => {
   const { listingId, action, field, value, prior } = request;
+  const gap = action === 'options' || action === 'saveGap' || action === 'prepareMedia';
   const permission = action === 'enableReplies' || action === 'revokeReplies';
-  if (typeof listingId !== 'string' || !uuid.test(listingId) || (!permission && action !== 'preview' && action !== 'read' && action !== 'check' && action !== 'save')) {
+  if (typeof listingId !== 'string' || !uuid.test(listingId) || (!gap && !permission && action !== 'preview' && action !== 'read' && action !== 'check' && action !== 'save')) {
     return { ok: false, reason: 'invalid' };
   }
   if (!mayRead(viewer, [LISTING.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) ||
@@ -75,11 +77,15 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
       return { ok: false, reason: 'permissionUnchecked' };
     }
   }
-  if (![LISTING_B9.viviaReady, LISTING_B9.viviaMissing, LISTING_B9.viviaProgress].every((id) => viewer.canUpdateField(LISTING.object, id))) {
+  if (![LISTING_B9.viviaReady, LISTING_B9.viviaMissing, LISTING_B9.viviaProgress, LISTING_B9.viviaCheckedAt].every((id) => viewer.canUpdateField(LISTING.object, id))) {
     return { ok: false, reason: 'access' };
   }
   if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { ok: false, reason: 'paused' };
 
+  if (gap) {
+    const result = await repairGap(api, viewer, before, request, now);
+    if (result !== 'saved') return result;
+  }
   if (action === 'save') {
     if ((field !== 'floor' && field !== 'rooms') || (value !== null && !validFact(field, value))) {
       return { ok: false, reason: 'invalid' };
@@ -97,16 +103,16 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
   }
 
   try {
-    const result = await runReadiness(api, [listingId], now);
+    const result = await runReadiness(api, [listingId], now, true);
     const checklist = await read(api, listingId, viewer);
-    if (action === 'save' && checklist?.propertyId !== request.propertyId) return { ok: false, reason: 'savedRelinked' };
+    if ((action === 'save' || (gap && field !== 'PROPERTY')) && checklist?.propertyId !== request.propertyId) return { ok: false, reason: 'savedRelinked' };
     if (!checklist) return { ok: false, reason: 'changed' };
     if (action === 'save' && (field === 'floor' || field === 'rooms') && checklist.property?.[field] !== value) {
       return { ok: false, reason: 'savedUnchecked' };
     }
-    return { ok: true, checklist, saved: action === 'save', checked: result.passes < 3 };
+    return { ok: true, checklist, saved: action === 'save' || gap, checked: result.passes < 3 };
   } catch (error) {
-    if (action === 'save') return { ok: false, reason: 'savedUnchecked' };
+    if (action === 'save' || gap) return { ok: false, reason: 'savedUnchecked' };
     throw error;
   }
 };

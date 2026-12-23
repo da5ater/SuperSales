@@ -139,6 +139,7 @@ const Health = () => {
           <div key={module.module} style={styles.card} data-testid={`health-module-${module.module}`}>
             <div style={styles.head}>
               <span style={styles.title}>{module.label}</span>
+              <span aria-hidden="true">{{ ok: '✓', late: '◷', failing: '⚠', paused: 'Ⅱ', unknown: '?' }[module.state]}</span>
               <span style={{ ...styles.chip, color: CHIP[module.state].color, background: CHIP[module.state].background }} data-testid={`health-state-${module.module}`}>
                 {CHIP[module.state].text}
               </span>

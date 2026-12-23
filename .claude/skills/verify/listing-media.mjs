@@ -289,7 +289,9 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await visible(page, 'ناقص فيديو متعدل', 'the فيفيا tab shows ناقص فيديو متعدل');
         await shot(page, 'listing-checklist-missing-video');
 
-        await graphql(OURS, `mutation { updateMedia(id: "${video}", data: { visibility: PUBLIC }) { id } }`);
+        await until('video fingerprint', () => mediaRow(video), (row) => !!row?.checksum);
+        await panel.getByRole('button', { name: /ناقص فيديو متعدل/ }).click();
+        await panel.getByRole('button', { name: 'خلي الملف عام لفيفيا' }).click();
         await until('the probe to be ready', () => readinessOf(listing.id), (r) => r.viviaReady === true && missing([])(r));
         await openViviaTab(page, listing.id);
         // The record's name and the الناقص card first: both come from the record the chip would come from, so

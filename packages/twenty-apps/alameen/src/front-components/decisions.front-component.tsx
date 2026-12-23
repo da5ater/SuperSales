@@ -53,6 +53,7 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
 
   return (
     <div style={styles.row} data-testid={`decision-${entry.key}`}>
+      {entry.type === 'listing.notReady' && <span aria-hidden="true">○</span>}
       <span style={styles.chip}>{entry.label}</span>
       <div style={styles.main}>
         <bdi style={{ overflowWrap: 'anywhere' }}>{entry.line}</bdi>

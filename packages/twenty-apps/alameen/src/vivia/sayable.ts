@@ -79,6 +79,7 @@ export const LISTING_SAYABILITY = {
   // Not secret, but a stored copy of readiness(): the context carries the one it computes, so she never
   // holds two answers that can disagree.
   limitedReplies: 'PRIVATE',
+  viviaCheckedAt: 'PRIVATE',
   viviaReady: 'PRIVATE',
   viviaMissing: 'PRIVATE',
   viviaProgress: 'PRIVATE',

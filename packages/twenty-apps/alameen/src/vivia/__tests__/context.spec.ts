@@ -22,7 +22,7 @@ const PRIVATE = {
     // B6b (full send, a decision to check): who brought us the listing is a person, like owner.
     'sourcedBy',
     // Not private: the stored copy of the readiness the context computes itself.
-    'limitedReplies', 'viviaMissing', 'viviaProgress', 'viviaReady',
+    'limitedReplies', 'viviaCheckedAt', 'viviaMissing', 'viviaProgress', 'viviaReady',
     // B99: the brother's drop zone.
     'postUpload',
     // #65 (full send, a decision to check): which buyers were offered the listing, like matches.
@@ -94,6 +94,7 @@ const LISTING_ID = 'listing-1';
 const GATES = {
   visibility: ['PUBLIC', 'INTERNAL'],
   kind: ['PHOTO', 'VIDEO', 'DOCUMENT'],
+  stage: ['EDITED', 'RAW'],
   shot: ['KITCHEN', 'PAPERS', null],
   deletedAt: [null, '2026-12-01T00:00:00Z'],
   checksum: ['«PRIVATE:media.checksum»', null],
@@ -112,6 +113,7 @@ const kept = media.filter(
   (m) =>
     m.visibility === 'PUBLIC' &&
     m.kind !== 'DOCUMENT' &&
+    (m.kind !== 'VIDEO' || m.stage === 'EDITED') &&
     m.shot !== 'PAPERS' &&
     m.deletedAt === null &&
     m.checksum !== null &&
@@ -159,7 +161,7 @@ describe('buildViviaContext', () => {
 
   it('holds no internal, unhashed, trashed, fileless, paper or other-listing media', () => {
     expect(found(/media-\d+/g)).toEqual(kept.map((m) => m.id).sort());
-    expect(kept.length).toBe(4);
+    expect(kept.length).toBe(6);
   });
 
   it('holds no draft post (#99)', () => {

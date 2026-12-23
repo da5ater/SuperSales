@@ -129,3 +129,18 @@ test('a host input without a controlled value preserves edits on rerender', asyn
   await act(() => window.mountInput({ defaultValue: '4', title: 'updated' }));
   assert.equal(input.value, '5');
 });
+
+test('the video action offers only reviewed attachments and refreshes Today after saving', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
+  const options = { items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true }], version: 'one' };
+  const ready = { ...sample, checklist: { ...sample.checklist, viviaProgress: 1, viviaReady: true, viviaMissing: [] } };
+  const { click, document, button } = await openReview(t, [queue('15/16'), sample, { ...sample, options }, ready, queue('16/16')]);
+  await click('ناقص فيديو متعدل');
+  assert.match(document.body.textContent, /محتاج ملف وبصمة/);
+  assert.ok(button('راجع جولة'));
+  assert.equal([...document.querySelectorAll('button')].filter((b) => b.textContent.includes('خلي الملف عام')).length, 1);
+  await click('خلي الملف عام');
+  assert.match(document.body.textContent, /16\/16/);
+  assert.equal(button('ناقص فيديو متعدل'), undefined);
+});

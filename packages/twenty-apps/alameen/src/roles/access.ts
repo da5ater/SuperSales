@@ -177,7 +177,7 @@ export const OUTSIDER_MAY_SEE: readonly (FieldRef & { why: string })[] = [
     { object, field: field.createdBy, why: 'which of us typed it: he deals with us by name anyway' },
     { object, field: field.updatedBy, why: 'which of us changed it last: he deals with us by name anyway' },
   ]),
-  ...(['viviaReady', 'viviaMissing', 'viviaProgress'] as const).map((name) => ({
+  ...(['viviaReady', 'viviaMissing', 'viviaProgress', 'viviaCheckedAt'] as const).map((name) => ({
     object: LISTING.object,
     field: LISTING_B9[name],
     why: "how complete the listing is for Vivia: no money and no owner, only what is missing",

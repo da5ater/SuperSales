@@ -143,7 +143,7 @@ export const buildViviaContext = ({ listing, property, media, posts, questions }
   listing: say(LISTING_SAYABILITY, listing),
   property: property === null ? null : say(PROPERTY_SAYABILITY, property),
   media: media
-    .filter((m) => isViviaMedia(m, listing.id))
+    .filter((m) => isViviaMedia(m, listing.id) && (m.kind !== 'VIDEO' || m.stage === 'EDITED' || m.stage === 'PUBLISHED'))
     .sort((a, b) => shotRank(a.shot) - shotRank(b.shot) || Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
     .map((m) => say(MEDIA_SAYABILITY, m)),
   posts: posts.filter((p) => (p.status ?? 'PUBLISHED') === 'PUBLISHED').map((p) => say(POST_SAYABILITY, p)),

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppPath, navigate } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
-import { type Checklist, type Fact, parseFact, progressText, type RepairResult } from 'src/vivia/checklist';
+import { type Checklist, type Fact, type GapOption, parseFact, progressText, type RepairResult } from 'src/vivia/checklist';
 import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
 
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
@@ -16,15 +16,11 @@ const errors = {
   invalid: 'راجع الرقم وحاول تاني.',
   permissionUnchecked: 'مقدرتش أتأكد من الإذن. حمّل العرض تاني.',
   savedRelinked: 'اتحفظ على العقار السابق، بس رابط العرض اتغيّر. راجع العقارين قبل أي تعديل تاني.',
-  savedUnchecked: 'اتحفظ على العقار، بس المراجعة فشلت. راجع تاني.',
+  savedUnchecked: 'اتحفظ التعديل، بس المراجعة فشلت. راجع تاني.',
 };
 
-const destination = (gap: ReadinessItem, propertyId: string | null) => {
-  if (gap === 'EDITED_VIDEO') return { target: 'listing', text: 'افتح العرض ← البوست ← ارفع الفيديو المتعدل' };
-  if (gap === 'FIVE_PHOTOS' || gap.startsWith('SHOT_')) return { target: 'listing', text: 'افتح العرض ← فيفيا ← الصور' };
-  if (propertyId && ['AREA', 'SIZE', 'FINISHING', 'PAPERS'].includes(gap)) return { target: 'property', text: 'افتح العقار' };
-  return { target: 'listing', text: propertyId ? 'افتح العرض' : 'اربط العقار من العرض' };
-};
+type Gap = { field: ReadinessItem; items: GapOption[]; version: string; text: string };
+const isMedia = (gap: ReadinessItem) => gap === 'EDITED_VIDEO' || gap === 'FIVE_PHOTOS' || gap.startsWith('SHOT_');
 
 type Draft = { field: Fact; text: string };
 
@@ -36,11 +32,15 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
 }) => {
   const [data, setData] = useState<Checklist | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [gap, setGap] = useState<Gap | null>(null);
+  const pending = useRef(false);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
 
-  const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies', edit?: Draft) => {
+  const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies' | 'options' | 'saveGap' | 'prepareMedia',
+    edit?: Draft, field?: ReadinessItem, choice?: GapOption | number | true) => {
+    if (pending.current) return;
     const value = edit && parseFact(edit.field, edit.text);
     if (edit && value === undefined) {
       setFailed(true);
@@ -48,13 +48,17 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
       return;
     }
     const permission = action === 'enableReplies' || action === 'revokeReplies';
-    if (permission || action === 'save') onSaving?.(true);
+    const writing = permission || action === 'save' || action === 'saveGap' || action === 'prepareMedia';
+    pending.current = true;
+    if (writing) onSaving?.(true);
     setBusy(true);
     setFailed(false);
     setMessage(permission ? 'بحفظ اختيارك…' : action === 'save' ? 'بحفظ وبراجع…' : 'براجع العرض…');
     try {
       const result = await callRoute<RepairResult>('/listing-repair', {
         listingId, action,
+        ...(field && { field, propertyId: data?.propertyId, prior: typeof choice === 'object' ? choice.version ?? gap?.version : gap?.version,
+          value: typeof choice === 'object' ? choice.id : choice }),
         ...(permission && { prior: data?.limitedReplies, propertyId: data?.propertyId }),
         ...(edit && { propertyId: data?.property?.id, field: edit.field, prior: data?.property?.[edit.field], value }),
       });
@@ -68,12 +72,24 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         }
         if (result.reason !== 'invalid') {
           setDraft(null);
+          setGap(null);
           setData(null);
         }
         return;
       }
       setDraft(null);
       setData(result.checklist);
+      if (result.options && field) {
+        setGap({ ...result.options, field, text: '' });
+        setMessage('');
+        return;
+      }
+      setGap(null);
+      if (result.mediaId) {
+        setMessage('ارفع الملف في خانة الملف. لما ترجع راجع العرض واختار الملف اللي عايز تخليه عام.');
+        await navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: result.mediaId });
+        return;
+      }
       if (action === 'preview') {
         setMessage(result.preview ?? '');
         return;
@@ -82,7 +98,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         setMessage(result.checklist.repliesEnabled ? '✓ الردود المحدودة شغّالة.' : '✓ اتلغى الإذن.');
         return;
       }
-      const saved = result.saved ? '✓ اتحفظ على العقار. ' : '';
+      const saved = action === 'saveGap' ? '✓ اتحفظ. ' : result.saved ? '✓ اتحفظ على العقار. ' : '';
       setMessage(saved + (action === 'read' ? '' : result.checked ? 'المراجعة تمت.' : 'محتاج مراجعة تانية.'));
       if (action !== 'read') refresh?.();
     } catch {
@@ -100,7 +116,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         setMessage(failure);
       }
     } finally {
-      if (permission || action === 'save') onSaving?.(false);
+      pending.current = false;
+      if (writing) onSaving?.(false);
       setBusy(false);
     }
   };
@@ -110,6 +127,9 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
   }, [listingId]);
 
   const property = data?.property;
+  const checkedAt = data?.viviaCheckedAt ? new Date(data.viviaCheckedAt) : null;
+  const expired = data?.lastConfirmedAt && Date.now() - Date.parse(data.lastConfirmedAt) >= 30 * 86400000;
+  const stale = data && ((expired && !data.viviaMissing?.includes('CONFIRMED')) || (data.viviaProgress != null && !checkedAt));
   const missing = data?.viviaMissing ?? [];
   const cancel = () => {
     setDraft(null);
@@ -122,6 +142,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
       <div style={row}>
         <strong>تقدم فيفيا</strong>
         {data && <bdi dir="ltr">{progressText(data.viviaProgress, missing, data.viviaReady)}</bdi>}
+        {checkedAt && <span>آخر مراجعة · {checkedAt.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</span>}
+        {stale && <strong>⚠ النتيجة قديمة، راجع تاني</strong>}
         <button type="button" style={button} disabled={busy || (!!draft && !failed)} onClick={() => void request(data ? 'check' : 'read')}>راجع تاني</button>
         <span role={failed ? 'alert' : 'status'}>{message}</span>
       </div>
@@ -142,7 +164,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         const text = editing ? draft.text : String(property[field] ?? '');
         const change = (event: unknown) => {
           const next = readSerializedValue(event);
-          if (next !== undefined) setDraft({ field, text: next });
+          if (!busy && next !== undefined) setDraft({ field, text: next });
         };
         return (
           <div key={field} style={row}>
@@ -151,8 +173,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
               <input
                 dir="ltr" inputMode="numeric" data-testid={`repair-${field}`} value={text}
                 style={{ width: 75, border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
-                disabled={busy || !data.editable.includes(field) || (!!draft && !editing)}
-                onClick={() => setDraft({ field, text })}
+                readOnly={busy} disabled={!data.editable.includes(field) || (!!draft && !editing)}
+                onClick={() => !busy && setDraft({ field, text })}
                 onInput={change} onChange={change}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') cancel();
@@ -168,15 +190,43 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
           </div>
         );
       })}
-      {data && READINESS_ITEMS.map(([gap, label]) => {
-        if (!missing.includes(gap) || gap === 'FLOOR' || gap === 'ROOMS') return null;
-        const { target, text } = destination(gap, property?.id ?? null);
+      {data && READINESS_ITEMS.map(([gapKey, label]) => {
+        if (!missing.includes(gapKey) || gapKey === 'FLOOR' || gapKey === 'ROOMS') return null;
+        const active = gap?.field === gapKey;
+        const media = isMedia(gapKey);
+        const needsProperty = !property && ['AREA', 'SIZE', 'FINISHING', 'PAPERS'].includes(gapKey);
+        const amount = active ? parseFact('rooms', gap.text) : null;
         return (
-          <div style={row} key={gap}>
-            <span>○ {label}</span>
-            <button type="button" style={button} disabled={busy || !!draft} onClick={() => void navigate(AppPath.RecordShowPage, {
-              objectNameSingular: target, objectRecordId: target === 'property' ? property!.id : listingId,
-            })}>{text}</button>
+          <div key={gapKey} style={row}>
+            <button type="button" style={button} disabled={busy || !!draft} aria-expanded={active}
+              onClick={() => active ? setGap(null) : void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey)}>
+              {active ? 'إقفل' : '○'} {label}{needsProperty ? ' · اربط العقار الأول' : ''}
+            </button>
+            {active && <div style={{ ...row, flexBasis: '100%' }} onKeyDown={(event) => { if (event.key === 'Escape') setGap(null); }}>
+              {media && <>
+                <span>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>
+                <button type="button" style={button} disabled={busy} onClick={() => void request('prepareMedia', undefined, gapKey)}>
+                  {gapKey === 'EDITED_VIDEO' ? 'ارفع فيديو متعدل' : 'ضيف صورة للعرض'}
+                </button>
+              </>}
+              {gap.items.map((item) => <div key={item.id} style={row}>
+                {media && <button type="button" style={button} disabled={busy} onClick={() => void navigate(AppPath.RecordShowPage,
+                  { objectNameSingular: 'media', objectRecordId: item.id })}>راجع {item.name || 'الملف'}</button>}
+                {media && !item.usable ? <span>محتاج ملف وبصمة</span> :
+                  <button type="button" style={button} disabled={busy} onClick={() => void request('saveGap', undefined, gapKey, item)}>
+                    {media ? 'خلي الملف عام لفيفيا' : item.name}
+                  </button>}
+              </div>)}
+              {gapKey === 'CONFIRMED' && <button type="button" style={button} disabled={busy}
+                onClick={() => void request('saveGap', undefined, gapKey, true)}>المالك أكّد لي العرض دلوقتي</button>}
+              {(gapKey === 'PRICE' || gapKey === 'SIZE') && <>
+                <label>{gapKey === 'PRICE' ? 'السعر المطلوب بالجنيه' : 'المساحة بالمتر'}
+                  <input dir="ltr" inputMode="numeric" value={gap.text} disabled={busy} onInput={(event) => setGap({ ...gap, text: readSerializedValue(event) ?? '' })} />
+                </label>
+                <button type="button" style={button} disabled={busy || !amount} onClick={() => void request('saveGap', undefined, gapKey, amount ?? undefined)}>حفظ</button>
+              </>}
+              {!media && !gap.items.length && ['AREA', 'PROPERTY'].includes(gapKey) && <span>مفيش اختيارات متاحة دلوقتي.</span>}
+            </div>}
           </div>
         );
       })}
