@@ -17,3 +17,4 @@
 2026-12-23T17:11:51Z	ap11-price-sources	verify	end	installed298b	laptop	codex	gpt-6.3-astra	pass head=47b96149b718481829d9ef05417c8b0e7b3f612f 12/12 listings after selector fix, RTL desktop 390px and cancellation proof, isolated cleanup
 2026-12-23T17:12:00Z	ap11-price-sources	ready	point		laptop	codex	gpt-6.3-astra	pr=298 head=47b96149b718481829d9ef05417c8b0e7b3f612f
 2026-12-23T17:12:02Z	ap11-price-sources	ci	start	ready298	laptop	codex	gpt-6.3-astra	
+2026-12-23T17:15:08Z	ap11-price-sources	ci	end	ready298	laptop	codex	gpt-6.3-astra	pass head=47b96149b718481829d9ef05417c8b0e7b3f612f promotion checks clean and threads clear
