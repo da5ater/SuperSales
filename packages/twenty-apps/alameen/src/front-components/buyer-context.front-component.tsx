@@ -39,7 +39,8 @@ const Comparison = ({ match }: { match: Request['matches'][number] }) => {
       <strong>{origin} · <bdi>{match.name || 'بدون اسم'}</bdi></strong>
       <div>{match.type ? typeLabel(match.type) : 'النوع مش معروف'} · <bdi>{match.area || 'المنطقة خارج الطلب أو مش معروفة'}</bdi> · {price}</div>
       <div>{external ? 'آخر ظهور' : 'آخر تعديل'} {date(match.date)}</div>
-      <div>{match.live ? (match.fit ? fit[match.fit] : 'مش مطابق دلوقتي') : external ? 'ظهور قديم' : 'مش متاح'} · <strong>{status}</strong></div>
+      <div>المطابقة · {match.live ? (match.fit ? fit[match.fit] : 'مش مطابق دلوقتي') : external ? 'ظهور قديم' : 'مش متاح'}</div>
+      <div>العرض والرد · <strong>{status}</strong>{!match.proposal && match.status === 'NEW' && ' · مفيش عرض مسجّل'}</div>
       {external ? <div>اتأكد من المصدر إن العقار متاح وراجع السعر وشروط الدفع قبل ما تعرضه.</div> : null}
       <button style={button} type="button" onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'match', objectRecordId: match.id })}>افتح المطابقة</button>
     </div>
@@ -70,8 +71,9 @@ const RequestCard = ({ request }: { request: Request }) => {
   );
 };
 
-export const ContextView = ({ context }: { context: BuyerContext }) => {
+export const ContextView = ({ context, onSchedule }: { context: BuyerContext; onSchedule: () => void }) => {
   const { person, lastCall, requests, history, withSightings } = context;
+  const linkedSeller = person.sellFirstLead;
   const seller = SELLER_STAGES.find(([value]) => value === person.sellerStage)?.[1];
   const buyer = BUYER_STAGES.find(([value]) => value === person.buyerStage)?.[1];
   return (
@@ -80,7 +82,21 @@ export const ContextView = ({ context }: { context: BuyerContext }) => {
       {person.leadSource && <div>جه منين؟ {source[person.leadSource]}</div>}
       {lastCall && <div>آخر تواصل · {date(lastCall.calledAt)} · {channel[lastCall.channel]} {lastCall.outcome && `· ${callResult[lastCall.outcome]}`}</div>}
       {person.followUpAt && <div>المتابعة الجاية · {date(person.followUpAt)}</div>}
-      {person.moneyReadiness && <div>الفلوس · {person.moneyReadiness === 'READY' ? 'جاهزة' : 'لازم يبيع الأول'}</div>}
+      <div>الفلوس · {person.moneyReadiness === 'READY' ? 'جاهزة' : person.moneyReadiness === 'MUST_SELL_FIRST' ? 'لازم يبيع الأول' : 'مش معروفة'}</div>
+      {person.moneyReadiness === 'MUST_SELL_FIRST' && (
+        <div data-testid="buyer-sale">
+          {linkedSeller ? (
+            <button style={button} type="button" onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'person', objectRecordId: linkedSeller.id })}>
+              افتح بيانات البائع · <bdi>{linkedSeller.name.firstName} {linkedSeller.name.lastName}</bdi>
+            </button>
+          ) : person.sellFirstLeadId === null ? (
+            <>
+              <div>البائع مش معروف. اسأل المشتري عن اسمه في المتابعة الجاية.</div>
+              {!person.followUpAt && context.canSchedule && <button style={button} type="button" onClick={onSchedule}>سجّل متابعة النهارده</button>}
+            </>
+          ) : <div>بيانات البائع مش متاحة</div>}
+        </div>
+      )}
       {requests.length > 0 && <strong>بيدوّر على إيه؟</strong>}
       {!withSightings && requests.length > 0 && <div>صلاحياتك بتعرض عروض المكتب بس.</div>}
       {requests.map((request) => <RequestCard key={request.id} request={request} />)}
@@ -104,21 +120,25 @@ export const ContextView = ({ context }: { context: BuyerContext }) => {
 
 const Customer = ({ recordId }: { recordId: string }) => {
   const [answer, setAnswer] = useState<ContextAnswer | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const [request, setRequest] = useState({ scheduleSaleFollowUp: false });
   useEffect(() => {
     let cancelled = false;
-    void callRoute<ContextAnswer>('/buyer-context', { recordId }).then(
+    void callRoute<ContextAnswer>('/buyer-context', { recordId, ...request }).then(
       (result) => { if (!cancelled) setAnswer(result); },
-      () => { if (!cancelled) setAnswer({ ok: false, reason: 'مقدرتش أحمّل بيانات العميل' }); },
+      () => { if (!cancelled) setAnswer({ ok: false, reason: request.scheduleSaleFollowUp ? 'مقدرتش أتأكد من حفظ المتابعة. اضغط تحديث.' : 'مقدرتش أحمّل بيانات العميل والمطابقات' }); },
     );
     return () => { cancelled = true; };
-  }, [recordId, attempt]);
+  }, [recordId, request]);
+  const load = (scheduleSaleFollowUp: boolean) => {
+    setAnswer(null);
+    setRequest({ scheduleSaleFollowUp });
+  };
 
   return (
     <div dir="rtl" style={{ direction: 'rtl', padding: 12, fontSize: 14, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
       {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
-      {answer === null ? 'بحمّل...' : answer.ok ? <ContextView context={answer.context} /> : <div role="alert">{answer.reason}</div>}
-      {answer && <button style={button} type="button" onClick={() => { setAnswer(null); setAttempt(attempt + 1); }}>تحديث</button>}
+      {answer === null ? (request.scheduleSaleFollowUp ? 'بسجّل المتابعة...' : 'بحمّل...') : answer.ok ? <ContextView context={answer.context} onSchedule={() => load(true)} /> : <div role="alert">{answer.reason}</div>}
+      {answer && <button style={button} type="button" onClick={() => load(false)}>تحديث</button>}
     </div>
   );
 };

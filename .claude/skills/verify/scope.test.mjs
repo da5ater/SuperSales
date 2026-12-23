@@ -81,6 +81,14 @@ test('docs only runs no group; a step file runs its group', () => {
   assert.deepEqual(selectGroups(['.claude/skills/verify/deals.mjs'], RULES).groups, ['deals']);
 });
 
+test('both buyer-context entry points run offer comparisons and the seller follow-up', () => {
+  for (const file of ['logic-functions/buyer-context.logic-function.ts', 'front-components/buyer-context.front-component.tsx']) {
+    const selection = selectGroups([`packages/twenty-apps/alameen/src/${file}`], RULES);
+    assert.equal(selection.full, null);
+    assert.deepEqual(selection.groups.sort(), ['buyer-money', 'offered']);
+  }
+});
+
 test('stepsFor keeps list order and always starts with sign-in', () => {
   const steps = ['sign-in', 'a', 'b', 'c'].map((name, i) => ({ name, group: i < 2 ? 'people' : i === 2 ? 'x' : 'y' }));
   assert.deepEqual(stepsFor(steps, []), ['sign-in']);

@@ -6,7 +6,7 @@ const READ = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement
 const REPLY = 'pages_manage_engagement';
 
 export type PageFeed =
-  | { state: 'missing' | 'reconnect'; detail: string }
+  | { state: 'missing' | 'reconnect'; detail: string; retryOnly?: boolean }
   | { state: 'available' | 'subscribed'; pageId: string; appId: string; replyMissing: string[] };
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -29,12 +29,16 @@ export const pageFeed = async (
   const pageId = env.FB_PAGE_ID?.trim();
   const appId = env.FB_COMMENTS_APP_ID?.trim();
   const user = env.FB_COMMENTS_USER_TOKEN?.trim();
-  if (!pageId || !appId || !user) return { state: 'missing', detail: 'استقبال التعليقات مش متوصل' };
-  if (!/^\d+$/.test(pageId) || !/^\d+$/.test(appId)) return reconnect('راجع رقم الصفحة ورقم التطبيق');
+  if (!pageId || !appId || !user) {
+    const missing = [!pageId && 'FB_PAGE_ID', !appId && 'FB_COMMENTS_APP_ID', !user && 'FB_COMMENTS_USER_TOKEN'].filter(Boolean);
+    return { state: 'missing', detail: `ناقص لتوصيل التعليقات: ${missing.join('، ')}` };
+  }
+  if (!/^[1-9]\d{0,39}$/.test(pageId) || !/^[1-9]\d{0,39}$/.test(appId)) return reconnect('راجع رقم الصفحة ورقم التطبيق');
   if (subscribe && (pageId !== subscribe.pageId || appId !== subscribe.appId)) return reconnect('الصفحة أو التطبيق اتغيّر، اتأكد تاني');
 
   const base = env.FB_GRAPH_URL?.trim().replace(/\/+$/, '') || 'https://graph.facebook.com';
   const signal = AbortSignal.timeout(12000);
+  const refused = new Error('Access denied');
   const graph = async (path: string, token: string, fields?: string[]) => {
     const response = await fetchImpl(`${base}/${GRAPH_VERSION}/${path}`, {
       method: fields ? 'POST' : 'GET',
@@ -43,9 +47,10 @@ export const pageFeed = async (
       redirect: 'error',
       signal,
     });
-    if (!response.ok) throw new Error('Graph refused');
+    if (response.status === 401 || response.status === 403) throw refused;
     const data = (await response.json()) as Row;
-    if (!data || typeof data !== 'object' || data.error) throw new Error('Invalid Graph response');
+    if (data?.error && typeof data.error === 'object' && 'code' in data.error && data.error.code === 190) throw refused;
+    if (!response.ok || !data || typeof data !== 'object' || data.error) throw new Error('Invalid Graph response');
     return data;
   };
 
@@ -56,15 +61,21 @@ export const pageFeed = async (
       graph('me/accounts?fields=id,tasks&limit=100', user),
     ]);
     if (app.id !== appId) return reconnect('التوكن لتطبيق تاني');
-    const granted = new Set(rows(permissions).filter((row) => row.status === 'granted').map((row) => row.permission));
-    const missing = READ.filter((permission) => !granted.has(permission));
-    if (missing.length) return reconnect(`صلاحيات ناقصة: ${missing.join('، ')}`);
+    const permissionsList = rows(permissions);
+    const granted = (permission: string) => {
+      const matches = permissionsList.filter((entry) => entry.permission === permission);
+      return matches.length === 1 && matches[0].status === 'granted';
+    };
+    const missing = READ.filter((permission) => !granted(permission));
+    if (missing.length) return reconnect(`فعّل صلاحيات الصفحة ${pageId} من فيسبوك: ${missing.join('، ')}`);
 
-    const page = rows(pages).find((entry) => entry.id === pageId);
-    if (!page) return reconnect('الصفحة مش ظاهرة ضمن صفحات الحساب، اختارها في صلاحيات فيسبوك');
+    const selected = rows(pages).filter((entry) => entry.id === pageId);
+    if (!selected.length) return reconnect(`الصفحة ${pageId} مش ظاهرة ضمن صفحات الحساب، اختارها في صلاحيات فيسبوك`);
+    if (selected.length !== 1) return reconnect('فيسبوك رجّع أكتر من سجل لنفس الصفحة، راجع صلاحيات الحساب');
+    const [page] = selected;
     const tasks = Array.isArray(page.tasks) ? page.tasks : [];
     if (!tasks.includes('MANAGE') && !tasks.includes('PROFILE_PLUS_FULL_CONTROL')) return reconnect('محتاج مهمة إدارة الصفحة عشان تشترك');
-    const replyMissing = granted.has(REPLY) ? [] : [REPLY];
+    const replyMissing = granted(REPLY) ? [] : [REPLY];
     if (!tasks.includes('MODERATE') && !tasks.includes('PROFILE_PLUS_MODERATE') && !tasks.includes('PROFILE_PLUS_FULL_CONTROL')) replyMissing.push('MODERATE');
 
     const token = (await graph(`${pageId}?fields=access_token`, user)).access_token;
@@ -96,8 +107,9 @@ export const pageFeed = async (
     const confirmed = await readFields();
     if (result.success !== true || !wanted.every((name) => confirmed.includes(name))) return reconnect('فيسبوك مأكّدش الاشتراك، اتأكد تاني');
     return { ...checked, state: 'subscribed' };
-  } catch {
+  } catch (error) {
     // Neither Graph's response nor a transport error is safe to show to a caller.
-    return reconnect('تعذّر التأكد من الصلاحيات والاشتراك. اتأكد تاني أو جدّد التوكن');
+    if (error === refused) return reconnect(`فيسبوك رفض الوصول للصفحة ${pageId}. جدّد صلاحيات التطبيق في فيسبوك وحدّث توكن المستخدم.`);
+    return { state: 'reconnect', retryOnly: true, detail: 'تعذّر التأكد من الصلاحيات والاشتراك. اضغط «اتأكد تاني» بعد شوية.' };
   }
 };

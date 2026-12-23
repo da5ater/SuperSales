@@ -74,15 +74,13 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     ].edges.map((e) => e.node.id);
 
   // Twenty mounts a field's editor on hover, so a click lands only after the pointer has rested on it.
-  const sidePanelField = (page, name) => page.locator(`[id*="side-panel"][id$="-${name}"]`).first();
+  const sidePanelField = (page, name) => page.locator(`[id*="side-panel"][id$="-${name}"]`).filter({ visible: true }).first();
   const clickField = async (page, name) => {
     const field = sidePanelField(page, name);
-    await field.waitFor();
-    await field.scrollIntoViewIfNeeded();
-    const box = await field.boundingBox();
-    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    const position = { x: 20, y: 12 };
+    await field.hover({ position });
     await page.waitForTimeout(300);
-    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await field.click({ position });
   };
   const choose = async (page, name, option) => {
     await clickField(page, name);
@@ -181,26 +179,43 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const summary = page.getByTestId('price-sources');
         const toggle = summary.getByTestId('price-toggle');
         await toggle.getByText('1,800,000 جنيه', { exact: true }).waitFor();
+        if (!(await toggle.innerText()).includes('السعر المطلوب في العرض')) throw new Error('missing listing ask label');
         await toggle.press('Enter');
         const history = summary.getByTestId('price-history');
         await history.waitFor();
+        const quoteById = (id) => history.locator(':scope > div').filter({ has: page.locator(`a[href$="/object/sighting/${id}"]`) });
+        const office = quoteById('a1a00000-0000-4000-8000-000004000002');
+        const facebook = quoteById('a1a00000-0000-4000-8000-000004000001');
+        for (const [quoteRow, facts] of [
+          [office, ['مكتب تاني', '15,000 جنيه للمتر', '15,000 × 120 = 1,800,000', 'جنيه إجمالي']],
+          [facebook, ['جروب فيسبوك', 'مفيش رابط متاح', '1,750,000 جنيه إجمالي', '1,750,000 ÷ 120 ≈ 14,583', 'جنيه للمتر', 'مفيش بوست أصلي مربوط بالسعر']],
+        ]) {
+          const text = await quoteRow.innerText();
+          for (const fact of facts) {
+            if (!text.includes(fact)) throw new Error(`missing quote detail: ${fact}`);
+          }
+        }
         const evidence = await history.innerText();
-        for (const fact of ['1,750,000 ÷ 120 ≈ 14,583', '15,000 × 120 = 1,800,000', 'اتكتب العقد',
+        for (const fact of ['اتكتب العقد',
           'اتباع بكام · 1,750,000 جنيه', 'السعر المطلوب وقت الصفقة · مش مسجّل', 'ريل شقة وسط البلد (عينة)']) {
           if (!evidence.includes(fact)) throw new Error(`missing price source: ${fact}`);
         }
         await shot(page, 'flat-price-sources');
         const listingUrl = page.url();
-        const source = history.locator('a[href$="/object/sighting/a1a00000-0000-4000-8000-000004000002"]');
+        const source = facebook.locator('a[href*="/object/sighting/"]');
+        await source.evaluate((link) => link.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        const position = await history.evaluate((panel) => panel.scrollTop);
+        if (position === 0 && await history.evaluate((panel) => panel.scrollHeight > panel.clientHeight)) throw new Error('expected a scrolled price history');
         const [quote] = await Promise.all([page.waitForEvent('popup'), source.click()]);
         try {
-          await quote.waitForURL(/\/object\/sighting\/a1a00000-0000-4000-8000-000004000002/);
+          await quote.waitForURL(/\/object\/sighting\/a1a00000-0000-4000-8000-000004000001/);
           await quote.locator('[id^="fields-"][id$="-price"]').first().waitFor();
         } finally {
           await quote.close();
         }
         await page.bringToFront();
         if (page.url() !== listingUrl || !(await history.isVisible())) throw new Error('lost the original listing or price history');
+        if (await history.evaluate((panel) => panel.scrollTop) !== position) throw new Error('lost the price history scroll position');
         await source.press('Escape');
         await history.waitFor({ state: 'hidden' });
         if (!(await toggle.evaluate((button) => button === document.activeElement))) {
@@ -315,6 +330,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await openMenu(page, 'العروض', 'listings');
         await openInSidePanel(page, probe.listing, 'الرئيسية', 'dealType');
+        // The listing's price card expands above the fields once its record arrives.
+        await page.getByTestId('price-sources').filter({ hasText: probe.listing }).getByTestId('price-toggle').waitFor();
         await choose(page, 'dealType', 'إيجار');
         await page.getByRole('button', { name: 'Close side panel' }).click();
         await untilSaved('listings', byName(probe.listing), 'dealType', { dealType: 'RENT' });

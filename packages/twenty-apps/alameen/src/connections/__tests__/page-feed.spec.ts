@@ -54,11 +54,52 @@ describe('selected Page feed', () => {
     expect(await pageFeed(env, undefined, impl)).toMatchObject({ state: 'available', replyMissing: ['MODERATE'] });
   });
 
+  it('keeps reading when reply access alone is revoked on a fully managed Page', async () => {
+    const permissions = [...grants, 'pages_manage_engagement'].map((permission) => ({ permission, status: 'granted' }));
+    const { impl, writes } = fakeGraph({
+      'me/permissions': { data: permissions },
+      'me/accounts?fields=id,tasks&limit=100': { data: [{ id: '123', tasks: ['PROFILE_PLUS_FULL_CONTROL'] }] },
+    });
+    expect(await pageFeed(env, selected, impl)).toMatchObject({ state: 'subscribed', replyMissing: [] });
+    permissions.push({ permission: 'pages_manage_engagement', status: 'declined' });
+    expect(await pageFeed(env, undefined, impl)).toMatchObject({ state: 'subscribed', replyMissing: ['pages_manage_engagement'] });
+    expect(writes()).toHaveLength(1);
+  });
+
   it('has no provider calls with missing credentials, an invalid path or a stale selection', async () => {
     const { impl, calls } = fakeGraph();
     expect((await pageFeed({}, selected, impl)).state).toBe('missing');
     for (const FB_PAGE_ID of ['456', '../me']) expect((await pageFeed({ ...env, FB_PAGE_ID }, selected, impl)).state).toBe('reconnect');
     expect(calls).toHaveLength(0);
+  });
+
+  it('names only the missing setting without calling Graph', async () => {
+    const { impl, calls } = fakeGraph();
+    const result = await pageFeed({ ...env, FB_COMMENTS_USER_TOKEN: ' ' }, undefined, impl);
+    expect(result).toMatchObject({ state: 'missing', detail: expect.stringContaining('FB_COMMENTS_USER_TOKEN') });
+    expect(JSON.stringify(result)).not.toContain('FB_PAGE_ID');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('withdraws confirmation on revocation and recovers without subscribing again', async () => {
+    const permissions = grants.map((permission) => ({ permission, status: 'granted' }));
+    const { impl, writes } = fakeGraph({ 'me/permissions': { data: permissions } });
+    expect((await pageFeed(env, selected, impl)).state).toBe('subscribed');
+    permissions[0].status = 'expired';
+    expect(await pageFeed(env, undefined, impl)).toMatchObject({ state: 'reconnect', detail: expect.stringContaining(grants[0]) });
+    permissions[0].status = 'granted';
+    expect((await pageFeed(env, undefined, impl)).state).toBe('subscribed');
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('distinguishes rejected credentials from a temporary failure without leaking provider errors', async () => {
+    const denied = fakeGraph({ 'me?fields=id': { error: { code: 190, message: 'page-secret' } } });
+    const offline = fakeGraph({ 'me?fields=id': new Error('page-secret') });
+    const result = await pageFeed(env, selected, denied.impl);
+    expect(result).toMatchObject({ state: 'reconnect', detail: expect.stringContaining('جدّد') });
+    expect(JSON.stringify(result)).not.toContain('secret');
+    expect(await pageFeed(env, selected, offline.impl)).toMatchObject({ state: 'reconnect', retryOnly: true });
+    expect([...denied.writes(), ...offline.writes()]).toHaveLength(0);
   });
 
   it.each(grants)('blocks subscription for a declined %s', async (denied) => {
@@ -73,6 +114,8 @@ describe('selected Page feed', () => {
 
   it.each([
     { 'app?fields=id': { id: '999' } },
+    { 'me/permissions': { data: [...grants.map((permission) => ({ permission, status: 'granted' })), { permission: grants[0], status: 'declined' }] } },
+    { 'me/accounts?fields=id,tasks&limit=100': { data: [{ id: '123', tasks: ['MANAGE'] }, { id: '123', tasks: [] }] } },
     { 'me/permissions': { error: { message: 'user-secret' } } },
     { 'me/accounts?fields=id,tasks&limit=100': { data: [{ id: '999', tasks: ['MANAGE'] }] } },
     { 'me/accounts?fields=id,tasks&limit=100': { data: [{ id: '123', tasks: ['MODERATE'] }] } },

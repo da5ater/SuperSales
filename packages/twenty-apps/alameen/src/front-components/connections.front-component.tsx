@@ -66,32 +66,37 @@ const Connections = () => {
   const [form, setForm] = useState<AiForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const latestLoad = useRef(0);
+  const subscribing = useRef(false);
   // The AI card's state from a save. Twenty serves the old variables for about 10 s after it, so a check in that
   // window would still read the old key; the saved state stands until then.
   const saved = useRef<{ at: number; account: Connection } | null>(null);
 
-  const checkFeed = useCallback(async (body: Record<string, unknown>) => {
+  const checkFeed = useCallback(async (body: Record<string, unknown>, loadId: number) => {
     try {
-      setFeed(await callRoute<PageFeed>('/connections/page-feed', body));
+      const result = await callRoute<PageFeed>('/connections/page-feed', body);
+      if (loadId === latestLoad.current) setFeed(result);
     } catch {
-      setFeed({ state: 'reconnect', detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' });
+      if (loadId === latestLoad.current) setFeed({ state: 'reconnect', retryOnly: true, detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' });
     }
   }, []);
 
   const load = useCallback(async () => {
     const loadId = ++latestLoad.current;
+    const savedAtStart = saved.current;
     setChecking(true);
+    setFeed(null);
     try {
       const answer = await callRoute<Status>('/connections', {});
       if (loadId !== latestLoad.current) return;
-      if (answer.canConnect) await checkFeed({});
-      else setFeed(null);
-      const fresh = saved.current && Date.now() - saved.current.at < SAVED_STANDS_MS ? saved.current.account : null;
+      if (answer.canConnect) await checkFeed({}, loadId);
+      if (loadId !== latestLoad.current) return;
+      const fresh = saved.current && (saved.current !== savedAtStart || Date.now() - saved.current.at < SAVED_STANDS_MS) ? saved.current.account : null;
       setStatus(fresh ? { ...answer, accounts: answer.accounts.map((account) => (account.account === fresh.account ? fresh : account)) } : answer);
     } catch (error) {
+      if (loadId !== latestLoad.current) return;
       enqueueSnackbar({ message: `مقدرتش أتأكد من الاتصالات: ${errorText(error)}`, variant: 'error' });
     } finally {
-      setChecking(false);
+      if (loadId === latestLoad.current) setChecking(false);
     }
   }, [checkFeed]);
 
@@ -112,8 +117,6 @@ const Connections = () => {
         enqueueSnackbar({ message: answer.reason, variant: 'warning' });
         return;
       }
-      // A check that started before the save answers about the old key: it is dropped.
-      latestLoad.current++;
       saved.current = { at: Date.now(), account: answer.account };
       // The key leaves the page as soon as it is saved.
       setForm(EMPTY_FORM);
@@ -151,11 +154,12 @@ const Connections = () => {
           <strong>تعليقات الصفحة</strong>
           {'detail' in feed ? (
             <>
-              <bdi>{feed.detail}</bdi>
-              <span style={styles.muted}>
-                من الإعدادات ← التطبيقات ← عقارات الأمين، راجع <bdi>FB_PAGE_ID</bdi> و<bdi>FB_COMMENTS_APP_ID</bdi> وجدّد
-                {' '}<bdi>FB_COMMENTS_USER_TOKEN</bdi>، وبعدها اضغط «اتأكد تاني».
-              </span>
+              <bdi style={{ overflowWrap: 'anywhere' }}>{feed.detail}</bdi>
+              {!feed.retryOnly && (
+                <span style={styles.muted}>
+                  من الإعدادات ← التطبيقات ← عقارات الأمين، راجع إعدادات التعليقات وجدّد <bdi>FB_COMMENTS_USER_TOKEN</bdi> لو الصلاحيات اتغيّرت، واضغط «اتأكد تاني».
+                </span>
+              )}
             </>
           ) : (
             <>
@@ -167,9 +171,13 @@ const Connections = () => {
                   data-testid="connections-feed-subscribe"
                   disabled={checking}
                   onClick={async () => {
+                    if (subscribing.current) return;
+                    subscribing.current = true;
                     setChecking(true);
-                    await checkFeed({ action: 'subscribe', pageId: feed.pageId, appId: feed.appId });
-                    setChecking(false);
+                    const loadId = ++latestLoad.current;
+                    await checkFeed({ action: 'subscribe', pageId: feed.pageId, appId: feed.appId }, loadId);
+                    subscribing.current = false;
+                    if (loadId === latestLoad.current) setChecking(false);
                   }}
                 >
                   اشترك في تحديثات الصفحة
@@ -178,7 +186,13 @@ const Connections = () => {
                 <strong data-testid="connections-feed-confirmed">فيسبوك أكّد الاشتراك</strong>
               )}
               <span>لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.</span>
-              {feed.replyMissing.length > 0 && <span>ناقص للرد العلني: <bdi>{feed.replyMissing.join('، ')}</bdi></span>}
+              {feed.replyMissing.length > 0 && (
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  ناقص للرد العلني: <bdi>{feed.replyMissing.join('، ')}</bdi>.
+                  {feed.replyMissing.includes('MODERATE') && ' اطلب من مسؤول الصفحة صلاحية الإشراف على التعليقات.'}
+                  {feed.replyMissing.includes('pages_manage_engagement') && ' فعّل صلاحية الرد للتطبيق في فيسبوك.'}
+                </span>
+              )}
             </>
           )}
         </div>

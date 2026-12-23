@@ -9,7 +9,7 @@ import { type Sources } from 'src/pricing/read';
 
 const source: Record<string, string> = {
   OWNER: 'المالك', OTHER_OFFICE: 'مكتب تاني', FACEBOOK_GROUP: 'جروب فيسبوك',
-  SIGN: 'يافطة', OUR_DEAL: 'صفقة لينا', REFERRAL: 'ترشيح',
+  SIGN: 'يافطة', OUR_DEAL: 'صفقة لينا', REFERRAL: 'حد رشّح لنا العقار',
 };
 const stage: Record<string, string> = {
   AGREED: 'اتفقنا', CONTRACT_SIGNED: 'اتكتب العقد', CLOSED: 'خلصت', FELL_THROUGH: 'اتفركشت',
@@ -40,7 +40,7 @@ const PriceHistory = ({ data }: { data: Sources }) => {
   const sale = listing.dealType === 'SALE';
   return (
     <div data-testid="price-history" style={{ maxHeight: '45vh', overflowY: 'auto' }} tabIndex={0}>
-      <div>الظهور يعني سعر حد أعلنه أو قاله لنفس العقار. الأسعار هنا تخص {sale ? 'البيع' : 'الإيجار الشهري'} بس.</div>
+      <div>الظهور يعني سعر حد أعلنه أو قاله لنفس العقار، وده لوحده مش دليل إن العقد اتكتب. الأسعار هنا تخص {sale ? 'البيع' : 'الإيجار الشهري'} بس.</div>
       {!home ? <div>محتاجين عقار مربوط بالعرض عشان نجيب تاريخه.</div> : quotes === null ?
         <div>تاريخ الأسعار {restricted}</div> : !quotes.length ? <div>مفيش أسعار مربوطة بالعقار ده.</div> : null}
       {quotes?.map((quote) => {
@@ -58,12 +58,12 @@ const PriceHistory = ({ data }: { data: Sources }) => {
               {math.formula && <bdi dir="ltr">{math.formula}</bdi>}
               {math.result}
             </div>
-            {quote.source === 'FACEBOOK_GROUP' || quote.postUrl?.primaryLinkUrl ? (
-              <div style={row}>
-                <External link={quote.postUrl?.primaryLinkUrl} />
-                {!posts ? `البوست الأصلي ${restricted}` : !posts.length ? 'مفيش بوست أصلي مربوط بالسعر' : 'السعر المستخرج من بوست الجروب'}
-              </div>
-            ) : null}
+            {(quote.source === 'FACEBOOK_GROUP' || quote.postUrl?.primaryLinkUrl) && (
+              <External link={quote.postUrl?.primaryLinkUrl} />
+            )}
+            {quote.source === 'FACEBOOK_GROUP' && (
+              <div>{!posts ? `البوست الأصلي ${restricted}` : !posts.length ? 'مفيش بوست أصلي مربوط بالسعر' : 'السعر المستخرج من بوست الجروب'}</div>
+            )}
             {posts?.map((post) => (
               <div key={post.id}>
                 البوست الأصلي · {date(post.postedAt)} · <RecordLink kind="groupPost" {...post} />
@@ -74,7 +74,7 @@ const PriceHistory = ({ data }: { data: Sources }) => {
         );
       })}
       <div style={section}>
-        <strong>الصفقات المرتبطة بالعرض</strong>
+        <strong>الصفقات المرتبطة بالعرض</strong> · شوف المرحلة عشان تعرف إذا كان العقد اتكتب
         {!deals ? <div>تفاصيل الصفقات مش متاحة بصلاحياتك</div> : !deals.length ? <div>مفيش صفقات مربوطة</div> : null}
         {deals?.map((deal) => (
           <div key={deal.id} style={{ marginBlock: 6 }}>
@@ -134,7 +134,7 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
       <div style={row}>
         <button ref={toggle} type="button" style={button} data-testid="price-toggle" aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}>
-          السعر المطلوب · <strong>{exact(listing.askingPrice)}</strong> · {expanded ? 'رجوع للعرض' : 'ليه السعر ده؟'}
+          السعر المطلوب في العرض · <strong>{exact(listing.askingPrice)}</strong> · {expanded ? 'رجوع للعرض' : 'ليه السعر ده؟'}
         </button>
         <button type="button" style={button} onClick={reload}>تحديث</button>
       </div>
@@ -143,7 +143,7 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
       <div>تقدير السوق · تاريخ عقار واحد مش كفاية. لازم نقارن بعقارات تانية مشابهة.</div>
       {expanded && (
         <>
-          <div>المطلوب من خانة السعر المطلوب في العرض الحالي · تاريخ العرض {date(listing.listedAt)}</div>
+          <div>تاريخ العرض {date(listing.listedAt)}</div>
           <PriceHistory data={data} />
         </>
       )}
