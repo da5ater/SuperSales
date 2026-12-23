@@ -10,3 +10,4 @@
 2026-12-23T18:21:59Z	ap11-caller-identity-2	verify	start	caller-map-305	laptop	codex	gpt-6.3-astra	head=dc8e797fa86a0168e4b9634c88f4b3bf2e09ebcc Independent dependency probes and 26/26 full verifier unit cases on this revision. Awaiting live slot.
 2026-12-23T20:57:40Z	ap11-caller-identity-2	verify	end	caller-map-305	laptop	codex	gpt-6.3-astra	failed head=dc8e797fa86a0168e4b9634c88f4b3bf2e09ebcc Superseded before live run by latest develop with #304, no prior installed claim. Fresh verification on integrated verifier-only draft.
 2026-12-23T20:58:07Z	ap11-caller-identity-2	build	start	ci2-467-build	laptop	codex	gpt-6.3-astra	Integrate develop 467bfd68 and validate scope
+2026-12-23T20:58:38Z	ap11-caller-identity-2	build	end	ci2-467-build	laptop	codex	gpt-6.3-astra	Mapping pass. Suite 21/26 vs base 20/26, five inherited failures head=21a4e35900dceb3bbf4d219573940b63f30672c9
