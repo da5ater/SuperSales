@@ -27,7 +27,7 @@ const Identity = ({ person }: { person: Caller }) => (
   <span>
     <bdi>{person.name || 'بدون اسم'}</bdi>
     {' · '}
-    {person.ending ? <bdi dir="ltr">•••• {person.ending}</bdi> : 'من غير رقم'}
+    {person.ending ? <bdi dir="ltr" style={{ direction: 'ltr', whiteSpace: 'nowrap' }}>•••• {person.ending}</bdi> : 'من غير رقم'}
   </span>
 );
 
@@ -37,7 +37,8 @@ const CallerLookup = () => {
   const [value, setValue] = useState('');
   const pending = useRef(false);
   const busy = search.status === 'searching' || search.status === 'opening' || search.status === 'saving';
-  const egyptian = !/\p{L}/u.test(query) && phoneKey({ number: query })?.startsWith('+20');
+  const numeric = /^[+\p{Nd} ().-]+$/u.test(query);
+  const egyptian = numeric && phoneKey({ number: query })?.startsWith('+20');
 
   const change = (event: unknown) => {
     const value = readSerializedValue(event);
@@ -99,11 +100,11 @@ const CallerLookup = () => {
     }
   };
   return (
-    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, overflowWrap: 'anywhere' }}>
+    <div dir="rtl" data-testid="caller-panel" style={{ direction: 'rtl', boxSizing: 'border-box', width: '100%', display: 'flex', flexDirection: 'column', gap: 12, padding: 16, overflowWrap: 'anywhere' }}>
       <h2 style={{ fontSize: 18, margin: 0 }}>مين بيتصل؟</h2>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         الاسم أو رقم التليفون
-        <input dir="auto" style={field} value={query} disabled={busy} onInput={change} onChange={change} data-testid="caller-query" />
+        <input dir="auto" style={{ ...field, direction: numeric ? 'ltr' : 'rtl' }} value={query} disabled={busy} onInput={change} onChange={change} data-testid="caller-query" />
       </label>
       <button type="button" style={button} disabled={busy || !query.trim()} onClick={() => void find()} data-testid="caller-search">
         {search.status === 'searching' ? 'بندور…' : 'بحث'}
@@ -151,7 +152,7 @@ const CallerLookup = () => {
           {edit === 'share' && <span>الرقم هيفضل على الملفين. كل واحد له سجل منفصل.</span>}
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {edit === 'add' ? 'الرقم المصري التاني' : 'اسم المتصل بالكامل'}
-            <input dir="auto" style={field} value={value} onInput={input} onChange={input} data-testid="caller-value" />
+            <input dir="auto" style={{ ...field, direction: edit === 'add' ? 'ltr' : 'rtl' }} value={value} onInput={input} onChange={input} data-testid="caller-value" />
           </label>
           <button type="button" style={button} disabled={!value.trim()} onClick={() => void save()} data-testid="caller-save">
             {edit === 'add' ? 'اتأكدت من صاحب الرقم، ضيفه' : edit === 'reassign' ? 'اتأكدت، انقل الرقم وافتح ملف جديد' : 'اتأكدت، افتح ملف جديد'}
