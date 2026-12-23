@@ -9,6 +9,7 @@ import { type FieldRef } from 'src/roles/access';
 // that role (user.resolver.ts currentUser).
 export type ViewerAccess = {
   canRead: (object: string) => boolean;
+  canSoftDelete?: (object: string) => boolean;
   canUpdate: (object: string) => boolean;
   canReadField: (object: string, field: string) => boolean;
   // Update on the object and no field rule taking it away (#114: Mohamed alone approves a visit).
@@ -18,18 +19,18 @@ export type ViewerAccess = {
 export const NO_ACCESS: ViewerAccess = { canRead: () => false, canUpdate: () => false, canReadField: () => false, canUpdateField: () => false };
 
 export const VIEWER_QUERY = `{
-  currentUser { currentUserWorkspace { objectsPermissions { objectMetadataId canReadObjectRecords canUpdateObjectRecords restrictedFields } } }
+  currentUser { currentUserWorkspace { objectsPermissions { objectMetadataId canReadObjectRecords canUpdateObjectRecords canSoftDeleteObjectRecords restrictedFields } } }
   objects(paging: { first: 1000 }, filter: {}) { edges { node { id universalIdentifier fieldsList { id universalIdentifier } } } }
 }`;
 
-type Permission = { objectMetadataId: string; canReadObjectRecords: boolean | null; canUpdateObjectRecords: boolean | null; restrictedFields: unknown };
+type Permission = { canSoftDeleteObjectRecords?: boolean | null; objectMetadataId: string; canReadObjectRecords: boolean | null; canUpdateObjectRecords: boolean | null; restrictedFields: unknown };
 type ObjectNode = { id: string; universalIdentifier: string | null; fieldsList: { id: string; universalIdentifier: string | null }[] };
 export type ViewerData = {
   currentUser: { currentUserWorkspace: { objectsPermissions: Permission[] | null } | null } | null;
   objects: { edges: { node: ObjectNode }[] };
 };
 
-type Entry = { read: boolean; update: boolean; hiddenFields: Set<string>; lockedFields: Set<string>; unknownHidden: boolean; unknownLocked: boolean };
+type Entry = { softDelete: boolean; read: boolean; update: boolean; hiddenFields: Set<string>; lockedFields: Set<string>; unknownHidden: boolean; unknownLocked: boolean };
 
 // The caller's rights by universal id. Anything missing or malformed reads as no access: an object the answer
 // does not list, a field restriction whose field it cannot name (that object's fields all read as hidden, or as
@@ -47,6 +48,7 @@ export const toViewerAccess = (data: ViewerData | null | undefined): ViewerAcces
     const fieldUid = new Map((object.fieldsList ?? []).map((field) => [field.id, field.universalIdentifier]));
     const entry: Entry = {
       read: permission.canReadObjectRecords === true,
+      softDelete: permission.canSoftDeleteObjectRecords === true,
       update: permission.canUpdateObjectRecords === true,
       hiddenFields: new Set(),
       lockedFields: new Set(),
@@ -77,6 +79,7 @@ export const toViewerAccess = (data: ViewerData | null | undefined): ViewerAcces
 
   return {
     canRead: (object) => entries.get(object)?.read === true,
+    canSoftDelete: (object) => entries.get(object)?.softDelete === true,
     canUpdate: (object) => entries.get(object)?.update === true,
     canReadField: (object, field) => {
       const entry = entries.get(object);

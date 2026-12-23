@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import callerLookup, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
 import { uid } from 'src/ids';
 import { createApi, MAX_ROWS } from 'src/jobs/api';
-import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, noteMarkdown, runPersonMerge } from 'src/jobs/person-merge-run';
+import { discoverPersonRefs, failWhenNothingMerged, type MetaField, type MetaObject, noteMarkdown, personFields, runPersonMerge } from 'src/jobs/person-merge-run';
 import { type Run } from 'src/running/track';
+
+vi.mock('src/roles/viewer', () => ({ readViewerAccess: async () => ({ canRead: () => true, canUpdate: () => true, canSoftDelete: () => true }) }));
 
 const NOW = new Date('2026-12-13T12:00:00.000Z');
 
@@ -89,6 +92,13 @@ const baseObjects = (): MetaObject[] => [
   { nameSingular: 'company', namePlural: 'companies', isActive: true, fieldsList: [] },
   { nameSingular: 'note', namePlural: 'notes', isActive: true, fieldsList: [] },
 ];
+
+it('never copies the sale resolution marker or includes it in the merge note', () => {
+  const objects = baseObjects();
+  const original = personFields(objects);
+  objects[0].fieldsList.push(field('saleResolutionId', 'UUID'));
+  expect(personFields(objects)).toEqual(original);
+});
 
 describe('discoverPersonRefs', () => {
   it('finds plain, self and morph relations to Person and leaves inactive ones out', () => {
@@ -298,8 +308,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const nightly = () => runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 });
-const recent = () => runPersonMerge(createApi(), { now: NOW, since: new Date(NOW.getTime() - 15 * 60_000), maxClusters: 20, budgetMs: 60_000 });
+const approvals = () => {
+  const rows = [...tables.people.values()].filter((p) => !p.deletedAt);
+  return rows.flatMap((keeper) => rows.map((duplicate) => ({
+    keeperId: keeper.id, duplicateId: duplicate.id,
+    keeperVersion: String(keeper.updatedAt), duplicateVersion: String(duplicate.updatedAt),
+  })));
+};
+const nightly = () => runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 }, undefined, approvals());
+const recent = () => runPersonMerge(createApi(), { now: NOW, since: new Date(NOW.getTime() - 15 * 60_000), maxClusters: 20, budgetMs: 60_000 }, undefined, approvals());
 
 // The two sample people of the verify step: A made first (UI, phone typed nationally), B later with +20.
 const sample = () => {
@@ -346,6 +363,24 @@ const noteOf = (_duplicateId: string) => {
 };
 
 describe('runPersonMerge', () => {
+  it.each([null, new Date('2025-01-01')])('leaves shared lines alone without verification (since %s)', async (since) => {
+    sample();
+    const before = state();
+    const result = await runPersonMerge(createApi(), { now: NOW, since, maxClusters: 20, budgetMs: 60_000 });
+    expect(result).toMatchObject({ merged: 0, written: 0, skipped: [{ reason: 'unverified' }] });
+    expect(state()).toEqual(before);
+  });
+
+  it('rejects stale approval before moving any links', async () => {
+    sample();
+    const verified = approvals();
+    tables.people.get(D)!.updatedAt = tick();
+    const before = state();
+    const result = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 1, budgetMs: 60_000 }, undefined, verified);
+    expect(result).toMatchObject({ merged: 0, written: 0, skipped: [{ reason: 'unverified' }] });
+    expect(state()).toEqual(before);
+  });
+
   it('merges two people on one phone: references moved, keeper filled, note and event, duplicate trashed', async () => {
     sample();
     const summary = await nightly();
@@ -369,6 +404,8 @@ describe('runPersonMerge', () => {
     expect(note.title).toBe('اتدمج: Hala Probe');
     const markdown = (note.bodyV2 as { markdown: string }).markdown;
     expect(markdown).toContain('⁨Hala Probe⁩');
+    expect(markdown).toContain('calls.personId call-d call-d-trashed');
+    expect(markdown).toContain('noteTargets.targetPersonId nt-d');
     expect(markdown).toContain('لjobTitle: هنا ⁨مهندسة⁩، وعنده ⁨محاسبة⁩');
     expect(markdown).not.toContain('brokerLikelihood');
     expect(tables.noteTargets.get(uid(`merge.noteTarget.${note.id}`))).toMatchObject({ targetPersonId: K, noteId: note.id });
@@ -450,14 +487,14 @@ describe('runPersonMerge', () => {
     expect(tables.people.get(D)!.deletedAt).toBeTruthy();
   });
 
-  it("does not trip a duplicate's guard with the run's own moves", async () => {
+  it("never extends a verified pair to a third relative", async () => {
     sample();
     const D2 = 'e0000000-0000-4000-8000-00000000000e';
     addPerson(D2, '2026-08-01T00:00:00.000Z', { phones: phones('1099990071'), referredById: D });
-    const summary = await nightly();
-    expect(summary.failed).toEqual([]);
-    expect(tables.people.get(D2)).toMatchObject({ mergedIntoId: K, referredById: K });
-    expect(tables.people.get(D2)!.deletedAt).toBeTruthy();
+    const verified = approvals().filter((pair) => pair.keeperId === K && pair.duplicateId === D);
+    const summary = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 1, budgetMs: 60_000 }, undefined, verified);
+    expect(summary.merged).toBe(1);
+    expect(tables.people.get(D2)).toMatchObject({ mergedIntoId: null, referredById: K, deletedAt: null });
   });
 
   it('keeps a value the patch replaced in the Note when the run is killed right after the keeper patch', async () => {
@@ -480,6 +517,29 @@ describe('runPersonMerge', () => {
     expect(summary.failed).toEqual([]);
     expect(summary.merged).toBe(1);
     expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+  });
+
+  it('recovers a marked but live duplicate only through a fresh review with its original keeper', async () => {
+    sample();
+    const lookup = (body: Record<string, unknown>) =>
+      callerLookup.config.handler({ body: { query: '01099990071', ...body } } as Parameters<typeof callerLookup.config.handler>[0]) as Promise<CallerAnswer>;
+    const review = async () => {
+      const answer = await lookup({ review: 'merge' });
+      if (!answer.ok || !answer.revision) throw new Error('Missing merge review');
+      return answer.revision;
+    };
+    const merge = { action: 'merge', keeperId: K, duplicateId: D, confirmed: true, revision: await review() };
+    hooks.push({ match: (q) => q.includes('deletePeople('), failBefore: true });
+    expect(await lookup(merge)).toMatchObject({ ok: false });
+    expect(tables.people.get(D)).toMatchObject({ mergedIntoId: K, deletedAt: null });
+    expect(await lookup({})).toMatchObject({ matches: [{ id: K }] });
+    expect(await lookup(merge)).toMatchObject({ ok: false });
+    tables.people.get(C)!.phones = phones('1099990071');
+    const revision = await review();
+    expect(await lookup({ ...merge, keeperId: C, revision })).toMatchObject({ ok: false });
+    expect(await lookup({ ...merge, revision })).toMatchObject({ savedId: K });
+    expect(tables.people.get(D)!.deletedAt).toBeTruthy();
+    expect(tables.calls.get('call-d')!.personId).toBe(K);
   });
 
   it('leaves a duplicate edited between its mergedInto and its trash live', async () => {
@@ -537,7 +597,7 @@ describe('runPersonMerge', () => {
     let steps = 0;
     const run: Run = { step: () => void steps++, get stopRequested() { return steps >= 2; }, throwIfStopped: () => {} };
 
-    const summary = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 }, run);
+    const summary = await runPersonMerge(createApi(), { now: NOW, since: null, maxClusters: 200, budgetMs: 60_000 }, run, approvals());
 
     expect(summary).toMatchObject({ merged: 0, stopped: true, failed: [{ keeperId: P, duplicateIds: [Q], error: expect.stringMatching(/refused/) }] });
     expect(tables.people.get(D)!.deletedAt).toBeNull();
@@ -580,9 +640,7 @@ describe('runPersonMerge', () => {
   it('leaves the duplicate live when a reference is still there after moving them', async () => {
     sample();
     // A call attached to the duplicate between the move and the re-read.
-    // The first count is the Note's, before the move; the second is the re-read after it.
-    let counts = 0;
-    hooks.push({ match: (q) => q.includes('calls(filter: { personId: { in: ["d0000000') && ++counts === 2, before: () => add('calls', { id: 'late', personId: D }) });
+    hooks.push({ match: (q) => q.includes('calls(filter: { personId: { in: ["d0000000'), before: () => add('calls', { id: 'late', personId: D }) });
     const summary = await nightly();
     expect(summary.failed).toEqual([{ keeperId: K, duplicateIds: [D], error: expect.stringMatching(/still referenced.*calls\.personId \(1\)/) }]);
     expect(tables.people.get(D)!.deletedAt).toBeNull();

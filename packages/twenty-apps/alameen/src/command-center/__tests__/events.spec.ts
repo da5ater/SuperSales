@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { type EventKey, type PayloadOf } from 'src/command-center/contract';
 import {
@@ -10,12 +10,16 @@ import {
   personCreated,
   type PersonRecord,
   type RecordEvent,
+  saleChanged,
   wishCreated,
 } from 'src/command-center/crm/events';
 import { emit, type OpsEventRow } from 'src/command-center/emit';
 import { crm } from 'src/command-center/modules/crm.module';
 import { crmEvent, MODULES } from 'src/command-center/registry';
-import { type createApi } from 'src/jobs/api';
+import { createApi } from 'src/jobs/api';
+import leadChanges from 'src/logic-functions/crm-lead-stage-changed.logic-function';
+
+vi.mock('src/jobs/api', async (original) => ({ ...(await original<typeof import('src/jobs/api')>()), createApi: vi.fn() }));
 
 const ARABIC = /\p{Script=Arabic}/u;
 const PERSON_ID = 'a1a00000-0000-4000-8000-000006000004';
@@ -41,6 +45,8 @@ const person = (over: Partial<PersonRecord> = {}): PersonRecord => ({
   name: { firstName: 'هالة', lastName: '(عينة)' },
   buyerStage: 'QUALIFIED',
   sellerStage: null,
+  sellFirstLeadId: null,
+  moneyReadiness: 'MUST_SELL_FIRST',
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-10T09:00:00.000Z',
   ...over,
@@ -63,6 +69,11 @@ const listing = (amount: number | null, currency = 'EGP') => ({
 const SAMPLES: { [K in EventKey<typeof crm>]: PayloadOf<typeof crm, K> } = {
   'person.created': { v: 1, name: 'هالة (عينة)' },
   'lead.stage_changed': { v: 1, name: 'هالة (عينة)', side: 'buyer', from: 'QUALIFIED', to: 'VIEWING' },
+  'lead.sale_changed': {
+    v: 1, name: 'هالة (عينة)',
+    from: { sellerId: 'a', sellerName: 'عادل', readiness: 'MUST_SELL_FIRST' },
+    to: { sellerId: null, sellerName: '', readiness: 'READY' },
+  },
   'listing.created': { v: 1, name: 'شقة وسط البلد (عينة)', askingPrice: { amount: 1_500_000, currency: 'EGP' } },
   'listing.price_changed': { v: 1, name: 'Delta Homes (عينة)', from: { amount: 1_500_000, currency: 'EGP' }, to: { amount: null, currency: 'EGP' } },
   'wish.created': { v: 1, name: 'طلب هالة (عينة)' },
@@ -86,6 +97,7 @@ describe('the module contract', () => {
       {
         "crm.lead.first_reply": 1,
         "crm.lead.reminded": 1,
+        "crm.lead.sale_changed": 1,
         "crm.lead.stage_changed": 1,
         "crm.listing.created": 1,
         "crm.listing.price_changed": 1,
@@ -133,6 +145,46 @@ describe('the module contract', () => {
 });
 
 describe('CRM events from triggers', () => {
+  it('listens for the native relation diff and records a combined sale and stage edit through the existing trigger', async () => {
+    expect(leadChanges.config.databaseEventTriggerSettings).toEqual({
+      eventName: 'person.updated', updatedFields: ['buyerStage', 'sellerStage', 'sellFirstLead', 'moneyReadiness'],
+    });
+    const { api, rows } = twenty();
+    vi.mocked(createApi).mockReturnValue(api);
+    const edit = stageEdit({ sellFirstLeadId: PERSON_ID }, { buyerStage: 'DEAL', moneyReadiness: 'READY' });
+    await leadChanges.config.handler(edit as Parameters<typeof leadChanges.config.handler>[0]);
+    expect([...rows.values()].map((row) => row.eventType)).toEqual(['crm.lead.stage_changed', 'crm.lead.sale_changed']);
+    expect([...rows.values()][1].name).toContain(PERSON_ID);
+  });
+
+  it('keeps rapid seller changes, clear, relink and cash as distinct events even on replay', async () => {
+    const { api, rows } = twenty();
+    const sellers = ['عادل', 'حسن'].map((firstName, i) => ({ id: i ? 'b' : 'a', name: { firstName, lastName: null } }));
+    const ids = [null, 'a', 'b', null, 'a', null];
+    const edits = ids.slice(1).flatMap((id, index) => saleChanged(stageEdit(
+      { sellFirstLeadId: ids[index] },
+      { sellFirstLeadId: id, updatedAt: `2026-12-10T09:00:0${index}.000Z`, moneyReadiness: index === 4 ? 'READY' : 'MUST_SELL_FIRST' },
+    ), sellers));
+    await emit(api, edits);
+    await emit(api, edits);
+    expect(rows.size).toBe(5);
+    for (const [index, row] of [...rows.values()].entries()) {
+      expect(row).toMatchObject({
+        eventType: 'crm.lead.sale_changed', personId: PERSON_ID, actorId: '20202020-0000-4000-8000-000000000001',
+        payload: { from: { sellerId: ids[index] }, to: { sellerId: ids[index + 1], readiness: index === 4 ? 'READY' : 'MUST_SELL_FIRST' } },
+      });
+    }
+    expect(edits[1].name).toMatch(/عادل.*حسن/);
+    expect(edits[4].name).toMatch(/عادل.*الفلوس جاهزة/);
+  });
+
+  it('records native readiness edits on a linked buyer and ignores unrelated changes', () => {
+    const linked = { sellFirstLeadId: PERSON_ID };
+    expect(saleChanged(stageEdit(linked, { ...linked, moneyReadiness: 'READY' }), [])[0].name).toContain(PERSON_ID);
+    expect(saleChanged(stageEdit(linked, { ...linked, buyerStage: 'DEAL' }), [])).toEqual([]);
+    expect(saleChanged(stageEdit({}, { moneyReadiness: 'READY' }), [])).toEqual([]);
+  });
+
   it('reports a stage move once, however often Twenty delivers it', async () => {
     const { api, rows } = twenty();
     const edit = stageEdit({ buyerStage: 'QUALIFIED' }, { buyerStage: 'VIEWING' });

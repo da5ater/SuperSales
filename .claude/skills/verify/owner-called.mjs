@@ -35,6 +35,18 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
     made.people = [];
   };
 
+  const openCommand = async (page, title) => {
+    await page.keyboard.press('Control+k');
+    await page.locator('input:focus').fill(title);
+    await page.waitForFunction((text) => document.activeElement?.value === text, title);
+    await page.getByText(title, { exact: true }).last().click();
+  };
+
+  const checkDirection = async (locator, expected) => {
+    const actual = await locator.evaluate((element) => getComputedStyle(element).direction);
+    if (actual !== expected) throw new Error(`${locator} has direction ${actual}, expected ${expected}`);
+  };
+
   const steps = [
     {
       name: 'caller-lookup',
@@ -50,19 +62,31 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         await page.goto(`${FRONT}/objects/listings`);
         await page.getByText(/\(عينة\)/).first().waitFor({ timeout: 30000 });
-        await page.keyboard.press('Control+k');
-        await page.locator('input:focus').waitFor();
-        await page.keyboard.type('مين بيتصل؟');
-        await page.getByText('مين بيتصل؟', { exact: true }).last().click();
+        await openCommand(page, 'مين بيتصل؟');
         const input = page.getByTestId('caller-query');
         await input.fill('٠١٠٩٩٩٩٠٠١٤');
-        await page.getByTestId('caller-search').click();
-        await page.getByTestId('caller-match').filter({ hasText: 'هالة' }).click();
+        await page.locator('[data-testid="caller-search"]:enabled').waitFor();
+        await input.press('Tab');
+        const search = page.getByTestId('caller-search');
+        if (!await search.evaluate((button) => button.matches(':focus-visible'))) throw new Error('Tab missed the caller search button');
+        await page.keyboard.press('Enter');
+        const panel = page.getByTestId('caller-panel');
+        const match = panel.getByTestId('caller-match').filter({ hasText: 'هالة' });
+        await match.waitFor();
+        await checkDirection(panel, 'rtl');
+        await checkDirection(input, 'ltr');
+        await checkDirection(match.locator('bdi').filter({ hasText: '0014' }), 'ltr');
+        await match.click();
         const confirm = page.getByTestId('caller-confirm');
         await confirm.waitFor();
         if (page.url().includes(buyer)) throw new Error('Opened the buyer before confirmation');
+        await checkDirection(panel, 'rtl');
+        await checkDirection(panel.locator('bdi').filter({ hasText: '0014' }), 'ltr');
         await shot(page, 'caller-confirm');
-        await confirm.click();
+        await panel.getByRole('button', { name: 'إضافة رقم تاني لنفس الشخص', exact: true }).click();
+        await checkDirection(panel.getByTestId('caller-value'), 'ltr');
+        await panel.getByRole('button', { name: 'إلغاء', exact: true }).click();
+        await confirm.press('Enter');
         await page.waitForURL((url) => url.pathname === `/object/person/${buyer}`);
         await page.getByText(/هالة.*عينة/).first().waitFor();
       },
@@ -82,11 +106,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/objects/listings`);
         // Ctrl K before the page has drawn opens nothing: wait for the table's rows (the sample's names).
         await page.getByText(/\(عينة\)/).first().waitFor({ timeout: 30000 });
-        await page.keyboard.press('Control+k');
-        await page.locator('input:focus').waitFor();
-        await page.waitForTimeout(600);
-        await page.keyboard.type('مالك كلمنا');
-        await page.getByText('مالك كلمنا', { exact: true }).last().click();
+        await openCommand(page, 'مالك كلمنا');
         const field = (name) => page.getByTestId(`owner-called-${name}`);
         await field('ownerName').waitFor({ timeout: 20000 });
         // The area choices arrive from the route after the form draws; a person picks one once they show.
@@ -197,6 +217,8 @@ export const group = {
   scope: [
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/caller-lookup.logic-function.ts', why: 'incoming caller search' },
     { glob: 'packages/twenty-apps/alameen/src/front-components/caller-lookup.front-component.tsx', why: 'incoming caller confirmation' },
+    { glob: 'packages/twenty-apps/alameen/src/jobs/{person-merge,person-merge-run}.ts', why: 'caller lookup reviews and merges verified duplicates' },
+    { glob: 'packages/twenty-apps/alameen/src/command-center/crm/merge-events.ts', why: 'the event emitted by a confirmed merge' },
     { glob: 'packages/twenty-apps/alameen/src/quick-add/**', why: 'the quick-add form and its plan' },
     { glob: 'packages/twenty-apps/alameen/src/logic-functions/owner-called.logic-function.ts', why: 'its route' },
     { glob: 'packages/twenty-apps/alameen/src/front-components/owner-called.front-component.tsx', why: 'its form' },

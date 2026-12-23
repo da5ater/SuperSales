@@ -126,6 +126,41 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.getByRole('button', { name: /^Open/ }).waitFor();
     await openTab(page, firstTab, { shows: sidePanelField(page, showsField) });
   };
+  const checkComparisonFilters = async (page, panel) => {
+    const expectSelection = async (selected) => {
+      for (const label of ['الكل', 'عقارات مشابهة', 'سجلات مستبعدة']) {
+        const name = label === selected ? `${label}، الاختيار الحالي` : label;
+        await panel.getByRole('button', { name, exact: true }).waitFor();
+      }
+    };
+    await expectSelection('الكل');
+    const similar = panel.getByText('عقارات مشابهة', { exact: true });
+    await similar.dblclick();
+    await expectSelection('عقارات مشابهة');
+    const list = panel.getByTestId('comparison-list');
+    await list.getByText('مفيش سجلات في الاختيار ده.', { exact: true }).waitFor();
+    await similar.press('Tab');
+    await page.keyboard.press('Space');
+    await expectSelection('سجلات مستبعدة');
+    const subject = list.getByRole('button', { name: /شقة ١٢٠ متر - وسط البلد/ });
+    await subject.press('Enter');
+    const link = list.locator('a[href$="/object/sighting/a1a00000-0000-4000-8000-000004000001"]');
+    const [record] = await Promise.all([page.waitForEvent('popup'), link.press('Enter')]);
+    try {
+      await record.waitForURL(/\/object\/sighting\/a1a00000-0000-4000-8000-000004000001/);
+      await record.locator('[id^="fields-"][id$="-price"]').first().waitFor();
+    } finally {
+      await record.close();
+    }
+    await page.bringToFront();
+    await expectSelection('سجلات مستبعدة');
+    if (await subject.getAttribute('aria-expanded') !== 'true' || !(await link.evaluate((el) => el === document.activeElement))) {
+      throw new Error('lost the expanded comparison or keyboard focus after returning from its source');
+    }
+    await subject.press('Enter');
+    await panel.getByText('الكل', { exact: true }).press('Enter');
+    await expectSelection('الكل');
+  };
   let propertyUrl;
   let propertyId;
   const openFourProofsView = async (page) => {
@@ -183,6 +218,17 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await toggle.press('Enter');
         const history = summary.getByTestId('price-history');
         await history.waitFor();
+        const comparisons = summary.getByTestId('price-comparisons');
+        await comparisons.waitFor();
+        const counts = await comparisons.innerText();
+        for (const fact of ['سجلات العقار ده 3', 'عقارات تانية مشابهة 0', 'البيانات مش كفاية']) {
+          if (!counts.includes(fact)) throw new Error(`unexpected subject evidence: ${counts}`);
+        }
+        await page.locator('[id^="fields-"][id$="-askingPrice"]').first().waitFor();
+        if (await page.locator('[id^="fields-"][id$="-askingGapPercent"]:visible').count()) {
+          throw new Error('the owner call shows a gap from the subject’s own prices');
+        }
+        await checkComparisonFilters(page, comparisons);
         const quoteById = (id) => history.locator(':scope > div').filter({ has: page.locator(`a[href$="/object/sighting/${id}"]`) });
         const office = quoteById('a1a00000-0000-4000-8000-000004000002');
         const facebook = quoteById('a1a00000-0000-4000-8000-000004000001');
@@ -459,13 +505,25 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (JSON.stringify(first) !== JSON.stringify(want)) throw new Error(`the API has ${JSON.stringify(first)}, expected ${JSON.stringify(want)}`);
 
         // What a user sees, each page reloaded from the server, in Twenty's short number format.
-        for (const [object, id, field, shown, tab] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m', 'السعر'],
-          ['listing', listingIds.listing, 'askingGapPercent', '30'], ['listing', listingIds.near, 'askingGapPercent', '12.3']]) {
+        for (const [object, id, field, shown, tab] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m', 'السعر']]) {
           await page.goto(`${FRONT}/object/${object}/${id}`);
           await page.reload();
           if (tab) await openTab(page, tab);
           await expectField(page, field, shown);
           await shot(page, `area-price-rollup-${object}-${shown}`);
+        }
+        for (const id of [listingIds.listing, listingIds.near]) {
+          await page.goto(`${FRONT}/object/listing/${id}`);
+          await page.reload();
+          await page.locator('[id^="fields-"][id$="-askingPrice"]').first().waitFor();
+          await page.getByTestId('price-toggle').press('Enter');
+          const panel = page.getByTestId('price-comparisons');
+          await panel.waitFor();
+          if (!(await panel.innerText()).includes('عقارات تانية مشابهة 0')
+            || await page.locator('[id^="fields-"][id$="-askingGapPercent"]:visible').count()) {
+            throw new Error('a one-property area must not show a market judgment on the listing');
+          }
+          await shot(page, `area-price-rollup-listing-${id}`);
         }
         await openMenu(page, 'العروض', 'listings');
         await page.getByText('كل العروض').first().click();

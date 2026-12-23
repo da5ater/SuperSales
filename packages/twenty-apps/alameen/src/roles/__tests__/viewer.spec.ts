@@ -37,6 +37,14 @@ const data = (over: Partial<{ read: boolean | null; update: boolean | null; rest
 });
 
 describe('toViewerAccess', () => {
+  it('requires an explicit soft-delete grant on the requested object', () => {
+    const permissions = data({ update: true });
+    expect(toViewerAccess(permissions).canSoftDelete?.('u-listing')).toBe(false);
+    permissions.currentUser!.currentUserWorkspace!.objectsPermissions![0].canSoftDeleteObjectRecords = true;
+    expect(toViewerAccess(permissions).canSoftDelete?.('u-listing')).toBe(true);
+    expect(toViewerAccess(permissions).canSoftDelete?.('u-person')).toBe(false);
+  });
+
   it('maps the caller\'s rights to universal ids', () => {
     const viewer = toViewerAccess(data());
 

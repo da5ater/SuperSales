@@ -89,6 +89,12 @@ test('both buyer-context entry points run offer comparisons and the seller follo
   }
 });
 
+test('the sale resolution field runs buyer context and both merge paths', () => {
+  const selection = selectGroups(['packages/twenty-apps/alameen/src/fields/person-sale-resolution-id.field.ts'], RULES);
+  assert.equal(selection.full, null);
+  assert.deepEqual(selection.groups.sort(), ['buyer-money', 'offered', 'owner-called', 'person-merge']);
+});
+
 test('stepsFor keeps list order and always starts with sign-in', () => {
   const steps = ['sign-in', 'a', 'b', 'c'].map((name, i) => ({ name, group: i < 2 ? 'people' : i === 2 ? 'x' : 'y' }));
   assert.deepEqual(stepsFor(steps, []), ['sign-in']);

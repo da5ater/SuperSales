@@ -25,7 +25,9 @@ export default defineView({
     F.listedAt,
     F.owner,
     F.negotiable,
-  ]),
+  ]).map((column) => ({
+    ...column, isVisible: column.fieldMetadataUniversalIdentifier !== F.askingGapPercent,
+  })),
   // Newest first, so a listing that just came in is at the top.
   sorts: [{ universalIdentifier: uid('view.listings.sort.createdAt'), fieldMetadataUniversalIdentifier: F.createdAt, direction: ViewSortDirection.DESC }],
 });
