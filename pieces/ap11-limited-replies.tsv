@@ -35,3 +35,4 @@
 2026-12-23T21:28:13Z	ap11-limited-replies	base	start	grouped246-base	laptop	codex	gpt-6.3-astra	
 2026-12-23T21:28:30Z	ap11-limited-replies	base	end	grouped246-base	laptop	codex	gpt-6.3-astra	Expected merged tree c723ddbe retained prior IDs, snapshots and verifier mappings
 2026-12-23T21:28:33Z	ap11-limited-replies	handoff	skip	grouped246	laptop	codex	gpt-6.3-astra	explicit no handoff
+2026-12-23T21:29:25Z	ap11-limited-replies	intake	end	grouped246	laptop	codex	gpt-6.3-astra	21 references in grouped #246
