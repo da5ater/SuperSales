@@ -1,2 +1,3 @@
 2026-12-23T17:43:40Z	ap11-seller-transitions	intake	start	seller-intake	laptop	codex	gpt-6.3-astra	273 seller transitions
 2026-12-23T17:43:54Z	ap11-seller-transitions	intake	end	seller-intake	laptop	codex	gpt-6.3-astra	base has picker and follow-up but hides READY links
+2026-12-23T17:43:57Z	ap11-seller-transitions	design	start	seller-design	laptop	codex	gpt-6.3-astra	guarded transition in buyer panel
