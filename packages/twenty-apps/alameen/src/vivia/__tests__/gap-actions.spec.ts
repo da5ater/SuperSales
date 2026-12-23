@@ -10,7 +10,7 @@ const operator = { canRead: () => true, canReadField: () => true, canUpdate: () 
 
 function fixture(field: ReadinessItem) {
   const before: Checklist = {
-    id: 'one', propertyId: 'flat', limitedReplies: null, viviaCheckedAt: now.toISOString(), lastConfirmedAt: null,
+    id: 'one', updatedAt: now.toISOString(), propertyId: 'flat', limitedReplies: null, viviaCheckedAt: now.toISOString(), lastConfirmedAt: null,
     viviaReady: false, viviaMissing: [field], viviaProgress: 15 / 16, property: null, editable: [], canManageReplies: true, repliesEnabled: false,
   };
   const media = { id: 'file', listingId: 'one', name: 'clip', kind: 'VIDEO', visibility: 'INTERNAL', updatedAt: now.toISOString(),
@@ -23,6 +23,7 @@ function fixture(field: ReadinessItem) {
   const api: Parameters<typeof repairGap>[0] = {
     readAll: async <T>(table: string) => rows[table] as T[],
     updateByValue: async (type, _plural, changes, data, guard) => {
+      expect(guard).toContain(`and: [{ updatedAt: { gte: "${now.toISOString()}" } }, { updatedAt: { lt: "${new Date(+now + 1).toISOString()}" } }]`);
       writes.push([type, changes[0].id, data(changes[0].value), guard]);
       return 1;
     },

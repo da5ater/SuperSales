@@ -13,7 +13,7 @@ const floor = { listingId, action: 'save', propertyId, field: 'floor', prior: nu
 
 function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const listing = {
-    id: listingId, propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
+    id: listingId, updatedAt: now.toISOString(), propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
     viviaReady: false, viviaMissing: [] as string[], viviaProgress: null as number | null,
   };
   const property = { id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED' };
@@ -126,16 +126,24 @@ describe('limited reply permission', () => {
     if (!result.ok) throw new Error(result.reason);
     expect(result.checklist.repliesEnabled).toBe(true);
     const revision = result.checklist.limitedReplies;
-    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `and: [{ limitedReplies: { is: NULL } }] propertyId: { eq: "${propertyId}" }`]]);
+    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `and: [{ updatedAt: { gte: "${now.toISOString()}" } }, { updatedAt: { lt: "${new Date(+now + 1).toISOString()}" } }] or: [{ not: { limitedReplies: { is: NOT_NULL } } }, { limitedReplies: { in: [""] } }] propertyId: { eq: "${propertyId}" }`]]);
     switches.push({ id: switchId('vivia', 'vivia'), off: true });
     const revoke = await run({ listingId, action: 'revokeReplies', prior: revision });
     if (!revoke.ok) throw new Error(revoke.reason);
     expect(revoke.checklist.repliesEnabled).toBe(false);
+    expect(writes[1]).toEqual([listingId, { limitedReplies: revoke.checklist.limitedReplies }, `limitedReplies: { eq: "${revision}" }`]);
     expect(revoke.checklist.limitedReplies).toMatch(/^off:/);
     expect(await run(firstEnable)).toEqual({ ok: false, reason: 'changed' });
     expect(await run({ ...enable, prior: revoke.checklist.limitedReplies })).toEqual({ ok: false, reason: 'paused' });
     expect(writes).toHaveLength(2);
     expect(listing).toMatchObject({ viviaReady: false, viviaMissing: [], viviaProgress: null });
+  });
+
+  it('rejects a first grant without a usable update time before any write', async () => {
+    const { run, listing, writes } = fixture();
+    listing.updatedAt = '';
+    expect(await run(enable)).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toEqual([]);
   });
 
   it('does not retry an uncertain permission write or expose server errors', async () => {

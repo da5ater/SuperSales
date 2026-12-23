@@ -37,7 +37,9 @@ function fixture() {
       expect([singular, plural]).toEqual(['ListingQuestion', 'ListingQuestions']);
       const q = rows.find((item) => item.id === changes[0].id)!;
       expect(guard).toContain(`listingId: { eq: "${id}" }`);
-      expect(guard).toContain(q.reviewState ? JSON.stringify(q.reviewState) : 'and: [{ reviewState: { is: NULL } }]');
+      expect(guard).toContain(q.reviewState ? `reviewState: { eq: ${JSON.stringify(q.reviewState)} }`
+        : 'or: [{ not: { reviewState: { is: NOT_NULL } } }, { reviewState: { in: [""] } }]');
+      expect(guard).toContain(`and: [{ updatedAt: { gte: "${q.updatedAt}" } }, { updatedAt: { lt: "${new Date(Date.parse(q.updatedAt) + 1).toISOString()}" } }]`);
       Object.assign(q, data(changes[0].value));
       return 1;
     },

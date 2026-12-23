@@ -2,7 +2,7 @@ import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
 
 export type Fact = 'floor' | 'rooms';
 export type Property = { id: string; floor: number | null; rooms: number | null };
-export type Listing = { id: string; propertyId: string | null; limitedReplies: string | null; viviaCheckedAt: string | null; lastConfirmedAt: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
+export type Listing = { id: string; updatedAt: string; propertyId: string | null; limitedReplies: string | null; viviaCheckedAt: string | null; lastConfirmedAt: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
 export type Checklist = Listing & { property: Property | null; editable: Fact[]; canManageReplies: boolean; repliesEnabled: boolean };
 export type GapOption = { id: string; name: string; version?: string; usable?: boolean };
 export type RepairResult =

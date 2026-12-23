@@ -3,6 +3,7 @@ import { type createApi } from 'src/jobs/api';
 import { FINISHINGS, LICENCE_STATUSES } from 'src/objects/property.object';
 import { type ViewerAccess } from 'src/roles/viewer';
 import { type Checklist, type GapOption, type RepairResult } from 'src/vivia/checklist';
+import { sameUpdate } from 'src/vivia/update-guards';
 import { type MediaRow } from 'src/vivia/media';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue' | 'gql'>;
@@ -48,7 +49,7 @@ export const repairGap = async (api: Api, viewer: ViewerAccess, before: Checklis
     }
     const selected = candidates.find((m) => m.id === value && m.updatedAt === prior);
     if (!selected || !available(selected)) return stale;
-    const guard = `listingId: { eq: "${before.id}" } visibility: { eq: INTERNAL } updatedAt: { eq: "${selected.updatedAt}" } kind: { eq: ${kind} } checksum: { eq: ${JSON.stringify(selected.checksum)} }`;
+    const guard = `listingId: { eq: "${before.id}" } visibility: { eq: INTERNAL } ${sameUpdate(selected.updatedAt)} kind: { eq: ${kind} } checksum: { eq: ${JSON.stringify(selected.checksum)} }`;
     return await api.updateByValue('Media', 'Medias', [{ id: selected.id, value: 'PUBLIC' }], (visibility) => ({ visibility }), guard) === 1 ? 'saved' : stale;
   }
 
@@ -81,6 +82,6 @@ export const repairGap = async (api: Api, viewer: ViewerAccess, before: Checklis
     if (link?.propertyId !== target) return stale;
   }
   const written = await api.updateByValue(onProperty ? 'Property' : 'Listing', onProperty ? 'Properties' : 'Listings',
-    [{ id: target, value: data }], (patch) => patch, `updatedAt: { eq: "${row.updatedAt}" }`);
+    [{ id: target, value: data }], (patch) => patch, sameUpdate(row.updatedAt));
   return written === 1 ? 'saved' : stale;
 };

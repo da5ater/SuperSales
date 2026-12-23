@@ -5,6 +5,7 @@ import { type createApi } from 'src/jobs/api';
 import { STANDARD } from 'src/make-it-ours/state';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { type Board, type Command, type Approval, approvalWindow, approved, answers, prompts, type Topic, topicOf } from 'src/vivia/answer';
+import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'gql' | 'updateByValue' | 'createMany'>;
@@ -184,8 +185,7 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
       return retry();
     }
   } else {
-    const revision = row.reviewState ? 'eq: ' + JSON.stringify(row.reviewState) : 'is: NULL';
-    const guard = `listingId: { eq: "${id}" } updatedAt: { eq: "${row.updatedAt}" } and: [{ reviewState: { ${revision} } }]`;
+    const guard = `listingId: { eq: "${id}" } ${sameUpdate(row.updatedAt)} ${textRevision('reviewState', row.reviewState)}`;
     if (await api.updateByValue('ListingQuestion', 'ListingQuestions', [{ id: row.id, value: data }], (value) => value, guard) !== 1) return retry();
   }
   return board(listing, await read(), actor, clock(), reply, pendingId, pendingToken);

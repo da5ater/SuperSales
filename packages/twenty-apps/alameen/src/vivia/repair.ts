@@ -4,6 +4,7 @@ import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
+import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { repairGap } from 'src/vivia/gap-actions';
 import { previewReply, repliesEnabled } from 'src/vivia/limited-replies';
 import { runReadiness } from 'src/jobs/readiness-run';
@@ -19,7 +20,7 @@ const facts: Fact[] = ['floor', 'rooms'];
 
 const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<Checklist | null> => {
   const canReadReplies = viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies);
-  const fields = 'id propertyId viviaReady viviaMissing viviaProgress viviaCheckedAt lastConfirmedAt' + (canReadReplies ? ' limitedReplies' : '');
+  const fields = 'id updatedAt propertyId viviaReady viviaMissing viviaProgress viviaCheckedAt lastConfirmedAt' + (canReadReplies ? ' limitedReplies' : '');
   const [listing] = await api.readAll<Listing>('listings', fields, `{ id: { eq: "${listingId}" } }`);
   if (!listing) return null;
   const [property] = listing.propertyId
@@ -63,10 +64,9 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
 
     // Rotate on revoke too. An old enable from another tab must never match the initial state again.
     const value = enable ? `on:${before.id}:${before.propertyId}:${randomUUID()}` : `off:${randomUUID()}`;
-    // Twenty reads a NULL text field as ''. Its null comparison expands to an OR, so bracket
-    // that predicate separately from the listing ID and property link in the same update.
-    const revision = expected === null ? 'is: NULL' : `eq: ${JSON.stringify(expected)}`;
-    const guard = `and: [{ limitedReplies: { ${revision} } }]` + (enable ? ` propertyId: { eq: "${before.propertyId}" }` : '');
+    if (!expected && !Number.isFinite(Date.parse(before.updatedAt))) return { ok: false, reason: 'changed' };
+    const guard = (expected ? '' : sameUpdate(before.updatedAt) + ' ') +
+      textRevision('limitedReplies', before.limitedReplies) + (enable ? ` propertyId: { eq: "${before.propertyId}" }` : '');
     try {
       const count = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value }], (limitedReplies) => ({ limitedReplies }), guard);
       if (count !== 1) return { ok: false, reason: 'changed' };

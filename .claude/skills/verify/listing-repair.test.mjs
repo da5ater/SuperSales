@@ -166,12 +166,17 @@ test('an operator asks and accepts twice from Today without losing the question 
 test('Escape returns from an upload action to its original gap', async (t) => {
   const sample = checked(0, 3);
   Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
-  const { act, window, document, button, click } = await openReview(t, [queue('15/16'), sample, { ...sample, options: { version: '', items: [] } }]);
+  const empty = { ...sample, options: { version: '', items: [] } };
+  const { act, window, document, button, click } = await openReview(t, [queue('15/16'), sample, empty, empty]);
   assert.equal(button('راجع الناقص'), undefined);
   await click('ناقص فيديو متعدل');
   const upload = button('ارفع فيديو متعدل');
   upload.focus();
   await act(() => upload.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(button('ناقص فيديو متعدل'), upload, 'the remote host must retain the actual focused node');
   assert.equal(document.activeElement, button('ناقص فيديو متعدل'));
   assert.equal(button('ارفع فيديو متعدل'), undefined);
+  await click('ناقص فيديو متعدل');
+  assert.equal(button('ارفع فيديو متعدل'), upload);
+  assert.equal(button('ناقص فيديو متعدل').getAttribute('aria-expanded'), 'true');
 });

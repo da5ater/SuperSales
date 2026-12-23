@@ -34,7 +34,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
   const [data, setData] = useState<Checklist | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [gap, setGap] = useState<Gap | null>(null);
-  const [returnTo, setReturnTo] = useState<ReadinessItem | null>(null);
+  const [returnTo, setReturnTo] = useState<{ field: ReadinessItem; key: string }>();
   const pending = useRef(false);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('');
@@ -198,29 +198,38 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         const media = isMedia(gapKey);
         const needsProperty = !property && ['AREA', 'SIZE', 'FINISHING', 'PAPERS'].includes(gapKey);
         const amount = active ? parseFact('rooms', gap.text) : null;
+        // The remote host does not forward autoFocus. On Escape keep the focused
+        // button mounted and turn it back into this gap's opener.
+        const opener = !active && returnTo?.field === gapKey ? returnTo.key : 'toggle';
+        const controls = [{
+          key: opener,
+          text: (active ? 'إقفل' : '○') + ' ' + label + (needsProperty ? ' · اربط العقار الأول' : ''),
+          click: () => { if (active) setGap(null); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); },
+        }];
+        if (active) {
+          if (media) controls.push({ key: 'upload', text: gapKey === 'EDITED_VIDEO' ? 'ارفع فيديو متعدل' : 'ضيف صورة للعرض',
+            click: () => void request('prepareMedia', undefined, gapKey) });
+          for (const item of gap.items) {
+            if (media) controls.push({ key: 'review-' + item.id, text: 'راجع ' + (item.name || 'الملف') + (item.usable ? '' : ' · محتاج ملف وبصمة'),
+              click: () => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: item.id }) });
+            if (!media || item.usable) controls.push({ key: 'save-' + item.id, text: media ? 'خلي الملف عام لفيفيا' : item.name,
+              click: () => void request('saveGap', undefined, gapKey, item) });
+          }
+          if (gapKey === 'CONFIRMED') controls.push({ key: 'confirm', text: 'المالك أكّد لي العرض دلوقتي',
+            click: () => void request('saveGap', undefined, gapKey, true) });
+        }
         return (
           <div key={gapKey} style={row}>
-            <button type="button" key={returnTo === gapKey ? "return" : "open"} autoFocus={returnTo === gapKey} style={button} disabled={busy || !!draft} aria-expanded={active}
-              onClick={() => { setReturnTo(null); if (active) setGap(null); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); }}>
-              {active ? 'إقفل' : '○'} {label}{needsProperty ? ' · اربط العقار الأول' : ''}
-            </button>
-            {active && <div style={{ ...row, flexBasis: '100%' }} onKeyDown={(event) => { if (event.key === 'Escape' && !busy) { setReturnTo(gapKey); setGap(null); } }}>
-              {media && <>
-                <span>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>
-                <button type="button" style={button} disabled={busy} onClick={() => void request('prepareMedia', undefined, gapKey)}>
-                  {gapKey === 'EDITED_VIDEO' ? 'ارفع فيديو متعدل' : 'ضيف صورة للعرض'}
-                </button>
-              </>}
-              {gap.items.map((item) => <div key={item.id} style={row}>
-                {media && <button type="button" style={button} disabled={busy} onClick={() => void navigate(AppPath.RecordShowPage,
-                  { objectNameSingular: 'media', objectRecordId: item.id })}>راجع {item.name || 'الملف'}</button>}
-                {media && !item.usable ? <span>محتاج ملف وبصمة</span> :
-                  <button type="button" style={button} disabled={busy} onClick={() => void request('saveGap', undefined, gapKey, item)}>
-                    {media ? 'خلي الملف عام لفيفيا' : item.name}
-                  </button>}
-              </div>)}
-              {gapKey === 'CONFIRMED' && <button type="button" style={button} disabled={busy}
-                onClick={() => void request('saveGap', undefined, gapKey, true)}>المالك أكّد لي العرض دلوقتي</button>}
+            {active && media && <span style={{ flexBasis: '100%' }}>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>}
+            {controls.map((control) => <button type="button" key={control.key} style={button} disabled={busy || !!draft}
+              aria-expanded={control.key === opener ? active : undefined} onClick={control.click}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && active && !busy) {
+                  setReturnTo({ field: gapKey, key: control.key });
+                  setGap(null);
+                }
+              }}>{control.text}</button>)}
+            {active && <div style={{ ...row, flexBasis: '100%' }} onKeyDown={(event) => { if (event.key === 'Escape' && !busy) setGap(null); }}>
               {(gapKey === 'PRICE' || gapKey === 'SIZE') && <>
                 <label>{gapKey === 'PRICE' ? 'السعر المطلوب بالجنيه' : 'المساحة بالمتر'}
                   <input dir="ltr" inputMode="numeric" value={gap.text} disabled={busy} onInput={(event) => setGap({ ...gap, text: readSerializedValue(event) ?? '' })} />
