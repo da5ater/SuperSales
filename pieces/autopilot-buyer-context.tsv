@@ -16,3 +16,4 @@
 2026-12-22T17:51:55Z	autopilot-buyer-context	fix	start	f2	cloud	codex	gpt-6.3-astra	
 2026-12-22T17:52:32Z	autopilot-buyer-context	fix	end	f2	cloud	codex	gpt-6.3-astra	f27c254e suppressed incompatible amounts, 2 failures reproduced then 7 passed, lint clean. UTC 17:51:58 to 17:52:30 from start confirmation through push.
 2026-12-23T10:54:32Z	autopilot-buyer-context	fix	start	f3	cloud	codex	gpt-6.3-astra	Installed English sales shell renders Arabic panel ltr, walk289.cjs
+2026-12-23T10:54:35Z	autopilot-buyer-context	base	start	6dd77fda	cloud	codex	gpt-6.3-astra	Merge caller lookup snapshot
