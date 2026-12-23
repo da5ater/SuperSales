@@ -68,3 +68,4 @@
 2026-12-23T22:15:48Z	ap11-limited-replies	build	end	grouped246-fix5	laptop	codex	gpt-6.3-astra	Preserve role flags and repair from eligible attachments
 2026-12-23T22:15:50Z	ap11-limited-replies	review	start	grouped246-review6	laptop	codex	gpt-6.3-astra	
 2026-12-23T22:16:21Z	ap11-limited-replies	review	end	grouped246-review6	laptop	codex	gpt-6.3-astra	Independent pass 327590cc, no blockers
+2026-12-23T22:17:58Z	ap11-limited-replies	verify	start	limited-full-300-3	laptop	codex	gpt-6.3-astra	head=327590ccd54784297cb674f27bd928b86b5f6255 Keep original role policy. Recheck upload authorization and attached clip completion for all four seats, then all listing, permission, buyer and installed cases.
