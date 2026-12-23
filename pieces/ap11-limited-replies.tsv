@@ -39,3 +39,4 @@
 2026-12-23T21:29:27Z	ap11-limited-replies	design	start	grouped246-design	laptop	codex	gpt-6.3-astra	
 2026-12-23T21:30:19Z	ap11-limited-replies	design	end	grouped246-design	laptop	codex	gpt-6.3-astra	Independent design reviewed, prototype comparison evidence retained, operator comparison pending
 2026-12-23T21:30:21Z	ap11-limited-replies	build	start	grouped246-readiness	laptop	codex	gpt-6.3-astra	
+2026-12-23T21:36:09Z	ap11-limited-replies	build	end	grouped246-readiness	laptop	codex	gpt-6.3-astra	Guarded group-first3.log, 140 focused tests and 28 verifier tests, scoped types and lint. Installed run pending.
