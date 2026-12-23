@@ -52,5 +52,6 @@ export const posts = defineModule({
     'media.visibility',
     'post.*', // post-upload and market-note: the drafts; post-publish: the link and the state
     'post.status',
+    'pageComment.*',
   ],
 });
