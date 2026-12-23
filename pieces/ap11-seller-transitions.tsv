@@ -24,3 +24,4 @@
 2026-12-23T19:55:47Z	ap11-seller-transitions	review	start	seller-review-rapid	laptop	codex	gpt-6.3-astra	queued duplicate input correction head=b1eab41e99a65d11b45a856f964667628d575c61
 2026-12-23T19:56:08Z	ap11-seller-transitions	review	end	seller-review-rapid	laptop	codex	gpt-6.3-astra	approved single flight and retry head=b1eab41e99a65d11b45a856f964667628d575c61
 2026-12-23T19:59:47Z	ap11-seller-transitions	review	start	seller-review-resolution	laptop	codex	gpt-6.3-astra	single winner and marker permission head=7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e
+2026-12-23T20:01:05Z	ap11-seller-transitions	review	end	seller-review-resolution	laptop	codex	gpt-6.3-astra	approved 7b6724d98d0ffe8ec3f4a93f37e31f97b4df7c8e exact state reversion remains indistinguishable
