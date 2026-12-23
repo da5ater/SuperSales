@@ -21,3 +21,4 @@
 2026-12-23T19:00:51Z	ap11-comparables	verify	end	comparables-full-303	laptop	codex	gpt-6.3-astra	failed head=b084d801d2f83f5a5bcdea500cd657d24482d2a4 Live keyboard changed active filter but it was not exposed through the actual renderer. DOM captured in aria-1798052413647/results.json. Stop before full and collect remaining diagnostics.
 2026-12-23T19:03:34Z	ap11-comparables	fix	start	filter-access-b084d801	laptop	codex	gpt-6.3-astra	host strips aria-pressed; expose selected Arabic name, prove repeated clicks keyboard and source return
 2026-12-23T19:04:15Z	ap11-comparables	fix	end	filter-access-b084d801	laptop	codex	gpt-6.3-astra	passed pricing, types, lint, driver construction head=47afef63c1ea26a845da71726b531864a4b7d7a7
+2026-12-23T19:04:18Z	ap11-comparables	review	start	filter-access-b084d801	laptop	codex	gpt-6.3-astra	recheck accessible selection and keyboard return regression
