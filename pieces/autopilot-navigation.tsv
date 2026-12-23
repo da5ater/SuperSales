@@ -19,3 +19,4 @@
 2026-12-22T17:46:21Z	autopilot-navigation	verify	start	installed	cloud	codex	gpt-6.3-astra	Installed verification required. Earlier verification covered local checks only.
 2026-12-23T09:49:05Z	autopilot-navigation	verify	end	installed	cloud	codex	gpt-6.3-astra	425b19d9 all ten installed steps and six focused tests passed. Direct and embedded Arabic checks restored focus and scroll on Back. Forward and an unrelated visit worked. Two Escapes returned one level each in the direct picker. Search text and focus remained intact. The server logged closed streams on fast navigation, with no browser errors. The recording host and nested picker inside it remain outside this check.
 2026-12-23T14:07:45Z	autopilot-navigation	merge	point		cloud	codex	gpt-6.3-astra	pr=295
+2026-12-23T14:08:23Z	autopilot-navigation	catchup	start		cloud	codex	gpt-6.3-astra	Merged through #295
