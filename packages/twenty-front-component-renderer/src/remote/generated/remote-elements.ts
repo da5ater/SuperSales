@@ -18,6 +18,7 @@ export type HtmlCommonProperties = {
   tabIndex?: number;
   role?: string;
   'aria-label'?: string;
+  'aria-expanded'?: boolean;
   'aria-hidden'?: boolean;
   'data-testid'?: string;
 };
@@ -119,6 +120,7 @@ const HTML_COMMON_PROPERTIES_CONFIG = {
   tabIndex: { type: Number },
   role: { type: String },
   'aria-label': { type: String },
+  'aria-expanded': { type: Boolean },
   'aria-hidden': { type: Boolean },
   'data-testid': { type: String },
 };

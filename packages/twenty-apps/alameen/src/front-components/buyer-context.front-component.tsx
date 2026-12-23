@@ -116,6 +116,7 @@ const Customer = ({ recordId }: { recordId: string }) => {
 
   return (
     <div dir="rtl" style={{ direction: 'rtl', padding: 12, fontSize: 14, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
+      {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
       {answer === null ? 'بحمّل...' : answer.ok ? <ContextView context={answer.context} /> : <div role="alert">{answer.reason}</div>}
       {answer && <button style={button} type="button" onClick={() => { setAnswer(null); setAttempt(attempt + 1); }}>تحديث</button>}
     </div>

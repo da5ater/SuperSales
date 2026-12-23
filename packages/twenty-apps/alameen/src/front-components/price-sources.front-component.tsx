@@ -138,6 +138,7 @@ export const Summary = ({ data, reload }: { data: Sources; reload: () => void })
         </button>
         <button type="button" style={button} onClick={reload}>تحديث</button>
       </div>
+      <div>الأسعار والمصادر وقت آخر تحديث. لو عدّلت العرض، اضغط تحديث قبل ما تقول السعر للعميل.</div>
       <div>التوفر · {status[listing.status] || 'مش معروف'} · آخر تأكيد {date(listing.lastConfirmedAt)}</div>
       <div>تقدير السوق · تاريخ عقار واحد مش كفاية. لازم نقارن بعقارات تانية مشابهة.</div>
       {expanded && (
@@ -161,8 +162,8 @@ const Load = ({ id }: { id: string }) => {
       .catch(() => { if (active) setData(null); });
     return () => { active = false; };
   }, [id, attempt]);
-  if (data === undefined) return <div dir="rtl">بنحمّل الأسعار…</div>;
-  if (!data) return <div dir="rtl">الأسعار مش متاحة دلوقتي. <button type="button" onClick={reload}>جرّب تاني</button></div>;
+  if (data === undefined) return <div dir="rtl" style={{ direction: 'rtl' }}>بنحمّل الأسعار…</div>;
+  if (!data) return <div dir="rtl" style={{ direction: 'rtl' }}>الأسعار مش متاحة دلوقتي. <button type="button" onClick={reload}>جرّب تاني</button></div>;
   return <Summary data={data} reload={reload} />;
 };
 
