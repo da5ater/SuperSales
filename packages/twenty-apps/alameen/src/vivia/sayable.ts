@@ -196,17 +196,18 @@ export const POST_SAYABILITY = {
 } as const satisfies Registry<{ field: typeof POST.field & typeof POST_B99 & typeof POST_B11 }>;
 
 export const LISTING_QUESTION_SAYABILITY = {
-  name: 'SAYABLE',
-  createdAt: 'SAYABLE',
-  updatedAt: 'SAYABLE',
-  deletedAt: 'SAYABLE',
+  name: 'PRIVATE',
+  createdAt: 'PRIVATE',
+  updatedAt: 'PRIVATE',
+  deletedAt: 'PRIVATE',
   createdBy: 'PRIVATE',
   updatedBy: 'PRIVATE',
-  listing: 'PRIVATE',
-  question: 'SAYABLE',
-  answer: 'SAYABLE',
-  askedAt: 'SAYABLE',
-  // Another buyer.
+  listing: { gate: 'listingId' },
+  question: { gate: 'question' },
+  answer: { gate: 'answer' },
+  answerApproval: { gate: 'answerApproval' },
+  reviewState: 'PRIVATE',
+  askedAt: 'PRIVATE',
   askedBy: 'PRIVATE',
 } as const satisfies Registry<typeof LISTING_QUESTION>;
 

@@ -1,3 +1,4 @@
+import { approved } from 'src/vivia/answer';
 import {
   LISTING_QUESTION_SAYABILITY,
   LISTING_SAYABILITY,
@@ -147,8 +148,10 @@ export const buildViviaContext = ({ listing, property, media, posts, questions }
     .sort((a, b) => shotRank(a.shot) - shotRank(b.shot) || Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
     .map((m) => say(MEDIA_SAYABILITY, m)),
   posts: posts.filter((p) => (p.status ?? 'PUBLISHED') === 'PUBLISHED').map((p) => say(POST_SAYABILITY, p)),
-  // Only approved answers: an open question has nothing for her to say.
-  questions: questions.filter((q) => (q.answer ?? '').trim() !== '').map((q) => say(LISTING_QUESTION_SAYABILITY, q)),
+  questions: questions.flatMap((q) => {
+    const answer = approved(q, listing, property?.id, now);
+    return answer ? [answer] : [];
+  }),
   // Computed now, not read from the stored viviaReady, so it is never a stale cache. It counts the media
   // viviaQuery read, at most VIVIA_LIST_LIMIT (see readiness.ts).
   readiness: readiness(listing, property, media, now),

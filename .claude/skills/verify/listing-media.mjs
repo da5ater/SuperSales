@@ -66,7 +66,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
       variables: { file: null, field: MEDIA_FILE_FIELD },
     }));
     form.append('map', JSON.stringify({ 0: ['variables.file'] }));
-    form.append('0', new Blob([bytes], { type: 'image/png' }), label);
+    form.append('0', new Blob([bytes], { type: label.endsWith('.mp4') ? 'video/mp4' : 'image/png' }), label);
     const res = await fetch(`${SERVER}/metadata`, { method: 'POST', headers: { authorization: `Bearer ${token()}`, 'x-apollo-operation-name': 'upload' }, body: form });
     const body = await res.json();
     if (body.errors?.length) throw new Error(`upload ${label}: ${body.errors.map((e) => e.message).join(' | ')}`);
@@ -74,7 +74,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   // Returns the new media's id, or the fields `select` names.
   const createMedia = async (fields, bytes = randomPng(), select) => {
-    const file = await upload(bytes, `${fields.name ?? 'probe'}.png`);
+    const file = await upload(bytes, `${fields.name ?? 'probe'}.${fields.kind === 'VIDEO' ? 'mp4' : 'png'}`);
     const { createMedia: row } = await graphql(OURS, `mutation($data: MediaCreateInput!) { createMedia(data: $data) { ${select ?? 'id'} } }`, {
       data: { name: probe.media, ...fields, file },
     });
@@ -130,6 +130,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await graphql(OURS, `mutation { deleteTasks(filter: { title: { like: ${JSON.stringify(`%${probe.media}%`)} } }) { id } }`);
     await graphql(OURS, `mutation { destroyMedias(filter: { name: { eq: ${JSON.stringify(probe.media)} },
       and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { id } }`);
+    if (listings.length) await graphql(OURS, `mutation { deleteListingQuestions(filter: { listingId: { in: ${JSON.stringify(listings)} } }) { id } }`);
     if (matches.length) await graphql(OURS, `mutation { deleteMatches(filter: { id: { in: ${JSON.stringify(matches)} } }) { id } }`);
     await graphql(OURS, `mutation { deleteListings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { id } }`);
     await graphql(OURS, `mutation { deleteProperties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { id } }`);
@@ -245,7 +246,12 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const shot of ['LIVING_ROOM', 'KITCHEN', 'BATH', 'VIEW', 'BUILDING']) {
           await createMedia({ listingId: listing.id, kind: 'PHOTO', stage: 'EDITED', shot, visibility: 'PUBLIC' });
         }
-        const video = await createMedia({ listingId: listing.id, kind: 'VIDEO', stage: 'EDITED', visibility: 'INTERNAL' });
+        const clip = () => execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i',
+          `color=c=0x${randomBytes(3).toString('hex')}:size=160x90:rate=8:duration=1`, '-threads', '1', '-pix_fmt', 'yuv420p',
+          '-c:v', 'libx264', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1']);
+        const raw = await createMedia({ listingId: listing.id, kind: 'VIDEO', stage: 'RAW', visibility: 'PUBLIC' }, clip());
+        const video = await createMedia({ listingId: listing.id, kind: 'VIDEO', stage: 'EDITED', visibility: 'INTERNAL' }, clip());
+        await until('the raw file fingerprint', () => mediaRow(raw), (row) => !!row?.checksum);
         const missing = (items) => (r) => JSON.stringify([...(r.viviaMissing ?? [])].sort()) === JSON.stringify([...items].sort());
 
         await until('three outstanding repairs', () => readinessOf(listing.id), missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO']));
@@ -266,6 +272,34 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await shot(page, enable ? 'listing-limited-enabled' : 'listing-limited-revoked');
         };
         await toggle(true);
+        const action = (name) => panel.getByRole('button', { name, exact: true }).click();
+        const questions = async () => (await graphql(OURS, `{ listingQuestions(filter: { listingId: { eq: "${listing.id}" } }) {
+          edges { node { id question answer answerApproval reviewState } } } }`)).listingQuestions.edges.map(({ node }) => node);
+        await action('راجع الأسئلة');
+        for (let i = 0; i < 2; i++) {
+          await action('اسأل فيفيا');
+          await action('آه، اتأكد لي');
+          await panel.getByText(/متابعة مفتوحة/).waitFor();
+        }
+        const pending = await questions();
+        const waiters = JSON.parse(pending[0].reviewState).waiters;
+        if (pending.length !== 1 || waiters.length !== 1 || !waiters[0].owner || waiters[0].resolvedAt) throw new Error('duplicate or unowned follow-up');
+        await shot(page, 'listing-question-followup');
+        await action('ينفع تقسيط على ٥ سنين؟');
+        await action('اسأل فيفيا');
+        await action('راجع الدليل');
+        await panel.getByLabel('مرجع الدليل').fill('مستند تجريبي غير حقيقي');
+        await action('اعتمد للعميل ٧ أيام · ينفع التقسيط على ٥ سنين.');
+        await panel.getByText(/معتمد للعميل/).waitFor();
+        await action('اسأل فيفيا');
+        await panel.getByRole('status').getByText('ينفع التقسيط على ٥ سنين.', { exact: true }).or(
+          panel.getByRole('status').filter({ hasText: 'ينفع التقسيط على ٥ سنين.' })).first().waitFor();
+        await shot(page, 'listing-public-answer');
+        await action('اسحب الإجابة');
+        await panel.getByText(/مسحوب/).waitFor();
+        await action('اسأل فيفيا');
+        await panel.getByText(/لسه معنديش إجابة مؤكدة/).waitFor();
+        if ((await questions()).some((q) => q.answerApproval) || (await permission()).viviaProgress !== 13 / 16) throw new Error('withdrawal or score failed');
         const confirm = (days) => graphql(OURS, `mutation { updateListing(id: "${listing.id}", data: { lastConfirmedAt: "${daysAgo(days)}" }) { id } }`);
         await confirm(31);
         await panel.getByRole('button', { name: /عاين الرد من غير إرسال/ }).click();
@@ -300,6 +334,13 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await visible(page, 'الناقص', 'the الناقص card');
         if (await page.getByText('ناقص فيديو متعدل', { exact: true }).count()) throw new Error('the page still shows ناقص فيديو متعدل on a ready listing');
         await shot(page, 'listing-checklist-ready');
+        await panel.getByTestId('repair-floor').fill('');
+        await action('مسح القيمة');
+        await panel.getByText('15/16', { exact: true }).waitFor();
+        await until('floor gap returns', () => readinessOf(listing.id), missing(['FLOOR']));
+        await panel.getByTestId('repair-floor').fill('٠');
+        await action('حفظ');
+        await panel.getByText('16/16', { exact: true }).waitFor();
 
         await graphql(OURS, `mutation { updateMedia(id: "${video}", data: { visibility: INTERNAL }) { id } }`);
         await until('the internal video to stop counting', () => readinessOf(listing.id), (r) => r.viviaReady === false && missing(['EDITED_VIDEO'])(r));

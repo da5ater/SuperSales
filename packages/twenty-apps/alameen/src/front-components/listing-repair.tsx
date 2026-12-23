@@ -1,3 +1,4 @@
+import { ListingQuestions } from 'src/front-components/listing-questions';
 import { useEffect, useRef, useState } from 'react';
 import { AppPath, navigate } from 'twenty-sdk/front-component';
 
@@ -230,6 +231,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
           </div>
         );
       })}
+      {data?.canManageReplies && <ListingQuestions key={listingId + data.limitedReplies + data.viviaCheckedAt} listingId={listingId} revision={data.limitedReplies} disabled={busy || !!draft} onSaving={onSaving} />}
     </div>
   );
 };

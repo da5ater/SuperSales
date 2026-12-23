@@ -144,3 +144,21 @@ test('the video action offers only reviewed attachments and refreshes Today afte
   assert.match(document.body.textContent, /16\/16/);
   assert.equal(button('ناقص فيديو متعدل'), undefined);
 });
+
+test('an operator asks and accepts twice from Today without losing the question source', async (t) => {
+  const sample = checked();
+  Object.assign(sample.checklist, { canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: true });
+  const item = { id: 'q', version: '1', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
+  const pending = { rows: [item], pendingId: 'q', reply: 'الدور لسه مش متأكد عندي.' };
+  const accepted = { rows: [{ ...item, waiters: [{ conversation: 'one', words: [item.question], owner: 'محمود' }] }] };
+  const { click, button, document } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, accepted, pending, accepted]);
+  await click('راجع الأسئلة');
+  for (let i = 0; i < 2; i++) {
+    await click('اسأل فيفيا');
+    assert.match(document.body.textContent, /الدور لسه مش متأكد/);
+    await click('آه، اتأكد لي');
+    assert.ok(button('افتح مصدر السؤال'));
+    assert.equal(document.body.textContent.match(/متابعة مفتوحة/g)?.length, 1);
+    assert.match(document.body.textContent, /المسؤول محمود/);
+  }
+});

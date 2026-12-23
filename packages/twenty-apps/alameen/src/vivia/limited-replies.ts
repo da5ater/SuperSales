@@ -5,7 +5,7 @@ import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { type createApi } from 'src/jobs/api';
 import { offSwitch } from 'src/running/track';
 import { type Listing, validFact } from 'src/vivia/checklist';
-import { buildViviaContext, VIVIA_MEDIA_FILTER, type ViviaInput } from 'src/vivia/context';
+import { buildViviaContext, VIVIA_MEDIA_FILTER, type QuestionRow, type ViviaInput } from 'src/vivia/context';
 import { type MediaRow } from 'src/vivia/media';
 
 type Permission = Pick<Listing, 'id' | 'limitedReplies' | 'propertyId'>;
@@ -36,8 +36,11 @@ const allowed = (policy: InboundPolicy) =>
 
 const query = `query LimitedReplyFacts($id: UUID!) {
   listing(filter: { id: { eq: $id } }) {
-    id limitedReplies propertyId status lastConfirmedAt askingPrice { amountMicros currencyCode }
+    id limitedReplies propertyId status installmentYears lastConfirmedAt askingPrice { amountMicros currencyCode }
     property { id area { name } floor rooms sizeM2 finishing licenceStatus }
+  }
+  listingQuestions(first: 200, filter: { listingId: { eq: $id }, answerApproval: { is: NOT_NULL } }) {
+    edges { node { id listingId question answer answerApproval } }
   }
   medias(first: 200, filter: { listingId: { eq: $id }${VIVIA_MEDIA_FILTER}, kind: { eq: VIDEO }, stage: { in: [EDITED, PUBLISHED] } }) {
     edges { node { id listingId visibility kind stage shot checksum deletedAt file { fileId } } }
@@ -66,13 +69,13 @@ export const limitedReplyFacts = async (
   if (typeof policy !== 'function' && grant.limitedReplies !== policy.revision) return null;
   if (!await eligible(policy) || await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return null;
 
-  const { listing, medias } = await api.gql<{ listing: Source | null; medias: { edges: { node: MediaRow }[] } }>(query, { id: listingId });
+  const { listing, medias, listingQuestions } = await api.gql<{ listingQuestions?: { edges: { node: QuestionRow }[] }; listing: Source | null; medias: { edges: { node: MediaRow }[] } }>(query, { id: listingId });
   const media = medias.edges.map(({ node }) => node);
   if (!listing || listing.id !== listingId || listing.limitedReplies !== grant.limitedReplies || !repliesEnabled(listing) ||
       !listing.property || listing.property.id !== listing.propertyId || listing.status !== 'AVAILABLE') return null;
 
   const now = clock();
-  const context = buildViviaContext({ listing, property: listing.property, media, posts: [], questions: [] }, now);
+  const context = buildViviaContext({ listing, property: listing.property, media, posts: [], questions: listingQuestions?.edges.map(({ node }) => node) ?? [] }, now);
   if (context.readiness.missing.includes('CONFIRMED') || new Date(listing.lastConfirmedAt) > now) return null;
   const property = context.property;
   const price = context.listing.askingPrice as { amountMicros: unknown; currencyCode: unknown } | null;
@@ -80,6 +83,7 @@ export const limitedReplyFacts = async (
   const area = property?.area as { name?: string } | null;
   return {
     available: true,
+    questions: context.questions,
     askingPrice: Number.isSafeInteger(amount) && amount > 0 && price?.currencyCode === 'EGP' ? { amountMicros: amount, currencyCode: 'EGP' } : null,
     area: area?.name?.trim() || null,
     floor: validFact('floor', property?.floor) ? property.floor : null,

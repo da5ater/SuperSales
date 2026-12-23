@@ -33,7 +33,7 @@ describe('limited inbound facts', () => {
   it('projects only live public facts and drops each missing value independently', async () => {
     const { facts, property, listing, media } = fixture();
     const expected = {
-      available: true, area: 'وسط البلد', floor: 0, rooms: 3, sizeM2: 90, finishing: null, licenceStatus: null,
+      available: true, questions: [], area: 'وسط البلد', floor: 0, rooms: 3, sizeM2: 90, finishing: null, licenceStatus: null,
       askingPrice: { amountMicros: 5000000, currencyCode: 'EGP' }, videoIds: ['edited'],
     };
     expect(await facts()).toEqual(expected);

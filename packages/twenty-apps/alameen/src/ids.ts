@@ -463,6 +463,8 @@ export const LISTING_QUESTION = objectIds('listingQuestion', [
   'answer',
   'askedAt',
   'askedBy',
+  'reviewState',
+  'answerApproval',
 ]);
 
 export const MEDIA_SEND = objectIds('mediaSend', [

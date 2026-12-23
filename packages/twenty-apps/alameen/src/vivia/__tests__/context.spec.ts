@@ -52,7 +52,7 @@ const PRIVATE = {
   media: ['checksum', 'createdBy', 'deletedAt', 'listing', 'post', 'property', 'sends', 'specIssues', 'updatedBy', 'whatsappMediaExpiresAt', 'whatsappMediaId'],
   // B99: a draft's state gates it out, and why a publish failed is ours.
   post: ['createdBy', 'leads', 'listing', 'media', 'publishError', 'publishStartedAt', 'stats', 'status', 'updatedBy'],
-  question: ['askedBy', 'createdBy', 'listing', 'updatedBy'],
+  question: Object.keys(LISTING_QUESTION_SAYABILITY).concat('listingId'),
 } as const;
 const isPrivate = (object: ObjectName, field: string) => (PRIVATE[object] as readonly string[]).includes(field);
 
@@ -186,7 +186,7 @@ describe('buildViviaContext', () => {
     ].sort();
 
     expect(found(/«SAY:[^»]*»/g)).toEqual(expected);
-    expect(json).toContain('question-answered');
+    expect(json).not.toContain('question-answered');
     expect(json).toContain('post-1');
   });
 
@@ -207,7 +207,7 @@ describe('buildViviaContext', () => {
 
 describe('viviaQuery', () => {
   // The private fields each selection may hold: only the gate columns, read to decide which rows she sees.
-  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: ['status'], question: [] };
+  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: ['status'], question: ['answer', 'answerApproval', 'listingId', 'question'] };
 
   it.each([
     ['listing', LISTING_SAYABILITY],
