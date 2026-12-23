@@ -10,3 +10,4 @@
 2026-12-23T17:45:19Z	ap11-comparables	fix	start		laptop	codex	gpt-6.3-astra	lead and independent verifier: withhold ungrounded judgments and preserve uncertain sources
 2026-12-23T17:46:50Z	ap11-comparables	fix	end		laptop	codex	gpt-6.3-astra	guarded 20 tests, scope, app types, scoped lint clean; installed and manifest checks pending
 2026-12-23T17:46:52Z	ap11-comparables	review	start		laptop	codex	gpt-6.3-astra	focused recheck of access, conflicting identities and listing gap
+2026-12-23T17:47:52Z	ap11-comparables	review	end		laptop	codex	gpt-6.3-astra	pass independent review fc251dde29995a70f79c1e9b15a3d7cc1c56082a
