@@ -66,3 +66,4 @@
 2026-12-23T22:12:12Z	ap11-limited-replies	verify	end	limited-full-300-2	laptop	codex	gpt-6.3-astra	failed head=b68f0c6014c51a16c9685806502290cdb169af15 Partner reached 15/16 but uploadFilesFieldFile denied the reviewed MP4. Owner upload passed. No full suite on known failed candidate.
 2026-12-23T22:12:25Z	ap11-limited-replies	build	start	grouped246-fix5	laptop	codex	gpt-6.3-astra	Signed-in partner upload denial, role flags and rollout checks
 2026-12-23T22:15:48Z	ap11-limited-replies	build	end	grouped246-fix5	laptop	codex	gpt-6.3-astra	Preserve role flags and repair from eligible attachments
+2026-12-23T22:15:50Z	ap11-limited-replies	review	start	grouped246-review6	laptop	codex	gpt-6.3-astra	
