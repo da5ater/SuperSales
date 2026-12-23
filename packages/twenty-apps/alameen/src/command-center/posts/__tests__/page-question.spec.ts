@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Api } from 'src/command-center/contract';
 import { posts } from 'src/command-center/modules/posts.module';
 import { readQueue } from 'src/decisions/io';
+import { type Mark } from 'src/decisions/queue';
 import { PAGE_COMMENT, uid } from 'src/ids';
 
 const question = {
@@ -10,10 +11,10 @@ const question = {
   status: 'RECEIVED', commentText: 'بكام؟', occurredAt: '2026-01-01T10:20:30Z', updatedAt: '2026-01-01T10:21:30Z',
 };
 const published = { id: 'post', channel: 'FB_PAGE', status: 'PUBLISHED', externalPostId: '123_456', listing: { id: 'a', name: 'عرض النيل' } };
-const view = (publications: object[], comments: object[] = [question], restricted = false) => {
+const view = (publications: object[], comments: object[] = [question], restricted = false, marks: Mark[] = []) => {
   const api = {
     readAll: vi.fn(async (object: string) => object === 'pageComments' ? comments : []),
-    readWhereIn: vi.fn(async (object: string) => object === 'posts' ? publications : []),
+    readWhereIn: vi.fn(async (object: string) => object === 'posts' ? publications : object === 'decisionMarks' ? marks : []),
   };
   const viewer = { canRead: (id: string) => !restricted || id !== PAGE_COMMENT.object, canReadField: () => true, canUpdate: () => true, canUpdateField: () => true };
   return { api, queue: readQueue(api as unknown as Api, [posts], viewer, new Date()) };
@@ -44,12 +45,15 @@ describe('Today Page questions', () => {
     expect(new Set(versions).size).toBe(3);
   });
 
-  it('changes a skipped review version only when a later edit arrives', async () => {
+  it('keeps a skipped edit hidden on replay and brings the redacted question back on the next edit', async () => {
     const edit = { ...question, status: 'RECHECK', commentText: null };
-    const version = async (occurredAt: string) => (await view([published], [{ ...edit, occurredAt }]).queue).items[0].version;
-    const original = await version(edit.occurredAt);
-    expect(await version(edit.occurredAt)).toBe(original);
-    expect(await version('2026-01-01T10:22:30Z')).not.toBe(original);
+    const [item] = (await view([published], [edit]).queue).items;
+    const marks: Mark[] = [{ name: item.key, action: 'SKIPPED', until: null, version: item.version }];
+    const queue = (comment: object) => view([published], [comment], false, marks).queue;
+    expect((await queue(edit)).items).toEqual([]);
+    const next = { ...edit, occurredAt: '2026-01-01T10:22:30Z' };
+    expect((await queue(next)).items).toMatchObject([{ key: item.key, line: expect.stringContaining('اتغيّر') }]);
+    expect((await queue({ ...next, status: 'REMOVED' })).items).toEqual([]);
   });
 
   it('never guesses from another Page, a suffix, a group, a draft, a missing listing or conflicting rows', async () => {

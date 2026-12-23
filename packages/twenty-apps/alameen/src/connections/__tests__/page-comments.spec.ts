@@ -173,6 +173,30 @@ describe('Page feed receipt', () => {
 });
 
 describe('comment privacy after a Page change', () => {
+  it('advances repeated sparse edits under separate timestamp bounds, including in trash', async () => {
+    const { api, rows, deliver } = storage();
+    const update = vi.spyOn(api, 'updateByValueIds');
+    const sparse = { field: 'feed', value: { item: 'comment', verb: 'edited', comment_id: value.comment_id } };
+    const at = (time: number) => receiveComments(api, env, JSON.stringify({ object: 'page', entry: [{ ...entry(sparse), time }] }), subscribed);
+    await deliver(change());
+    const [id, original] = [...rows][0];
+    rows.set(id, { ...original, deletedAt: '2023-11-14T22:13:21.000Z' });
+    await at(1700000002);
+    await at(1700000003);
+    const guard = update.mock.calls[1][4];
+    expect(guard).toContain('status: { eq: RECHECK }');
+    expect(guard).toContain('{ occurredAt: { gte: "2023-11-14T22:13:22.000Z" } }');
+    expect(guard).toContain('{ occurredAt: { lt: "2023-11-14T22:13:22.001Z" } }');
+    expect(guard).toContain(jobs.WITH_DELETED);
+    await at(1700000003);
+    await at(1700000002);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(rows.get(id)).toMatchObject({ status: 'RECHECK', occurredAt: '2023-11-14T22:13:23.000Z', commentText: null, postKey: '123_456' });
+    await deliver(remove);
+    await at(1700000004);
+    expect(rows.get(id)).toMatchObject({ status: 'REMOVED', commentText: null });
+  });
+
   it('fills the post after a sparse edit and advances only on a newer edit without reviving text', async () => {
     const { api, rows, deliver } = storage();
     await deliver(change({ verb: 'edited', post_id: null }));

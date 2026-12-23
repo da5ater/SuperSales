@@ -107,6 +107,16 @@ const store = async (api: Api, rows: Comment[]) => {
   await invalidateExistingPageComments(api, new Map(rows.map((comment) => [comment.id, comment])), true);
 };
 
+const recheckGuard = (occurredAt: string) => {
+  const start = Date.parse(occurredAt);
+  // Twenty rewrites only the first column reference in a timestamp equality on update.
+  return `status: { eq: RECHECK } and: [
+    { occurredAt: { gte: "${new Date(start).toISOString()}" } }
+    { occurredAt: { lt: "${new Date(start + 1).toISOString()}" } }
+    { ${WITH_DELETED} }
+  ]`;
+};
+
 const invalidateExistingPageComments = async (api: Api, comments: Map<string, Comment>, requireAll: boolean) => {
   const saved = await api.readWhereIn<Comment>('pageComments', 'id status postKey commentText occurredAt', 'id', [...comments.keys()], WITH_DELETED);
   if (requireAll && saved.length !== comments.size) throw new Error('Missing Page comment');
@@ -117,9 +127,9 @@ const invalidateExistingPageComments = async (api: Api, comments: Map<string, Co
     if (next.status === 'RECEIVED' || previous.status === 'REMOVED') continue;
     const fillPost = !previous.postKey && next.postKey;
     if (previous.status === next.status && !fillPost && next.occurredAt === previous.occurredAt) continue;
-    const guard = next.status === 'REMOVED' ? 'status: { in: [RECEIVED, RECHECK] }'
-      : previous.status === 'RECEIVED' ? 'status: { eq: RECEIVED }'
-      : `status: { eq: RECHECK } occurredAt: { eq: ${JSON.stringify(previous.occurredAt)} }`;
+    const guard = next.status === 'REMOVED' ? `status: { in: [RECEIVED, RECHECK] } ${WITH_DELETED}`
+      : previous.status === 'RECEIVED' ? `status: { eq: RECEIVED } ${WITH_DELETED}`
+      : recheckGuard(previous.occurredAt);
     const changes = updates.get(guard) ?? [];
     changes.push({ id: previous.id, value: {
       status: next.status, commentText: null, occurredAt: next.occurredAt, ...(fillPost ? { postKey: fillPost } : {}),
@@ -128,7 +138,7 @@ const invalidateExistingPageComments = async (api: Api, comments: Map<string, Co
     expected.set(previous.id, next);
   }
   for (const [guard, changes] of updates) {
-    await api.updateByValueIds('PageComment', 'PageComments', changes, (value) => value, guard + ' ' + WITH_DELETED);
+    await api.updateByValueIds('PageComment', 'PageComments', changes, (value) => value, guard);
   }
   if (!expected.size) return;
   const current = await api.readWhereIn<Comment>('pageComments', 'id status commentText postKey occurredAt', 'id', [...expected.keys()], WITH_DELETED);
