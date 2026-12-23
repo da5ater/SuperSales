@@ -4,3 +4,4 @@
 2026-12-23T18:18:29Z	ap11-caller-identity-2	design	end	ci2-design	laptop	codex	gpt-6.3-astra	Independent design confirms runner, planner and merge event rows
 2026-12-23T18:18:32Z	ap11-caller-identity-2	build	start	ci2-build	laptop	codex	gpt-6.3-astra	Scope metadata only
 2026-12-23T18:18:51Z	ap11-caller-identity-2	build	end	ci2-build	laptop	codex	gpt-6.3-astra	16/16 and exact selectors passed head=dc8e797fa86a0168e4b9634c88f4b3bf2e09ebcc
+2026-12-23T18:18:54Z	ap11-caller-identity-2	review	start	ci2-review	laptop	codex	gpt-6.3-astra	Independent scoped correctness review
