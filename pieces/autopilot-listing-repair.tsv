@@ -16,3 +16,4 @@
 2026-12-22T17:52:10Z	autopilot-listing-repair	fix	start	f2	cloud	codex	gpt-6.3-astra	
 2026-12-22T17:54:01Z	autopilot-listing-repair	fix	end	f2	cloud	codex	gpt-6.3-astra	
 2026-12-23T10:10:57Z	autopilot-listing-repair	fix	start	f3	cloud	codex	gpt-6.3-astra	Escape retains discarded numeric input when persisted value is empty
+2026-12-23T10:12:49Z	autopilot-listing-repair	fix	end	f3	cloud	codex	gpt-6.3-astra	5830ffa0 controlled host clears empty input in place. Regression 33095165 red, 4/4 host tests green. Installed verification by lead.
