@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEAL, GROUP_POST } from 'src/ids';
+import { DEAL, GROUP_POST, PROPERTY } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import { readComparisons } from 'src/pricing/comparisons';
 import { mapTarget } from 'src/pricing/display';
@@ -77,7 +77,7 @@ describe('comparable homes on a listing', () => {
     { sizeM2: null }, { sizeM2: 151 }, { finishing: null }, { finishing: 'HALF' }, { propertyType: 'LAND' },
   ])('explains why a home with %j is excluded', async (changes) => {
     const result = await readComparisons(fixture(officeAds, [], { ...other, ...changes }), viewer, data);
-    expect(result?.comparable).toBe(0);
+    expect(result).toMatchObject({ comparable: 0 });
     expect(result?.groups[1].rows[0].exclusion).toBeTruthy();
   });
 
@@ -94,7 +94,23 @@ describe('comparable homes on a listing', () => {
     const result = await readComparisons(fixture(), limited, { ...data, deals: null });
     expect(result).toMatchObject({ restricted: true, records: 2 });
     expect(result?.groups[0].rows[0].record).toMatchObject({ posts: null });
-    expect(await readComparisons(fixture(), viewer, { ...data, area: null })).toBeNull();
+    expect(await readComparisons(fixture(), viewer, { ...data, home: null })).toBeNull();
+    expect(await readComparisons(fixture(), { ...viewer, canRead: (key) => key === PROPERTY.object }, { ...data, deals: null }))
+      .toEqual({ restricted: true, groups: [], unavailable: true });
+  });
+
+  it('keeps known subject records without inventing a neighbourhood', async () => {
+    const result = await readComparisons(fixture(officeAds), viewer, { ...data, area: null, home: { ...flat, areaId: null } });
+    expect(result).toMatchObject({ located: false, subject: 3, records: 3 });
+  });
+
+  it('holds a repeated post attached to two different homes for correction', async () => {
+    const postUrl = { primaryLinkUrl: 'https://example.test/group/1' };
+    const result = await readComparisons(fixture([
+      quote('original-ad', flat.id, { postUrl }), quote('copy-ad', other.id, { postUrl }),
+    ]), viewer, data);
+    expect(result).toMatchObject({ records: 5, comparable: 0 });
+    expect(result?.groups[1].rows[0].exclusion).toContain('رابط');
   });
 
   it('uses only complete real pins and never manufactures a point from an area', () => {

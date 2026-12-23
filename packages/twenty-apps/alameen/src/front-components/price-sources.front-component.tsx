@@ -135,6 +135,9 @@ const filters = { all: 'الكل', included: 'عقارات مشابهة', exclud
 const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: string | null; sale: boolean }) => {
   const [filter, setFilter] = useState<keyof typeof filters>('all');
   const [selected, setSelected] = useState<string | null>(null);
+  if (result.unavailable) {
+    return <div data-testid="price-comparisons">المقارنة {restricted}. راجع الأسعار مع حد عنده صلاحية.</div>;
+  }
   const { records, distinct, subject, comparable, groups } = result;
   const visible = groups.map((group) => ({
     ...group,
@@ -145,8 +148,10 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
     <strong>{sale ? 'بيع' : 'إيجار شهري'} · {area} · السجلات المتاحة ليك</strong>
     {result.restricted && <div>بعض المصادر {restricted}. الأعداد دي جزئية.</div>}
     <div>عدد السجلات {records} · عقارات محددة {distinct} · سجلات العقار ده {subject}</div>
-    <strong>عقارات تانية مشابهة {comparable}</strong>
-    <div>{comparable < 3
+    {result.located && <strong>عقارات تانية مشابهة {comparable}</strong>}
+    <div>{!result.located ? 'محتاجين نحدد منطقة العقار عشان ندور على عقارات مشابهة.'
+      : result.restricted ? 'المقارنة ناقصة. راجع باقي المصادر مع حد عنده صلاحية قبل التقدير.'
+      : comparable < 3
       ? 'البيانات مش كفاية لتقدير السوق. تكرار إعلان نفس العقار مش دليل على سعر المنطقة. دور على عقود لعقارات تانية مشابهة.'
       : 'ده عدد العقارات المشابهة بس. المطلوب غير العقد، ولازم نراجع الصفقات قبل التقدير.'}</div>
     <div>بنعدّ كل عقار مرة واحدة لو النوع والتشطيب والمنطقة زي العرض وفرق المساحة في حدود ٢٥٪.</div>
@@ -159,7 +164,8 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
     <div style={{ maxHeight: '36vh', overflowY: 'auto' }} tabIndex={0} data-testid="comparison-list">
       {!visible.length && <div>مفيش سجلات في الاختيار ده.</div>}
       {visible.map(({ home, rows, key, included }) => {
-        const map = mapTarget(home, area);
+        const local = home || rows.some(({ record }) => record.kind === 'sighting' && record.item.areaId);
+        const map = mapTarget(home, local ? area : null);
         const open = selected === key;
         return <div key={key} style={section}>
           <button type="button" aria-expanded={open} style={{ ...button, maxWidth: '100%', overflowWrap: 'anywhere' }}
@@ -181,6 +187,9 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
         </div>;
       })}
     </div>
+    {result.canReviewDeals && <div>
+      صفقة في الدفتر من غير عقار؟ <a href="/objects/deals" target="_blank" rel="noopener noreferrer">راجع الصفقات واربطها ↗</a>
+    </div>}
     <div>لو الربط غلط، افتح السجل وعدّل «العقار» لو عندك صلاحية. اقفل التبويب وادوس «تحديث» هنا.</div>
   </div>;
 };
@@ -235,7 +244,7 @@ export const Summary = ({ data, reload, comparisons, loading, failed }: {
       {expanded && (
         <>
           {comparisons && <ComparisonPanel result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}
-          {comparisons === null && <div>البيانات مش كفاية. راجع ربط العرض بالعقار والمنطقة وصلاحية الوصول.</div>}
+          {comparisons === null && <div>المقارنة مش متاحة. راجع ربط العرض بالعقار وصلاحية قراءة الأسعار.</div>}
           <div>تاريخ العرض {date(listing.listedAt)}</div>
           <PriceHistory data={data} />
         </>

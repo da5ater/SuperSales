@@ -1,5 +1,6 @@
 import { DEAL, GROUP_POST, PROPERTY, SIGHTING } from 'src/ids';
 import { egpAmount } from 'src/jobs/api';
+import { safeUrl } from 'src/pricing/display';
 import {
   allowed, contractFields, homeFields, originalFields, quoteFields,
   type Api, type Contract, type Home, type Original, type Quote, type Sources,
@@ -44,9 +45,9 @@ const exclude = (subject: Home, home: Home | null, row: RecordRow, listingId: st
 
 export const readComparisons = async (api: Api, viewer: ViewerAccess, data: Sources) => {
   const { home, listing, area } = data;
-  if (!home?.areaId || !area) return null;
-  const homes = await allowed(viewer, PROPERTY.object, () =>
-    api.readWhereIn<Home>('properties', homeFields, 'areaId', [area.id]));
+  if (!home) return null;
+  const homes = area ? await allowed(viewer, PROPERTY.object, () =>
+    api.readWhereIn<Home>('properties', homeFields, 'areaId', [area.id])) : [];
   if (!homes) return null;
   const byId = new Map(homes.map((item) => [item.id, item]));
   byId.set(home.id, home);
@@ -54,11 +55,22 @@ export const readComparisons = async (api: Api, viewer: ViewerAccess, data: Sour
   const kind = `dealType: { eq: ${listing.dealType} }`;
   const [linked, partial, contracts] = await Promise.all([
     allowed(viewer, SIGHTING.object, () => api.readWhereIn<Quote>('sightings', quoteFields, 'propertyId', ids, kind)),
-    allowed(viewer, SIGHTING.object, () =>
-      api.readWhereIn<Quote>('sightings', quoteFields, 'areaId', [area.id], `${kind} propertyId: { is: NULL }`)),
+    area ? allowed(viewer, SIGHTING.object, () =>
+      api.readWhereIn<Quote>('sightings', quoteFields, 'areaId', [area.id], `${kind} propertyId: { is: NULL }`)) : [],
     allowed(viewer, DEAL.object, () => api.readWhereIn<Contract>('deals', contractFields, 'propertyId', ids, kind)),
   ]);
-  const quotes = [...(linked ?? []), ...(partial ?? [])];
+  if (!linked && !contracts && !data.deals && !partial?.length) {
+    return { restricted: true, groups: [], unavailable: true } as const;
+  }
+  const quotes = [...new Map([...(linked ?? []), ...(partial ?? [])].map((q) => [q.id, q])).values()];
+  const homesByPost = new Map<string, Set<string>>();
+  for (const q of quotes) {
+    const url = safeUrl(q.postUrl?.primaryLinkUrl);
+    if (!url || !q.propertyId) continue;
+    const properties = homesByPost.get(url) ?? new Set<string>();
+    properties.add(q.propertyId);
+    homesByPost.set(url, properties);
+  }
   const originals = await allowed(viewer, GROUP_POST.object, () =>
     api.readWhereIn<Original>('groupPosts', originalFields, 'sightingId', quotes.filter((q) => q.source === 'FACEBOOK_GROUP').map((q) => q.id)));
   const groups = new Map<string, Group>();
@@ -67,7 +79,10 @@ export const readComparisons = async (api: Api, viewer: ViewerAccess, data: Sour
     const property = propertyId ? byId.get(propertyId) ?? null : null;
     const key = property?.id ?? `${record.kind}:${id}`;
     const group: Group = groups.get(key) ?? { home: property, rows: [], included: false };
-    const exclusion = exclude(home, property, record, listing.id);
+    const url = record.kind === 'sighting' && safeUrl(record.item.postUrl?.primaryLinkUrl);
+    const exclusion = url && (homesByPost.get(url)?.size ?? 0) > 1
+      ? 'نفس رابط الإعلان مربوط بأكتر من عقار، راجع الربط'
+      : exclude(home, property, record, listing.id);
     group.rows.push({ record, exclusion });
     if (!exclusion) group.included = true;
     groups.set(key, group);
@@ -79,7 +94,10 @@ export const readComparisons = async (api: Api, viewer: ViewerAccess, data: Sour
   for (const item of deals.values()) add({ kind: 'deal', item });
   const all = [...groups.values()];
   return {
+    unavailable: false as const,
     groups: all,
+    canReviewDeals: contracts !== null,
+    located: Boolean(area),
     restricted: !linked || !partial || !contracts || !data.deals,
     records: quotes.length + deals.size,
     subject: groups.get(home.id)?.rows.length ?? 0,
