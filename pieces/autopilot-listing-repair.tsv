@@ -17,3 +17,4 @@
 2026-12-22T17:54:01Z	autopilot-listing-repair	fix	end	f2	cloud	codex	gpt-6.3-astra	
 2026-12-23T10:10:57Z	autopilot-listing-repair	fix	start	f3	cloud	codex	gpt-6.3-astra	Escape retains discarded numeric input when persisted value is empty
 2026-12-23T10:12:49Z	autopilot-listing-repair	fix	end	f3	cloud	codex	gpt-6.3-astra	5830ffa0 controlled host clears empty input in place. Regression 33095165 red, 4/4 host tests green. Installed verification by lead.
+2026-12-23T10:41:30Z	autopilot-listing-repair	verify	end	installed	cloud	codex	gpt-6.3-astra	5830ffa0 all 23 installed steps passed. Both Arabic accounts cancelled edits, saw a simulated save failure, saved floor ٠ and three rooms, reloaded, checked the video destination and cleared the floor. Test data returned to 13/16. Four renderer regression tests and independent review passed. Explicit empty strings now clear controlled text fields without losing focus.
