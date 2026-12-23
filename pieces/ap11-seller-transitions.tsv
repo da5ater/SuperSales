@@ -15,3 +15,4 @@
 2026-12-23T17:53:45Z	ap11-seller-transitions	verify	start	installed304	laptop	codex	gpt-6.3-astra	head=3db82c197729b1bbfb4884a3cf0c7fd3fd01f5ae 32 focused tests pass, TypeScript and lint clean. Manifest, installed probe and scope pending
 2026-12-23T19:45:12Z	ap11-seller-transitions	verify	end	installed304	laptop	codex	gpt-6.3-astra	failed head=3db82c197729b1bbfb4884a3cf0c7fd3fd01f5ae Superseded before live by baseline recovery. Include #302 and #303 for full installed run.
 2026-12-23T19:45:43Z	ap11-seller-transitions	base	start	seller-base-9da6632c	laptop	codex	gpt-6.3-astra	merge develop 9da6632c after 302 and 303
+2026-12-23T19:45:45Z	ap11-seller-transitions	base	end	seller-base-9da6632c	laptop	codex	gpt-6.3-astra	unchanged patch tree a3355d47 head=b901561ad6d5814a03f72babece897bea4fd09d9
