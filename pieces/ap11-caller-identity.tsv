@@ -15,3 +15,4 @@
 2026-12-23T16:52:41Z	ap11-caller-identity	verify	start	ci-live	laptop	codex	gpt-6.3-astra	scoped checks passed, pending independent installed operator head=e5fb3100533494217ba68d3e2b89e026f7c85f43
 2026-12-23T17:19:46Z	ap11-caller-identity	verify	end	ci-live	laptop	codex	gpt-6.3-astra	failed head=e5fb3100533494217ba68d3e2b89e026f7c85f43 390px Arabic caller root computed LTR on shared line and confirmation in English host, see probe-fourth.log
 2026-12-23T17:20:03Z	ap11-caller-identity	fix	start	ci-fix2	laptop	codex	gpt-6.3-astra	English host drops dir; verify focus and Arabic direction
+2026-12-23T17:20:59Z	ap11-caller-identity	review	start	ci-rtl-review	laptop	codex	gpt-6.3-astra	fresh head 4921f516
