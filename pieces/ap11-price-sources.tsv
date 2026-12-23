@@ -11,3 +11,4 @@
 2026-12-23T17:07:26Z	ap11-price-sources	verify	end	installed298	laptop	codex	gpt-6.3-astra	fail head=8e403b22145af6439826a04e136be5b4cd5b1afc listing-rent-and-papers stale field coordinates
 2026-12-23T17:07:57Z	ap11-price-sources	fix	start	rent1	laptop	codex	gpt-6.3-astra	listing side panel shifted before click
 2026-12-23T17:08:20Z	ap11-price-sources	review	start	rent-review1	laptop	codex	gpt-6.3-astra	
+2026-12-23T17:08:58Z	ap11-price-sources	fix	end	rent1	laptop	codex	gpt-6.3-astra	head=47b96149b718481829d9ef05417c8b0e7b3f612f
