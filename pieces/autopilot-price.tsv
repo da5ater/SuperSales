@@ -26,3 +26,4 @@
 2026-12-23T09:19:53Z	autopilot-price	ready	point		cloud	codex	gpt-6.3-astra	pr=286
 2026-12-23T14:02:09Z	autopilot-price	ready	point		cloud	codex	gpt-6.3-astra	pr=295
 2026-12-23T14:07:42Z	autopilot-price	merge	point		cloud	codex	gpt-6.3-astra	pr=295
+2026-12-23T14:08:15Z	autopilot-price	catchup	start		cloud	codex	gpt-6.3-astra	Merged through #295
