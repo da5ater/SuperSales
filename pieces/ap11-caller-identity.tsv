@@ -17,3 +17,4 @@
 2026-12-23T17:20:03Z	ap11-caller-identity	fix	start	ci-fix2	laptop	codex	gpt-6.3-astra	English host drops dir; verify focus and Arabic direction
 2026-12-23T17:20:59Z	ap11-caller-identity	review	start	ci-rtl-review	laptop	codex	gpt-6.3-astra	fresh head 4921f516
 2026-12-23T17:21:20Z	ap11-caller-identity	review	end	ci-rtl-review	laptop	codex	gpt-6.3-astra	pass head=4921f5164adb5e7d6a6454127f2110560c53f8bf
+2026-12-23T17:22:10Z	ap11-caller-identity	fix	end	ci-fix2	laptop	codex	gpt-6.3-astra	reviewed, 132 app and 26 import tests, type and lint passed, pending live
