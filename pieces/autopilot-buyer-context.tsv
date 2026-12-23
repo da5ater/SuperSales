@@ -21,3 +21,4 @@
 2026-12-23T10:55:20Z	autopilot-buyer-context	fix	end	f3	cloud	codex	gpt-6.3-astra	31f3bc66 remote div forwards style but omits dir. Regression red then 8/8 passed, lint clean. Lead owns installed recheck.
 2026-12-23T11:28:04Z	autopilot-buyer-context	verify	end	installed	cloud	codex	gpt-6.3-astra	31f3bc66 all six installed steps and the repeated Arabic walkthrough passed. The buyer panel stayed right-to-left in the English shell. Three outside matches were visible to the admin, none to the salesperson, and the outsider was denied. CI passed lint, typecheck, manifest and unit tests.
 2026-12-23T14:07:49Z	autopilot-buyer-context	merge	point		cloud	codex	gpt-6.3-astra	pr=295
+2026-12-23T14:08:37Z	autopilot-buyer-context	catchup	start		cloud	codex	gpt-6.3-astra	Merged through #295
