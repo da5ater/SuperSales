@@ -2,3 +2,4 @@
 2026-12-23T17:43:54Z	ap11-seller-transitions	intake	end	seller-intake	laptop	codex	gpt-6.3-astra	base has picker and follow-up but hides READY links
 2026-12-23T17:43:57Z	ap11-seller-transitions	design	start	seller-design	laptop	codex	gpt-6.3-astra	guarded transition in buyer panel
 2026-12-23T17:44:30Z	ap11-seller-transitions	decision	point		laptop	codex	gpt-6.3-astra	How to resolve a linked sale?|Use explicit clear and ready-with-clear controls alongside native picker, retain timeline and appointment|0
+2026-12-23T17:44:33Z	ap11-seller-transitions	design	end	seller-design	laptop	codex	gpt-6.3-astra	read-only design and snapshot guards
