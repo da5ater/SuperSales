@@ -61,3 +61,4 @@
 2026-12-23T21:59:50Z	ap11-limited-replies	build	start	grouped246-fix4	laptop	codex	gpt-6.3-astra	Preserve focus when cancelling gap amount editor with the same host constraints.
 2026-12-23T22:00:49Z	ap11-limited-replies	build	end	grouped246-fix4	laptop	codex	gpt-6.3-astra	Kept numeric Escape and Enter focus in place with readOnly. 162 focused + 32 verifier tests, type and lint clean.
 2026-12-23T22:00:52Z	ap11-limited-replies	review	start	grouped246-review5	laptop	codex	gpt-6.3-astra	Review final correction at b68f0c6014c51a16c9685806502290cdb169af15 against base and all dev.8 failures.
+2026-12-23T22:01:12Z	ap11-limited-replies	review	end	grouped246-review5	laptop	codex	gpt-6.3-astra	Independent reviewer passed b68f0c6014c51a16c9685806502290cdb169af15 vs 9cb994d9. Installed proof belongs to lead.
