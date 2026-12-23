@@ -13,28 +13,47 @@ type Listing = Named & {
   dealType: DealType;
   askingPrice: Money;
 };
-type Home = Named & { sizeM2: number | null; street: string | null; areaId: string | null };
+export type Home = Named & {
+  sizeM2: number | null;
+  street: string | null;
+  areaId: string | null;
+  propertyType: string | null;
+  finishing: string | null;
+  latitude: number | null;
+  longitude: number | null;
+};
 export type Quote = Named & {
+  propertyId: string | null;
+  areaId: string | null;
+  propertyType: string | null;
+  sizeM2: number | null;
+  locationPrecision: string | null;
   seenAt: string;
   source: string;
   priceUnit: PriceUnit;
   price: Money;
   postUrl: Link;
 };
-type Contract = Named & {
+export type Contract = Named & {
+  propertyId: string | null;
+  listingId: string | null;
   agreedAt: string | null;
   stage: string;
   soldPrice: Money;
   askingPrice: Money;
 };
-type Original = Named & { sightingId: string; postedAt: string | null; text: string | null };
+export type Original = Named & { sightingId: string; postedAt: string | null; text: string | null };
 type Promotion = Named & { postedAt: string | null; url: Link };
 
-type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn'>;
+export type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn'>;
+export const homeFields = 'id name sizeM2 street areaId propertyType finishing latitude longitude';
 const money = '{ amountMicros currencyCode }';
 
+export const quoteFields = `id name seenAt source priceUnit price ${money} postUrl { primaryLinkUrl } propertyId areaId propertyType sizeM2 locationPrecision`;
+export const contractFields = `id name agreedAt stage soldPrice ${money} askingPrice ${money} propertyId listingId`;
+export const originalFields = `id name sightingId text postedAt`;
 // null means restricted, [] means no links. A hidden field can deny a read even for a readable object.
-const allowed = async <T>(viewer: ViewerAccess, object: string, read: () => Promise<T[]>): Promise<T[] | null> => {
+export const allowed = async <T>(viewer: ViewerAccess, object: string, read: () => Promise<T[]>): Promise<T[] | null> => {
   if (!viewer.canRead(object)) return null;
   try {
     return await read();
@@ -50,18 +69,19 @@ export const readSources = async (api: Api, viewer: ViewerAccess, id: unknown) =
     api.readWhereIn<Listing>('listings', `id name propertyId status listedAt lastConfirmedAt dealType askingPrice ${money}`, 'id', [id])))?.[0];
   if (!listing) return null;
   const home = listing.propertyId ? (await allowed(viewer, PROPERTY.object, () =>
-    api.readWhereIn<Home>('properties', 'id name sizeM2 street areaId', 'id', [listing.propertyId!])))?.[0] : null;
-  const kind = `dealType: { eq: ${listing.dealType === 'SALE' ? 'SALE' : 'RENT'} }`;
+    api.readWhereIn<Home>('properties', homeFields, 'id', [listing.propertyId!])))?.[0] : null;
+  if (listing.dealType !== 'SALE' && listing.dealType !== 'RENT') return null;
+  const kind = `dealType: { eq: ${listing.dealType} }`;
   const [areas, quotes, deals, promotions] = await Promise.all([
     home?.areaId ? allowed(viewer, AREA.object, () => api.readWhereIn<Named>('areas', 'id name', 'id', [home.areaId!])) : [],
     home ? allowed(viewer, SIGHTING.object, () => api.readWhereIn<Quote>(
-      'sightings', `id name seenAt source priceUnit price ${money} postUrl { primaryLinkUrl }`, 'propertyId', [home.id], kind)) : [],
+      'sightings', quoteFields, 'propertyId', [home.id], kind)) : [],
     allowed(viewer, DEAL.object, () => api.readWhereIn<Contract>(
-      'deals', `id name agreedAt stage soldPrice ${money} askingPrice ${money}`, 'listingId', [listing.id], kind)),
+      'deals', contractFields, 'listingId', [listing.id], kind)),
     allowed(viewer, POST.object, () => api.readWhereIn<Promotion>('posts', 'id name postedAt url { primaryLinkUrl }', 'listingId', [listing.id])),
   ]);
   const originals = quotes?.length ? await allowed(viewer, GROUP_POST.object, () => api.readWhereIn<Original>(
-    'groupPosts', 'id name sightingId text postedAt', 'sightingId', quotes.map((quote) => quote.id))) : [];
+    'groupPosts', originalFields, 'sightingId', quotes.map((quote) => quote.id))) : [];
   return {
     listing, home: home ?? null, area: areas?.[0] ?? null,
     quotes: quotes?.sort((a, b) => b.seenAt.localeCompare(a.seenAt)) ?? null,
