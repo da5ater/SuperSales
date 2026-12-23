@@ -13,3 +13,4 @@
 2026-12-23T16:58:20Z	ap11-page-access	ready	point		laptop	codex	gpt-6.3-astra	pr=297 head=c2aed7717720b56280ff3a331d4f5557b8b1c80c
 2026-12-23T16:58:22Z	ap11-page-access	ci	start	ready297	laptop	codex	gpt-6.3-astra	
 2026-12-23T17:01:38Z	ap11-page-access	ci	end	ready297	laptop	codex	gpt-6.3-astra	pass head=c2aed7717720b56280ff3a331d4f5557b8b1c80c ready_for_review checks clean no review threads
+2026-12-23T17:01:48Z	ap11-page-access	merge	point		laptop	codex	gpt-6.3-astra	pr=297 head=c2aed7717720b56280ff3a331d4f5557b8b1c80c
