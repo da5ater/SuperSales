@@ -158,6 +158,7 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
     <div style={row}>
       {(Object.keys(filters) as (keyof typeof filters)[]).map((key) => (
         <button key={key} type="button" style={{ ...button, fontWeight: filter === key ? 700 : 400 }}
+          aria-label={filter === key ? `${filters[key]}، الاختيار الحالي` : filters[key]}
           aria-pressed={filter === key} onClick={() => setFilter(key)}>{filters[key]}</button>
       ))}
     </div>

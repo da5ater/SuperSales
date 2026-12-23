@@ -126,6 +126,41 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.getByRole('button', { name: /^Open/ }).waitFor();
     await openTab(page, firstTab, { shows: sidePanelField(page, showsField) });
   };
+  const checkComparisonFilters = async (page, panel) => {
+    const expectSelection = async (selected) => {
+      for (const label of ['الكل', 'عقارات مشابهة', 'سجلات مستبعدة']) {
+        const name = label === selected ? `${label}، الاختيار الحالي` : label;
+        await panel.getByRole('button', { name, exact: true }).waitFor();
+      }
+    };
+    await expectSelection('الكل');
+    const similar = panel.getByText('عقارات مشابهة', { exact: true });
+    await similar.dblclick();
+    await expectSelection('عقارات مشابهة');
+    const list = panel.getByTestId('comparison-list');
+    await list.getByText('مفيش سجلات في الاختيار ده.', { exact: true }).waitFor();
+    await similar.press('Tab');
+    await page.keyboard.press('Space');
+    await expectSelection('سجلات مستبعدة');
+    const subject = list.getByRole('button', { name: /شقة ١٢٠ متر - وسط البلد/ });
+    await subject.press('Enter');
+    const link = list.locator('a[href$="/object/sighting/a1a00000-0000-4000-8000-000004000001"]');
+    const [record] = await Promise.all([page.waitForEvent('popup'), link.press('Enter')]);
+    try {
+      await record.waitForURL(/\/object\/sighting\/a1a00000-0000-4000-8000-000004000001/);
+      await record.locator('[id^="fields-"][id$="-price"]').first().waitFor();
+    } finally {
+      await record.close();
+    }
+    await page.bringToFront();
+    await expectSelection('سجلات مستبعدة');
+    if (await subject.getAttribute('aria-expanded') !== 'true' || !(await link.evaluate((el) => el === document.activeElement))) {
+      throw new Error('lost the expanded comparison or keyboard focus after returning from its source');
+    }
+    await subject.press('Enter');
+    await panel.getByText('الكل', { exact: true }).press('Enter');
+    await expectSelection('الكل');
+  };
   let propertyUrl;
   let propertyId;
   const openFourProofsView = async (page) => {
@@ -193,6 +228,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (await page.locator('[id^="fields-"][id$="-askingGapPercent"]:visible').count()) {
           throw new Error('the owner call shows a gap from the subject’s own prices');
         }
+        await checkComparisonFilters(page, comparisons);
         const quoteById = (id) => history.locator(':scope > div').filter({ has: page.locator(`a[href$="/object/sighting/${id}"]`) });
         const office = quoteById('a1a00000-0000-4000-8000-000004000002');
         const facebook = quoteById('a1a00000-0000-4000-8000-000004000001');
