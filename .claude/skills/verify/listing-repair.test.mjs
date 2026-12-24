@@ -53,7 +53,13 @@ async function openReview(t, replies, expand = true) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
-    listenToObject: ({ objectNames, onEvent }) => { if (objectNames.includes('call')) window.onCall = onEvent; return () => {}; }, apiUrl: () => '',
+    listenToObject: ({ objectNames, onEvent, onConnected }) => {
+      if (objectNames.includes('call')) {
+        window.onCall = onEvent;
+        window.reconnect = onConnected;
+      }
+      return () => {};
+    }, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
@@ -371,4 +377,32 @@ test('a new reply closes the old snooze choices and both views show the same rem
   assert.match(document.querySelector(row).textContent, /after/);
   assert.equal(button('ساعة'), undefined);
   assert.deepEqual(calls.map(([path]) => path), ['/decisions', '/decisions']);
+});
+
+test('a second snooze and reconnect reconcile without reloading the page or replacing a live listing draft', async (t) => {
+  const reminder = { ...queue('متابعة').items[0], key: 'crm.followUp.due.one', type: 'followUp.due', module: 'crm',
+    version: 'reply', open: { subject: 'person', id: 'one' }, responseLine: 'رد العميل' };
+  const revived = { items: [reminder, ...queue('13/16').items], total: 2 };
+  const deferred = { ...queue('13/16'), history: [{ key: reminder.key, line: 'متابعة', note: 'طلب وقت تاني', at: new Date().toISOString() }] };
+  const slow = Promise.withResolvers();
+  const { act, window, document, calls, edit, click } = await openReview(t, [queue('13/16'), checked(), slow.promise, deferred, revived]);
+  const input = await edit('floor', '٣');
+  const row = () => document.querySelector('[data-testid="decision-crm.followUp.due.one"]');
+  const settle = async (fire) => act(async () => { fire(); await new Promise(resolve => setTimeout(resolve, 1350)); });
+  await settle(() => window.onCall({ objectNameSingular: 'call', action: 'CREATED' }));
+  await settle(() => {
+    for (let i = 0; i < 10; i++) window.onCall({ objectNameSingular: 'decisionMark', action: 'UPDATED' });
+  });
+  assert.equal(calls.filter(([path]) => path === '/decisions').length, 2);
+  await act(async () => slow.resolve(revived));
+  assert.ok(row());
+  await settle(() => {});
+  assert.equal(row(), null);
+  await click('سجل التذكيرات');
+  assert.match(document.body.textContent, /طلب وقت تاني/);
+  await settle(() => window.reconnect());
+  assert.ok(row());
+  assert.equal(document.querySelector('[data-testid="repair-floor"]'), input);
+  assert.equal(input.value, '٣');
+  assert.equal(calls.filter(([path]) => path === '/decisions').length, 4);
 });

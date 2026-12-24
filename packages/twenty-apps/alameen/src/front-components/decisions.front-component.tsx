@@ -149,11 +149,11 @@ const Decisions = () => {
 
   const load = useCallback(async () => {
     const request = ++latestLoad.current;
-    setLoadFailed(false);
     try {
       const next = await callRoute<Queue>('/decisions', {});
       if (!Array.isArray(next?.items)) throw new Error('Missing decision list');
       if (request === latestLoad.current) {
+        setLoadFailed(false);
         setAt(new Date());
         setQueue((previous) => {
           const retained = previous?.items.filter((item) => edits.current.has(item.key) && !next.items.some((row) => row.key === item.key)) ?? [];
@@ -166,16 +166,31 @@ const Decisions = () => {
   }, []);
 
   useEffect(() => {
-    void load();
+    let stopped = false;
+    let reading = false;
+    let dirty = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Events during a slow read need one trailing read. Never let a sustained
+    // stream start overlapping requests that keep invalidating one another.
     const refresh = () => {
-      timer ??= setTimeout(() => { timer = undefined; void load(); }, 1200);
+      if (stopped) return;
+      dirty = true;
+      if (!reading && !timer) timer = setTimeout(read, 1200);
     };
+    const read = async () => {
+      timer = undefined;
+      dirty = false;
+      reading = true;
+      await load();
+      reading = false;
+      if (dirty) refresh();
+    };
+    void read();
     const stop = listenToObject({
       url: apiUrl() + '/metadata', authorization: accessToken, refresh: refreshAccessToken,
-      objectNames: ['call', 'decisionMark', 'listingQuestion'], onEvent: refresh, onConnected: () => {},
+      objectNames: ['call', 'decisionMark', 'listingQuestion'], onEvent: refresh, onConnected: refresh,
     });
-    return () => { stop(); clearTimeout(timer); };
+    return () => { stopped = true; stop(); clearTimeout(timer); };
   }, [load]);
 
   const onAct = async (entry: QueueEntry, action: 'approve' | 'skip' | 'snooze' | 'correct', until?: Date, reason?: string) => {
@@ -225,7 +240,7 @@ const Decisions = () => {
       ))}
       {loadFailed && <div role="alert" style={styles.late}>
         {queue ? 'مقدرتش أحدّث القرارات. دي آخر نسخة.' : 'مقدرتش أحمّل القرارات.'}{' '}
-        <button type="button" style={styles.button} onClick={() => void load()}>حاول تاني</button>
+        <button type="button" style={styles.button} onClick={() => { if (!queue) setLoadFailed(false); void load(); }}>حاول تاني</button>
       </div>}
       {!loadFailed && queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
       {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>مفيش قرارات دلوقتي</span> : null}

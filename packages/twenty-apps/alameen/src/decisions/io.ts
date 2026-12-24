@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { correction, isReminder, reasons, receipt, type Receipt } from 'src/decisions/reminders';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type Api, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
@@ -98,7 +100,7 @@ const claimReminder = async (api: Api, key: string, answer: Answer, now: Date, l
     source: answer.version, at: now.toISOString(), pending: answer.action === 'approve',
     note: snooze ? answer.reason! : answer.action === 'correct' ? correction : answer.action === 'approve' ? 'طلب تسجيل متابعة' : 'تخطي',
   };
-  const data = { action: snooze ? 'SNOOZED' : 'SKIPPED', until: snooze ? new Date(answer.until).toISOString() : null, version: JSON.stringify(log) };
+  const data = { action: snooze ? 'SNOOZED' : 'SKIPPED', until: snooze ? new Date(answer.until).toISOString() : null, version: JSON.stringify({ ...log, writeId: randomUUID() }) };
   if (!old) {
     try {
       await api.createMany('DecisionMark', 'DecisionMarks', [{ id, name: key, ...data }]);
@@ -109,7 +111,11 @@ const claimReminder = async (api: Api, key: string, answer: Answer, now: Date, l
     }
   }
   if (old.deletedAt) await api.gql('mutation($id: UUID!) { restoreDecisionMarks(filter: { id: { eq: $id } }) { id } }', { id });
-  const guard = [old.deletedAt ? '' : sameUpdate(old.updatedAt), textRevision('version', old.version)].join(' ');
+  // Twenty reuses the mutation filter for the event's after-image. The fresh
+  // writeId matches only this write after it lands, even for identical answers
+  // in one millisecond. Before the write only the prior revision can match.
+  const before = [old.deletedAt ? '' : sameUpdate(old.updatedAt), textRevision('version', old.version)].join(' ');
+  const guard = `or: [{ ${before} }, { ${textRevision('version', data.version)} }]`;
   return (await api.updateByValueIds('DecisionMark', 'DecisionMarks', [{ id, value: data }], (value) => value, guard)).length ? { ok: true } : conflict;
 };
 

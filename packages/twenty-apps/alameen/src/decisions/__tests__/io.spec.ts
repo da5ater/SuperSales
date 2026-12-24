@@ -181,6 +181,27 @@ describe('shared reminders', () => {
     expect((await act(api, [crm], viewer, key, { action: 'approve', version: 'v1' }, NOW)).ok).toBe(true);
   });
 
+  it('keeps a second snooze selectable for the event read without accepting another writer’s revision', async () => {
+    const { api, crm } = setup();
+    const prior = JSON.stringify({ source: 'before-reply', note: 'مستني رد العميل', at: NOW.toISOString() });
+    const old = { name: key, version: prior, updatedAt: NOW.toISOString(), action: 'SNOOZED', until: '2026-12-11T12:00:00Z' };
+    vi.mocked(api.readWhereIn).mockResolvedValue([old] as never);
+    const answer = { action: 'snooze' as const, version: 'v1', until: '2026-12-12T12:00:00Z', reason: 'طلب وقت تاني' };
+    await Promise.all([act(api, [crm], ALL, key, answer, NOW), act(api, [crm], ALL, key, answer, NOW)]);
+    const writes = vi.mocked(api.updateByValueIds).mock.calls.map(([, , changes, , guard]) => ({
+      guard, version: (changes[0].value as { version: string }).version,
+    }));
+    expect(writes).toHaveLength(2);
+    expect(writes[0].version).not.toBe(writes[1].version);
+    for (const write of writes) {
+      expect(write.guard).toContain('updatedAt: { gte: "' + old.updatedAt + '" }');
+      expect(write.guard).toContain('version: { eq: ' + JSON.stringify(prior) + ' }');
+      expect(write.guard).toMatch(/^or: /);
+      expect(write.guard).toContain('}, { version: { eq: ' + JSON.stringify(write.version) + ' } }');
+      expect(write.guard).not.toContain(JSON.stringify(writes.find((other) => other !== write)!.version));
+    }
+  });
+
   it('refuses a competing create or stale update before the second person can log a call', async () => {
     const { api, spec, crm } = setup();
     vi.mocked(api.createMany).mockRejectedValueOnce(new Error('A duplicate entry was detected'));
