@@ -434,11 +434,14 @@ export const POST = objectIds('post', [
   'stats',
 ]);
 
+export const FACEBOOK_CONSENT = objectIds('facebookConsent', [...DEFAULT, 'sealedConsent']);
+
 export const PAGE_COMMENT = objectIds('pageComment', [
   ...DEFAULT,
   'pageKey',
   'postKey',
   'commentKey',
+  'authorName',
   'replyState',
   'commentText',
   'occurredAt',
@@ -796,6 +799,7 @@ export const LOGIC_FUNCTION_CONNECTIONS = {
   status: uid('logicFunction.connections'),
   pageComments: uid('logicFunction.pageComments'),
   pageCommentsVerify: uid('logicFunction.pageCommentsVerify'),
+  facebookReturn: uid('logicFunction.facebookReturn'),
   pageFeed: uid('logicFunction.connectionsPageFeed'),
   aiConnect: uid('logicFunction.connectionsAi'),
 };
@@ -825,6 +829,7 @@ export const APP_OBJECTS = {
   media: MEDIA,
   post: POST,
   pageComment: PAGE_COMMENT,
+  facebookConsent: FACEBOOK_CONSENT,
   postStat: POST_STAT,
   listingQuestion: LISTING_QUESTION,
   mediaSend: MEDIA_SEND,

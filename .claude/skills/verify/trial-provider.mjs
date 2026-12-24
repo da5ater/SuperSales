@@ -4,7 +4,7 @@ const nonce = () => randomBytes(16).toString('hex');
 const scopes = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement'];
 
 // A local consent authority and a nested destination. No forwarding or external client.
-export const trialProvider = (page, app, pageToken) => {
+export const trialProvider = (page, app, pageToken, readToken) => {
   const challenges = new Map();
   const sessions = new Map();
   const parents = new Map();
@@ -13,7 +13,7 @@ export const trialProvider = (page, app, pageToken) => {
   const active = (session) => !!session && !session.revoked && !access.revoked && session.expires > Date.now();
   const signedIn = (auth) => {
     const session = sessions.get(auth);
-    return session?.account === 'page' && active(session);
+    return session?.account === 'page' && session.reply && active(session);
   };
   const handle = (req, res, url, body, send) => {
     const path = url.pathname;
@@ -51,7 +51,7 @@ export const trialProvider = (page, app, pageToken) => {
             challenge.caller !== caller || challenge.account !== account) return send(200, {});
         challenges.delete(data.challenge);
         const session = 'trial-' + nonce();
-        sessions.set('Bearer ' + session, { application, account, browser: challenge.browser, expires: Date.now() + access.expiresIn * 86400000 });
+        sessions.set('Bearer ' + session, { application, account, reply: account === 'page', browser: challenge.browser, expires: Date.now() + access.expiresIn * 86400000 });
         return send(200, { session, appFeed: access.appFeed });
       }
       const session = sessions.get(auth);
@@ -67,10 +67,12 @@ export const trialProvider = (page, app, pageToken) => {
     }
     const [, , id, edge] = path.split('/');
     const parent = parents.get(id);
-    if (!parent || auth !== 'Bearer ' + pageToken || !access.appFeed || access.revoked || !access.moderate || !access.engagement) return send(403, {});
+    const canRead = auth === 'Bearer ' + pageToken || (req.method === 'GET' && auth === 'Bearer ' + readToken);
+    if (!parent || !canRead || !access.appFeed || access.revoked) return send(403, {});
     if (!edge) return send(200, { ...parent, replies: undefined });
     if (edge !== 'comments') return send(404, {});
     if (req.method === 'GET') return send(200, { data: parent.replies, complete: true });
+    if (req.method !== 'POST' || !access.moderate || !access.engagement) return send(403, {});
     access.posts++;
     const form = new URLSearchParams(body);
     if (parent.replies.length || !parent.can_comment || parent.takeover || parent.paused || parent.optedOut) return send(409, {});
@@ -81,6 +83,11 @@ export const trialProvider = (page, app, pageToken) => {
     if (parent.loseAck) return res.destroy();
     return send(200, reply);
   };
-  return { handle, signedIn, parents, delivered, access, forgetSessions: () => sessions.clear(),
+  const registerPage = (authorization, application, reply) => {
+    const session = { account: 'page', application, reply, expires: Date.now() + access.expiresIn * 86400000 };
+    sessions.set(authorization, session);
+    return () => active(session) && sessions.has(authorization);
+  };
+  return { handle, registerPage, signedIn, parents, delivered, access, forgetSessions: () => sessions.clear(),
     expire: () => { for (const session of sessions.values()) session.expires = Date.now() - 1; } };
 };

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
+import { type FacebookSetup } from 'src/connections/facebook-consent';
+import { FacebookConnect } from 'src/front-components/facebook-connect';
 import { type Health } from 'src/connections/trial';
 import { TrialSession } from 'src/front-components/trial-session';
 import { callRoute } from 'src/front-components/app-route';
@@ -9,10 +11,6 @@ import { readSerializedValue } from 'src/front-components/serialized-value';
 import { type AccountKey, type Connection, type ConnectionState } from 'src/connections/connections';
 import { type PageFeed } from 'src/connections/page-feed';
 import { CONNECTIONS_FRONT_COMPONENT } from 'src/ids';
-
-// الاتصالات (#148): one card per outside account, each with its state, checked live when the page opens and on
-// اتأكد تاني. The AI card connects from here: the key is pasted once, tried, then saved. Meta's sign-in and the
-// Vivia session come in the next steps; until then their cards say so.
 
 type Status = { now: string; canConnect: boolean; accounts: Connection[]; trial?: Health[] };
 type AiForm = { baseUrl: string; apiKey: string; model: string };
@@ -46,7 +44,7 @@ const chipText = (connection: Connection) =>
 const styles = {
   root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxSizing: 'border-box', width: '100%' },
   cards: { display: 'flex', gap: 10, flexWrap: 'wrap' },
-  card: { display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 260px', maxWidth: 420, padding: 10, borderRadius: 8, border: '1px solid #e5e5e5', background: '#fff', textAlign: 'right' },
+  card: { display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 260px', minWidth: 0, maxWidth: 420, overflowWrap: 'anywhere', padding: 10, borderRadius: 8, border: '1px solid #e5e5e5', background: '#fff', textAlign: 'right' },
   head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   title: { fontWeight: 600, fontSize: 14 },
   chip: { fontSize: 12, padding: '1px 8px', borderRadius: 10, fontWeight: 600 },
@@ -63,24 +61,39 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 const Connections = () => {
   const [status, setStatus] = useState<Status | null>(null);
   const [feed, setFeed] = useState<PageFeed | null>(null);
+  const [setup, setSetup] = useState<FacebookSetup | null>(null);
   const [checking, setChecking] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [form, setForm] = useState<AiForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const latestLoad = useRef(0);
+  const latestFeed = useRef(0);
   const subscribing = useRef(false);
   // The AI card's state from a save. Twenty serves the old variables for about 10 s after it, so a check in that
   // window would still read the old key; the saved state stands until then.
   const saved = useRef<{ at: number; account: Connection } | null>(null);
 
-  const checkFeed = useCallback(async (body: Record<string, unknown>, loadId: number) => {
-    try {
-      const result = await callRoute<PageFeed>('/connections/page-feed', body);
-      if (loadId === latestLoad.current) setFeed(result);
-    } catch {
-      if (loadId === latestLoad.current) setFeed({ state: 'reconnect', retryOnly: true, detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' });
+  const checkFeed = useCallback(async (body: Record<string, unknown>, loadId: number, refreshTrial = false) => {
+    const request = ++latestFeed.current;
+    const result = await callRoute<PageFeed>('/connections/page-feed', body)
+      .catch((): PageFeed => ({ state: 'reconnect', retryOnly: true, detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' }));
+    if (loadId !== latestLoad.current || request !== latestFeed.current) return;
+    if (refreshTrial) {
+      const page = await callRoute<{ health?: Health[] }>('/connections/page-feed', { action: 'health' })
+        .then(({ health }) => health?.find((item) => item.account === 'page'))
+        .catch(() => undefined);
+      if (loadId !== latestLoad.current || request !== latestFeed.current) return;
+      setStatus((current) => current && {
+        ...current,
+        trial: current.trial?.map((item) => item.account === 'page' ? page ?? {
+          account: 'page', managed: true, lastAlive: null, warning: 'تعذّر الفحص، اتأكد تاني من الاتصالات',
+        } : item),
+      });
     }
+    setFeed(result);
   }, []);
+
+  const refreshFeed = useCallback(() => checkFeed({}, latestLoad.current, setup?.mode === 'local'), [checkFeed, setup]);
 
   const load = useCallback(async () => {
     const loadId = ++latestLoad.current;
@@ -90,7 +103,14 @@ const Connections = () => {
     try {
       const answer = await callRoute<Status>('/connections', {});
       if (loadId !== latestLoad.current) return;
-      if (answer.canConnect) await checkFeed({}, loadId);
+      if (answer.canConnect) {
+        const [nextSetup] = await Promise.all([
+          callRoute<FacebookSetup>('/connections/page-feed', { action: 'facebook-setup' })
+            .catch(() => ({ mode: 'missing' as const, message: 'مقدرتش أراجع إعدادات فيسبوك. اضغط «اتأكد تاني».' })),
+          checkFeed({}, loadId),
+        ]);
+        if (loadId === latestLoad.current) setSetup(nextSetup.mode ? nextSetup : null);
+      }
       if (loadId !== latestLoad.current) return;
       const fresh = saved.current && (saved.current !== savedAtStart || Date.now() - saved.current.at < SAVED_STANDS_MS) ? saved.current.account : null;
       setStatus(fresh ? { ...answer, accounts: answer.accounts.map((account) => (account.account === fresh.account ? fresh : account)) } : answer);
@@ -150,53 +170,58 @@ const Connections = () => {
   );
 
   const action = (connection: Connection) => {
-    if (connection.account === 'meta' && status?.canConnect && feed) {
+    if (connection.account === 'meta' && status?.canConnect && setup) {
       return (
         <div data-testid="connection-feed" style={{ ...styles.field, borderTop: '1px solid #e5e5e5', paddingTop: 8, gap: 6 }}>
           <strong>تعليقات الصفحة</strong>
-          {'detail' in feed ? (
-            <>
-              <bdi style={{ overflowWrap: 'anywhere' }}>{feed.detail}</bdi>
-              {!feed.retryOnly && (
-                <span style={styles.muted}>
-                  من الإعدادات ← التطبيقات ← عقارات الأمين، راجع إعدادات التعليقات وجدّد <bdi>FB_COMMENTS_USER_TOKEN</bdi> لو الصلاحيات اتغيّرت، واضغط «اتأكد تاني».
-                </span>
-              )}
-            </>
-          ) : (
-            <>
-              <span>الصفحة <bdi>{feed.pageId}</bdi> · التطبيق <bdi>{feed.appId}</bdi></span>
-              {feed.state === 'available' ? (
-                <button
-                  type="button"
-                  style={styles.primary}
-                  data-testid="connections-feed-subscribe"
-                  disabled={checking}
-                  onClick={async () => {
-                    if (subscribing.current) return;
-                    subscribing.current = true;
-                    setChecking(true);
-                    const loadId = ++latestLoad.current;
-                    await checkFeed({ action: 'subscribe', pageId: feed.pageId, appId: feed.appId }, loadId);
-                    subscribing.current = false;
-                    if (loadId === latestLoad.current) setChecking(false);
-                  }}
-                >
-                  اشترك في تحديثات الصفحة
-                </button>
-              ) : (
-                <strong data-testid="connections-feed-confirmed">فيسبوك أكّد الاشتراك</strong>
-              )}
-              <span>لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.</span>
-              {feed.replyMissing.length > 0 && (
-                <span style={{ overflowWrap: 'anywhere' }}>
-                  ناقص للرد العلني: <bdi>{feed.replyMissing.join('، ')}</bdi>.
-                  {feed.replyMissing.includes('MODERATE') && ' اطلب من مسؤول الصفحة صلاحية الإشراف على التعليقات.'}
-                  {feed.replyMissing.includes('pages_manage_engagement') && ' فعّل صلاحية الرد للتطبيق في فيسبوك.'}
-                </span>
-              )}
-            </>
-          )}
+          <FacebookConnect setup={setup} refresh={refreshFeed} key={setup.mode === 'missing' ? 'missing' : setup.mode + setup.pageId}>
+            {!feed ? null : 'detail' in feed ? (
+              <>
+                <bdi style={{ overflowWrap: 'anywhere' }}>{feed.detail}</bdi>
+                {!feed.retryOnly && (
+                  <span style={styles.muted}>
+                    لو الصلاحيات اتغيّرت، وصّل الصفحة تاني ووافق على قراءة التعليقات، واضغط «اتأكد تاني».
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <span>الصفحة <bdi>{feed.pageId}</bdi> · التطبيق <bdi>{feed.appId}</bdi></span>
+                {feed.state === 'available' ? (
+                  <button
+                    type="button"
+                    style={styles.primary}
+                    data-testid="connections-feed-subscribe"
+                    disabled={checking}
+                    onClick={async () => {
+                      if (subscribing.current) return;
+                      subscribing.current = true;
+                      setChecking(true);
+                      const loadId = ++latestLoad.current;
+                      await checkFeed({ action: 'subscribe', pageId: feed.pageId, appId: feed.appId }, loadId, setup.mode === 'local');
+                      subscribing.current = false;
+                      if (loadId === latestLoad.current) setChecking(false);
+                    }}
+                  >
+                    اشترك في تحديثات الصفحة
+                  </button>
+                ) : (
+                  <strong data-testid="connections-feed-confirmed">فيسبوك أكّد الاشتراك</strong>
+                )}
+                {setup.mode === 'local' ? <span>التجربة محلية فقط. مفيش ردود بتتبعت لفيسبوك.</span> :
+                <span>لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.</span>}
+                {feed.replyMissing.length > 0 && (
+                  <span style={{ overflowWrap: 'anywhere' }}>
+                    ناقص للرد العلني: <bdi>{feed.replyMissing.join('، ')}</bdi>.
+                    {setup.mode === 'local' ? ' جرّب توصيل الصفحة تاني واختار «موافق مع الرد المحلي».' : <>
+                    {feed.replyMissing.includes('MODERATE') && ' اطلب من مسؤول الصفحة صلاحية الإشراف على التعليقات.'}
+                    {feed.replyMissing.includes('pages_manage_engagement') && ' فعّل صلاحية الرد للتطبيق في فيسبوك.'}
+                    </>}
+                  </span>
+                )}
+              </>
+            )}
+          </FacebookConnect>
         </div>
       );
     }
@@ -260,8 +285,11 @@ const Connections = () => {
               </span>
             ) : null}
             {action(connection)}
-            {status?.trial?.filter(({ account }) => connection.account === (account === 'page' ? 'meta' : 'vivia')).map((item) =>
-              <TrialSession key={item.account} account={item.account} health={item} />)}
+            {status?.canConnect && status.trial?.filter(({ account }) => connection.account === (account === 'page' ? 'meta' : 'vivia')).map((item) =>
+              <div key={item.account} style={{ ...styles.field, borderTop: '1px dashed #9ca3af', paddingTop: 8 }}>
+                <strong>تجربة محلية فقط</strong>
+                <TrialSession account={item.account} health={item} />
+              </div>)}
           </div>
         ))}
       </div>

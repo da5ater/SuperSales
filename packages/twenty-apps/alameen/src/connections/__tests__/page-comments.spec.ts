@@ -57,6 +57,19 @@ describe('Page feed receipt', () => {
     expect(parse(change({ message: ' بكام؟ ' }))[0].commentText).toBe(' بكام؟ ');
   });
 
+  it('keeps only the display name until the comment changes', async () => {
+    const { deliver, rows } = storage();
+    const named = change({ from: { id: '987', name: ' سارة ' } });
+    expect(parse(change(), named)).toMatchObject([{ authorName: 'سارة' }]);
+    await deliver(change());
+    await deliver(named);
+    await deliver(named);
+    expect([...rows.values()]).toMatchObject([{ authorName: 'سارة' }]);
+    await deliver(edit);
+    expect([...rows.values()]).toMatchObject([{ authorName: null }]);
+    expect(parse(change({ from: { id: '987', name: 12 } }))[0]).not.toHaveProperty('authorName');
+  });
+
   it('drops unrelated changes, unknown authors, self replies and malformed identities before checking access', async () => {
     const check = vi.fn(subscribed);
     const { api, rows } = storage();

@@ -23,11 +23,11 @@
 - `connections-seat`: the salesperson (`agent`) gets canConnect false with three accounts; their connect answers 'التوصيل لصاحب الحساب بس' with no call to the provider. Needs the seeded seats (`ALAMEEN_TEST_LOGINS=1`, set by up.sh).
 - `cleanup-connections`: all connection variables back (secrets empty), the stand-in closed.
 
-`--only sign-in,connections-cards,connections-meta-expiring,connections-page-feed,connections-page-comments,connections-recovery,connections-reply-once,connections-ai-connect,connections-seat,cleanup-connections`.
+`--only sign-in,connections-cards,connections-meta-expiring,connections-page-feed,connections-page-comments,connections-recovery,connections-facebook,connections-reply-once,connections-ai-connect,connections-seat,cleanup-connections`.
 
 ## #235 · Page feed only
 
-In Settings → Applications → عقارات الأمين use the office's existing `FB_PAGE_ID`, the Meta app ID in `FB_COMMENTS_APP_ID` and a user token from that app in the encrypted `FB_COMMENTS_USER_TOKEN`. Leave `FB_GRAPH_URL` empty outside local tests. Changing the Page ID also changes the publishing destination. On الاتصالات check the Page and app numbers before choosing اشترك في تحديثات الصفحة. To reconnect, renew the user grant in Facebook, replace the secret in Settings and press اتأكد تاني.
+See [Facebook Page comments](../../../../packages/twenty-apps/alameen/README.md#facebook-page-comments) for deployment and recovery. `connections-facebook` inspects the configured official link without opening it, then uses the loopback dialog for managed Page choice, denial, interruption, cancellation, wrong Page, duplicate completion, restricted access, workspace isolation, expiry and reconnect. Run it with sign-in and cleanup-connections.
 
 The Graph v26.0 stand-in exercises `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content` and Page management access. The Page token is fetched for this Page only. The card reports missing `pages_manage_engagement` or moderation separately. No public reply endpoint is called. A readback of the app's `feed` subscription cannot prove callback setup, app review or access to a non-role user's comment. Verify those with an authorized real Page pilot after the receiving webhook lands. Real grants, endpoint and task behavior remain unverified.
 
@@ -37,12 +37,16 @@ The callback URL ends in `/s/page-comments`. In the application settings, `FB_CO
 
 A new comment requires a signed Page feed notification and a confirmed subscription. A signed edit or removal on the selected Page clears the stored text even when the grant check is offline. A replay cannot reopen the record. Listing matching, checking the latest text on Facebook, showing the result in اليوم and replying are outside this step. Local fixtures do not prove delivery or permissions on a real Page.
 
+With a subscribed Page and the trial disabled, open a matched question in اليوم and choose راجع الرد المقترح. Check the parent comment, the price against the published post and the no-send notice. هرد بنفسي records a manual takeover. Reload and review the same question to confirm it stayed manual. The configured check uses the loopback Graph stand-in, revokes access, changes the asking price and confirms neither a stale takeover nor a delivery succeeds.
+
 ## Trial sign-in and Page reply review
 
 Use the verifier's disposable workspace. The trial requires TEST_CONNECTION_ORIGIN and FB_GRAPH_URL to match the same numeric HTTP loopback origin. The native window fixture uses ALAMEEN_TRIAL_ORIGIN for that origin. Leave the trial disabled elsewhere. The local authority issues short-lived, single-use consent challenges. Only the administrator can exchange them. The Vivia session and Page user grant are secret application variables. No password is collected.
 
-Run the existing Page steps first. Then run `connections-recovery` and `connections-reply-once` before `connections-ai-connect` in the same process. Cleanup clears disposable secrets and restores the previous non-secret variables.
+Run the existing Page steps first. Then run `connections-recovery`, `connections-facebook` and `connections-reply-once` before `connections-ai-connect` in the same process. Cleanup clears disposable secrets and restores the previous non-secret variables.
 
-On اليوم, open راجع الرد التجريبي. The approved price format is a separate caption line such as «السعر المعلن: 1500000 جنيه» matching the current EGP asking price. A different or absent price stays private. The preview is tied to the displayed mapping, parent and current listing. The test button cannot send outside the local stand-in. Pending or uncertain receipts stay locked until a matching reply is visible. Expiry, revoked access and stopping Vivia prevent a new delivery.
+In the local dialog, موافق grants read access. The operator can prepare a draft. Choosing موافق مع الرد المحلي also permits a test reply after review. Official sign-in requests only the read and subscription permissions.
+
+On اليوم, open راجع الرد التجريبي. Check the question, author, time, post, listing and parent. Select اعتمد المسودة and press Escape or إلغاء الاعتماد to withdraw approval. To deliver to the local stand-in, approve again and select جرّب الرد محليًا. The approved price format is a separate caption line such as «السعر المعلن: 1500000 جنيه» matching the current EGP asking price. A different or absent price stays private. The preview is tied to the displayed mapping, parent and current listing. The test button cannot send outside the local stand-in. Pending or uncertain receipts stay locked until a matching reply is visible. Expiry, revoked access and stopping Vivia prevent a new delivery.
 
 The 06:17 worker-local job checks trial sessions. Today rechecks them for current recovery actions. No paid AI check is scheduled. A trial receipt does not establish a live Page grant or a real public reply.

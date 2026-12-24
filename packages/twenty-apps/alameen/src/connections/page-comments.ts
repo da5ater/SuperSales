@@ -1,4 +1,5 @@
 import { pageFeed } from 'src/connections/page-feed';
+import { textRevision } from 'src/vivia/update-guards';
 import { uid } from 'src/ids';
 import { type createApi, createOnce, WITH_DELETED } from 'src/jobs/api';
 
@@ -9,6 +10,7 @@ type Comment = {
   postKey: string | null;
   commentKey: string;
   occurredAt: string;
+  authorName?: string | null;
 } & (
   | { status: 'RECEIVED'; commentText: string }
   | { status: 'RECHECK' | 'REMOVED'; commentText: null }
@@ -40,7 +42,9 @@ const parseChange = (pageKey: string, time: unknown, change: unknown): Comment |
   };
   if (verb !== 'add') return { ...identity, status: verb === 'remove' ? 'REMOVED' : 'RECHECK', commentText: null };
   if (!post || typeof message !== 'string' || !message.trim() || message.length > 16000 || message.includes('\0')) return null;
-  return { ...identity, status: 'RECEIVED', commentText: message };
+  const authorName = row(from) && typeof from.name === 'string' ? from.name.trim() : '';
+  return { ...identity, status: 'RECEIVED', commentText: message,
+    ...(authorName && authorName.length <= 200 && !authorName.includes('\0') ? { authorName } : {}) };
 };
 
 // A later delivery can invalidate a comment but cannot prove it is current again.
@@ -53,8 +57,10 @@ const merge = (previous: Comment, incoming: Comment): Comment => {
     return { ...(newer ? incoming : previous), postKey };
   }
   if (incoming.status === 'RECHECK') return { ...incoming, postKey };
-  if (previous.postKey === incoming.postKey && previous.commentText === incoming.commentText) return previous;
-  return { ...previous, status: 'RECHECK', commentText: null };
+  if (previous.postKey === incoming.postKey && previous.commentText === incoming.commentText) {
+    return !previous.authorName && incoming.authorName ? { ...previous, authorName: incoming.authorName } : previous;
+  }
+  return { ...previous, status: 'RECHECK', commentText: null, authorName: null };
 };
 
 const collectComments = (body: unknown, page: unknown, scope: 'selected' | 'retired') => {
@@ -118,13 +124,22 @@ const recheckGuard = (occurredAt: string) => {
 };
 
 const invalidateExistingPageComments = async (api: Api, comments: Map<string, Comment>, requireAll: boolean) => {
-  const saved = await api.readWhereIn<Comment>('pageComments', 'id status postKey commentText occurredAt', 'id', [...comments.keys()], WITH_DELETED);
+  const saved = await api.readWhereIn<Comment>('pageComments', 'id status postKey commentText authorName occurredAt', 'id', [...comments.keys()], WITH_DELETED);
   if (requireAll && saved.length !== comments.size) throw new Error('Missing Page comment');
   const updates = new Map<string, { id: string; value: Partial<Comment> }[]>();
   const expected = new Map<string, Comment>();
   for (const previous of saved) {
     const next = merge(previous, comments.get(previous.id)!);
-    if (next.status === 'RECEIVED' || previous.status === 'REMOVED') continue;
+    if (next.status === 'RECEIVED') {
+      if (!previous.authorName && next.authorName) {
+        const guard = 'status: { eq: RECEIVED } ' + textRevision('authorName', null);
+        const changes = updates.get(guard) ?? [];
+        changes.push({ id: previous.id, value: { authorName: next.authorName } });
+        updates.set(guard, changes);
+      }
+      continue;
+    }
+    if (previous.status === 'REMOVED') continue;
     const fillPost = !previous.postKey && next.postKey;
     if (previous.status === next.status && !fillPost && next.occurredAt === previous.occurredAt) continue;
     const guard = next.status === 'REMOVED' ? `status: { in: [RECEIVED, RECHECK] } ${WITH_DELETED}`
@@ -132,7 +147,7 @@ const invalidateExistingPageComments = async (api: Api, comments: Map<string, Co
       : recheckGuard(previous.occurredAt);
     const changes = updates.get(guard) ?? [];
     changes.push({ id: previous.id, value: {
-      status: next.status, commentText: null, occurredAt: next.occurredAt, ...(fillPost ? { postKey: fillPost } : {}),
+      status: next.status, commentText: null, authorName: null, occurredAt: next.occurredAt, ...(fillPost ? { postKey: fillPost } : {}),
     } });
     updates.set(guard, changes);
     expected.set(previous.id, next);

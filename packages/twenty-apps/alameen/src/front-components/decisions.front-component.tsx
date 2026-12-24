@@ -96,7 +96,10 @@ const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, o
         {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
         {entry.open.subject === 'person' && <button type="button" style={styles.button} disabled={busy || editing}
           data-testid={'decision-call-' + entry.open.id} onClick={() => onCall(entry.open.id)}>ملف المكالمة</button>}
-        {entry.open.subject === 'connection' ? <TrialSession account={entry.open.id === 'page' ? 'page' : 'vivia'} /> :
+        {entry.open.subject === 'connection' ? (
+          entry.open.id === 'managed-page' ? <span>افتح الاتصالات وجدّد توصيل الصفحة</span> :
+            <TrialSession account={entry.open.id === 'page' ? 'page' : 'vivia'} />
+        ) :
         <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy || editing} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? 'راجع التعليق' : entry.commentUrl ? 'راجع البوست' : 'تعديل'}</button>}
         <button type="button" style={styles.button} disabled={busy || editing} onClick={() => onAct(entry, 'skip')}>تخطي</button>
         <button type="button" style={styles.button} disabled={busy || editing} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
@@ -115,6 +118,7 @@ const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, o
         ) : null}
       </div>
       {busy && <span role="status" style={styles.muted}>بنفّذ طلبك…</span>}
+      {entry.commentUrl && entry.pageReview && <PageReview configured id={entry.recordId} mapping={entry.pageReview} version={entry.pageReview} />}
       {entry.commentUrl && entry.trialReply && <PageReview key={entry.trialReviewKey ?? entry.version} id={entry.recordId} mapping={entry.trialReply} version={entry.version} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.open.id} refresh={refresh}
         onEditing={lock} onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}

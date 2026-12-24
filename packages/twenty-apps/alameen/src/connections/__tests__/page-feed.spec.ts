@@ -76,7 +76,7 @@ describe('selected Page feed', () => {
   it('names only the missing setting without calling Graph', async () => {
     const { impl, calls } = fakeGraph();
     const result = await pageFeed({ ...env, FB_COMMENTS_USER_TOKEN: ' ' }, undefined, impl);
-    expect(result).toMatchObject({ state: 'missing', detail: expect.stringContaining('FB_COMMENTS_USER_TOKEN') });
+    expect(result).toMatchObject({ state: 'missing', detail: expect.stringContaining('تسجيل الدخول بفيسبوك') });
     expect(JSON.stringify(result)).not.toContain('FB_PAGE_ID');
     expect(calls).toHaveLength(0);
   });
