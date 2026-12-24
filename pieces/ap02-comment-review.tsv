@@ -8,3 +8,4 @@
 2026-12-24T19:28:10Z	ap02-comment-review	decision	point		cloud	codex		How should an operator confirm test delivery?|Separate draft approval from an explicit local test and allow withdrawal.|0
 2026-12-24T19:30:42Z	ap02-comment-review	build	end		cloud	codex		head=faafbe876ae52ad31701231056cd8702f3521f2f
 2026-12-24T19:30:45Z	ap02-comment-review	review	start	r1	cloud	codex		
+2026-12-24T19:30:47Z	ap02-comment-review	verify	start	v1	cloud	codex		
