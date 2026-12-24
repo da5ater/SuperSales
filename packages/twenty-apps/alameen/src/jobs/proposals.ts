@@ -4,7 +4,7 @@
 // listing again once it was proposed to them, and a NEW match whose pair was proposed by hand becomes OFFERED,
 // so اليوم does not ask to offer it again.
 import { uid } from 'src/ids';
-import { createOnce, type createApi } from 'src/jobs/api';
+import { createOnce, type createApi, WITH_DELETED } from 'src/jobs/api';
 import { pairKey } from 'src/jobs/match';
 
 type Api = ReturnType<typeof createApi>;
@@ -18,8 +18,12 @@ export const OUTCOME_OF_STATUS: Readonly<Record<string, Outcome>> = {
   NOT_INTERESTED: 'NOT_INTERESTED',
 };
 
-// One Proposal per match, whoever logs it (the decision or a job), so a double click or a rerun logs one.
-export const proposalOfMatch = (matchId: string) => uid(`proposal.match.${matchId}`);
+// Independent operators, the queue and reconciliation share one database key, even across wishes.
+// Only an explicit repeat names the previous proposal the operator actually saw.
+export const proposalId = (buyerId: string, listingId: string, previousId: string | null = null) =>
+  uid(`proposal.pair.${pairKey(buyerId, listingId)}.${previousId ?? 'first'}`);
+
+const legacyId = (matchId: string) => uid(`proposal.match.${matchId}`);
 
 export type MatchState = {
   id: string;
@@ -61,25 +65,40 @@ export const planProposalSync = (matches: readonly MatchState[], proposed: Reado
     } else if (outcome && !logged.has(pair)) {
       logged.add(pair);
       // Twenty stores '' as null: an unnamed match leaves the name to nameProposals.
-      create.push({ id: proposalOfMatch(match.id), name: match.name || null, buyerId: match.buyerId, listingId: match.listingId, proposedAt: match.updatedAt, outcome });
+      create.push({ id: proposalId(match.buyerId, match.listingId), name: match.name || null, buyerId: match.buyerId, listingId: match.listingId, proposedAt: match.updatedAt, outcome });
     }
   }
   return { create, offered };
 };
 
-// Logs the plan: Proposals by their match's id (createOnce: one a person trashed is not made again), then the
+// Logs the plan: Proposals by buyer and listing (createOnce: one a person trashed is not made again), then the
 // NEW matches to OFFERED, guarded on still NEW. Returns what it wrote.
 export const syncProposals = async (api: Api, matches: readonly MatchState[], proposed: ReadonlySet<string>) => {
   const { create, offered } = planProposalSync(matches, proposed);
-  const logged = await createOnce(api, 'Proposal', 'Proposals', create);
+  const candidates = proposedPairs(create);
+  const legacy = new Map<string, string>();
+  for (const match of matches) {
+    if (!match.buyerId || !match.listingId) continue;
+    const pair = pairKey(match.buyerId, match.listingId);
+    if (candidates.has(pair)) legacy.set(legacyId(match.id), pair);
+  }
+  const old = legacy.size ? await api.readWhereIn<{ id: string }>('proposals', 'id', 'id', [...legacy.keys()], WITH_DELETED) : [];
+  const protectedPairs = new Set(old.map((row) => legacy.get(row.id)));
+  const logged = await createOnce(api, 'Proposal', 'Proposals', create.filter((p) => !protectedPairs.has(pairKey(p.buyerId, p.listingId))));
   const marked = await api.updateByValue('Match', 'Matches', offered.map((id) => ({ id, value: true })), () => ({ status: 'OFFERED' }), 'status: { eq: NEW }');
   return { logged, marked, pairs: create.map((p) => pairKey(p.buyerId, p.listingId)) };
 };
 
 // اتعرضت عليه on a new match: the Proposal for it, now, waiting for the answer.
-export const logProposal = (api: Api, match: { id: string; name: string | null; buyerId: string; listingId: string }, now: Date) => {
+export const logProposal = async (api: Api, match: { id: string; name: string | null; buyerId: string; listingId: string }, now: Date, previousId: string | null = null) => {
+  if (!previousId) {
+    const existing = await api.readAll('proposals', 'id', `{ buyerId: { eq: "${match.buyerId}" } listingId: { eq: "${match.listingId}" } }`);
+    if (existing.length) return 0;
+    const old = await api.readWhereIn('proposals', 'id', 'id', [legacyId(match.id)], WITH_DELETED);
+    if (old.length) return 0;
+  }
   const proposal: NewProposal = {
-    id: proposalOfMatch(match.id),
+    id: proposalId(match.buyerId, match.listingId, previousId),
     name: match.name || null,
     buyerId: match.buyerId,
     listingId: match.listingId,

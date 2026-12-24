@@ -89,21 +89,26 @@ const paymentFits = (wish: WishRow, offer: OfferRow): boolean => {
   return true;
 };
 
-export const matchFit = (wish: WishRow, offer: OfferRow): Fit | null => {
-  if (!wish.active || wish.buyerLost || wish.buyerId === null || !offer.live) return null;
+export const compareOffer = (wish: WishRow, offer: OfferRow): { fit: Fit | null; reason: string | null } => {
+  if (!wish.active || wish.buyerLost || wish.buyerId === null || !offer.live) return { fit: null, reason: 'الطلب أو العرض مش نشط' };
   // A budget, or an installments buyer's down-payment cap, in another currency cannot be compared: the wish
   // matches nothing until it is in EGP.
   const { budgetMin, budgetMax } = wish;
-  if (budgetMin === FOREIGN || budgetMax === FOREIGN) return null;
-  if (wish.paymentMode === 'INSTALLMENTS' && wish.downPaymentMax === FOREIGN) return null;
-  if (offer.personId !== null && offer.personId === wish.buyerId) return null;
-  if (offer.dealType !== wish.dealType) return null;
-  if (offer.propertyType === null || offer.areaId === null) return null;
-  if (wish.propertyTypes.length > 0 && !wish.propertyTypes.includes(offer.propertyType)) return null;
-  if (!wish.areaIds.includes(offer.areaId)) return null;
-  if (!paymentFits(wish, offer)) return null;
-  return priceFit(budgetMin, budgetMax, offer.total);
+  if (budgetMin === FOREIGN || budgetMax === FOREIGN) return { fit: null, reason: 'الميزانية بعملة تانية' };
+  if (wish.paymentMode === 'INSTALLMENTS' && wish.downPaymentMax === FOREIGN) return { fit: null, reason: 'المقدّم بعملة تانية' };
+  if (offer.personId !== null && offer.personId === wish.buyerId) return { fit: null, reason: 'ده عرض المشتري نفسه' };
+  if (offer.dealType !== wish.dealType) return { fit: null, reason: 'نوع الصفقة مختلف' };
+  if (offer.propertyType === null || offer.areaId === null) return { fit: null, reason: 'النوع أو المنطقة محتاجين تأكيد' };
+  if (wish.propertyTypes.length > 0 && !wish.propertyTypes.includes(offer.propertyType)) return { fit: null, reason: 'نوع العقار مختلف' };
+  if (!wish.areaIds.includes(offer.areaId)) return { fit: null, reason: 'المنطقة خارج الطلب' };
+  if (!paymentFits(wish, offer)) return { fit: null, reason: 'شروط التقسيط مش مطابقة أو ناقصة' };
+  const fit = priceFit(budgetMin, budgetMax, offer.total);
+  const reason = fit === null ? (typeof offer.total === 'number' && budgetMin !== null && offer.total < budgetMin ? 'أقل من الحد الأدنى' : 'أعلى من الحد المسموح')
+    : wish.paymentMode === 'INSTALLMENTS' && offer.kind === 'sighting' ? 'شروط التقسيط محتاجة تأكيد' : null;
+  return { fit, reason };
 };
+
+export const matchFit = (wish: WishRow, offer: OfferRow): Fit | null => compareOffer(wish, offer).fit;
 
 // One Match per (wish, offer), ever.
 export const matchId = (wishId: string, offerId: string) => uid(`match.${wishId}.${offerId}`);

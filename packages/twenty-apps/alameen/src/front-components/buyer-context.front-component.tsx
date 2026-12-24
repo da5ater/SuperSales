@@ -7,7 +7,7 @@ import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { callRoute } from 'src/front-components/app-route';
 import { BUYER_CONTEXT_FRONT_COMPONENT } from 'src/ids';
 import { type Amount } from 'src/jobs/match';
-import { type BuyerContext, type ContextAnswer, type SaleChange } from 'src/logic-functions/buyer-context.logic-function';
+import { type BuyerContext, type ContextAnswer, type OfferAction, type SaleChange } from 'src/logic-functions/buyer-context.logic-function';
 
 const source: Record<string, string> = {
   AD: 'إعلان', POST: 'بوست', GROUP: 'جروب', PAGE_DM: 'رسالة للصفحة', DIRECT_OUTREACH: 'احنا كلمناه', REFERRAL: 'ترشيح', SIGN: 'يافطة', DAD: 'بابا',
@@ -25,7 +25,11 @@ const section = { borderTop: '1px solid #94a3b866', paddingBlock: 10 } as const;
 const button = { font: 'inherit', background: 'transparent', color: 'inherit', border: '1px solid #94a3b888', borderRadius: 6, cursor: 'pointer', padding: '2px 8px' };
 
 type Request = BuyerContext['requests'][number];
-const Comparison = ({ match }: { match: Request['matches'][number] }) => {
+type OfferControl = { onOffer?: (offer: OfferAction) => void };
+const Comparison = ({ match, onOffer }: { match: Request['matches'][number] } & OfferControl) => {
+  const [confirm, setConfirm] = useState(false);
+  const { listingId, previous } = match;
+  const eligible = listingId && match.live && match.fit && (previous || match.status === 'NEW');
   const external = match.kind === 'sighting';
   const origin = external ? (match.source === 'OTHER_OFFICE' ? 'مكتب تاني' : 'فرصة خارجية') : 'عرض المكتب';
   const price = match.conflictingDealType
@@ -40,14 +44,29 @@ const Comparison = ({ match }: { match: Request['matches'][number] }) => {
       <div>{match.type ? typeLabel(match.type) : 'النوع مش معروف'} · <bdi>{match.area || 'المنطقة خارج الطلب أو مش معروفة'}</bdi> · {price}</div>
       <div>{external ? 'آخر ظهور' : 'آخر تعديل'} {date(match.date)}</div>
       <div>المطابقة · {match.live ? (match.fit ? fit[match.fit] : 'مش مطابق دلوقتي') : external ? 'ظهور قديم' : 'مش متاح'}</div>
+      {match.reason && <div>{match.reason}</div>}
       <div>العرض والرد · <strong>{status}</strong>{!match.proposal && match.status === 'NEW' && ' · مفيش عرض مسجّل'}</div>
+      {previous && <div>آخر عرض · {date(previous.proposedAt)}</div>}
+      {onOffer && eligible && listingId && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBlock: 8 }}>
+          {confirm ? (
+            <>
+              <span>عرضت <bdi>{match.name}</bdi>{previous ? ' تاني' : ''} في محادثة فعلًا؟ التسجيل مش هيبعت رسالة.</span>
+              <button style={button} type="button" onClick={() => onOffer({ matchId: match.id, listingId, previous })}>أيوه، سجّل العرض</button>
+              <button style={button} type="button" onClick={() => setConfirm(false)}>إلغاء</button>
+            </>
+          ) : (
+            <button style={button} type="button" onClick={() => setConfirm(true)}>{previous ? 'سجّل عرض تاني' : 'اتعرض عليها'}</button>
+          )}
+        </div>
+      )}
       {external ? <div>اتأكد من المصدر إن العقار متاح وراجع السعر وشروط الدفع قبل ما تعرضه.</div> : null}
       <button style={button} type="button" onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'match', objectRecordId: match.id })}>افتح المطابقة</button>
     </div>
   );
 };
 
-const RequestCard = ({ request }: { request: Request }) => {
+const RequestCard = ({ request, onOffer }: { request: Request } & OfferControl) => {
   const [open, setOpen] = useState(true);
   const budget = [
     request.budgetMin !== null && `من ${money(request.budgetMin)}`,
@@ -64,14 +83,14 @@ const RequestCard = ({ request }: { request: Request }) => {
         <div>
           {request.notes ? <div><bdi>{request.notes}</bdi></div> : null}
           {request.matches.length === 0 ? <div>مفيش مطابقات ظاهرة للطلب ده</div> : null}
-          {request.matches.map((match) => <Comparison key={match.id} match={match} />)}
+          {request.matches.map((match) => <Comparison key={match.id} match={match} onOffer={onOffer} />)}
         </div>
       ) : null}
     </div>
   );
 };
 
-export const ContextView = ({ context, onSchedule, onChangeSale }: { context: BuyerContext; onSchedule: () => void; onChangeSale: (change: SaleChange) => void }) => {
+export const ContextView = ({ context, onSchedule, onChangeSale, onOffer, onToday }: OfferControl & { onToday?: () => void; context: BuyerContext; onSchedule: () => void; onChangeSale: (change: SaleChange) => void }) => {
   const { person, lastCall, requests, history, withSightings } = context;
   const linkedSeller = person.sellFirstLead;
   const { sellFirstLeadId, moneyReadiness } = person;
@@ -82,8 +101,27 @@ export const ContextView = ({ context, onSchedule, onChangeSale }: { context: Bu
     <div data-testid="buyer-context">
       <strong><bdi>{person.name.firstName} {person.name.lastName}</bdi>{buyer && ` · مشتري ${buyer}`}{seller && ` · بايع ${seller}`}</strong>
       {person.leadSource && <div>جه منين؟ {source[person.leadSource]}</div>}
-      {lastCall && <div>آخر تواصل · {date(lastCall.calledAt)} · {channel[lastCall.channel]} {lastCall.outcome && `· ${callResult[lastCall.outcome]}`}</div>}
+      {lastCall && <div>آخر محاولة تواصل · {date(lastCall.calledAt)} · {channel[lastCall.channel]} {lastCall.outcome && `· ${callResult[lastCall.outcome]}`}</div>}
+      {lastCall?.name && <div><bdi>{lastCall.name}</bdi></div>}
+      {context.lastExchange && context.lastExchange.calledAt !== lastCall?.calledAt && (
+        <div>آخر تواصل · {date(context.lastExchange.calledAt)} · {channel[context.lastExchange.channel]} · <bdi>{context.lastExchange.name}</bdi></div>
+      )}
+      {context.openQuestions.map((q) => <div key={q.id}>سؤال مستني رد · <bdi>{q.listingName}</bdi> · <bdi>{q.question}</bdi>{q.askedAt && ` · ${date(q.askedAt)}`}</div>)}
+      {person.bookedAt && <div>ميعاد المكالمة أو التصوير · {date(person.bookedAt)}</div>}
+      {context.viewing && <div>معاينة محجوزة · {date(context.viewing)}</div>}
       {person.followUpAt && <div>المتابعة الجاية · {date(person.followUpAt)}</div>}
+      {onToday && !context.today && <button style={button} type="button" onClick={onToday}>العميل فين في اليوم؟</button>}
+      {context.today && (
+        <div style={section} data-testid="buyer-today">
+          <strong>اليوم</strong>
+          <div>مكالمات النهارده · {context.callsReason ?? 'الصلاحيات مش كافية'}</div>
+          <div>المعاينات الجاية · {context.viewing === undefined ? 'الصلاحيات مش كافية' : context.viewing ? date(context.viewing) : 'مفيش معاينة محجوزة أو متأكدة من النهارده'}</div>
+          {context.today.decisions.map((item, index) => <div key={index}>{item.label} · {item.reason} {item.until && date(item.until)}</div>)}
+          {context.today.restricted && <div>الصلاحيات مش كافية لمراجعة كل القرارات.</div>}
+          {!context.today.decisions.length && !context.today.restricted && <div>مفيش قرار مستحق للعميل دلوقتي.</div>}
+          <button style={button} type="button" onClick={onToday}>ارجع للعميل</button>
+        </div>
+      )}
       <div>الفلوس · {person.moneyReadiness === 'READY' ? 'جاهزة' : person.moneyReadiness === 'MUST_SELL_FIRST' ? 'لازم يبيع الأول' : 'مش معروفة'}</div>
       {(waiting || sellFirstLeadId) && (
         <div data-testid="buyer-sale">
@@ -114,7 +152,7 @@ export const ContextView = ({ context, onSchedule, onChangeSale }: { context: Bu
       )}
       {requests.length > 0 && <strong>بيدوّر على إيه؟</strong>}
       {!withSightings && requests.length > 0 && <div>صلاحياتك بتعرض عروض المكتب بس.</div>}
-      {requests.map((request) => <RequestCard key={request.id} request={request} />)}
+      {requests.map((request) => <RequestCard key={request.id} request={request} onOffer={context.canOffer ? onOffer : undefined} />)}
       {buyer && requests.length === 0 && <div>مفيش طلب شغال</div>}
       {history.length > 0 && (
         <div style={section} data-testid="buyer-offers">
@@ -133,7 +171,7 @@ export const ContextView = ({ context, onSchedule, onChangeSale }: { context: Bu
   );
 };
 
-type PanelRequest = { scheduleSaleFollowUp?: boolean; saleChange?: SaleChange };
+type PanelRequest = { inspectToday?: boolean; offer?: OfferAction; scheduleSaleFollowUp?: boolean; saleChange?: SaleChange };
 
 type PanelState = { request: PanelRequest; answer: ContextAnswer | null };
 
@@ -144,9 +182,9 @@ export const beginPanelRequest = (current: PanelState, displayed: PanelState, ne
 const Customer = ({ recordId }: { recordId: string }) => {
   const [panel, setPanel] = useState<PanelState>({ request: {}, answer: null });
   const { request, answer } = panel;
-  const pending = request.saleChange ? 'بفصل البيعة...' : request.scheduleSaleFollowUp ? 'بسجّل المتابعة...' : 'بحمّل...';
+  const pending = request.offer ? 'بسجّل العرض...' : request.saleChange ? 'بفصل البيعة...' : request.scheduleSaleFollowUp ? 'بسجّل المتابعة...' : 'بحمّل...';
   useEffect(() => {
-    const reason = request.saleChange ? 'مقدرتش أتأكد من فصل البيعة. اضغط تحديث.'
+    const reason = request.offer ? 'مقدرتش أتأكد من تسجيل العرض. اضغط تحديث وراجع السجل.' : request.saleChange ? 'مقدرتش أتأكد من فصل البيعة. اضغط تحديث.'
       : request.scheduleSaleFollowUp ? 'مقدرتش أتأكد من حفظ المتابعة. اضغط تحديث.' : 'مقدرتش أحمّل بيانات العميل والمطابقات';
     let cancelled = false;
     void callRoute<ContextAnswer>('/buyer-context', { recordId, ...request }).then(
@@ -162,11 +200,21 @@ const Customer = ({ recordId }: { recordId: string }) => {
   return (
     <div dir="rtl" style={{ direction: 'rtl', padding: 12, fontSize: 14, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
       {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
+      {answer?.ok && request.offer && <div role="status">العرض موجود في السجل. مفيش رسالة اتبعتت.</div>}
       {answer?.ok && request.saleChange && answer.context.person.sellFirstLeadId === null && (
         <div role="status">اتفصلت البيعة. لو الرابط لسه ظاهر فوق، افتح الصفحة من جديد.</div>
       )}
       {answer === null ? <div role="status">{pending}</div> : answer.ok ? (
-        <ContextView context={answer.context} onSchedule={() => load({ scheduleSaleFollowUp: true })} onChangeSale={(saleChange) => load({ saleChange })} />
+        <ContextView
+          context={answer.context}
+          onOffer={(offer) => load({ offer })}
+          onToday={() => {
+            if (!answer.context.today) return load({ inspectToday: true });
+            setPanel((current) => current === panel ? { request, answer: { ok: true, context: { ...answer.context, today: null } } } : current);
+          }}
+          onSchedule={() => load({ scheduleSaleFollowUp: true })}
+          onChangeSale={(saleChange) => load({ saleChange })}
+        />
       ) : <div role="alert">{answer.reason}</div>}
       {answer && <button style={button} type="button" onClick={() => load({})}>تحديث</button>}
     </div>

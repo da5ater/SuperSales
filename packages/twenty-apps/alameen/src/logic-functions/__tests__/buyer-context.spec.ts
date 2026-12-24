@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import panel, { beginPanelRequest, ContextView } from 'src/front-components/buyer-context.front-component';
-import { PERSON_B60, SIGHTING, WISH } from 'src/ids';
+import { LISTING_QUESTION, PERSON_B60, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
 
@@ -31,6 +31,19 @@ vi.mock('src/jobs/api', async (original) => ({
   ...(await original<typeof import('src/jobs/api')>()),
   createApi: () => ({
     gql: data.gql,
+    createMany: async (kind: string, plural: string, [row]: { id: string }[]) => {
+      expect([kind, plural]).toEqual(['Proposal', 'Proposals']);
+      if (data.rows.proposals.some((p) => (p as { id: string }).id === row.id)) throw new Error('A duplicate entry was detected');
+      data.rows.proposals.push({ ...row, listing: data.rows.listings[0] });
+      return 1;
+    },
+    updateByValueIds: async (kind: string, plural: string, changes: { id: string }[], patch: () => object, guard: string) => {
+      expect([kind, plural]).toEqual(['Match', 'Matches']);
+      expect(guard).toContain('status: { eq: NEW }');
+      const match = data.rows.matches.find((m) => (m as { id: string }).id === changes[0].id);
+      if (match) Object.assign(match, patch());
+      return changes.map((c) => c.id);
+    },
     readAll: async (plural: string, fields: string, filter: string) => {
       data.reads.push(`${plural} ${fields} ${filter}`);
       return data.rows[plural];
@@ -49,7 +62,7 @@ const call = (recordId = buyer, scheduleSaleFollowUp = false, saleChange?: unkno
 const view = async () => {
   const answer = await call();
   if (!answer.ok) throw new Error(answer.reason);
-  return { ...answer.context, html: renderToStaticMarkup(createElement(ContextView, { context: answer.context, onSchedule: vi.fn(), onChangeSale: vi.fn() })) };
+  return { ...answer.context, html: renderToStaticMarkup(createElement(ContextView, { context: answer.context, onSchedule: vi.fn(), onChangeSale: vi.fn(), onOffer: vi.fn() })) };
 };
 
 describe('customer tab', () => {
@@ -69,6 +82,7 @@ describe('customer tab', () => {
     const match = { wishId: 'flat', status: 'NEW' };
     const listing = { id: 'office', name: 'شقة المكتب', updatedAt: now, property, dealType: 'SALE', askingPrice: egpMoney(1800000), ownerId: null, status: 'AVAILABLE' };
     data.rows = {
+      listingQuestions: [], viewings: [],
       people: [{ name, sellFirstLeadId: null, buyerStage: 'QUALIFIED', sellerStage: 'STARTED', moneyReadiness: 'MUST_SELL_FIRST' }],
       calls: [{ calledAt: now, channel: 'PHONE', outcome: 'CALL_BACK' }],
       wishes: [wish, { ...wish, id: 'shop', propertyTypes: ['SHOP'] }],
@@ -98,6 +112,105 @@ describe('customer tab', () => {
     }
     expect(html).not.toContain('جه منين');
     for (const plural of ['wishes', 'matches', 'proposals']) expect(data.reads.find((r) => r.startsWith(plural))).toContain(`buyerId: { eq: "${buyer}" }`);
+  });
+
+  it('keeps the actual call summary, open question and upcoming site visit separate', async () => {
+    Object.assign(data.rows.calls[0]!, { name: 'طلب تفاصيل المقدم' });
+    const question = { id: 'q', askedById: buyer, question: 'فيه أسانسير؟', listing: { name: 'شقة المكتب' }, askedAt: new Date().toISOString() };
+    data.rows.listingQuestions = [question, { ...question, question: 'answered', answer: 'yes' }, { ...question, question: 'private', listing: null }];
+    data.rows.viewings = [{ id: 'booking', buyerId: buyer, status: 'BOOKED', startsAt: new Date(Date.now() + 86400000).toISOString() }];
+    const { html, callsReason } = await view();
+    for (const text of ['طلب تفاصيل المقدم', 'فيه أسانسير؟', 'معاينة محجوزة', 'سجّل عرض تاني']) expect(html).toContain(text);
+    expect(html).not.toMatch(/private|answered|اتعرض عليها/);
+    expect(callsReason).toContain('مفيش متابعة');
+    expect(data.reads.find((r) => r.startsWith('listingQuestions'))).toContain(`askedById: { eq: "${buyer}" }`);
+    expect(data.reads.find((r) => r.startsWith('viewings'))).toContain('status: { in: [BOOKED, CONFIRMED, DONE] }');
+    data.hidden.add(LISTING_QUESTION.object);
+    data.hidden.add(VIEWING.field.startsAt);
+    data.reads = [];
+    expect((await view()).html).not.toMatch(/أسانسير|معاينة محجوزة/);
+    expect(data.reads.join(' ')).not.toMatch(/listingQuestions|viewings/);
+  });
+
+  it('projects only unresolved words from this person, even when the shared topic has an answer', async () => {
+    const listing = { id: 'flat', name: 'شقة', propertyId: 'home' };
+    const visit = { id: 'visit', buyerId: buyer, propertyId: 'home', listingId: 'flat', status: 'DONE' };
+    const waiters = [
+      { person: buyer, words: ['سؤالي'], ownerName: 'private', token: 'secret' },
+      { person: buyer, viewingId: 'visit', words: ['من المعاينة'] },
+      { person: buyer, resolvedAt: 'yesterday', words: ['resolved'] },
+      { person: 'someone', words: ['unrelated'] },
+    ];
+    const row = { id: 'topic', listing, question: 'another buyer', answer: 'shared answer', reviewState: JSON.stringify({ waiters }) };
+    data.rows.listingQuestions = [row, { ...row, listing: null }, { ...row, reviewState: 'bad json' }];
+    data.rows.viewings = [visit];
+    const result = await view();
+    expect(result.openQuestions).toEqual([{ id: 'topic', listingName: 'شقة', question: 'سؤالي · من المعاينة', askedAt: null }]);
+    expect(JSON.stringify(result)).not.toMatch(/private|secret|resolved|unrelated|another buyer|shared answer|reviewState/);
+    expect(result.viewing).toBeNull();
+    for (const changed of [{ status: 'CANCELLED' }, { listingId: 'different' }, { buyerId: 'different' }, { propertyId: 'other' }]) {
+      data.rows.viewings = [{ ...visit, ...changed }];
+      expect((await view()).openQuestions[0].question).toBe('سؤالي');
+    }
+    data.rows.viewings = [visit];
+    data.hidden.add(VIEWING.field.property);
+    expect((await view()).openQuestions[0].question).toBe('سؤالي');
+    data.hidden.add(LISTING_QUESTION.field.reviewState);
+    data.reads = [];
+    expect((await view()).openQuestions).toEqual([]);
+    expect(data.reads.join(' ')).not.toContain('reviewState');
+  });
+
+  it('keeps older, undated and completed visits off the upcoming calendar', async () => {
+    const booking = { id: 'visit', buyerId: buyer, status: 'CONFIRMED', startsAt: null };
+    data.rows.viewings = [booking, { ...booking, startsAt: '2020-01-01T00:00:00Z' },
+      { ...booking, status: 'DONE', startsAt: '2099-01-01T00:00:00Z' }];
+    expect((await view()).viewing).toBeNull();
+  });
+
+  const matchId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const listingId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const prepare = () => {
+    data.rows.proposals = [];
+    Object.assign(data.rows.listings[0]!, { id: listingId });
+    Object.assign(data.rows.matches[2]!, { id: matchId, listingId });
+  };
+  const record = (previous: unknown = null, overrides = {}) => route.config.handler({
+    body: { recordId: buyer, offer: { matchId, listingId, previous }, ...overrides },
+  } as Parameters<typeof route.config.handler>[0]);
+
+  it('converges simultaneous saves and retries, then appends one deliberate repeat without changing the answer', async () => {
+    prepare();
+    expect((await view()).html.match(/اتعرض عليها/g)).toHaveLength(1);
+    await Promise.all([record(), record()]);
+    expect(data.rows.proposals).toHaveLength(1);
+    expect(data.rows.matches[2]).toMatchObject({ status: 'OFFERED' });
+    const first = (await view()).requests[0].matches[2].previous!;
+    expect(first.outcome).toBe('WAITING');
+    Object.assign(data.rows.proposals[0]!, { outcome: 'NOT_INTERESTED', note: 'السعر غالي', proposedAt: '2026-11-01T12:00:00Z' });
+    expect(await record()).toMatchObject({ ok: false });
+    expect(await record(first)).toMatchObject({ ok: false });
+    const seen = (await view()).requests[0].matches[2].previous;
+    await Promise.all([record(seen), record(seen)]);
+    await record(seen);
+    expect(data.rows.proposals).toHaveLength(2);
+    expect((await view()).history).toMatchObject([{ outcome: 'WAITING' }, { outcome: 'NOT_INTERESTED', note: 'السعر غالي' }]);
+    expect(data.gql).not.toHaveBeenCalled();
+  });
+
+  it('refuses stale, external, unavailable, mixed or unauthorized offer writes', async () => {
+    prepare();
+    expect(await record(null, { scheduleSaleFollowUp: true })).toMatchObject({ ok: false });
+    expect(await record(null, { offer: { matchId, listingId: buyer, previous: null } })).toMatchObject({ ok: false });
+    data.locked.add(PROPOSAL.field.outcome);
+    expect(await record()).toMatchObject({ ok: false });
+    expect((await view()).html).not.toContain('اتعرض عليها');
+    data.locked.clear();
+    Object.assign(data.rows.listings[0]!, { status: 'RESERVED' });
+    expect(await record()).toMatchObject({ ok: false });
+    Object.assign(data.rows.matches[2]!, { listingId: null, sightingId: 'one' });
+    expect(await record()).toMatchObject({ ok: false });
+    expect(data.rows.proposals).toEqual([]);
   });
 
   it('hides monthly rent when a matched office listing switches from sale to rent', async () => {

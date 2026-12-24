@@ -23,7 +23,7 @@ const readVisible = async (api: Api, spec: DecisionSpec, now: Date) => {
 };
 
 // Only what `viewer` may see (src/decisions/gate.ts): a type they cannot read is never read at all.
-export const readQueue = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, now: Date, limit?: number): Promise<Queue> => {
+export const readQueueInputs = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, now: Date) => {
   const sources: Source[] = await Promise.all(
     modules.flatMap((module) =>
       Object.entries(module.decisions)
@@ -39,6 +39,11 @@ export const readQueue = async (api: Api, modules: readonly ModuleContract[], vi
   const keys = sources.flatMap(({ module, type, items }) => items.map((item) => `${module.id}.${type}.${item.recordId}`));
   // Marks of items that are no longer open are left alone: they cost nothing and a returning item meets its own.
   const marks = await api.readWhereIn<Mark>('decisionMarks', MARK_FIELDS, 'name', keys);
+  return { sources, marks };
+};
+
+export const readQueue = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, now: Date, limit?: number): Promise<Queue> => {
+  const { sources, marks } = await readQueueInputs(api, modules, viewer, now);
   const queue = buildQueue(sources, marks, now, limit);
   // The approve button only for who may press it: the route would refuse anyone else anyway.
   const specOf = new Map(sources.map(({ module, type, spec }) => [`${module.id}.${type}`, spec]));
