@@ -722,7 +722,10 @@ describe('roles', () => {
   });
 
   it('keeps incoming Page comments private to the admin', () => {
-    for (const seat of SEATS) expect(access(seat, APP_OBJECTS.pageComment.object)).toBe('none');
+    for (const seat of SEATS) {
+      expect(access(seat, APP_OBJECTS.pageComment.object)).toBe('none');
+      expect(access(seat, APP_OBJECTS.facebookConsent.object)).toBe('none');
+    }
   });
 
   it('does not let anyone be given the app role', () => {
@@ -828,6 +831,7 @@ describe('roles', () => {
   // A route with no Twenty token at all: its caller is a machine outside, and its handler checks that caller's own
   // proof first, the call named here.
   const PUBLIC_ROUTES: Record<string, { why: string; gate: string }> = {
+    'facebook-return': { why: 'Only a matching unexpired consent state can receive a code', gate: 'facebookReturn(' },
     'page-comments': { why: 'Meta signs the original Page callback body with the comment app secret', gate: 'verifySignature(' },
     'page-comments-verify': { why: 'Meta proves the Page callback verification token', gate: 'challengeAnswer(' },
     'realtor-line': { why: "WhatsApp's webhook (B18): Meta cannot send a Twenty token, it signs the body", gate: 'verifySignature(' },

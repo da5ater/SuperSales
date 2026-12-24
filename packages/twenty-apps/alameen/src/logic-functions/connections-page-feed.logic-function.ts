@@ -1,3 +1,4 @@
+import { facebookAction, type FacebookResult, type FacebookSetup } from 'src/connections/facebook-consent';
 import { reviewReply } from 'src/connections/page-reply';
 import { type Review } from 'src/connections/page-answer';
 import { sessionAction, type Result } from 'src/connections/trial';
@@ -9,9 +10,13 @@ import { pageFeed, type PageFeed } from 'src/connections/page-feed';
 import { LOGIC_FUNCTION_CONNECTIONS } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 
-const handler = async (event: RoutePayload<Record<string, unknown>>): Promise<PageFeed | Result | Review> => {
+const handler = async (event: RoutePayload<Record<string, unknown>>): Promise<PageFeed | Result | Review | FacebookSetup | FacebookResult> => {
   if (!(await mayConnect(createApi()))) return { state: 'reconnect', detail: 'التوصيل لصاحب الحساب بس' };
   const { action, pageId, appId } = event.body ?? {};
+  if (typeof action === 'string' && action.startsWith('facebook-')) {
+    try { return await facebookAction(createApi(), process.env, event.body ?? {}); }
+    catch { return { message: 'تعذّر إكمال التوصيل، ابدأ من جديد' }; }
+  }
   if (['preview', 'deliver', 'takeover'].includes(String(action))) {
     try { return await reviewReply(createApi(), process.env, event.body ?? {}); } catch { return { message: 'تعذّرت المراجعة، اتأكد من الاتصال وافحص الردود' }; }
   }

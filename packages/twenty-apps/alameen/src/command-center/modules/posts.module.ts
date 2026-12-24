@@ -53,5 +53,6 @@ export const posts = defineModule({
     'post.*', // post-upload and market-note: the drafts; post-publish: the link and the state
     'post.status',
     'pageComment.*',
+    'facebookConsent.*',
   ],
 });

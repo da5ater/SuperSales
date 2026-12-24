@@ -1,3 +1,4 @@
+import { pageUser } from 'src/connections/facebook-grant';
 import { GRAPH_VERSION } from 'src/posts/facebook';
 
 // Publishing is a separate grant. A Page token alone cannot tell us which tasks
@@ -29,9 +30,9 @@ export const pageFeed = async (
 ): Promise<PageFeed> => {
   const pageId = env.FB_PAGE_ID?.trim();
   const appId = env.FB_COMMENTS_APP_ID?.trim();
-  const user = env.FB_COMMENTS_USER_TOKEN?.trim();
+  const user = pageUser(env);
   if (!pageId || !appId || !user) {
-    const missing = [!pageId && 'FB_PAGE_ID', !appId && 'FB_COMMENTS_APP_ID', !user && 'FB_COMMENTS_USER_TOKEN'].filter(Boolean);
+    const missing = [!pageId && 'FB_PAGE_ID', !appId && 'FB_COMMENTS_APP_ID', !user && 'تسجيل الدخول بفيسبوك'].filter(Boolean);
     return { state: 'missing', detail: `ناقص لتوصيل التعليقات: ${missing.join('، ')}` };
   }
   if (!/^[1-9]\d{0,39}$/.test(pageId) || !/^[1-9]\d{0,39}$/.test(appId)) return reconnect('راجع رقم الصفحة ورقم التطبيق');
@@ -61,7 +62,7 @@ export const pageFeed = async (
       graph('me/permissions', user),
       graph('me/accounts?fields=id,tasks&limit=100', user),
     ]);
-    if (app.id !== appId) return reconnect('التوكن لتطبيق تاني');
+    if (app.id !== appId) return reconnect('تسجيل الدخول لتطبيق تاني');
     const permissionsList = rows(permissions);
     const granted = (permission: string) => {
       const matches = permissionsList.filter((entry) => entry.permission === permission);
@@ -113,7 +114,7 @@ export const pageFeed = async (
     return { ...checked, state: 'subscribed' };
   } catch (error) {
     // Neither Graph's response nor a transport error is safe to show to a caller.
-    if (error === refused) return reconnect(`فيسبوك رفض الوصول للصفحة ${pageId}. جدّد صلاحيات التطبيق في فيسبوك وحدّث توكن المستخدم.`);
+    if (error === refused) return reconnect(`فيسبوك رفض الوصول للصفحة ${pageId}. جدّد صلاحيات التطبيق في فيسبوك وسجّل الدخول من جديد.`);
     return { state: 'reconnect', retryOnly: true, detail: 'تعذّر التأكد من الصلاحيات والاشتراك. اضغط «اتأكد تاني» بعد شوية.' };
   }
 };
