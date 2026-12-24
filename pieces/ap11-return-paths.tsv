@@ -3,3 +3,4 @@
 2026-12-24T01:51:30Z	ap11-return-paths	design	start	rp-design	laptop	codex	gpt-6.3-astra	scope recovery to decisions and listing repair
 2026-12-24T01:51:33Z	ap11-return-paths	handoff	skip		laptop	codex	gpt-6.3-astra	explicit no handoff
 2026-12-24T01:51:40Z	ap11-return-paths	design	end	rp-design	laptop	codex	gpt-6.3-astra	read after uncertain write; safe cancel while dirty
+2026-12-24T01:51:42Z	ap11-return-paths	build	start	rp-build	laptop	codex	gpt-6.3-astra	queue and repair recovery
