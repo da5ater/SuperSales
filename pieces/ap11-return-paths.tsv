@@ -21,3 +21,4 @@
 2026-12-24T02:16:16Z	ap11-return-paths	review	start	rp-review-3	laptop	codex	gpt-6.3-astra	final same-head review tab navigation
 2026-12-24T02:16:37Z	ap11-return-paths	review	end	rp-review-3	laptop	codex	gpt-6.3-astra	pass head=5aca355789ed49ed12afa6321fd83cbe92b55187 full independent diff
 2026-12-24T02:16:40Z	ap11-return-paths	fix	end	rp-fix-3	laptop	codex	gpt-6.3-astra	pass head=5aca355789ed49ed12afa6321fd83cbe92b55187 guard tests 4 of 4 and full local regressions
+2026-12-24T02:16:57Z	ap11-return-paths	verify	start	group-full-308-2	laptop	codex	gpt-6.3-astra	head=5aca355789ed49ed12afa6321fd83cbe92b55187 Retest native Back and Forward while nested, Escape, draft guards including hash-only tab changes, explicit release, undo, no duplicate saves, restricted user, standalone and embedded host. Rebuild exact Twenty Front for the new host helper.
