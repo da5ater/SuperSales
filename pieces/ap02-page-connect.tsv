@@ -1,0 +1,7 @@
+2026-12-24T17:57:59Z	ap02-page-connect	intake	start	claim	laptop	codex		
+2026-12-24T17:57:59Z	ap02-page-connect	handoff	skip		laptop	codex		declined
+2026-12-24T17:57:59Z	ap02-page-connect	intake	end	claim	laptop	codex		assigned
+2026-12-24T17:57:59Z	ap02-page-connect	design	start	shape	laptop	codex		
+2026-12-24T17:58:50Z	ap02-page-connect	decision	point		laptop	codex		Which Page can be linked?|Only the configured office Page after managed access validation|0
+2026-12-24T17:58:50Z	ap02-page-connect	design	end	shape	laptop	codex		agreed
+2026-12-24T17:58:50Z	ap02-page-connect	build	start	first	laptop	codex		
