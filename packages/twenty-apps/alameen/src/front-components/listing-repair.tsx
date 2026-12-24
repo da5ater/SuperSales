@@ -234,7 +234,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
                 data-escape-value={String(property[field] ?? '')} data-reset-key={String(resetKey)}
                 style={{ background: '#fff', color: '#1f2937', width: 75, border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
                 readOnly={busy || !!recovery} disabled={editingAmount || !data.editable.includes(field) || (!!draft && !editing)}
-                onClick={() => !busy && !recovery && setDraft({ field, text })}
+                onClick={change}
                 onInput={change} onChange={change}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape' && !busy) cancel('escape');
