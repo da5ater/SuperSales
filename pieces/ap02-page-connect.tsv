@@ -21,3 +21,4 @@
 2026-12-24T18:27:10Z	ap02-page-connect	fix	start	layout	cloud	codex		diagnose local consent after viewport change
 2026-12-24T18:29:28Z	ap02-page-connect	fix	end	layout	cloud	codex		local replay passed after waiting for mobile layout
 2026-12-24T18:29:30Z	ap02-page-connect	review	start	final	cloud	codex		feaf23ed0f
+2026-12-24T18:29:33Z	ap02-page-connect	verify	start	scoped	cloud	codex		feaf23ed0f
