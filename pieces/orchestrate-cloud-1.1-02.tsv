@@ -3,3 +3,4 @@
 2026-12-24T17:41:10Z	orchestrate-cloud-1.1-02	decision	point		laptop	codex		Overlap across 1.1 and 02|Retain live pilot in 1.1. Implement the deployment path in 02 with local fixtures only.|0
 2026-12-24T17:41:12Z	orchestrate-cloud-1.1-02	intake	end	cloud1224	laptop	codex		Frozen separately. 1.1 resume, 02 full filed scope.
 2026-12-24T17:52:56Z	orchestrate-cloud-1.1-02	machine	point	calculator-access	laptop	codex		cloud owner dispatched, draft only
+2026-12-24T17:52:59Z	orchestrate-cloud-1.1-02	incident	point	preflight-yarn	laptop	codex		Install failed in runtime dependency resolution. Passed after VM Yarn proxy and registry configuration.
