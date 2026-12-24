@@ -12,3 +12,4 @@
 2026-12-24T07:57:39Z	ap11-call-context	fix	start	call-fix-1	laptop	codex	gpt-6.3-astra	manifest write ownership for viewing creation and update
 2026-12-24T07:57:54Z	ap11-call-context	review	start	call-review-round1	laptop	codex	gpt-6.3-astra	review CRM ownership and plural mapping
 2026-12-24T07:58:40Z	ap11-call-context	review	end	call-review-round1	laptop	codex	gpt-6.3-astra	pass head=de50699b53452b1e4eb2aa0b379344d10f23faad
+2026-12-24T07:58:42Z	ap11-call-context	fix	end	call-fix-1	laptop	codex	gpt-6.3-astra	de50699b5 owner checks passed, full manifest pending lead
