@@ -300,3 +300,52 @@ test('an unavailable record and a read-only fact both explain why editing is una
   await click('تعديل');
   assert.match(document.body.textContent, /مقدرتش أفتح السجل/);
 });
+
+for (const method of ['Escape', 'إلغاء']) {
+  test(method + ' after a lost save reply never presents the old floor as current', async (t) => {
+    const { act, button, calls, click, document, save, window } = await openReview(t, [
+      queue('13/16'), checked(1), new Error('offline'), checked(2),
+    ]);
+    await save('floor', '٢');
+    const input = () => document.querySelector('[data-testid="repair-floor"]');
+    if (method === 'Escape') {
+      await act(() => input().dispatchEvent(new window.KeyboardEvent('keydown', { key: method, bubbles: true })));
+    } else {
+      await click(method);
+    }
+    assert.equal(input(), null);
+    assert.match(document.body.textContent, /مقدرتش أتأكد من الحفظ/);
+    assert.equal(button('راجع تاني').disabled, false);
+    await click('راجع تاني');
+    assert.equal(input().value, '2');
+    assert.deepEqual(calls.slice(1).map(([, body]) => body.action), ['read', 'save', 'read']);
+  });
+}
+
+test('a failed read after cancellation keeps the stale checklist hidden through denial', async (t) => {
+  const { calls, click, document, save } = await openReview(t, [
+    queue('13/16'), checked(1), new Error('offline'), new Error('offline'), { ok: false, reason: 'access' },
+  ]);
+  await save('floor', '٢');
+  await click('إلغاء');
+  for (const reason of [/المراجعة فشلت/, /معندكش صلاحية/]) {
+    await click('راجع تاني');
+    assert.equal(document.querySelector('[data-testid="repair-floor"]'), null);
+    assert.match(document.body.textContent, reason);
+  }
+  assert.deepEqual(calls.slice(1).map(([, body]) => body.action), ['read', 'save', 'read', 'read']);
+});
+
+test('a matching value on another property never confirms the lost save', async (t) => {
+  const relinked = checked(2);
+  relinked.checklist.property.id = 'other';
+  const { button, calls, click, document, save } = await openReview(t, [
+    queue('13/16'), checked(1), new Error('offline'), relinked,
+  ]);
+  await save('floor', '٢');
+  await click('راجع تاني');
+  assert.match(document.body.textContent, /البيانات اتغيرت/);
+  assert.doesNotMatch(document.body.textContent, /القيمة موجودة/);
+  assert.equal(button('حفظ'), undefined);
+  assert.deepEqual(calls.slice(1).map(([, body]) => body.action), ['read', 'save', 'read']);
+});

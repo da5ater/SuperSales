@@ -165,6 +165,12 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   const cancel = () => {
     setRecovery(null);
     setDraft(null);
+    if (recovery === 'verify') {
+      // Cancelling the draft cannot undo a write whose reply was lost.
+      setData(null);
+      setGap(null);
+      return;
+    }
     setMessage('');
     setFailed(false);
   };
