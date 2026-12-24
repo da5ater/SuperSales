@@ -12,7 +12,8 @@ const RepairGuard = ({ container }: { container: HTMLElement }) => {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       currentLocation.pathname !== nextLocation.pathname ||
-      currentLocation.search !== nextLocation.search,
+      currentLocation.search !== nextLocation.search ||
+      currentLocation.hash !== nextLocation.hash,
   );
 
   useEffect(() => {

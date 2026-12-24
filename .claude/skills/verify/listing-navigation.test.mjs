@@ -10,11 +10,12 @@ const script = buildSync({
   stdin: { resolveDir: app, loader: 'tsx', contents: `
     import React, { act, useRef } from 'react';
     import { createRoot } from 'react-dom/client';
-    import { createBrowserRouter, RouterProvider, useLocation } from 'react-router-dom';
+    import { createBrowserRouter, Link, RouterProvider, useLocation } from 'react-router-dom';
     import { ListingNavigation } from '../../twenty-front/src/modules/page-layout/widgets/front-component/components/ListingNavigation';
     import { handlePriceHistoryKeyDown } from '../../twenty-front/src/modules/page-layout/widgets/front-component/utils/handlePriceHistoryKeyDown';
     import { createHtmlHostWrapper } from '../../twenty-front-component-renderer/src/host/utils/createHtmlHostWrapper';
     import { Summary } from 'src/front-components/price-sources.front-component';
+    import { ListingRepair } from 'src/front-components/listing-repair';
     import Decisions from 'src/front-components/decisions.front-component';
     window.React = React;
     const Input = createHtmlHostWrapper('input');
@@ -26,7 +27,15 @@ const script = buildSync({
     };
     const Widget = () => {
       const ref = useRef(null);
-      const { pathname } = useLocation();
+      const { pathname, hash } = useLocation();
+      if (pathname === '/object/listing/tabs') return <>
+        <Link to="#post" data-testid="post-tab">البوست</Link>
+        <Link to="#vivia" data-testid="vivia-tab">فيفيا</Link>
+        {hash === '#vivia' && <section ref={ref}>
+          <ListingNavigation container={ref} widgetId="gallery" />
+          <ListingRepair listingId="tabs" />
+        </section>}
+      </>;
       return <section ref={ref} onKeyDown={handlePriceHistoryKeyDown}>
         <ListingNavigation container={ref} widgetId="widget" />
         {pathname === '/page/today' ? <Decisions /> : <DeferredSummary />}
@@ -67,13 +76,15 @@ async function setup(t, path) {
     reference: { value: 14000, audit: null, total: null, gap: null },
     comparisons: { groups: [], records: 0, distinct: 0, subject: 0, comparable: 0 },
   };
+  let floor = null;
   window.require = () => ({
     defineFrontComponent: ({ component }) => component, uid: () => '',
     callRoute: async (route, body) => {
       requests.push([route, body.action]);
       if (route === '/decisions') return { total: 1, items: [{ key: 'one', recordId: 'one', module: 'vivia',
         type: 'listing.notReady', line: 'flat', money: {}, open: { subject: 'listing', id: 'one' } }] };
-      return { ok: true, checklist: { property: { id: 'flat', floor: null, rooms: null }, editable: ['floor', 'rooms'] } };
+      if (body.action === 'save') floor = body.value;
+      return { ok: true, saved: body.action === 'save', checklist: { property: { id: 'flat', floor, rooms: null }, editable: ['floor', 'rooms'] } };
     },
   });
   window.eval(script);
@@ -214,3 +225,30 @@ test('a late widget restores both layers once after returning from another page'
   await traverse('forward');
   assert.equal(window.location.pathname, '/prior');
 });
+
+for (const [method, finish] of [['back', 'save'], ['back', 'cancel'], ['link', 'save'], ['link', 'cancel']]) {
+  test('gallery tab ' + method + ' protects the draft until ' + finish, { timeout: 5000 }, async t => {
+    const { act, window, document, click, find, traverse, wait, press, requests } = await setup(t, '/object/listing/tabs#post');
+    await click('vivia-tab');
+    const input = find('repair-floor');
+    await act(async () => {
+      input.value = '٠';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    if (method === 'back') await traverse('back');
+    else await click('post-tab');
+    await wait(() => window.location.hash === '#vivia');
+    assert.equal(document.activeElement, input);
+    assert.equal(find('repair-floor').value, '٠');
+    await press(input, finish === 'save' ? 'Enter' : 'Escape');
+    assert.equal(input.value, finish === 'save' ? '0' : '');
+    assert.equal(find('repair-draft'), null);
+    if (method === 'back') await traverse('back');
+    else await click('post-tab');
+    assert.equal(window.location.hash, '#post');
+    assert.equal(find('repair-floor'), null);
+    assert.deepEqual(requests.map(([, action]) => action), finish === 'save' ? ['read', 'save'] : ['read']);
+    await click('vivia-tab');
+    assert.equal(find('repair-floor').value, finish === 'save' ? '0' : '');
+  });
+}
