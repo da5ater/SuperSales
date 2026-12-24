@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { type Book, type Change, type Command, type LogCall, cairoInstant, cheaper } from 'src/decisions/call-session';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +34,12 @@ vi.mock('src/jobs/api', async (original) => ({
   createApi: () => ({
     gql: data.gql,
     createMany: async (kind: string, plural: string, [row]: { id: string }[]) => {
+      if (kind === 'Call' || kind === 'Viewing') {
+        const rows = data.rows[kind === 'Call' ? 'calls' : 'viewings'] as { id: string }[];
+        if (rows.some((saved) => saved.id === row.id)) throw new Error('A duplicate entry was detected');
+        rows.push(row);
+        return 1;
+      }
       expect([kind, plural]).toEqual(['Proposal', 'Proposals']);
       if (data.rows.proposals.some((p) => (p as { id: string }).id === row.id)) throw new Error('A duplicate entry was detected');
       data.rows.proposals.push({ ...row, listing: data.rows.listings[0] });
@@ -46,6 +54,7 @@ vi.mock('src/jobs/api', async (original) => ({
     },
     readAll: async (plural: string, fields: string, filter: string) => {
       data.reads.push(`${plural} ${fields} ${filter}`);
+      if (plural === 'viewings' && fields === 'id startsAt') return data.rows.viewings.filter((v) => (v as { status: string }).status !== 'CANCELLED');
       return data.rows[plural];
     },
     readWhereIn: async (plural: string, fields: string, field: string, ids: string[]) => {
@@ -446,5 +455,93 @@ describe('customer tab', () => {
     data.hidden.add(WISH.object);
     expect(await call()).toMatchObject({ ok: false });
     expect(data.reads).toEqual([]);
+  });
+
+  const command = (cmd: Command) => route.config.handler({ body: { recordId: buyer, command: cmd } } as Parameters<typeof route.config.handler>[0]) as Promise<ContextAnswer>;
+  const log = (): LogCall => ({
+    action: 'log', token: randomUUID(), calledAt: new Date().toISOString(), outcome: 'SPOKE', manualTakeover: true,
+    intents: [{ wishId: 'flat', listingId: 'office', note: 'المصعد', stops: [] }, { wishId: 'shop', listingId: '', note: 'الواجهة', stops: [] }],
+    objection: 'بعيد', next: 'راجع الشارع', callback: '', priorFollowUp: null,
+  });
+
+  it('distinguishes an explicit Vivia exchange from a later message, missed attempt and manual takeover', async () => {
+    data.rows.calls = [{ channel: 'MESSENGER', calledAt: '2025-02-11', outcome: 'SPOKE', name: 'generic' }];
+    expect((await view()).lastVivia).toBeNull();
+    data.rows.calls.push({ channel: 'VIVIA', calledAt: '2025-02-10', outcome: 'SPOKE', name: 'recorded' },
+      { channel: 'VIVIA', calledAt: '2025-02-12', outcome: 'NO_ANSWER', name: 'miss' });
+    const write = log();
+    expect(await command(write)).toMatchObject({ ok: true, context: { lastVivia: { name: 'recorded' }, lastTakeover: write.calledAt } });
+    expect(await command(write)).toMatchObject({ ok: true });
+    expect(await command({ ...write, manualTakeover: false })).toMatchObject({ ok: false });
+    expect(await command({ ...write, next: 'different' })).toMatchObject({ ok: false });
+    expect(data.rows.calls).toHaveLength(4);
+    expect(data.rows.calls).toContainEqual(expect.objectContaining({ outcome: 'SPOKE', personId: buyer, manualTakeover: true, objections: ['OTHER'],
+      name: expect.stringMatching(/office.*المصعد.*الواجهة.*بعيد.*راجع الشارع/) }));
+  });
+
+  it('keeps callbacks actionable and never converts a missed call into an appointment', async () => {
+    const write = log();
+    expect(await command({ ...write, outcome: 'NO_ANSWER', intents: [], manualTakeover: false })).toMatchObject({ ok: true });
+    expect(data.rows.viewings).toHaveLength(0);
+    expect(data.gql).not.toHaveBeenCalled();
+    const callback = { ...log(), outcome: 'CALL_BACK' as const, callback: '2031-01-13T14:00' };
+    data.gql.mockResolvedValueOnce({ updatePeople: [{ id: buyer }] });
+    expect(await command(callback)).toMatchObject({ ok: true });
+    expect(data.rows.calls).toContainEqual(expect.objectContaining({ callbackDueAt: '2031-01-13T12:00:00.000Z' }));
+    expect(data.gql.mock.calls[0][1].data).toEqual({ followUpAt: '2031-01-13T12:00:00.000Z' });
+    expect(cairoInstant('2031-02-30T11:00')).toBeNull();
+    expect(await command({ ...log(), objection: 'س'.repeat(3001) })).toMatchObject({ ok: false });
+    data.writable = false;
+    expect(await command(log())).toMatchObject({ ok: false });
+    expect(data.rows.calls).toHaveLength(3);
+  });
+
+  it('offers cheaper distinct properties only and rechecks every stop against the current wish', async () => {
+    const { requests } = await view();
+    const wish = requests[0];
+    const office = { ...wish.matches[2], propertyId: 'home', total: 1800000 };
+    const other = { ...office, listingId: 'cheaper', propertyId: 'second', total: 1700000 };
+    expect(cheaper({ ...wish, matches: [other, { ...other, live: false }, { ...other, propertyId: 'home' },
+      { ...other, fit: 'OVER_BUDGET' }, { ...other, proposal: 'NOT_INTERESTED' }, { ...other, listingId: null }] }, office)).toEqual([other]);
+    expect(cheaper(wish, other)).toEqual([]);
+    expect(await command({ ...log(), intents: [{ wishId: 'shop', listingId: 'office', stops: [], note: '' }] })).toMatchObject({ ok: false });
+  });
+
+  it('keeps one route after conflict, retries, changes and cancellation without recording payment', async () => {
+    const realtorId = randomUUID();
+    const partnerId = randomUUID();
+    data.rows.people.push({ id: realtorId, name }, { id: partnerId, name });
+    Object.assign(data.rows.listings[0]!, { propertyId: 'home' });
+    const book: Book = { action: 'book', token: randomUUID(), realtorId, partnerId, time: '2031-01-13T14:00', agreement: '850',
+      scope: 'الجولة', payer: 'المشتري', intent: { wishId: 'flat', note: 'المصعد', listingId: 'office', stops: ['office'], properties: { office: 'home' } } };
+    data.rows.viewings.push({ id: 'other', status: 'CONFIRMED', startsAt: cairoInstant(book.time) });
+    expect(await command(book)).toMatchObject({ ok: false, reason: expect.stringContaining('مشغول') });
+    expect(await command({ ...book, time: '2031-01-13T12:00', intent: { ...book.intent, stops: ['one'] } })).toMatchObject({ ok: false });
+    book.time = '2031-01-13T15:00';
+    expect(await command({ ...book, intent: { ...book.intent, properties: { office: 'old-home' } } })).toMatchObject({ ok: false });
+    expect(await command(book)).toMatchObject({ ok: true });
+    expect(await command(book)).toMatchObject({ ok: true });
+    expect(await command({ ...book, agreement: '950' })).toMatchObject({ ok: false });
+    expect(data.rows.viewings).toHaveLength(2);
+    const saved = data.rows.viewings[1] as { id: string; slotKey: string; tourRevision: string; status: string };
+    expect(saved).toMatchObject({ buyerId: buyer, realtorId, partnerOperatorId: partnerId, propertyId: 'home', listingId: 'office', notes: expect.stringContaining('850') });
+    expect(saved).not.toHaveProperty('viewingFee');
+    const change = (): Change => ({ action: 'move', propertyId: 'home', listingId: 'office', id: saved.id, slotKey: saved.slotKey, status: saved.status, revision: saved.tourRevision, time: '2031-01-13T16:00' });
+    const move = change();
+    data.gql.mockImplementation(async (_, variables) => {
+      expect(variables.filter.or[0].tourRevision.eq).toBe(saved.tourRevision);
+      Object.assign(saved, variables.data);
+      return { updateViewings: [{ id: saved.id }] };
+    });
+    expect(await command({ ...move, time: '2031-01-13T14:00' })).toMatchObject({ ok: false });
+    expect(await command(move)).toMatchObject({ ok: true });
+    expect(await command(move)).toMatchObject({ ok: true });
+    expect(await command({ ...move, time: '2031-01-13T17:00' })).toMatchObject({ ok: false });
+    const cancel = { ...change(), action: 'cancel' as const, time: '' };
+    expect(await command(cancel)).toMatchObject({ ok: true });
+    expect(await command(cancel)).toMatchObject({ ok: true });
+    expect(await command(move)).toMatchObject({ ok: false });
+    expect(saved).toMatchObject({ status: 'CANCELLED', slotKey: null });
+    expect(data.gql).toHaveBeenCalledTimes(2);
   });
 });

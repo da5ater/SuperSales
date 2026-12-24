@@ -22,6 +22,8 @@ export default defineView({
     CALL_B59.leadSource,
     CALL_B59.durationMinutes,
     F.outcome,
+    uid('call.callbackDueAt'),
+    uid('call.manualTakeover'),
     CALL_B59.commitment,
     CALL_B59.magicStatementHeard,
     CALL_B6C.objections,

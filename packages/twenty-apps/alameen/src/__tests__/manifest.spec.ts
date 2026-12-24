@@ -664,7 +664,7 @@ describe('pulse audience', () => {
 });
 
 // Plural object names in mutations, back to the singular the writes list uses.
-const MODULE_OBJECT: Record<string, string> = { matches: 'match', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal', jobRuns: 'jobRun', opsSwitches: 'opsSwitch' };
+const MODULE_OBJECT: Record<string, string> = { matches: 'match', viewings: 'viewing', people: 'person', companies: 'company', opportunities: 'opportunity', dashboards: 'dashboard', decisionMarks: 'decisionMark', posts: 'post', listingSeens: 'listingSeen', groupPosts: 'groupPost', deals: 'deal', jobRuns: 'jobRun', opsSwitches: 'opsSwitch' };
 
 
 // #82: the team's roles (src/roles). Permissions are the one place a mistake leaks money, so each rule of the design

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, navigate, useSelectedRecordIds } from 'twenty-sdk/front-component';
 
+import { CallPanel } from 'src/front-components/call-panel';
 import { BUYER_STAGES, SELLER_STAGES } from 'src/fields/person-stages';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { callRoute } from 'src/front-components/app-route';
@@ -12,9 +13,9 @@ import { type BuyerContext, type ContextAnswer, type OfferAction, type SaleChang
 const source: Record<string, string> = {
   AD: 'إعلان', POST: 'بوست', GROUP: 'جروب', PAGE_DM: 'رسالة للصفحة', DIRECT_OUTREACH: 'احنا كلمناه', REFERRAL: 'ترشيح', SIGN: 'يافطة', DAD: 'بابا',
 };
-const channel: Record<string, string> = { PHONE: 'تليفون', WHATSAPP: 'واتساب', MESSENGER: 'ماسنجر', IN_PERSON: 'مقابلة' };
+const channel: Record<string, string> = { VIVIA: 'فيفيا', PHONE: 'تليفون', WHATSAPP: 'واتساب', MESSENGER: 'ماسنجر', IN_PERSON: 'مقابلة' };
 const response = { WAITING: 'اتعرض ومستني رد', INTERESTED: 'مهتم', NOT_INTERESTED: 'مش مهتم' };
-const callResult: Record<string, string> = { NO_ANSWER: 'مردش', CALL_BACK: 'نكلمه تاني', BOOKED: 'حجز معاد', WRONG_NUMBER: 'رقم غلط', ...response };
+const callResult: Record<string, string> = { SPOKE: 'اتكلمنا', NO_ANSWER: 'مردش', CALL_BACK: 'نكلمه تاني', BOOKED: 'حجز معاد', WRONG_NUMBER: 'رقم غلط', ...response };
 const fit = { EXACT: 'مناسب للطلب', OVER_BUDGET: 'فوق الميزانية', PRICE_UNKNOWN: 'السعر محتاج تأكيد', OTHER_CURRENCY: 'بعملة تانية' };
 const payment = { CASH: 'كاش', INSTALLMENTS: 'تقسيط', EITHER: 'كاش أو تقسيط' };
 const typeLabel = (key: string) => PROPERTY_TYPES.find(([value]) => value === key)?.[1];
@@ -26,7 +27,7 @@ const button = { font: 'inherit', background: 'transparent', color: 'inherit', b
 
 type Request = BuyerContext['requests'][number];
 type OfferControl = { onOffer?: (offer: OfferAction) => void };
-const Comparison = ({ match, onOffer }: { match: Request['matches'][number] } & OfferControl) => {
+const Comparison = ({ match, onOffer, inCall }: { inCall?: boolean; match: Request['matches'][number] } & OfferControl) => {
   const [confirm, setConfirm] = useState(false);
   const { listingId, previous } = match;
   const eligible = listingId && match.live && match.fit && (previous || match.status === 'NEW');
@@ -52,7 +53,7 @@ const Comparison = ({ match, onOffer }: { match: Request['matches'][number] } & 
           {confirm ? (
             <>
               <span>عرضت <bdi>{match.name}</bdi>{previous ? ' تاني' : ''} في محادثة فعلًا؟ التسجيل مش هيبعت رسالة.</span>
-              <button style={button} type="button" onClick={() => onOffer({ matchId: match.id, listingId, previous })}>أيوه، سجّل العرض</button>
+              <button style={button} type="button" onClick={() => { setConfirm(false); onOffer({ matchId: match.id, listingId, previous }); }}>أيوه، سجّل العرض</button>
               <button style={button} type="button" onClick={() => setConfirm(false)}>إلغاء</button>
             </>
           ) : (
@@ -61,7 +62,8 @@ const Comparison = ({ match, onOffer }: { match: Request['matches'][number] } & 
         </div>
       )}
       {external ? <div>اتأكد من المصدر إن العقار متاح وراجع السعر وشروط الدفع قبل ما تعرضه.</div> : null}
-      <button style={button} type="button" onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'match', objectRecordId: match.id })}>افتح المطابقة</button>
+      {inCall ? <a href={'/object/match/' + match.id} target="_blank" rel="noopener noreferrer">افتح المطابقة ↗</a> :
+      <button style={button} type="button" onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'match', objectRecordId: match.id })}>افتح المطابقة</button>}
     </div>
   );
 };
@@ -83,7 +85,7 @@ const RequestCard = ({ request, onOffer }: { request: Request } & OfferControl) 
         <div>
           {request.notes ? <div><bdi>{request.notes}</bdi></div> : null}
           {request.matches.length === 0 ? <div>مفيش مطابقات ظاهرة للطلب ده</div> : null}
-          {request.matches.map((match) => <Comparison key={match.id} match={match} onOffer={onOffer} />)}
+          {request.matches.map((match) => <Comparison key={JSON.stringify([match.id, match.previous])} match={match} onOffer={onOffer} />)}
         </div>
       ) : null}
     </div>
@@ -102,6 +104,8 @@ export const ContextView = ({ context, onSchedule, onChangeSale, onOffer, onToda
       <strong><bdi>{person.name.firstName} {person.name.lastName}</bdi>{buyer && ` · مشتري ${buyer}`}{seller && ` · بايع ${seller}`}</strong>
       {person.leadSource && <div>جه منين؟ {source[person.leadSource]}</div>}
       {lastCall && <div>آخر محاولة تواصل · {date(lastCall.calledAt)} · {channel[lastCall.channel]} {lastCall.outcome && `· ${callResult[lastCall.outcome]}`}</div>}
+      {context.lastTakeover && <div>آخر استلام يدوي · {date(context.lastTakeover)}</div>}
+      {lastCall?.callbackDueAt && <div>اتصال مطلوب · {date(lastCall.callbackDueAt)}</div>}
       {lastCall?.name && <div><bdi>{lastCall.name}</bdi></div>}
       {context.lastExchange && context.lastExchange.calledAt !== lastCall?.calledAt && (
         <div>آخر تواصل · {date(context.lastExchange.calledAt)} · {channel[context.lastExchange.channel]} · <bdi>{context.lastExchange.name}</bdi></div>
@@ -179,7 +183,8 @@ type PanelState = { request: PanelRequest; answer: ContextAnswer | null };
 export const beginPanelRequest = (current: PanelState, displayed: PanelState, next: PanelRequest): PanelState =>
   current === displayed && current.answer ? { request: next, answer: null } : current;
 
-const Customer = ({ recordId }: { recordId: string }) => {
+export const Customer = ({ recordId, onBoard }: { recordId: string; onBoard?: () => void }) => {
+  const [active, setActive] = useState(false);
   const [panel, setPanel] = useState<PanelState>({ request: {}, answer: null });
   const { request, answer } = panel;
   const pending = request.offer ? 'بسجّل العرض...' : request.saleChange ? 'بفصل البيعة...' : request.scheduleSaleFollowUp ? 'بسجّل المتابعة...' : 'بحمّل...';
@@ -199,6 +204,12 @@ const Customer = ({ recordId }: { recordId: string }) => {
 
   return (
     <div dir="rtl" style={{ direction: 'rtl', padding: 12, fontSize: 14, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
+      {!active && onBoard && <button type="button" style={button} onClick={onBoard}>رجوع للوحة</button>}
+      {answer?.ok && (active ? <CallPanel initial={answer.context} recordId={recordId}
+        onBoard={onBoard} onClose={() => { setActive(false); load({}); }}
+        compare={(match, onOffer) => <Comparison key={JSON.stringify([match.id, match.previous])} match={match} onOffer={onOffer} inCall />} />
+        : <button style={button} type="button" data-testid="call-start" onClick={() => setActive(true)}>ابدأ مكالمة · <bdi>{answer.context.person.name.firstName} {answer.context.person.name.lastName}</bdi></button>)}
+      {!active && <>
       {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
       {answer?.ok && request.offer && <div role="status">العرض موجود في السجل. مفيش رسالة اتبعتت.</div>}
       {answer?.ok && request.saleChange && answer.context.person.sellFirstLeadId === null && (
@@ -217,6 +228,7 @@ const Customer = ({ recordId }: { recordId: string }) => {
         />
       ) : <div role="alert">{answer.reason}</div>}
       {answer && <button style={button} type="button" onClick={() => load({})}>تحديث</button>}
+      </>}
     </div>
   );
 };

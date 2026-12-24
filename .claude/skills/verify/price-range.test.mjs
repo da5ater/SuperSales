@@ -140,3 +140,14 @@ test('a grouped manual session identifies the actor without inventing an interme
   assert.match(text, /القيم اللي في النص مش محفوظين.*أول السجل وآخره واحد.*14,583/);
   assert.doesNotMatch(text, /14,800|من 14,583 لـ 14,583/);
 });
+
+for (const [ask, signed, words] of [[1900000, '+100,000', 'أعلى'], [1700000, '-100,000', 'أقل'], [1800000, '0', 'مساوي']]) {
+  test('the area reference gives a signed EGP amount for ' + ask, async (t) => {
+    const { find } = await render(t, [{ ...card, reference: { ...card.reference, total: 1800000, value: 15000 },
+      sources: { ...card.sources, listing: { ...card.sources.listing, askingPrice: { amountMicros: ask * 1e6, currencyCode: 'EGP' } } } }]);
+    const gap = find('price-difference');
+    assert.equal(gap.querySelector('bdi').textContent, signed);
+    assert.ok(gap.textContent.includes(words));
+    assert.match(gap.textContent, /مش سعر بيع مؤكد/);
+  });
+}

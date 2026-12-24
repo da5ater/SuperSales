@@ -75,6 +75,7 @@ export default defineObject({
         ['WHATSAPP', 'واتساب', 'green'],
         ['MESSENGER', 'ماسنجر', 'sky'],
         ['IN_PERSON', 'مقابلة', 'orange'],
+        ['VIVIA', 'فيفيا', 'purple'],
       ]),
     },
     {
@@ -94,6 +95,7 @@ export default defineObject({
         ['BOOKED', 'حجز معاد', 'purple'],
         ['NOT_INTERESTED', 'مش مهتم', 'red'],
         ['WRONG_NUMBER', 'رقم غلط', 'gray'],
+        ['SPOKE', 'اتكلمنا', 'blue'],
       ]),
     },
     {

@@ -1,3 +1,4 @@
+import { Customer } from 'src/front-components/buyer-context.front-component';
 import { columns } from 'src/decisions/board';
 import { correction, isReminder, reasons } from 'src/decisions/reminders';
 import { RunException, useTodayHealth } from 'src/front-components/today-health';
@@ -44,7 +45,8 @@ const onCopy = async (text: string) => {
   }
 };
 
-const Row = ({ jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
+const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
+  onCall: (id: string) => void;
   jobs: JobHealth[];
   refreshHealth: () => void;
   editLock: (key: string, editing: boolean) => void;
@@ -92,6 +94,8 @@ const Row = ({ jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, r
         {entry.commentUrl ? <a href={entry.commentUrl} target="_blank" rel="noopener noreferrer">افتح التعليق ↗</a> : null}
         {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy || editing} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
         {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
+        {entry.open.subject === 'person' && <button type="button" style={styles.button} disabled={busy || editing}
+          data-testid={'decision-call-' + entry.open.id} onClick={() => onCall(entry.open.id)}>ملف المكالمة</button>}
         {entry.open.subject === 'connection' ? <TrialSession account={entry.open.id === 'page' ? 'page' : 'vivia'} /> :
         <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy || editing} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? 'راجع التعليق' : entry.commentUrl ? 'راجع البوست' : 'تعديل'}</button>}
         <button type="button" style={styles.button} disabled={busy || editing} onClick={() => onAct(entry, 'skip')}>تخطي</button>
@@ -119,6 +123,7 @@ const Row = ({ jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, r
 };
 
 const Decisions = () => {
+  const [caller, setCaller] = useState<string | null>(null);
   const [queue, setQueue] = useState<Queue | null>(null);
   const health = useTodayHealth();
   const [ranked, setRanked] = useState(false);
@@ -228,6 +233,10 @@ const Decisions = () => {
 
   return (
     <div style={styles.root} dir="rtl">
+      {caller && <div data-testid="board-caller">
+        <Customer key={caller} recordId={caller} onBoard={() => setCaller(null)} />
+      </div>}
+      <div style={{ display: caller ? 'none' : 'contents' }}>
       {Object.entries(warnings).map(([key, warning]) => (
         <div key={key} role="alert" style={styles.late}>
           <bdi>{warning.line}</bdi> · {warning.message}{' '}
@@ -262,13 +271,14 @@ const Decisions = () => {
             <strong style={{ color: '#334155', fontSize: 14 }}>{lane.title} · {lane.items.length}</strong>
             {!lane.items.length && <span style={styles.muted}>{dueOnly ? 'مفيش حاجة مطابقة للفلتر' : 'مفيش شغل مفتوح هنا'}</span>}
             {lane.items.map((entry) => (
-              <Row key={isReminder(entry.key) ? entry.key + ':' + entry.version : entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn}
+              <Row onCall={(id) => setCaller((active) => active ?? id)} key={isReminder(entry.key) ? entry.key + ':' + entry.version : entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn}
                 editLock={editLock} jobs={health.jobs.filter((job) => affects(job, entry.type))} refreshHealth={health.refresh} />
             ))}
           </div>)}
         </div>
       </>}
       {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{`فيه ${queue.total - queue.items.length} قرار كمان`}</span> : null}
+      </div>
     </div>
   );
 };

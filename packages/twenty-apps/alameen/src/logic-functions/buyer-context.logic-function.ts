@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { defineLogicFunction } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
+import { applyCall, canLog, readTours } from 'src/decisions/call-actions';
+import { type Command } from 'src/decisions/call-session';
 import { callsReason, readBuyerToday } from 'src/decisions/buyer-today';
-import { AREA, CALL, LISTING, LISTING_QUESTION, PERSON_B6C, VIEWING, LOGIC_FUNCTION, MATCH, PERSON, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
+import { uid, AREA, CALL, LISTING, LISTING_QUESTION, PERSON_B6C, VIEWING, LOGIC_FUNCTION, MATCH, PERSON, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { type MatchStatus } from 'src/jobs/buyers-waiting';
 import { compareOffer, type OfferRow } from 'src/jobs/match';
@@ -16,6 +18,7 @@ import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/v
 
 type Person = {
   name: { firstName: string; lastName: string };
+  firstMessageAt?: string | null;
   buyerStage: string | null;
   sellerStage: string | null;
   leadSource: string | null;
@@ -26,7 +29,7 @@ type Person = {
   sellFirstLeadId?: string | null;
   sellFirstLead?: { id: string; name: Person['name'] } | null;
 };
-type Call = { name: string | null; calledAt: string; channel: string; outcome: string | null };
+type Call = { manualTakeover?: boolean; callbackDueAt?: string | null; name: string | null; calledAt: string; channel: string; outcome: string | null };
 type Match = { id: string; wishId: string; listingId: string | null; sightingId?: string | null; status: MatchStatus };
 type Proposal = {
   id: string;
@@ -84,8 +87,8 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
   const allowVisits = allowReview && showViewings && canReadQuestionBuyers(viewer);
   const showCalls = [PERSON_B6C.bookedAt, PERSON.lostReason].every((field) => viewer.canReadField(STANDARD.person.object, field));
   const now = new Date();
-  const [person] = await api.readAll<Person>('people', `name { firstName lastName } buyerStage sellerStage leadSource followUpAt ${showCalls ? 'bookedAt lostReason' : ''} moneyReadiness
-    ${showSale ? 'sellFirstLeadId sellFirstLead { id name { firstName lastName } }' : ''}`, `{ id: { eq: "${id}" } }`);
+  const [person] = await api.readAll<Person>('people', `name { firstName lastName } buyerStage sellerStage leadSource followUpAt ${viewer.canReadField(STANDARD.person.object, PERSON_B6C.firstMessageAt) ? 'firstMessageAt' : ''} ${showCalls ? 'bookedAt lostReason' : ''} moneyReadiness
+    ${showSale ? 'sellFirstLeadId sellFirstLead { id name { firstName lastName } }' : ''}`, `{ id: { eq: "${id}" } mergedIntoId: { is: NULL } }`);
   if (!person) return null;
 
   const byBuyer = `{ buyerId: { eq: "${id}" } }`;
@@ -94,7 +97,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     api.readAll<Wish & { name: string | null; notes: string | null }>('wishes', `${WISH_FIELDS} name notes`, `{ buyerId: { eq: "${id}" } status: { eq: ACTIVE } }`),
     api.readAll<Match>('matches', `id wishId listingId status${withSightings ? ' sightingId' : ''}`, visibleMatches),
     api.readAll<Proposal & { listingId: string | null; name: string | null }>('proposals', 'id listingId name proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
-    api.readAll<Call>('calls', 'name calledAt channel outcome', `{ personId: { eq: "${id}" } }`),
+    api.readAll<Call>('calls', `name calledAt channel outcome ${viewer.canReadField(CALL.object, uid('call.callbackDueAt')) ? 'callbackDueAt' : ''} ${viewer.canReadField(CALL.object, uid('call.manualTakeover')) ? 'manualTakeover' : ''}`, `{ personId: { eq: "${id}" } }`),
     showQuestions ? api.readAll<Question>('listingQuestions',
       `id question answer askedAt askedById ${allowReview ? 'reviewState' : ''} listing { id name ${allowVisits ? 'propertyId' : ''} }`,
       allowReview ? `{ or: [{ askedById: { eq: "${id}" } }, { reviewState: { like: "%${id}%" } }] }` : `{ askedById: { eq: "${id}" } }`) : [],
@@ -109,7 +112,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
   const relevant = matches.filter((m) => m.status !== 'DISMISSED' && activeIds.has(m.wishId));
   const [areas, listings, sightings] = await Promise.all([
     api.readWhereIn<{ id: string; name: string }>('areas', 'id name', 'id', active.flatMap((w) => w.areaIds)),
-    api.readWhereIn<Listing & { updatedAt: string }>('listings', `${LISTING_FIELDS} updatedAt`, 'id', relevant.flatMap((m) => m.listingId ? [m.listingId] : [])),
+    api.readWhereIn<Listing & { updatedAt: string; propertyId: string | null }>('listings', `${LISTING_FIELDS} updatedAt propertyId`, 'id', relevant.flatMap((m) => m.listingId ? [m.listingId] : [])),
     withSightings
       ? api.readWhereIn<Sighting & { source: string }>('sightings', `${SIGHTING_FIELDS} source`, 'id', relevant.flatMap((m) => m.sightingId && !m.listingId ? [m.sightingId] : []))
       : [],
@@ -124,13 +127,21 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
   return {
     person,
     ...actions,
+    canLog: canLog(viewer),
+    canSetFollowUp: viewer.canUpdateField(STANDARD.person.object, PERSON.followUpAt),
+    token: randomUUID(),
+    team: await readTours(api, viewer, id),
+    firstContact: [person.firstMessageAt, ...calls.filter((c) => c.outcome && !['NO_ANSWER', 'WRONG_NUMBER'].includes(c.outcome)).map((c) => c.calledAt)]
+      .filter((at): at is string => !!at).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
     openQuestions: buyerQuestions(questions, id, allowVisits ? viewings : [], allowReview),
     viewing: showViewings ? upcoming.sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null : undefined,
     callsReason: showCalls ? callsReason(person, now) : null,
     today: inspectToday ? await readBuyerToday(api, viewer, id, new Set(matches.map((m) => m.id)),
       showViewings ? new Set(bookings.map((v) => v.id)) : null, now) : null,
+    lastVivia: calls.find((c) => c.channel === 'VIVIA' && c.outcome && !['NO_ANSWER', 'WRONG_NUMBER'].includes(c.outcome) && Date.parse(c.calledAt) <= now.valueOf()) ?? null,
+    lastTakeover: calls.find((c) => c.manualTakeover === true)?.calledAt ?? null,
     lastCall: calls[0] ?? null,
-    lastExchange: calls.find((c) => c.outcome !== 'NO_ANSWER' && c.outcome !== 'WRONG_NUMBER') ?? null,
+    lastExchange: calls.find((c) => c.outcome && Date.parse(c.calledAt) <= now.valueOf() && c.outcome !== 'NO_ANSWER' && c.outcome !== 'WRONG_NUMBER') ?? null,
     history: proposals.flatMap<Proposal>(({ listingId, name, ...entry }) => {
       if (entry.listing) return [entry];
       // New saves a blank WAITING draft. A deleted listing leaves its proposal name or a recorded answer.
@@ -150,6 +161,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
         const conflictingDealType = row.dealType === wish.dealType ? null : row.dealType;
         const latest = row.kind === 'listing' ? proposals.find((p) => p.listing?.id === row.id) : undefined;
         return [{
+          propertyId: row.kind === 'listing' ? listings.find((l) => l.id === row.id)?.propertyId ?? null : null,
           listingId: row.kind === 'listing' ? row.id : null,
           previous: latest ? { id: latest.id, outcome: latest.outcome, proposedAt: latest.proposedAt } : null,
           id: match.id, status: match.status, kind: row.kind, name: row.name, source, date, live: row.live,
@@ -169,7 +181,7 @@ export type OfferAction = { matchId: string; listingId: string; previous: { id: 
 export type SaleChange = { sellerId: string; readiness: string | null; action: 'clear' | 'ready' };
 const isId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
-const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFollowUp?: unknown; saleChange?: SaleChange; offer?: OfferAction; inspectToday?: boolean }>): Promise<ContextAnswer> => {
+const handler = async (event: RoutePayload<{ recordId?: unknown; command?: Command; scheduleSaleFollowUp?: unknown; saleChange?: SaleChange; offer?: OfferAction; inspectToday?: boolean }>): Promise<ContextAnswer> => {
   const id = event.body?.recordId;
   if (!isId(id)) {
     return { ok: false, reason: 'اختار عميل' };
@@ -193,7 +205,13 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; scheduleSaleFol
       .every((field) => viewer.canUpdateField(PROPOSAL.object, field));
   const buyerId = id.toLowerCase();
   const load = () => readContext(api, buyerId, viewer, showSale, { canSchedule, canClear, canMarkReady, canOffer }, event.body?.inspectToday === true);
-  if (offer !== undefined) {
+  if (event.body?.command !== undefined) {
+    if (offer !== undefined || change !== undefined || event.body.scheduleSaleFollowUp || !event.body.command) return unavailable;
+    const before = await load();
+    if (!before) return unavailable;
+    const reason = await applyCall(api, buyerId, before, event.body.command);
+    if (reason) return { ok: false, reason };
+  } else if (offer !== undefined) {
     if (change !== undefined || event.body?.scheduleSaleFollowUp || !canOffer || !isId(offer?.matchId) || !isId(offer.listingId)) return unavailable;
     const before = await load();
     const match = before?.requests.flatMap((w) => w.matches).find((m) => m.id === offer.matchId && m.listingId === offer.listingId);
