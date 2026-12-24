@@ -23,11 +23,11 @@
 - `connections-seat`: the salesperson (`agent`) gets canConnect false with three accounts; their connect answers 'التوصيل لصاحب الحساب بس' with no call to the provider. Needs the seeded seats (`ALAMEEN_TEST_LOGINS=1`, set by up.sh).
 - `cleanup-connections`: all connection variables back (secrets empty), the stand-in closed.
 
-`--only sign-in,connections-cards,connections-meta-expiring,connections-page-feed,connections-page-comments,connections-recovery,connections-reply-once,connections-ai-connect,connections-seat,cleanup-connections`.
+`--only sign-in,connections-cards,connections-meta-expiring,connections-page-feed,connections-page-comments,connections-facebook,connections-recovery,connections-reply-once,connections-ai-connect,connections-seat,cleanup-connections`.
 
 ## #235 · Page feed only
 
-In Settings → Applications → عقارات الأمين use the office's existing `FB_PAGE_ID`, the Meta app ID in `FB_COMMENTS_APP_ID` and a user token from that app in the encrypted `FB_COMMENTS_USER_TOKEN`. Leave `FB_GRAPH_URL` empty outside local tests. Changing the Page ID also changes the publishing destination. On الاتصالات check the Page and app numbers before choosing اشترك في تحديثات الصفحة. To reconnect, renew the user grant in Facebook, replace the secret in Settings and press اتأكد تاني.
+See [Facebook Page comments](../../../../packages/twenty-apps/alameen/README.md#facebook-page-comments) for deployment and recovery. `connections-facebook` inspects the configured official link without opening it, then uses the loopback dialog for managed Page choice, denial, interruption, cancellation, wrong Page, duplicate completion, restricted access, workspace isolation, expiry and reconnect. Run it with sign-in and cleanup-connections.
 
 The Graph v26.0 stand-in exercises `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content` and Page management access. The Page token is fetched for this Page only. The card reports missing `pages_manage_engagement` or moderation separately. No public reply endpoint is called. A readback of the app's `feed` subscription cannot prove callback setup, app review or access to a non-role user's comment. Verify those with an authorized real Page pilot after the receiving webhook lands. Real grants, endpoint and task behavior remain unverified.
 
