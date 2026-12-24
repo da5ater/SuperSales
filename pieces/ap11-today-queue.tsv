@@ -33,3 +33,4 @@
 2026-12-24T06:53:55Z	ap11-today-queue	fix	end	today310-r4	laptop	codex	gpt-6.3-astra	pass 186 app 67 verifier tsc lint head=83514abae7e9f2811de4b0d75f99aed5f21d74f5
 2026-12-24T06:53:57Z	ap11-today-queue	review	start	today310-review-r4	laptop	codex	gpt-6.3-astra	page receipts identity and peer preview head=83514abae7e9f2811de4b0d75f99aed5f21d74f5
 2026-12-24T06:54:28Z	ap11-today-queue	review	end	today310-review-r4	laptop	codex	gpt-6.3-astra	pass independent review exact head=83514abae7e9f2811de4b0d75f99aed5f21d74f5
+2026-12-24T06:56:36Z	ap11-today-queue	verify	start	group-full-310-4	laptop	codex	gpt-6.3-astra	head=83514abae7e9f2811de4b0d75f99aed5f21d74f5 Recheck confirmed local reply with subscription read between server write and response, one receipt after replay, stale preview invalidation, signed-in board and complete installed checks.
