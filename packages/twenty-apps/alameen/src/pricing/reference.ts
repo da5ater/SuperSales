@@ -1,5 +1,6 @@
 import { AREA, DEAL, LISTING, PROPERTY, SIGHTING } from 'src/ids';
 import { egpAmount, type Money } from 'src/jobs/api';
+import { askingGap } from 'src/jobs/market';
 import { explainAudit, type AuditedArea } from 'src/jobs/price-audit';
 import { allowed, type Api, type Sources } from 'src/pricing/read';
 import { type ViewerAccess } from 'src/roles/viewer';
@@ -39,11 +40,15 @@ export const readReference = async (api: Api, viewer: ViewerAccess, data: Source
   if (!areas?.[0] || !listings?.[0]) return null;
   const value = egpAmount(areas[0].medianPricePerM2);
   const audit = auditAllowed ? explainAudit(areas[0].priceAudit, value) : null;
-  const activities = auditAllowed && !audit ? await allowed(viewer, AREA.object, () =>
-    api.readWhereIn<Activity>('timelineActivities', 'happensAt properties workspaceMember { name { firstName lastName } }', 'targetAreaId', [area.id])) : [];
-  const gap = listings[0].askingGapPercent;
+  const activities = auditAllowed ? await allowed(viewer, AREA.object, () =>
+    api.readWhereIn<Activity>('timelineActivities', 'happensAt properties workspaceMember { name { firstName lastName } }', 'targetAreaId', [area.id],
+      audit ? `happensAt: { gte: ${JSON.stringify(audit.at)} }` : '')) : [];
+  const storedGap = listings[0].askingGapPercent;
   const total = value && home.sizeM2 && home.sizeM2 > 0 ? Math.round(value * home.sizeM2) : null;
-  return { value, total, gap, queued: inReviewQueue(gap, listing.status), audit, edit: priceEdit(activities ?? [], value), auditAllowed };
+  const gap = askingGap(egpAmount(listing.askingPrice), total);
+  const edit = priceEdit(activities ?? [], value);
+  const newerEdit = edit && (!audit || Date.parse(edit.at) > Date.parse(audit.at)) ? edit : null;
+  return { value, total, gap, storedGap, queued: inReviewQueue(storedGap, listing.status), audit, edit: newerEdit, auditAllowed };
 };
 
 export type Reference = NonNullable<Awaited<ReturnType<typeof readReference>>>;

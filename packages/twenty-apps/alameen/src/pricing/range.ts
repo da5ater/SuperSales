@@ -22,7 +22,7 @@ export const interval = (points: readonly Point[], size: number) => {
     let cumulative = 0;
     for (const point of ordered) {
       cumulative += point.weight;
-      if (cumulative >= total * fraction) return point.rate;
+      if (cumulative >= total * fraction - Number.EPSILON * total * ordered.length) return point.rate;
     }
     return ordered[ordered.length - 1].rate;
   };

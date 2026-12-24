@@ -32,7 +32,7 @@ const card = {
     range: { low: 1440000, middle: 1680000, high: 1920000, rates: [12000, 14000, 16000] },
     effective: 9, confidence: 'medium', points: Array(9).fill({ weight: 1 }),
   } },
-  reference: { value: 14583, total: 1749960, gap: 2.9, queued: false, auditAllowed: true, audit: null },
+  reference: { value: 14583, total: 1749960, gap: 20, storedGap: 2.9, queued: false, auditAllowed: true, audit: null },
 };
 
 async function render(t, replies) {
@@ -65,7 +65,7 @@ test('folded answer uses the nearest boundary and both explanations return to th
   const { find, click, escape, document } = await render(t, [card]);
   assert.match(find('owner-answer').textContent, /1,440,000.*1,920,000.*180,000/);
   assert.doesNotMatch(find('owner-answer').textContent, /420,000|2.9/);
-  assert.match(find('area-reference').textContent, /2.9.*مش في/);
+  assert.match(find('area-reference').textContent, /20.*إعادة الحساب.*2.9.*مش في/);
   const button = find('price-toggle');
   await click(button);
   assert.match(find('owner-answer').textContent, /14,000 × 120 ≈ 1,680,000/);

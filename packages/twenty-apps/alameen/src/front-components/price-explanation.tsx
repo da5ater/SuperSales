@@ -52,7 +52,7 @@ const Inputs = ({ rows }: { rows: (AreaInput & { change?: string | null })[] }) 
 export const AreaReference = ({ reference, size }: { reference: Reference; size: number | null }) => {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
-  const { value, audit, total, gap, queued, edit } = reference;
+  const { value, audit, total, gap, storedGap, queued, edit } = reference;
   return <div data-testid="area-reference" onKeyDown={(event) => {
     if (!open || event.key !== 'Escape') return;
     event.stopPropagation();
@@ -63,17 +63,18 @@ export const AreaReference = ({ reference, size }: { reference: Reference; size:
     <button type="button" ref={toggle} style={control} aria-expanded={open} onClick={() => setOpen(!open)}>
       مرجع المنطقة · {number(value)} جنيه للمتر · {open ? 'رجوع للعرض' : 'اتحسب إزاي؟'}
     </button>
-    <div>للمراجعة بس · فيه إعلانات وصفقات وممكن يشمل نفس العقار. مش احتمال البيع.</div>
+    <div>للمراجعة بس · ممكن يجمع إعلانات وصفقات وممكن يشمل نفس العقار. مش احتمال البيع.</div>
     {total !== null && <div>مرجع المساحة · <bdi dir="ltr">{number(value)} × {number(size)} = {number(total)}</bdi> جنيه</div>}
-    <div>فرق المطلوب المسجّل عن المرجع · {gap === null ? 'مش متاح' : <strong>{signed(gap)}٪ {gap > 0 ? 'أعلى' : gap < 0 ? 'أقل' : 'مساوي'}</strong>}
-      {' · '}{queued ? 'في' : 'مش في'} «أعلى من السوق» · لازم الفرق بعد التقريب يبقى ٢٠٫١٪ أو أكتر والعرض لسه ما اتباعش ولا اتسحب.</div>
+    <div>فرق المطلوب الحالي عن المرجع · {gap === null ? 'مش متاح' : <strong style={{ background: '#edf8f7', color: '#124942' }}>{signed(gap)}٪ {gap > 0 ? 'أعلى' : gap < 0 ? 'أقل' : 'مساوي'}</strong>}</div>
+    {storedGap !== gap && <div>القائمة مستنية إعادة الحساب · الفرق المحفوظ {storedGap === null ? 'مش متاح' : <>{signed(storedGap)}٪</>}</div>}
+    <div>{queued ? 'في' : 'مش في'} «أعلى من السوق» · لازم الفرق بعد التقريب يبقى ٢٠٫١٪ أو أكتر والعرض لسه ما اتباعش ولا اتسحب.</div>
     {open && <div data-testid="area-audit" style={{ maxHeight: '36vh', overflowY: 'auto' }} tabIndex={0}>
       <div>بناخد سعر المتر لكل سجل بيع مربوط بعقار خلال ١٨٠ يوم. الإجمالي بنقسمه على المساحة، والقيراط على ١٧٥. بنرتّب ونختار القيمة اللي في النص أو متوسط الاتنين اللي في النص.</div>
       {edit && <div>{edit.writer ? `تعديل يدوي باسم ${edit.writer}` : 'الكاتب مش محدد'} · {timestamp(edit.at)} · من {number(edit.before)} لـ {number(value)}</div>}
       {!reference.auditAllowed ? <div>تفاصيل الحساب مش متاحة بصلاحياتك.</div> : !audit ?
         <div>سجل الحساب ناقص. اسم التطبيق لوحده مش بيحدد تشغيل بعينه ولا سبب التغيير.</div> : <>
           <div>من {number(audit.priorValue)} لـ {number(value)} جنيه للمتر · {timestamp(audit.at)} بتوقيت القاهرة</div>
-          <div>حساب تلقائي · <bdi dir="ltr">{audit.version}</bdi> · رقم التشغيل <bdi dir="ltr">{audit.runId}</bdi></div>
+          <div>آخر حساب تلقائي محفوظ · <bdi dir="ltr">{audit.version}</bdi> · رقم التشغيل <bdi dir="ltr">{audit.runId}</bdi></div>
           {audit.raw !== null && <div>الوسيط ≈ {number(audit.raw)}، لأقرب جنيه {number(value)}، وبالآلاف <bdi dir="ltr">{((value ?? 0) / 1000).toFixed(1)}k</bdi>.</div>}
           <Inputs rows={audit.inputs} />
           <Inputs rows={audit.departed} />

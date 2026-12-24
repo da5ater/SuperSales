@@ -23,6 +23,9 @@ describe('owner valuation', () => {
     expect(interval(points(3), 120).confidence).toBe('low');
     expect(interval([...points(2), { rate: 1, weight: 0.01 }], 120).range).toBeNull();
   });
+  it('keeps the quartile boundary stable when every sale ages by the same amount', () => {
+    expect(interval(points(8).map((point) => ({ ...point, weight: 0.9 })), 120).range?.rates).toEqual([13500, 14500, 15500]);
+  });
   it.each([[150, -10], [160, 0], [185, 0], [190, 0], [200, 10], [null, null], [0, null]])('compares %s to the nearest edge', (ask, result) => {
     expect(difference(ask, 160, 190)).toBe(result);
   });

@@ -119,6 +119,9 @@ export const pricesPerArea = (sightings: readonly SightingRow[], deals: readonly
   return { perArea, skippedSightings, inputs };
 };
 
+export const askingGap = (asking: number | null, estimate: number | null) =>
+  asking && asking > 0 && estimate && estimate > 0 ? tenths(((asking - estimate) / estimate) * 100) : null;
+
 export const planRollup = ({
   sightings,
   deals = [],
@@ -145,8 +148,7 @@ export const planRollup = ({
   );
   const gap = (l: ListingRow) => {
     const estimate = l.propertyId === null ? null : (estimateByProperty.get(l.propertyId) ?? null);
-    if (l.dealType !== 'SALE' || l.asking === null || l.asking <= 0 || !estimate) return null;
-    return tenths(((l.asking - estimate) / estimate) * 100);
+    return l.dealType === 'SALE' ? askingGap(l.asking, estimate) : null;
   };
 
   const changed = <T extends { id: string }>(rows: readonly T[], current: (row: T) => number | null, next: (row: T) => number | null) =>

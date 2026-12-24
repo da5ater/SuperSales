@@ -51,6 +51,19 @@ describe('area reference provenance', () => {
     const viewer = { ...NO_ACCESS, canRead: () => true, canReadField: (_: string, field: string) => field !== AREA.field.priceAudit };
     expect(await readReference({ readWhereIn }, viewer, data)).toMatchObject({ audit: null, total: 1749960, queued: false });
     expect(JSON.stringify(readWhereIn.mock.calls)).not.toContain('priceAudit');
+    for (const [ask, expected] of [[2400000, 37.1], [null, null]] as const) {
+      readWhereIn.mockResolvedValueOnce([saved]).mockResolvedValueOnce([{ askingGapPercent: 2.9 }]);
+      const changed = { ...data, listing: { ...data.listing, askingPrice: egpMoney(ask) } };
+      expect(await readReference({ readWhereIn }, viewer, changed)).toMatchObject({ gap: expected, storedGap: 2.9, queued: false });
+    }
+    readWhereIn.mockResolvedValueOnce([{ ...saved, medianPricePerM2: egpMoney(10000) }]).mockResolvedValueOnce([{ askingGapPercent: 2.9 }]);
+    expect(await readReference({ readWhereIn }, viewer, data)).toMatchObject({ gap: 50, storedGap: 2.9, queued: false });
+    readWhereIn.mockResolvedValueOnce([saved]).mockResolvedValueOnce([{ askingGapPercent: 25 }]).mockResolvedValueOnce([{
+      happensAt: '2026-06-22', workspaceMember: { name: { firstName: 'س', lastName: 'ص' } },
+      properties: { diff: { medianPricePerM2: { before: egpMoney(17000), after: egpMoney(14583) } } },
+    }]);
+    expect(await readReference({ readWhereIn }, { ...viewer, canReadField: () => true }, data))
+      .toMatchObject({ edit: { writer: 'س ص' }, gap: 2.9, storedGap: 25, queued: true });
   });
   it('separates stale confirmation from the rounded queue threshold', () => {
     for (const gap of [null, -30, 0, 2.9, 20]) expect(inReviewQueue(gap, 'UNCONFIRMED')).toBe(false);
