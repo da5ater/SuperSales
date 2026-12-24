@@ -15,11 +15,24 @@ const script = buildSync({
       import React, { createElement, act } from 'react';
       import { createRoot } from 'react-dom/client';
       import { createHtmlHostWrapper } from '../../twenty-front-component-renderer/src/host/utils/createHtmlHostWrapper';
+      import { applySerializedEventTargetProperties } from '../../twenty-front-component-renderer/src/constants/applySerializedEventTargetProperties';
       import Decisions from 'src/front-components/decisions.front-component';
       // Use Twenty's value synchronization and serialized input events.
       window.React = React;
       const Input = createHtmlHostWrapper('input');
-      window.renderElement = (type, ...args) => createElement(type === 'input' ? Input : type, ...args);
+      // Mirror the remote element between React commits. A coalesced edit and
+      // Escape can leave the controlled prop unchanged across the entire batch.
+      const RemoteInput = (props) => {
+        return createElement(Input, {
+          ...props,
+          onKeyDown: (event) => {
+            const target = document.querySelector('[data-testid="' + props['data-testid'] + '"]');
+            if (target) applySerializedEventTargetProperties(target, event);
+            props.onKeyDown?.({ ...event, currentTarget: target, target });
+          },
+        });
+      };
+      window.renderElement = (type, ...args) => createElement(type === 'input' ? RemoteInput : type, ...args);
       const root = createRoot(document.querySelector('main'));
       window.act = act;
       window.mountInput = (props) => root.render(createElement(Input, props));
@@ -114,6 +127,24 @@ test('slow floor refresh cannot replace the more recent room count', async (t) =
   await act(async () => floor.resolve(queue('14/16')));
   await click('اقفل المراجعة');
   assert.match(button('راجع الناقص').textContent, /15\/16/);
+});
+
+test('immediate Escape restores the remote floor and rooms before another edit', async (t) => {
+  const { act, calls, document, window, button } = await openReview(t, [queue('13/16'), checked(null, 3)]);
+  for (const [field, typed, expected] of [['floor', '8', ''], ['rooms', '٨', '3'], ['floor', '٨', '']]) {
+    const input = document.querySelector('[data-testid="repair-' + field + '"]');
+    await act(() => {
+      input.focus();
+      input.click();
+      input.value = typed;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    assert.equal(input.value, expected);
+    assert.equal(document.activeElement, input);
+    assert.equal(button('إلغاء'), undefined);
+  }
+  assert.deepEqual(calls.slice(1).map(([, body]) => body.action), ['read']);
 });
 
 test('cancel restores the persisted value in the host and Escape keeps focus', async (t) => {
