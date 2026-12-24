@@ -65,15 +65,16 @@ const fixture = () => {
   vi.stubGlobal('fetch', graph);
   const run = (action: string, challenge?: string, pageId?: string) =>
     facebookAction(api, env, { action: 'facebook-' + action, challenge, pageId });
+  const begin = (mode: 'local' | 'official', pageId = page.id) => facebookAction(api, env, { action: 'facebook-start', mode, pageId });
   const start = async () => {
-    const result = await run('start');
+    const result = await begin(env.TEST_CONNECTION_ORIGIN ? 'local' : 'official');
     if (!('challenge' in result)) throw new Error('Expected sign-in URL');
     expect(new URL(result.url).searchParams.get('state')).toBe(result.challenge);
     expect(JSON.stringify(result)).not.toContain('private-');
     return result;
   };
   const callback = (state: string, query: Record<string, string> = { code: 'private-code' }) => facebookReturn(api, env, { state, ...query });
-  return { start, run, env, callback, graph, permissions, pages, saves: () => saves, pending: () => JSON.stringify(row) };
+  return { begin, start, run, env, callback, graph, permissions, pages, saves: () => saves, pending: () => JSON.stringify(row) };
 };
 
 afterEach(() => {
@@ -93,6 +94,19 @@ describe('Facebook Page sign-in', () => {
     const url = new URL((await start()).url);
     expect(url.origin + url.pathname).toBe('https://www.facebook.com/v26.0/dialog/oauth');
     expect(url.searchParams.get('scope')).toBe(READ.join(','));
+    expect(graph).not.toHaveBeenCalled();
+  });
+
+  it('requires a refresh if the displayed provider mode or office Page changed before sign-in', async () => {
+    const { begin, env, graph, pending } = fixture();
+    const refresh = { message: expect.stringContaining('اتأكد تاني') };
+    expect(await begin('official')).toEqual(refresh);
+    expect(await begin('local', '999')).toEqual(refresh);
+    env.TEST_CONNECTION_ORIGIN = '';
+    env.FB_GRAPH_URL = '';
+    env.FB_COMMENTS_REDIRECT_URI = 'https://office.example/s/facebook-return';
+    expect(await begin('local')).toEqual(refresh);
+    expect(pending()).toBeUndefined();
     expect(graph).not.toHaveBeenCalled();
   });
 

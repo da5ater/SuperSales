@@ -118,6 +118,9 @@ export const facebookAction = async (api: Api, env: Env, body: Record<string, un
   const { pageId } = settings;
   const id = uid('facebookConsent.' + caller);
   if (action === 'facebook-start') {
+    if (body.mode !== settings.mode || body.pageId !== pageId) {
+      return { message: 'إعدادات فيسبوك اتغيّرت. اضغط «اتأكد تاني» قبل تسجيل الدخول.' };
+    }
     const challenge = seal(env, 'state', id);
     const sealedConsent = seal(env, challenge, JSON.stringify({ step: 'waiting', expires: Date.now() + 600000 }));
     const previous = await read(api, id);

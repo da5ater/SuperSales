@@ -41,7 +41,7 @@ export const FacebookConnect = ({ setup, refresh, children }: {
       const result = await callRoute<FacebookResult>('/connections/page-feed', {
         action,
         challenge: 'challenge' in step ? step.challenge : undefined,
-        pageId: step.kind === 'choose' ? step.selected : undefined,
+        ...(action === 'facebook-start' ? setup : { pageId: step.kind === 'choose' ? step.selected : undefined }),
       });
       if ('message' in result) {
         setMessage(result.message);
