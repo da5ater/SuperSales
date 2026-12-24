@@ -1,5 +1,6 @@
 import { DEAL, GROUP_POST, PROPERTY, SIGHTING } from 'src/ids';
 import { egpAmount } from 'src/jobs/api';
+import { saleEvidence } from 'src/pricing/range';
 import { safeUrl } from 'src/pricing/display';
 import {
   allowed, contractFields, homeFields, originalFields, quoteFields,
@@ -43,7 +44,7 @@ const exclude = (subject: Home, home: Home | null, row: RecordRow, listingId: st
   return null;
 };
 
-export const readComparisons = async (api: Api, viewer: ViewerAccess, data: Sources) => {
+export const readComparisons = async (api: Api, viewer: ViewerAccess, data: Sources, now = Date.now()) => {
   const { home, listing, area } = data;
   if (!home) return null;
   const homes = area ? await allowed(viewer, PROPERTY.object, () =>
@@ -93,12 +94,15 @@ export const readComparisons = async (api: Api, viewer: ViewerAccess, data: Sour
   const deals = new Map([...(contracts ?? []), ...(data.deals ?? [])].map((deal) => [deal.id, deal]));
   for (const item of deals.values()) add({ kind: 'deal', item });
   const all = [...groups.values()];
+  const restricted = !linked || !partial || !contracts || !data.deals;
+  const valuation = area && !restricted && listing.dealType === 'SALE' && viewer.canReadField(PROPERTY.object, PROPERTY.field.marketEstimate)
+    ? saleEvidence(all, home.sizeM2 ?? 0, now) : null;
   return {
     unavailable: false as const,
     groups: all,
     canReviewDeals: contracts !== null,
     located: Boolean(area),
-    restricted: !linked || !partial || !contracts || !data.deals,
+    restricted, valuation,
     records: quotes.length + deals.size,
     subject: groups.get(home.id)?.rows.length ?? 0,
     distinct: all.filter((group) => group.home).length,
