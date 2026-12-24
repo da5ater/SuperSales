@@ -1,3 +1,4 @@
+import { trialOrigin } from 'src/connections/trial';
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
 import { isolate } from 'src/command-center/emit';
 import { LISTING, PAGE_COMMENT, POST, uid } from 'src/ids';
@@ -65,6 +66,7 @@ export const pageQuestion: DecisionSpec = {
         version: uid(JSON.stringify([q.status, q.occurredAt, q.updatedAt, q.postKey, matches.length, post?.id, listing?.id, listing?.name])),
         line: q.status === 'RECEIVED' && q.commentText?.trim() ? isolate(q.commentText) : 'التعليق اتغيّر، راجع النص على فيسبوك',
         detail: [`بوست ${isolate(q.postKey)}`, eventTime.format(new Date(q.occurredAt)), source].join(' · '),
+        ...(trialOrigin(process.env) ? { trialReply: uid(JSON.stringify([q.postKey, post?.id, listing?.id, listing?.name])) } : {}),
         commentUrl: `https://www.facebook.com/${page}/posts/${postId}?comment_id=${commentId}`,
         money: { amount: null, currency: null },
         dueAt: null,

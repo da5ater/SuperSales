@@ -1,5 +1,6 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
+import { trialHealth } from 'src/connections/trial';
 import { aiConnection, aiSettings, metaConnection, viviaConnection } from 'src/connections/connections';
 import { checkAi, checkMeta, mayConnect } from 'src/connections/io';
 import { LOGIC_FUNCTION_CONNECTIONS } from 'src/ids';
@@ -16,7 +17,14 @@ const handler = async () => {
   const [canConnect, meta] = await Promise.all([mayConnect(api), checkMeta(process.env)]);
   // Each AI check is a paid call: only the person who may connect spends one; the others see that a key is set.
   const ai = !settings ? { kind: 'missing' as const } : canConnect ? await checkAi(settings) : { kind: 'unchecked' as const };
-  return { now: now.toISOString(), canConnect, accounts: [metaConnection(meta, now), viviaConnection(), aiConnection(ai)] };
+  const trial = canConnect ? await trialHealth(process.env) : [];
+  const session = trial.find((item) => item.account === 'vivia');
+  const vivia = viviaConnection();
+  if (session) {
+    vivia.state = session.warning ? 'reconnect' : 'connected';
+    vivia.detail = 'جلسة تجريبية على الجهاز';
+  }
+  return { trial, now: now.toISOString(), canConnect, accounts: [metaConnection(meta, now), vivia, aiConnection(ai)] };
 };
 
 export default defineLogicFunction({

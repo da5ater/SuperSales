@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+
+import { switchesCovering } from 'src/command-center/jobs';
+import { vivia } from 'src/command-center/modules/vivia.module';
+import { type Evidence, type Listing, pageAnswer, type Review } from 'src/connections/page-answer';
+import { pageFeed } from 'src/connections/page-feed';
+import { trialOrigin, trialRequest } from 'src/connections/trial';
+import { uid } from 'src/ids';
+import { type createApi } from 'src/jobs/api';
+import { GRAPH_VERSION } from 'src/posts/facebook';
+import { offSwitch } from 'src/running/track';
+import { textRevision } from 'src/vivia/update-guards';
+
+type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn' | 'readAll' | 'updateByValue'>;
+type Comment = { id: string; pageKey: string; postKey: string; commentKey: string; commentText: string; status: string; replyState: string | null };
+type Post = { id: string; caption: string | null; listing: (Listing & { name?: string | null }) | null; externalPostId: string; channel: string; status: string };
+type Env = Readonly<Record<string, string | undefined>>;
+const changed = { message: 'البيانات اتغيّرت، راجع المعاينة من جديد' };
+const unknown = { message: 'النتيجة مش مؤكدة، راجع الردود قبل أي محاولة تانية' };
+const reconnect = { message: 'راجع صلاحية الرد وجدّد الاتصال بالصفحة من الاتصالات' };
+
+const destination = async (env: Env, comment: Comment) => {
+  const origin = trialOrigin(env);
+  const user = env.FB_COMMENTS_USER_TOKEN;
+  if (!origin || !user || !/^trial-[a-f0-9]{32}$/.test(user)) return null;
+  const health = await trialRequest(env, '/trial/health', { account: 'page' }, user);
+  if (health.active !== true || health.appFeed !== true || typeof health.expires !== 'number' || health.expires <= Date.now()) return null;
+  let token = '';
+  await pageFeed(env, undefined, fetch, (value) => { token = value; });
+  if (!token) return null;
+  const url = origin + '/' + GRAPH_VERSION + '/' + comment.commentKey;
+  const request = async (path: string, body?: URLSearchParams) => {
+    const response = await fetch(url + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(4000),
+      headers: { Authorization: 'Bearer ' + token }, body });
+    if (!response.ok) throw new Error('Trial unavailable');
+    return await response.json();
+  };
+  const parent = await request('?fields=id,message,post,can_comment');
+  if (parent.id !== comment.commentKey || parent.post?.id !== comment.postKey || parent.message !== comment.commentText ||
+      parent.can_comment !== true || parent.takeover !== false || parent.paused !== false || parent.optedOut !== false) return null;
+  const replies = await request('/comments?fields=id,from,parent,message');
+  if (!Array.isArray(replies.data) || replies.paging || replies.error || replies.complete !== true) throw new Error('Incomplete reply history');
+  return { replies: replies.data as { id: string; parent: { id: string }; from: { id: string }; message: string; requestId?: string }[],
+    send: (message: string) => request('/comments', new URLSearchParams({ message, requestId: comment.id })) };
+};
+
+export const reviewReply = async (api: Api, env: Env, body: Record<string, unknown>): Promise<Review> => {
+  const page = env.FB_PAGE_ID;
+  if (!trialOrigin(env) || !page || !/^[1-9]\d{0,39}$/.test(page) || typeof body.id !== 'string') return reconnect;
+  const read = async () => {
+    const [row] = await api.readWhereIn<Comment>('pageComments', 'id pageKey postKey commentKey commentText status replyState', 'id', [String(body.id)]);
+    if (!row || row.pageKey !== page || row.id !== uid('pageComment.' + page + '.' + row.commentKey) ||
+        !/^[1-9]\d{0,39}(_[1-9]\d{0,39})?$/.test(row.commentKey) || !row.postKey?.startsWith(page + '_') ||
+        !/^[1-9]\d{0,39}$/.test(row.postKey.slice(page.length + 1)) || row.status !== 'RECEIVED' || !row.commentText) return null;
+    return row;
+  };
+  const q = await read();
+  if (!q) return { message: 'راجع التعليق الأصلي، اتعدّل أو اتحذف' };
+  const save = (prior: string | null, value: string) => api.updateByValue('PageComment', 'PageComments', [{ id: q.id, value }],
+    (replyState) => ({ replyState }), 'status: { eq: RECEIVED } ' + textRevision('replyState', prior));
+  if (q.replyState === 'manual') return { message: 'استلمت التعليق يدويًا، الرد متوقف' };
+  if (q.replyState?.startsWith('sent:')) return { message: 'تم الرد مرة واحدة في التجربة', receipt: q.replyState.slice(5), parent: q.commentKey };
+  if (body.action === 'takeover') {
+    if (q.replyState) return unknown;
+    return await save(null, 'manual') ? { message: 'استلمت التعليق يدويًا، الرد متوقف' } : changed;
+  }
+  const draft = async (): Promise<Review> => {
+    if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { message: 'فيفيا متوقفة، راجع مفتاح التشغيل' };
+    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status caption listing { id name propertyId status updatedAt viviaReady limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
+      'externalPostId', [q.postKey], 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }');
+    const post = posts[0];
+    if (posts.length !== 1 || post.externalPostId !== q.postKey || post.status !== 'PUBLISHED' || post.channel !== 'FB_PAGE' || !post.listing) return { message: 'راجع ربط البوست المنشور بعرض واحد' };
+    if (body.mapping !== uid(JSON.stringify([q.postKey, post.id, post.listing.id, post.listing.name]))) return { message: 'ربط البوست اتغيّر، حدّث اليوم وراجع العرض' };
+    const evidence = await api.readWhereIn<Evidence>('listingQuestions', 'id listingId question answer answerApproval', 'listingId', [post.listing.id], 'answerApproval: { is: NOT_NULL }');
+    return pageAnswer(q.commentText, post.listing, post.caption, evidence, new Date(), [page, q.postKey, q.commentKey, post.id]);
+  };
+  const fingerprint = (message: string) => uid(JSON.stringify([env.APPLICATION_ID, env.FB_COMMENTS_APP_ID, trialOrigin(env), page, q.postKey, q.commentKey, message]));
+  const matches = (r: { id: string; from?: { id: string }; parent?: { id: string }; requestId?: string; message: string }, expected?: string) =>
+    typeof r.id === 'string' && /^[1-9]\d{0,39}(_[1-9]\d{0,39})?$/.test(r.id) && r.id !== q.commentKey &&
+    r.parent?.id === q.commentKey && r.from?.id === page && r.requestId === q.id && typeof r.message === 'string' && fingerprint(r.message) === expected;
+  const target = await destination(env, q);
+  if (!target) return reconnect;
+  if (target.replies.length) {
+    const receipt = target.replies.find((r) => matches(r, q.replyState?.split(':').pop()));
+    if (!receipt) return { message: 'فيه رد بالفعل، راجع التعليق بنفسك' };
+    await save(q.replyState, 'sent:' + receipt.id);
+    return { message: 'اتأكدنا من الرد في التجربة', receipt: receipt.id, parent: q.commentKey };
+  }
+  // An empty read may lag a committed reply. Neither an expired claim nor a
+  // timeout proves absence. Only a matching receipt can settle that attempt.
+  if (q.replyState) return unknown;
+  const review = await draft();
+  if (body.action !== 'deliver') return { ...review, parent: q.commentKey, canTakeOver: true };
+  if (!review.text || !review.revision || review.revision !== body.revision) return changed;
+  const claim = 'pending:' + randomUUID() + ':' + fingerprint(review.text);
+  if (!await save(q.replyState, claim)) return unknown;
+  try {
+    const latest = await read();
+    const live = latest && latest.replyState === claim && latest.commentText === q.commentText && latest.postKey === q.postKey ? await destination(env, latest) : null;
+    if (!live || live.replies.length || (await draft()).revision !== review.revision) {
+      await save(claim, '');
+      return changed;
+    }
+    const result = await live.send(review.text);
+    if (!matches(result, fingerprint(review.text))) throw new Error('Unconfirmed');
+    await save(claim, 'sent:' + result.id);
+    return { message: 'تم الرد مرة واحدة في التجربة', receipt: result.id, parent: q.commentKey };
+  } catch {
+    await save(claim, 'unknown:' + claim);
+    return unknown;
+  }
+};

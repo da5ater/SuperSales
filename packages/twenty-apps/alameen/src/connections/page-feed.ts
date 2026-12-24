@@ -2,8 +2,8 @@ import { GRAPH_VERSION } from 'src/posts/facebook';
 
 // Publishing is a separate grant. A Page token alone cannot tell us which tasks
 // the operator has or whether the user declined part of the requested access.
-const READ = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
-const REPLY = 'pages_manage_engagement';
+export const READ = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
+export const REPLY = 'pages_manage_engagement';
 
 export type PageFeed =
   | { state: 'missing' | 'reconnect'; detail: string; retryOnly?: boolean }
@@ -25,6 +25,7 @@ export const pageFeed = async (
   env: Env,
   subscribe?: { pageId: unknown; appId: unknown },
   fetchImpl: typeof fetch = fetch,
+  onAuthorized?: (token: string) => void,
 ): Promise<PageFeed> => {
   const pageId = env.FB_PAGE_ID?.trim();
   const appId = env.FB_COMMENTS_APP_ID?.trim();
@@ -99,7 +100,10 @@ export const pageFeed = async (
     };
     const fields = await readFields();
     const checked = { appId, pageId, replyMissing };
-    if (fields.includes('feed')) return { ...checked, state: 'subscribed' };
+    if (fields.includes('feed')) {
+      if (!replyMissing.length) onAuthorized?.(token);
+      return { ...checked, state: 'subscribed' };
+    }
     if (!subscribe) return { ...checked, state: 'available' };
 
     const wanted = [...fields, 'feed'];

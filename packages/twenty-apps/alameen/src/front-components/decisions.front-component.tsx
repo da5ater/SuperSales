@@ -1,7 +1,9 @@
+import { PageReview } from 'src/front-components/page-review';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
+import { TrialSession } from 'src/front-components/trial-session';
 import { ListingRepair } from 'src/front-components/listing-repair';
 import { callRoute } from 'src/front-components/app-route';
 import { DECISIONS_FRONT_COMPONENT } from 'src/ids';
@@ -72,7 +74,8 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
         {entry.commentUrl ? <a href={entry.commentUrl} target="_blank" rel="noopener noreferrer">افتح التعليق ↗</a> : null}
         {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
         {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
-        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? 'راجع التعليق' : entry.commentUrl ? 'راجع البوست' : 'تعديل'}</button>
+        {entry.open.subject === 'connection' ? <TrialSession account={entry.open.id === 'page' ? 'page' : 'vivia'} /> :
+        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? 'راجع التعليق' : entry.commentUrl ? 'راجع البوست' : 'تعديل'}</button>}
         <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'skip')}>تخطي</button>
         <button type="button" style={styles.button} disabled={busy} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
         {snoozing ? (
@@ -86,6 +89,7 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
           </span>
         ) : null}
       </div>
+      {entry.commentUrl && entry.trialReply && <PageReview key={entry.version} id={entry.recordId} mapping={entry.trialReply} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh}
         onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>

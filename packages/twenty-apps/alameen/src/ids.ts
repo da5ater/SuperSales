@@ -438,6 +438,7 @@ export const PAGE_COMMENT = objectIds('pageComment', [
   'pageKey',
   'postKey',
   'commentKey',
+  'replyState',
   'commentText',
   'occurredAt',
   'status',
@@ -789,6 +790,7 @@ export const LOGIC_FUNCTION_B114 = {
 
 // #148: الاتصالات, one card per outside account (Meta business, the Vivia profile, the AI model).
 export const LOGIC_FUNCTION_CONNECTIONS = {
+  daily: uid('logicFunction.connectionsDaily'),
   status: uid('logicFunction.connections'),
   pageComments: uid('logicFunction.pageComments'),
   pageCommentsVerify: uid('logicFunction.pageCommentsVerify'),

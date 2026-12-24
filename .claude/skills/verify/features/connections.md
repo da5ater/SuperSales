@@ -23,7 +23,7 @@
 - `connections-seat`: the salesperson (`agent`) gets canConnect false with three accounts; their connect answers 'التوصيل لصاحب الحساب بس' with no call to the provider. Needs the seeded seats (`ALAMEEN_TEST_LOGINS=1`, set by up.sh).
 - `cleanup-connections`: all connection variables back (secrets empty), the stand-in closed.
 
-`--only sign-in,connections-cards,connections-meta-expiring,connections-page-feed,connections-page-comments,connections-ai-connect,connections-seat,cleanup-connections`.
+`--only sign-in,connections-cards,connections-meta-expiring,connections-page-feed,connections-page-comments,connections-recovery,connections-reply-once,connections-ai-connect,connections-seat,cleanup-connections`.
 
 ## #235 · Page feed only
 
@@ -36,3 +36,13 @@ The Graph v26.0 stand-in exercises `pages_show_list`, `pages_manage_metadata`, `
 The callback URL ends in `/s/page-comments`. In the application settings, `FB_COMMENTS_VERIFY_TOKEN` must match the verification token chosen for the callback. Set `FB_COMMENTS_APP_SECRET` to the secret for `FB_COMMENTS_APP_ID`. Both secrets are separate from WhatsApp and the publishing token. The local test uses synthetic values and clears both during cleanup.
 
 A new comment requires a signed Page feed notification and a confirmed subscription. A signed edit or removal on the selected Page clears the stored text even when the grant check is offline. A replay cannot reopen the record. Listing matching, checking the latest text on Facebook, showing the result in اليوم and replying are outside this step. Local fixtures do not prove delivery or permissions on a real Page.
+
+## Trial sign-in and Page reply review
+
+Use the verifier's disposable workspace. The trial requires TEST_CONNECTION_ORIGIN and FB_GRAPH_URL to match the same numeric HTTP loopback origin. The native window fixture uses ALAMEEN_TRIAL_ORIGIN for that origin. Leave the trial disabled elsewhere. The local authority issues short-lived, single-use consent challenges. Only the administrator can exchange them. The Vivia session and Page user grant are secret application variables. No password is collected.
+
+Run the existing Page steps first. Then run `connections-recovery` and `connections-reply-once` before `connections-ai-connect` in the same process. Cleanup clears disposable secrets and restores the previous non-secret variables.
+
+On اليوم, open راجع الرد التجريبي. The approved price format is a separate caption line such as «السعر المعلن: 1500000 جنيه» matching the current EGP asking price. A different or absent price stays private. The preview is tied to the displayed mapping, parent and current listing. The test button cannot send outside the local stand-in. Pending or uncertain receipts stay locked until a matching reply is visible. Expiry, revoked access and stopping Vivia prevent a new delivery.
+
+The 06:17 worker-local job checks trial sessions. Today rechecks them for current recovery actions. No paid AI check is scheduled. A trial receipt does not establish a live Page grant or a real public reply.
