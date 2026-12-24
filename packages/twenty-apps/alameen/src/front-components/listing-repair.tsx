@@ -33,7 +33,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   onWarning?: (message: string) => void;
 }) => {
   const [data, setData] = useState<Checklist | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, renderDraft] = useState<Draft | null>(null);
+  const currentDraft = useRef<Draft | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [gap, setGap] = useState<Gap | null>(null);
   const [returnTo, setReturnTo] = useState<{ field: ReadinessItem; key: string }>();
@@ -46,6 +47,12 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   const editingAmount = !!gap?.text;
   const editingValue = !!draft || editingAmount;
   useEffect(() => onEditing?.(editingValue), [editingValue, onEditing]);
+
+  // Enter can follow input or Escape before the worker renders either event.
+  const setDraft = (next: Draft | null) => {
+    currentDraft.current = next;
+    renderDraft(next);
+  };
 
   const resetDraft = () => {
     setResetKey(key => key + 1);
@@ -210,6 +217,10 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
       {property && data && (['floor', 'rooms'] as const).map((field) => {
         const editing = draft?.field === field;
         const text = editing ? draft.text : String(property[field] ?? '');
+        const save = () => {
+          const latest = currentDraft.current;
+          if (latest?.field === field && !busy) void request('save', latest);
+        };
         const change = (event: unknown) => {
           const next = readSerializedValue(event);
           if (!busy && !recovery && next !== undefined) setDraft({ field, text: next });
@@ -227,14 +238,14 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
                 onInput={change} onChange={change}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape' && !busy) cancel('escape');
-                  if (event.key === 'Enter' && editing && !busy) void request('save', draft);
+                  if (event.key === 'Enter') save();
                 }}
               />
             </label>
             {!data.editable.includes(field) && <span>معندكش صلاحية تعديل الخانة دي.</span>}
             {field === 'floor' && <span>٠ = أرضي</span>}
             {editing && <>
-              <button type="button" style={button} disabled={busy || !!recovery} onClick={() => void request('save', draft)}>{text.trim() ? 'حفظ' : 'مسح القيمة'}</button>
+              <button type="button" style={button} disabled={busy || !!recovery} onClick={save}>{text.trim() ? 'حفظ' : 'مسح القيمة'}</button>
               <button type="button" style={button} disabled={busy} onClick={() => cancel('button')}>إلغاء</button>
             </>}
           </div>

@@ -403,8 +403,7 @@ const createCaretPreservingElement = (
     rest.onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
       const input = event.currentTarget;
       if (event.key === 'Escape' && !input.readOnly && !input.disabled) {
-        input.value = escapeValue;
-        input.select();
+        syncValuePreservingCaret(input, escapeValue);
         localEdits.set(input, resetKey);
       }
       onKeyDown(event);
