@@ -1,0 +1,7 @@
+2026-12-24T17:53:42Z	ap11-calculator-access	intake	start		cloud	codex		
+2026-12-24T17:53:43Z	ap11-calculator-access	handoff	skip		cloud	codex		declined
+2026-12-24T17:55:28Z	ap11-calculator-access	intake	end		cloud	codex		
+2026-12-24T17:55:29Z	ap11-calculator-access	design	start		cloud	codex		
+2026-12-24T17:55:29Z	ap11-calculator-access	decision	point		cloud	codex		Calculation principal|Scoped workspace application token plus unassignable role and server job row enforcement. Avoid persistent key and role sharing.|0
+2026-12-24T17:55:29Z	ap11-calculator-access	design	end		cloud	codex		
+2026-12-24T17:55:29Z	ap11-calculator-access	build	start		cloud	codex		
