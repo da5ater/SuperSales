@@ -43,7 +43,8 @@ const checked = (floor = null, rooms = null) => ({
   checklist: { property: { id: 'flat', floor, rooms }, editable: ['floor', 'rooms'] },
 });
 
-async function openReview(t, replies) {
+async function openReview(t, replies, expand = true) {
+  const calls = [];
   const { window } = new JSDOM('<main></main>', { runScripts: 'outside-only' });
   window.setImmediate = setImmediate;
   const channels = [];
@@ -53,7 +54,13 @@ async function openReview(t, replies) {
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
     defineFrontComponent: ({ component }) => component, uid: () => '',
-    callRoute: async () => replies.shift(),
+    enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
+    callRoute: async (path, body) => {
+      calls.push([path, body]);
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      return reply;
+    },
   });
   window.eval(script);
   const { act, document } = window;
@@ -73,8 +80,8 @@ async function openReview(t, replies) {
     await click('حفظ');
   };
   await act(window.mount);
-  await click('راجع الناقص');
-  return { act, button, click, edit, save, document, window };
+  if (expand) await click('راجع الناقص');
+  return { calls, act, button, click, edit, save, document, window };
 }
 
 test('a pending repair blocks competing actions and a relink warning survives closing', async (t) => {
@@ -225,4 +232,71 @@ test('a partner can review an attached clip from Today without a dead upload act
   assert.ok(button('راجع جولة'));
   await click('خلي الملف عام لفيفيا');
   assert.match(document.body.textContent, /16\/16/);
+});
+
+test('a failed initial load can retry into slow and then empty without a permanent spinner', async (t) => {
+  const slow = Promise.withResolvers();
+  const { act, click, document } = await openReview(t, [new Error('offline'), slow.promise], false);
+  assert.doesNotMatch(document.body.textContent, /بحمّل القرارات/);
+  await click('حاول تاني');
+  assert.match(document.body.textContent, /بحمّل القرارات/);
+  await act(async () => slow.resolve({ items: [], total: 0 }));
+  assert.match(document.body.textContent, /مفيش قرارات/);
+});
+
+test('rapid action clicks submit once and a denial survives failed refresh', async (t) => {
+  const delayed = Promise.withResolvers();
+  const { act, button, calls, document } = await openReview(t, [queue('13/16'), delayed.promise, new Error('offline')], false);
+  const skip = button('تخطي');
+  await act(() => { skip.click(); skip.click(); });
+  assert.equal(calls.length, 2);
+  await act(async () => delayed.resolve({ ok: false, reason: 'ممنوع' }));
+  assert.match(document.body.textContent, /ممنوع/);
+  assert.ok(button('تعديل'));
+});
+
+test('a draft blocks leaving the row until cancelled, including while a save is pending', async (t) => {
+  const delayed = Promise.withResolvers();
+  const { act, button, calls, edit, window } = await openReview(t, [queue('13/16'), checked(), delayed.promise, queue('14/16')]);
+  const input = await edit('floor', '٠');
+  for (const label of ['اقفل المراجعة', 'تعديل', 'تخطي', 'أجّل']) assert.ok(button(label).disabled, label);
+  const press = (key) => input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+  await act(() => { press('Enter'); press('Enter'); });
+  await act(() => press('Escape'));
+  assert.equal(input.value, '٠');
+  assert.equal(calls.length, 3);
+  await act(async () => delayed.resolve(checked(0)));
+  assert.equal(input.value, '0');
+  assert.equal(button('تعديل').disabled, false);
+});
+
+for (const [current, expected] of [[0, '0'], [null, '٠'], [4, '٠']]) {
+  test('a lost save reply reconciles against floor ' + current + ' without a second write', async (t) => {
+    const { calls, button, click, save, document } = await openReview(t, [
+      queue('13/16'), checked(), new Error('offline'), new Error('offline'), checked(current), queue('14/16'),
+    ]);
+    await save('floor', '٠');
+    assert.ok(button('حفظ').disabled);
+    await click('راجع تاني');
+    await click('راجع تاني');
+    assert.deepEqual(calls.filter(([path]) => path === '/listing-repair').map(([, body]) => body.action), ['read', 'save', 'read', 'read']);
+    assert.equal(document.querySelector('[data-testid="repair-floor"]').value, expected);
+    if (current === null) assert.equal(button('حفظ').disabled, false);
+    if (current === 4) {
+      assert.ok(button('حفظ').disabled);
+      await click('إلغاء');
+      assert.equal(document.querySelector('[data-testid="repair-floor"]').value, '4');
+    }
+  });
+}
+
+test('an unavailable record and a read-only fact both explain why editing is unavailable', async (t) => {
+  const sample = checked(0, 3);
+  sample.checklist.editable = ['rooms'];
+  const { button, click, document } = await openReview(t, [queue('13/16'), sample]);
+  assert.ok(document.querySelector('[data-testid="repair-floor"]').disabled);
+  assert.match(document.body.textContent, /معندكش صلاحية تعديل الخانة/);
+  assert.equal(button('تعديل').disabled, false);
+  await click('تعديل');
+  assert.match(document.body.textContent, /مقدرتش أفتح السجل/);
 });
