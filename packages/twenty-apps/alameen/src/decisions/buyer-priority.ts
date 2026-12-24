@@ -142,7 +142,7 @@ export const rankBuyers = ({ people, calls, marks, facts, merges }: PriorityInpu
     ].sort(latest);
     const positive = contacts.some((c) => c.outcome === 'INTERESTED' || c.outcome === 'BOOKED') || visits.some((v) => attended(v, time - PRIORITY_WINDOW_MS));
     const negative = contacts.some((c) => c.outcome === 'WRONG_NUMBER' || c.outcome === 'NOT_INTERESTED')
-      || visits.some((v) => v.status === 'CANCELLED' || v.status === 'NO_SHOW');
+      || visits.some((v) => v.statusAt && recent(v.statusAt) && (v.status === 'CANCELLED' || v.status === 'NO_SHOW'));
     const selected = positive && !negative;
     let reason = signals.length ? 'مفيش دليل كفاية على اهتمامه' : 'مفيش مكالمات أو حالات معاينة مؤرخة آخر ٣٠ يوم';
     if (selected) reason = 'اهتمام أو حجز في مكالمة أو معاينة اتعملت';

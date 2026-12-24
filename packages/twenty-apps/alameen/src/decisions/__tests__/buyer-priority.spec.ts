@@ -36,6 +36,16 @@ describe('daily priority', () => {
     expect(rankBuyers(data, new Date('2026-07-01T21:00:00Z'))[0].manual).toBe(false);
   });
 
+  it.each(['CANCELLED', 'NO_SHOW'])('does not renew an old or undated %s when the buyer changes', (status) => {
+    const previous = fact('weak', status, new Date('2026-10-02T12:00:00Z'));
+    const moved = { ...previous, at, buyerId: 'strong', statusChanged: false };
+    for (const facts of [[previous, moved], [moved]]) {
+      const strong = rankBuyers({ ...inputs(), facts }, now).find((person) => person.id === 'strong');
+      expect(strong?.selected).toBe(true);
+    }
+    expect(rankBuyers({ ...inputs(), facts: [fact('strong', status, now)] }, now)[1].selected).toBe(false);
+  });
+
   it('uses the last decision, omits future evidence and explains contradictory signals', () => {
     const data = inputs();
     data.marks.unshift({ ...data.marks[0], hot: false, at: tomorrow.toISOString() });
