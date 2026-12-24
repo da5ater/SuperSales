@@ -1,4 +1,5 @@
 name: Yarn Install
+description: Restore or install the root Yarn dependencies for CI.
 inputs:
   node-version:
     required: false
