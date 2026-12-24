@@ -5,6 +5,7 @@ export type ApplicationAccessTokenJwtPayload = CommonPropertiesJwtPayload & {
   type: JwtTokenTypeEnum.APPLICATION_ACCESS;
   workspaceId: string;
   applicationId: string;
+  areaPriceCalculator?: true;
   userWorkspaceId?: string;
   userId?: string;
 };

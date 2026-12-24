@@ -725,6 +725,49 @@ describe('roles', () => {
     for (const seat of SEATS) expect(access(seat, APP_OBJECTS.pageComment.object)).toBe('none');
   });
 
+  it('limits the calculator to sale evidence, derived prices and run tracking', () => {
+    const role = manifest.roles.find((r) => r.universalIdentifier === uid('role.areaPriceCalculator'))!;
+    expect(role).toMatchObject({
+      label: 'حاسبة أسعار المناطق',
+      canReadAllObjectRecords: false,
+      canUpdateAllObjectRecords: false,
+      canSoftDeleteAllObjectRecords: false,
+      canDestroyAllObjectRecords: false,
+      canUpdateAllSettings: false,
+      canAccessAllTools: false,
+      canBeAssignedToUsers: false,
+      canBeAssignedToAgents: false,
+      canBeAssignedToApiKeys: false,
+      permissionFlagUniversalIdentifiers: [],
+    });
+    const rows = role.objectPermissions ?? [];
+    expect(rows).toHaveLength(6);
+    for (const key of ['sighting', 'deal', 'area', 'property', 'listing', 'jobRun'] as const) {
+      const object = APP_OBJECTS[key].object;
+      expect(rows.find((row) => row.objectUniversalIdentifier === object), key).toMatchObject({
+        canReadObjectRecords: true,
+        canUpdateObjectRecords: ['area', 'property', 'listing', 'jobRun'].includes(key),
+        canSoftDeleteObjectRecords: key === 'jobRun',
+        canDestroyObjectRecords: false,
+      });
+    }
+
+    const fields = (key: AppObjectKey, right: 'canReadFieldValue' | 'canUpdateFieldValue') =>
+      allFields().filter((field) => field.objectUniversalIdentifier === APP_OBJECTS[key].object
+        && !SYSTEM_DEFAULT_FIELDS.has(field.name) && !HIDDEN_DEFAULT_FIELDS.has(field.name)
+        && role.fieldPermissions?.find((row) => row.fieldUniversalIdentifier === field.universalIdentifier)?.[right] !== false)
+        .map((field) => field.name).sort();
+
+    expect(fields('sighting', 'canReadFieldValue')).toEqual(['dealType', 'price', 'priceUnit', 'property', 'seenAt', 'source']);
+    expect(fields('deal', 'canReadFieldValue')).toEqual(['agreedAt', 'dealType', 'property', 'soldPrice', 'stage']);
+    expect(fields('area', 'canReadFieldValue')).toEqual(['medianPricePerM2', 'priceAudit']);
+    expect(fields('property', 'canReadFieldValue')).toEqual(['area', 'marketEstimate', 'sizeM2']);
+    expect(fields('listing', 'canReadFieldValue')).toEqual(['askingGapPercent', 'askingPrice', 'dealType', 'property']);
+    expect(fields('area', 'canUpdateFieldValue')).toEqual(['medianPricePerM2', 'priceAudit']);
+    expect(fields('property', 'canUpdateFieldValue')).toEqual(['marketEstimate']);
+    expect(fields('listing', 'canUpdateFieldValue')).toEqual(['askingGapPercent']);
+  });
+
   it('does not let anyone be given the app role', () => {
     expect(appRole()).toMatchObject({ canBeAssignedToUsers: false, canBeAssignedToAgents: false, canBeAssignedToApiKeys: false });
   });
