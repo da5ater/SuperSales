@@ -26,3 +26,4 @@
 2026-12-24T09:01:30Z	ap11-call-context	ci	end	ready311	laptop	codex	gpt-6.3-astra	pass head=a7f3c734e74b618024b3151d640ced37fae1eea2 promotion checks clean and threads clear
 2026-12-24T09:01:39Z	ap11-call-context	merge	point		laptop	codex	gpt-6.3-astra	pr=311 head=a7f3c734e74b618024b3151d640ced37fae1eea2
 2026-12-24T09:01:43Z	ap11-call-context	catchup	start	ledger311	laptop	codex	gpt-6.3-astra	
+2026-12-24T09:01:52Z	ap11-call-context	catchup	end	ledger311	laptop	codex	gpt-6.3-astra	PR 311 caller
