@@ -6,3 +6,4 @@
 2026-12-24T19:25:30Z	ap02-comment-review	build	start		laptop	codex		
 2026-12-24T19:26:53Z	ap02-comment-review	decision	point		laptop	codex		Show author on existing records?|Nullable display name only on incoming originals, clear on changes. Existing records stay unnamed.|0
 2026-12-24T19:28:10Z	ap02-comment-review	decision	point		cloud	codex		How should an operator confirm test delivery?|Separate draft approval from an explicit local test and allow withdrawal.|0
+2026-12-24T19:30:42Z	ap02-comment-review	build	end		cloud	codex		head=faafbe876ae52ad31701231056cd8702f3521f2f
