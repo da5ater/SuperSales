@@ -17,3 +17,4 @@
 2026-12-24T20:05:15Z	ap02-comment-review	verify	end	v1	cloud	codex		failed incorrect hold guidance head=76239406729357514540352284681b263eef68bc
 2026-12-24T20:05:18Z	ap02-comment-review	verify	start	v2	cloud	codex		
 2026-12-24T20:23:16Z	ap02-comment-review	verify	end	v2	cloud	codex		failed duplicate post fixture rejected by unique index head=cd8ef126215b365a88d3f1170652ae546597738e
+2026-12-24T20:23:18Z	ap02-comment-review	fix	start	mapping	cloud	codex		Test deliberate assignment and reject duplicate keys
