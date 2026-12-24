@@ -171,6 +171,16 @@ describe('shared reminders', () => {
     expect(spec.approve!.run).not.toHaveBeenCalled();
   });
 
+  it('respects an active shared snooze when the operator can log contact but cannot write marks', async () => {
+    const { api, crm, spec, created, updated } = setup();
+    const viewer = { ...ALL, canUpdate: (object: string) => object === 'thing' };
+    vi.mocked(api.readWhereIn).mockResolvedValueOnce([{ name: key, action: 'SNOOZED', until: '2026-12-11T12:00:00Z', version: 'v1' }] as never);
+    expect((await act(api, [crm], viewer, key, { action: 'approve', version: 'v1' }, NOW)).ok).toBe(false);
+    expect(spec.approve!.run).not.toHaveBeenCalled();
+    expect([...created, ...updated]).toHaveLength(0);
+    expect((await act(api, [crm], viewer, key, { action: 'approve', version: 'v1' }, NOW)).ok).toBe(true);
+  });
+
   it('refuses a competing create or stale update before the second person can log a call', async () => {
     const { api, spec, crm } = setup();
     vi.mocked(api.createMany).mockRejectedValueOnce(new Error('A duplicate entry was detected'));

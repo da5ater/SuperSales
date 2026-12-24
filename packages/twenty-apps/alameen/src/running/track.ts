@@ -86,9 +86,18 @@ const upsert = async (api: TrackApi, row: ReturnType<typeof startRow>) => {
     if (!String(error).includes(DUPLICATE)) throw error;
     const { id, ...data } = row;
     await api.gql('mutation($id: UUID!) { restoreJobRuns(filter: { id: { eq: $id } }) { id } }', { id });
+    // Upgraded rows can still have only finishedAt. Copy it in the same guarded
+    // write that replaces the old run, never in a later migration over a newer run.
+    const { jobRun } = await api.gql<{ jobRun: { runId: string | null; status: RunStatus; finishedAt: string | null; lastSuccessAt: string | null } | null }>(
+      'query($id: UUID!) { jobRun(filter: { id: { eq: $id } }) { runId status finishedAt lastSuccessAt } }', { id },
+    );
+    if (!jobRun) throw new Error(`jobRun ${id} was not there to read`);
+    const carry = jobRun.status === 'DONE' && jobRun.finishedAt && !jobRun.lastSuccessAt;
+    const guard = jobRun.runId ? 'runId: { eq: $previous }' : 'runId: { is: NULL }';
     const result = await api.gql<{ updateJobRuns: { id: string }[] }>(
-      'mutation($id: UUID!, $data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: $id } }, data: $data) { id } }',
-      { id, data },
+      `mutation($id: UUID!, $data: JobRunUpdateInput!${jobRun.runId ? ', $previous: UUID!' : ''}) {
+        updateJobRuns(filter: { id: { eq: $id }, ${guard} ${carry ? ', status: { eq: DONE }, lastSuccessAt: { is: NULL }' : ''} }, data: $data) { id } }`,
+      { id, previous: jobRun.runId, data: carry ? { ...data, lastSuccessAt: jobRun.finishedAt } : data },
     );
     if (!result.updateJobRuns.length) throw new Error(`jobRun ${id} was not there to overwrite`);
   }

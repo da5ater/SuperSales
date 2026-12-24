@@ -4,6 +4,7 @@
 // this, never a module's own code.
 
 import { type createApi } from 'src/jobs/api';
+import { type ViewerAccess } from 'src/roles/viewer';
 import { type FieldRef } from 'src/roles/access';
 
 // What an event is about: the record a line links to.
@@ -88,6 +89,7 @@ export type DecisionAccess = { objects: readonly string[]; fields: readonly Fiel
 
 // One type of decision a module asks of a person.
 export type DecisionSpec = {
+  visibleTo?: (viewer: ViewerAccess) => boolean;
   // Arabic type label shown as a chip.
   label: string;
   // The type's base urgency.

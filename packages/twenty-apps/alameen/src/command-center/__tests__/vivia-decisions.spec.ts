@@ -48,3 +48,19 @@ it('keeps two question records on one listing separate when one is answered', as
   expect((await spec.read(apiOf([topic, other]), NOW)).map((item) => item.recordId)).toEqual(['q1', 'q2']);
   expect(await spec.read(apiOf([{ ...topic, answer: 'الأول' }, other]), NOW)).toMatchObject([{ recordId: 'q2', open: { id: 'l1' } }]);
 });
+
+it('keeps promises separate from answers and never projects private words or an inaccessible visit', async () => {
+  const spec = VIVIA_DECISIONS['listing.question'];
+  const row = { id: 'q1', question: 'private words', listing: { id: 'l1', name: 'شقة', status: 'AVAILABLE' }, updatedAt: NOW.toISOString() };
+  const resolved = { resolvedAt: NOW.toISOString() };
+  const review = (waiters: object[]) => JSON.stringify({ waiters });
+  const data = [
+    { ...row, reviewState: review([resolved]) },
+    { ...row, id: 'q2', answer: 'yes', reviewState: review([resolved, { person: 'private' }]) },
+    { ...row, id: 'q3', reviewState: review([{ viewingId: 'gone', person: 'private' }]) },
+  ];
+  const result = await spec.read(apiOf(data), NOW);
+  expect(result.map((r) => r.recordId)).toEqual(['q2']);
+  expect(JSON.stringify(result)).not.toContain('private');
+  expect(spec.visibleTo!({ canRead: () => true, canReadField: () => true, canUpdate: () => false, canUpdateField: () => false })).toBe(false);
+});

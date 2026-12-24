@@ -83,13 +83,14 @@ type StoredMark = Mark & { updatedAt: string; deletedAt: string | null };
 
 // Claim before recording contact. The route timeout is 30 seconds. A lost
 // response can be retried after the claim expires with the same Call id.
-const claimReminder = async (api: Api, key: string, answer: Answer, now: Date, latestExchangeAt?: string): Promise<Outcome> => {
+const claimReminder = async (api: Api, key: string, answer: Answer, now: Date, latestExchangeAt?: string, readOnly = false): Promise<Outcome> => {
   const id = uid(`decisionMark.${key}`);
-  const [old] = await api.readWhereIn<StoredMark>('decisionMarks', MARK_FIELDS + ' deletedAt', 'id', [id], WITH_DELETED);
+  const [old] = await api.readWhereIn<StoredMark>('decisionMarks', MARK_FIELDS + ' deletedAt', 'id', [id], readOnly ? '' : WITH_DELETED);
   const prior = receipt(old?.version);
   const conflict = { ok: false, reason: 'حد سبقك في التذكير ده. راجع آخر تحديث قبل ما تحاول تاني' } as const;
   if (old && !old.deletedAt && (isHidden({ key, version: answer.version, latestExchangeAt }, old, now)
     || (prior?.pending && now.getTime() - Date.parse(prior.at) < 45_000))) return conflict;
+  if (readOnly) return { ok: true };
   const snooze = answer.action === 'snooze';
   if (snooze && (!reasons.some((reason) => answer.reason === reason) || !(Date.parse(answer.until) > now.getTime())))
     return { ok: false, reason: 'اختار سبب وميعاد جاي للتأجيل' };
@@ -131,8 +132,9 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
     if (!mayApprove(viewer, found.spec, item)) return { ok: false, reason: 'مش مسموحلك توافق على القرار ده' };
     if (isReminder(key) && item.open.subject !== 'person') return { ok: false, reason: 'راجع ربط المهمة بعميل واحد' };
-    if (isReminder(key) && viewer.canUpdate(DECISION_MARK.object)) {
-      const claim = await claimReminder(api, key, answer, now, item.latestExchangeAt);
+    if (isReminder(key)) {
+      if (!viewer.canRead(DECISION_MARK.object)) return UNKNOWN_KEY;
+      const claim = await claimReminder(api, key, answer, now, item.latestExchangeAt, !viewer.canUpdate(DECISION_MARK.object));
       if (!claim.ok) return claim;
     }
     const approved = await found.spec.approve.run(api, found.recordId, now, item);

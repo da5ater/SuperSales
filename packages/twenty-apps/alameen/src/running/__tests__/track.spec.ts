@@ -21,6 +21,8 @@ const fakeApi = ({ existing = false, failing = false } = {}) => {
         state.restored++;
         return { restoreJobRuns: [] };
       }
+      if (query.includes('jobRun(filter:')) return { jobRun: { ...state.row } };
+      if (query.includes('runId: { eq: $previous }') && variables.previous !== state.row?.runId) return { updateJobRuns: [] };
       const data = variables.data as Record<string, unknown>;
       const runId = /runId: \{ eq: "([^"]+)" \}/.exec(query)?.[1];
       if (!state.row || (runId && state.row.runId !== runId)) return { updateJobRuns: [] };
@@ -35,6 +37,32 @@ const fakeApi = ({ existing = false, failing = false } = {}) => {
 describe('tracked runs', () => {
   beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-13T10:00:00Z') }));
   afterEach(() => vi.useRealTimers());
+
+  it('carries the prior release’s DONE timestamp through the first failed run', async () => {
+    const { api, state } = fakeApi();
+    const finishedAt = '2026-12-12T03:00:00.000Z';
+    state.row = { runId: 'legacy', status: 'DONE', finishedAt };
+    await expect(runTracked(api, job, null, async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+    expect(state.row).toMatchObject({ status: 'FAILED', lastSuccessAt: finishedAt });
+  });
+
+  it('does not install a legacy success over a competing execution', async () => {
+    const { api, state, calls } = fakeApi();
+    state.row = { runId: 'legacy', status: 'DONE', finishedAt: '2026-12-12T03:00:00.000Z' };
+    const original = calls.gql.getMockImplementation()!;
+    const newer = { runId: 'newer', status: 'DONE', lastSuccessAt: '2026-12-13T09:59:00.000Z' };
+    calls.gql.mockImplementation(async (query, variables) => {
+      const result = await original(query, variables);
+      if (query.includes('jobRun(filter:')) state.row = { ...newer };
+      return result;
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await runTracked(api, job, null, async () => true);
+      expect(state.row).toEqual(newer);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('could not start'));
+    } finally { error.mockRestore(); }
+  });
 
   it('retains the last success when the next execution replaces the same row and fails', async () => {
     const { api, state } = fakeApi();
