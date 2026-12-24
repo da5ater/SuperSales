@@ -207,6 +207,33 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await history.getByText(probe.before, { exact: true }).waitFor({ state: 'visible' });
         if (await history.getByText(probe.control, { exact: true }).count()) throw new Error('a suggestion appeared as a recorded offer');
         await shot(page, 'offered-person-tab');
+        const control = comparison(probe.control);
+        const press = (where, name) => where.getByRole('button', { name, exact: true }).click();
+        await press(control, 'اتعرض عليها');
+        await press(control, 'إلغاء');
+        if ((await proposalsOf(ids.listings[probe.control])).length) throw new Error('cancel recorded a proposal');
+        await press(control, 'اتعرض عليها');
+        await press(control, 'أيوه، سجّل العرض');
+        await control.getByText('اتعرض ومستني رد', { exact: true }).waitFor({ state: 'visible' });
+        const saved = one(await proposalsOf(ids.listings[probe.control]), 'buyer panel offer');
+        if (saved.outcome !== 'WAITING') throw new Error('a new offer invented an answer');
+        const repeat = comparison(probe.page);
+        await press(repeat, 'سجّل عرض تاني');
+        await repeat.getByText('مهتم', { exact: true }).waitFor({ state: 'visible' });
+        await press(repeat, 'أيوه، سجّل العرض');
+        await repeat.getByText('اتعرض ومستني رد', { exact: true }).waitFor({ state: 'visible' });
+        const repeated = await proposalsOf(listing);
+        if (repeated.length !== 2 || !repeated.some((p) => p.id === logged.id && p.outcome === 'INTERESTED')
+          || !repeated.some((p) => p.id !== logged.id && p.outcome === 'WAITING')) throw new Error('repeat lost the original response');
+        await press(context, 'العميل فين في اليوم؟');
+        const today = context.getByTestId('buyer-today');
+        await expectText(today, 'مفيش متابعة مستحقة', 'why this buyer has no due call');
+        await press(today, 'ارجع للعميل');
+        await today.waitFor({ state: 'detached' });
+        await expectText(context, probe.wish, 'original request after returning');
+        await openRecordTab(page, 'person', ids.buyer, 'العميل', 'اترشح له');
+        await history.getByText(probe.page, { exact: true }).nth(1).waitFor({ state: 'visible' });
+        await shot(page, 'offered-repeat-history');
         await openToday(page);
       },
     },

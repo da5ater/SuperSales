@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type createApi } from 'src/jobs/api';
 import { pairKey } from 'src/jobs/match';
-import { type MatchState, planProposalSync, proposalName, proposalId, proposedPairs, syncProposals } from 'src/jobs/proposals';
+import { logProposal, type MatchState, planProposalSync, proposalName, proposalId, proposedPairs, syncProposals } from 'src/jobs/proposals';
 
 const match = (over: Partial<MatchState> = {}): MatchState => ({
   id: 'm1',
@@ -81,4 +81,26 @@ describe('proposalName', () => {
     expect(proposalName({ firstName: '', lastName: '' }, 'شقة')).toBeNull();
     expect(proposalName({ firstName: 'هالة', lastName: null }, null)).toBeNull();
   });
+});
+
+it('shares first-offer keys across different matches and the job, and separates other buyers, listings and repeats', async () => {
+  const ids = new Set<string>();
+  const api = {
+    readAll: async () => [],
+    readWhereIn: async (_plural: string, _fields: string, _field: string, keys: string[]) => keys.filter((id) => ids.has(id)).map((id) => ({ id })),
+    createMany: async (_kind: string, _plural: string, [row]: { id: string }[]) => {
+      if (ids.has(row.id)) throw new Error('A duplicate entry was detected');
+      ids.add(row.id);
+      return 1;
+    },
+    updateByValue: async () => 0,
+  } as unknown as ReturnType<typeof createApi>;
+  const listing = { id: 'm1', buyerId: 'b', listingId: 'l', name: 'flat' };
+  const now = new Date();
+  await Promise.all([logProposal(api, listing, now), logProposal(api, { ...listing, id: 'other' }, now), syncProposals(api, [match()], new Set())]);
+  expect(ids.size).toBe(1);
+  const [first] = ids;
+  await Promise.all([logProposal(api, listing, now, first), logProposal(api, listing, now, first),
+    logProposal(api, { ...listing, buyerId: 'b2' }, now), logProposal(api, { ...listing, listingId: 'l2' }, now)]);
+  expect(ids.size).toBe(4);
 });
