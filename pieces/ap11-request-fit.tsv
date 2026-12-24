@@ -2,3 +2,4 @@
 2026-12-24T04:48:13Z	ap11-request-fit	intake	end		laptop	codex	gpt-6.3-astra	261:3,7-11 grouped owner
 2026-12-24T04:48:16Z	ap11-request-fit	handoff	skip		laptop	codex	gpt-6.3-astra	explicit no handoff
 2026-12-24T04:48:18Z	ap11-request-fit	design	start		laptop	codex	gpt-6.3-astra	
+2026-12-24T04:48:47Z	ap11-request-fit	design	end		laptop	codex	gpt-6.3-astra	Pair plus predecessor, queue readback and independent viewings
