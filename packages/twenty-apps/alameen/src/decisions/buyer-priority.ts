@@ -5,7 +5,7 @@ export type PriorityCommand =
   | { action: 'mark'; buyerId: string; hot: boolean; reason: string }
   | { action: 'save' };
 
-export type Signal = { kind: 'call' | 'viewing'; id: string; at: string; label: string };
+export type Signal = { kind: 'call' | 'viewing'; id: string; at: string; startsAt?: string | null; label: string };
 type Choice = { at: string; by: string; hot: boolean; reason: string };
 export type PriorityBuyer = {
   id: string;
@@ -45,9 +45,10 @@ export type PriorityPerson = {
 };
 export type PriorityCall = { id: string; personId: string; calledAt: string; outcome: string | null; updatedAt: string };
 export type PriorityMark = Choice & { buyerId: string };
-export type ViewingFact = { buyerId: string; viewingId: string; status: string; at: string };
+export type ViewingFact = { buyerId: string; viewingId: string; status: string; at: string; startsAt: string | null };
 export type PriorityInputs = {
   people: PriorityPerson[];
+  merges?: ReadonlyMap<string, string>;
   calls: PriorityCall[];
   marks: PriorityMark[];
   facts: ViewingFact[];
@@ -63,20 +64,22 @@ const callLabels: Record<string, string> = {
 const viewingLabels: Record<string, string> = {
   BOOKED: 'محجوزة', CONFIRMED: 'متأكدة', DONE: 'اتعملت', CANCELLED: 'اتلغت', NO_SHOW: 'ماجاش',
 };
-const viewingSignal = ({ viewingId, at, status }: ViewingFact): Signal => ({
-  id: viewingId, at, kind: 'viewing', label: viewingLabels[status] ?? 'حالة غير معروفة',
+const viewingSignal = ({ viewingId, at, status, startsAt }: ViewingFact): Signal => ({
+  id: viewingId, at, startsAt, kind: 'viewing', label: viewingLabels[status] ?? 'حالة غير معروفة',
 });
 
-const identities = (people: PriorityPerson[], through = Infinity) => {
+const identities = (people: PriorityPerson[], merges: PriorityInputs['merges'], through = Infinity) => {
   const peopleById = new Map(people.map((person) => [person.id, person]));
   return (id: string) => {
     const seen = new Set<string>();
-    let person = peopleById.get(id);
-    while (person?.mergedIntoId && !seen.has(person.id)) {
-      seen.add(person.id);
-      person = peopleById.get(person.mergedIntoId);
+    while (!seen.has(id)) {
+      seen.add(id);
+      const next = peopleById.get(id)?.mergedIntoId ?? merges?.get(id);
+      if (!next) break;
+      id = next;
     }
-    if (!person || person.mergedIntoId || (person.deletedAt && Date.parse(person.deletedAt) <= through)) return null;
+    const person = peopleById.get(id);
+    if (!person || person.mergedIntoId || merges?.has(id) || (person.deletedAt && Date.parse(person.deletedAt) <= through)) return null;
     return person.id;
   };
 };
@@ -93,17 +96,32 @@ const byBuyer = <T>(rows: T[], key: (row: T) => string | null) => {
   return (id: string) => grouped.get(id) ?? [];
 };
 
-const uniqueFacts = (facts: ViewingFact[]) =>
-  [...new Map(facts.map((fact) => [[fact.viewingId, fact.status, Date.parse(fact.at)].join('.'), fact])).values()];
+const viewingStates = (facts: ViewingFact[], through: number) => {
+  const states = new Map<string, ViewingFact>();
+  for (const fact of facts) {
+    const time = Date.parse(fact.at);
+    if (!(time <= through)) continue;
+    const previous = states.get(fact.viewingId);
+    if (!previous || time > Date.parse(previous.at) || (time === Date.parse(previous.at) && fact.status !== 'DONE')) {
+      states.set(fact.viewingId, fact);
+    }
+  }
+  return [...states.values()];
+};
 
-export const rankBuyers = ({ people, calls, marks, facts }: PriorityInputs, now: Date): PriorityBuyer[] => {
+const attended = (fact: ViewingFact, after: number) => {
+  const visit = Date.parse(fact.startsAt ?? '');
+  return fact.status === 'DONE' && after < visit && visit <= Date.parse(fact.at);
+};
+
+export const rankBuyers = ({ people, calls, marks, facts, merges }: PriorityInputs, now: Date): PriorityBuyer[] => {
   const time = now.getTime();
   const start = Date.parse(cairoDay(now).start);
   const recent = (at: string) => time - PRIORITY_WINDOW_MS < Date.parse(at) && Date.parse(at) <= time;
-  const identity = identities(people);
+  const identity = identities(people, merges);
   const choices = byBuyer(marks, (mark) => identity(mark.buyerId));
   const contactsOf = byBuyer(calls, (call) => identity(call.personId));
-  const visitsOf = byBuyer(uniqueFacts(facts), (fact) => identity(fact.buyerId));
+  const visitsOf = byBuyer(viewingStates(facts, time), (fact) => identity(fact.buyerId));
   const eligible = people.filter((p) => identity(p.id) === p.id && p.buyerStage && !['DEAL', 'LOST'].includes(p.buyerStage));
   return eligible.map(({ id, name, temperature }) => {
     const history = choices(id).filter((m) => Date.parse(m.at) <= time)
@@ -115,7 +133,7 @@ export const rankBuyers = ({ people, calls, marks, facts }: PriorityInputs, now:
       ...contacts.map((c): Signal => ({ kind: 'call', id: c.id, at: c.calledAt, label: callLabels[c.outcome ?? ''] ?? 'من غير نتيجة' })),
       ...visits.map(viewingSignal),
     ].sort(latest);
-    const positive = contacts.some((c) => c.outcome === 'INTERESTED' || c.outcome === 'BOOKED') || visits.some((v) => v.status === 'DONE');
+    const positive = contacts.some((c) => c.outcome === 'INTERESTED' || c.outcome === 'BOOKED') || visits.some((v) => attended(v, time - PRIORITY_WINDOW_MS));
     const negative = contacts.some((c) => c.outcome === 'WRONG_NUMBER' || c.outcome === 'NOT_INTERESTED')
       || visits.some((v) => v.status === 'CANCELLED' || v.status === 'NO_SHOW');
     const selected = positive && !negative;
@@ -135,11 +153,11 @@ const summarize = (rows: Comparison['rows']): Cohort => {
   return { total: rows.length, observed: observed.length, held: observed.filter((row) => row.held).length, unknown: rows.length - observed.length };
 };
 
-export const compareBuyers = (snapshot: Snapshot, { people, facts }: PriorityInputs, now: Date): Comparison => {
+export const compareBuyers = (snapshot: Snapshot, { people, facts, merges }: PriorityInputs, now: Date): Comparison => {
   const start = Date.parse(snapshot.at);
   const end = start + PRIORITY_WINDOW_MS;
-  const identity = identities(people, end);
-  const visitsOf = byBuyer(uniqueFacts(facts), (fact) => identity(fact.buyerId));
+  const identity = identities(people, merges, end);
+  const visitsOf = byBuyer(viewingStates(facts, Math.min(now.getTime(), end)), (fact) => identity(fact.buyerId));
   const groups = new Map<string, PriorityBuyer>();
   for (const buyer of snapshot.buyers) {
     const id = identity(buyer.id) ?? buyer.id;
@@ -152,12 +170,11 @@ export const compareBuyers = (snapshot: Snapshot, { people, facts }: PriorityInp
     } : { ...buyer, id });
   }
   const rows = Array.from(groups.values(), (buyer) => {
-    const visits = visitsOf(buyer.id).filter((fact) => {
-      const time = Date.parse(fact.at);
-      return start < time && time <= end && time <= now.getTime();
-    });
+    const visits = visitsOf(buyer.id).filter((fact) => Date.parse(fact.at) > start);
     const complete = now.getTime() >= end && identity(buyer.id) !== null;
-    return { ...buyer, held: complete ? visits.some((v) => v.status === 'DONE') : null, viewings: visits.map(viewingSignal).sort(latest) };
+    const held = visits.some((fact) => attended(fact, start));
+    const undated = visits.some((fact) => fact.status === 'DONE' && !Number.isFinite(Date.parse(fact.startsAt ?? '')));
+    return { ...buyer, held: complete && (held || !undated) ? held : null, viewings: visits.map(viewingSignal).sort(latest) };
   });
   return {
     id: snapshot.id, at: snapshot.at, until: new Date(end).toISOString(), eligible: rows.length,

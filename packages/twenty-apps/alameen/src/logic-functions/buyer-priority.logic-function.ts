@@ -16,36 +16,39 @@ import { STANDARD } from 'src/make-it-ours/state';
 import { userIdOfToken } from 'src/pulse/new-listings';
 import { readViewerAccess } from 'src/roles/viewer';
 
-type EventRow<K extends 'buyer.snapshot' | 'buyer.priority' | 'viewing.created' | 'viewing.status'> = {
+type EventRow<K extends 'person.merged' | 'buyer.snapshot' | 'buyer.priority' | 'viewing.created' | 'viewing.status'> = {
   eventType: `crm.${K}`;
   payload: PayloadOf<typeof crm, K>;
   id: string;
   subjectId: string;
   occurredAt: string;
 };
-type Row = EventRow<'buyer.snapshot'> | EventRow<'buyer.priority'> | EventRow<'viewing.created' | 'viewing.status'>;
-const eventTypes: Row['eventType'][] = ['crm.buyer.priority', 'crm.buyer.snapshot', 'crm.viewing.created', 'crm.viewing.status'];
+type Row = EventRow<'person.merged'> | EventRow<'buyer.snapshot'> | EventRow<'buyer.priority'> | EventRow<'viewing.created' | 'viewing.status'>;
+const eventTypes: Row['eventType'][] = ['crm.person.merged', 'crm.buyer.priority', 'crm.buyer.snapshot', 'crm.viewing.created', 'crm.viewing.status'];
 
 const readHistory = async (api: Api, now: Date) => {
   const events = await api.readWhereIn<Row>('opsEvents', 'id eventType subjectId occurredAt payload', 'eventType', eventTypes);
+  const merges = new Map<string, string>();
   const marks: PriorityMark[] = [];
   const facts: ViewingFact[] = [];
   const snapshots: Snapshot[] = [];
   for (const row of events) {
     const { occurredAt: at, subjectId: buyerId, id } = row;
     if (row.payload?.v !== 1 || !buyerId || !(Date.parse(at) <= now.getTime())) continue;
-    if (row.eventType === 'crm.buyer.priority') {
+    if (row.eventType === 'crm.person.merged') {
+      merges.set(row.payload.duplicateId, buyerId);
+    } else if (row.eventType === 'crm.buyer.priority') {
       const { hot, by, reason } = row.payload;
       marks.push({ buyerId, at, by, reason, hot });
     } else if (row.eventType === 'crm.buyer.snapshot') {
       snapshots.push({ id, at, by: row.payload.by, buyers: row.payload.buyers });
     } else {
-      const { viewingId, status } = row.payload;
-      facts.push({ at, buyerId, viewingId, status });
+      const { viewingId, status, startsAt } = row.payload;
+      facts.push({ at, buyerId, viewingId, status, startsAt: startsAt ?? null });
     }
   }
   snapshots.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  return { marks, facts, snapshots };
+  return { marks, facts, snapshots, merges };
 };
 
 const unavailable = { ok: false, reason: 'مش مسموحلك تعرض أو تغيّر أولويات المشترين' } as const;
@@ -57,7 +60,7 @@ const handler = async ({ body }: RoutePayload<PriorityCommand>): Promise<Priorit
   const readable = [
     [STANDARD.person.object, [STANDARD.person.fields.name, PERSON.buyerStage, PERSON.temperature, PERSON_B64.mergedInto]],
     [CALL.object, [CALL.field.calledAt, CALL.field.person, CALL.field.outcome]],
-    [VIEWING.object, [VIEWING.field.buyer, VIEWING.field.status]],
+    [VIEWING.object, [VIEWING.field.buyer, VIEWING.field.status, VIEWING.field.startsAt]],
     [OPS_EVENT.object, [fields.subjectId, fields.eventType, fields.occurredAt, fields.payload]],
   ] as const;
   if (!readable.every(([object, ids]) => viewer.canRead(object) && ids.every((id) => viewer.canReadField(object, id)))) return unavailable;
@@ -74,7 +77,7 @@ const handler = async ({ body }: RoutePayload<PriorityCommand>): Promise<Priorit
     api.readAll<PriorityCall>('calls', 'id personId calledAt outcome updatedAt', `{ calledAt: { gte: "${cutoff}" } }`),
     readHistory(api, now),
   ]);
-  const input = { people, calls, marks: history.marks, facts: history.facts };
+  const input = { people, calls, marks: history.marks, facts: history.facts, merges: history.merges };
   const { snapshots } = history;
   let buyers = rankBuyers(input, now);
   if (body.action !== 'read') {

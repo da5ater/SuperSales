@@ -18,7 +18,7 @@ const inputs = (): PriorityInputs => ({
   calls: ['strong', 'both'].map((personId) => ({ id: 'call-' + personId, personId, calledAt: at, updatedAt: at, outcome: 'INTERESTED' })),
   facts: [],
 });
-const fact = (buyerId: string, status: string, when = tomorrow): ViewingFact => ({ buyerId, status, at: when.toISOString(), viewingId: buyerId + '-' + status });
+const fact = (buyerId: string, status: string, when = tomorrow): ViewingFact => ({ buyerId, status, at: when.toISOString(), startsAt: when.toISOString(), viewingId: buyerId + '-' + status });
 
 describe('daily priority', () => {
   it('keeps the choice attributable after Cairo midnight without changing temperature', () => {
@@ -57,7 +57,7 @@ describe('attendance on one frozen population', () => {
     const data = inputs();
     const snapshot = { id: 's', by: 'عينة', at, buyers: rankBuyers(data, now) };
     data.facts.push(fact('weak', 'DONE', now), fact('weak', 'BOOKED'), fact('weak', 'CANCELLED'), fact('both', 'NO_SHOW'),
-      fact('strong', 'DONE', end), fact('strong', 'DONE', end), fact('strong', 'DONE'), fact('both', 'DONE', new Date(end.getTime() + 1)));
+      fact('strong', 'DONE', end), fact('strong', 'DONE', end), { ...fact('strong', 'DONE'), viewingId: 'other' }, fact('both', 'DONE', new Date(end.getTime() + 1)));
     data.calls = [];
     data.people.push(buyer('late'));
     const incomplete = compareBuyers(snapshot, data, new Date(end.getTime() - 1));
@@ -88,14 +88,69 @@ describe('attendance on one frozen population', () => {
     expect(result.evidence).toEqual(result.manual);
   });
 
-  it('dates attendance by a real status transition, never by a reschedule or a replay', () => {
-    const before: ViewingRecord = { createdAt: at, updatedAt: at, buyerId: 'strong', status: 'BOOKED' };
+  it('follows the retained merge events after both intermediate records have been purged', () => {
+    const data = inputs();
+    const snapshot = { id: 's', by: 'عينة', at, buyers: rankBuyers(data, now) };
+    data.people = data.people.filter((p) => p.id === 'strong' || p.id === 'both');
+    data.merges = new Map([['weak', 'none'], ['none', 'strong']]);
+    data.facts.push(fact('weak', 'DONE'));
+    expect(rankBuyers(data, now)[0]).toMatchObject({ id: 'strong', manual: true, selected: true });
+    expect(compareBuyers(snapshot, data, end)).toMatchObject({
+      eligible: 2, overlap: 2, manual: { observed: 2, held: 1 }, evidence: { observed: 2, held: 1 },
+    });
+  });
+
+  const outcome = (...facts: ViewingFact[]) => {
+    const data = inputs();
+    const snapshot = { id: 's', by: 'عينة', at, buyers: rankBuyers(data, now) };
+    return compareBuyers(snapshot, { ...data, facts }, new Date(end.getTime() + 1));
+  };
+
+  it('excludes a visit before ranking recorded as DONE later', () => {
+    const past = { ...fact('weak', 'DONE'), startsAt: '2026-11-30T18:00:00Z' };
+    expect(outcome(past).rows[0].held).toBe(false);
+  });
+
+  it('excludes a future scheduled viewing marked DONE early even within the 30 days', () => {
+    const early = { ...fact('weak', 'DONE'), startsAt: '2026-12-15T18:00:00Z' };
+    expect(outcome(early).rows[0].held).toBe(false);
+    expect(rankBuyers({ ...inputs(), facts: [early] }, end)[0].selected).toBe(false);
+  });
+
+  it('uses the last status through the observation horizon when DONE was corrected to NO_SHOW', () => {
+    const done = fact('weak', 'DONE');
+    const corrected = { ...done, at: end.toISOString(), status: 'NO_SHOW' };
+    const later = { ...done, at: new Date(end.getTime() + 1).toISOString() };
+    expect(outcome(corrected, done, later).rows[0]).toMatchObject({ held: false, viewings: [{ label: 'ماجاش' }] });
+    expect(outcome(done, { ...later, status: 'NO_SHOW' }).rows[0].held).toBe(true);
+    expect(rankBuyers({ ...inputs(), facts: [corrected, done, later] }, end)[0].selected).toBe(false);
+  });
+
+  it('leaves a DONE viewing with no visit date unknown and out of the denominator', () => {
+    const missing = { ...fact('weak', 'DONE'), startsAt: null };
+    expect(outcome(missing).manual).toEqual({ total: 2, observed: 1, held: 0, unknown: 1 });
+    expect(rankBuyers({ ...inputs(), facts: [missing] }, end)[0].selected).toBe(false);
+  });
+
+  it('never lets a date known after ranking change the frozen evidence selection', () => {
+    const missing = { ...fact('weak', 'DONE', now), startsAt: null };
+    const data = { ...inputs(), facts: [missing, fact('weak', 'DONE')] };
+    const snapshot = { id: 's', by: 'عينة', at, buyers: rankBuyers(data, now) };
+    expect(rankBuyers(data, tomorrow)[0].selected).toBe(true);
+    expect(compareBuyers(snapshot, data, end).rows[0]).toMatchObject({ selected: false, held: true });
+  });
+
+  it('stores visit and recording time separately and gives a date correction its own identity', () => {
+    const before: ViewingRecord = { createdAt: at, updatedAt: at, buyerId: 'strong', startsAt: at, status: 'BOOKED' };
     const after = { ...before, updatedAt: tomorrow.toISOString(), status: 'DONE' };
     const change = { recordId: 'visit', properties: { before, after } };
     const [row] = viewingStatus(change);
-    expect(row).toMatchObject({ occurredAt: tomorrow.toISOString(), subjectId: 'strong', payload: { status: 'DONE', viewingId: 'visit' } });
+    expect(row).toMatchObject({ occurredAt: tomorrow.toISOString(), subjectId: 'strong', payload: { status: 'DONE', viewingId: 'visit', startsAt: at } });
     expect(viewingStatus(change)[0].id).toBe(row.id);
     expect(viewingStatus({ ...change, properties: { before: after, after: { ...after, updatedAt: end.toISOString() } } })).toEqual([]);
     expect(viewingStatus({ ...change, recordId: 'other' })[0].id).not.toBe(row.id);
+    const [corrected] = viewingStatus({ ...change, properties: { before: after, after: { ...after, startsAt: null } } });
+    expect(corrected.id).not.toBe(row.id);
+    expect(corrected.payload).toMatchObject({ startsAt: null });
   });
 });

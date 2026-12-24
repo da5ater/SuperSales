@@ -29,18 +29,18 @@ export const crm = defineModule({
       source: { jobs: [LOGIC_FUNCTION.buyerPriority] },
       line: (p) => about('اتحفظت مقارنة', p.name),
     }),
-    'viewing.created': event<{ v: 1; name: string; viewingId: string; status: string }>({
+    'viewing.created': event<{ v: 1; name: string; viewingId: string; status: string; startsAt: string | null }>({
       version: 1,
       subject: 'person',
       source: { trigger: { eventName: 'viewing.created', follows: { 'viewing.*': 'A new tour stop records its initial status once.' } } },
       line: (p) => about('اتسجلت حالة', p.name),
     }),
-    'viewing.status': event<{ v: 1; name: string; viewingId: string; status: string }>({
+    'viewing.status': event<{ v: 1; name: string; viewingId: string; status: string; startsAt: string | null }>({
       version: 1,
       subject: 'person',
       source: { trigger: {
-        eventName: 'viewing.updated', updatedFields: ['status'],
-        follows: { 'viewing.*': 'A tour update records one fact per changed status and never writes back to a viewing.' },
+        eventName: 'viewing.updated', updatedFields: ['status', 'startsAt'],
+        follows: { 'viewing.*': 'A tour update records one fact per changed status or time and never writes back to a viewing.' },
       } },
       line: (p) => about('اتغيّرت حالة', p.name),
     }),

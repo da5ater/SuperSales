@@ -56,7 +56,7 @@ describe('the buyer priority route', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('returns no history or source data to a restricted seat and refuses read-only edits', async () => {
-    for (const blocked of [OPS_EVENT.object, OPS_EVENT.field.payload, CALL.field.outcome, VIEWING.field.status]) {
+    for (const blocked of [OPS_EVENT.object, OPS_EVENT.field.payload, CALL.field.outcome, VIEWING.field.status, VIEWING.field.startsAt]) {
       state.blocked = new Set([blocked]);
       expect(await request({ action: 'read' })).toMatchObject({ ok: false });
     }

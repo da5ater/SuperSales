@@ -69,8 +69,8 @@ const listing = (amount: number | null, currency = 'EGP') => ({
 const SAMPLES: { [K in EventKey<typeof crm>]: PayloadOf<typeof crm, K> } = {
   'buyer.priority': { v: 1, name: 'اختيار اليوم', by: 'عينة', hot: true, reason: 'مراجعة' },
   'buyer.snapshot': { v: 1, name: 'مقارنة المشترين', by: 'عينة', buyers: [] },
-  'viewing.created': { v: 1, name: 'معاينة', viewingId: 'a', status: 'BOOKED' },
-  'viewing.status': { v: 1, name: 'معاينة', viewingId: 'a', status: 'DONE' },
+  'viewing.created': { v: 1, name: 'معاينة', viewingId: 'a', startsAt: '2026-12-10T09:00:00.000Z', status: 'BOOKED' },
+  'viewing.status': { v: 1, name: 'معاينة', viewingId: 'a', startsAt: '2026-12-10T09:00:00.000Z', status: 'DONE' },
   'person.created': { v: 1, name: 'هالة (عينة)' },
   'lead.stage_changed': { v: 1, name: 'هالة (عينة)', side: 'buyer', from: 'QUALIFIED', to: 'VIEWING' },
   'lead.sale_changed': {
