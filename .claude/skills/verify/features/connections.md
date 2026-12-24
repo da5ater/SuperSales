@@ -37,6 +37,8 @@ The callback URL ends in `/s/page-comments`. In the application settings, `FB_CO
 
 A new comment requires a signed Page feed notification and a confirmed subscription. A signed edit or removal on the selected Page clears the stored text even when the grant check is offline. A replay cannot reopen the record. Listing matching, checking the latest text on Facebook, showing the result in اليوم and replying are outside this step. Local fixtures do not prove delivery or permissions on a real Page.
 
+With a subscribed Page and the trial disabled, open a matched question in اليوم and choose راجع الرد المقترح. Check the parent comment, the price against the published post and the no-send notice. هرد بنفسي records a manual takeover. Reload and review the same question to confirm it stayed manual. The configured check uses the loopback Graph stand-in, revokes access, changes the asking price and confirms neither a stale takeover nor a delivery succeeds.
+
 ## Trial sign-in and Page reply review
 
 Use the verifier's disposable workspace. The trial requires TEST_CONNECTION_ORIGIN and FB_GRAPH_URL to match the same numeric HTTP loopback origin. The native window fixture uses ALAMEEN_TRIAL_ORIGIN for that origin. Leave the trial disabled elsewhere. The local authority issues short-lived, single-use consent challenges. Only the administrator can exchange them. The Vivia session and Page user grant are secret application variables. No password is collected.

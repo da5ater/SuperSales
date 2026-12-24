@@ -1,3 +1,4 @@
+import { pageMapping } from 'src/connections/page-answer';
 import { trialOrigin } from 'src/connections/trial';
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
 import { isolate } from 'src/command-center/emit';
@@ -44,8 +45,9 @@ export const pageQuestion: DecisionSpec = {
     );
     const keys = [...new Set(questions.map((q) => q.postKey))];
     const trial = trialOrigin(process.env);
+    const configured = !process.env.TEST_CONNECTION_ORIGIN && !!process.env.FB_COMMENTS_APP_ID;
     const posts = await api.readWhereIn<Publication>(
-      'posts', trial ? 'id externalPostId status channel updatedAt listing { id name updatedAt }' : 'id externalPostId status channel listing { id name }', 'externalPostId', keys, 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }',
+      'posts', trial || configured ? 'id externalPostId status channel updatedAt listing { id name updatedAt }' : 'id externalPostId status channel listing { id name }', 'externalPostId', keys, 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }',
     );
     const byKey = new Map<string, Publication[]>();
     for (const post of posts) {
@@ -69,6 +71,8 @@ export const pageQuestion: DecisionSpec = {
         version: uid(JSON.stringify([q.status, q.occurredAt, q.updatedAt, q.postKey, matches.length, post?.id, listing?.id, listing?.name])),
         line: q.status === 'RECEIVED' && q.commentText?.trim() ? isolate(q.commentText) : 'التعليق اتغيّر، راجع النص على فيسبوك',
         detail: [q.status === 'RECEIVED' && q.authorName ? isolate(q.authorName) : null, `بوست ${isolate(q.postKey)}`, eventTime.format(new Date(q.occurredAt)), source].filter(Boolean).join(' · '),
+        ...(configured && q.status === 'RECEIVED' && q.commentText?.trim() && post && listing
+          ? { pageReview: pageMapping(q, post, listing) } : {}),
         ...(trial ? {
           trialReply: uid(JSON.stringify([q.postKey, post?.id, listing?.id, listing?.name])),
           // Claiming and recording a reply change q.updatedAt, even when the

@@ -77,6 +77,7 @@ export type DecisionItem = {
   // Text the row offers to copy (a post's caption, for the Facebook groups), when there is one.
   copy?: string | null;
   commentUrl?: string;
+  pageReview?: string;
   trialReply?: string;
   trialReviewKey?: string;
   // Objects this one item shows beyond its type's `access.objects` (a match on a sighting), by universal id.

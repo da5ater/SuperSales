@@ -37,6 +37,17 @@ describe('Today Page questions', () => {
     expect(api.readWhereIn).toHaveBeenCalledWith('posts', 'id externalPostId status channel listing { id name }', 'externalPostId', ['123_456'], expect.stringContaining('PUBLISHED'));
   });
 
+  it('offers configured review only for a single matched original visible to this seat', async () => {
+    vi.stubEnv('FB_COMMENTS_APP_ID', '456');
+    const [item] = (await view([published]).queue).items;
+    expect(item.pageReview).toBeTruthy();
+    expect(item.trialReply).toBeUndefined();
+    expect((await view([published], [question], true).queue).items).toEqual([]);
+    expect((await view([published, published]).queue).items[0].pageReview).toBeUndefined();
+    expect((await view([published], [{ ...question, status: 'RECHECK' }]).queue).items[0].pageReview).toBeUndefined();
+    expect((await view([{ ...published, updatedAt: 'changed' }]).queue).items[0].pageReview).not.toBe(item.pageReview);
+  });
+
   it('shows a known author only on the original question', async () => {
     const named = { ...question, authorName: 'سارة' };
     const detail = async (row: object) => (await view([published], [row]).queue).items[0].detail;

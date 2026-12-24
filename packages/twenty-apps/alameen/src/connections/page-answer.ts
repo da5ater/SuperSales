@@ -9,7 +9,14 @@ export type Listing = {
   askingPrice: { amountMicros: string | number; currencyCode: string } | null;
 };
 export type Evidence = Parameters<typeof approved>[0];
-export type Review = { message: string; canTakeOver?: boolean; source?: string; text?: string; parent?: string; revision?: string; receipt?: string };
+export const pageMapping = (
+  question: { id: string; commentText: string | null; postKey: string; updatedAt: string },
+  post: { id: string; updatedAt: string },
+  listing: { id: string; name?: string | null; updatedAt: string },
+) => uid(JSON.stringify([question.id, question.commentText, question.postKey, question.updatedAt, post.id, post.updatedAt,
+  listing.id, listing.name, listing.updatedAt]));
+
+export type Review = { message: string; reviewKey?: string; canTakeOver?: boolean; source?: string; text?: string; parent?: string; revision?: string; receipt?: string };
 
 export const pageAnswer = (
   words: string, listing: Listing, caption: string | null, evidence: Evidence[], now: Date, identity: string[],

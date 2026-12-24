@@ -258,6 +258,8 @@ An administrator connects the office Page from **الاتصالات → تعلي
 4. The account holder opens the Facebook link, grants access to the office Page and returns to the original tab. Choose **اعرض صفحاتي بعد الموافقة**, check the Page name and ID, select it and confirm. If the window closes or consent is denied, cancel the attempt and start again. To renew revoked access, restore the grant in Facebook and repeat sign-in.
 5. Recheck access after saving. If offered, choose **اشترك في تحديثات الصفحة** to subscribe to feed changes. Check again after reload. The app checks actual grants for `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content` and the Page management task. Reply access is reported separately. This flow does not request posting, messaging, advertising or reply access.
 
+In **اليوم**, choose **راجع الرد المقترح** on a matched question to inspect the stored comment and proposed public answer. Each review checks the Page subscription and current listing facts. **هرد بنفسي** records manual takeover in the workspace. Neither action posts a reply or contacts the buyer. Approval and test delivery are available only in the local trial.
+
 Local verification uses disposable accounts and a loopback provider. It cannot establish Facebook app approval, delivery of a real non-role comment or the account holder's consent. Those checks remain in #296. Never use production credentials in a local trial.
 
 ## Post helper (البوست)

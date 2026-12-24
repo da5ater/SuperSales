@@ -2,18 +2,18 @@ import { randomUUID } from 'node:crypto';
 
 import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
-import { type Evidence, type Listing, pageAnswer, type Review } from 'src/connections/page-answer';
+import { type Evidence, type Listing, pageAnswer, pageMapping, type Review } from 'src/connections/page-answer';
 import { pageFeed } from 'src/connections/page-feed';
 import { accountStatus, trialOrigin } from 'src/connections/trial';
 import { uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { GRAPH_VERSION } from 'src/posts/facebook';
 import { offSwitch } from 'src/running/track';
-import { textRevision } from 'src/vivia/update-guards';
+import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn' | 'readAll' | 'updateByValue'>;
-type Comment = { id: string; pageKey: string; postKey: string; commentKey: string; commentText: string; status: string; replyState: string | null };
-type Post = { id: string; caption: string | null; listing: (Listing & { name?: string | null }) | null; externalPostId: string; channel: string; status: string };
+type Comment = { id: string; updatedAt: string; pageKey: string; postKey: string; commentKey: string; commentText: string; status: string; replyState: string | null };
+type Post = { id: string; updatedAt: string; caption: string | null; listing: (Listing & { name?: string | null }) | null; externalPostId: string; channel: string; status: string };
 type Env = Readonly<Record<string, string | undefined>>;
 const changed = { message: 'البيانات اتغيّرت، راجع المعاينة من جديد' };
 const unknown = { message: 'النتيجة مش مؤكدة، راجع الردود قبل أي محاولة تانية' };
@@ -55,10 +55,16 @@ const destination = async (env: Env, comment: Comment) => {
 
 export const reviewReply = async (api: Api, env: Env, body: Record<string, unknown>): Promise<Review> => {
   const page = env.FB_PAGE_ID;
-  if (!trialOrigin(env) || !page || !/^[1-9]\d{0,39}$/.test(page) || typeof body.id !== 'string') return reconnect;
+  const configured = body.action === 'page-preview' || body.action === 'page-takeover';
+  if (configured ? env.TEST_CONNECTION_ORIGIN : !trialOrigin(env)) return reconnect;
+  if (!page || !/^[1-9]\d{0,39}$/.test(page) || typeof body.id !== 'string') return reconnect;
+  if (configured) {
+    const feed = await pageFeed(env);
+    if (feed.state !== 'subscribed' || feed.pageId !== page) return { message: 'جدّد توصيل الصفحة وراجع اشتراك التعليقات من الاتصالات' };
+  }
   const read = async () => {
-    const [row] = await api.readWhereIn<Comment>('pageComments', 'id pageKey postKey commentKey commentText status replyState', 'id', [String(body.id)]);
-    if (!row || row.pageKey !== page || row.id !== uid('pageComment.' + page + '.' + row.commentKey) ||
+    const [row] = await api.readWhereIn<Comment>('pageComments', 'id pageKey postKey commentKey commentText status replyState updatedAt', 'id', [String(body.id)]);
+    if (!row || row.id !== body.id || row.pageKey !== page || row.id !== uid('pageComment.' + page + '.' + row.commentKey) ||
         !/^[1-9]\d{0,39}(_[1-9]\d{0,39})?$/.test(row.commentKey) || !row.postKey?.startsWith(page + '_') ||
         !/^[1-9]\d{0,39}$/.test(row.postKey.slice(page.length + 1)) || row.status !== 'RECEIVED' || !row.commentText) return null;
     return row;
@@ -66,8 +72,10 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   const q = await read();
   if (!q) return { message: 'راجع التعليق الأصلي، اتعدّل أو اتحذف' };
   const save = (prior: string | null, value: string) => api.updateByValue('PageComment', 'PageComments', [{ id: q.id, value }],
-    (replyState) => ({ replyState }), 'status: { eq: RECEIVED } ' + textRevision('replyState', prior));
+    (replyState) => ({ replyState }), 'status: { eq: RECEIVED } ' + textRevision('replyState', prior) +
+      (configured ? ' ' + sameUpdate(q.updatedAt) : ''));
   if (q.replyState === 'manual') return { message: 'استلمت التعليق يدويًا، الرد متوقف' };
+  if (configured && q.replyState) return { message: 'راجع حالة الرد مع الفريق قبل استلام التعليق' };
   if (q.replyState?.startsWith('sent:')) return { message: 'تم الرد مرة واحدة في التجربة', receipt: q.replyState.slice(5), parent: q.commentKey };
   if (body.action === 'takeover') {
     if (q.replyState) return unknown;
@@ -75,14 +83,27 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   }
   const draft = async (): Promise<Review> => {
     if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { message: 'فيفيا متوقفة، راجع مفتاح التشغيل' };
-    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status caption listing { id name propertyId status updatedAt viviaReady limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
+    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status updatedAt caption listing { id name propertyId status updatedAt viviaReady limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
       'externalPostId', [q.postKey], 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }');
     const post = posts[0];
     if (posts.length !== 1 || post.externalPostId !== q.postKey || post.status !== 'PUBLISHED' || post.channel !== 'FB_PAGE' || !post.listing) return { message: 'راجع ربط البوست المنشور بعرض واحد' };
-    if (body.mapping !== uid(JSON.stringify([q.postKey, post.id, post.listing.id, post.listing.name]))) return { message: 'ربط البوست اتغيّر، حدّث اليوم وراجع العرض' };
+    const mapping = configured ? pageMapping(q, post, post.listing) : uid(JSON.stringify([q.postKey, post.id, post.listing.id, post.listing.name]));
+    if (body.mapping !== mapping) return { message: 'ربط البوست اتغيّر، حدّث اليوم وراجع العرض' };
     const evidence = await api.readWhereIn<Evidence>('listingQuestions', 'id listingId question answer answerApproval', 'listingId', [post.listing.id], 'answerApproval: { is: NOT_NULL }');
-    return pageAnswer(q.commentText, post.listing, post.caption, evidence, new Date(), [page, q.postKey, q.commentKey, post.id]);
+    const answer = pageAnswer(q.commentText, post.listing, post.caption, evidence, new Date(), [page, q.postKey, q.commentKey, post.id]);
+    if (!configured) return answer;
+    return {
+      text: answer.text, source: answer.source, parent: q.commentKey, canTakeOver: true,
+      message: answer.text ? 'مسودة للمراجعة فقط، مفيش إرسال لفيسبوك' : answer.message,
+      reviewKey: uid(JSON.stringify([env.APPLICATION_ID, env.FB_COMMENTS_APP_ID, mapping, answer, post.caption, post.listing, evidence])),
+    };
   };
+  if (configured) {
+    const review = await draft();
+    if (body.action === 'page-preview' || !review.reviewKey) return review;
+    if (body.reviewKey !== review.reviewKey) return changed;
+    return await save(null, 'manual') ? { message: 'استلمت التعليق يدويًا، الرد متوقف' } : changed;
+  }
   const fingerprint = (message: string) => uid(JSON.stringify([env.APPLICATION_ID, env.FB_COMMENTS_APP_ID, trialOrigin(env), page, q.postKey, q.commentKey, message]));
   const matches = (r: { id: string; from?: { id: string }; parent?: { id: string }; requestId?: string; message: string }, expected?: string) =>
     typeof r.id === 'string' && /^[1-9]\d{0,39}(_[1-9]\d{0,39})?$/.test(r.id) && r.id !== q.commentKey &&

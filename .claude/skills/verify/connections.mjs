@@ -99,7 +99,7 @@ export const startStandIn = async () => {
 };
 
 export const connectionsSteps = ({ SERVER, DEV, shot }) => {
-  const { graphql, metadata, route, signIn } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, route, signIn, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const made = { saved: null, standIn: null };
 
   let appId = null;
@@ -143,6 +143,70 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
     catch { throw new Error(`the ${account} card reads "${await chip(page, account).innerText().catch(() => '?')}", not "${text}"`); }
   };
   const status = (account) => route('/connections', {}, account);
+
+  const reviewConfiguredPage = async (page, stand, id, postKey, commentKey) => {
+    const gql = (query) => graphql(OURS, query);
+    const suffix = postKey.split('_')[1];
+    const name = 'عرض المراجعة ' + suffix;
+    const card = page.getByTestId('page-review-' + id).first();
+    const review = card.getByText('راجع الرد المقترح', { exact: true });
+    const manual = card.getByText('هرد بنفسي', { exact: true });
+    const noSend = async () => {
+      assert.equal(await card.getByText(/اعتمد المسودة|جرّب الرد محليًا|رقم الرد/).count(), 0);
+      assert.equal(stand.trial.access.posts, 0);
+    };
+    const state = async () => (await gql(`{ pageComments(filter: { id: { eq: "${id}" } }) { edges { node { replyState } } } }`)).pageComments.edges[0].node.replyState;
+    let property, listing, post;
+    try {
+      property = (await gql(`mutation { createProperty(data: { name: "عقار المراجعة ${suffix}", propertyType: APARTMENT }) { id } }`)).createProperty.id;
+      listing = (await gql(`mutation { createListing(data: { name: "${name}", propertyId: "${property}", dealType: SALE, status: AVAILABLE,
+        askingPrice: { amountMicros: 1500000000000, currencyCode: "EGP" }, lastConfirmedAt: "${new Date().toISOString()}" }) { id } }`)).createListing.id;
+      await gql(`mutation { updateListing(id: "${listing}", data: { limitedReplies: "on:${listing}:${property}:${randomUUID()}" }) { id } }`);
+      post = (await gql(`mutation { createPost(data: { name: "بوست المراجعة ${suffix}", listingId: "${listing}", caption: "السعر المعلن: 1500000 جنيه", channel: FB_PAGE, status: PUBLISHED }) { id } }`)).createPost.id;
+      await gql(`mutation { updatePost(id: "${post}", data: { externalPostId: "${postKey}" }) { id } }`);
+      await openToday(page);
+      await page.getByTestId('decision-posts.page.question.' + id).first().filter({ hasText: name }).waitFor();
+      const mapping = (await route('/decisions', { limit: 1000 })).items.find((item) => item.recordId === id)?.pageReview;
+      assert.ok(mapping);
+      const act = (action, reviewKey, account) => route('/connections/page-feed', { action, id, mapping, reviewKey }, account);
+      for (const action of ['page-preview', 'page-takeover', 'deliver']) assert.equal((await act(action, undefined, 'agent')).detail, NOT_ALLOWED);
+      await review.press('Enter');
+      await card.getByText(/السعر المطلوب مطابق للسعر المعلن/).waitFor();
+      const visible = await card.innerText();
+      for (const part of [commentKey, '١٬٥٠٠٬٠٠٠', 'مفيش إرسال لفيسبوك']) assert.ok(visible.includes(part));
+      await noSend();
+      const preview = await act('page-preview');
+      assert.ok(preview.reviewKey && !preview.revision && !preview.receipt);
+      assert.ok(!(await act('deliver', preview.reviewKey)).receipt);
+      stand.access.revoked = true;
+      await review.press('Enter');
+      await card.getByText(/جدّد توصيل الصفحة/).waitFor();
+      assert.equal(await manual.count(), 0);
+      await act('page-takeover', preview.reviewKey);
+      assert.ok(!await state());
+      stand.access.revoked = false;
+      await gql(`mutation { updateListing(id: "${listing}", data: { askingPrice: { amountMicros: 1550000000000, currencyCode: "EGP" } }) { id } }`);
+      await act('page-takeover', preview.reviewKey);
+      assert.ok(!await state());
+      await page.reload();
+      await review.press('Space');
+      await card.getByText(/السعر مش معلن أو مختلف/).waitFor();
+      await noSend();
+      await manual.press('Enter');
+      await untilServer('manual review without trial', state, (value) => value === 'manual');
+      await page.reload();
+      await review.press('Enter');
+      await card.getByText(/استلمت التعليق يدويًا/).waitFor();
+      await noSend();
+      await shot(page, 'connections-page-manual');
+    } finally {
+      stand.access.revoked = false;
+      if (post) await gql(`mutation { destroyPosts(filter: { id: { eq: "${post}" } }) { id } }`);
+      if (listing) await gql(`mutation { deleteListings(filter: { id: { eq: "${listing}" } }) { id } }`);
+      if (property) await gql(`mutation { deleteProperties(filter: { id: { eq: "${property}" } }) { id } }`);
+      await removeEventsAbout([id, post, listing, property]);
+    }
+  };
 
   const cleanup = async () => {
     if (made.saved) {
@@ -239,7 +303,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
       },
       {
         name: 'connections-page-comments',
-        async run() {
+        async run({ page }) {
           const stand = await standIn();
           const before = stand.calls.length;
           if ((await variables()).FB_GRAPH_URL !== stand.url) throw new Error('Run connections-page-feed with the comment probe');
@@ -288,6 +352,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
                 throw new Error(`Could not confirm private comment access for ${account}`);
               }
             }
+            await reviewConfiguredPage(page, stand, row.id, postKey, commentKey);
             const check = async (status) => {
               const current = await read();
               if (current.length !== 1 || current[0].id !== row.id || current[0].status !== status || current[0].commentText) throw new Error(`Expected one cleared ${status} row`);

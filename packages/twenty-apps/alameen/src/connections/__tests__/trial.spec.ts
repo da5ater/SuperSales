@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { facebookAction, facebookReturn } from 'src/connections/facebook-consent';
-import { type Listing, pageAnswer } from 'src/connections/page-answer';
+import { type Listing, pageAnswer, pageMapping } from 'src/connections/page-answer';
 import { reviewReply } from 'src/connections/page-reply';
 import { sessionAction, trialHealth, trialOrigin } from 'src/connections/trial';
 import { uid } from 'src/ids';
@@ -68,11 +68,11 @@ const fixture = async (consent?: string) => {
     expect(await facebookAction(store, env, { action: 'facebook-confirm', ...selection })).toHaveProperty('done', true);
   } else await login('page');
   const comment = { id: uid('pageComment.' + page + '.' + parent), commentKey: parent, pageKey: page, postKey: page + '_456',
-    commentText: 'بكام؟', status: 'RECEIVED', replyState: null as string | null };
+    updatedAt: new Date().toISOString(), commentText: 'بكام؟', status: 'RECEIVED', replyState: null as string | null };
   const row = { id: parent, post: { id: comment.postKey }, message: comment.commentText, can_comment: true, paused: false,
     takeover: false, optedOut: false, replies: [] as Record<string, unknown>[], loseAck: false };
   stand.trial.parents.set(parent, row);
-  const post = { id: randomUUID(), listing: listing(), caption, status: 'PUBLISHED', channel: 'FB_PAGE', externalPostId: comment.postKey };
+  const post = { id: randomUUID(), updatedAt: new Date().toISOString(), listing: listing(), caption, status: 'PUBLISHED', channel: 'FB_PAGE', externalPostId: comment.postKey };
   const posts = [post];
   const control = { stop: false };
   const api = {
@@ -90,8 +90,43 @@ const fixture = async (consent?: string) => {
   const subscribe = await fetch(stand.url + '/v26.0/' + page + '/subscribed_apps', { method: 'POST',
     headers: { Authorization: 'Bearer vfy-pg148' }, body: 'subscribed_fields=feed' });
   expect(subscribe.ok).toBe(true);
-  return { stand, row, env, meta, login, run, issue, post, posts, control, comment };
+  return { stand, row, env, meta, login, run, issue, post, posts, control, comment, api };
 };
+
+it('reviews a subscribed Page without trial consent and never authorizes a delivery', async () => {
+  const { stand, api, env, comment, post, posts } = await fixture();
+  env.TEST_CONNECTION_ORIGIN = '';
+  env.FB_COMMENTS_USER_TOKEN = 'vfy-u235';
+  const mapping = pageMapping(comment, post, post.listing);
+  const review = (action: string, reviewKey?: string) => reviewReply(api, env, { id: comment.id, mapping, action, reviewKey });
+  const preview = await review('page-preview');
+  expect(preview.source).toContain('السعر المطلوب مطابق');
+  expect(preview.text).toContain('جنيه');
+  expect(preview.parent).toBe(parent);
+  expect(preview.revision).toBeUndefined();
+  expect(preview.reviewKey).toBeTruthy();
+  expect((await review('deliver', preview.reviewKey)).receipt).toBeUndefined();
+  await review('takeover');
+  const take = () => review('page-takeover', preview.reviewKey);
+  stand.access.revoked = true;
+  expect((await review('page-preview')).text).toBeUndefined();
+  expect((await take()).message).toContain('جدّد');
+  stand.access.revoked = false;
+  posts.push(post);
+  expect((await take()).message).toContain('ربط');
+  posts.pop();
+  post.listing.installmentYears = 3;
+  expect((await take()).message).toContain('اتغيّرت');
+  post.listing.installmentYears = null;
+  comment.status = 'RECHECK';
+  expect((await take()).message).toContain('اتعدّل');
+  comment.status = 'RECEIVED';
+  expect(comment.replyState).toBeNull();
+  expect((await take()).message).toContain('يدويًا');
+  expect(comment.replyState).toBe('manual');
+  expect((await review('page-preview')).text).toBeUndefined();
+  expect(stand.trial.access.posts).toBe(0);
+});
 
 describe('local Page trial', () => {
   it('prepares without authorizing delivery on a read-only saved Page connection', async () => {
