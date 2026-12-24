@@ -1,3 +1,4 @@
 2026-12-24T00:33:03Z	ap11-market-history	intake	start	mh-intake	laptop	codex	gpt-6.3-astra	245 grouped pricing
 2026-12-24T00:33:05Z	ap11-market-history	intake	end	mh-intake	laptop	codex	gpt-6.3-astra	baseline sources and comparable review present
 2026-12-24T00:33:07Z	ap11-market-history	design	start	mh-design	laptop	codex	gpt-6.3-astra	trace evidence, jobs and role boundaries
+2026-12-24T00:33:09Z	ap11-market-history	handoff	skip		laptop	codex	gpt-6.3-astra	explicitly declined
