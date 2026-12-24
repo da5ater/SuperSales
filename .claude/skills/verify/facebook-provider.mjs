@@ -90,12 +90,13 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await option.press('Space');
     await shot(page, 'facebook-managed-page');
     await control('confirm').press('Enter');
-    await untilServer('saved Facebook access', check, reply
+    const saved = await untilServer('saved Facebook access', check, reply
       ? (answer) => answer.pageId === pageId && answer.state === 'subscribed' && !answer.replyMissing.length
       : connected);
     await page.reload();
-    if (reply) await page.getByTestId('connections-feed-confirmed').waitFor();
-    else await page.getByTestId('connection-feed').getByText(/pages_manage_engagement/).waitFor();
+    if (saved.state === 'available') await page.getByTestId('connections-feed-subscribe').press('Enter');
+    await page.getByTestId('connections-feed-confirmed').waitFor();
+    if (!reply) await page.getByTestId('connection-feed').getByText(/pages_manage_engagement/).waitFor();
     if ((await api('confirm', { challenge, pageId })).done) throw new Error('Duplicate completion');
     if ((await page.locator('body').innerText()).includes('local-grant-')) throw new Error('Visible credential');
     return challenge;
