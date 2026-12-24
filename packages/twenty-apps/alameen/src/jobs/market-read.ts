@@ -7,16 +7,18 @@ type OnProperty = { propertyId: string | null; property: { areaId: string | null
 // Property: a group's propertyless sighting waits for #80's weighted estimate, and would otherwise swamp
 // skippedSightings.
 export const readSalePrices = async (api: Pick<ReturnType<typeof createApi>, 'readAll'>, since: string, until = new Date().toISOString()) => {
+  const windowFilter = (field: 'seenAt' | 'agreedAt') =>
+    `and: [{ ${field}: { gte: "${since}" } }, { ${field}: { lte: "${until}" } }]`;
   const [sightings, deals] = await Promise.all([
     api.readAll<{ id: string; seenAt: string; dealType: DealType; source: string; priceUnit: PriceUnit; price: Money } & OnProperty>(
       'sightings',
       'id seenAt dealType source propertyId priceUnit price { amountMicros currencyCode } property { areaId sizeM2 }',
-      `{ seenAt: { gte: "${since}" lte: "${until}" }, propertyId: { is: NOT_NULL } }`,
+      `{ ${windowFilter('seenAt')}, propertyId: { is: NOT_NULL } }`,
     ),
     api.readAll<{ id: string; agreedAt: string; dealType: DealType; stage: string; soldPrice: Money } & OnProperty>(
       'deals',
       'id agreedAt dealType stage propertyId soldPrice { amountMicros currencyCode } property { areaId sizeM2 }',
-      `{ agreedAt: { gte: "${since}" lte: "${until}" } }`,
+      `{ ${windowFilter('agreedAt')} }`,
     ),
   ]);
   return {

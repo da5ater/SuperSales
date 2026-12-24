@@ -214,7 +214,9 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
   data: Sources; reference?: Reference | null; reload: () => void; comparisons?: Comparisons | null; loading: boolean; failed: boolean;
 }) => {
   const toggle = useRef<HTMLButtonElement>(null);
+  const areaToggle = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
   const { listing, home, area } = data;
   const valuation = comparisons && !comparisons.unavailable ? comparisons.valuation : null;
   return (
@@ -223,12 +225,16 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
       style={{ direction: 'rtl', padding: 12, overflowWrap: 'anywhere', lineHeight: 1.6 }}
       data-testid="price-sources"
       onKeyDown={(event) => {
-        if (!expanded || event.key !== 'Escape') return;
+        if ((!expanded && !auditOpen) || event.key !== 'Escape' || event.repeat) return;
         event.preventDefault();
         event.stopPropagation();
-        setExpanded(false);
-        // The worker renderer may expose only a serialized element, without a native focus method.
-        toggle.current?.focus?.();
+        if (auditOpen) {
+          setAuditOpen(false);
+          areaToggle.current?.focus?.();
+        } else {
+          setExpanded(false);
+          toggle.current?.focus?.();
+        }
       }}
     >
       <div>العرض (إعلاننا) · <strong><bdi>{listing.name || 'من غير اسم'}</bdi></strong> · {listing.dealType === 'SALE' ? 'بيع' : 'إيجار شهري'}</div>
@@ -245,11 +251,12 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
         <button ref={toggle} type="button" style={button} data-testid="price-toggle" aria-expanded={expanded}
           onClick={() => {
             if (!expanded && comparisons === undefined && !loading) reload();
+            setAuditOpen(false);
             setExpanded(!expanded);
           }}>
           السعر المطلوب في العرض · <strong>{exact(listing.askingPrice)}</strong> · {expanded ? 'رجوع للعرض' : 'ليه السعر ده؟'}
         </button>
-        <button type="button" style={button} disabled={loading} onClick={reload}>تحديث</button>
+        <button type="button" style={button} disabled={loading} onClick={() => { setAuditOpen(false); reload(); }}>تحديث</button>
       </div>
       <div>الأسعار والمصادر وقت آخر تحديث. لو عدّلت العرض، اضغط تحديث قبل ما تقول السعر للعميل.</div>
       <div>التوفر · {status[listing.status] || 'مش معروف'} · آخر تأكيد {date(listing.lastConfirmedAt)}</div>
@@ -257,7 +264,8 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
       {loading && <div role="status">بنراجع السجلات…</div>}
       {!loading && !failed && valuation && <OwnerAnswer evidence={valuation} ask={egpAmount(listing.askingPrice)} size={home?.sizeM2 ?? null} expanded={expanded} />}
       {!expanded && !valuation && <div>تقدير السوق · مفيش نطاق متاح. افتح السعر لمراجعة العقارات المشابهة.</div>}
-      {!loading && !failed && reference && <AreaReference reference={reference} size={home?.sizeM2 ?? null} />}
+      {!loading && !failed && reference && <AreaReference reference={reference} size={home?.sizeM2 ?? null}
+        open={auditOpen} onToggle={() => setAuditOpen(!auditOpen)} toggle={areaToggle} />}
       {expanded && (
         <>
           {comparisons && <ComparisonPanel result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}

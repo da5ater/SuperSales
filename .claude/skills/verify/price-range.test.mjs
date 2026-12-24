@@ -8,18 +8,32 @@ const app = fileURLToPath(new URL('../../../packages/twenty-apps/alameen/', impo
 const script = buildSync({
   absWorkingDir: app,
   stdin: { resolveDir: app, contents: `
-    import React, { act } from 'react';
+    import React, { act, createElement } from 'react';
+    import { createHtmlHostWrapper } from '../../twenty-front-component-renderer/src/host/utils/createHtmlHostWrapper';
+    import { handlePriceHistoryKeyDown } from '../../twenty-front/src/modules/page-layout/widgets/front-component/utils/handlePriceHistoryKeyDown';
     import { createRoot } from 'react-dom/client';
     import PriceSources from 'src/front-components/price-sources.front-component';
     window.React = React;
     window.act = act;
     const root = createRoot(document.querySelector('main'));
-    window.mount = () => root.render(<PriceSources />);
+    const HostDiv = createHtmlHostWrapper('div');
+    window.renderElement = (type, props, ...children) => {
+      if (!window.remote || typeof type !== 'string') return createElement(type, props, ...children);
+      // Worker refs have no DOM focus method, and worker event methods cannot stop host bubbling.
+      const { ref, onKeyDown, ...rest } = props ?? {};
+      if (!onKeyDown) return createElement(type, rest, ...children);
+      return createElement(HostDiv, { ...rest, onKeyDown: detail =>
+        onKeyDown({ ...detail, preventDefault() {}, stopPropagation() {} }) }, ...children);
+    };
+    window.mount = () => root.render(window.remote
+      ? createElement('section', { onKeyDown: handlePriceHistoryKeyDown }, <PriceSources />)
+      : <PriceSources />);
     window.unmount = () => root.unmount();
   `, loader: 'tsx' },
   external: ['twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
   define: { 'process.env.NODE_ENV': '"development"' },
-  alias: { react: './node_modules/react' },
+  alias: { react: './node_modules/react', '@': '../../twenty-front-component-renderer/src' },
+  jsxFactory: 'window.renderElement',
   tsconfigRaw: { compilerOptions: { paths: { 'src/*': ['./src/*'] }, baseUrl: app } }, bundle: true, write: false,
 }).outputFiles[0].text;
 
@@ -35,8 +49,9 @@ const card = {
   reference: { value: 14583, total: 1749960, gap: 20, storedGap: 2.9, queued: false, auditAllowed: true, audit: null },
 };
 
-async function render(t, replies) {
+async function render(t, replies, remote = false) {
   const { window } = new JSDOM('<main></main>', { runScripts: 'outside-only' });
+  window.remote = remote;
   window.setImmediate = setImmediate;
   const channels = [];
   window.MessageChannel = class extends MessageChannel {
@@ -55,7 +70,7 @@ async function render(t, replies) {
   const { act, document } = window;
   t.after(async () => { await act(window.unmount); window.close(); channels.forEach(({ port1 }) => port1.close()); });
   const find = (id) => document.querySelector('[data-testid="' + id + '"]');
-  const click = (element) => act(() => element.click());
+  const click = (element) => act(async () => { element.click(); });
   const escape = (element) => act(() => { element.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
   await act(window.mount);
   return { find, click, escape, document };
@@ -90,4 +105,38 @@ test('thin evidence and unavailable sources never turn into a seller estimate', 
   assert.equal(find('area-reference'), null);
   for (let i = 0; i < 4; i++) await click(find('price-toggle'));
   assert.equal(find('price-history'), null);
+});
+
+test('serialized Escape closes just the audit and restores the active host button', async (t) => {
+  const { find, click, escape, document } = await render(t, [card], true);
+  const price = find('price-toggle');
+  const area = find('area-toggle');
+  for (const withComparison of [true, false]) {
+    if (withComparison) await click(price);
+    await click(area);
+    find('area-audit').focus();
+    assert.equal(document.activeElement, find('area-audit'));
+    await escape(find('area-audit'));
+    assert.equal(find('area-audit'), null);
+    assert.equal(document.activeElement, area);
+    assert.equal(area.getAttribute('aria-expanded'), 'false');
+    assert.equal(price.getAttribute('aria-expanded'), String(withComparison));
+    assert.equal(Boolean(find('price-comparisons')), withComparison);
+    if (withComparison) {
+      find('comparison-list').focus();
+      await escape(find('comparison-list'));
+      assert.equal(find('price-comparisons'), null);
+      assert.equal(document.activeElement, price);
+    }
+  }
+});
+
+test('a grouped manual session identifies the actor without inventing an intermediate correction', async (t) => {
+  const edit = { at: '2026-10-12T12:00:00Z', writer: 'مراجع العينة', before: 14583 };
+  const { find, click } = await render(t, [{ ...card, reference: { ...card.reference, edit } }], true);
+  await click(find('area-toggle'));
+  const text = find('area-audit').textContent;
+  assert.match(text, /تعديل يدوي باسم مراجع العينة.*وقت بداية السجل المجمّع/);
+  assert.match(text, /القيم اللي في النص مش محفوظين.*أول السجل وآخره واحد.*14,583/);
+  assert.doesNotMatch(text, /14,800|من 14,583 لـ 14,583/);
 });

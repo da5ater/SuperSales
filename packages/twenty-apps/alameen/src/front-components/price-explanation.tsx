@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { type Ref } from 'react';
 
 import { type AreaInput } from 'src/jobs/market';
 import { unitLabel } from 'src/pricing/display';
@@ -49,18 +49,12 @@ const Inputs = ({ rows }: { rows: (AreaInput & { change?: string | null })[] }) 
   </div>)}
 </>;
 
-export const AreaReference = ({ reference, size }: { reference: Reference; size: number | null }) => {
-  const [open, setOpen] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
+export const AreaReference = ({ reference, size, open, onToggle, toggle }: {
+  reference: Reference; size: number | null; open: boolean; onToggle: () => void; toggle: Ref<HTMLButtonElement>;
+}) => {
   const { value, audit, total, gap, storedGap, queued, edit } = reference;
-  return <div data-testid="area-reference" onKeyDown={(event) => {
-    if (!open || event.key !== 'Escape') return;
-    event.stopPropagation();
-    event.preventDefault();
-    setOpen(false);
-    toggle.current?.focus?.();
-  }}>
-    <button type="button" ref={toggle} style={control} aria-expanded={open} onClick={() => setOpen(!open)}>
+  return <div data-testid="area-reference">
+    <button type="button" ref={toggle} data-testid="area-toggle" style={control} aria-expanded={open} onClick={onToggle}>
       مرجع المنطقة · {number(value)} جنيه للمتر · {open ? 'رجوع للعرض' : 'اتحسب إزاي؟'}
     </button>
     <div>للمراجعة بس · ممكن يجمع إعلانات وصفقات وممكن يشمل نفس العقار. مش احتمال البيع.</div>
@@ -70,7 +64,13 @@ export const AreaReference = ({ reference, size }: { reference: Reference; size:
     <div>{queued ? 'في' : 'مش في'} «أعلى من السوق» · لازم الفرق بعد التقريب يبقى ٢٠٫١٪ أو أكتر والعرض لسه ما اتباعش ولا اتسحب.</div>
     {open && <div data-testid="area-audit" style={{ maxHeight: '36vh', overflowY: 'auto' }} tabIndex={0}>
       <div>بناخد سعر المتر لكل سجل بيع مربوط بعقار خلال ١٨٠ يوم. الإجمالي بنقسمه على المساحة، والقيراط على ١٧٥. بنرتّب ونختار القيمة اللي في النص أو متوسط الاتنين اللي في النص.</div>
-      {edit && <div>{edit.writer ? `تعديل يدوي باسم ${edit.writer}` : 'الكاتب مش محدد'} · {timestamp(edit.at)} · من {number(edit.before)} لـ {number(value)}</div>}
+      {edit && <div>
+        {edit.writer ? `تعديل يدوي باسم ${edit.writer}` : 'الكاتب مش محدد'} · وقت بداية السجل المجمّع {timestamp(edit.at)} بتوقيت القاهرة
+        <div>السجل ممكن يجمع تعديلات خلال ١٠ دقايق. وقت كل تعديل والقيم اللي في النص مش محفوظين هنا.</div>
+        {edit.before === null ? 'قيمة البداية مش متاحة' : edit.before === value
+          ? `السعر في أول السجل وآخره واحد: ${number(value)} جنيه للمتر.`
+          : `أول السجل: ${number(edit.before)} · آخره: ${number(value)} جنيه للمتر`}
+      </div>}
       {!reference.auditAllowed ? <div>تفاصيل الحساب مش متاحة بصلاحياتك.</div> : !audit ?
         <div>سجل الحساب ناقص. اسم التطبيق لوحده مش بيحدد تشغيل بعينه ولا سبب التغيير.</div> : <>
           <div>من {number(audit.priorValue)} لـ {number(value)} جنيه للمتر · {timestamp(audit.at)} بتوقيت القاهرة</div>

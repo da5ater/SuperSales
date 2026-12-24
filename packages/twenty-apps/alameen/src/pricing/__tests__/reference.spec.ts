@@ -38,6 +38,8 @@ describe('area reference provenance', () => {
       workspaceMember: { name: { firstName: 'س', lastName: 'ص' } } };
     expect(priceEdit([event], 15000)?.writer).toBe('س ص');
     expect(priceEdit([event], 16000)).toBeNull();
+    const restored = { ...event, properties: { diff: { medianPricePerM2: { before: egpMoney(14583), after: egpMoney(14583) } } } };
+    expect(priceEdit([restored], 14583)).toEqual({ writer: 'س ص', at: event.happensAt, before: 14583 });
     expect(priceEdit([{ ...event, workspaceMember: null }], 15000)?.writer).toBe('');
   });
   it('never selects private audit fields for a viewer without source access', async () => {
