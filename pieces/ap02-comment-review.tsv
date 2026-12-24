@@ -12,3 +12,4 @@
 2026-12-24T19:32:09Z	ap02-comment-review	review	end	r1	cloud	codex		pass head=76239406729357514540352284681b263eef68bc standalone subscription corrected
 2026-12-24T20:02:14Z	ap02-comment-review	fix	start	hold1	cloud	codex		Installed review incorrectly asks to reconnect on pause, takeover or opt-out
 2026-12-24T20:03:12Z	ap02-comment-review	fix	end	hold1	cloud	codex		Specific hold reasons head=cd8ef126215b365a88d3f1170652ae546597738e
+2026-12-24T20:03:15Z	ap02-comment-review	review	start	r2	cloud	codex		
