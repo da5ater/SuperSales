@@ -8,3 +8,4 @@
 2026-12-24T01:53:47Z	ap11-return-paths	review	start	rp-review	laptop	codex	gpt-6.3-astra	independent same-head review
 2026-12-24T01:54:33Z	ap11-return-paths	review	end	rp-review	laptop	codex	gpt-6.3-astra	changes requested: lost reply cancellation shows stale value
 2026-12-24T01:55:27Z	ap11-return-paths	fix	start	rp-fix-1	laptop	codex	gpt-6.3-astra	lost response then cancellation stale checklist
+2026-12-24T01:55:56Z	ap11-return-paths	fix	end	rp-fix-1	laptop	codex	gpt-6.3-astra	both cancels, failed and denied read, relink, and conflict covered; 48 pass
