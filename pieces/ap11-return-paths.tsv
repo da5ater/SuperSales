@@ -37,3 +37,4 @@
 2026-12-24T03:56:36Z	ap11-return-paths	verify	start	group-full-308-3	laptop	codex	gpt-6.3-astra	head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b Fresh host lint with plugin and formatting, full native tsgo, production frontend, repeat real signed-in navigation including Escape and click audit dismissal focus, all catalog checks and cleanup.
 2026-12-24T04:36:23Z	ap11-return-paths	verify	end	group-full-308-3	laptop	codex	gpt-6.3-astra	pass head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b 238 of 238 steps 14 fresh receipt groups. Host lint and full tsgo now pass. Both host routes, Escape and click focus, Back and Forward, tabs, retained edits, one update, guide, role checks and cleanup verified. Physical mouse and external recorder separate.
 2026-12-24T04:36:31Z	ap11-return-paths	ready	point		laptop	codex	gpt-6.3-astra	pr=308 head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b
+2026-12-24T04:36:33Z	ap11-return-paths	ci	start	ready308	laptop	codex	gpt-6.3-astra	
