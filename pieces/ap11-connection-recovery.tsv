@@ -15,3 +15,4 @@
 2026-12-24T00:25:11Z	ap11-connection-recovery	verify	end	group-full-306-1	laptop	codex	gpt-6.3-astra	pass head=d0b4b09e7184ec9031e87472b382ae0fef594861 Independent sign-in, daily reconnect, desktop persistence, Arabic nested reply, privacy, race and replay proved. 238 unique steps, 14 groups, 36 cleanups, 7 guide matches, local test destination only. Operator released CRM.
 2026-12-24T00:25:19Z	ap11-connection-recovery	ready	point		laptop	codex	gpt-6.3-astra	pr=306 head=d0b4b09e7184ec9031e87472b382ae0fef594861
 2026-12-24T00:25:21Z	ap11-connection-recovery	ci	start	ready306	laptop	codex	gpt-6.3-astra	
+2026-12-24T00:28:47Z	ap11-connection-recovery	ci	end	ready306	laptop	codex	gpt-6.3-astra	pass head=d0b4b09e7184ec9031e87472b382ae0fef594861 promotion checks clean and threads clear
