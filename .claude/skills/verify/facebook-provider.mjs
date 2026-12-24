@@ -80,6 +80,15 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
   const check = () => route('/connections/page-feed');
   const connected = (answer) => answer.pageId === pageId && ['available', 'subscribed'].includes(answer.state) &&
     answer.replyMissing.includes('pages_manage_engagement');
+  const card = page.getByTestId('connection-meta');
+  const checkCard = async (state, reply) => {
+    const feed = card.getByTestId('connection-feed');
+    await feed.getByTestId(state === 'available' ? 'connections-feed-subscribe' : 'connections-feed-confirmed').waitFor();
+    await card.getByText(reply ? /الجلسة التجريبية شغالة/ : /راجع صلاحيات الصفحة واشتراك التعليقات من الاتصالات/).waitFor();
+    const text = await feed.innerText();
+    if (!text.includes(pageId) || text.includes('pages_manage_engagement') === reply) throw new Error('Incorrect Page or reply permission after consent');
+    if (await card.getByTestId('trial-start-page').count() || await card.getByTestId('trial-revoke-page').count()) throw new Error('Stale Page controls after consent');
+  };
   const connect = async (reply = false) => {
     const challenge = await consent(reply ? 'موافق مع الرد المحلي' : 'موافق');
     await control('pages').press('Enter');
@@ -90,13 +99,17 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await option.press('Space');
     await shot(page, 'facebook-managed-page');
     await control('confirm').press('Enter');
+    await control('status').filter({ hasText: 'اتحفظ اتصال الصفحة' }).waitFor();
     const saved = await untilServer('saved Facebook access', check, reply
       ? (answer) => answer.pageId === pageId && answer.state === 'subscribed' && !answer.replyMissing.length
       : connected);
+    await control('start').waitFor({ timeout: 30000 });
+    await checkCard(saved.state, reply);
     await page.reload();
     if (saved.state === 'available') await page.getByTestId('connections-feed-subscribe').press('Enter');
     await page.getByTestId('connections-feed-confirmed').waitFor();
     if (!reply) await page.getByTestId('connection-feed').getByText(/pages_manage_engagement/).waitFor();
+    await checkCard('subscribed', reply);
     if ((await api('confirm', { challenge, pageId })).done) throw new Error('Duplicate completion');
     if ((await page.locator('body').innerText()).includes('local-grant-')) throw new Error('Visible credential');
     return challenge;
@@ -146,6 +159,7 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
       await control('status').filter({ hasText: 'اتلغت المحاولة' }).waitFor();
       if ((await api('confirm', { challenge: attempt, pageId })).done) throw new Error('Cancelled consent accepted');
       if (!connected(await check())) throw new Error('Previous grant lost');
+      await checkCard('subscribed', false);
     }
     provider.expire();
     await page.getByTestId('connections-recheck').click();
@@ -153,6 +167,8 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await control('start').waitFor();
     const health = async () => (await route('/connections/page-feed', { action: 'health' })).health.find((item) => item.account === 'page');
     if (!(await health()).warning) throw new Error('Expired grant still healthy');
+    await card.getByText(/جدّد توصيل الصفحة من الاتصالات/).waitFor();
+    await card.getByTestId('connection-feed').getByText(/فيسبوك رفض الوصول للصفحة/).waitFor();
     await connect(true);
     const current = await health();
     if (!current.managed || !current.lastAlive || current.warning) throw new Error('Missing saved reply grant after reload');

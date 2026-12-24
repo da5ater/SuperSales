@@ -73,17 +73,27 @@ const Connections = () => {
   // window would still read the old key; the saved state stands until then.
   const saved = useRef<{ at: number; account: Connection } | null>(null);
 
-  const checkFeed = useCallback(async (body: Record<string, unknown>, loadId: number) => {
+  const checkFeed = useCallback(async (body: Record<string, unknown>, loadId: number, refreshTrial = false) => {
     const request = ++latestFeed.current;
-    try {
-      const result = await callRoute<PageFeed>('/connections/page-feed', body);
-      if (loadId === latestLoad.current && request === latestFeed.current) setFeed(result);
-    } catch {
-      if (loadId === latestLoad.current && request === latestFeed.current) setFeed({ state: 'reconnect', retryOnly: true, detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' });
+    const result = await callRoute<PageFeed>('/connections/page-feed', body)
+      .catch((): PageFeed => ({ state: 'reconnect', retryOnly: true, detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' }));
+    if (loadId !== latestLoad.current || request !== latestFeed.current) return;
+    if (refreshTrial) {
+      const page = await callRoute<{ health?: Health[] }>('/connections/page-feed', { action: 'health' })
+        .then(({ health }) => health?.find((item) => item.account === 'page'))
+        .catch(() => undefined);
+      if (loadId !== latestLoad.current || request !== latestFeed.current) return;
+      setStatus((current) => current && {
+        ...current,
+        trial: current.trial?.map((item) => item.account === 'page' ? page ?? {
+          account: 'page', managed: true, lastAlive: null, warning: 'تعذّر الفحص، اتأكد تاني من الاتصالات',
+        } : item),
+      });
     }
+    setFeed(result);
   }, []);
 
-  const refreshFeed = useCallback(() => checkFeed({}, latestLoad.current), [checkFeed]);
+  const refreshFeed = useCallback(() => checkFeed({}, latestLoad.current, setup?.mode === 'local'), [checkFeed, setup]);
 
   const load = useCallback(async () => {
     const loadId = ++latestLoad.current;
@@ -188,7 +198,7 @@ const Connections = () => {
                       subscribing.current = true;
                       setChecking(true);
                       const loadId = ++latestLoad.current;
-                      await checkFeed({ action: 'subscribe', pageId: feed.pageId, appId: feed.appId }, loadId);
+                      await checkFeed({ action: 'subscribe', pageId: feed.pageId, appId: feed.appId }, loadId, setup.mode === 'local');
                       subscribing.current = false;
                       if (loadId === latestLoad.current) setChecking(false);
                     }}
