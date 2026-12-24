@@ -81,8 +81,7 @@ export const ListingNavigation = ({
         ? entry.layer
         : 'closed';
     const from = isListing && action === 'POP' ? readLayer(root) : 'closed';
-    let restoring =
-      action === 'POP' && (from !== target || target !== 'closed');
+    let restoring = action === 'POP' && from !== target;
     let waiting: Layer | undefined;
     let navigating = false;
 

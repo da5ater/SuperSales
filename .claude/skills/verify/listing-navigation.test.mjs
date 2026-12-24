@@ -252,3 +252,19 @@ for (const [method, finish] of [['back', 'save'], ['back', 'cancel'], ['link', '
     assert.equal(find('repair-floor').value, finish === 'save' ? '0' : '');
   });
 }
+
+for (const method of ['Escape', 'click']) {
+  test(method + ' closing a nested audit preserves focus after the router settles', { timeout: 5000 }, async t => {
+    const { document, find, click, press, wait, history, router } = await setup(t, listing);
+    const start = history.state.idx;
+    await click('price-toggle');
+    await click('area-toggle');
+    find('area-toggle').focus();
+    if (method === 'click') await click('area-toggle');
+    else await press(find('area-audit'), 'Escape');
+    await wait(() => history.state.idx === start + 1 && router.state.location.state.listingExplanation.layer === 'price');
+    assert.equal(find('area-audit'), null);
+    assert.ok(find('price-history'));
+    assert.equal(document.activeElement?.dataset.testid, 'area-toggle');
+  });
+}
