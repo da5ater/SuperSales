@@ -167,7 +167,7 @@ export const viewingStatus = (event: RecordEvent<ViewingRecord>): OpsEventRow[] 
     dedupeKey: [event.recordId, occurredAt.toISOString(), after.status, after.startsAt, after.buyerId].join('.'),
     payload: {
       v: 1, name: 'معاينة', viewingId: event.recordId, buyerId: after.buyerId ?? null,
-      status: after.status, startsAt: after.startsAt ?? null,
+      status: after.status, statusChanged: before?.status !== after.status, startsAt: after.startsAt ?? null,
     },
   })];
 };

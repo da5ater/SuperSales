@@ -5,7 +5,7 @@ export type PriorityCommand =
   | { action: 'mark'; buyerId: string; hot: boolean; reason: string }
   | { action: 'save' };
 
-export type Signal = { kind: 'call' | 'viewing'; id: string; at: string; startsAt?: string | null; label: string };
+export type Signal = { kind: 'call' | 'viewing'; id: string; at: string; startsAt?: string | null; statusAt?: string | null; label: string };
 type Choice = { at: string; by: string; hot: boolean; reason: string };
 export type PriorityBuyer = {
   id: string;
@@ -45,7 +45,8 @@ export type PriorityPerson = {
 };
 export type PriorityCall = { id: string; personId: string; calledAt: string; outcome: string | null; updatedAt: string };
 export type PriorityMark = Choice & { buyerId: string };
-export type ViewingFact = { buyerId: string | null; viewingId: string; status: string; at: string; startsAt: string | null };
+export type ViewingFact = { buyerId: string | null; viewingId: string; status: string; statusChanged: boolean; at: string; startsAt: string | null };
+type ViewingState = ViewingFact & { statusAt: string | null };
 export type PriorityInputs = {
   people: PriorityPerson[];
   merges?: ReadonlyMap<string, string>;
@@ -64,8 +65,8 @@ const callLabels: Record<string, string> = {
 const viewingLabels: Record<string, string> = {
   BOOKED: 'محجوزة', CONFIRMED: 'متأكدة', DONE: 'اتعملت', CANCELLED: 'اتلغت', NO_SHOW: 'ماجاش',
 };
-const viewingSignal = ({ viewingId, at, status, startsAt }: ViewingFact): Signal => ({
-  id: viewingId, at, startsAt, kind: 'viewing', label: viewingLabels[status] ?? 'حالة غير معروفة',
+const viewingSignal = ({ viewingId, at, status, statusAt, startsAt }: ViewingState): Signal => ({
+  id: viewingId, at, startsAt, statusAt, kind: 'viewing', label: viewingLabels[status] ?? 'حالة غير معروفة',
 });
 
 const identities = (people: PriorityPerson[], merges: PriorityInputs['merges'], through = Infinity) => {
@@ -99,24 +100,24 @@ const byBuyer = <T>(rows: T[], key: (row: T) => string | null) => {
 };
 
 const viewingStates = (facts: ViewingFact[], through: number) => {
-  const states = new Map<string, ViewingFact>();
-  for (const fact of facts) {
-    const time = Date.parse(fact.at);
-    if (!(time <= through)) continue;
+  const states = new Map<string, ViewingState>();
+  const ordered = facts.filter((fact) => Date.parse(fact.at) <= through).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  for (const fact of ordered) {
     const previous = states.get(fact.viewingId);
-    if (!previous || time > Date.parse(previous.at)) {
-      states.set(fact.viewingId, fact);
-    } else if (time === Date.parse(previous.at)) {
-      if (previous.buyerId !== fact.buyerId) states.set(fact.viewingId, { ...fact, buyerId: null });
-      else if (fact.status !== 'DONE') states.set(fact.viewingId, fact);
+    const statusAt = previous?.status === fact.status ? previous.statusAt : fact.statusChanged ? fact.at : null;
+    const next = { ...fact, statusAt };
+    if (previous && Date.parse(previous.at) === Date.parse(fact.at)) {
+      if (previous.buyerId !== fact.buyerId) next.buyerId = null;
+      else if (fact.status === 'DONE') continue;
     }
+    states.set(fact.viewingId, next);
   }
   return [...states.values()];
 };
 
-const attended = (fact: ViewingFact, after: number) => {
+const attended = (fact: ViewingState, after: number) => {
   const visit = Date.parse(fact.startsAt ?? '');
-  return fact.status === 'DONE' && after < visit && visit <= Date.parse(fact.at);
+  return fact.status === 'DONE' && after < visit && visit <= Date.parse(fact.statusAt ?? '');
 };
 
 export const rankBuyers = ({ people, calls, marks, facts, merges }: PriorityInputs, now: Date): PriorityBuyer[] => {
@@ -178,7 +179,7 @@ export const compareBuyers = (snapshot: Snapshot, { people, facts, merges }: Pri
     const visits = visitsOf(buyer.id).filter((fact) => Date.parse(fact.at) > start);
     const complete = now.getTime() >= end && identity(buyer.id) !== null;
     const held = visits.some((fact) => attended(fact, start));
-    const undated = visits.some((fact) => fact.status === 'DONE' && !Number.isFinite(Date.parse(fact.startsAt ?? '')));
+    const undated = visits.some((fact) => fact.status === 'DONE' && (!fact.statusAt || !Number.isFinite(Date.parse(fact.startsAt ?? ''))));
     return { ...buyer, held: complete && (held || !undated) ? held : null, viewings: visits.map(viewingSignal).sort(latest) };
   });
   return {

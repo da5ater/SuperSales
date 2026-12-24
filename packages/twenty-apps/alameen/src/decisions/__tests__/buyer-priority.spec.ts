@@ -18,7 +18,7 @@ const inputs = (): PriorityInputs => ({
   calls: ['strong', 'both'].map((personId) => ({ id: 'call-' + personId, personId, calledAt: at, updatedAt: at, outcome: 'INTERESTED' })),
   facts: [],
 });
-const fact = (buyerId: string, status: string, when = tomorrow): ViewingFact => ({ buyerId, status, at: when.toISOString(), startsAt: when.toISOString(), viewingId: buyerId + '-' + status });
+const fact = (buyerId: string, status: string, when = tomorrow): ViewingFact => ({ buyerId, status, statusChanged: true, at: when.toISOString(), startsAt: when.toISOString(), viewingId: buyerId + '-' + status });
 
 describe('daily priority', () => {
   it('keeps the choice attributable after Cairo midnight without changing temperature', () => {
@@ -126,6 +126,39 @@ describe('attendance on one frozen population', () => {
     expect(rankBuyers({ ...inputs(), facts: [early] }, end)[0].selected).toBe(false);
   });
 
+  const premature = { ...fact('weak', 'DONE'), startsAt: '2026-12-15T18:00:00Z' };
+  const reassigned = { ...premature, at: end.toISOString(), buyerId: 'none', statusChanged: false };
+
+  it('does not validate premature DONE on reassignment after the visit time, even out of order', () => {
+    const report = outcome(reassigned, premature);
+    expect(report.rows[2]).toMatchObject({ held: false, viewings: [{ statusAt: premature.at, at: reassigned.at }] });
+    expect(rankBuyers({ ...inputs(), facts: [reassigned, premature] }, end)[2].selected).toBe(false);
+  });
+
+  it('does not validate premature DONE on an automatic person merge', () => {
+    const data = inputs();
+    const snapshot = { id: 's', by: 'عينة', at, buyers: rankBuyers(data, now) };
+    data.people[0].mergedIntoId = 'none';
+    data.facts = [premature, reassigned];
+    expect(compareBuyers(snapshot, data, end).manual).toMatchObject({ observed: 2, held: 0 });
+    expect(rankBuyers(data, end).find((p) => p.id === 'none')?.selected).toBe(false);
+  });
+
+  it('keeps missing status proof unknown on a buyer-only edit without prior facts', () => {
+    expect(outcome(reassigned).rows[2]).toMatchObject({ held: null, viewings: [{ statusAt: null }] });
+  });
+
+  it('keeps the original DONE time on a date-only edit', () => {
+    const edited = { ...premature, startsAt: '2026-12-16T18:00:00Z', at: end.toISOString(), statusChanged: false };
+    expect(outcome(premature, edited).rows[0]).toMatchObject({ held: false, viewings: [{ statusAt: premature.at }] });
+  });
+
+  it('uses a new confirmation after a real status change ends the premature DONE run', () => {
+    const cancelled = { ...premature, at: '2026-12-10T12:00:00Z', status: 'CANCELLED' };
+    const confirmed = { ...premature, at: end.toISOString() };
+    expect(outcome(confirmed, cancelled, premature).rows[0]).toMatchObject({ held: true, viewings: [{ statusAt: confirmed.at }] });
+  });
+
   it('uses the last status through the observation horizon when DONE was corrected to NO_SHOW', () => {
     const done = fact('weak', 'DONE');
     const corrected = { ...done, at: end.toISOString(), status: 'NO_SHOW' };
@@ -143,10 +176,11 @@ describe('attendance on one frozen population', () => {
 
   it('never lets a date known after ranking change the frozen evidence selection', () => {
     const missing = { ...fact('weak', 'DONE', now), startsAt: null };
-    const data = { ...inputs(), facts: [missing, fact('weak', 'DONE')] };
+    const later = { ...fact('weak', 'DONE'), statusChanged: false };
+    const data = { ...inputs(), facts: [missing, later] };
     const snapshot = { id: 's', by: 'عينة', at, buyers: rankBuyers(data, now) };
-    expect(rankBuyers(data, tomorrow)[0].selected).toBe(true);
-    expect(compareBuyers(snapshot, data, end).rows[0]).toMatchObject({ selected: false, held: true });
+    expect(rankBuyers(data, tomorrow)[0].selected).toBe(false);
+    expect(compareBuyers(snapshot, data, end).rows[0]).toMatchObject({ selected: false, held: false });
   });
 
   it('stores visit and recording time separately and gives a date correction its own identity', () => {
@@ -160,6 +194,6 @@ describe('attendance on one frozen population', () => {
     expect(viewingStatus({ ...change, recordId: 'other' })[0].id).not.toBe(row.id);
     const [corrected] = viewingStatus({ ...change, properties: { before: after, after: { ...after, startsAt: null } } });
     expect(corrected.id).not.toBe(row.id);
-    expect(corrected.payload).toMatchObject({ startsAt: null });
+    expect(corrected.payload).toMatchObject({ startsAt: null, statusChanged: false });
   });
 });

@@ -44,7 +44,8 @@ const readHistory = async (api: Api, now: Date) => {
       snapshots.push({ id, at, by: row.payload.by, buyers: row.payload.buyers });
     } else {
       const { viewingId, status, startsAt, buyerId: assigned = buyerId } = row.payload;
-      facts.push({ at, buyerId: assigned, viewingId, status, startsAt: startsAt ?? null });
+      const statusChanged = row.eventType === 'crm.viewing.created' || row.payload.statusChanged === true;
+      facts.push({ at, buyerId: assigned, viewingId, status, statusChanged, startsAt: startsAt ?? null });
     }
   }
   snapshots.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

@@ -99,7 +99,7 @@ describe('the buyer priority route', () => {
     expect(statusUpdate.config.databaseEventTriggerSettings?.updatedFields).toContain('buyer');
     const result = await changeBuyer(null, 'buyer');
     expect(state.rows.slice(1)).toMatchObject([{ subjectId: 'buyer', occurredAt: '2026-12-27T11:00:00.000Z' }]);
-    expect(result).toMatchObject({ comparison: { rows: [{ held: true }, { held: false }] } });
+    expect(result).toMatchObject({ comparison: { rows: [{ held: null, viewings: [{ statusAt: null }] }, { held: false }] } });
   });
 
   it('moves a reassigned viewing to its latest buyer only', async () => {
