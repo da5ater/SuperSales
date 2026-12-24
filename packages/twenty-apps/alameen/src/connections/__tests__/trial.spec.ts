@@ -95,12 +95,17 @@ const fixture = async (consent?: string) => {
 
 describe('local Page trial', () => {
   it('prepares without authorizing delivery on a read-only saved Page connection', async () => {
-    const { env, run, issue, stand } = await fixture('yes');
+    const { env, run, issue, stand, row } = await fixture('yes');
     expect((await trialHealth({ ...env }))[0].lastAlive).toBeTruthy();
     const preview = await run();
     expect(preview.text).toContain('جنيه');
     expect(preview.revision).toBeUndefined();
     expect((await issue()).receipt).toBeUndefined();
+    row.message = 'اتغير السؤال';
+    expect((await run()).text).toBeUndefined();
+    row.message = 'بكام؟';
+    row.replies.push({ id: '123' });
+    expect((await run()).message).toContain('بالفعل');
     expect(stand.trial.access.posts).toBe(0);
   });
 
@@ -182,8 +187,8 @@ describe('local Page trial', () => {
     expect(stand.trial.access.posts).toBe(1);
     expect(stand.trial.delivered).toMatchObject([{ parent: { id: parent }, message: text }]);
   });
-  it('never unlocks a lost acknowledgment on delayed history, another author, parent or changed wording', async () => {
-    const { run, issue, stand, row } = await fixture();
+  it.each([undefined, 'reply'])('never unlocks a lost acknowledgment on delayed history, another author, parent or changed wording (%s)', async (consent) => {
+    const { run, issue, stand, row } = await fixture(consent);
     row.loseAck = true;
     const { revision } = await run();
     expect((await issue(revision)).message).toContain('مش مؤكدة');
@@ -197,8 +202,8 @@ describe('local Page trial', () => {
     expect((await run()).receipt).toBe(reply.id);
     expect(stand.trial.access.posts).toBe(1);
   });
-  it('stops on changed terms, ambiguity, missing access, a manual reply and takeover', async () => {
-    const { run, issue, stand, row, post, posts, control, env } = await fixture();
+  it.each([undefined, 'reply'])('stops on changed terms, ambiguity, missing access, a manual reply and takeover (%s)', async (consent) => {
+    const { run, issue, stand, row, post, posts, control, env } = await fixture(consent);
     const { revision } = await run();
     post.listing.installmentYears = 5;
     expect((await issue(revision)).message).toContain('اتغيّرت');
