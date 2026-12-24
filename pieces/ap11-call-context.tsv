@@ -20,3 +20,4 @@
 2026-12-24T08:26:45Z	ap11-call-context	verify	start	group-full-311-3	laptop	codex	gpt-6.3-astra	head=a7f3c734e74b618024b3151d640ced37fae1eea2 Verify precise lead and viewing task actions, previously installed code identical by Git tree. Fresh full catalog.
 2026-12-24T08:26:57Z	ap11-call-context	review	end	call-review-round2	laptop	codex	gpt-6.3-astra	pass head=a7f3c734e74b618024b3151d640ced37fae1eea2
 2026-12-24T08:26:59Z	ap11-call-context	fix	end	call-fix-2	laptop	codex	gpt-6.3-astra	pass head=a7f3c734e74b618024b3151d640ced37fae1eea2
+2026-12-24T08:57:19Z	ap11-call-context	verify	end	group-full-311-3	laptop	codex	gpt-6.3-astra	pass head=a7f3c734e74b618024b3151d640ced37fae1eea2 238 of 238 in 14 blocks, 36 cleanups, exact installed Decisions and joint handoff, verified unchanged product for nine focused groups, 45 preserved records, calls and customer trials, 8 guide actions and 7 previous buyer controls, cleanup parity.
