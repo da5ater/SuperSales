@@ -150,3 +150,19 @@ export const listingsAged = (
       dedupeKey: new Date(l.lastConfirmedAt).toISOString(),
     }),
   );
+
+export type ViewingRecord = Stamped & { buyerId: string | null; status: string };
+
+export const viewingStatus = (event: RecordEvent<ViewingRecord>): OpsEventRow[] => {
+  const { before, after } = event.properties;
+  if (!after?.buyerId || !after.status || before?.status === after.status) return [];
+  const occurredAt = new Date(before ? after.updatedAt : after.createdAt);
+  return [crmEvent(before ? 'viewing.status' : 'viewing.created', {
+    subjectId: after.buyerId,
+    refs: { personId: after.buyerId },
+    actorId: actor(event),
+    occurredAt,
+    dedupeKey: [event.recordId, occurredAt.toISOString(), after.status].join('.'),
+    payload: { v: 1, name: 'معاينة', viewingId: event.recordId, status: after.status },
+  })];
+};

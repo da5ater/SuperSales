@@ -67,6 +67,10 @@ const listing = (amount: number | null, currency = 'EGP') => ({
 
 // One sample payload per declared event: a new event fails here until it has one, and so a line to check.
 const SAMPLES: { [K in EventKey<typeof crm>]: PayloadOf<typeof crm, K> } = {
+  'buyer.priority': { v: 1, name: 'اختيار اليوم', by: 'عينة', hot: true, reason: 'مراجعة' },
+  'buyer.snapshot': { v: 1, name: 'مقارنة المشترين', by: 'عينة', buyers: [] },
+  'viewing.created': { v: 1, name: 'معاينة', viewingId: 'a', status: 'BOOKED' },
+  'viewing.status': { v: 1, name: 'معاينة', viewingId: 'a', status: 'DONE' },
   'person.created': { v: 1, name: 'هالة (عينة)' },
   'lead.stage_changed': { v: 1, name: 'هالة (عينة)', side: 'buyer', from: 'QUALIFIED', to: 'VIEWING' },
   'lead.sale_changed': {
@@ -95,6 +99,8 @@ describe('the module contract', () => {
   it('keeps each event at its version: a payload change shows here with its bump', () => {
     expect(Object.fromEntries(MODULES.flatMap((m) => Object.entries(m.events).map(([key, spec]) => [`${m.id}.${key}`, spec.version])))).toMatchInlineSnapshot(`
       {
+        "crm.buyer.priority": 1,
+        "crm.buyer.snapshot": 1,
         "crm.lead.first_reply": 1,
         "crm.lead.reminded": 1,
         "crm.lead.sale_changed": 1,
@@ -106,6 +112,8 @@ describe('the module contract', () => {
         "crm.match.created": 1,
         "crm.person.created": 1,
         "crm.person.merged": 1,
+        "crm.viewing.created": 1,
+        "crm.viewing.status": 1,
         "crm.wish.created": 1,
         "realtor.asked": 1,
         "realtor.intake": 1,
