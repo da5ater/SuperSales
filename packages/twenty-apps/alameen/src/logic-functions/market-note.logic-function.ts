@@ -22,7 +22,7 @@ const handler = async (payload: { now?: string } | undefined) => {
   const [wishes, areas, sales] = await Promise.all([
     api.readAll<WishRow>('wishes', 'id dealType propertyTypes', '{ status: { eq: ACTIVE } }'),
     api.readAll<{ id: string; name: string | null }>('areas', 'id name'),
-    readSalePrices(api, since),
+    readSalePrices(api, since, now.toISOString()),
   ]);
   const wishAreas = await api.readWhereIn<{ wishId: string; areaId: string | null }>('wishAreas', 'wishId areaId', 'wishId', wishes.map((w) => w.id));
 

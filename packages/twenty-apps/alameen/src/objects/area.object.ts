@@ -49,6 +49,16 @@ export default defineObject({
       icon: 'IconChartLine',
     },
     {
+      universalIdentifier: AREA.field.priceAudit,
+      name: 'priceAudit',
+      type: FieldType.RAW_JSON,
+      label: 'سجل حساب سعر المتر',
+      description: 'بيانات آخر حساب والحساب السابق للمراجعة بس. مثال: أسعار البيع اللي دخلت الحساب وتواريخها',
+      icon: 'IconHistory',
+      isNullable: true,
+      defaultValue: null,
+    },
+    {
       universalIdentifier: AREA.field.properties,
       name: 'properties',
       type: FieldType.RELATION,

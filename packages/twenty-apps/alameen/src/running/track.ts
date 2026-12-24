@@ -12,6 +12,7 @@ import { createApi } from 'src/jobs/api';
 
 // What a job sees of its own run.
 export type Run = {
+  readonly runId?: string;
   // The Arabic line of what it is doing now and, when it knows, how far it is (0..100). At most one write every
   // STEP_INTERVAL_MS; the last one is always written.
   step: (text: string, progress?: number | null) => void;
@@ -146,6 +147,7 @@ export const runTracked = async <R>(
   };
 
   const run: Run = {
+    runId: row.runId,
     step: (text, progress) => {
       if (finished) return;
       shown.step = text;

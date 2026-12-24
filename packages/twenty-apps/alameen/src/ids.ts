@@ -47,6 +47,7 @@ export const AREA = objectIds('area', [
   ...DEFAULT,
   'ring',
   'medianPricePerM2',
+  'priceAudit',
   'properties',
   'offices',
   'wishAreas',

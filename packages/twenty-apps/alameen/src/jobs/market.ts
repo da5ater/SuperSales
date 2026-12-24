@@ -36,7 +36,13 @@ const pounds = (value: number | null) => (value === null ? null : Math.round(val
 const tenths = (value: number | null) => (value === null ? null : Math.round(value * 10) / 10);
 
 // Prices arrive already in EGP or as null: a price in another currency is read as null.
+type Evidence = { id: string; date: string; basis: string };
+export type AreaInput = Evidence & {
+  kind: 'deal' | 'sighting'; price: number | null; unit: PriceUnit; sizeM2: number | null; rate: number | null;
+  excluded: 'duplicate' | 'invalid' | 'cancelled' | null;
+};
 export type SightingRow = {
+  evidence?: Evidence;
   dealType: DealType;
   source: string;
   propertyId: string | null;
@@ -47,6 +53,7 @@ export type SightingRow = {
 };
 // A deal agreed in the window; its sold price is a TOTAL. The job passes every one, fallen through or not.
 export type DealSaleRow = {
+  evidence?: Evidence;
   dealType: DealType;
   fellThrough: boolean;
   propertyId: string | null;
@@ -72,27 +79,44 @@ const perM2Of = (row: { price: number | null; unit: PriceUnit; sizeM2: number | 
 // both read this, so they cannot disagree.
 export const pricesPerArea = (sightings: readonly SightingRow[], deals: readonly DealSaleRow[] = []) => {
   const perArea = new Map<string, number[]>();
-  const add = (areaId: string, perM2: number) => perArea.set(areaId, [...(perArea.get(areaId) ?? []), perM2]);
+  const inputs = new Map<string, AreaInput[]>();
+  const record = (row: DealSaleRow | SightingRow, rate: number | null, excluded: AreaInput['excluded']) => {
+    if (!row.areaId || !row.evidence) return;
+    const rows = inputs.get(row.areaId) ?? [];
+    rows.push({ ...row.evidence, kind: 'unit' in row ? 'sighting' : 'deal', price: row.price,
+      unit: 'unit' in row ? row.unit : 'TOTAL', sizeM2: row.sizeM2, rate, excluded });
+    inputs.set(row.areaId, rows);
+  };
+  const add = (areaId: string, perM2: number) => {
+    const rates = perArea.get(areaId) ?? [];
+    rates.push(perM2);
+    perArea.set(areaId, rates);
+  };
   const soldByDeal = new Set<string>();
   let skippedSightings = 0;
 
   for (const d of deals) {
     const perM2 = d.dealType === 'SALE' && !d.fellThrough ? perM2Of({ ...d, unit: 'TOTAL' }) : null;
+    if (d.dealType === 'SALE') record(d, perM2, d.fellThrough ? 'cancelled' : perM2 === null ? 'invalid' : null);
     if (perM2 === null || d.areaId === null) continue;
     add(d.areaId, perM2);
     if (d.propertyId !== null) soldByDeal.add(d.propertyId);
   }
   for (const s of sightings) {
     if (s.dealType !== 'SALE') continue;
-    if (s.source === 'OUR_DEAL' && s.propertyId !== null && soldByDeal.has(s.propertyId)) continue;
+    if (s.source === 'OUR_DEAL' && s.propertyId !== null && soldByDeal.has(s.propertyId)) {
+      record(s, null, 'duplicate');
+      continue;
+    }
     const perM2 = perM2Of(s);
+    record(s, perM2, perM2 === null ? 'invalid' : null);
     if (perM2 === null || s.areaId === null) {
       skippedSightings++;
       continue;
     }
     add(s.areaId, perM2);
   }
-  return { perArea, skippedSightings };
+  return { perArea, skippedSightings, inputs };
 };
 
 export const planRollup = ({
@@ -101,14 +125,16 @@ export const planRollup = ({
   areas,
   properties,
   listings,
+  prices = pricesPerArea(sightings, deals),
 }: {
+  prices?: ReturnType<typeof pricesPerArea>;
   sightings: readonly SightingRow[];
   deals?: readonly DealSaleRow[];
   areas: readonly AreaRow[];
   properties: readonly PropertyRow[];
   listings: readonly ListingRow[];
 }): RollupPlan => {
-  const { perArea, skippedSightings } = pricesPerArea(sightings, deals);
+  const { perArea, skippedSightings } = prices;
 
   const medianByArea = new Map(areas.map((a) => [a.id, pounds(median(perArea.get(a.id) ?? []))]));
   const estimateByProperty = new Map(

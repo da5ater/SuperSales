@@ -117,10 +117,11 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
     { object: PROPERTY.object, field: PROPERTY.field.ourEstimateAt },
     { object: PROPERTY.object, field: PROPERTY.field.marketEstimate },
     { object: AREA.object, field: AREA.field.medianPricePerM2 },
+    { object: AREA.object, field: AREA.field.priceAudit },
     { object: PERSON_OBJECT, field: PERSON.priceWanted },
     { object: PERSON_OBJECT, field: PERSON_B73.realtorSharePercent },
   ],
-  partner: [],
+  partner: [{ object: AREA.object, field: AREA.field.priceAudit }],
   // The owner's side of the money and our fee, as for the salesperson, plus a property's owners by name, its notes
   // (they carry owners' phones) and which other offices list it. He reads no people at all, but a relation's id
   // column (ownerId) answers a select, filter and group by unless the relation itself is hidden: grouping listings
@@ -143,6 +144,7 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
     { object: PROPERTY.object, field: PROPERTY.field.titleHolder },
     { object: PROPERTY.object, field: PROPERTY.field.coOwners },
     { object: AREA.object, field: AREA.field.medianPricePerM2 },
+    { object: AREA.object, field: AREA.field.priceAudit },
     // The brother's drop zone (#99): files on their way to becoming media, which he reads none of.
     { object: LISTING.object, field: LISTING_B99.postUpload },
     // The موثّق badge (#114): Vivia keeps every part of it to herself.
