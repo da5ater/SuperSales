@@ -14,3 +14,4 @@
 2026-12-24T00:43:43Z	ap11-market-history	review	end	mh-review2	laptop	codex	gpt-6.3-astra	pass head=54d60d0a5158803cac8a24fa226519b7fa83a0c0
 2026-12-24T00:44:06Z	ap11-market-history	verify	start	group-full-307-1	laptop	codex	gpt-6.3-astra	head=54d60d0a5158803cac8a24fa226519b7fa83a0c0 Verify side-by-side area and sales basis, observed inputs, writer, rounding, stale queue, survey safeguards, signed-in cards and restrictions.
 2026-12-24T00:45:18Z	ap11-market-history	verify	end	group-full-307-1	laptop	codex	gpt-6.3-astra	failed head=54d60d0a5158803cac8a24fa226519b7fa83a0c0 39 of 40 manifest tests passed. Three newly denied role field permission IDs missing from snapshot, no removals. Install did not start.
+2026-12-24T00:45:31Z	ap11-market-history	fix	start	mh-fix2	laptop	codex	gpt-6.3-astra	lead-authorized three missing role snapshot IDs
