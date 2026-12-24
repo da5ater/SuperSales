@@ -94,6 +94,8 @@ export const runningSteps = ({ SERVER, DEV, shot }) => {
         await removeProbes();
         await openToday(page);
         await agentWork(page);
+        await page.locator('[data-testid="running-now-live"], [data-testid="running-now"]')
+          .locator(':scope > [data-testid^="running-"]').first().waitFor({ state: 'visible', timeout: 30000 });
         for (const id of probes) if (await page.locator(`[data-testid^="running-${id}-"]`).count()) throw new Error(`the card of ${id} is still on اليوم after cleanup`);
       },
     },

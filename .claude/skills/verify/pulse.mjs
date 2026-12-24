@@ -67,6 +67,8 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
     made.listings.push(id);
     return { id, name };
   };
+  const stripLoaded = (page) => page.locator('[data-testid="new-listings-empty"], button[data-testid^="new-listing-"]').first()
+    .waitFor({ state: 'visible', timeout: 30000 });
   const card = (page, id) => page.locator(`[data-testid="new-listing-${id}"]`);
 
   const removeProbes = async () => {
@@ -174,6 +176,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         await openToday(page);
         await agentWork(page);
+        await stripLoaded(page);
         if (await card(page, listing.id).count()) throw new Error('the card is still in the strip after the user opened the listing and the page reloaded');
         const todayUrl = page.url();
 
@@ -223,6 +226,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await removeProbes();
         await openToday(page);
         await agentWork(page);
+        await stripLoaded(page);
         for (const id of made.listings) if (await card(page, id).count()) throw new Error(`the card of ${id} is still in جديد after cleanup`);
       },
     },
