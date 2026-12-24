@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 // Steps for الاتصالات (features/connections.md, #148). Meta and the AI provider are stand-in servers on free local
 // ports: the steps point the app's variables at them and put the variables back at cleanup. They refuse to run
 // over a real token or key (a secret reads back masked, so it can never be saved and restored, see realtor-line.mjs).
@@ -393,13 +394,12 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             const row = page.getByTestId('decision-posts.page.question.' + id).first();
             await openToday(page);
             await row.filter({ hasText: 'مفيش بوست مطابق' }).waitFor();
-            const publish = async () => (await gql(`mutation { createPost(data: { name: "بوست تجربة ${suffix}", listingId: "${listing}", caption: "السعر المعلن: 1500000 جنيه", channel: FB_PAGE, status: PUBLISHED, externalPostId: "${postKey}" }) { id } }`)).createPost.id;
+            const publish = async () => (await gql(`mutation { createPost(data: { name: "بوست تجربة ${suffix}", listingId: "${listing}", caption: "السعر المعلن: 1500000 جنيه", channel: FB_PAGE, status: PUBLISHED }) { id } }`)).createPost.id;
+            const mapPost = (id) => gql(`mutation { updatePost(id: "${id}", data: { externalPostId: "${postKey}" }) { id } }`);
             post = await publish();
             duplicate = await publish();
-            await page.reload();
-            await row.filter({ hasText: 'أكتر من بوست بنفس الرقم' }).waitFor();
-            await gql(`mutation { destroyPosts(filter: { id: { eq: "${duplicate}" } }) { id } }`);
-            duplicate = null;
+            await mapPost(post);
+            await assert.rejects(mapPost(duplicate), /A duplicate entry was detected/);
             await page.reload();
             await row.filter({ hasText: 'عرض تجربة ' + suffix }).waitFor();
             const context = await row.textContent();
