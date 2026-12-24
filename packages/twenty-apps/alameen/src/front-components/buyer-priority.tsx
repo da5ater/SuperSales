@@ -17,9 +17,14 @@ const Sources = ({ signals, prefix }: { signals: PriorityBuyer['signals']; prefi
   <div>{signals.map((signal) => (
     <div key={[signal.kind, signal.id, signal.at, signal.label].join('|')}>
       <a data-testid={prefix + signal.id} href={`/object/${signal.kind}/${signal.id}`} target="_blank" rel="noopener noreferrer">
-        {signal.kind === 'call' ? 'مكالمة' : 'معاينة'} · {signal.label} · {signal.kind === 'viewing' && 'اتسجّلت '}{date(signal.at)} ↗
+        {signal.kind === 'call' ? 'مكالمة' : 'معاينة'} · {signal.label} · {signal.kind === 'viewing' && 'آخر تحديث '}{date(signal.at)} ↗
       </a>
-      {signal.kind === 'viewing' && <div>ميعاد المعاينة · {signal.startsAt ? date(signal.startsAt) : 'مش معروف'}</div>}
+      {signal.kind === 'viewing' && <>
+        <div>ميعاد المعاينة · {signal.startsAt ? date(signal.startsAt) : 'مش معروف'}</div>
+        <div>وقت تسجيل الحالة · {signal.statusAt ? date(signal.statusAt) : 'مش معروف'}</div>
+        {signal.premature &&
+          <div>الحضور اتسجّل قبل الميعاد، فمش محسوب.</div>}
+      </>}
     </div>
   ))}</div>
 );

@@ -5,7 +5,7 @@ export type PriorityCommand =
   | { action: 'mark'; buyerId: string; hot: boolean; reason: string }
   | { action: 'save' };
 
-export type Signal = { kind: 'call' | 'viewing'; id: string; at: string; startsAt?: string | null; statusAt?: string | null; label: string };
+export type Signal = { kind: 'call' | 'viewing'; id: string; at: string; startsAt?: string | null; statusAt?: string | null; premature?: boolean; label: string };
 type Choice = { at: string; by: string; hot: boolean; reason: string };
 export type PriorityBuyer = {
   id: string;
@@ -66,6 +66,7 @@ const viewingLabels: Record<string, string> = {
   BOOKED: 'محجوزة', CONFIRMED: 'متأكدة', DONE: 'اتعملت', CANCELLED: 'اتلغت', NO_SHOW: 'ماجاش',
 };
 const viewingSignal = ({ viewingId, at, status, statusAt, startsAt }: ViewingState): Signal => ({
+  premature: status === 'DONE' && Date.parse(statusAt ?? '') < Date.parse(startsAt ?? ''),
   id: viewingId, at, startsAt, statusAt, kind: 'viewing', label: viewingLabels[status] ?? 'حالة غير معروفة',
 });
 
