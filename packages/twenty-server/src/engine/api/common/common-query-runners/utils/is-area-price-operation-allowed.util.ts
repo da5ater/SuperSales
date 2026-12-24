@@ -59,7 +59,13 @@ export const isAreaPriceOperationAllowed = (
     return fields !== undefined || evidence;
   }
 
-  if (operation === CommonQueryNames.UPDATE_MANY && fields && 'data' in args) {
+  if (
+    operation === CommonQueryNames.UPDATE_MANY &&
+    fields &&
+    'data' in args &&
+    args.data &&
+    !Array.isArray(args.data)
+  ) {
     return Object.keys(args.data).every((key) => fields.includes(key));
   }
 

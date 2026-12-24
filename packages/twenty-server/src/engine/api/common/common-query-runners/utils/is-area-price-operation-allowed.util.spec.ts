@@ -52,6 +52,11 @@ describe('area price calculation', () => {
     ).toBe(false);
   });
 
+  it('rejects missing or batched update data', () => {
+    expect(allowed('area', Query.UPDATE_MANY, { data: undefined })).toBe(false);
+    expect(allowed('area', Query.UPDATE_MANY, { data: [] })).toBe(false);
+  });
+
   it('only follows the property link used to price a sale', () => {
     expect(allowed('deal', Query.FIND_MANY, {}, { property: {} })).toBe(true);
     expect(
