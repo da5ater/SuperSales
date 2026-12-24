@@ -17,10 +17,31 @@ const Sources = ({ signals, prefix }: { signals: PriorityBuyer['signals']; prefi
   <div>{signals.map((signal) => (
     <div key={[signal.kind, signal.id, signal.at, signal.label].join('|')}>
       <a data-testid={prefix + signal.id} href={`/object/${signal.kind}/${signal.id}`} target="_blank" rel="noopener noreferrer">
-        {signal.kind === 'call' ? 'مكالمة' : 'معاينة'} · {signal.label} · {date(signal.at)} ↗
+        {signal.kind === 'call' ? 'مكالمة' : 'معاينة'} · {signal.label} · {signal.kind === 'viewing' && 'اتسجّلت '}{date(signal.at)} ↗
       </a>
+      {signal.kind === 'viewing' && <div>ميعاد المعاينة · {signal.startsAt ? date(signal.startsAt) : 'مش معروف'}</div>}
     </div>
   ))}</div>
+);
+
+const Shortlists = ({ buyers }: { buyers: PriorityBuyer[] }) => (
+  <div style={{ ...row, alignItems: 'flex-start' }}>
+    {(['manual', 'selected'] as const).map((key) => {
+      const list = buyers.filter((buyer) => buyer[key]);
+      return (
+        <div key={key} style={{ flex: '1 1 140px', minWidth: 0 }} data-testid={'priority-list-' + key}>
+          <strong>{key === 'manual' ? 'HOT اليدوي' : 'ترشيح الأدلة'} · {list.length}</strong>
+          {!list.length && <div>مفيش ترشيحات</div>}
+          {list.map((buyer) => (
+            <div key={buyer.id}>
+              <a href={'/object/person/' + buyer.id} target="_blank" rel="noopener noreferrer"><bdi>{buyer.name}</bdi> ↗</a>
+              {buyer.manual && buyer.selected && ' · في الاتنين'}
+            </div>
+          ))}
+        </div>
+      );
+    })}
+  </div>
 );
 
 const Assessment = ({ buyer, frozen = false }: { buyer: PriorityBuyer; frozen?: boolean }) => {
@@ -32,6 +53,7 @@ const Assessment = ({ buyer, frozen = false }: { buyer: PriorityBuyer; frozen?: 
       {choice && <div><bdi>{choice.reason}</bdi> · <bdi>{choice.by}</bdi> · {date(choice.at)}</div>}
       <div>حسب الأدلة · <strong>{buyer.selected ? 'مرشّح' : 'مش مرشّح'}</strong> · {buyer.reason}</div>
       {buyer.manual !== buyer.selected && <div>{buyer.manual ? 'الاختيار اليدوي لوحده مش دليل على الاهتمام.' : 'الأدلة بترشّحه من غير اختيار يدوي.'}</div>}
+      {buyer.signals.length > 0 && <div>الأدلة من الأحدث للأقدم</div>}
       <Sources signals={buyer.signals} prefix={frozen ? 'priority-frozen-' : 'priority-source-'} />
       {!frozen && <div>الخطوة الجاية · {buyer.next}</div>}
     </div>
@@ -82,7 +104,8 @@ const Results = ({ comparison }: { comparison: Comparison }) => {
     <div data-testid="priority-comparison">
       <strong>وقت الترتيب · {date(at)}</strong>
       <div>{eligible} مشتري مؤهل · {overlap} في المجموعتين</div>
-      <div>بنحسب كل مشتري مرة واحدة لو حضر معاينة بعد الترتيب وخلال ٣٠ يوم لحد {date(until)}. الحجز والإلغاء والغياب مش حضور.</div>
+      <Shortlists buyers={rows} />
+      <div>بنحسب كل مشتري مرة واحدة لو حضر معاينة بعد الترتيب وخلال ٣٠ يوم لحد {date(until)}. لازم ميعاد المعاينة وتسجيل الحضور يكونوا جوّه المدة. بناخد آخر حالة اتسجّلت خلالها. الحجز والإلغاء والغياب مش حضور.</div>
       <Cohort title="اختيار HOT اليدوي" counts={manual} id="priority-manual" />
       <Cohort title="ترشيح الأدلة" counts={evidence} id="priority-evidence" />
       <div>بنقارن الحضور بين اللي كملوا ٣٠ يوم بس. المتابعة الناقصة مش غياب.</div>
@@ -154,7 +177,8 @@ export const BuyerPriority = ({ recordId }: { recordId: string }) => {
       {data && <>
         <div>بتوقيت القاهرة · {date(data.now)}. الاختيار اليدوي بينتهي مع بداية يوم جديد ومش بيغيّر الجدية.</div>
         <div>بنرشّح لو في آخر ٣٠ يوم المشتري أبدى اهتمام أو حجز معاد في مكالمة أو حضر معاينة. بنستبعد لو فيه رفض أو رقم غلط أو إلغاء معاينة أو غياب في نفس الفترة.</div>
-        <div>تاريخ المعاينة هنا وقت تسجيل حالتها. ميعاد الحجز لوحده أو حالة قديمة من غير تاريخ تسجيل مش دليل حضور.</div>
+        <div>ميعاد المعاينة غير وقت تسجيل حالتها. الحجز لوحده أو حالة قديمة من غير تاريخ تسجيل مش دليل حضور.</div>
+        <Shortlists buyers={data.buyers} />
         {current ? (
           <div style={section} data-testid="priority-current">
             <Assessment buyer={current} />
