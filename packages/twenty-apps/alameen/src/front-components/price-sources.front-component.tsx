@@ -137,8 +137,10 @@ const EvidenceRow = ({ record }: { record: Group['rows'][number]['record'] }) =>
 };
 
 const filters = { all: 'الكل', included: 'عقارات مشابهة', excluded: 'سجلات مستبعدة' };
-const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: string | null; sale: boolean }) => {
-  const [filter, setFilter] = useState<keyof typeof filters>('all');
+type Filter = keyof typeof filters;
+const ComparisonPanel = ({ result, area, sale, filter, setFilter }: {
+  result: Comparisons; area: string | null; sale: boolean; filter: Filter; setFilter: (filter: Filter) => void;
+}) => {
   const [selected, setSelected] = useState<string | null>(null);
   if (result.unavailable) {
     return <div data-testid="price-comparisons">المقارنة {restricted}. راجع الأسعار مع حد عنده صلاحية.</div>;
@@ -215,6 +217,7 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
 }) => {
   const toggle = useRef<HTMLButtonElement>(null);
   const areaToggle = useRef<HTMLButtonElement>(null);
+  const [filter, setFilter] = useState<Filter>('all');
   const [expanded, setExpanded] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const { listing, home, area } = data;
@@ -268,7 +271,7 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
         open={auditOpen} onToggle={() => setAuditOpen(!auditOpen)} toggle={areaToggle} />}
       {expanded && (
         <>
-          {comparisons && <ComparisonPanel result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}
+          {comparisons && <ComparisonPanel filter={filter} setFilter={setFilter} result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}
           {comparisons === null && <div>المقارنة مش متاحة. راجع ربط العرض بالعقار وصلاحية قراءة الأسعار.</div>}
           <div>تاريخ العرض {date(listing.listedAt)}</div>
           <PriceHistory data={data} />

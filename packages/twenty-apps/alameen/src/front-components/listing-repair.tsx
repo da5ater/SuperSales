@@ -207,7 +207,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         };
         return (
           <div key={field} style={row}>
-            <label style={row}>
+            <label style={row} data-testid={editing && (text !== String(property[field] ?? '') || recovery || busy) ? 'repair-draft' : undefined}>
               {property[field] == null ? '○ ناقص ' : '✓ '}{labels[field]}
               <input
                 dir="ltr" inputMode="numeric" data-testid={`repair-${field}`} value={text}
@@ -270,7 +270,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           onKeyDown={(event) => {
             if (event.key === 'Escape' && active && !busy) closeGap(control.key);
           }}>{control.text}</button>);
-        if (numeric && (active || returned === 'amount')) elements.splice(1, 0, <label key="amount" style={row}>
+        if (numeric && (active || returned === 'amount')) elements.splice(1, 0, <label key="amount" style={row} data-testid={active && editingAmount ? 'repair-draft' : undefined}>
           {gapKey === 'PRICE' ? 'السعر المطلوب بالجنيه' : 'المساحة بالمتر'}
           <input dir="ltr" inputMode="numeric" style={{ color: '#1f2937', background: '#fff' }} value={active ? gap.text : ''} readOnly={busy || !active}
             disabled={!!draft || (editingAmount && !active)} placeholder={active ? '' : 'اضغط للتعديل'}
