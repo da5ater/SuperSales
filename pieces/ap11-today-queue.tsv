@@ -7,3 +7,4 @@
 2026-12-24T05:46:49Z	ap11-today-queue	build	end		laptop	codex	gpt-6.3-astra	head=42fd9253be01f07a0ed50cfa4de8dc2ff7c3266e
 2026-12-24T05:46:51Z	ap11-today-queue	review	start	today310	laptop	codex	gpt-6.3-astra	
 2026-12-24T05:48:20Z	ap11-today-queue	review	end	today310	laptop	codex	gpt-6.3-astra	42fd9253 pending promises and read-only mark check
+2026-12-24T05:48:22Z	ap11-today-queue	fix	start	today310-r1	laptop	codex	gpt-6.3-astra	lead legacy DONE upgrade and review findings
