@@ -17,3 +17,4 @@
 2026-12-24T08:23:15Z	ap11-call-context	fix	start	call-fix-2	laptop	codex	gpt-6.3-astra	installed decisions person action contract
 2026-12-24T08:23:53Z	ap11-call-context	verify	end	group-full-311-2	laptop	codex	gpt-6.3-astra	failed head=de50699b53452b1e4eb2aa0b379344d10f23faad Installed block 3 failed decisions-lead-types. The verifier still expects three total buttons on person cards, omitting the new call action. Check exact non-approval actions and identities on close, booked call and viewing cards. Preserve original evidence.
 2026-12-24T08:25:54Z	ap11-call-context	review	start	call-review-round2	laptop	codex	gpt-6.3-astra	current diff and prior installed evidence
+2026-12-24T08:26:45Z	ap11-call-context	verify	start	group-full-311-3	laptop	codex	gpt-6.3-astra	head=a7f3c734e74b618024b3151d640ced37fae1eea2 Verify precise lead and viewing task actions, previously installed code identical by Git tree. Fresh full catalog.
