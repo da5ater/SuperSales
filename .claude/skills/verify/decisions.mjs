@@ -5,6 +5,34 @@
 import { OURS, workspaceApi } from './api.mjs';
 import { bookingKey, brokerKey, toBookKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, leadKey, matchKey, notReadyKey, openToday } from './today.mjs';
 
+// Runs inside the row. A lead task key and the person it opens have different identities.
+export function checkTaskActions(row, { key, personId, approve, reminder }) {
+  const groups = row.querySelectorAll('[data-testid="task-actions"]');
+  if (groups.length !== 1) throw new Error(`${key} has ${groups.length} action groups`);
+  const expected = [
+    ['تعديل', 'decision-edit-' + key], ['تخطي'], ['أجّل'],
+  ];
+  if (personId) expected.push(['ملف المكالمة', 'decision-call-' + personId]);
+  if (approve) expected.push([approve]);
+  if (reminder) expected.push(['التذكير ده غلط · من غير تسجيل مكالمة']);
+  const buttons = Array.from(groups[0].querySelectorAll('button'));
+  const labels = buttons.map((button) => button.textContent.trim());
+  for (const [label, id] of expected) {
+    const button = buttons[labels.indexOf(label)];
+    if (!button || button.disabled || (id && button.dataset.testid !== id)) {
+      throw new Error(`${key} expected enabled ${label} ${id ?? ''}, found ${button?.outerHTML ?? labels.join(', ')}`);
+    }
+  }
+  if (buttons.length !== expected.length) throw new Error(`${key} unexpected actions: ${labels.join(', ')}`);
+  return labels;
+}
+
+const expectTaskActions = async (row, key, options = {}) => {
+  const labels = await row.evaluate(checkTaskActions, { key, ...options });
+  const actions = row.getByTestId('task-actions');
+  for (const name of labels) await actions.getByRole('button', { name, exact: true }).waitFor({ state: 'visible' });
+};
+
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const BASE_URGENCY = { call: 2, match: 1.5, followUp: 2, notReady: 1, broker: 1 };
@@ -106,7 +134,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     (await gql(`{ decisionMarks(filter: { name: { eq: ${JSON.stringify(key)} } }) { edges { node { id action until version } } } }`)).decisionMarks.edges.map((e) => e.node);
   const callsOf = async (personId) =>
     (await gql(`{ calls(filter: { personId: { eq: "${personId}" } }) { edges { node { id name outcome calledAt } } } }`)).calls.edges.map((e) => e.node);
-  const rowButton = (page, key, name) => decisionRow(page, key).getByRole('button', { name, exact: true });
+  const rowButton = (page, key, name) => decisionRow(page, key).getByTestId('task-actions').getByRole('button', { name, exact: true });
   const goneFromServer = async (keys, what) => {
     const left = await probeQueue(keys);
     if (left.length) throw new Error(`${what}: the queue route still has ${left.map((i) => i.key).join(', ')}`);
@@ -177,10 +205,12 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه'], [probes.notReady, 'عرض مش جاهز لفيفيا', null], [keys.broker, 'شكله سمسار', 'أيوه سمسار']]) {
           const row = decisionRow(list, key);
           if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
-          if (label) await rowButton(list, key, label).waitFor({ state: 'visible' });
+          const personId = key === keys.followUp ? probes.seller : key === keys.broker ? probes.broker : undefined;
+          await expectTaskActions(row, key, { personId, approve: label, reminder: key === keys.followUp });
         }
         // The extra action opens a checklist. Only a successful readiness check can close this decision.
-        const review = decisionRow(list, probes.notReady).getByRole('button', { name: /راجع الناقص/ });
+        const review = decisionRow(list, probes.notReady).getByRole('button', { name: /راجع الناقص/ })
+          .and(list.getByTestId('decision-repair-' + probes.matchListing));
         await review.waitFor({ state: 'visible' });
         if ((await decisionRow(list, probes.notReady).getByRole('button').and(page.locator('button:not([data-testid^="today-run-"])')).count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
         await review.click();
@@ -437,8 +467,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const [key, chip, label] of [[keys.nudge, 'عميل ساكت', 'كلمته'], [keys.escalation, 'لسه ساكت', 'كلمته'], [keys.close, 'نقفله ضاع؟', null], [keys.booking, 'معاد النهارده', null]]) {
           await expectDecision(page, key, `${key} in القرارات`);
           if (!(await decisionRow(page, key).getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
-          if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
-          else if ((await decisionRow(page, key).getByRole('button').count()) !== 3) throw new Error(`${key} should have three buttons (no approve)`);
+          await expectTaskActions(decisionRow(page, key), key, {
+            personId: key === keys.booking ? booked : lead, approve: label, reminder: Boolean(label),
+          });
         }
         const [served] = await probeQueue([keys.nudge]);
         await rowButton(page, keys.nudge, 'كلمته').click();
@@ -478,7 +509,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const row = decisionRow(page, key);
         if (!(await row.getByText('معاينة تتحجز', { exact: true }).count())) throw new Error(`${key} has no معاينة تتحجز chip`);
         if (!(await row.getByText(/محتاج معاينة تتحجز/).count())) throw new Error(`${key} reads ${JSON.stringify(await row.innerText())}`);
-        if ((await row.getByRole('button').count()) !== 3) throw new Error(`${key} should have three buttons (no approve)`);
+        await expectTaskActions(row, key, { personId: buyer });
 
         const viewing = (await gql(`mutation { createViewing(data: { name: ${JSON.stringify(`معاينة قرار تجربة ${tag}`)}, buyerId: "${buyer}", status: BOOKED,
           startsAt: "${new Date(Date.now() + 24 * HOUR).toISOString()}" }) { id } }`)).createViewing.id;
@@ -491,6 +522,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openToday(page);
         await expectDecision(page, key, 'the buyer again after the viewing was cancelled');
         if (!(await decisionRow(page, key).getByText(/المعاينة اتلغت، احجزله تاني/).count())) throw new Error(`after the cancel ${key} reads ${JSON.stringify(await decisionRow(page, key).innerText())}`);
+        await expectTaskActions(row, key, { personId: buyer });
         await shot(page, 'decisions-viewing-to-book');
       },
     },
