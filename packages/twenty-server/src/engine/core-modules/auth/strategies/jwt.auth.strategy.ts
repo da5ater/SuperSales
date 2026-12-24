@@ -27,6 +27,10 @@ import { type FlatUserWorkspace } from 'src/engine/core-modules/user-workspace/t
 import { CoreEntityCacheService } from 'src/engine/core-entity-cache/services/core-entity-cache.service';
 import { JWT_SUPPORTED_VERIFY_ALGORITHMS } from 'src/engine/core-modules/jwt/constants/jwt-algorithm.constant';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
+import {
+  CALCULATOR_APP_ID,
+  CALCULATOR_ROLE_ID,
+} from 'src/engine/core-modules/logic-function/logic-function-executor/area-price-calculator.constants';
 import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
 import { PermissionsService } from 'src/engine/metadata-modules/permissions/permissions.service';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
@@ -388,6 +392,48 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
         'Application not found',
         AuthExceptionCode.APPLICATION_NOT_FOUND,
       );
+    }
+
+    if (payload.areaPriceCalculator) {
+      const { flatRoleMaps } = await this.workspaceCacheService.getOrRecompute(
+        workspace.id,
+        ['flatRoleMaps'],
+      );
+      const role = flatRoleMaps.byUniversalIdentifier[CALCULATOR_ROLE_ID];
+
+      if (
+        application.universalIdentifier !== CALCULATOR_APP_ID ||
+        application.id !== payload.applicationId ||
+        application.workspaceId !== workspace.id ||
+        isDefined(payload.userId) ||
+        isDefined(payload.userWorkspaceId) ||
+        !isDefined(role) ||
+        role.workspaceId !== workspace.id ||
+        role.applicationId !== application.id ||
+        role.id === application.defaultRoleId ||
+        role.canReadAllObjectRecords ||
+        role.canUpdateAllObjectRecords ||
+        role.canSoftDeleteAllObjectRecords ||
+        role.canDestroyAllObjectRecords ||
+        role.canUpdateAllSettings ||
+        role.canAccessAllTools ||
+        role.rolePermissionFlagIds.length > 0
+      ) {
+        throw new AuthException(
+          'Invalid area price calculator role',
+          AuthExceptionCode.FORBIDDEN_EXCEPTION,
+        );
+      }
+
+      return {
+        workspace,
+        application: {
+          ...application,
+          areaPriceCalculator: true,
+          name: 'حاسبة أسعار المناطق',
+          defaultRoleId: role.id,
+        },
+      };
     }
 
     const context: AuthContext = { application, workspace };
