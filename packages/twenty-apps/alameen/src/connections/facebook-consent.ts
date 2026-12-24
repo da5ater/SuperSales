@@ -1,5 +1,5 @@
 import { mayReplaceLocalGrant, pageGrant, seal, trialOrigin, unseal } from 'src/connections/facebook-grant';
-import { pageFeed, pagePermissions, READ } from 'src/connections/page-feed';
+import { pageFeed, pagePermissions, READ, REPLY } from 'src/connections/page-feed';
 import { uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { GRAPH_VERSION } from 'src/posts/facebook';
@@ -93,7 +93,7 @@ const exchange = async (env: Env, code: string, pageId: string): Promise<{ token
   const { access_token: token } = await request('/oauth/access_token', {
     method: 'POST',
     body: new URLSearchParams({ client_id: env.FB_COMMENTS_APP_ID!, client_secret: local ? 'local-facebook-only' : env.FB_COMMENTS_APP_SECRET!,
-      redirect_uri: env.FB_COMMENTS_REDIRECT_URI!, code }),
+      redirect_uri: env.FB_COMMENTS_REDIRECT_URI!, code, ...(local ? { application: env.APPLICATION_ID! } : {}) }),
   });
   if (typeof token !== 'string' || !token) return;
   const headers = { Authorization: 'Bearer ' + token };
@@ -131,7 +131,7 @@ export const facebookAction = async (api: Api, env: Env, body: Record<string, un
     }
     const dialog = new URL((trialOrigin(env) || 'https://www.facebook.com') + '/' + GRAPH_VERSION + '/dialog/oauth');
     dialog.search = new URLSearchParams({ client_id: env.FB_COMMENTS_APP_ID!, redirect_uri: env.FB_COMMENTS_REDIRECT_URI!,
-      response_type: 'code', scope: READ.join(','), state: challenge, auth_type: 'rerequest' }).toString();
+      response_type: 'code', scope: (settings.mode === 'local' ? [...READ, REPLY] : READ).join(','), state: challenge, auth_type: 'rerequest' }).toString();
     return { url: dialog.href, challenge };
   }
   const consent = await current(api, env, body.challenge, id);

@@ -37,6 +37,7 @@ export const pageFeed = async (
   subscribe?: { pageId: unknown; appId: unknown },
   fetchImpl: typeof fetch = fetch,
   onAuthorized?: (token: string) => void,
+  onReadable?: (token: string) => void,
 ): Promise<PageFeed> => {
   const pageId = env.FB_PAGE_ID?.trim();
   const appId = env.FB_COMMENTS_APP_ID?.trim();
@@ -107,6 +108,7 @@ export const pageFeed = async (
     const fields = await readFields();
     const checked = { appId, pageId, replyMissing };
     if (fields.includes('feed')) {
+      onReadable?.(token);
       if (!replyMissing.length) onAuthorized?.(token);
       return { ...checked, state: 'subscribed' };
     }
