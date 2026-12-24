@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import {
   useBlocker,
   useLocation,
@@ -8,7 +8,7 @@ import {
 
 const dirtyField = '[data-testid="repair-draft"] input';
 
-const RepairGuard = ({ container }: { container: HTMLElement }) => {
+const RepairGuardEffect = ({ container }: { container: HTMLElement }) => {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       currentLocation.pathname !== nextLocation.pathname ||
@@ -63,7 +63,6 @@ export const ListingNavigation = ({
   const navigate = useNavigate();
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
-  const previous = useRef<Layer>('closed');
 
   useEffect(() => {
     const root = container.current;
@@ -73,7 +72,6 @@ export const ListingNavigation = ({
     const isListing = pathname.startsWith('/object/listing/');
     if (!isListing && !pathname.startsWith('/page/')) {
       setDirty(false);
-      previous.current = 'closed';
       return;
     }
 
@@ -82,8 +80,7 @@ export const ListingNavigation = ({
       entry?.widgetId === widgetId && entry.path === pathname
         ? entry.layer
         : 'closed';
-    const from = previous.current;
-    previous.current = target;
+    const from = isListing && action === 'POP' ? readLayer(root) : 'closed';
     let restoring =
       action === 'POP' && (from !== target || target !== 'closed');
     let waiting: Layer | undefined;
@@ -178,6 +175,6 @@ export const ListingNavigation = ({
   }, [action, container, location, navigate, widgetId]);
 
   return dirty && container.current ? (
-    <RepairGuard container={container.current} />
+    <RepairGuardEffect container={container.current} />
   ) : null;
 };
