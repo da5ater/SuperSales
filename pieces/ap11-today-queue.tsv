@@ -27,3 +27,4 @@
 2026-12-24T06:20:27Z	ap11-today-queue	fix	end	today310-r3	laptop	codex	gpt-6.3-astra	pass verifier only 172 app 64 verifier tsc lint head=6b5a209221ee2da4b5a1f64df9ffa50a15423ceb
 2026-12-24T06:20:29Z	ap11-today-queue	review	start	today310-review-r3	laptop	codex	gpt-6.3-astra	verifier activation and no-reload checks head=6b5a209221ee2da4b5a1f64df9ffa50a15423ceb
 2026-12-24T06:20:59Z	ap11-today-queue	review	end	today310-review-r3	laptop	codex	gpt-6.3-astra	pass independent review head=6b5a209221ee2da4b5a1f64df9ffa50a15423ceb verifier only
+2026-12-24T06:21:15Z	ap11-today-queue	verify	start	group-full-310-3	laptop	codex	gpt-6.3-astra	head=6b5a209221ee2da4b5a1f64df9ffa50a15423ceb Verify ranked activation, all unchanged ordering and toolbar checks, both real seats, second snooze across screens, Agent work precision and empty queue, complete unfiltered plan and cleanup.
