@@ -12,3 +12,4 @@
 2026-12-24T00:43:25Z	ap11-market-history	fix	end	mh-fix1	laptop	codex	gpt-6.3-astra	54d60d0a regression tests green
 2026-12-24T00:43:28Z	ap11-market-history	review	start	mh-review2	laptop	codex	gpt-6.3-astra	fresh head after lead-approved fixes
 2026-12-24T00:43:43Z	ap11-market-history	review	end	mh-review2	laptop	codex	gpt-6.3-astra	pass head=54d60d0a5158803cac8a24fa226519b7fa83a0c0
+2026-12-24T00:44:06Z	ap11-market-history	verify	start	group-full-307-1	laptop	codex	gpt-6.3-astra	head=54d60d0a5158803cac8a24fa226519b7fa83a0c0 Verify side-by-side area and sales basis, observed inputs, writer, rounding, stale queue, survey safeguards, signed-in cards and restrictions.
