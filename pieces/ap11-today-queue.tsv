@@ -38,3 +38,4 @@
 2026-12-24T07:35:13Z	ap11-today-queue	ready	point		laptop	codex	gpt-6.3-astra	pr=310 head=83514abae7e9f2811de4b0d75f99aed5f21d74f5
 2026-12-24T07:35:15Z	ap11-today-queue	ci	start	ready310	laptop	codex	gpt-6.3-astra	
 2026-12-24T07:38:41Z	ap11-today-queue	ci	end	ready310	laptop	codex	gpt-6.3-astra	pass head=83514abae7e9f2811de4b0d75f99aed5f21d74f5 promotion checks clean and threads clear
+2026-12-24T07:38:49Z	ap11-today-queue	merge	point		laptop	codex	gpt-6.3-astra	pr=310 head=83514abae7e9f2811de4b0d75f99aed5f21d74f5
