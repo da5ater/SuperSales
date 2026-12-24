@@ -5,3 +5,4 @@
 2026-12-24T01:51:40Z	ap11-return-paths	design	end	rp-design	laptop	codex	gpt-6.3-astra	read after uncertain write; safe cancel while dirty
 2026-12-24T01:51:42Z	ap11-return-paths	build	start	rp-build	laptop	codex	gpt-6.3-astra	queue and repair recovery
 2026-12-24T01:53:45Z	ap11-return-paths	build	end	rp-build	laptop	codex	gpt-6.3-astra	44 renderer and verifier tests, scoped tsc and lint
+2026-12-24T01:53:47Z	ap11-return-paths	review	start	rp-review	laptop	codex	gpt-6.3-astra	independent same-head review
