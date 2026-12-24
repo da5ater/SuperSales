@@ -15,3 +15,4 @@
 2026-12-24T21:26:52Z	batch-02	verify	end	installed	cloud	codex		pass affected head=c5dbb317381559af10cedfe8d2b38a704529846c
 2026-12-24T21:26:54Z	batch-02	verify	start	full	cloud	codex		
 2026-12-24T21:39:54Z	batch-02	fix	start	configured-review	cloud	codex		
+2026-12-24T21:42:37Z	batch-02	verify	end	full	cloud	codex		failed superseded-configured-review head=c5dbb317381559af10cedfe8d2b38a704529846c
