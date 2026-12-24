@@ -18,7 +18,8 @@ type Publication = {
   externalPostId: string;
   channel: string;
   status: string;
-  listing: { id: string; name: string | null } | null;
+  updatedAt: string;
+  listing: { id: string; name: string | null; updatedAt: string } | null;
 };
 
 const eventTime = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' });
@@ -41,8 +42,9 @@ export const pageQuestion: DecisionSpec = {
       q.id === uid(`pageComment.${page}.${q.commentKey}`) && Number.isFinite(Date.parse(q.occurredAt)),
     );
     const keys = [...new Set(questions.map((q) => q.postKey))];
+    const trial = trialOrigin(process.env);
     const posts = await api.readWhereIn<Publication>(
-      'posts', 'id externalPostId status channel listing { id name }', 'externalPostId', keys, 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }',
+      'posts', trial ? 'id externalPostId status channel updatedAt listing { id name updatedAt }' : 'id externalPostId status channel listing { id name }', 'externalPostId', keys, 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }',
     );
     const byKey = new Map<string, Publication[]>();
     for (const post of posts) {
@@ -66,7 +68,13 @@ export const pageQuestion: DecisionSpec = {
         version: uid(JSON.stringify([q.status, q.occurredAt, q.updatedAt, q.postKey, matches.length, post?.id, listing?.id, listing?.name])),
         line: q.status === 'RECEIVED' && q.commentText?.trim() ? isolate(q.commentText) : 'التعليق اتغيّر، راجع النص على فيسبوك',
         detail: [`بوست ${isolate(q.postKey)}`, eventTime.format(new Date(q.occurredAt)), source].join(' · '),
-        ...(trialOrigin(process.env) ? { trialReply: uid(JSON.stringify([q.postKey, post?.id, listing?.id, listing?.name])) } : {}),
+        ...(trial ? {
+          trialReply: uid(JSON.stringify([q.postKey, post?.id, listing?.id, listing?.name])),
+          // Claiming and recording a reply change q.updatedAt, even when the
+          // question, publication and listing terms are still identical.
+          trialReviewKey: uid(JSON.stringify([q.id, q.status, q.commentText, q.occurredAt, q.postKey, matches.length,
+            post?.id, post?.updatedAt, listing?.id, listing?.name, listing?.updatedAt])),
+        } : {}),
         commentUrl: `https://www.facebook.com/${page}/posts/${postId}?comment_id=${commentId}`,
         money: { amount: null, currency: null },
         dueAt: null,

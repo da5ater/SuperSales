@@ -406,3 +406,61 @@ test('a second snooze and reconnect reconcile without reloading the page or repl
   assert.equal(input.value, '٣');
   assert.equal(calls.filter(([path]) => path === '/decisions').length, 4);
 });
+
+const pageQuestion = (version, trialReviewKey = 'question-a') => ({
+  items: [{ ...queue('من البوست').items[0], key: 'posts.page.question.a', recordId: 'a', module: 'posts',
+    type: 'page.question', version, commentUrl: 'https://example.org/comment', trialReply: 'mapping', trialReviewKey,
+    open: { subject: 'post', id: 'post' }, line: 'بكام؟' }], total: 1,
+});
+const preview = { message: 'معاينة', revision: 'price-a', text: 'السعر المطلوب', parent: '456_789' };
+const receipt = { message: 'تم الرد', parent: '456_789', receipt: '456_900' };
+
+test('a claim during delivery and a late queue refresh preserve one exact Page receipt', async (t) => {
+  const pending = Promise.withResolvers();
+  const { act, click, calls, document, button, window } = await openReview(t, [
+    pageQuestion('original'), preview, pending.promise, pageQuestion('claim'), pageQuestion('sent'), receipt, pageQuestion('changed', 'new-terms'),
+  ], false);
+  await click('راجع الرد التجريبي');
+  const deliver = button('اعتمد وجرّب');
+  await act(() => { deliver.click(); deliver.click(); });
+  await click('تحديث');
+  await act(async () => pending.resolve(receipt));
+  assert.match(document.body.textContent, /رقم الرد.*456_900/);
+  await act(async () => {
+    window.onCall({ objectNameSingular: 'listingQuestion', action: 'UPDATED' });
+    await new Promise(resolve => setTimeout(resolve, 1350));
+  });
+  assert.match(document.body.textContent, /رقم الرد.*456_900/);
+  await click('راجع الرد التجريبي');
+  assert.match(document.body.textContent, /رقم الرد.*456_900/);
+  assert.equal(calls.filter(([, body]) => body.action === 'deliver').length, 1);
+  await click('تحديث');
+  assert.doesNotMatch(document.body.textContent, /رقم الرد|456_900/);
+});
+
+test('a peer update invalidates a Page preview and a late response cannot cross changed terms', async (t) => {
+  const pending = Promise.withResolvers();
+  const { act, click, button, document } = await openReview(t, [
+    pageQuestion('original'), preview, pageQuestion('peer'), pending.promise, pageQuestion('peer', 'different-price'),
+  ], false);
+  await click('راجع الرد التجريبي');
+  assert.ok(button('اعتمد وجرّب'));
+  await click('تحديث');
+  assert.equal(button('اعتمد وجرّب'), undefined);
+  await click('راجع الرد التجريبي');
+  await click('تحديث');
+  await act(async () => pending.resolve(receipt));
+  assert.doesNotMatch(document.body.textContent, /رقم الرد|456_900|السعر المطلوب/);
+});
+
+test('a lost Page delivery response stays uncertain after a claim refresh', async (t) => {
+  const { click, button, document } = await openReview(t, [
+    pageQuestion('original'), preview, new Error('offline'), pageQuestion('claim'),
+  ], false);
+  await click('راجع الرد التجريبي');
+  await click('اعتمد وجرّب');
+  await click('تحديث');
+  assert.match(document.body.textContent, /تعذّر التأكيد/);
+  assert.equal(button('اعتمد وجرّب'), undefined);
+  assert.equal(button('هرد بنفسي'), undefined);
+});

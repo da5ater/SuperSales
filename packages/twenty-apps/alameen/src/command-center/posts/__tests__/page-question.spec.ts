@@ -85,3 +85,24 @@ describe('Today Page questions', () => {
     }
   });
 });
+
+it('keeps the trial review through receipt writes only for the same question and unchanged publication and listing', async () => {
+  vi.stubEnv('FB_GRAPH_URL', 'http://127.0.0.1:4200');
+  vi.stubEnv('TEST_CONNECTION_ORIGIN', 'http://127.0.0.1:4200');
+  const card = async (comment = question, post: object = published) => (await view([post], [comment]).queue).items[0];
+  const original = await card();
+  const claimed = await card({ ...question, updatedAt: '2026-01-01T10:25:00Z' });
+  expect(claimed.trialReviewKey).toBeTruthy();
+  expect(claimed.trialReviewKey).toBe(original.trialReviewKey);
+  expect(claimed.version).not.toBe(original.version);
+  for (const changed of [
+    await card({ ...question, status: 'RECHECK' }),
+    await card({ ...question, commentText: 'لسه متاحة؟' }),
+    await card({ ...question, id: uid('pageComment.123.456_790'), commentKey: '456_790' }),
+    await card({ ...question, occurredAt: '2026-01-01T11:00:00Z' }),
+    await card(question, { ...published, updatedAt: 'new-caption' }),
+    await card(question, { ...published, id: 'other-post' }),
+    await card(question, { ...published, listing: { ...published.listing, id: 'other-listing' } }),
+    await card(question, { ...published, listing: { ...published.listing, updatedAt: 'new-price' } }),
+  ]) expect(changed.trialReviewKey).not.toBe(original.trialReviewKey);
+});

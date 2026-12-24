@@ -78,6 +78,7 @@ export type DecisionItem = {
   copy?: string | null;
   commentUrl?: string;
   trialReply?: string;
+  trialReviewKey?: string;
   // Objects this one item shows beyond its type's `access.objects` (a match on a sighting), by universal id.
   objects?: readonly string[];
 };

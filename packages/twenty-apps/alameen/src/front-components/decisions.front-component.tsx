@@ -111,7 +111,7 @@ const Row = ({ jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, r
         ) : null}
       </div>
       {busy && <span role="status" style={styles.muted}>بنفّذ طلبك…</span>}
-      {entry.commentUrl && entry.trialReply && <PageReview key={entry.version} id={entry.recordId} mapping={entry.trialReply} />}
+      {entry.commentUrl && entry.trialReply && <PageReview key={entry.trialReviewKey ?? entry.version} id={entry.recordId} mapping={entry.trialReply} version={entry.version} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.open.id} refresh={refresh}
         onEditing={lock} onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>
