@@ -7,3 +7,4 @@
 2026-12-24T07:55:02Z	ap11-call-context	build	end	call-build	laptop	codex	gpt-6.3-astra	b4eb78cc2 scoped checks passed
 2026-12-24T07:55:04Z	ap11-call-context	review	start	call-review-b4eb78cc2	laptop	codex	gpt-6.3-astra	independent recheck of reviewed implementation
 2026-12-24T07:55:44Z	ap11-call-context	review	end	call-review-b4eb78cc2	laptop	codex	gpt-6.3-astra	pass head=b4eb78cc278d2fe284e1b5bad6e99f66330c2c38
+2026-12-24T07:56:11Z	ap11-call-context	verify	start	group-full-311-1	laptop	codex	gpt-6.3-astra	head=b4eb78cc278d2fe284e1b5bad6e99f66330c2c38 Verify #255 calls, identity, Vivia history and manual takeover, price comparisons, offer and schedule concurrency, handoff, change, cancellation, no payments, #261 buyer comparisons, upgrade, guide and unfiltered suite.
