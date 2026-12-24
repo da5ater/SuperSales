@@ -26,3 +26,4 @@
 2026-12-24T22:03:55Z	batch-02	verify	start	full	cloud	codex		
 2026-12-24T22:44:42Z	batch-02	incident	point	full-block9	cloud	codex		realtor-line-intake-timeout head=55d07196d2cde8baff1ba1ca9a10abfe7865e31e
 2026-12-24T23:05:56Z	batch-02	verify	end	full	cloud	codex		pass full head=55d07196d2cde8baff1ba1ca9a10abfe7865e31e
+2026-12-24T23:08:13Z	batch-02	ready	point		laptop	codex		pr=328 head=55d07196d2cde8baff1ba1ca9a10abfe7865e31e
