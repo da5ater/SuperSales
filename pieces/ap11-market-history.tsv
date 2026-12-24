@@ -7,3 +7,4 @@
 2026-12-24T00:34:04Z	ap11-market-history	build	start	mh-build	laptop	codex	gpt-6.3-astra	area rollup and listing
 2026-12-24T00:39:35Z	ap11-market-history	build	end	mh-build	laptop	codex	gpt-6.3-astra	182 app tests and 35 verifier tests green
 2026-12-24T00:39:37Z	ap11-market-history	review	start	mh-review	laptop	codex	gpt-6.3-astra	independent correctness, privacy, UI and scope review
+2026-12-24T00:40:48Z	ap11-market-history	review	end	mh-review	laptop	codex	gpt-6.3-astra	held stale queue percentage, fractional quartile and restored manual edit
