@@ -31,3 +31,4 @@
 2026-12-24T18:45:09Z	ap02-page-connect	review	end	replay	cloud	codex		pass head=983bff01538267b0253a297d52244b7665dcadd6
 2026-12-24T18:46:53Z	ap02-page-connect	verify	end	replay	cloud	codex		failed 983bff0153 consent passed, ambiguous feed selector in broader scope
 2026-12-24T18:46:56Z	ap02-page-connect	fix	start	selector	cloud	codex		distinguish feed status and setup
+2026-12-24T18:47:00Z	ap02-page-connect	fix	end	selector	cloud	codex		bebbf231be feed-specific assertion
