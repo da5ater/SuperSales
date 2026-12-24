@@ -33,3 +33,4 @@
 2026-12-24T03:55:24Z	ap11-return-paths	fix	start	rp-fix-5	laptop	codex	gpt-6.3-astra	nested audit Escape and click keep focus after POP
 2026-12-24T03:55:46Z	ap11-return-paths	review	start	rp-review-5	laptop	codex	gpt-6.3-astra	independent nested close focus and final history review
 2026-12-24T03:56:15Z	ap11-return-paths	review	end	rp-review-5	laptop	codex	gpt-6.3-astra	pass head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b independent corrected focus review
+2026-12-24T03:56:17Z	ap11-return-paths	fix	end	rp-fix-5	laptop	codex	gpt-6.3-astra	pass head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b 13/13 traversal tests, 61 verifier and 32 repair cases
