@@ -33,7 +33,9 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
-          filter: blob:none
+          # Only the fallback ref needs file contents. Keep history for merge-base.
+          sparse-checkout: /.github/upstream-base
+          sparse-checkout-cone-mode: false
       - name: Pick the diff base
         id: base
         shell: bash
@@ -45,11 +47,10 @@ jobs:
           else
             base=$(git merge-base origin/develop HEAD 2>/dev/null || true)
           fi
-          if [ -z "$base" ] || ! git cat-file -e "$base:nx.json" 2>/dev/null; then
+          if [ -z "$base" ] || [ -z "$(git ls-tree --name-only "$base" -- nx.json)" ]; then
             base=$(cat .github/upstream-base)
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
-          git diff --stat "$base" HEAD | tail -1
       # nx affected only sees the root yarn workspaces. A change that stays inside our own app (its own yarn
       # project, checked by the alameen-app job), the desktop shell (alameen-desktop-jobs), the dev lever, agent
       # skills or Markdown cannot affect them, so such a change skips the root install and nx.
@@ -59,10 +60,11 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.base }}
         run: |
-          changed=$(git diff --name-only "$BASE" HEAD)
+          # Include both sides of moves without downloading blobs for rename detection.
+          changed=$(git diff --no-renames --name-only "$BASE" HEAD)
           # A manual run checks everything.
           [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && changed=.github/
-          reach() { if echo "$changed" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
+          reach() { if grep -Eq "$2" <<< "$changed"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
           outside=$(echo "$changed" | grep -Ev '^(packages/twenty-apps/alameen/|packages/alameen-desktop/|alameen/|\.claude/)|\.md$' || true)
           echo "root=$([ -n "$outside" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           reach app '^(\.github/|packages/twenty-apps/alameen/)'
