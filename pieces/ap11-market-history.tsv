@@ -4,3 +4,4 @@
 2026-12-24T00:33:09Z	ap11-market-history	handoff	skip		laptop	codex	gpt-6.3-astra	explicitly declined
 2026-12-24T00:33:59Z	ap11-market-history	decision	point		laptop	codex	gpt-6.3-astra	Owner range basis|Only completed sales, keep the existing area queue separate and withhold low confidence|0
 2026-12-24T00:34:01Z	ap11-market-history	design	end	mh-design	laptop	codex	gpt-6.3-astra	typed sale points and private area snapshots
+2026-12-24T00:34:04Z	ap11-market-history	build	start	mh-build	laptop	codex	gpt-6.3-astra	area rollup and listing
