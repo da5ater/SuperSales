@@ -2,20 +2,22 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { crm } from 'src/command-center/modules/crm.module';
 import { createApi, egpAmount, egpMoney, type Money } from 'src/jobs/api';
-import { planRollup, WINDOW_DAYS, type DealType } from 'src/jobs/market';
+import { planRollup, pricesPerArea, WINDOW_DAYS, type DealType } from 'src/jobs/market';
 import { readSalePrices } from 'src/jobs/market-read';
-import { trackedFunction } from 'src/running/track';
+import { auditChanges, type AuditedArea } from 'src/jobs/price-audit';
+import { trackedFunction, type Run } from 'src/running/track';
 
 // Nightly: each Area's median sale price per m² over the last 180 days (sightings and our own sales), then each Property's market
 // estimate (median × size) and each sale Listing's gap to it. Writes only values that changed.
-const handler = async () => {
+const handler = async (_payload: unknown, run: Run) => {
+  if (!run.runId) throw new Error('Missing area price run ID');
   const started = Date.now();
   const api = createApi();
   const since = new Date(started - WINDOW_DAYS * 86_400_000).toISOString();
 
   const [{ sightings, deals }, areas, properties, listings] = await Promise.all([
-    readSalePrices(api, since),
-    api.readAll<{ id: string; medianPricePerM2: Money }>('areas', 'id medianPricePerM2 { amountMicros currencyCode }'),
+    readSalePrices(api, since, new Date(started).toISOString()),
+    api.readAll<AuditedArea>('areas', 'id priceAudit medianPricePerM2 { amountMicros currencyCode }'),
     api.readAll<{ id: string; areaId: string | null; sizeM2: number | null; marketEstimate: Money }>(
       'properties',
       'id areaId sizeM2 marketEstimate { amountMicros currencyCode }',
@@ -26,7 +28,9 @@ const handler = async () => {
     ),
   ]);
 
+  const prices = pricesPerArea(sightings, deals);
   const plan = planRollup({
+    prices,
     sightings,
     deals,
     areas: areas.map((a) => ({ id: a.id, median: egpAmount(a.medianPricePerM2) })),
@@ -40,8 +44,9 @@ const handler = async () => {
     })),
   });
 
+  const updates = auditChanges(areas, plan.areas, prices.inputs, run.runId, new Date(started).toISOString());
   const written = {
-    areas: await api.updateByValue('Area', 'Areas', plan.areas, (v) => ({ medianPricePerM2: egpMoney(v) })),
+    areas: await api.updateByValue('Area', 'Areas', updates, (data) => data),
     properties: await api.updateByValue('Property', 'Properties', plan.properties, (v) => ({ marketEstimate: egpMoney(v) })),
     listings: await api.updateByValue('Listing', 'Listings', plan.listings, (v) => ({ askingGapPercent: v })),
   };

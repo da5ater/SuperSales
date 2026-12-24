@@ -7,7 +7,9 @@ export const handlePriceHistoryKeyDown = (event: KeyboardEvent) => {
     event.key !== 'Escape' ||
     event.defaultPrevented ||
     !(target instanceof HTMLElement) ||
-    !target.matches('[data-testid="price-history"], a[href], button') ||
+    !target.matches(
+      '[data-testid="price-history"], [data-testid="area-audit"], [data-testid="comparison-list"], a[href], button',
+    ) ||
     target.isContentEditable
   ) {
     return;
@@ -15,12 +17,19 @@ export const handlePriceHistoryKeyDown = (event: KeyboardEvent) => {
 
   const summary = target.closest('[data-testid="price-sources"]');
 
-  if (!summary?.querySelector('[data-testid="price-history"]')) {
+  const audit = summary?.querySelector('[data-testid="area-audit"]');
+
+  if (
+    !summary ||
+    (!audit && !summary.querySelector('[data-testid="price-history"]'))
+  ) {
     return;
   }
 
   const toggle = summary.querySelector<HTMLButtonElement>(
-    'button[data-testid="price-toggle"]',
+    audit
+      ? 'button[data-testid="area-toggle"]'
+      : 'button[data-testid="price-toggle"]',
   );
 
   if (toggle) {

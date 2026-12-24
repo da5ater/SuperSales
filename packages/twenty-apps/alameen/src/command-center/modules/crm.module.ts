@@ -260,6 +260,7 @@ export const crm = defineModule({
     'listing.trustedUntil', // listing-trust, listing-trust-property
     'person.followUpAt', // decisions: اتابعت
     'listing.askingGapPercent', // area-price-rollup
+    'area.priceAudit',
     'area.medianPricePerM2', // area-price-rollup
     'property.marketEstimate', // area-price-rollup
     'person.brokerLikelihood', // broker-recent, broker-nightly; never person.brokerStatus, the human's call
