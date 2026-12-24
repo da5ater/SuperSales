@@ -21,3 +21,4 @@
 2026-12-24T00:46:32Z	ap11-market-history	verify	start	group-full-307-2	laptop	codex	gpt-6.3-astra	head=b01be20d9b557430ec87f88245d9f332c2483fd0 Reviewed snapshot-only correction. Rerun all manifest checks and verify installed pricing and history across roles without live data.
 2026-12-24T00:52:35Z	ap11-market-history	verify	end	group-full-307-2	laptop	codex	gpt-6.3-astra	failed head=b01be20d9b557430ec87f88245d9f332c2483fd0 Confirmed one Escape closes both nested areas and loses focus to BODY in the installed renderer. See seed-02.log. Hold full run and collect remaining targeted issues.
 2026-12-24T00:53:28Z	ap11-market-history	fix	start	mh-fix3	laptop	codex	gpt-6.3-astra	installed Escape focus and two-operator date query failures
+2026-12-24T00:56:37Z	ap11-market-history	review	start	mh-review4	laptop	codex	gpt-6.3-astra	installed regression correction, price host focus, bounds and grouped sessions
