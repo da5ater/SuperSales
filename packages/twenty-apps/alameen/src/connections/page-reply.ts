@@ -36,8 +36,17 @@ const destination = async (env: Env, comment: Comment) => {
     return await response.json();
   };
   const parent = await request('?fields=id,message,post,can_comment');
-  if (parent.id !== comment.commentKey || parent.post?.id !== comment.postKey || parent.message !== comment.commentText ||
-      parent.can_comment !== true || parent.takeover !== false || parent.paused !== false || parent.optedOut !== false) return null;
+  if (!parent || parent.error || typeof parent.id !== 'string' || typeof parent.post?.id !== 'string' ||
+      typeof parent.message !== 'string' || [parent.can_comment, parent.takeover, parent.paused, parent.optedOut].some((flag) => typeof flag !== 'boolean')) {
+    return 'تعذّر التأكد من حالة التعليق، راجعه قبل أي محاولة تانية';
+  }
+  if (parent.id !== comment.commentKey || parent.post.id !== comment.postKey || parent.message !== comment.commentText) {
+    return 'التعليق اتغيّر، راجع النص والبوست الأصلي';
+  }
+  if (parent.optedOut) return 'صاحب التعليق طلب عدم الرد، سيب التعليق من غير رد';
+  if (parent.takeover) return 'زميل استلم التعليق يدويًا، راجع معاه قبل ما ترد';
+  if (parent.paused) return 'الرد متوقف مؤقتًا، راجع سبب الإيقاف قبل ما تكمّل';
+  if (!parent.can_comment) return 'الردود مقفولة، راجع إعدادات التعليقات على البوست';
   const replies = await request('/comments?fields=id,from,parent,message');
   if (!Array.isArray(replies.data) || replies.paging || replies.error || replies.complete !== true) throw new Error('Incomplete reply history');
   return { replies: replies.data as { id: string; parent: { id: string }; from: { id: string }; message: string; requestId?: string }[],
@@ -80,6 +89,7 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
     r.parent?.id === q.commentKey && r.from?.id === page && r.requestId === q.id && typeof r.message === 'string' && fingerprint(r.message) === expected;
   const target = await destination(env, q);
   if (!target) return reconnect;
+  if (typeof target === 'string') return { message: target };
   if (target.replies.length) {
     const receipt = target.replies.find((r) => matches(r, q.replyState?.split(':').pop()));
     if (!receipt) return { message: 'فيه رد بالفعل، راجع التعليق بنفسك' };
@@ -103,9 +113,9 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   try {
     const latest = await read();
     const live = latest && latest.replyState === claim && latest.commentText === q.commentText && latest.postKey === q.postKey ? await destination(env, latest) : null;
-    if (!live?.send || live.replies.length || (await draft()).revision !== review.revision) {
+    if (typeof live === 'string' || !live?.send || live.replies.length || (await draft()).revision !== review.revision) {
       await save(claim, '');
-      return changed;
+      return typeof live === 'string' ? { message: live } : changed;
     }
     const result = await live.send(review.text);
     if (!matches(result, fingerprint(review.text))) throw new Error('Unconfirmed');

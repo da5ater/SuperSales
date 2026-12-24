@@ -419,7 +419,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             stand.trial.parents.get(second).paused = true;
             const paused = await route('/connections/page-feed', { action: 'deliver', id: pending, mapping, revision: preview.revision });
             stand.trial.parents.get(second).paused = false;
-            if (paused.receipt || stand.trial.access.posts) throw new Error('Paused reply delivered');
+            if (!paused.message?.includes('متوقف مؤقتًا') || paused.receipt || stand.trial.access.posts) throw new Error('Expected an explained pause without delivery');
             if (!preview.revision || !preview.text || JSON.stringify(preview).includes('999777')) throw new Error('Missing or unsafe preview');
             await shot(page, 'connections-review-price');
             const approve = card.getByText('اعتمد المسودة');
