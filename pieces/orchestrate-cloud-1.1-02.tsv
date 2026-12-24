@@ -1,2 +1,3 @@
 2026-12-24T17:38:55Z	orchestrate-cloud-1.1-02	intake	start	cloud1224	laptop	codex		1.1 and 02
 2026-12-24T17:38:57Z	orchestrate-cloud-1.1-02	handoff	skip	cloud1224	laptop	codex		declined by user
+2026-12-24T17:41:10Z	orchestrate-cloud-1.1-02	decision	point		laptop	codex		Overlap across 1.1 and 02|Retain live pilot in 1.1. Implement the deployment path in 02 with local fixtures only.|0
