@@ -164,6 +164,11 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           await openConnections(page);
           for (const account of ['meta', 'vivia', 'ai']) await page.getByTestId(`connection-${account}`).waitFor({ state: 'visible', timeout: 10000 });
           await chipReads(page, 'meta', 'مش متوصل');
+          const setup = page.getByTestId('facebook-setup');
+          await setup.filter({ hasText: 'FB_COMMENTS_REDIRECT_URI' }).waitFor();
+          const detail = await setup.innerText();
+          if (!['FB_COMMENTS_APP_ID', 'FB_COMMENTS_APP_SECRET', 'FB_PAGE_ID'].every((key) => detail.includes(key)) ||
+              await page.getByTestId('facebook-start').count()) throw new Error('Missing Facebook setup guidance');
           await chipReads(page, 'vivia', 'لسه');
           await chipReads(page, 'ai', 'مش متوصل');
           await page.getByTestId('connections-ai-open').waitFor({ state: 'visible', timeout: 5000 });
@@ -481,7 +486,6 @@ export const group = {
     { glob: '.claude/skills/verify/facebook-provider.mjs', why: 'the local Facebook consent provider' },
     { glob: `${APP}/front-components/facebook-connect.tsx`, why: 'the Page chooser' },
     { glob: `${APP}/logic-functions/facebook-return.logic-function.ts`, why: 'the Facebook consent callback' },
-    { glob: `${APP}/objects/facebook-consent.object.ts`, why: 'the private consent record' },
     { glob: '.claude/skills/verify/trial-provider.mjs', why: 'the local approval and delivery server' },
     { glob: `${APP}/front-components/{page-review,trial-session}.tsx`, why: 'the consent and review actions' },
     { glob: `${APP}/front-components/decisions.front-component.tsx`, why: 'review in Today' },
