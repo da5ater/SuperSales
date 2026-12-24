@@ -216,7 +216,12 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
                 onClick={() => !busy && !recovery && setDraft({ field, text })}
                 onInput={change} onChange={change}
                 onKeyDown={(event) => {
-                  if (event.key === 'Escape' && !busy) cancel();
+                  if (event.key === 'Escape' && !busy) {
+                    // The remote element copies the key event's value before dispatch.
+                    // Batched input and Escape can leave React's value prop unchanged.
+                    if (event.currentTarget) event.currentTarget.value = String(property[field] ?? '');
+                    cancel();
+                  }
                   if (event.key === 'Enter' && editing && !busy) void request('save', draft);
                 }}
               />
