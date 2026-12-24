@@ -60,6 +60,8 @@ describe('Page feed receipt', () => {
   it('keeps only the display name until the comment changes', async () => {
     const { deliver, rows } = storage();
     const named = change({ from: { id: '987', name: ' سارة ' } });
+    expect(parse(change(), named)).toMatchObject([{ authorName: 'سارة' }]);
+    await deliver(change());
     await deliver(named);
     await deliver(named);
     expect([...rows.values()]).toMatchObject([{ authorName: 'سارة' }]);
