@@ -45,7 +45,7 @@ const fixture = () => {
     if (path === 'oauth/access_token') {
       expect(init.method).toBe('POST');
       expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
-        client_id: '456', client_secret: 'local-facebook-only', redirect_uri: env.FB_COMMENTS_REDIRECT_URI, code: 'private-code',
+        client_id: '456', client_secret: 'local-facebook-only', redirect_uri: env.FB_COMMENTS_REDIRECT_URI, code: 'private-code', application: 'installation',
       });
       return Response.json({ access_token: userToken });
     }

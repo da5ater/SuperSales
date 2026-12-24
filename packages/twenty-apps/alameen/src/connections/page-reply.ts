@@ -4,7 +4,7 @@ import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
 import { type Evidence, type Listing, pageAnswer, type Review } from 'src/connections/page-answer';
 import { pageFeed } from 'src/connections/page-feed';
-import { trialOrigin, trialRequest } from 'src/connections/trial';
+import { accountStatus, trialOrigin } from 'src/connections/trial';
 import { uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { GRAPH_VERSION } from 'src/posts/facebook';
@@ -21,27 +21,36 @@ const reconnect = { message: 'راجع صلاحية الرد وجدّد الات
 
 const destination = async (env: Env, comment: Comment) => {
   const origin = trialOrigin(env);
-  const user = env.FB_COMMENTS_USER_TOKEN;
-  if (!origin || !user || !/^trial-[a-f0-9]{32}$/.test(user)) return null;
-  const health = await trialRequest(env, '/trial/health', { account: 'page' }, user);
-  if (health.active !== true || health.appFeed !== true || typeof health.expires !== 'number' || health.expires <= Date.now()) return null;
-  let token = '';
-  await pageFeed(env, undefined, fetch, (value) => { token = value; });
-  if (!token) return null;
+  if (!origin) return null;
+  const health = await accountStatus(env, 'page');
+  if (health?.active !== true || health.appFeed !== true || typeof health.expires !== 'number' || health.expires <= Date.now()) return null;
+  let readToken = '';
+  let replyToken = '';
+  await pageFeed(env, undefined, fetch, (value) => { replyToken = value; }, (value) => { readToken = value; });
+  if (!readToken) return null;
   const url = origin + '/' + GRAPH_VERSION + '/' + comment.commentKey;
   const request = async (path: string, body?: URLSearchParams) => {
     const response = await fetch(url + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(4000),
-      headers: { Authorization: 'Bearer ' + token }, body });
+      headers: { Authorization: 'Bearer ' + (body ? replyToken : readToken) }, body });
     if (!response.ok) throw new Error('Trial unavailable');
     return await response.json();
   };
   const parent = await request('?fields=id,message,post,can_comment');
-  if (parent.id !== comment.commentKey || parent.post?.id !== comment.postKey || parent.message !== comment.commentText ||
-      parent.can_comment !== true || parent.takeover !== false || parent.paused !== false || parent.optedOut !== false) return null;
+  if (!parent || parent.error || typeof parent.id !== 'string' || typeof parent.post?.id !== 'string' ||
+      typeof parent.message !== 'string' || [parent.can_comment, parent.takeover, parent.paused, parent.optedOut].some((flag) => typeof flag !== 'boolean')) {
+    return 'تعذّر التأكد من حالة التعليق، راجعه قبل أي محاولة تانية';
+  }
+  if (parent.id !== comment.commentKey || parent.post.id !== comment.postKey || parent.message !== comment.commentText) {
+    return 'التعليق اتغيّر، راجع النص والبوست الأصلي';
+  }
+  if (parent.optedOut) return 'صاحب التعليق طلب عدم الرد، سيب التعليق من غير رد';
+  if (parent.takeover) return 'زميل استلم التعليق يدويًا، راجع معاه قبل ما ترد';
+  if (parent.paused) return 'الرد متوقف مؤقتًا، راجع سبب الإيقاف قبل ما تكمّل';
+  if (!parent.can_comment) return 'الردود مقفولة، راجع إعدادات التعليقات على البوست';
   const replies = await request('/comments?fields=id,from,parent,message');
   if (!Array.isArray(replies.data) || replies.paging || replies.error || replies.complete !== true) throw new Error('Incomplete reply history');
   return { replies: replies.data as { id: string; parent: { id: string }; from: { id: string }; message: string; requestId?: string }[],
-    send: (message: string) => request('/comments', new URLSearchParams({ message, requestId: comment.id })) };
+    send: replyToken ? (message: string) => request('/comments', new URLSearchParams({ message, requestId: comment.id })) : null };
 };
 
 export const reviewReply = async (api: Api, env: Env, body: Record<string, unknown>): Promise<Review> => {
@@ -80,6 +89,7 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
     r.parent?.id === q.commentKey && r.from?.id === page && r.requestId === q.id && typeof r.message === 'string' && fingerprint(r.message) === expected;
   const target = await destination(env, q);
   if (!target) return reconnect;
+  if (typeof target === 'string') return { message: target };
   if (target.replies.length) {
     const receipt = target.replies.find((r) => matches(r, q.replyState?.split(':').pop()));
     if (!receipt) return { message: 'فيه رد بالفعل، راجع التعليق بنفسك' };
@@ -89,17 +99,23 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   // An empty read may lag a committed reply. Neither an expired claim nor a
   // timeout proves absence. Only a matching receipt can settle that attempt.
   if (q.replyState) return unknown;
+  if (!target.send && body.action === 'deliver') return reconnect;
   const review = await draft();
-  if (body.action !== 'deliver') return { ...review, parent: q.commentKey, canTakeOver: true };
+  if (body.action !== 'deliver') {
+    const preview = { ...review, parent: q.commentKey, canTakeOver: true };
+    if (!target.send && review.text) return { ...preview, revision: undefined,
+      message: 'مسودة بس، مفيش إرسال. فعّل الرد المحلي من توصيل الصفحة في الاتصالات.' };
+    return preview;
+  }
   if (!review.text || !review.revision || review.revision !== body.revision) return changed;
   const claim = 'pending:' + randomUUID() + ':' + fingerprint(review.text);
   if (!await save(q.replyState, claim)) return unknown;
   try {
     const latest = await read();
     const live = latest && latest.replyState === claim && latest.commentText === q.commentText && latest.postKey === q.postKey ? await destination(env, latest) : null;
-    if (!live || live.replies.length || (await draft()).revision !== review.revision) {
+    if (typeof live === 'string' || !live?.send || live.replies.length || (await draft()).revision !== review.revision) {
       await save(claim, '');
-      return changed;
+      return typeof live === 'string' ? { message: live } : changed;
     }
     const result = await live.send(review.text);
     if (!matches(result, fingerprint(review.text))) throw new Error('Unconfirmed');

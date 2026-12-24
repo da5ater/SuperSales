@@ -595,13 +595,29 @@ const pageQuestion = (version, trialReviewKey = 'question-a') => ({
 const preview = { message: 'معاينة', revision: 'price-a', text: 'السعر المطلوب', parent: '456_789' };
 const receipt = { message: 'تم الرد', parent: '456_789', receipt: '456_900' };
 
+test('a read-only preview cannot be approved and a withdrawn approval never delivers', async (t) => {
+  const { act, click, button, calls, window } = await openReview(t, [pageQuestion('original'), { ...preview, revision: undefined }, preview], false);
+  await click('راجع الرد التجريبي');
+  assert.equal(button('اعتمد المسودة'), undefined);
+  await click('راجع الرد التجريبي');
+  await click('اعتمد المسودة');
+  assert.ok(button('جرّب الرد محليًا'));
+  await act(() => window.batchEvents(() => {
+    button('إلغاء الاعتماد').click();
+    button('جرّب الرد محليًا').click();
+  }));
+  assert.equal(button('جرّب الرد محليًا'), undefined);
+  assert.equal(calls.filter(([, body]) => body.action === 'deliver').length, 0);
+});
+
 test('a claim during delivery and a late queue refresh preserve one exact Page receipt', async (t) => {
   const pending = Promise.withResolvers();
   const { act, click, calls, document, button, window } = await openReview(t, [
     pageQuestion('original'), preview, pending.promise, pageQuestion('claim'), pageQuestion('sent'), receipt, pageQuestion('changed', 'new-terms'),
   ], false);
   await click('راجع الرد التجريبي');
-  const deliver = button('اعتمد وجرّب');
+  await click('اعتمد المسودة');
+  const deliver = button('جرّب الرد محليًا');
   await act(() => { deliver.click(); deliver.click(); });
   await click('تحديث');
   await act(async () => pending.resolve(receipt));
@@ -624,9 +640,9 @@ test('a peer update invalidates a Page preview and a late response cannot cross 
     pageQuestion('original'), preview, pageQuestion('peer'), pending.promise, pageQuestion('peer', 'different-price'),
   ], false);
   await click('راجع الرد التجريبي');
-  assert.ok(button('اعتمد وجرّب'));
+  assert.ok(button('اعتمد المسودة'));
   await click('تحديث');
-  assert.equal(button('اعتمد وجرّب'), undefined);
+  assert.equal(button('اعتمد المسودة'), undefined);
   await click('راجع الرد التجريبي');
   await click('تحديث');
   await act(async () => pending.resolve(receipt));
@@ -638,10 +654,11 @@ test('a lost Page delivery response stays uncertain after a claim refresh', asyn
     pageQuestion('original'), preview, new Error('offline'), pageQuestion('claim'),
   ], false);
   await click('راجع الرد التجريبي');
-  await click('اعتمد وجرّب');
+  await click('اعتمد المسودة');
+  await click('جرّب الرد محليًا');
   await click('تحديث');
   assert.match(document.body.textContent, /تعذّر التأكيد/);
-  assert.equal(button('اعتمد وجرّب'), undefined);
+  assert.equal(button('اعتمد المسودة'), undefined);
   assert.equal(button('هرد بنفسي'), undefined);
 });
 

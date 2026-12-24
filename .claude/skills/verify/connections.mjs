@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 // Steps for الاتصالات (features/connections.md, #148). Meta and the AI provider are stand-in servers on free local
 // ports: the steps point the app's variables at them and put the variables back at cleanup. They refuse to run
 // over a real token or key (a secret reads back masked, so it can never be saved and restored, see realtor-line.mjs).
@@ -12,6 +13,7 @@ import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
 const PAGE_ID = '700100200300';
 // Under 10 characters: Twenty reads a secret that short back as the bare mask, like an empty one (realtor-line.mjs).
 const PAGE_TOKEN = 'vfy-pg148';
+const READ_PAGE_TOKEN = 'vfy-read-only';
 const USER_TOKEN = 'vfy-u235';
 const COMMENT_SECRET = 'vfy-c263';
 const VERIFY_TOKEN = 'vfy-t263';
@@ -37,8 +39,8 @@ export const confirmsPrivateComments = ({ data, errors }) => {
 // Meta's debug_token for the page token (valid, the two page scopes, ends in EXPIRES_IN_DAYS days), and an
 // OpenAI-style chat completion that takes GOOD_KEY only. Every request is kept so a step can check what was sent.
 export const startStandIn = async () => {
-  const facebook = facebookProvider(FB_APP, 'local-facebook-only');
-  const trial = trialProvider(PAGE_ID, FB_APP, PAGE_TOKEN);
+  const trial = trialProvider(PAGE_ID, FB_APP, PAGE_TOKEN, READ_PAGE_TOKEN);
+  const facebook = facebookProvider(FB_APP, 'local-facebook-only', trial.registerPage);
   const calls = [];
   let subscribed = false;
   const access = { revoked: false };
@@ -73,9 +75,9 @@ export const startStandIn = async () => {
           return send(200, { data: grants.map((permission) => ({ permission, status: access.revoked && permission === 'pages_read_user_content' ? 'declined' : 'granted' })) });
         }
         if (url.pathname === '/v26.0/me/accounts') return send(200, { data: [{ id: PAGE_ID, name: 'مكتب تجريبي · Example Realty', tasks: signedIn && trial.access.moderate ? ['MANAGE', 'MODERATE'] : ['MANAGE'] }] });
-        if (url.pathname === `/v26.0/${PAGE_ID}`) return send(200, { access_token: PAGE_TOKEN });
+        if (url.pathname === `/v26.0/${PAGE_ID}`) return send(200, { access_token: oauth && !signedIn ? READ_PAGE_TOKEN : PAGE_TOKEN });
       }
-      if (req.headers.authorization === `Bearer ${PAGE_TOKEN}`) {
+      if ([`Bearer ${PAGE_TOKEN}`, `Bearer ${READ_PAGE_TOKEN}`].includes(req.headers.authorization)) {
         if (url.pathname === '/v26.0/me') return send(200, { id: PAGE_ID });
         if (url.pathname === `/v26.0/${PAGE_ID}/subscribed_apps`) {
           if (req.method === 'GET') return send(200, { data: subscribed ? [{ id: FB_APP, subscribed_fields: ['feed'] }] : [] });
@@ -312,13 +314,6 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
         },
       },
       {
-        name: 'connections-facebook',
-        async run({ page }) {
-          await verifyFacebook({ page, SERVER, stand: await standIn(), setVariables, openConnections, route, graphql, signIn, shot,
-            app: FB_APP, secret: COMMENT_SECRET, pageId: PAGE_ID });
-        },
-      },
-      {
         name: 'connections-recovery',
         async run({ page }) {
           const stand = await standIn();
@@ -353,6 +348,13 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
         },
       },
       {
+        name: 'connections-facebook',
+        async run({ page }) {
+          await verifyFacebook({ page, SERVER, stand: await standIn(), setVariables, openConnections, route, graphql, signIn, shot,
+            app: FB_APP, secret: COMMENT_SECRET, pageId: PAGE_ID });
+        },
+      },
+      {
         name: 'connections-reply-once',
         async run({ page }) {
           const stand = await standIn();
@@ -361,40 +363,76 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           const postKey = PAGE_ID + '_' + suffix;
           const parent = suffix + '_125';
           const second = suffix + '_126';
-          const value = (id) => ({ item: 'comment', verb: 'add', post_id: postKey, comment_id: id, from: { id: '987' }, message: 'بكام؟', created_time: Math.floor(Date.now() / 1000) });
-          const notify = async () => {
-            const body = JSON.stringify({ object: 'page', entry: [{ id: PAGE_ID, changes: [parent, second].map((id) => ({ field: 'feed', value: value(id) })) }] });
+          const at = Math.floor(Date.now() / 1000);
+          const value = (id) => ({ item: 'comment', verb: 'add', post_id: postKey, comment_id: id, from: { id: '987', name: 'سارة' }, message: 'بكام؟', created_time: at });
+          const notify = async (changes = [value(parent), value(second)]) => {
+            const body = JSON.stringify({ object: 'page', entry: [{ id: PAGE_ID, changes: changes.map((value) => ({ field: 'feed', value })) }] });
             const signature = createHmac('sha256', COMMENT_SECRET).update(body).digest('hex');
             const response = await fetch(SERVER + '/s/page-comments', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + signature }, body });
             if (!response.ok || !(await response.json()).ok) throw new Error('Trial callback failed');
           };
-          const comments = async () => (await gql(`{ pageComments(filter: { postKey: { eq: "${postKey}" } }) { edges { node { id commentKey replyState } } } }`)).pageComments.edges.map((e) => e.node);
-          let property, listing, post;
+          const comments = async (workspace = OURS) => (await graphql(workspace, `{ pageComments(filter: { postKey: { eq: "${postKey}" } }) { edges { node { id commentKey replyState status authorName } } } }`)).pageComments.edges.map((e) => e.node);
+          let property, listing, post, duplicate;
           try {
             property = (await gql(`mutation { createProperty(data: { name: "تجربة رد ${suffix}", propertyType: APARTMENT }) { id } }`)).createProperty.id;
             listing = (await gql(`mutation { createListing(data: { name: "عرض تجربة ${suffix}", propertyId: "${property}", dealType: SALE, status: AVAILABLE,
               askingPrice: { amountMicros: 1500000000000, currencyCode: "EGP" }, bottomPrice: { amountMicros: 999777000000, currencyCode: "EGP" },
               lastConfirmedAt: "${new Date().toISOString()}" }) { id } }`)).createListing.id;
             await gql(`mutation { updateListing(id: "${listing}", data: { limitedReplies: "on:${listing}:${property}:${randomUUID()}" }) { id } }`);
-            post = (await gql(`mutation { createPost(data: { name: "بوست تجربة ${suffix}", listingId: "${listing}", caption: "السعر المعلن: 1500000 جنيه", channel: FB_PAGE, status: PUBLISHED, externalPostId: "${postKey}" }) { id } }`)).createPost.id;
             for (const id of [parent, second]) stand.trial.parents.set(id, { id, post: { id: postKey }, message: 'بكام؟', can_comment: true, paused: false, takeover: false, optedOut: false, replies: [] });
+            await notify([{ ...value(parent), from: { id: '987' } }, value(second)]);
             await notify();
             const rows = await comments();
             if (rows.length !== 2) throw new Error('Expected two trial questions');
             const id = rows.find((q) => q.commentKey === parent).id;
             const pending = rows.find((q) => q.commentKey === second).id;
-            await openToday(page);
+            if ((await comments(TEST)).length) throw new Error('Managed comment crossed workspace');
+            for (const action of ['preview', 'takeover', 'deliver']) {
+              if ((await route('/connections/page-feed', { action, id }, 'agent')).detail !== NOT_ALLOWED) throw new Error('Seat could act on a reply');
+            }
             const card = page.getByTestId('page-review-' + id).first();
+            const row = page.getByTestId('decision-posts.page.question.' + id).first();
+            await openToday(page);
+            await row.filter({ hasText: 'مفيش بوست مطابق' }).waitFor();
+            const publish = async () => (await gql(`mutation { createPost(data: { name: "بوست تجربة ${suffix}", listingId: "${listing}", caption: "السعر المعلن: 1500000 جنيه", channel: FB_PAGE, status: PUBLISHED }) { id } }`)).createPost.id;
+            const mapPost = (id) => gql(`mutation { updatePost(id: "${id}", data: { externalPostId: "${postKey}" }) { id } }`);
+            post = await publish();
+            duplicate = await publish();
+            await mapPost(post);
+            await assert.rejects(mapPost(duplicate), /A duplicate entry was detected/);
+            await page.reload();
+            await row.filter({ hasText: 'عرض تجربة ' + suffix }).waitFor();
+            const context = await row.textContent();
+            const time = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' }).format(at * 1000);
+            if (!['سارة', postKey, time, 'بكام؟'].every((text) => context.includes(text))) throw new Error('Incomplete question context');
+            stand.trial.access.engagement = false;
+            await card.getByText('راجع الرد التجريبي').press('Enter');
+            await card.getByText(/مسودة بس/).waitFor();
+            if (await card.getByText('اعتمد المسودة').count()) throw new Error('Approval without reply permission');
+            stand.trial.access.engagement = true;
             await card.getByText('راجع الرد التجريبي').click();
             await card.getByText(/السعر المطلوب مطابق/).waitFor();
             if (!(await card.innerText()).includes(parent)) throw new Error('Missing exact nested parent');
             const mapping = (await route('/decisions', { limit: 1000 })).items.find((item) => item.recordId === pending)?.trialReply;
             if (!mapping) throw new Error('Missing pending listing mapping');
             const preview = await route('/connections/page-feed', { action: 'preview', id: pending, mapping });
+            stand.trial.parents.get(second).paused = true;
+            const paused = await route('/connections/page-feed', { action: 'deliver', id: pending, mapping, revision: preview.revision });
+            stand.trial.parents.get(second).paused = false;
+            if (!paused.message?.includes('متوقف مؤقتًا') || paused.receipt || stand.trial.access.posts) throw new Error('Expected an explained pause without delivery');
             if (!preview.revision || !preview.text || JSON.stringify(preview).includes('999777')) throw new Error('Missing or unsafe preview');
             await shot(page, 'connections-review-price');
-            await card.getByText('اعتمد وجرّب الرد محليًا').click();
-            await card.getByText(/رقم الرد/).waitFor();
+            const approve = card.getByText('اعتمد المسودة');
+            const cancel = card.getByText('إلغاء الاعتماد');
+            if (!await card.evaluate((node) => getComputedStyle(node).direction === 'rtl' && node.scrollWidth <= node.clientWidth + 1)) throw new Error('Reply layout overflow');
+            await approve.press('Enter');
+            await cancel.press('Escape');
+            await approve.waitFor();
+            if (stand.trial.access.posts || await card.getByText('جرّب الرد محليًا').count()) throw new Error('Approval survived cancellation');
+            await approve.press('Space');
+            stand.trial.parents.get(parent).loseAck = true;
+            await card.getByText('جرّب الرد محليًا').press('Enter');
+            await untilServer('uncertain reply locked', comments, (rows) => rows.find((q) => q.id === id)?.replyState?.startsWith('unknown:'));
             await notify();
             await page.reload();
             await card.getByText('راجع الرد التجريبي').click();
@@ -406,12 +444,23 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             await gql(`mutation { updateListing(id: "${listing}", data: { installmentYears: 3 }) { id } }`);
             const stale = await route('/connections/page-feed', { action: 'deliver', id: pending, mapping, revision: preview.revision });
             if (!stale.message?.includes('اتغيّرت') || stand.trial.access.posts !== 1) throw new Error('Changed terms did not invalidate preview');
+            const take = page.getByTestId('page-review-' + pending).first();
+            await page.reload();
+            await take.getByText('راجع الرد التجريبي').press('Enter');
+            await take.getByText('هرد بنفسي').press('Enter');
+            await untilServer('manual takeover', comments, (rows) => rows.find((q) => q.id === pending)?.replyState === 'manual');
+            for (const [verb, state] of [['edited', 'RECHECK'], ['remove', 'REMOVED']]) {
+              await notify([{ ...value(second), verb }]);
+              const changed = (await comments()).find((q) => q.id === pending);
+              if (changed?.status !== state || changed.authorName || stand.trial.access.posts !== 1) throw new Error('Stale comment retained');
+            }
             await route('/connections/page-feed', { action: 'revoke', account: 'vivia' });
             await openToday(page);
             await page.getByTestId('trial-start-vivia').first().waitFor({ state: 'visible' });
           } finally {
             const ids = (await comments()).map((q) => q.id);
             if (ids.length) await gql(`mutation { destroyPageComments(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
+            if (duplicate) await gql(`mutation { destroyPosts(filter: { id: { eq: "${duplicate}" } }) { id } }`);
             if (post) await gql(`mutation { destroyPosts(filter: { id: { eq: "${post}" } }) { id } }`);
             if (listing) await gql(`mutation { deleteListings(filter: { id: { eq: "${listing}" } }) { id } }`);
             if (property) await gql(`mutation { deleteProperties(filter: { id: { eq: "${property}" } }) { id } }`);

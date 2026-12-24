@@ -2,15 +2,15 @@ import { randomUUID } from 'node:crypto';
 
 import { OURS, TEST, untilServer } from './api.mjs';
 
-const scopes = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
+const scopes = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement'];
 
-export const facebookProvider = (app, secret) => {
+export const facebookProvider = (app, secret, registerPage) => {
   const codes = new Map();
-  const tokens = new Set();
+  const tokens = new Map();
   const provider = {
     redirect: '',
     exchanges: 0,
-    accepts: (authorization) => tokens.has(authorization),
+    accepts: (authorization) => tokens.get(authorization)?.() === true,
     expire: () => tokens.clear(),
     handle(req, res, url, body, send) {
       if (!provider.redirect) return send(403, {});
@@ -21,14 +21,14 @@ export const facebookProvider = (app, secret) => {
             params.get('redirect_uri') !== provider.redirect || params.get('scope')?.split(',').sort().join() !== [...scopes].sort().join()) return send(400, {});
         if (req.method === 'GET') {
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' });
-          return res.end('<main dir="rtl">تجربة محلية<form method="post"><button name="choice" value="yes">موافق</button><button name="choice" value="no">رفض</button></form></main>');
+          return res.end('<main dir="rtl">تجربة محلية<form method="post"><button name="choice" value="yes">موافق</button><button name="choice" value="reply">موافق مع الرد المحلي</button><button name="choice" value="no">رفض</button></form></main>');
         }
         if (req.method !== 'POST' || req.headers.origin !== 'http://' + req.headers.host) return send(403, {});
         const target = new URL(provider.redirect);
         target.searchParams.set('state', state);
-        if (body === 'choice=yes') {
+        if (body === 'choice=yes' || body === 'choice=reply') {
           const code = randomUUID();
-          codes.set(code, provider.redirect);
+          codes.set(code, { redirect: provider.redirect, reply: body === 'choice=reply' });
           target.searchParams.set('code', code);
         } else target.searchParams.set('error', 'access_denied');
         res.writeHead(303, { Location: target.href });
@@ -37,12 +37,13 @@ export const facebookProvider = (app, secret) => {
       const form = new URLSearchParams(body);
       const code = form.get('code');
       if (req.method !== 'POST' || form.get('client_id') !== app || form.get('client_secret') !== secret ||
-          form.get('redirect_uri') !== provider.redirect || codes.get(code) !== provider.redirect) return send(400, {});
+          form.get('redirect_uri') !== provider.redirect || !form.get('application') || codes.get(code)?.redirect !== provider.redirect) return send(400, {});
+      const { reply } = codes.get(code);
       codes.delete(code);
       provider.exchanges++;
       const token = 'local-grant-' + randomUUID();
-      tokens.add('Bearer ' + token);
-      return send(200, { access_token: token, token_type: 'bearer', expires_in: 3600 });
+      tokens.set('Bearer ' + token, registerPage('Bearer ' + token, form.get('application'), reply));
+      return send(200, { access_token: token, token_type: 'bearer' });
     },
   };
   return provider;
@@ -79,8 +80,8 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
   const check = () => route('/connections/page-feed');
   const connected = (answer) => answer.pageId === pageId && ['available', 'subscribed'].includes(answer.state) &&
     answer.replyMissing.includes('pages_manage_engagement');
-  const connect = async () => {
-    const challenge = await consent('موافق');
+  const connect = async (reply = false) => {
+    const challenge = await consent(reply ? 'موافق مع الرد المحلي' : 'موافق');
     await control('pages').press('Enter');
     const option = control('page-' + pageId);
     await option.waitFor();
@@ -89,9 +90,13 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await option.press('Space');
     await shot(page, 'facebook-managed-page');
     await control('confirm').press('Enter');
-    await untilServer('saved Facebook access', check, connected);
+    const saved = await untilServer('saved Facebook access', check, reply
+      ? (answer) => answer.pageId === pageId && answer.state === 'subscribed' && !answer.replyMissing.length
+      : connected);
     await page.reload();
-    await page.getByTestId('connection-feed').getByText(/pages_manage_engagement/).waitFor();
+    if (saved.state === 'available') await page.getByTestId('connections-feed-subscribe').press('Enter');
+    await page.getByTestId('connections-feed-confirmed').waitFor();
+    if (!reply) await page.getByTestId('connection-feed').getByText(/pages_manage_engagement/).waitFor();
     if ((await api('confirm', { challenge, pageId })).done) throw new Error('Duplicate completion');
     if ((await page.locator('body').innerText()).includes('local-grant-')) throw new Error('Visible credential');
     return challenge;
@@ -146,7 +151,11 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await page.getByTestId('connections-recheck').click();
     await untilServer('revoked grant', check, { state: 'reconnect' });
     await control('start').waitFor();
-    await connect();
+    const health = async () => (await route('/connections/page-feed', { action: 'health' })).health.find((item) => item.account === 'page');
+    if (!(await health()).warning) throw new Error('Expired grant still healthy');
+    await connect(true);
+    const current = await health();
+    if (!current.managed || !current.lastAlive || current.warning) throw new Error('Missing saved reply grant after reload');
     if (provider.exchanges !== 3) throw new Error('Unexpected token exchange count');
   } finally {
     provider.redirect = '';

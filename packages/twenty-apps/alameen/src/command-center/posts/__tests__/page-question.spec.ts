@@ -37,6 +37,13 @@ describe('Today Page questions', () => {
     expect(api.readWhereIn).toHaveBeenCalledWith('posts', 'id externalPostId status channel listing { id name }', 'externalPostId', ['123_456'], expect.stringContaining('PUBLISHED'));
   });
 
+  it('shows a known author only on the original question', async () => {
+    const named = { ...question, authorName: 'سارة' };
+    const detail = async (row: object) => (await view([published], [row]).queue).items[0].detail;
+    expect(await detail(named)).toContain('سارة');
+    expect(await detail({ ...named, status: 'RECHECK' })).not.toContain('سارة');
+  });
+
   it('re-resolves reviewed mappings and invalidates a skip when the listing changes', async () => {
     const versions = [];
     for (const matches of [[], [published], [{ ...published, listing: { ...published.listing, id: 'b' } }]]) {

@@ -198,12 +198,15 @@ const Connections = () => {
                 ) : (
                   <strong data-testid="connections-feed-confirmed">فيسبوك أكّد الاشتراك</strong>
                 )}
-                <span>لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.</span>
+                {setup.mode === 'local' ? <span>التجربة محلية فقط. مفيش ردود بتتبعت لفيسبوك.</span> :
+                <span>لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.</span>}
                 {feed.replyMissing.length > 0 && (
                   <span style={{ overflowWrap: 'anywhere' }}>
                     ناقص للرد العلني: <bdi>{feed.replyMissing.join('، ')}</bdi>.
+                    {setup.mode === 'local' ? ' جرّب توصيل الصفحة تاني واختار «موافق مع الرد المحلي».' : <>
                     {feed.replyMissing.includes('MODERATE') && ' اطلب من مسؤول الصفحة صلاحية الإشراف على التعليقات.'}
                     {feed.replyMissing.includes('pages_manage_engagement') && ' فعّل صلاحية الرد للتطبيق في فيسبوك.'}
+                    </>}
                   </span>
                 )}
               </>
