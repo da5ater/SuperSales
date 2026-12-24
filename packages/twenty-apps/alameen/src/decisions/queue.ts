@@ -3,7 +3,7 @@ import { type DecisionItem, type DecisionSpec, type ModuleContract } from 'src/c
 import { byRank, score, TOP } from 'src/decisions/rank';
 
 // A person's answer to an item: skip it until it changes, or snooze it until a time. One per item key.
-export type Mark = { name: string; action: 'SKIPPED' | 'SNOOZED'; until: string | null; version: string | null };
+export type Mark = { updatedAt?: string; name: string; action: 'SKIPPED' | 'SNOOZED'; until: string | null; version: string | null };
 
 export type QueueEntry = DecisionItem & {
   key: string;
@@ -23,11 +23,16 @@ export const decisionKey = (module: Pick<ModuleContract, 'id'>, type: string, re
 export type Source = { module: Pick<ModuleContract, 'id' | 'label'>; type: string; spec: DecisionSpec; items: readonly DecisionItem[] };
 
 // A snooze hides until its time; a skip hides while the item is the version the person skipped.
-export const isHidden = (entry: Pick<QueueEntry, 'key' | 'version'>, mark: Mark | undefined, now: Date) => {
+export const isHidden = (entry: Pick<QueueEntry, 'key' | 'version' | 'latestExchangeAt'>, mark: Mark | undefined, now: Date) => {
   if (!mark) return false;
   if (isReminder(entry.key)) {
     const log = receipt(mark.version);
-    if (log?.pending || (log?.source ?? mark.version) !== entry.version) return false;
+    if (log) {
+      if (log.pending || log.source !== entry.version) return false;
+    } else {
+      if (mark.version !== entry.version.split('|')[0]) return false;
+      if (entry.latestExchangeAt && mark.updatedAt && Date.parse(entry.latestExchangeAt) > Date.parse(mark.updatedAt)) return false;
+    }
     if (mark.action === 'SKIPPED') return true;
   }
   if (mark.action === 'SNOOZED') return mark.until !== null && new Date(mark.until).getTime() > now.getTime();

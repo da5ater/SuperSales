@@ -75,10 +75,10 @@ const Row = ({ jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, r
       <span style={styles.chip}>{entry.label}</span>
       <div style={styles.main}>
         <bdi style={{ overflowWrap: 'anywhere' }}>{entry.line}</bdi>
-        {entry.module === 'vivia' && entry.type === 'listing.notReady' ? (
+        {entry.module === 'vivia' && (entry.type === 'listing.notReady' || entry.type === 'listing.question') ? (
           <button type="button" style={{ ...styles.button, textAlign: 'right' }} disabled={busy || editing}
             data-testid={`decision-repair-${entry.recordId}`} onClick={() => setRepairing((open) => !open)}>
-            {repairing ? 'اقفل المراجعة' : <><span>راجع الناقص</span> · {entry.detail}</>}
+            {repairing ? 'اقفل المراجعة' : <><span>{entry.type === 'listing.question' ? 'راجع السؤال' : 'راجع الناقص'}</span> · {entry.detail}</>}
           </button>
         ) : entry.detail ? <span style={{ ...styles.muted, overflowWrap: 'anywhere' }}><bdi>{entry.detail}</bdi></span> : null}
       </div>
@@ -88,7 +88,7 @@ const Row = ({ jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, r
       </div>
       {entry.responseLine && <div style={{ ...styles.muted, flexBasis: '100%' }}>{entry.responseLine}</div>}
       {jobs.map((job) => <RunException key={job.lastRunId ?? job.key} job={job} refresh={refreshHealth} />)}
-      <div style={styles.actions}>
+      <div data-testid="task-actions" style={styles.actions}>
         {entry.commentUrl ? <a href={entry.commentUrl} target="_blank" rel="noopener noreferrer">افتح التعليق ↗</a> : null}
         {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy || editing} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
         {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
@@ -112,7 +112,7 @@ const Row = ({ jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, r
       </div>
       {busy && <span role="status" style={styles.muted}>بنفّذ طلبك…</span>}
       {entry.commentUrl && entry.trialReply && <PageReview key={entry.version} id={entry.recordId} mapping={entry.trialReply} />}
-      {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh}
+      {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.open.id} refresh={refresh}
         onEditing={lock} onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>
   );
@@ -173,7 +173,7 @@ const Decisions = () => {
     };
     const stop = listenToObject({
       url: apiUrl() + '/metadata', authorization: accessToken, refresh: refreshAccessToken,
-      objectNames: ['call', 'decisionMark'], onEvent: refresh, onConnected: () => {},
+      objectNames: ['call', 'decisionMark', 'listingQuestion'], onEvent: refresh, onConnected: () => {},
     });
     return () => { stop(); clearTimeout(timer); };
   }, [load]);
@@ -247,7 +247,7 @@ const Decisions = () => {
             <strong style={{ color: '#334155', fontSize: 14 }}>{lane.title} · {lane.items.length}</strong>
             {!lane.items.length && <span style={styles.muted}>{dueOnly ? 'مفيش حاجة مطابقة للفلتر' : 'مفيش شغل مفتوح هنا'}</span>}
             {lane.items.map((entry) => (
-              <Row key={entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn}
+              <Row key={isReminder(entry.key) ? entry.key + ':' + entry.version : entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn}
                 editLock={editLock} jobs={health.jobs.filter((job) => affects(job, entry.type))} refreshHealth={health.refresh} />
             ))}
           </div>)}

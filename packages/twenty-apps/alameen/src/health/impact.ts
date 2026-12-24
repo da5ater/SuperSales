@@ -2,7 +2,7 @@ import type { JobHealth } from 'src/health/health';
 
 const guidance: Record<string, [string, string[]]> = {
   leadLifecycle: ['ممكن تذكيرات العملاء تكون ناقصة. راجع آخر تواصل ومواعيد المتابعة يدويًا', ['followUp.due', 'lead.nudge', 'lead.escalation', 'lead.close']],
-  listingFreshness: ['تأكيدات الملاك ممكن تكون قديمة. راجع المالك قبل العرض', ['call.due']],
+  listingFreshness: ['تأكيدات الملاك ممكن تكون قديمة. راجع المالك قبل العرض', ['call.due', 'call.escalation']],
   listingReadiness: ['قائمة الناقص ممكن تكون قديمة. افتح العرض واختار راجع تاني', ['listing.notReady']],
   mediaFile: ['ممكن الصور متكونش اتحفظت. راجع ملفات العرض', ['listing.notReady']],
   backup: ['آخر تغييرات ممكن تكون من غير نسخة. اطلب من المسؤول يراجع النسخ الاحتياطي', []],

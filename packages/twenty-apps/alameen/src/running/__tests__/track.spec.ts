@@ -36,6 +36,17 @@ describe('tracked runs', () => {
   beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-13T10:00:00Z') }));
   afterEach(() => vi.useRealTimers());
 
+  it('retains the last success when the next execution replaces the same row and fails', async () => {
+    const { api, state } = fakeApi();
+    await runTracked(api, job, null, async () => true);
+    const success = state.row!.finishedAt;
+    const execution = state.row!.runId;
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(runTracked(api, job, null, async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+    expect(state.row!.runId).not.toBe(execution);
+    expect(state.row).toMatchObject({ status: 'FAILED', lastSuccessAt: success });
+  });
+
   it('starts RUNNING, beats while it runs and ends DONE with its last step', async () => {
     const { api, state } = fakeApi();
     const done = runTracked(api, job, null, async (run) => {

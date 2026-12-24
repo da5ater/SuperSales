@@ -635,31 +635,23 @@ describe('pulse audience', () => {
 
   type Grid = { row: number; column: number; rowSpan: number; columnSpan: number };
   // The manifest types a widget's gridPosition as { row } only; the layout file sets all four.
-  const todayWidgets = () =>
-    (manifest.pageLayouts ?? [])
-      .find((layout) => layout.name === 'اليوم')!
-      .tabs!.flatMap((tab) => tab.widgets ?? [])
-      .map((widget) => ({ title: widget.title, gridPosition: widget.gridPosition as Grid }));
+  const todayWidgets = (name: string) =>
+    (manifest.pageLayouts ?? []).find((layout) => layout.name === 'اليوم')!.tabs!
+      .find((tab) => tab.title === name)!.widgets!
+      .map((widget) => ({ title: widget.title, gridPosition: widget.gridPosition as Grid }))
+      .sort((a, b) => a.gridPosition.row - b.gridPosition.row || a.gridPosition.column - b.gridPosition.column);
 
-  it('leads اليوم with upcoming viewings and decisions before activity and diagnostics', () => {
-    const order = [...todayWidgets()]
-      .sort((a, b) => a.gridPosition.row - b.gridPosition.row || a.gridPosition.column - b.gridPosition.column)
-      .map((w) => w.title);
-
-    expect(order).toEqual(['المعاينات الجاية', 'القرارات', 'مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'حصة النهارده', 'جديد', 'شغال دلوقتي', 'صحة الأقسام', 'الصفقات الشغالة', 'النبض']);
+  it('keeps appointments and decisions above quota and moves every supporting widget to Agent work', () => {
+    expect(todayWidgets('اليوم').map((w) => w.title)).toEqual(['المعاينات الجاية', 'القرارات', 'حصة النهارده']);
+    expect(todayWidgets('شغل المساعد').map((w) => w.title)).toEqual(['مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا', 'جديد', 'شغال دلوقتي', 'صحة الأقسام', 'الصفقات الشغالة', 'النبض']);
+    expect(todayWidgets('اليوم')[1].gridPosition.columnSpan).toBe(12);
   });
 
-  // B16: the two lists share القرارات's rows in the columns it leaves, and no two widgets overlap.
-  it('sets مكالمات النهارده and عروض ناقصها حاجة لفيفيا beside القرارات without overlapping it', () => {
-    const widgets = todayWidgets();
-    const at = (title: string) => widgets.find((w) => w.title === title)!.gridPosition;
-    const decisions = at('القرارات');
-    for (const title of ['مكالمات النهارده', 'عروض ناقصها حاجة لفيفيا']) {
-      const side = at(title);
-      expect(side.column, title).toBe(decisions.column + decisions.columnSpan);
-      expect(side.column + side.columnSpan, title).toBeLessThanOrEqual(12);
-      expect(side.row, title).toBeGreaterThanOrEqual(decisions.row);
-      expect(side.row + side.rowSpan, title).toBeLessThanOrEqual(decisions.row + decisions.rowSpan);
+  it.each(['اليوم', 'شغل المساعد'])('keeps every widget within its grid without overlap on %s', (name) => {
+    const widgets = todayWidgets(name);
+    for (const { gridPosition: g } of widgets) {
+      expect(g.column).toBeGreaterThanOrEqual(0);
+      expect(g.column + g.columnSpan).toBeLessThanOrEqual(12);
     }
     const cells = new Set<string>();
     for (const { title, gridPosition: g } of widgets)

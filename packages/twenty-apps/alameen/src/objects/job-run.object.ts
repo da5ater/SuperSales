@@ -44,6 +44,7 @@ export default defineObject({
     integer(F.progress, 'progress', 'خلص كام في المية', 'IconPercentage', 'خلصت كام في المية. مثال: ٦٠'),
     nullable(F.startedAt, 'startedAt', FieldType.DATE_TIME, 'بدأ امتى', 'IconPlayerPlay', 'الشغلانة بدأت امتى. مثال: ١٥ ديسمبر ٢:٠٠ ص'),
     nullable(F.heartbeatAt, 'heartbeatAt', FieldType.DATE_TIME, 'آخر نبضة', 'IconHeartbeat', 'آخر مرة الشغلانة قالت إنها لسه شغالة. مثال: ١٥ ديسمبر ٢:٠٥ ص'),
+    nullable(F.lastSuccessAt, 'lastSuccessAt', FieldType.DATE_TIME, 'آخر نجاح', 'IconCircleCheck', 'آخر مرة الشغلانة خلصت بنجاح حتى لو التشغيل الحالي فشل. مثال: ١٥ ديسمبر ٢:١٠ ص'),
     nullable(F.finishedAt, 'finishedAt', FieldType.DATE_TIME, 'خلص امتى', 'IconFlag', 'الشغلانة خلصت امتى. مثال: ١٥ ديسمبر ٢:١٠ ص'),
     nullable(F.stopRequestedAt, 'stopRequestedAt', FieldType.DATE_TIME, 'اتطلب يقف امتى', 'IconPlayerStop', 'اتطلب منها توقف امتى. مثال: ١٥ ديسمبر ٢:٠٧ ص'),
     nullable(F.stopRequestedBy, 'stopRequestedBy', FieldType.TEXT, 'مين طلب يقف', 'IconUser', 'مين طلب إيقافها. مثال: محمد'),

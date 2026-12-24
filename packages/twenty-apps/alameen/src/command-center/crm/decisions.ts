@@ -9,7 +9,7 @@ import { approveLeadReminder, logContact, readBookings, readLeadReminders } from
 import { readContacts, responseEvidence, type ResponsePerson } from 'src/command-center/crm/response';
 import { readViewingsToBook } from 'src/command-center/crm/viewing-decisions';
 import { isolate } from 'src/command-center/emit';
-import { CALL, LISTING, MATCH, PERSON, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
+import { CALL, LISTING, LISTING_QUESTION, MATCH, PERSON, PERSON_B6C, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { amount, isPermissionDenied, type Money } from 'src/jobs/api';
 import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'src/jobs/freshness';
 import { FOREIGN, sightingTotal } from 'src/jobs/match';
@@ -19,6 +19,11 @@ import { STANDARD } from 'src/make-it-ours/state';
 import { dayLabel, visitKey, type VisitPhoto } from 'src/trust/badge';
 
 const PERSON_OBJECT = STANDARD.person.object;
+const responseFields = [
+  ...[PERSON_B6C.firstMessageAt, PERSON_B6C.bookedAt, PERSON.followUpAt].map((field) => ({ object: PERSON_OBJECT, field })),
+  ...[CALL.field.person, CALL.field.calledAt, CALL.field.outcome].map((field) => ({ object: CALL.object, field })),
+  ...[LISTING_QUESTION.field.askedAt, LISTING_QUESTION.field.askedBy].map((field) => ({ object: LISTING_QUESTION.object, field })),
+];
 const TASK_OBJECT = STANDARD.task.object;
 const ASKING_PRICE = { object: LISTING.object, field: LISTING.field.askingPrice };
 
@@ -404,7 +409,7 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     urgency: 2,
     access: {
       objects: [PERSON_OBJECT, WISH.object, CALL.object],
-      fields: [],
+      fields: responseFields,
       money: [{ object: PERSON_OBJECT, field: PERSON.priceWanted }, { object: WISH.object, field: WISH.field.budgetMax }],
     },
     read: readFollowUps,
@@ -421,14 +426,14 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   'lead.nudge': {
     label: 'عميل ساكت',
     urgency: 2,
-    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: [], money: [] },
+    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: responseFields, money: [] },
     read: (api, now) => readLeadReminders(api, now, 'nudge'),
     approve: { label: 'كلمته', run: approveLeadReminder('nudge') },
   },
   'lead.escalation': {
     label: 'لسه ساكت',
     urgency: 3,
-    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: [], money: [] },
+    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: responseFields, money: [] },
     read: (api, now) => readLeadReminders(api, now, 'escalation'),
     approve: { label: 'كلمته', run: approveLeadReminder('escalation') },
   },

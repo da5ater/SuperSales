@@ -53,7 +53,7 @@ async function openReview(t, replies, expand = true) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
-    listenToObject: () => () => {}, apiUrl: () => '',
+    listenToObject: ({ objectNames, onEvent }) => { if (objectNames.includes('call')) window.onCall = onEvent; return () => {}; }, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
@@ -350,4 +350,25 @@ test('a matching value on another property never confirms the lost save', async 
   assert.doesNotMatch(document.body.textContent, /القيمة موجودة/);
   assert.equal(button('حفظ'), undefined);
   assert.deepEqual(calls.slice(1).map(([, body]) => body.action), ['read', 'save', 'read']);
+});
+
+test('a new reply closes the old snooze choices and both views show the same reminder', async (t) => {
+  const reminder = version => ({ total: 1, items: [{ ...queue('متابعة').items[0], key: 'crm.followUp.due.one', version, module: 'crm',
+    open: { subject: 'person', id: 'one' }, type: 'followUp.due', responseLine: version, dueAt: '2026-01-01T00:00:00Z' }] });
+  const { act, click, document, window, calls, button } = await openReview(t, [reminder('before'), reminder('after')], false);
+  const row = '[data-testid="decision-crm.followUp.due.one"]';
+  assert.equal(document.querySelectorAll('[data-testid="today-board"] ' + row).length, 1);
+  await click('قائمة بالأولوية');
+  assert.equal(document.querySelectorAll('[data-testid="today-list"] ' + row).length, 1);
+  await click('أجّل');
+  assert.equal(button('ساعة'), undefined);
+  await click('مستني رد العميل');
+  assert.ok(button('ساعة'));
+  await act(async () => {
+    window.onCall();
+    await new Promise(resolve => setTimeout(resolve, 1300));
+  });
+  assert.match(document.querySelector(row).textContent, /after/);
+  assert.equal(button('ساعة'), undefined);
+  assert.deepEqual(calls.map(([path]) => path), ['/decisions', '/decisions']);
 });

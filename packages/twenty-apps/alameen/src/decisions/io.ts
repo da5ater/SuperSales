@@ -1,17 +1,16 @@
 import { correction, isReminder, reasons, receipt, type Receipt } from 'src/decisions/reminders';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
-import { WITH_DELETED } from 'src/jobs/api';
 import { type Api, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
 import { mayApprove, maySeeItem, maySeeType } from 'src/decisions/gate';
 import { isHidden, type Mark, parseKey, type Queue, buildQueue, type Source } from 'src/decisions/queue';
 import { DECISION_MARK, uid } from 'src/ids';
-import { isPermissionDenied } from 'src/jobs/api';
+import { isPermissionDenied, WITH_DELETED } from 'src/jobs/api';
 import { type ViewerAccess } from 'src/roles/viewer';
 
 // The decisions queue's I/O: read every module's items and the marks on them, and write an answer. The rules
 // (merge, hide, rank) are pure, in queue.ts and rank.ts.
 
-const MARK_FIELDS = 'id name action until version';
+const MARK_FIELDS = 'id name action until version updatedAt';
 const DUPLICATE = 'A duplicate entry was detected';
 
 // The read runs with the caller's role: a type whose declared access missed something the role can't read is
@@ -52,6 +51,9 @@ export const readQueue = async (api: Api, modules: readonly ModuleContract[], vi
   const specOf = new Map(sources.map(({ module, type, spec }) => [`${module.id}.${type}`, spec]));
   const items = queue.items.map((entry) => {
     const spec = specOf.get(`${entry.module}.${entry.type}`);
+    if (isReminder(entry.key) && entry.open.subject !== 'person') {
+      return { ...entry, approveLabel: null, detail: 'راجع ربط المهمة بعميل واحد قبل تسجيل مكالمة' };
+    }
     return spec && mayApprove(viewer, spec, entry) ? entry : { ...entry, approveLabel: null };
   });
   return { ...queue, items };
@@ -81,12 +83,12 @@ type StoredMark = Mark & { updatedAt: string; deletedAt: string | null };
 
 // Claim before recording contact. The route timeout is 30 seconds. A lost
 // response can be retried after the claim expires with the same Call id.
-const claimReminder = async (api: Api, key: string, answer: Answer, now: Date): Promise<Outcome> => {
+const claimReminder = async (api: Api, key: string, answer: Answer, now: Date, latestExchangeAt?: string): Promise<Outcome> => {
   const id = uid(`decisionMark.${key}`);
-  const [old] = await api.readWhereIn<StoredMark>('decisionMarks', MARK_FIELDS + ' updatedAt deletedAt', 'id', [id], WITH_DELETED);
+  const [old] = await api.readWhereIn<StoredMark>('decisionMarks', MARK_FIELDS + ' deletedAt', 'id', [id], WITH_DELETED);
   const prior = receipt(old?.version);
   const conflict = { ok: false, reason: 'حد سبقك في التذكير ده. راجع آخر تحديث قبل ما تحاول تاني' } as const;
-  if (old && !old.deletedAt && (isHidden({ key, version: answer.version }, old, now)
+  if (old && !old.deletedAt && (isHidden({ key, version: answer.version, latestExchangeAt }, old, now)
     || (prior?.pending && now.getTime() - Date.parse(prior.at) < 45_000))) return conflict;
   const snooze = answer.action === 'snooze';
   if (snooze && (!reasons.some((reason) => answer.reason === reason) || !(Date.parse(answer.until) > now.getTime())))
@@ -128,9 +130,9 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
   if (answer.action === 'approve') {
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
     if (!mayApprove(viewer, found.spec, item)) return { ok: false, reason: 'مش مسموحلك توافق على القرار ده' };
-    if (isReminder(key)) {
-      if (!viewer.canUpdate(DECISION_MARK.object)) return UNKNOWN_KEY;
-      const claim = await claimReminder(api, key, answer, now);
+    if (isReminder(key) && item.open.subject !== 'person') return { ok: false, reason: 'راجع ربط المهمة بعميل واحد' };
+    if (isReminder(key) && viewer.canUpdate(DECISION_MARK.object)) {
+      const claim = await claimReminder(api, key, answer, now, item.latestExchangeAt);
       if (!claim.ok) return claim;
     }
     const approved = await found.spec.approve.run(api, found.recordId, now, item);
@@ -142,7 +144,7 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
   // put off too, or a seat could hide it from him.
   const mayPutOff = viewer.canUpdate(DECISION_MARK.object) && (!found.spec.approve?.fields?.length || mayApprove(viewer, found.spec, item));
   if (!mayPutOff) return { ok: false, reason: 'مش مسموحلك تأجل أو تتخطى القرار ده' };
-  if (isReminder(key)) return claimReminder(api, key, answer, now);
+  if (isReminder(key)) return claimReminder(api, key, answer, now, item.latestExchangeAt);
   if (answer.action === 'correct') return UNKNOWN_KEY;
   if (answer.action === 'skip') {
     return (await writeMark(api, key, { action: 'SKIPPED', until: null, version: item.version })) ? { ok: true } : NOT_SAVED;

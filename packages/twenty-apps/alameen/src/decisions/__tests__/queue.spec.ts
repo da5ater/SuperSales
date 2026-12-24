@@ -161,3 +161,11 @@ it('wakes a deferred reminder on a new exchange but keeps unrelated snoozes unti
   expect(buyerDecisions([due], [mark], NOW, 'a', new Set(), new Set())[0].reason).toContain('ظاهر');
   expect(isHidden({ key: 'vivia.listing.notReady.a', version: 'changed' }, mark, NOW)).toBe(true);
 });
+
+it('preserves old lead marks on upgrade until an exchange after the mark', () => {
+  const key = 'crm.lead.nudge.task';
+  const mark: Mark = { name: key, updatedAt: daysAgo(1), version: 'created', action: 'SNOOZED', until: inHours(1) };
+  const entry = { key, version: 'created|updated|person|history' };
+  expect(isHidden({ ...entry, latestExchangeAt: daysAgo(2) }, mark, NOW)).toBe(true);
+  expect(isHidden({ ...entry, latestExchangeAt: NOW.toISOString() }, mark, NOW)).toBe(false);
+});

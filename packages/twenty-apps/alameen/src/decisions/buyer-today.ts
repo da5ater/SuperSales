@@ -1,3 +1,4 @@
+import { correction, receipt } from 'src/decisions/reminders';
 import { type Api } from 'src/command-center/contract';
 import { MODULES } from 'src/command-center/registry';
 import { maySeeType } from 'src/decisions/gate';
@@ -40,7 +41,8 @@ export const buyerDecisions = (sources: Source[], marks: Mark[], now: Date, id: 
     if (seen.has(key)) return [];
     seen.add(key);
     const mark = marks.find((m) => m.name === key);
-    if (mark && isHidden({ key, version: item.version }, mark, now)) {
+    if (mark && isHidden({ key, version: item.version, latestExchangeAt: item.latestExchangeAt }, mark, now)) {
+      if (receipt(mark.version)?.note === correction) return [{ label: spec.label, reason: correction, until: null }];
       return [{ label: spec.label, reason: mark.action === 'SNOOZED' ? 'متأجل لحد' : 'اتخطّيته لحد ما يتغيّر', until: mark.action === 'SNOOZED' ? mark.until : null }];
     }
     const visible = queue.items.some((entry) => entry.key === key);

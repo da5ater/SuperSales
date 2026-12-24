@@ -185,7 +185,7 @@ export const runTracked = async <R>(
   // beating and shows dead, which is what it is to the lane.
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([
-    update('end the run', { status, finishedAt: now, heartbeatAt: now, ...shown, error }).then(() => false),
+    update('end the run', { status, finishedAt: now, heartbeatAt: now, ...(status === 'DONE' ? { lastSuccessAt: now } : {}), ...shown, error }).then(() => false),
     new Promise<true>((resolve) => {
       timeout = setTimeout(() => resolve(true), END_WRITE_TIMEOUT_MS);
     }),

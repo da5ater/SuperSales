@@ -2,7 +2,7 @@
 // stored checklist (viviaReady, viviaMissing, kept current by the readiness triggers), never Vivia's events.
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
 import { about, toPrice } from 'src/command-center/crm/labels';
-import { LISTING } from 'src/ids';
+import { LISTING, LISTING_QUESTION as QUESTION } from 'src/ids';
 import { type Money } from 'src/jobs/api';
 import { progressText } from 'src/vivia/checklist';
 import { READINESS_ITEMS } from 'src/vivia/readiness';
@@ -11,7 +11,37 @@ const LABEL: Record<string, string> = Object.fromEntries(READINESS_ITEMS);
 
 type NotReadyListing = { id: string; name: string | null; askingPrice: Money; listedAt: string | null; viviaProgress: number | null; viviaMissing: string[] | null; viviaCheckedAt: string | null };
 
-export const VIVIA_DECISIONS: Record<'listing.notReady', DecisionSpec> = {
+export const VIVIA_DECISIONS: Record<'listing.notReady' | 'listing.question', DecisionSpec> = {
+  'listing.question': {
+    label: 'سؤال مستني إجابة',
+    urgency: 2,
+    access: {
+      objects: [LISTING.object, QUESTION.object],
+      fields: [
+        ...[QUESTION.field.question, QUESTION.field.listing, QUESTION.field.answer, QUESTION.field.askedAt]
+          .map((field) => ({ object: QUESTION.object, field })),
+        ...[LISTING.field.name, LISTING.field.status].map((field) => ({ object: LISTING.object, field })),
+      ],
+      money: [],
+    },
+    approve: null,
+    read: async (api) => {
+      // Project the topic only. Conversation text and buyer identity stay behind
+      // the checklist's separate review and completed-visit permission checks.
+      const rows = await api.readAll<{ id: string; updatedAt: string; askedAt: string; question: string | null; answer: string | null;
+        listing: { id: string; status: string; name: string | null } | null }>(
+        'listingQuestions', 'id updatedAt askedAt question answer listing { id status name }',
+        '{ or: [{ answer: { is: NULL } }, { answer: { eq: "" } }] }',
+      );
+      return rows.flatMap((row): DecisionItem[] => !row.listing || !['AVAILABLE', 'UNCONFIRMED'].includes(row.listing.status)
+        || !row.question?.trim() || row.answer?.trim() ? [] : [{
+        recordId: row.id, version: row.updatedAt, dueAt: row.askedAt,
+        line: about('سؤال عن عرض', row.listing.name ?? ''),
+        detail: row.question, money: { amount: null, currency: null },
+        open: { subject: 'listing', id: row.listing.id },
+      }]);
+    },
+  },
   'listing.notReady': {
     label: 'عرض مش جاهز لفيفيا',
     urgency: 1,

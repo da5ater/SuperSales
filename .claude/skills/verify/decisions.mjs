@@ -154,7 +154,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // The extra action opens a checklist. Only a successful readiness check can close this decision.
         const review = decisionRow(page, probes.notReady).getByRole('button', { name: /راجع الناقص/ });
         await review.waitFor({ state: 'visible' });
-        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
+        if ((await decisionRow(page, probes.notReady).getByRole('button').and(page.locator('button:not([data-testid^="today-run-"])')).count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
         await review.click();
         const panel = decisionRow(page, probes.notReady);
         await panel.getByRole('button', { name: 'راجع تاني' }).click();
@@ -272,6 +272,31 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openToday(page);
         await expectDecision(page, key, 'the match back in القرارات once its snooze passed');
         await shot(page, 'decisions-snooze');
+
+        const reminder = probes.keys.followUp;
+        const [before] = await probeQueue([reminder]);
+        await rowButton(page, reminder, 'أجّل').click();
+        await rowButton(page, reminder, 'مستني رد العميل').click();
+        await rowButton(page, reminder, 'ساعة').click();
+        await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
+        await openToday(page);
+        await expectNoDecision(page, reminder, 'deferred follow-up', queueKeys);
+        await page.getByRole('button', { name: 'سجل التذكيرات' }).click();
+        await page.getByText(/مستني رد العميل/).first().waitFor();
+        const stale = await route('/decisions/act', { key: reminder, version: before.version, action: 'approve' }, 'dad');
+        if (stale.ok || (await callsOf(probes.seller)).length) throw new Error('another operator overrode the snooze');
+        await gql(`mutation { createCall(data: { name: "رد تجربة ${run}", personId: "${probes.seller}", calledAt: "${new Date(Date.now() - 60000).toISOString()}", channel: PHONE, outcome: INTERESTED }) { id } }`);
+        await expectDecision(page, reminder, 'a recorded reply wakes the reminder live');
+        const [fresh] = await probeQueue([reminder]);
+        if (fresh.version === before.version) throw new Error('new exchange did not change the revision');
+        await rowButton(page, reminder, 'التذكير ده غلط · من غير تسجيل مكالمة').click();
+        await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
+        await openToday(page);
+        await expectNoDecision(page, reminder, 'corrected reminder', queueKeys);
+        if ((await markOf(reminder)).length !== 1 || (await callsOf(probes.seller)).length !== 1)
+          throw new Error('correcting the reminder duplicated the mark or logged a contact');
+        const kept = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt sellerStage } }`)).person;
+        if (kept.sellerStage !== 'CALL' || kept.followUpAt !== before.dueAt) throw new Error('correction changed the lead');
       },
     },
     {
@@ -380,7 +405,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (again.ok !== false) throw new Error(`a second كلمته answered ${JSON.stringify(again)}`);
         // Two approves at once on the escalation: one Call, from the task's own id.
         const [escalation] = await probeQueue([keys.escalation]);
-        await Promise.all([1, 2].map(() => route('/decisions/act', { key: keys.escalation, action: 'approve', version: escalation.version })));
+        const attempts = await Promise.all(['verify', 'dad'].map((account) =>
+          route('/decisions/act', { key: keys.escalation, action: 'approve', version: escalation.version }, account)));
+        if (attempts.filter((answer) => answer.ok).length !== 1) throw new Error('expected one winning operator: ' + JSON.stringify(attempts));
         const logged = await callsOf(lead);
         if (logged.length !== 2 || logged.some((c) => c.name !== 'متابعة من اليوم' || c.outcome !== null)) {
           throw new Error(`كلمته on two reminders (one clicked twice at once) logged ${JSON.stringify(logged)}, expected two calls`);

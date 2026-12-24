@@ -9,7 +9,7 @@ export type ResponsePerson = {
   followUpAt?: string | null;
 };
 
-type Contact = { id: string; personId: string; calledAt: string; outcome: string | null };
+type Contact = { id: string; personId: string; inbound?: boolean; calledAt: string; outcome: string | null };
 const meaningful = new Set(['CALL_BACK', 'INTERESTED', 'NOT_INTERESTED', 'BOOKED']);
 
 export const readContacts = async (api: Api, people: string[]) => {
@@ -19,6 +19,14 @@ export const readContacts = async (api: Api, people: string[]) => {
     const list = contacts.get(row.personId) ?? [];
     list.push(row);
     contacts.set(row.personId, list);
+  }
+  const questions = await api.readWhereIn<{ id: string; askedById: string; askedAt: string }>(
+    'listingQuestions', 'id askedById askedAt', 'askedById', people,
+  );
+  for (const question of questions) {
+    const list = contacts.get(question.askedById) ?? [];
+    list.push({ id: question.id, personId: question.askedById, inbound: true, calledAt: question.askedAt, outcome: null });
+    contacts.set(question.askedById, list);
   }
   return contacts;
 };
@@ -38,11 +46,13 @@ export const responseEvidence = (person: ResponsePerson, calls: Contact[], now: 
   const elapsed = incoming === null ? null : (first ? Date.parse(first.calledAt) : now.getTime()) - incoming;
   const attempt = history.find((call) => (!first || Date.parse(call.calledAt) < Date.parse(first.calledAt))
     && (call.outcome === 'NO_ANSWER' || call.outcome === 'WRONG_NUMBER'));
-  const revision = incoming !== null || exchanges.length
-    ? '|' + uid(JSON.stringify([person.firstMessageAt, exchanges.map(({ id, calledAt, outcome }) => [id, calledAt, outcome])]))
+  const activity = history.filter((call) => call.inbound || meaningful.has(call.outcome ?? ''));
+  const revision = incoming !== null || activity.length
+    ? '|' + uid(JSON.stringify([person.firstMessageAt, activity.map(({ id, calledAt, outcome }) => [id, calledAt, outcome])]))
     : '';
   const responseLine = [
     'الوارد ' + timestamp(person.firstMessageAt),
+    activity[activity.length - 1]?.inbound ? 'آخر سؤال وارد ' + timestamp(activity[activity.length - 1].calledAt) : null,
     'أول رد مؤكد ' + timestamp(first?.calledAt),
     elapsed !== null && elapsed >= 0 && (first || elapsed > REPLY_PROMISE_MINUTES * 60000)
       ? (first ? 'مدة الرد ' : 'من غير رد مؤكد بقاله ') + Math.round(elapsed / 60000) + ' دقيقة' : null,
@@ -52,5 +62,5 @@ export const responseEvidence = (person: ResponsePerson, calls: Contact[], now: 
     'المتابعة الجاية ' + timestamp(person.followUpAt),
     exchanges.length ? 'راجع آخر تواصل قبل ما تتصل' : 'راجع بيانات العميل واتصل بيه',
   ].filter(Boolean).join(' · ');
-  return { version: version + revision, responseLine };
+  return { version: version + revision, responseLine, latestExchangeAt: activity[activity.length - 1]?.calledAt ?? person.firstMessageAt ?? undefined };
 };

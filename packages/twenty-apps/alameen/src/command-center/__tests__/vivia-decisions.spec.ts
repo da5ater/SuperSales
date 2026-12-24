@@ -40,3 +40,11 @@ describe('two real modules in one queue', () => {
     expect(items[1].approveLabel).toBeNull();
   });
 });
+
+it('keeps two question records on one listing separate when one is answered', async () => {
+  const topic = { id: 'q1', question: 'الدور؟', listing: { id: 'l1', name: 'شقة', status: 'AVAILABLE' }, updatedAt: NOW.toISOString() };
+  const other = { ...topic, id: 'q2', question: 'عدد الأوض؟' };
+  const spec = VIVIA_DECISIONS['listing.question'];
+  expect((await spec.read(apiOf([topic, other]), NOW)).map((item) => item.recordId)).toEqual(['q1', 'q2']);
+  expect(await spec.read(apiOf([{ ...topic, answer: 'الأول' }, other]), NOW)).toMatchObject([{ recordId: 'q2', open: { id: 'l1' } }]);
+});

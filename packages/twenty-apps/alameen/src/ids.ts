@@ -739,6 +739,7 @@ export const JOB_RUN = objectIds('jobRun', [
   'startedAt',
   'heartbeatAt',
   'finishedAt',
+  'lastSuccessAt',
   'stopRequestedAt',
   'stopRequestedBy',
   'error',
