@@ -31,3 +31,4 @@
 2026-12-24T01:44:05Z	ap11-market-history	ci	end	ready307	laptop	codex	gpt-6.3-astra	pass head=8a8b48ddbb09528a54dcd9395c800ba810b895ac promotion checks clean and threads clear
 2026-12-24T01:44:13Z	ap11-market-history	merge	point		laptop	codex	gpt-6.3-astra	pr=307 head=8a8b48ddbb09528a54dcd9395c800ba810b895ac
 2026-12-24T01:44:17Z	ap11-market-history	catchup	start	ledger307	laptop	codex	gpt-6.3-astra	
+2026-12-24T01:44:26Z	ap11-market-history	catchup	end	ledger307	laptop	codex	gpt-6.3-astra	PR 307 flat-price-range
