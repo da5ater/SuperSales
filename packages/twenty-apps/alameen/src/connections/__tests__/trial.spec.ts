@@ -202,6 +202,27 @@ describe('local Page trial', () => {
     expect((await run()).receipt).toBe(reply.id);
     expect(stand.trial.access.posts).toBe(1);
   });
+  it('explains each parent hold during preview and delivery without sending', async () => {
+    const { run, issue, stand, row } = await fixture('reply');
+    const { revision } = await run();
+    expect(revision).toBeTruthy();
+    const original = { ...row };
+    for (const [change, reason] of [
+      [{ paused: true }, 'متوقف مؤقتًا'],
+      [{ takeover: true }, 'يدويًا'],
+      [{ optedOut: true }, 'طلب عدم الرد'],
+      [{ can_comment: false }, 'الردود مقفولة'],
+      [{ message: 'سؤال مختلف' }, 'التعليق اتغيّر'],
+      [{ post: { id: 'other' } }, 'التعليق اتغيّر'],
+      [{ paused: undefined }, 'تعذّر التأكد'],
+    ] as const) {
+      Object.assign(row, original, change);
+      for (const result of [await run(), await issue(revision)]) {
+        expect(result).toEqual({ message: expect.stringContaining(reason) });
+      }
+    }
+    expect(stand.trial.access.posts).toBe(0);
+  });
   it.each([undefined, 'reply'])('stops on changed terms, ambiguity, missing access, a manual reply and takeover (%s)', async (consent) => {
     const { run, issue, stand, row, post, posts, control, env } = await fixture(consent);
     const { revision } = await run();
