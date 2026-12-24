@@ -5,3 +5,4 @@
 2026-12-24T17:52:56Z	orchestrate-cloud-1.1-02	machine	point	calculator-access	laptop	codex		cloud owner dispatched, draft only
 2026-12-24T17:52:59Z	orchestrate-cloud-1.1-02	incident	point	preflight-yarn	laptop	codex		Install failed in runtime dependency resolution. Passed after VM Yarn proxy and registry configuration.
 2026-12-24T17:54:29Z	orchestrate-cloud-1.1-02	machine	point	page-connect	laptop	codex		02 Page connection owner dispatched. Dedicated VM and draft only.
+2026-12-24T19:22:36Z	orchestrate-cloud-1.1-02	machine	point	comment-review	laptop	codex		Cloud owner started after the Page member cleared staging. Uses the exact staged revision and no external delivery.
