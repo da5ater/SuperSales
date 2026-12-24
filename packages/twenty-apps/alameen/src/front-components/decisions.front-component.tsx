@@ -48,6 +48,7 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
   refresh: () => void;
   onEdit: (entry: QueueEntry) => void;
 }) => {
+  const [editing, setEditing] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [snoozing, setSnoozing] = useState(false);
   const money = moneyText(entry.money);
@@ -60,7 +61,7 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
       <div style={styles.main}>
         <bdi style={{ overflowWrap: 'anywhere' }}>{entry.line}</bdi>
         {entry.module === 'vivia' && entry.type === 'listing.notReady' ? (
-          <button type="button" style={{ ...styles.button, textAlign: 'right' }} disabled={busy}
+          <button type="button" style={{ ...styles.button, textAlign: 'right' }} disabled={busy || editing}
             data-testid={`decision-repair-${entry.recordId}`} onClick={() => setRepairing((open) => !open)}>
             {repairing ? 'اقفل المراجعة' : <><span>راجع الناقص</span> · {entry.detail}</>}
           </button>
@@ -72,32 +73,35 @@ const Row = ({ entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
       </div>
       <div style={styles.actions}>
         {entry.commentUrl ? <a href={entry.commentUrl} target="_blank" rel="noopener noreferrer">افتح التعليق ↗</a> : null}
-        {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
+        {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy || editing} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
         {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
         {entry.open.subject === 'connection' ? <TrialSession account={entry.open.id === 'page' ? 'page' : 'vivia'} /> :
-        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? 'راجع التعليق' : entry.commentUrl ? 'راجع البوست' : 'تعديل'}</button>}
-        <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'skip')}>تخطي</button>
-        <button type="button" style={styles.button} disabled={busy} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
+        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy || editing} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? 'راجع التعليق' : entry.commentUrl ? 'راجع البوست' : 'تعديل'}</button>}
+        <button type="button" style={styles.button} disabled={busy || editing} onClick={() => onAct(entry, 'skip')}>تخطي</button>
+        <button type="button" style={styles.button} disabled={busy || editing} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
         {snoozing ? (
           <span style={styles.menu}>
             {snoozeChoices(now).map(({ label }) => (
               // The time is worked out at the click: a menu left open for an hour would otherwise snooze to the past.
-              <button key={label} type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'snooze', snoozeChoices(new Date()).find((choice) => choice.label === label)?.until)}>
+              <button key={label} type="button" style={styles.button} disabled={busy || editing} onClick={() => onAct(entry, 'snooze', snoozeChoices(new Date()).find((choice) => choice.label === label)?.until)}>
                 {label}
               </button>
             ))}
           </span>
         ) : null}
       </div>
+      {busy && <span role="status" style={styles.muted}>بنفّذ طلبك…</span>}
       {entry.commentUrl && entry.trialReply && <PageReview key={entry.version} id={entry.recordId} mapping={entry.trialReply} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.recordId} refresh={refresh}
-        onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
+        onEditing={setEditing} onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>
   );
 };
 
 const Decisions = () => {
   const [queue, setQueue] = useState<Queue | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const acting = useRef(new Set<string>());
   const latestLoad = useRef(0);
   const [warnings, setWarnings] = useState<Record<string, { line: string; message: string }>>({});
   const warn = (entry: QueueEntry, message: string) =>
@@ -113,12 +117,13 @@ const Decisions = () => {
 
   const load = useCallback(async () => {
     const request = ++latestLoad.current;
+    setLoadFailed(false);
     try {
       const next = await callRoute<Queue>('/decisions', {});
+      if (!Array.isArray(next?.items)) throw new Error('Missing decision list');
       if (request === latestLoad.current) setQueue(next);
-    } catch (error) {
-      if (request !== latestLoad.current) return;
-      enqueueSnackbar({ message: `مقدرتش أحمل القرارات: ${errorText(error)}`, variant: 'error' });
+    } catch {
+      if (request === latestLoad.current) setLoadFailed(true);
     }
   }, []);
 
@@ -127,22 +132,34 @@ const Decisions = () => {
   }, [load]);
 
   const onAct = async (entry: QueueEntry, action: 'approve' | 'skip' | 'snooze', until?: Date) => {
+    if (acting.current.has(entry.key)) return;
+    acting.current.add(entry.key);
     setBusy(entry.key, true);
     try {
       const outcome = await callRoute<{ ok: boolean; reason?: string }>('/decisions/act', { key: entry.key, action, until: until?.toISOString(), version: entry.version });
-      if (!outcome.ok) enqueueSnackbar({ message: outcome.reason ?? 'مقدرتش أنفذ القرار', variant: 'warning' });
-      // The row leaves at once; the reload brings back anything that took its place.
-      setQueue((current) => (current ? { items: current.items.filter((item) => item.key !== entry.key), total: Math.max(0, current.total - 1) } : current));
+      if (!outcome.ok) {
+        warn(entry, outcome.reason ?? 'مقدرتش أنفذ القرار');
+      } else {
+        setQueue((current) => current && current.items.some((item) => item.key === entry.key)
+          ? { items: current.items.filter((item) => item.key !== entry.key), total: current.total - 1 }
+          : current);
+      }
       await load();
-    } catch (error) {
-      enqueueSnackbar({ message: `مقدرتش أنفذ القرار: ${errorText(error)}`, variant: 'error' });
+    } catch {
+      warn(entry, 'مقدرتش أتأكد من تنفيذ القرار. راجع القائمة قبل ما تحاول تاني.');
+      await load();
     } finally {
+      acting.current.delete(entry.key);
       setBusy(entry.key, false);
     }
   };
 
-  const onEdit = (entry: QueueEntry) => {
-    void navigate(AppPath.RecordShowPage, { objectNameSingular: entry.open.subject, objectRecordId: entry.open.id });
+  const onEdit = async (entry: QueueEntry) => {
+    try {
+      await navigate(AppPath.RecordShowPage, { objectNameSingular: entry.open.subject, objectRecordId: entry.open.id });
+    } catch {
+      warn(entry, 'مقدرتش أفتح السجل. راجع صلاحياتك وحاول تاني.');
+    }
   };
 
   const now = new Date();
@@ -159,7 +176,11 @@ const Decisions = () => {
           })}>إخفاء التنبيه</button>
         </div>
       ))}
-      {queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
+      {loadFailed && <div role="alert" style={styles.late}>
+        {queue ? 'مقدرتش أحدّث القرارات. دي آخر نسخة.' : 'مقدرتش أحمّل القرارات.'}{' '}
+        <button type="button" style={styles.button} onClick={() => void load()}>حاول تاني</button>
+      </div>}
+      {!loadFailed && queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
       {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>مفيش قرارات دلوقتي</span> : null}
       {queue?.items.map((entry) => (
         <Row key={entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn} />

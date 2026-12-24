@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 
+import { ListingNavigation } from '@/page-layout/widgets/front-component/components/ListingNavigation';
 import { trackDecisionReturn } from '@/page-layout/widgets/front-component/utils/trackDecisionReturn';
 
 import { isDefined } from 'twenty-shared/utils';
@@ -78,6 +79,9 @@ export const FrontComponentWidgetRenderer = ({
       isInEditMode={isPageLayoutInEditMode}
       onKeyDown={isPageLayoutInEditMode ? undefined : handlePriceHistoryKeyDown}
     >
+      {!isPageLayoutInEditMode && (
+        <ListingNavigation container={container} widgetId={widget.id} />
+      )}
       <Suspense fallback={null}>
         <FrontComponentRenderer
           frontComponentId={frontComponentId}

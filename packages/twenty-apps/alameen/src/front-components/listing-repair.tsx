@@ -25,9 +25,10 @@ const isMedia = (gap: ReadinessItem) => gap === 'EDITED_VIDEO' || gap === 'FIVE_
 
 type Draft = { field: Fact; text: string };
 
-export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
+export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarning }: {
   listingId: string;
   refresh?: () => void;
+  onEditing?: (editing: boolean) => void;
   onSaving?: (saving: boolean) => void;
   onWarning?: (message: string) => void;
 }) => {
@@ -40,9 +41,14 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
 
+  const [recovery, setRecovery] = useState<'verify' | 'conflict' | null>(null);
+  const editingAmount = !!gap?.text;
+  const editingValue = !!draft || editingAmount;
+  useEffect(() => onEditing?.(editingValue), [editingValue, onEditing]);
+
   const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies' | 'options' | 'saveGap' | 'prepareMedia',
     edit?: Draft, field?: ReadinessItem, choice?: GapOption | number | true) => {
-    if (pending.current) return;
+    if (pending.current || (edit && recovery)) return;
     const value = edit && parseFact(edit.field, edit.text);
     if (edit && value === undefined) {
       setFailed(true);
@@ -73,13 +79,37 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
           setMessage(errors[result.reason]);
         }
         if (result.reason !== 'invalid') {
+          setRecovery(null);
           setDraft(null);
           setGap(null);
           setData(null);
         }
         return;
       }
+      if (action === 'read' && draft && recovery === 'verify') {
+        const current = result.checklist.property;
+        const original = data?.property;
+        setData(result.checklist);
+        if (!current || current.id !== original?.id || !result.checklist.editable.includes(draft.field)) {
+          setDraft(null);
+          setRecovery(null);
+          setFailed(true);
+          setMessage(errors.changed);
+        } else if (current[draft.field] === parseFact(draft.field, draft.text)) {
+          setDraft(null);
+          setRecovery(null);
+          setMessage('✓ القيمة موجودة على العقار.');
+          refresh?.();
+        } else {
+          const changed = current[draft.field] !== original[draft.field];
+          setRecovery(changed ? 'conflict' : null);
+          setFailed(true);
+          setMessage(changed ? 'القيمة اتغيّرت. الغِ التعديل عشان تشوف القيمة الجديدة.' : 'التعديل لسه مش ظاهر. تقدر تحفظ تاني.');
+        }
+        return;
+      }
       setDraft(null);
+      setRecovery(null);
       setData(result.checklist);
       if (result.options && field) {
         setGap({ ...result.options, field, text: '' });
@@ -110,12 +140,11 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         setMessage(errors.permissionUnchecked);
         return;
       }
-      const failure = action === 'save' ? 'مقدرتش أتأكد من الحفظ. راجع تاني.' : 'المراجعة فشلت. حاول تاني.';
-      if (action === 'save' && onWarning) {
-        onWarning(failure);
-        setMessage('');
+      if (action === 'save' || recovery === 'verify') {
+        setRecovery('verify');
+        setMessage('مقدرتش أتأكد من الحفظ. راجع تاني قبل ما تحفظ.');
       } else {
-        setMessage(failure);
+        setMessage('المراجعة فشلت. حاول تاني.');
       }
     } finally {
       pending.current = false;
@@ -134,7 +163,14 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
   const stale = data && ((expired && !data.viviaMissing?.includes('CONFIRMED')) || (data.viviaProgress != null && !checkedAt));
   const missing = data?.viviaMissing ?? [];
   const cancel = () => {
+    setRecovery(null);
     setDraft(null);
+    if (recovery === 'verify') {
+      // Cancelling the draft cannot undo a write whose reply was lost.
+      setData(null);
+      setGap(null);
+      return;
+    }
     setMessage('');
     setFailed(false);
   };
@@ -146,19 +182,20 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         {data && <bdi dir="ltr">{progressText(data.viviaProgress, missing, data.viviaReady)}</bdi>}
         {checkedAt && <span>آخر مراجعة · {checkedAt.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</span>}
         {stale && <strong>⚠ النتيجة قديمة، راجع تاني</strong>}
-        <button type="button" style={button} disabled={busy || (!!draft && !failed)} onClick={() => void request(data ? 'check' : 'read')}>راجع تاني</button>
+        <button type="button" style={button} disabled={busy || (editingValue && recovery !== 'verify')} onClick={() => void request(data && !recovery ? 'check' : 'read')}>راجع تاني</button>
         <span role={failed ? 'alert' : 'status'}>{message}</span>
       </div>
+      {editingValue && !busy && !recovery && <span role="status">احفظ التعديل أو الغيه الأول. زر Escape بيلغي التعديل.</span>}
       {data?.canManageReplies && (
         <div style={row}>
           <strong>{data.repliesEnabled ? '✓ الردود المحدودة مفعّلة' : data.limitedReplies?.startsWith('on:') ? 'الإذن متوقف بسبب تغيير العقار' : 'الردود المحدودة مقفولة'}</strong>
           <span>للعرض ده بس، فيفيا ترد على اللي بيسأل بالمعلومات العامة المؤكدة بس. من غير ما تبدأ تواصل أو تغيّر التقدم.</span>
           {data.limitedReplies?.startsWith('on:') ? (
-            <button type="button" style={button} disabled={busy || !!draft} onClick={() => void request('revokeReplies')}>إلغاء الردود المحدودة</button>
+            <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('revokeReplies')}>إلغاء الردود المحدودة</button>
           ) : (
-            <button type="button" style={button} disabled={busy || !!draft || !property} onClick={() => void request('enableReplies')}>كمّل بردود محدودة</button>
+            <button type="button" style={button} disabled={busy || editingValue || !property} onClick={() => void request('enableReplies')}>كمّل بردود محدودة</button>
           )}
-          <button type="button" style={button} disabled={busy || !!draft} onClick={() => void request('preview')}>عاين الرد من غير إرسال: المساحة كام والدور كام؟</button>
+          <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>عاين الرد من غير إرسال: المساحة كام والدور كام؟</button>
         </div>
       )}
       {property && data && (['floor', 'rooms'] as const).map((field) => {
@@ -166,27 +203,28 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
         const text = editing ? draft.text : String(property[field] ?? '');
         const change = (event: unknown) => {
           const next = readSerializedValue(event);
-          if (!busy && next !== undefined) setDraft({ field, text: next });
+          if (!busy && !recovery && next !== undefined) setDraft({ field, text: next });
         };
         return (
           <div key={field} style={row}>
-            <label style={row}>
+            <label style={row} data-testid={editing && (text !== String(property[field] ?? '') || recovery || busy) ? 'repair-draft' : undefined}>
               {property[field] == null ? '○ ناقص ' : '✓ '}{labels[field]}
               <input
                 dir="ltr" inputMode="numeric" data-testid={`repair-${field}`} value={text}
-                style={{ width: 75, border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
-                readOnly={busy} disabled={!data.editable.includes(field) || (!!draft && !editing)}
-                onClick={() => !busy && setDraft({ field, text })}
+                style={{ background: '#fff', color: '#1f2937', width: 75, border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
+                readOnly={busy || !!recovery} disabled={editingAmount || !data.editable.includes(field) || (!!draft && !editing)}
+                onClick={() => !busy && !recovery && setDraft({ field, text })}
                 onInput={change} onChange={change}
                 onKeyDown={(event) => {
-                  if (event.key === 'Escape') cancel();
+                  if (event.key === 'Escape' && !busy) cancel();
                   if (event.key === 'Enter' && editing && !busy) void request('save', draft);
                 }}
               />
             </label>
+            {!data.editable.includes(field) && <span>معندكش صلاحية تعديل الخانة دي.</span>}
             {field === 'floor' && <span>٠ = أرضي</span>}
             {editing && <>
-              <button type="button" style={button} disabled={busy} onClick={() => void request('save', draft)}>{text.trim() ? 'حفظ' : 'مسح القيمة'}</button>
+              <button type="button" style={button} disabled={busy || !!recovery} onClick={() => void request('save', draft)}>{text.trim() ? 'حفظ' : 'مسح القيمة'}</button>
               <button type="button" style={button} disabled={busy} onClick={cancel}>إلغاء</button>
             </>}
           </div>
@@ -227,15 +265,15 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
             click: () => void request('saveGap', undefined, gapKey, true) });
         }
         const elements = controls.map((control) => <button type="button" key={control.key} style={button}
-          disabled={busy || !!draft || (active && control.key === 'save-amount' && !amount)}
+          disabled={busy || !!draft || (editingAmount && !active) || (active && control.key === 'save-amount' && !amount)}
           aria-expanded={control.key === opener ? active : undefined} onClick={control.click}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && active && !busy) closeGap(control.key);
           }}>{control.text}</button>);
-        if (numeric && (active || returned === 'amount')) elements.splice(1, 0, <label key="amount" style={row}>
+        if (numeric && (active || returned === 'amount')) elements.splice(1, 0, <label key="amount" style={row} data-testid={active && editingAmount ? 'repair-draft' : undefined}>
           {gapKey === 'PRICE' ? 'السعر المطلوب بالجنيه' : 'المساحة بالمتر'}
-          <input dir="ltr" inputMode="numeric" value={active ? gap.text : ''} readOnly={busy || !active}
-            disabled={!!draft} placeholder={active ? '' : 'اضغط للتعديل'}
+          <input dir="ltr" inputMode="numeric" style={{ color: '#1f2937', background: '#fff' }} value={active ? gap.text : ''} readOnly={busy || !active}
+            disabled={!!draft || (editingAmount && !active)} placeholder={active ? '' : 'اضغط للتعديل'}
             onClick={() => { if (!active && !busy) void request('options', undefined, gapKey); }}
             onKeyDown={(event) => {
               if (busy) return;
@@ -257,7 +295,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onWarning }: {
           </div>
         );
       })}
-      {data?.canManageReplies && <ListingQuestions key={listingId + data.limitedReplies + data.viviaCheckedAt} listingId={listingId} revision={data.limitedReplies} disabled={busy || !!draft} onSaving={onSaving} />}
+      {data?.canManageReplies && <ListingQuestions key={listingId + data.limitedReplies + data.viviaCheckedAt} listingId={listingId} revision={data.limitedReplies} disabled={busy || editingValue} onSaving={onSaving} />}
     </div>
   );
 };

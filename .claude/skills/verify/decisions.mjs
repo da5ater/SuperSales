@@ -304,7 +304,12 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'decisions-edit',
       async run({ page }) {
         const probes = await makeProbes();
+        await gql(`mutation { updatePerson(id: "${probes.buyer}", data: { buyerStage: FEE_AGREED }) { id } }`);
+        const buyerKey = toBookKey(probes.buyer);
+        made.keys.push(buyerKey);
         for (const [key, path, record] of [
+          [probes.notReady, 'listing', probes.matchListing],
+          [buyerKey, 'person', probes.buyer],
           [probes.keys.call, 'listing', probes.listing],
           [probes.keys.match, 'match', probes.match],
           [probes.keys.followUp, 'person', probes.seller],
