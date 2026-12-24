@@ -1,3 +1,4 @@
 2026-12-24T01:50:26Z	ap11-return-paths	intake	start	rp-intake	laptop	codex	gpt-6.3-astra	251 navigation and retries
 2026-12-24T01:51:28Z	ap11-return-paths	intake	end	rp-intake	laptop	codex	gpt-6.3-astra	mapped #251 and existing navigation
 2026-12-24T01:51:30Z	ap11-return-paths	design	start	rp-design	laptop	codex	gpt-6.3-astra	scope recovery to decisions and listing repair
+2026-12-24T01:51:33Z	ap11-return-paths	handoff	skip		laptop	codex	gpt-6.3-astra	explicit no handoff
