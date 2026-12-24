@@ -96,6 +96,7 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     if ((await page.locator('body').innerText()).includes('local-grant-')) throw new Error('Visible credential');
     return challenge;
   };
+  const size = page.viewportSize();
   let owned;
   try {
     await setVariables({ FB_GRAPH_URL: '', TEST_CONNECTION_ORIGIN: '', FB_COMMENTS_APP_ID: app, FB_PAGE_ID: pageId,
@@ -113,11 +114,10 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await control('start').waitFor();
     provider.redirect = redirect;
     await setVariables({ FB_GRAPH_URL: stand.url, TEST_CONNECTION_ORIGIN: stand.url, FB_COMMENTS_REDIRECT_URI: redirect });
-    await page.reload();
-    await control('start').waitFor();
-    const size = page.viewportSize();
     if (size) await page.setViewportSize({ width: 390, height: 844 });
-    const challenge = await connect().finally(async () => { if (size) await page.setViewportSize(size); });
+    await page.reload();
+    await control('setup').filter({ hasText: 'محاكاة محلية' }).waitFor();
+    const challenge = await connect();
     if ((await pending(OURS)).length !== 1 || (await pending(TEST)).length) throw new Error('Consent isolation failed');
     for (const action of ['start', 'pages', 'confirm', 'cancel']) {
       const refused = await api(action, { challenge, pageId }, 'agent');
@@ -150,5 +150,9 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     provider.redirect = '';
     if (owned) await graphql(OURS, 'mutation { destroyFacebookConsents(filter: { id: { eq: "' + owned + '" } }) { id } }');
     if ((await pending(OURS)).length) throw new Error('Consent cleanup failed');
+    if (size) {
+      await page.setViewportSize(size);
+      await page.reload();
+    }
   }
 };
