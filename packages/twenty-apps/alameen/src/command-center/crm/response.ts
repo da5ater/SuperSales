@@ -10,7 +10,7 @@ export type ResponsePerson = {
 };
 
 type Contact = { id: string; personId: string; inbound?: boolean; calledAt: string; outcome: string | null };
-const meaningful = new Set(['CALL_BACK', 'INTERESTED', 'NOT_INTERESTED', 'BOOKED']);
+const meaningful = new Set(['SPOKE', 'CALL_BACK', 'INTERESTED', 'NOT_INTERESTED', 'BOOKED']);
 
 export const readContacts = async (api: Api, people: string[]) => {
   const contacts = new Map<string, Contact[]>();

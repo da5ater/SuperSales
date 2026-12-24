@@ -94,6 +94,7 @@ export default defineObject({
         ['BOOKED', 'حجز معاد', 'purple'],
         ['NOT_INTERESTED', 'مش مهتم', 'red'],
         ['WRONG_NUMBER', 'رقم غلط', 'gray'],
+        ['SPOKE', 'اتكلمنا', 'blue'],
       ]),
     },
     {
