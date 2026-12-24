@@ -5,3 +5,4 @@
 2026-12-24T19:25:30Z	ap02-comment-review	design	end		laptop	codex		Keep read-only draft separate from loopback delivery. Nullable authorName on existing private comment, clear on invalidation instead of overloading record label.
 2026-12-24T19:25:30Z	ap02-comment-review	build	start		laptop	codex		
 2026-12-24T19:26:53Z	ap02-comment-review	decision	point		laptop	codex		Show author on existing records?|Nullable display name only on incoming originals, clear on changes. Existing records stay unnamed.|0
+2026-12-24T19:28:10Z	ap02-comment-review	decision	point		cloud	codex		How should an operator confirm test delivery?|Separate draft approval from an explicit local test and allow withdrawal.|0
