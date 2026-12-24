@@ -14,3 +14,4 @@
 2026-12-24T20:03:12Z	ap02-comment-review	fix	end	hold1	cloud	codex		Specific hold reasons head=cd8ef126215b365a88d3f1170652ae546597738e
 2026-12-24T20:03:15Z	ap02-comment-review	review	start	r2	cloud	codex		
 2026-12-24T20:05:12Z	ap02-comment-review	review	end	r2	cloud	codex		pass head=cd8ef126215b365a88d3f1170652ae546597738e
+2026-12-24T20:05:15Z	ap02-comment-review	verify	end	v1	cloud	codex		failed incorrect hold guidance head=76239406729357514540352284681b263eef68bc
