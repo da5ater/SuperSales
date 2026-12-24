@@ -23,3 +23,4 @@
 2026-12-24T21:48:30Z	batch-02	verify	end	gates2	cloud	codex		pass affected head=55d07196d2cde8baff1ba1ca9a10abfe7865e31e
 2026-12-24T21:48:33Z	batch-02	verify	start	installed2	cloud	codex		
 2026-12-24T22:03:52Z	batch-02	verify	end	installed2	cloud	codex		pass affected head=55d07196d2cde8baff1ba1ca9a10abfe7865e31e
+2026-12-24T22:03:55Z	batch-02	verify	start	full	cloud	codex		
