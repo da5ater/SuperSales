@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type DecisionItem, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
+import { buyerDecisions, callsReason } from 'src/decisions/buyer-today';
 import { crm } from 'src/command-center/modules/crm.module';
 import { buildQueue, isHidden, type Mark, parseKey, type Source } from 'src/decisions/queue';
 
@@ -105,5 +106,28 @@ describe('parseKey', () => {
     for (const module of modules) {
       for (const type of Object.keys(module.decisions)) expect(parseKey(modules, `${module.id}.${type}.id1`)?.type).toBe(type);
     }
+  });
+});
+
+describe('where the buyer appears today', () => {
+  const person = { buyerStage: 'QUALIFIED', sellerStage: null, lostReason: null, followUpAt: null, bookedAt: null };
+  it('keeps due-only calls, bookings and excluded leads distinct', () => {
+    expect(callsReason(person, NOW)).toContain('مفيش متابعة');
+    expect(callsReason({ ...person, followUpAt: daysAgo(1) }, NOW)).toBe('متابعة مستحقة');
+    expect(callsReason({ ...person, followUpAt: inHours(24) }, NOW)).toContain('لسه');
+    expect(callsReason({ ...person, bookedAt: inHours(2) }, NOW)).toBe('معاد النهارده');
+    expect(callsReason({ ...person, sellerStage: 'LOST', followUpAt: daysAgo(1) }, NOW)).toContain('البائع');
+    expect(callsReason({ ...person, lostReason: 'SPAM', bookedAt: inHours(2) }, NOW)).toContain('الإزعاج');
+  });
+
+  it('reports only this buyer’s snooze, skip and rank using the same queue cut', () => {
+    const due = source('crm', 'followUp.due', 2, [item('a'), item('b')]);
+    const mark: Mark = { name: 'crm.followUp.due.a', action: 'SNOOZED', until: inHours(1), version: 'a-v1' };
+    const explain = (marks: Mark[]) => buyerDecisions([due], marks, NOW, 'a', new Set());
+    expect(explain([mark])).toEqual([{ label: 'نوع', reason: 'متأجل لحد', until: mark.until }]);
+    expect(explain([{ ...mark, action: 'SKIPPED' }])[0].reason).toContain('اتخطّيته');
+    expect(explain([{ ...mark, until: daysAgo(1) }])[0].reason).toContain('ظاهر');
+    const others = source('crm', 'other', 5, Array.from({ length: 50 }, (_, n) => item(String(n))));
+    expect(buyerDecisions([due, others], [], NOW, 'a', new Set())[0].reason).toContain('بعد أول');
   });
 });

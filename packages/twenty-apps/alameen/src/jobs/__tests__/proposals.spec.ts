@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type createApi } from 'src/jobs/api';
 import { pairKey } from 'src/jobs/match';
-import { type MatchState, planProposalSync, proposalName, proposalOfMatch, proposedPairs, syncProposals } from 'src/jobs/proposals';
+import { type MatchState, planProposalSync, proposalName, proposalId, proposedPairs, syncProposals } from 'src/jobs/proposals';
 
 const match = (over: Partial<MatchState> = {}): MatchState => ({
   id: 'm1',
@@ -27,9 +27,9 @@ describe('planProposalSync', () => {
       new Set(),
     );
     expect(create).toEqual([
-      { id: proposalOfMatch('m1'), name: 'هالة ← شقة', buyerId: 'b', listingId: 'l', proposedAt: '2026-12-10T09:00:00.000Z', outcome: 'WAITING' },
-      { id: proposalOfMatch('m2'), name: 'هالة ← شقة', buyerId: 'b', listingId: 'l2', proposedAt: '2026-12-10T09:00:00.000Z', outcome: 'INTERESTED' },
-      { id: proposalOfMatch('m3'), name: null, buyerId: 'b', listingId: 'l3', proposedAt: '2026-12-10T09:00:00.000Z', outcome: 'NOT_INTERESTED' },
+      { id: proposalId('b', 'l'), name: 'هالة ← شقة', buyerId: 'b', listingId: 'l', proposedAt: '2026-12-10T09:00:00.000Z', outcome: 'WAITING' },
+      { id: proposalId('b', 'l2'), name: 'هالة ← شقة', buyerId: 'b', listingId: 'l2', proposedAt: '2026-12-10T09:00:00.000Z', outcome: 'INTERESTED' },
+      { id: proposalId('b', 'l3'), name: null, buyerId: 'b', listingId: 'l3', proposedAt: '2026-12-10T09:00:00.000Z', outcome: 'NOT_INTERESTED' },
     ]);
     expect(offered).toEqual([]);
   });
@@ -41,7 +41,7 @@ describe('planProposalSync', () => {
     expect(create).toEqual([]);
   });
   it('logs a pair two matches share once', () => {
-    expect(planProposalSync([match(), match({ id: 'm2', status: 'INTERESTED' })], new Set()).create.map((p) => p.id)).toEqual([proposalOfMatch('m1')]);
+    expect(planProposalSync([match(), match({ id: 'm2', status: 'INTERESTED' })], new Set()).create.map((p) => p.id)).toEqual([proposalId('b', 'l')]);
   });
   it('marks a new match offered when its listing was already proposed to the buyer, and leaves other new ones', () => {
     const { create, offered } = planProposalSync([match({ status: 'NEW' }), match({ id: 'm2', listingId: 'l2', status: 'NEW' })], new Set([pairKey('b', 'l')]));
