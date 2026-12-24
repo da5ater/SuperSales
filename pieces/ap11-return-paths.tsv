@@ -34,3 +34,4 @@
 2026-12-24T03:55:46Z	ap11-return-paths	review	start	rp-review-5	laptop	codex	gpt-6.3-astra	independent nested close focus and final history review
 2026-12-24T03:56:15Z	ap11-return-paths	review	end	rp-review-5	laptop	codex	gpt-6.3-astra	pass head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b independent corrected focus review
 2026-12-24T03:56:17Z	ap11-return-paths	fix	end	rp-fix-5	laptop	codex	gpt-6.3-astra	pass head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b 13/13 traversal tests, 61 verifier and 32 repair cases
+2026-12-24T03:56:36Z	ap11-return-paths	verify	start	group-full-308-3	laptop	codex	gpt-6.3-astra	head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b Fresh host lint with plugin and formatting, full native tsgo, production frontend, repeat real signed-in navigation including Escape and click audit dismissal focus, all catalog checks and cleanup.
