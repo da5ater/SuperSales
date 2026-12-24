@@ -24,3 +24,4 @@
 2026-12-24T18:29:33Z	ap02-page-connect	verify	start	scoped	cloud	codex		feaf23ed0f
 2026-12-24T18:30:33Z	ap02-page-connect	review	end	final	cloud	codex		pass head=feaf23ed0fc190cdd0e3cff5037cfbfaf959f638
 2026-12-24T18:41:45Z	ap02-page-connect	verify	end	scoped	cloud	codex		failed feaf23ed0f replay attempted before cancellation acknowledgment
+2026-12-24T18:41:47Z	ap02-page-connect	fix	start	cancel	cloud	codex		wait for cancellation response
