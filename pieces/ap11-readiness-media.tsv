@@ -22,3 +22,4 @@
 2026-12-24T09:34:32Z	ap11-readiness-media	fix	end	rm-fix2	laptop	codex	gpt-6.3-astra	Queued same and cross-field click regressions passed head=1ddb1f272832ed66fe7a2182a8f5c2a7011e4402
 2026-12-24T09:34:35Z	ap11-readiness-media	review	start	rm-review3	laptop	codex	gpt-6.3-astra	Independent review of 1ddb1f272832ed66fe7a2182a8f5c2a7011e4402
 2026-12-24T09:34:55Z	ap11-readiness-media	review	end	rm-review3	laptop	codex	gpt-6.3-astra	Pass independent review at 1ddb1f272832ed66fe7a2182a8f5c2a7011e4402. Prior stale click resolved.
+2026-12-24T10:16:59Z	ap11-readiness-media	verify	end	group-full-312-4	laptop	codex	gpt-6.3-astra	pass head=1ddb1f272832ed66fe7a2182a8f5c2a7011e4402 Independent reviewed head. Three roles, 52 standalone cancels, 46 continuation tests including clicks and rapid Enter. Verified reopening 0 and 3. All 9 guide steps, upgrade and retained records, full installed 238 in 14 blocks and all 104 non-timeline ID sets intact.
