@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { facebookAction, facebookReturn } from 'src/connections/facebook-consent';
 import { type Listing, pageAnswer } from 'src/connections/page-answer';
 import { reviewReply } from 'src/connections/page-reply';
 import { sessionAction, trialHealth, trialOrigin } from 'src/connections/trial';
@@ -17,7 +18,7 @@ const parent = '456_789';
 const after: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const close of after.splice(0)) await close(); });
 
-const fixture = async () => {
+const fixture = async (consent?: string) => {
   const path = '../../../../../../.claude/skills/verify/connections.mjs';
   const { startStandIn } = await import(path);
   const stand = await startStandIn();
@@ -27,7 +28,7 @@ const fixture = async () => {
     TWENTY_APP_ACCESS_TOKEN: 'a.' + Buffer.from(JSON.stringify({ userWorkspaceId: 'caller' })).toString('base64url') + '.b' };
   const meta = { metadata: async <T>(_q: string, vars?: Record<string, unknown>) => {
     env[String(vars?.k)] = String(vars?.v);
-    return {} as T;
+    return { updateOneApplicationVariable: true } as T;
   } };
   const login = async (account: string) => {
     const start = await sessionAction(meta, env, { account, action: 'start' });
@@ -41,7 +42,31 @@ const fixture = async () => {
     expect(JSON.stringify(result)).not.toContain('trial-');
     expect((await sessionAction(meta, env, finish)).done).toBeFalsy();
   };
-  await login('page');
+  if (consent) {
+    env.FB_COMMENTS_APP_SECRET = randomUUID();
+    stand.facebook.redirect = env.FB_COMMENTS_REDIRECT_URI = 'http://localhost:3222/s/facebook-return';
+    let row: Record<string, unknown> | undefined;
+    const store = {
+      ...meta,
+      readWhereIn: async <T>() => (row ? [row] : []) as T[],
+      createMany: async (_name: string, _plural: string, rows: readonly Record<string, unknown>[]) => {
+        row = rows[0];
+        return 1;
+      },
+      updateByValue: async <T>(_name: string, _plural: string, changes: readonly { value: T }[], data: (v: T) => object) => {
+        row = { ...row, ...data(changes[0].value) };
+        return 1;
+      },
+    };
+    const start = await facebookAction(store, env, { action: 'facebook-start', mode: 'local', pageId: page });
+    if (!('url' in start) || new URL(start.url).origin !== stand.url) throw new Error('Expected local consent');
+    const response = await fetch(start.url, { method: 'POST', redirect: 'manual', headers: { origin: stand.url }, body: 'choice=' + consent });
+    expect(response.status).toBe(303);
+    await facebookReturn(store, env, Object.fromEntries(new URL(response.headers.get('location')!).searchParams));
+    const selection = { challenge: start.challenge, pageId: page };
+    expect(await facebookAction(store, env, { action: 'facebook-pages', ...selection })).toHaveProperty('pages');
+    expect(await facebookAction(store, env, { action: 'facebook-confirm', ...selection })).toHaveProperty('done', true);
+  } else await login('page');
   const comment = { id: uid('pageComment.' + page + '.' + parent), commentKey: parent, pageKey: page, postKey: page + '_456',
     commentText: 'بكام؟', status: 'RECEIVED', replyState: null as string | null };
   const row = { id: parent, post: { id: comment.postKey }, message: comment.commentText, can_comment: true, paused: false,
@@ -69,6 +94,34 @@ const fixture = async () => {
 };
 
 describe('local Page trial', () => {
+  it('prepares without authorizing delivery on a read-only saved Page connection', async () => {
+    const { env, run, issue, stand } = await fixture('yes');
+    expect((await trialHealth({ ...env }))[0].lastAlive).toBeTruthy();
+    const preview = await run();
+    expect(preview.text).toContain('جنيه');
+    expect(preview.revision).toBeUndefined();
+    expect((await issue()).receipt).toBeUndefined();
+    expect(stand.trial.access.posts).toBe(0);
+  });
+
+  it('requires explicit local reply consent and rechecks the saved Page connection before delivery', async () => {
+    const { env, run, issue, stand } = await fixture('reply');
+    expect((await trialHealth({ ...env }))[0].warning).toBeNull();
+    const { revision } = await run();
+    expect(revision).toBeTruthy();
+    const installation = env.APPLICATION_ID;
+    env.APPLICATION_ID = randomUUID();
+    expect((await issue(revision)).receipt).toBeUndefined();
+    env.APPLICATION_ID = installation;
+    stand.trial.access.engagement = false;
+    expect((await issue(revision)).receipt).toBeUndefined();
+    stand.trial.access.engagement = true;
+    expect(stand.trial.access.posts).toBe(0);
+    await Promise.all([issue(revision), issue(revision)]);
+    expect((await run()).receipt).toBeTruthy();
+    expect(stand.trial.access.posts).toBe(1);
+  });
+
   it('binds consent to the operator and application, keeps revocable sessions and rejects non-loopback origins', async () => {
     const { login, meta, env, stand } = await fixture();
     stand.trial.access.expiresIn = 3;
