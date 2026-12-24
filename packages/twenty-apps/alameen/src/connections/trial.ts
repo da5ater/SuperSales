@@ -1,3 +1,4 @@
+import { trialOrigin } from 'src/connections/facebook-grant';
 import { EXPIRING_DAYS } from 'src/connections/connections';
 import { pageFeed, READ, REPLY } from 'src/connections/page-feed';
 import { type createApi } from 'src/jobs/api';
@@ -8,10 +9,7 @@ export type Account = 'page' | 'vivia';
 export type Health = { account: Account; warning: string | null; lastAlive: string | null };
 export type Result = { done?: boolean; message?: string; url?: string; challenge?: string; health?: Health[] };
 
-export const trialOrigin = (env: Env) => {
-  const origin = env.TEST_CONNECTION_ORIGIN;
-  return origin && /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/.test(origin) && origin === env.FB_GRAPH_URL ? origin : null;
-};
+export { trialOrigin };
 
 const key = (account: Account) => account === 'page' ? 'FB_COMMENTS_USER_TOKEN' : 'VIVIA_TEST_SESSION';
 const valid = (token: unknown): token is string => typeof token === 'string' && /^trial-[a-f0-9]{32}$/.test(token);

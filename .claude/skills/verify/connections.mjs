@@ -1,6 +1,7 @@
 // Steps for الاتصالات (features/connections.md, #148). Meta and the AI provider are stand-in servers on free local
 // ports: the steps point the app's variables at them and put the variables back at cleanup. They refuse to run
 // over a real token or key (a secret reads back masked, so it can never be saved and restored, see realtor-line.mjs).
+import { facebookProvider, verifyFacebook } from './facebook-provider.mjs';
 import { trialProvider } from './trial-provider.mjs';
 import { openToday } from './today.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
@@ -20,7 +21,7 @@ const BAD_KEY = 'vfy-no148';
 const MASK = '********';
 const MODEL = 'verify-tiny';
 const EXPIRES_IN_DAYS = 5;
-const VARIABLES = ['TEST_CONNECTION_ORIGIN', 'VIVIA_TEST_SESSION', 'FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_APP_ID', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL'];
+const VARIABLES = ['FB_COMMENTS_REDIRECT_URI', 'TEST_CONNECTION_ORIGIN', 'VIVIA_TEST_SESSION', 'FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_APP_ID', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_GRAPH_URL', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL'];
 const SECRETS = ['VIVIA_TEST_SESSION', 'FB_COMMENTS_APP_SECRET', 'FB_COMMENTS_VERIFY_TOKEN', 'FB_COMMENTS_USER_TOKEN', 'FB_PAGE_TOKEN', 'AI_API_KEY'];
 const NOT_ALLOWED = 'التوصيل لصاحب الحساب بس';
 
@@ -36,6 +37,7 @@ export const confirmsPrivateComments = ({ data, errors }) => {
 // Meta's debug_token for the page token (valid, the two page scopes, ends in EXPIRES_IN_DAYS days), and an
 // OpenAI-style chat completion that takes GOOD_KEY only. Every request is kept so a step can check what was sent.
 export const startStandIn = async () => {
+  const facebook = facebookProvider(FB_APP, 'local-facebook-only');
   const trial = trialProvider(PAGE_ID, FB_APP, PAGE_TOKEN);
   const calls = [];
   let subscribed = false;
@@ -46,11 +48,16 @@ export const startStandIn = async () => {
     req.on('end', () => {
       const url = new URL(req.url, 'http://stand-in');
       const body = Buffer.concat(chunks).toString();
-      if (!url.pathname.startsWith('/trial/')) calls.push({ method: req.method, path: url.pathname, query: url.searchParams, authorization: req.headers.authorization ?? null, body });
+      const oauth = facebook.accepts(req.headers.authorization);
+      if (!oauth && !url.pathname.startsWith('/trial/') && !url.pathname.includes('/oauth')) {
+        calls.push({ method: req.method, path: url.pathname, query: url.searchParams, authorization: req.headers.authorization ?? null, body });
+      }
       const send = (status, json) => {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(json));
       };
+      if (['/v26.0/dialog/oauth', '/v26.0/oauth/access_token'].includes(url.pathname)) return facebook.handle(req, res, url, body, send);
+      if (!oauth && req.headers.authorization?.startsWith('Bearer local-grant-')) return send(401, {});
       if (url.pathname.startsWith('/trial/') || trial.parents.has(url.pathname.split('/')[2])) return trial.handle(req, res, url, body, send);
       const signedIn = trial.signedIn(req.headers.authorization);
       if (url.pathname.endsWith('/debug_token')) {
@@ -58,14 +65,14 @@ export const startStandIn = async () => {
         const expiresAt = Math.floor(Date.now() / 1000) + EXPIRES_IN_DAYS * 86_400 - 3600;
         return send(200, { data: { is_valid: true, type: 'PAGE', expires_at: expiresAt, scopes: ['pages_manage_posts', 'pages_read_engagement'] } });
       }
-      if (signedIn || req.headers.authorization === `Bearer ${USER_TOKEN}`) {
+      if (oauth || signedIn || req.headers.authorization === `Bearer ${USER_TOKEN}`) {
         if (url.pathname === '/v26.0/app') return send(200, { id: FB_APP });
         if (url.pathname === '/v26.0/me/permissions') {
           const grants = ['pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content'];
           if (signedIn && trial.access.engagement) grants.push('pages_manage_engagement');
           return send(200, { data: grants.map((permission) => ({ permission, status: access.revoked && permission === 'pages_read_user_content' ? 'declined' : 'granted' })) });
         }
-        if (url.pathname === '/v26.0/me/accounts') return send(200, { data: [{ id: PAGE_ID, tasks: signedIn && trial.access.moderate ? ['MANAGE', 'MODERATE'] : ['MANAGE'] }] });
+        if (url.pathname === '/v26.0/me/accounts') return send(200, { data: [{ id: PAGE_ID, name: 'مكتب تجريبي · Example Realty', tasks: signedIn && trial.access.moderate ? ['MANAGE', 'MODERATE'] : ['MANAGE'] }] });
         if (url.pathname === `/v26.0/${PAGE_ID}`) return send(200, { access_token: PAGE_TOKEN });
       }
       if (req.headers.authorization === `Bearer ${PAGE_TOKEN}`) {
@@ -86,7 +93,7 @@ export const startStandIn = async () => {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, calls, access, trial, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, calls, access, trial, facebook, close: () => new Promise((resolve) => server.close(resolve)) };
 };
 
 export const connectionsSteps = ({ SERVER, DEV, shot }) => {
@@ -157,10 +164,15 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           await openConnections(page);
           for (const account of ['meta', 'vivia', 'ai']) await page.getByTestId(`connection-${account}`).waitFor({ state: 'visible', timeout: 10000 });
           await chipReads(page, 'meta', 'مش متوصل');
+          const setup = page.getByTestId('facebook-setup');
+          await setup.filter({ hasText: 'FB_COMMENTS_REDIRECT_URI' }).waitFor();
+          const detail = await setup.innerText();
+          if (!['FB_COMMENTS_APP_ID', 'FB_COMMENTS_APP_SECRET', 'FB_PAGE_ID'].every((key) => detail.includes(key)) ||
+              await page.getByTestId('facebook-start').count()) throw new Error('Missing Facebook setup guidance');
           await chipReads(page, 'vivia', 'لسه');
           await chipReads(page, 'ai', 'مش متوصل');
           await page.getByTestId('connections-ai-open').waitFor({ state: 'visible', timeout: 5000 });
-          await page.getByTestId('connection-feed').getByText(/FB_COMMENTS_APP_ID/).waitFor({ state: 'visible' });
+          await page.getByTestId('connection-feed').getByText(/^ناقص لتوصيل التعليقات:.*FB_COMMENTS_APP_ID/).waitFor({ state: 'visible' });
           await shot(page, 'connections-empty');
         },
       },
@@ -212,7 +224,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             await feed.getByText(/pages_read_user_content/).waitFor({ state: 'visible' });
             if (await confirmed.count() || await page.getByTestId('connections-feed-subscribe').count()) throw new Error('revoked Page still actionable');
             const detail = await feed.innerText();
-            if (!detail.includes(PAGE_ID) || !detail.includes('FB_COMMENTS_USER_TOKEN') || !detail.includes('اتأكد تاني')) throw new Error('missing Page recovery steps');
+            if (!detail.includes(PAGE_ID) || !detail.includes('وصّل الصفحة تاني') || detail.includes('FB_COMMENTS_USER_TOKEN') || !detail.includes('اتأكد تاني')) throw new Error('missing Page recovery steps');
             if ([PAGE_TOKEN, USER_TOKEN].some((token) => detail.includes(token))) throw new Error('token visible during recovery');
             await shot(page, 'connections-page-revoked');
           } finally {
@@ -297,6 +309,13 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             const ids = (await read()).map(({ id }) => id);
             if (ids.length) await graphql(OURS, `mutation { destroyPageComments(filter: { id: { in: ${JSON.stringify(ids)} } }) { id } }`);
           }
+        },
+      },
+      {
+        name: 'connections-facebook',
+        async run({ page }) {
+          await verifyFacebook({ page, SERVER, stand: await standIn(), setVariables, openConnections, route, graphql, signIn, shot,
+            app: FB_APP, secret: COMMENT_SECRET, pageId: PAGE_ID });
         },
       },
       {
@@ -464,6 +483,9 @@ export const group = {
   order: 188,
   steps: connectionsSteps,
   scope: [
+    { glob: '.claude/skills/verify/facebook-provider.mjs', why: 'the local Facebook consent provider' },
+    { glob: `${APP}/front-components/facebook-connect.tsx`, why: 'the Page chooser' },
+    { glob: `${APP}/logic-functions/facebook-return.logic-function.ts`, why: 'the Facebook consent callback' },
     { glob: '.claude/skills/verify/trial-provider.mjs', why: 'the local approval and delivery server' },
     { glob: `${APP}/front-components/{page-review,trial-session}.tsx`, why: 'the consent and review actions' },
     { glob: `${APP}/front-components/decisions.front-component.tsx`, why: 'review in Today' },

@@ -57,6 +57,7 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   sighting: both('none'),
   post: both('none'),
   pageComment: both('none'),
+  facebookConsent: both('none'),
   postStat: both('none'),
 };
 

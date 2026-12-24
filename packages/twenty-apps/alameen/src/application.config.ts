@@ -47,9 +47,15 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
+    FB_COMMENTS_REDIRECT_URI: {
+      universalIdentifier: uid('applicationVariable.fbCommentsRedirectUri'),
+      description: 'رابط رجوع فيسبوك لمساحة العمل، بينتهي بـ /s/facebook-return ولازم يطابق إعدادات تطبيق فيسبوك',
+      isSecret: false,
+      value: '',
+    },
     FB_COMMENTS_APP_SECRET: {
       universalIdentifier: uid('applicationVariable.fbCommentsAppSecret'),
-      description: 'سر تطبيق فيسبوك للتحقق من توقيع إشعارات التعليقات',
+      description: 'سر تطبيق فيسبوك لتسجيل الدخول والتحقق من توقيع إشعارات التعليقات',
       isSecret: true,
     },
     FB_COMMENTS_VERIFY_TOKEN: {

@@ -248,6 +248,18 @@ Not in this slice:
 - Switches for the group watcher and ads: those modules are not built. Each adds its switch to its module when it
   lands; it is one entry.
 
+## Facebook Page comments
+
+An administrator connects the office Page from **الاتصالات → تعليقات الصفحة → وصّل الصفحة بفيسبوك**. The publishing status on the same card uses a different credential. Connecting comments leaves publishing unchanged.
+
+1. In the Facebook app, configure Facebook Login for the workspace. Register the exact HTTPS redirect URI `https://<workspace-host>/s/facebook-return`. Use the host that resolves to this workspace. Exclude callback queries and authorization headers from proxy and request logs.
+2. In **Settings → Applications → عقارات الأمين**, check the existing office `FB_PAGE_ID` before enabling sign-in. Changing this number changes the publishing destination too. Set `FB_COMMENTS_APP_ID`, the encrypted `FB_COMMENTS_APP_SECRET` and `FB_COMMENTS_REDIRECT_URI`. Leave `FB_GRAPH_URL` and `TEST_CONNECTION_ORIGIN` empty. Keep the app secret on the server. Operators do not enter tokens.
+3. Configure the Page webhook separately at `https://<workspace-host>/s/page-comments` using the matching `FB_COMMENTS_VERIFY_TOKEN`. Enable the Page feed field. The sign-in callback and webhook serve different purposes.
+4. The account holder opens the Facebook link, grants access to the office Page and returns to the original tab. Choose **اعرض صفحاتي بعد الموافقة**, check the Page name and ID, select it and confirm. If the window closes or consent is denied, cancel the attempt and start again. To renew revoked access, restore the grant in Facebook and repeat sign-in.
+5. Recheck access after saving. If offered, choose **اشترك في تحديثات الصفحة** to subscribe to feed changes. Check again after reload. The app checks actual grants for `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content` and the Page management task. Reply access is reported separately. This flow does not request posting, messaging, advertising or reply access.
+
+Local verification uses disposable accounts and a loopback provider. It cannot establish Facebook app approval, delivery of a real non-role comment or the account holder's consent. Those checks remain in #296. Never use production credentials in a local trial.
+
 ## Post helper (البوست)
 
 #99: the brother drops his edited photos and videos on a listing's ارفع ملفات البوست field (its البيانات card and
