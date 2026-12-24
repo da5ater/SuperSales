@@ -17,3 +17,4 @@
 2026-12-24T23:49:34Z	ap03-buyer-priority	review	start	buyer	cloud	codex		
 2026-12-24T23:52:30Z	ap03-buyer-priority	review	end	buyer	cloud	codex		failed Premature status after reassignment
 2026-12-24T23:52:34Z	ap03-buyer-priority	fix	start	confirmation	cloud	codex		
+2026-12-24T23:52:37Z	ap03-buyer-priority	fix	end	confirmation	cloud	codex		Preserve confirmation time
