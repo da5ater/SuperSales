@@ -138,7 +138,9 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
         if ((await api('confirm', { challenge: attempt, pageId: '1' })).done) throw new Error('Wrong Page accepted');
       } else if ((await api('pages', { challenge: attempt })).pages?.length) throw new Error('Consent missing');
       await control('cancel').click();
-      if ((await api('confirm', { challenge: attempt, pageId })).done || !connected(await check())) throw new Error('Previous grant lost');
+      await control('status').filter({ hasText: 'اتلغت المحاولة' }).waitFor();
+      if ((await api('confirm', { challenge: attempt, pageId })).done) throw new Error('Cancelled consent accepted');
+      if (!connected(await check())) throw new Error('Previous grant lost');
     }
     provider.expire();
     await page.getByTestId('connections-recheck').click();
