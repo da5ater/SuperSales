@@ -6,7 +6,7 @@ import { emit } from 'src/command-center/emit';
 import { type crm } from 'src/command-center/modules/crm.module';
 import { crmEvent } from 'src/command-center/registry';
 import {
-  compareBuyers, type PriorityAnswer, type PriorityCall, type PriorityCommand, type PriorityMark,
+  compareBuyers, PRIORITY_WINDOW_MS, type PriorityAnswer, type PriorityCall, type PriorityCommand, type PriorityMark,
   type PriorityPerson, rankBuyers, type Snapshot, type ViewingFact,
 } from 'src/decisions/buyer-priority';
 import { CALL, LOGIC_FUNCTION, OPS_EVENT, PERSON, PERSON_B64, VIEWING } from 'src/ids';
@@ -55,7 +55,7 @@ const handler = async ({ body }: RoutePayload<PriorityCommand>): Promise<Priorit
   const viewer = await readViewerAccess(api);
   const fields = OPS_EVENT.field;
   const readable = [
-    [STANDARD.person.object, ['20202020-3875-44d5-8c33-a6239011cab8', PERSON.buyerStage, PERSON.temperature, PERSON_B64.mergedInto]],
+    [STANDARD.person.object, [STANDARD.person.fields.name, PERSON.buyerStage, PERSON.temperature, PERSON_B64.mergedInto]],
     [CALL.object, [CALL.field.calledAt, CALL.field.person, CALL.field.outcome]],
     [VIEWING.object, [VIEWING.field.buyer, VIEWING.field.status]],
     [OPS_EVENT.object, [fields.subjectId, fields.eventType, fields.occurredAt, fields.payload]],
@@ -68,9 +68,10 @@ const handler = async ({ body }: RoutePayload<PriorityCommand>): Promise<Priorit
 
   const now = new Date();
   const at = now.toISOString();
+  const cutoff = new Date(now.getTime() - PRIORITY_WINDOW_MS).toISOString();
   const [people, calls, history] = await Promise.all([
     api.readAll<PriorityPerson>('people', 'id name { firstName lastName } buyerStage temperature mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
-    api.readAll<PriorityCall>('calls', 'id personId calledAt outcome updatedAt'),
+    api.readAll<PriorityCall>('calls', 'id personId calledAt outcome updatedAt', `{ calledAt: { gte: "${cutoff}" } }`),
     readHistory(api, now),
   ]);
   const input = { people, calls, marks: history.marks, facts: history.facts };
@@ -100,12 +101,13 @@ const handler = async ({ body }: RoutePayload<PriorityCommand>): Promise<Priorit
       }
     } else {
       if (!buyers.length) return { ok: false, reason: 'مفيش مشترين للمقارنة' };
+      const ranked = buyers.map((buyer) => ({ ...buyer, history: buyer.history.slice(0, 1) }));
       const row = crmEvent('buyer.snapshot', {
         subjectId: buyers[0].id, actorId, occurredAt: now,
-        payload: { v: 1, name: 'مقارنة المشترين', by, buyers },
+        payload: { v: 1, name: 'مقارنة المشترين', by, buyers: ranked },
       });
       await emit(api, [row]);
-      snapshots.unshift({ id: row.id, at, by, buyers });
+      snapshots.unshift({ id: row.id, at, by, buyers: ranked });
     }
   }
   const snapshot = body.action === 'read' && body.snapshotId ? snapshots.find((s) => s.id === body.snapshotId) : snapshots[0];

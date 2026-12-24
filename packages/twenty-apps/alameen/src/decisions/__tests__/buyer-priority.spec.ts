@@ -69,7 +69,9 @@ describe('attendance on one frozen population', () => {
       evidence: { total: 2, observed: 2, held: 1, unknown: 0 },
     });
     expect(full.rows[1].signals[0].id).toBe('call-strong');
+    expect(full.rows[1].viewings).toHaveLength(2);
     expect(full.rows[1].viewings.some((signal) => signal.at === end.toISOString())).toBe(true);
+    data.people[1].deletedAt = new Date(end.getTime() + 1).toISOString();
     expect(compareBuyers(snapshot, data, new Date(end.getTime() + 1000))).toEqual(full);
   });
 
