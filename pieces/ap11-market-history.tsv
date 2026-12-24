@@ -27,3 +27,4 @@
 2026-12-24T00:58:16Z	ap11-market-history	verify	start	group-full-307-3	laptop	codex	gpt-6.3-astra	head=8a8b48ddbb09528a54dcd9395c800ba810b895ac Recheck independent fixes on installed rollup filters, grouped manual attribution, nested Escape and native focus on the updated host. Validate full price workflow and original permission boundaries.
 2026-12-24T01:39:33Z	ap11-market-history	verify	end	group-full-307-3	laptop	codex	gpt-6.3-astra	pass head=8a8b48ddbb09528a54dcd9395c800ba810b895ac 238 of 238 over 14 groups. Scoped arithmetic, input provenance, recomputation, expiry, signed-in roles, draft and focus, all three walkthroughs and cleanup verified. Real valuation, human research and dedicated role excluded and tracked.
 2026-12-24T01:39:41Z	ap11-market-history	ready	point		laptop	codex	gpt-6.3-astra	pr=307 head=8a8b48ddbb09528a54dcd9395c800ba810b895ac
+2026-12-24T01:39:44Z	ap11-market-history	ci	start	ready307	laptop	codex	gpt-6.3-astra	
