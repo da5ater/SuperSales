@@ -18,3 +18,4 @@
 2026-12-24T18:19:06Z	ap02-page-connect	fix	start	mode	cloud	codex		bind sign-in to displayed mode and Page
 2026-12-24T18:27:04Z	ap02-page-connect	fix	end	mode	cloud	codex		780498d488 binds displayed mode and Page
 2026-12-24T18:27:07Z	ap02-page-connect	verify	end	checks	cloud	codex		failed 8de63e8dfd installed upgrade passed, local consent link timeout on resize
+2026-12-24T18:27:10Z	ap02-page-connect	fix	start	layout	cloud	codex		diagnose local consent after viewport change
