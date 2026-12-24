@@ -2,3 +2,4 @@
 2026-12-24T00:33:05Z	ap11-market-history	intake	end	mh-intake	laptop	codex	gpt-6.3-astra	baseline sources and comparable review present
 2026-12-24T00:33:07Z	ap11-market-history	design	start	mh-design	laptop	codex	gpt-6.3-astra	trace evidence, jobs and role boundaries
 2026-12-24T00:33:09Z	ap11-market-history	handoff	skip		laptop	codex	gpt-6.3-astra	explicitly declined
+2026-12-24T00:33:59Z	ap11-market-history	decision	point		laptop	codex	gpt-6.3-astra	Owner range basis|Only completed sales, keep the existing area queue separate and withhold low confidence|0
