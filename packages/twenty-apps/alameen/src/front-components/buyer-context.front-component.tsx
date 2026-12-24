@@ -106,7 +106,7 @@ export const ContextView = ({ context, onSchedule, onChangeSale, onOffer, onToda
       {context.lastExchange && context.lastExchange.calledAt !== lastCall?.calledAt && (
         <div>آخر تواصل · {date(context.lastExchange.calledAt)} · {channel[context.lastExchange.channel]} · <bdi>{context.lastExchange.name}</bdi></div>
       )}
-      {context.openQuestions.map((q) => <div key={q.id}>سؤال مستني رد · <bdi>{q.listing?.name}</bdi> · <bdi>{q.question}</bdi> · {date(q.askedAt)}</div>)}
+      {context.openQuestions.map((q) => <div key={q.id}>سؤال مستني رد · <bdi>{q.listingName}</bdi> · <bdi>{q.question}</bdi>{q.askedAt && ` · ${date(q.askedAt)}`}</div>)}
       {person.bookedAt && <div>ميعاد المكالمة أو التصوير · {date(person.bookedAt)}</div>}
       {context.viewing && <div>معاينة محجوزة · {date(context.viewing)}</div>}
       {person.followUpAt && <div>المتابعة الجاية · {date(person.followUpAt)}</div>}

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { LISTING, LISTING_B9, LISTING_QUESTION as Q, MEDIA, OPS_SWITCH, PROPERTY, VIEWING, uid } from 'src/ids';
+import { LISTING, LISTING_QUESTION as Q, PROPERTY, uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { STANDARD } from 'src/make-it-ours/state';
-import { mayRead, type ViewerAccess } from 'src/roles/viewer';
+import { type ViewerAccess } from 'src/roles/viewer';
+import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/vivia/question-visibility';
 import { type Board, type Command, type Approval, approvalWindow, approved, answers, prompts, type Topic, topicOf } from 'src/vivia/answer';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
@@ -61,10 +62,7 @@ const board = (listing: Listing, rows: Question[], actor: string, now: Date, rep
 
 
 async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, id: unknown, input: unknown, clock: () => Date, actorName: string, inbound?: Inbound, retries = 2): Promise<Board | { error: string }> {
-  if (!actor || !mayRead(viewer, [LISTING.object, Q.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) ||
-      ![Q.field.listing, Q.field.question, Q.field.askedBy, Q.field.answer, Q.field.reviewState, Q.field.answerApproval].every((f) => viewer.canReadField(Q.object, f)) ||
-      ![LISTING_B9.limitedReplies, LISTING.field.property, LISTING.field.installmentYears].every((f) => viewer.canReadField(LISTING.object, f)) ||
-      !viewer.canUpdateField(Q.object, Q.field.reviewState)) return { error: 'معندكش صلاحية لمراجعة الأسئلة.' };
+  if (!actor || !canReviewQuestions(viewer)) return { error: 'معندكش صلاحية لمراجعة الأسئلة.' };
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || !input || typeof input !== 'object') return invalid;
   const cmd = input as Command;
   const retry = (): Promise<Board | { error: string }> => retries && ['ask', 'accept', 'record'].includes(cmd.op)
@@ -77,11 +75,8 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
   const read = async () => (await api.readAll<Question>('listingQuestions', 'id listingId question answer askedById updatedAt answerApproval reviewState',
     `{ listingId: { eq: "${id}" } }`)).filter((q) => q.listingId === id);
   const rows = await read();
-  const canReadBuyers = mayRead(viewer, [VIEWING.object, STANDARD.person.object]) &&
-    [VIEWING.field.name, VIEWING.field.buyer, VIEWING.field.property, VIEWING.field.listing, VIEWING.field.status].every((f) => viewer.canReadField(VIEWING.object, f));
-  listing.buyers = !inbound && canReadBuyers ? (await api.readAll<Buyer>('viewings', 'id name buyerId propertyId listingId status',
-    `{ listingId: { eq: "${id}" }, status: { eq: DONE } }`)).filter((v) =>
-    v.listingId === id && v.status === 'DONE' && !!v.buyerId && !!listing.propertyId && v.propertyId === listing.propertyId) : [];
+  listing.buyers = !inbound && canReadQuestionBuyers(viewer) ? (await api.readAll<Buyer>('viewings', 'id name buyerId propertyId listingId status',
+    `{ listingId: { eq: "${id}" }, status: { eq: DONE } }`)).filter((v) => completedVisit(v, listing)) : [];
   const now = clock();
   const manual = cmd.op === 'record';
   const buyer = manual && listing.buyers.find((v) => v.id === cmd.viewingId && v.buyerId === cmd.buyerId);

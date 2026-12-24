@@ -202,6 +202,7 @@ export const RULES = [
   row(`${SRC}/vivia/{checklist,readiness,media,answer}.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, PU], 'the checklist shared by Today and listing pages'),
   row(`${SRC}/vivia/{limited-replies,context,sayable}.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, PU], 'the reviewed public facts'),
   row(`${SRC}/vivia/update-guards.ts`, ['connections', LM, DC, PS, SG], 'guards the reply claim and question approvals'),
+  row(`${SRC}/vivia/question-visibility.ts`, [LM, DC, PS, SG, OF, BM], 'visibility shared by the listing question board and buyer context'),
   row(`${SRC}/vivia/**`, [LM, DC, PS, SG], 'what Vivia answers from'),
   row(`${SRC}/front-components/app-route.ts`, [BM, L, LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
   row(`${SRC}/front-components/serialized-value.ts`, [OC, 'connections', LM, O, LD, OF, DC, PS, PU], "reads an input's value from the sandbox's events"),

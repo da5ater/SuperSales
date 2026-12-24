@@ -116,20 +116,56 @@ describe('customer tab', () => {
 
   it('keeps the actual call summary, open question and upcoming site visit separate', async () => {
     Object.assign(data.rows.calls[0]!, { name: 'طلب تفاصيل المقدم' });
-    const question = { id: 'q', question: 'فيه أسانسير؟', listing: { name: 'شقة المكتب' }, askedAt: new Date().toISOString() };
+    const question = { id: 'q', askedById: buyer, question: 'فيه أسانسير؟', listing: { name: 'شقة المكتب' }, askedAt: new Date().toISOString() };
     data.rows.listingQuestions = [question, { ...question, question: 'answered', answer: 'yes' }, { ...question, question: 'private', listing: null }];
-    data.rows.viewings = [{ startsAt: new Date(Date.now() + 86400000).toISOString() }];
+    data.rows.viewings = [{ id: 'booking', buyerId: buyer, status: 'BOOKED', startsAt: new Date(Date.now() + 86400000).toISOString() }];
     const { html, callsReason } = await view();
     for (const text of ['طلب تفاصيل المقدم', 'فيه أسانسير؟', 'معاينة محجوزة', 'سجّل عرض تاني']) expect(html).toContain(text);
     expect(html).not.toMatch(/private|answered|اتعرض عليها/);
     expect(callsReason).toContain('مفيش متابعة');
     expect(data.reads.find((r) => r.startsWith('listingQuestions'))).toContain(`askedById: { eq: "${buyer}" }`);
-    expect(data.reads.find((r) => r.startsWith('viewings'))).toContain('status: { in: [BOOKED, CONFIRMED] }');
+    expect(data.reads.find((r) => r.startsWith('viewings'))).toContain('status: { in: [BOOKED, CONFIRMED, DONE] }');
     data.hidden.add(LISTING_QUESTION.object);
     data.hidden.add(VIEWING.field.startsAt);
     data.reads = [];
     expect((await view()).html).not.toMatch(/أسانسير|معاينة محجوزة/);
     expect(data.reads.join(' ')).not.toMatch(/listingQuestions|viewings/);
+  });
+
+  it('projects only unresolved words from this person, even when the shared topic has an answer', async () => {
+    const listing = { id: 'flat', name: 'شقة', propertyId: 'home' };
+    const visit = { id: 'visit', buyerId: buyer, propertyId: 'home', listingId: 'flat', status: 'DONE' };
+    const waiters = [
+      { person: buyer, words: ['سؤالي'], ownerName: 'private', token: 'secret' },
+      { person: buyer, viewingId: 'visit', words: ['من المعاينة'] },
+      { person: buyer, resolvedAt: 'yesterday', words: ['resolved'] },
+      { person: 'someone', words: ['unrelated'] },
+    ];
+    const row = { id: 'topic', listing, question: 'another buyer', answer: 'shared answer', reviewState: JSON.stringify({ waiters }) };
+    data.rows.listingQuestions = [row, { ...row, listing: null }, { ...row, reviewState: 'bad json' }];
+    data.rows.viewings = [visit];
+    const result = await view();
+    expect(result.openQuestions).toEqual([{ id: 'topic', listingName: 'شقة', question: 'سؤالي · من المعاينة', askedAt: null }]);
+    expect(JSON.stringify(result)).not.toMatch(/private|secret|resolved|unrelated|another buyer|shared answer|reviewState/);
+    expect(result.viewing).toBeNull();
+    for (const changed of [{ status: 'CANCELLED' }, { listingId: 'different' }, { buyerId: 'different' }, { propertyId: 'other' }]) {
+      data.rows.viewings = [{ ...visit, ...changed }];
+      expect((await view()).openQuestions[0].question).toBe('سؤالي');
+    }
+    data.rows.viewings = [visit];
+    data.hidden.add(VIEWING.field.property);
+    expect((await view()).openQuestions[0].question).toBe('سؤالي');
+    data.hidden.add(LISTING_QUESTION.field.reviewState);
+    data.reads = [];
+    expect((await view()).openQuestions).toEqual([]);
+    expect(data.reads.join(' ')).not.toContain('reviewState');
+  });
+
+  it('keeps older, undated and completed visits off the upcoming calendar', async () => {
+    const booking = { id: 'visit', buyerId: buyer, status: 'CONFIRMED', startsAt: null };
+    data.rows.viewings = [booking, { ...booking, startsAt: '2020-01-01T00:00:00Z' },
+      { ...booking, status: 'DONE', startsAt: '2099-01-01T00:00:00Z' }];
+    expect((await view()).viewing).toBeNull();
   });
 
   const matchId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';

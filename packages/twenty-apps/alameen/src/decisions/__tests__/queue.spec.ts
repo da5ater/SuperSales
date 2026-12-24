@@ -120,14 +120,24 @@ describe('where the buyer appears today', () => {
     expect(callsReason({ ...person, lostReason: 'SPAM', bookedAt: inHours(2) }, NOW)).toContain('الإزعاج');
   });
 
+  it('includes fee decisions only for owned, visible bookings even when skipped or snoozed', () => {
+    const fee = source('crm', 'viewing.noFee', 2.5, ['mine', 'other'].map((id) => item(id, { open: { subject: 'viewing', id } })));
+    const explain = (marks: Mark[], owned = ['mine']) => buyerDecisions([fee], marks, NOW, 'a', new Set(), new Set(owned));
+    const mark: Mark = { name: 'crm.viewing.noFee.mine', action: 'SNOOZED', until: inHours(3), version: 'mine-v1' };
+    expect(explain([])).toEqual([{ label: 'نوع', reason: 'ظاهر في القرارات', until: null }]);
+    expect(explain([mark])).toEqual([{ label: 'نوع', reason: 'متأجل لحد', until: mark.until }]);
+    expect(explain([{ ...mark, action: 'SKIPPED' }])[0].reason).toContain('اتخطّيته');
+    expect(explain([mark], [])).toEqual([]);
+  });
+
   it('reports only this buyer’s snooze, skip and rank using the same queue cut', () => {
     const due = source('crm', 'followUp.due', 2, [item('a'), item('b')]);
     const mark: Mark = { name: 'crm.followUp.due.a', action: 'SNOOZED', until: inHours(1), version: 'a-v1' };
-    const explain = (marks: Mark[]) => buyerDecisions([due], marks, NOW, 'a', new Set());
+    const explain = (marks: Mark[]) => buyerDecisions([due], marks, NOW, 'a', new Set(), new Set());
     expect(explain([mark])).toEqual([{ label: 'نوع', reason: 'متأجل لحد', until: mark.until }]);
     expect(explain([{ ...mark, action: 'SKIPPED' }])[0].reason).toContain('اتخطّيته');
     expect(explain([{ ...mark, until: daysAgo(1) }])[0].reason).toContain('ظاهر');
     const others = source('crm', 'other', 5, Array.from({ length: 50 }, (_, n) => item(String(n))));
-    expect(buyerDecisions([due, others], [], NOW, 'a', new Set())[0].reason).toContain('بعد أول');
+    expect(buyerDecisions([due, others], [], NOW, 'a', new Set(), new Set())[0].reason).toContain('بعد أول');
   });
 });

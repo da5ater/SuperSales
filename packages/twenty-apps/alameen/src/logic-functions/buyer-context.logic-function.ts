@@ -12,6 +12,7 @@ import { cairoDay } from 'src/jobs/monthly-target';
 import { logProposal, proposalId, proposalName, type Outcome } from 'src/jobs/proposals';
 import { STANDARD } from 'src/make-it-ours/state';
 import { mayRead, readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
+import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/vivia/question-visibility';
 
 type Person = {
   name: { firstName: string; lastName: string };
@@ -36,6 +37,40 @@ type Proposal = {
   createdBy: { name: string | null } | null;
 };
 
+type Visit = {
+  id: string; buyerId: string; listingId: string | null; propertyId: string | null; status: string; startsAt: string | null;
+};
+type Question = {
+  id: string; askedById: string | null; question: string | null; answer: string | null; askedAt: string; reviewState?: string | null;
+  listing: { id: string; name: string | null; propertyId: string | null } | null;
+};
+
+const buyerQuestions = (rows: Question[], buyerId: string, visits: Visit[], allowReview: boolean) => {
+  const questions: { id: string; listingName: string | null; question: string; askedAt: string | null }[] = [];
+  for (const row of rows) {
+    const { listing } = row;
+    if (!listing) continue;
+    const words = new Set<string>();
+    let hasWaiter = false;
+    if (allowReview && row.reviewState) {
+      let state;
+      try { state = JSON.parse(row.reviewState); } catch { continue; }
+      if (!Array.isArray(state?.waiters)) continue;
+      for (const waiter of state.waiters) {
+        if (waiter?.person !== buyerId) continue;
+        hasWaiter = true;
+        if (waiter.resolvedAt || !Array.isArray(waiter.words)) continue;
+        if (waiter.viewingId && !visits.some((visit) => visit.id === waiter.viewingId && visit.buyerId === buyerId && completedVisit(visit, listing))) continue;
+        for (const word of waiter.words) if (typeof word === 'string' && word.trim()) words.add(word);
+      }
+    }
+    // A shared topic's creation date and wording can belong to a different buyer.
+    if (!hasWaiter && row.askedById === buyerId && row.question?.trim() && !row.answer?.trim()) words.add(row.question);
+    if (words.size) questions.push({ id: row.id, listingName: listing.name, question: [...words].join(' · '), askedAt: hasWaiter ? null : row.askedAt });
+  }
+  return questions;
+};
+
 const NEEDS = [STANDARD.person.object, CALL.object, MATCH.object, WISH.object, WISH_AREA.object, AREA.object, LISTING.object, PROPERTY.object, PROPOSAL.object];
 
 const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer: ViewerAccess, showSale: boolean, actions: { canSchedule: boolean; canClear: boolean; canMarkReady: boolean; canOffer: boolean }, inspectToday: boolean) => {
@@ -45,6 +80,8 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     (field) => viewer.canReadField(LISTING_QUESTION.object, field));
   const showViewings = viewer.canRead(VIEWING.object) && [VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status].every(
     (field) => viewer.canReadField(VIEWING.object, field));
+  const allowReview = showQuestions && canReviewQuestions(viewer);
+  const allowVisits = allowReview && showViewings && canReadQuestionBuyers(viewer);
   const showCalls = [PERSON_B6C.bookedAt, PERSON.lostReason].every((field) => viewer.canReadField(STANDARD.person.object, field));
   const now = new Date();
   const [person] = await api.readAll<Person>('people', `name { firstName lastName } buyerStage sellerStage leadSource followUpAt ${showCalls ? 'bookedAt lostReason' : ''} moneyReadiness
@@ -58,11 +95,15 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     api.readAll<Match>('matches', `id wishId listingId status${withSightings ? ' sightingId' : ''}`, visibleMatches),
     api.readAll<Proposal & { listingId: string | null; name: string | null }>('proposals', 'id listingId name proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
     api.readAll<Call>('calls', 'name calledAt channel outcome', `{ personId: { eq: "${id}" } }`),
-    showQuestions ? api.readAll<{ id: string; question: string | null; answer: string | null; askedAt: string; listing: { name: string } | null }>(
-      'listingQuestions', 'id question answer askedAt listing { name }', `{ askedById: { eq: "${id}" } }`) : [],
-    showViewings ? api.readAll<{ startsAt: string }>('viewings', 'startsAt',
-      `{ buyerId: { eq: "${id}" } status: { in: [BOOKED, CONFIRMED] } startsAt: { gte: "${cairoDay(now).start}" } }`) : [],
+    showQuestions ? api.readAll<Question>('listingQuestions',
+      `id question answer askedAt askedById ${allowReview ? 'reviewState' : ''} listing { id name ${allowVisits ? 'propertyId' : ''} }`,
+      allowReview ? `{ or: [{ askedById: { eq: "${id}" } }, { reviewState: { like: "%${id}%" } }] }` : `{ askedById: { eq: "${id}" } }`) : [],
+    showViewings ? api.readAll<Visit>('viewings', `id buyerId status startsAt ${allowVisits ? 'listingId propertyId' : ''}`,
+      `{ buyerId: { eq: "${id}" } status: { in: [BOOKED, CONFIRMED${allowVisits ? ', DONE' : ''}] } }`) : [],
   ]);
+  const bookings = viewings.filter((v) => v.buyerId === id && (v.status === 'BOOKED' || v.status === 'CONFIRMED'));
+  const dayStart = Date.parse(cairoDay(now).start);
+  const upcoming = bookings.flatMap((v) => v.startsAt && Date.parse(v.startsAt) >= dayStart ? [v.startsAt] : []);
   const active = wishes.filter((w) => w.buyer?.id === id && w.status === 'ACTIVE').map((w) => ({ ...wishRow(w), name: w.name, notes: w.notes }));
   const activeIds = new Set(active.map((w) => w.id));
   const relevant = matches.filter((m) => m.status !== 'DISMISSED' && activeIds.has(m.wishId));
@@ -83,10 +124,11 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
   return {
     person,
     ...actions,
-    openQuestions: questions.filter((q) => q.listing && q.question?.trim() && !q.answer?.trim()).sort((a, b) => Date.parse(b.askedAt) - Date.parse(a.askedAt)),
-    viewing: showViewings ? viewings.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]?.startsAt ?? null : undefined,
+    openQuestions: buyerQuestions(questions, id, allowVisits ? viewings : [], allowReview),
+    viewing: showViewings ? upcoming.sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null : undefined,
     callsReason: showCalls ? callsReason(person, now) : null,
-    today: inspectToday ? await readBuyerToday(api, viewer, id, new Set(matches.map((m) => m.id)), now) : null,
+    today: inspectToday ? await readBuyerToday(api, viewer, id, new Set(matches.map((m) => m.id)),
+      showViewings ? new Set(bookings.map((v) => v.id)) : null, now) : null,
     lastCall: calls[0] ?? null,
     lastExchange: calls.find((c) => c.outcome !== 'NO_ANSWER' && c.outcome !== 'WRONG_NUMBER') ?? null,
     history: proposals.flatMap<Proposal>(({ listingId, name, ...entry }) => {

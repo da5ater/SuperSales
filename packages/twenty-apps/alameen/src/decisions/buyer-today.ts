@@ -28,11 +28,12 @@ export const callsReason = (person: Customer, now: Date) => {
   return person.followUpAt ? 'المتابعة لسه مجاش وقتها ومفيش معاد النهارده' : 'مفيش متابعة مستحقة ولا معاد مكالمة النهارده';
 };
 
-export const buyerDecisions = (sources: Source[], marks: Mark[], now: Date, id: string, matchIds: Set<string>) => {
+export const buyerDecisions = (sources: Source[], marks: Mark[], now: Date, id: string, matchIds: Set<string>, viewingIds: Set<string>) => {
   const queue = buildQueue(sources, marks, now);
   return sources.flatMap(({ module, type, spec, items }) => items.flatMap((item) => {
     const related = (item.open.subject === 'person' && item.open.id === id)
-      || (item.open.subject === 'match' && matchIds.has(item.open.id));
+      || (item.open.subject === 'match' && matchIds.has(item.open.id))
+      || (item.open.subject === 'viewing' && viewingIds.has(item.open.id));
     if (!related) return [];
     const key = decisionKey(module, type, item.recordId);
     const mark = marks.find((m) => m.name === key);
@@ -44,9 +45,9 @@ export const buyerDecisions = (sources: Source[], marks: Mark[], now: Date, id: 
   }));
 };
 
-export const readBuyerToday = async (api: Api, viewer: ViewerAccess, id: string, matchIds: Set<string>, now: Date) => {
+export const readBuyerToday = async (api: Api, viewer: ViewerAccess, id: string, matchIds: Set<string>, viewingIds: Set<string> | null, now: Date) => {
   if (!viewer.canRead(DECISION_MARK.object)) return { restricted: true, decisions: [] };
   const { sources, marks } = await readQueueInputs(api, MODULES, viewer, now);
-  const restricted = MODULES.some((module) => module.id === 'crm' && Object.values(module.decisions).some((spec) => !maySeeType(viewer, spec)));
-  return { restricted, decisions: buyerDecisions(sources, marks, now, id, matchIds) };
+  const restricted = !viewingIds || MODULES.some((module) => module.id === 'crm' && Object.values(module.decisions).some((spec) => !maySeeType(viewer, spec)));
+  return { restricted, decisions: buyerDecisions(sources, marks, now, id, matchIds, viewingIds ?? new Set()) };
 };
