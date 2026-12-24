@@ -46,6 +46,15 @@ describe('tracked runs', () => {
     expect(state.row).toMatchObject({ status: 'FAILED', lastSuccessAt: finishedAt });
   });
 
+  it('leaves a newer run untouched when an older start was delayed before the read', async () => {
+    const { api, state } = fakeApi();
+    const newer = { runId: 'newer', status: 'DONE', startedAt: '2026-12-13T10:00:01.000Z', finishedAt: '2026-12-13T10:00:02.000Z' };
+    state.row = { ...newer };
+    await runTracked(api, job, null, async () => true);
+    expect(state.row).toEqual(newer);
+    expect(state.writes).toHaveLength(0);
+  });
+
   it('does not install a legacy success over a competing execution', async () => {
     const { api, state, calls } = fakeApi();
     state.row = { runId: 'legacy', status: 'DONE', finishedAt: '2026-12-12T03:00:00.000Z' };
