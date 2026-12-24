@@ -492,6 +492,8 @@ export type HtmlInputProperties = HtmlCommonProperties & {
   type?: string;
   name?: string;
   value?: string;
+  'data-escape-value'?: string;
+  'data-reset-key'?: string;
   placeholder?: string;
   disabled?: boolean;
   checked?: boolean;
@@ -512,6 +514,8 @@ export const HtmlInputElement = createRemoteElement<
     type: { type: String },
     name: { type: String },
     value: { type: String },
+    'data-escape-value': { type: String },
+    'data-reset-key': { type: String },
     placeholder: { type: String },
     disabled: { type: Boolean },
     checked: { type: Boolean },

@@ -76,6 +76,8 @@ export const ALLOWED_HTML_ELEMENTS: AllowedHtmlElement[] = [
       type: { type: 'string', optional: true },
       name: { type: 'string', optional: true },
       value: { type: 'string', optional: true },
+      'data-escape-value': { type: 'string', optional: true },
+      'data-reset-key': { type: 'string', optional: true },
       placeholder: { type: 'string', optional: true },
       disabled: { type: 'boolean', optional: true },
       checked: { type: 'boolean', optional: true },

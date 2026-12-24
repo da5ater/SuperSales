@@ -353,6 +353,10 @@ const syncValuePreservingCaret = (
   }
 };
 
+// After Escape the browser owns subsequent keystrokes until the app explicitly
+// resets the field. Worker echoes can arrive after the next native input.
+const localEdits = new WeakMap<CaretPreservingElement, string>();
+
 const createCaretPreservingElement = (
   htmlTag: 'input' | 'textarea',
   reactProps: Record<string, unknown>,
@@ -386,6 +390,26 @@ const createCaretPreservingElement = (
     }
   };
 
+  const escapeValue = reactProps['data-escape-value'];
+  const resetKey = reactProps['data-reset-key'];
+  const onKeyDown = reactProps.onKeyDown;
+
+  if (
+    htmlTag === 'input' &&
+    isString(escapeValue) &&
+    isString(resetKey) &&
+    isFunction(onKeyDown)
+  ) {
+    rest.onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+      const input = event.currentTarget;
+      if (event.key === 'Escape' && !input.readOnly && !input.disabled) {
+        syncValuePreservingCaret(input, escapeValue);
+        localEdits.set(input, resetKey);
+      }
+      onKeyDown(event);
+    };
+  }
+
   return React.createElement(htmlTag, {
     ...rest,
     ...forcedProps,
@@ -396,6 +420,10 @@ const createCaretPreservingElement = (
       if (!isDefined(node)) {
         return;
       }
+      if (isString(resetKey) && localEdits.get(node) === resetKey) {
+        return;
+      }
+      localEdits.delete(node);
       if (isString(value)) {
         syncValuePreservingCaret(node, value);
       }

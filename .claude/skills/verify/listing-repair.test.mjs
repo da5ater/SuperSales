@@ -19,7 +19,27 @@ const script = buildSync({
       // Use Twenty's value synchronization and serialized input events.
       window.React = React;
       const Input = createHtmlHostWrapper('input');
-      window.renderElement = (type, ...args) => createElement(type === 'input' ? Input : type, ...args);
+      // Let the host serialize each event immediately, then deliver the whole
+      // burst before the worker can render a new set of handlers.
+      let queued;
+      window.batchEvents = (send) => {
+        queued = [];
+        send();
+        const events = queued;
+        queued = undefined;
+        for (const dispatch of events) dispatch();
+      };
+      window.renderElement = (type, props, ...kids) => {
+        if (type !== 'input' && type !== 'button') return createElement(type, props, ...kids);
+        const forwarded = { ...props };
+        for (const key of ['onClick', 'onKeyDown', 'onInput', 'onChange']) {
+          if (props?.[key]) forwarded[key] = event => {
+            if (queued) queued.push(() => props[key](event));
+            else props[key](event);
+          };
+        }
+        return createElement(type === 'input' ? Input : type, forwarded, ...kids);
+      };
       const root = createRoot(document.querySelector('main'));
       window.act = act;
       window.mountInput = (props) => root.render(createElement(Input, props));
@@ -114,6 +134,166 @@ test('slow floor refresh cannot replace the more recent room count', async (t) =
   await act(async () => floor.resolve(queue('14/16')));
   await click('اقفل المراجعة');
   assert.match(button('راجع الناقص').textContent, /15\/16/);
+});
+
+test('the next digit replaces the cancelled edit before the worker replies', async (t) => {
+  const { act, document, window } = await openReview(t, [queue('13/16'), checked()]);
+  for (const [saved, cancelled, next, expected] of [['', '8', '0', '0'], ['3', '2', '٥', '3٥'], ['12', '٨', '8', '182']]) {
+    const events = [];
+    const render = (value, revision = '1') => act(() => window.mountInput({
+      value, 'data-escape-value': saved, 'data-reset-key': saved + '-' + revision,
+      onKeyDown: event => events.push(event),
+    }));
+    await render(saved);
+    const input = document.querySelector('input');
+    input.focus();
+    input.value = cancelled;
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    input.setRangeText(next, input.selectionStart, input.selectionEnd, 'end');
+    assert.equal(input.value, expected);
+    assert.equal(events[0].value, saved);
+    for (const echo of [cancelled, saved, expected]) {
+      await render(echo);
+      assert.equal(input.value, expected);
+      assert.equal(document.activeElement, input);
+    }
+    await render(saved, '2');
+    assert.equal(input.value, saved);
+  }
+});
+
+test('Escape leaves unrelated and locked host inputs alone', async (t) => {
+  const { act, document, window } = await openReview(t, [queue('13/16'), checked()]);
+  for (const props of [{}, { 'data-escape-value': '3', 'data-reset-key': '1', readOnly: true }]) {
+    await act(() => window.mountInput({ value: '8', onKeyDown: () => {}, ...props }));
+    const input = document.querySelector('input');
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(input.value, '8');
+  }
+});
+
+test('only the post-Escape digits reach the linked property', async (t) => {
+  const { act, calls, click, document, window } = await openReview(t, [
+    queue('13/16'), checked(), checked(0), queue('14/16'), checked(0, 3), queue('15/16'),
+  ]);
+  for (const [field, cancelled, next] of [['floor', '8', '0'], ['rooms', '٢', '٣']]) {
+    const input = document.querySelector('[data-testid="repair-' + field + '"]');
+    await act(() => {
+      input.focus();
+      input.value = cancelled;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      input.setRangeText(next, input.selectionStart, input.selectionEnd, 'end');
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    assert.equal(input.value, next);
+    assert.equal(document.activeElement, input);
+    await click('حفظ');
+  }
+  assert.deepEqual(calls.filter(([, body]) => body.action === 'save')
+    .map(([, body]) => [body.field, body.prior, body.value, body.propertyId]),
+  [['floor', null, 0, 'flat'], ['rooms', null, 3, 'flat']]);
+});
+
+test('immediate Enter saves the new input once and Escape alone cannot submit', async (t) => {
+  const { act, calls, document, window } = await openReview(t, [
+    queue('14/16'), checked(0), checked(4), queue('14/16'),
+  ]);
+  const input = document.querySelector('[data-testid="repair-floor"]');
+  const key = key => input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+  const type = digit => {
+    input.setRangeText(digit, input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  };
+  await act(() => {
+    input.focus();
+    input.select();
+    type('8');
+    key('Escape');
+    key('Enter');
+    type('4');
+    assert.equal(input.value, '04');
+    key('Enter');
+    key('Enter');
+  });
+  assert.deepEqual(calls.filter(([, body]) => body.action === 'save')
+    .map(([, body]) => [body.prior, body.value]), [[0, 4]]);
+  assert.equal(input.value, '4');
+});
+
+for (const field of ['floor', 'rooms']) {
+  test('queued ' + field + ' caret click keeps the replacement through rapid Enter', async (t) => {
+    const { act, calls, document, window } = await openReview(t, [
+      queue('14/16'), checked(0), field === 'floor' ? checked(4) : checked(0, 4), queue('15/16'),
+    ]);
+    const input = document.querySelector('[data-testid="repair-' + field + '"]');
+    const key = key => input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    const type = digit => {
+      input.setRangeText(digit, input.selectionStart, input.selectionEnd, 'end');
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    };
+    await act(() => window.batchEvents(() => {
+      input.focus();
+      input.select();
+      type('8');
+      key('Escape');
+      type('٤');
+      input.click();
+      assert.equal(input.value, field === 'floor' ? '0٤' : '٤');
+      key('Enter');
+      key('Enter');
+    }));
+    assert.deepEqual(calls.filter(([, body]) => body.action === 'save')
+      .map(([, body]) => [body.field, body.value]), [[field, 4]]);
+  });
+}
+
+test('a queued save cannot submit a cancelled or retargeted draft', async (t) => {
+  const { act, button, calls, document, edit, window } = await openReview(t, [
+    queue('13/16'), checked(), checked(null, 3), queue('14/16'),
+  ]);
+  const floor = await edit('floor', '8');
+  const staleSave = button('حفظ');
+  const rooms = document.querySelector('[data-testid="repair-rooms"]');
+  const key = (input, key) => input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+  await act(() => window.batchEvents(() => {
+    key(floor, 'Escape');
+    staleSave.click();
+    key(floor, 'Enter');
+  }));
+  assert.equal(calls.filter(([, body]) => body.action === 'save').length, 0);
+  assert.equal(rooms.disabled, false);
+  await act(() => window.batchEvents(() => {
+    floor.click();
+    key(floor, 'Escape');
+    rooms.focus();
+    rooms.value = '٣';
+    rooms.dispatchEvent(new window.Event('input', { bubbles: true }));
+    rooms.click();
+    key(floor, 'Enter');
+    key(rooms, 'Enter');
+    key(rooms, 'Enter');
+  }));
+  assert.deepEqual(calls.filter(([, body]) => body.action === 'save')
+    .map(([, body]) => [body.field, body.value]), [['rooms', 3]]);
+});
+
+test('immediate Escape restores the remote floor and rooms before another edit', async (t) => {
+  const { act, calls, document, window, button } = await openReview(t, [queue('13/16'), checked(null, 3)]);
+  for (const [field, typed, expected] of [['floor', '8', ''], ['rooms', '٨', '3'], ['floor', '٨', '']]) {
+    const input = document.querySelector('[data-testid="repair-' + field + '"]');
+    await act(() => {
+      input.focus();
+      input.click();
+      input.value = typed;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    assert.equal(input.value, expected);
+    assert.equal(document.activeElement, input);
+    assert.equal(button('إلغاء'), undefined);
+  }
+  assert.deepEqual(calls.slice(1).map(([, body]) => body.action), ['read']);
 });
 
 test('cancel restores the persisted value in the host and Escape keeps focus', async (t) => {
