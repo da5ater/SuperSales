@@ -41,3 +41,4 @@
 2026-12-24T04:41:24Z	ap11-return-paths	ci	end	ready308	laptop	codex	gpt-6.3-astra	pass head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b promotion checks clean and threads clear
 2026-12-24T04:41:33Z	ap11-return-paths	merge	point		laptop	codex	gpt-6.3-astra	pr=308 head=895a7f6f322e5ef239d5d4e2b3f72c844e53a77b
 2026-12-24T04:41:38Z	ap11-return-paths	catchup	start	ledger308	laptop	codex	gpt-6.3-astra	
+2026-12-24T04:41:48Z	ap11-return-paths	catchup	end	ledger308	laptop	codex	gpt-6.3-astra	PR 308 navigation
