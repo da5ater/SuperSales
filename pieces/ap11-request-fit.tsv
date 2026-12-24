@@ -11,3 +11,4 @@
 2026-12-24T04:55:39Z	ap11-request-fit	fix	end	round1	laptop	codex	gpt-6.3-astra	review findings corrected, checks passed head=565c8c749cc3028118e909112eba8e9bba09336b
 2026-12-24T04:55:41Z	ap11-request-fit	review	start	recheck1	laptop	codex	gpt-6.3-astra	
 2026-12-24T04:56:03Z	ap11-request-fit	review	end	recheck1	laptop	codex	gpt-6.3-astra	independent reviewer cleared both findings head=565c8c749cc3028118e909112eba8e9bba09336b
+2026-12-24T04:56:27Z	ap11-request-fit	verify	start	group-full-309-1	laptop	codex	gpt-6.3-astra	head=565c8c749cc3028118e909112eba8e9bba09336b Exercise Hala and both operators, retry, deliberate repeat and old response. Verify multi-role and multi-wish context, restricted view, unanswered Vivia and private waiters, due and booked cases, snoozed fee decisions and independent guide, full suite and cleanup.
