@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { useRecordId } from 'twenty-sdk/front-component';
 
+import { FINISHINGS } from 'src/fields/finishings';
+import { AreaReference, OwnerAnswer } from 'src/front-components/price-explanation';
+import { egpAmount } from 'src/jobs/api';
+import { type Reference } from 'src/pricing/reference';
 import { callRoute } from 'src/front-components/app-route';
 import { PRICE_SOURCES_FRONT_COMPONENT } from 'src/ids';
 import { type Comparisons, type Group } from 'src/pricing/comparisons';
 import { calculation, exact, mapTarget, safeUrl, unitLabel } from 'src/pricing/display';
 import { type Sources } from 'src/pricing/read';
 
+const finishes: Record<string, string> = Object.fromEntries(FINISHINGS.map(([key, label]) => [key, label]));
 const source: Record<string, string> = {
   OWNER: 'المالك', OTHER_OFFICE: 'مكتب تاني', FACEBOOK_GROUP: 'جروب فيسبوك',
   SIGN: 'يافطة', OUR_DEAL: 'صفقة لينا', REFERRAL: 'حد رشّح لنا العقار',
@@ -149,11 +154,11 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
     {result.restricted && <div>بعض المصادر {restricted}. الأعداد دي جزئية.</div>}
     <div>عدد السجلات {records} · عقارات محددة {distinct} · سجلات العقار ده {subject}</div>
     {result.located && <strong>عقارات تانية مشابهة {comparable}</strong>}
-    <div>{!result.located ? 'محتاجين نحدد منطقة العقار عشان ندور على عقارات مشابهة.'
+    <div>{result.valuation?.range ? null : !result.located ? 'محتاجين نحدد منطقة العقار عشان ندور على عقارات مشابهة.'
       : result.restricted ? 'المقارنة ناقصة. راجع باقي المصادر مع حد عنده صلاحية قبل التقدير.'
       : comparable < 3
       ? 'البيانات مش كفاية لتقدير السوق. تكرار إعلان نفس العقار مش دليل على سعر المنطقة. دور على عقود لعقارات تانية مشابهة.'
-      : 'ده عدد العقارات المشابهة بس. المطلوب غير العقد، ولازم نراجع الصفقات قبل التقدير.'}</div>
+      : 'ده عدد العقارات المشابهة بس. المطلوب غير البيع اللي تمّ فعلًا.'}</div>
     <div>بنعدّ كل عقار مرة واحدة لو النوع والتشطيب والمنطقة زي العرض وفرق المساحة في حدود ٢٥٪.</div>
     <div style={row}>
       {(Object.keys(filters) as (keyof typeof filters)[]).map((key) => (
@@ -168,12 +173,17 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
         const local = home || rows.some(({ record }) => record.kind === 'sighting' && record.item.areaId);
         const map = mapTarget(home, local ? area : null);
         const open = selected === key;
+        const point = result.valuation?.points.find((item) => rows.some(({ record }) => record.kind === 'deal' && record.item.id === item.id));
         return <div key={key} style={section}>
           <button type="button" aria-expanded={open} style={{ ...button, maxWidth: '100%', overflowWrap: 'anywhere' }}
             onClick={() => setSelected(open ? null : key)}>
             {home ? home.name || 'عقار من غير اسم' : rows[0].record.item.name || 'سجل من غير عقار'} · {rows.length} سجل · {open ? 'إخفاء' : 'التفاصيل'}
           </button>
           <div>{included && filter !== 'excluded' ? 'محسوب مرة واحدة · موافق لشروط المقارنة' : rows[0].exclusion}</div>
+          {point && home && <div>{area} · {home.sizeM2} م² · {finishes[home.finishing ?? '']} · اتفاق {date(new Date(point.time).toISOString())}
+            {' · '}سعر المتر ≈ {point.rate.toLocaleString('en-US')} جنيه · الوزن {point.weight.toFixed(4)} ·
+            {open ? 'البيع المستخدم' : <RecordLink kind="deal" id={point.id} name="البيع المستخدم" />}
+          </div>}
           {open && <>
             <div style={row}>
               {home && <RecordLink kind="property" {...home} />}
@@ -182,6 +192,9 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
             </div>
             {rows.map(({ record, exclusion }) => <div key={record.item.id} style={section}>
               <EvidenceRow record={record} />
+              {!exclusion && result.valuation && record.kind === 'deal' && record.item.id !== point?.id &&
+                <div>خارج النطاق · {record.item.stage !== 'CLOSED' ? 'البيع لسه مخلصش' :
+                  point && record.item.agreedAt && Date.parse(record.item.agreedAt) <= point.time ? 'حسبنا أحدث بيع مؤهّل لنفس العقار' : 'تاريخ الاتفاق ناقص أو خارج آخر ١٨٠ يوم'}</div>}
               {exclusion && <div>مستبعد · {exclusion}</div>}
             </div>)}
           </>}
@@ -195,14 +208,15 @@ const ComparisonPanel = ({ result, area, sale }: { result: Comparisons; area: st
   </div>;
 };
 
-type Card = { sources: Sources; comparisons?: Comparisons | null };
+type Card = { sources: Sources; reference?: Reference | null; comparisons?: Comparisons | null };
 
-export const Summary = ({ data, reload, comparisons, loading, failed }: {
-  data: Sources; reload: () => void; comparisons?: Comparisons | null; loading: boolean; failed: boolean;
+export const Summary = ({ data, reload, comparisons, reference, loading, failed }: {
+  data: Sources; reference?: Reference | null; reload: () => void; comparisons?: Comparisons | null; loading: boolean; failed: boolean;
 }) => {
   const toggle = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { listing, home, area } = data;
+  const valuation = comparisons && !comparisons.unavailable ? comparisons.valuation : null;
   return (
     <div
       dir="rtl"
@@ -241,7 +255,9 @@ export const Summary = ({ data, reload, comparisons, loading, failed }: {
       <div>التوفر · {status[listing.status] || 'مش معروف'} · آخر تأكيد {date(listing.lastConfirmedAt)}</div>
       {failed && <div role="alert">التحديث ما تمّش. البيانات القديمة ممكن تكون اتغيّرت، جرّب تحديث تاني.</div>}
       {loading && <div role="status">بنراجع السجلات…</div>}
-      {!expanded && <div>تقدير السوق · افتح السعر لمراجعة العقارات المشابهة قبل التقدير.</div>}
+      {!loading && !failed && valuation && <OwnerAnswer evidence={valuation} ask={egpAmount(listing.askingPrice)} size={home?.sizeM2 ?? null} expanded={expanded} />}
+      {!expanded && !valuation && <div>تقدير السوق · مفيش نطاق متاح. افتح السعر لمراجعة العقارات المشابهة.</div>}
+      {!loading && !failed && reference && <AreaReference reference={reference} size={home?.sizeM2 ?? null} />}
       {expanded && (
         <>
           {comparisons && <ComparisonPanel result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}
@@ -262,7 +278,11 @@ const Load = ({ id }: { id: string }) => {
   const reload = () => { setLoading(true); setFailed(false); setAttempt((n) => n + 1); };
   useEffect(() => {
     let active = true;
-    callRoute<Card | { sources: null }>('/price-sources', { listingId: id, compare: attempt > 0 })
+    callRoute<Card | { sources: null }>('/price-sources', { listingId: id, compare: true })
+      .catch(async () => {
+        if (active) setFailed(true);
+        return callRoute<Card | { sources: null }>('/price-sources', { listingId: id, compare: false });
+      })
       .then((response) => { if (active) setData(response.sources ? response : null); })
       .catch(() => {
         if (!active) return;
@@ -274,7 +294,7 @@ const Load = ({ id }: { id: string }) => {
   }, [id, attempt]);
   if (data === undefined) return <div dir="rtl" style={{ direction: 'rtl' }}>بنحمّل الأسعار…</div>;
   if (!data) return <div dir="rtl" style={{ direction: 'rtl' }}>الأسعار مش متاحة دلوقتي. <button type="button" onClick={reload}>جرّب تاني</button></div>;
-  return <Summary data={data.sources} comparisons={data.comparisons} loading={loading} failed={failed} reload={reload} />;
+  return <Summary data={data.sources} comparisons={data.comparisons} reference={data.reference} loading={loading} failed={failed} reload={reload} />;
 };
 
 const PriceSources = () => {

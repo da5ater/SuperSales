@@ -7,6 +7,7 @@ import {
 } from 'twenty-sdk/define';
 
 import { arabicDefaultFields, egp, type ObjectField, options } from 'src/fields';
+import { FINISHINGS } from 'src/fields/finishings';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { AREA, DEAL, LISTING, OPS_EVENT, PROPERTY, SIGHTING, VIEWING } from 'src/ids';
 
@@ -21,16 +22,7 @@ export const LICENCE_STATUSES = [
   ['REMOVAL_ORDER', 'رخصة إزالة', 'red'],
   ['NONE', 'بدون ترخيص', 'gray'],
 ] as const;
-export const FINISHINGS = [
-  ['ON_BRICK', 'على الطوب', 'gray'],
-  ['HALF', 'نص تشطيب', 'orange'],
-  ['THREE_QUARTERS', 'تلت تربع', 'yellow'],
-  ['LUX', 'لوكس', 'sky'],
-  ['SUPER_LUX', 'سوبر لوكس', 'blue'],
-  ['ULTRA_LUX', 'ألترا لوكس', 'purple'],
-  ['KEY_READY', 'ع المفتاح', 'turquoise'],
-  ['FIRST_OCCUPANT', 'أول ساكن / غير مجروحة', 'green'],
-] as const;
+export { FINISHINGS } from 'src/fields/finishings';
 
 const flag = (
   universalIdentifier: string,
