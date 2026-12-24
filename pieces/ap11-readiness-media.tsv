@@ -6,3 +6,4 @@
 2026-12-24T09:17:13Z	ap11-readiness-media	build	end	rm-build	laptop	codex	gpt-6.3-astra	71bb1cdb 42 component checks passed
 2026-12-24T09:17:16Z	ap11-readiness-media	review	start	rm-review	laptop	codex	gpt-6.3-astra	Independent candidate review
 2026-12-24T09:17:37Z	ap11-readiness-media	verify	start	group-full-312-1	laptop	codex	gpt-6.3-astra	head=71bb1cdbbe1df42f4779c8bdeb45bb70e3b2e8b0 Integrated replay discovered a cancelled digit could remain after rapid Escape. Check populated upgrade, missing and existing values, immediate keyboard cancellation and next edit with focus, repaired progress and real guide plus fresh unfiltered suite.
+2026-12-24T09:17:41Z	ap11-readiness-media	handoff	skip	rm-handoff	laptop	codex	gpt-6.3-astra	Explicit no handoff for 1.1
