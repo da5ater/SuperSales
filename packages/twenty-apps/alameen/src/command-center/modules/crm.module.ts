@@ -248,6 +248,7 @@ export const crm = defineModule({
     'task.*', // listing-freshness, lead-lifecycle: create, kind, status, assignee; decisions: DONE
     'taskTarget.*', // listing-freshness, lead-lifecycle
     'call.*', // decisions: كلمته and اتابعت log the contact as a Call
+    'viewing.*', // manual calls: book, move or cancel a shared tour
     'person.firstReplyAt', // lead-lifecycle, only while empty
     'person.replySpeed', // lead-lifecycle
     'person.nurtureGroup', // nurture
