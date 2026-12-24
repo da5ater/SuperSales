@@ -10,3 +10,4 @@
 2026-12-24T07:56:11Z	ap11-call-context	verify	start	group-full-311-1	laptop	codex	gpt-6.3-astra	head=b4eb78cc278d2fe284e1b5bad6e99f66330c2c38 Verify #255 calls, identity, Vivia history and manual takeover, price comparisons, offer and schedule concurrency, handoff, change, cancellation, no payments, #261 buyer comparisons, upgrade, guide and unfiltered suite.
 2026-12-24T07:57:25Z	ap11-call-context	verify	end	group-full-311-1	laptop	codex	gpt-6.3-astra	failed head=b4eb78cc278d2fe284e1b5bad6e99f66330c2c38 Manifest 40/41. Command center write declarations missing viewing.* and viewings update from decisions/call-actions.ts. No publish, live activity or deployment.
 2026-12-24T07:57:39Z	ap11-call-context	fix	start	call-fix-1	laptop	codex	gpt-6.3-astra	manifest write ownership for viewing creation and update
+2026-12-24T07:57:54Z	ap11-call-context	review	start	call-review-round1	laptop	codex	gpt-6.3-astra	review CRM ownership and plural mapping
