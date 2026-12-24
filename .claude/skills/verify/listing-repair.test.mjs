@@ -118,7 +118,7 @@ test('slow floor refresh cannot replace the more recent room count', async (t) =
 
 test('the next digit replaces the cancelled edit before the worker replies', async (t) => {
   const { act, document, window } = await openReview(t, [queue('13/16'), checked()]);
-  for (const [saved, cancelled, next] of [['', '8', '0'], ['3', '2', '٣'], ['12', '٨', '8']]) {
+  for (const [saved, cancelled, next, expected] of [['', '8', '0', '0'], ['3', '2', '٥', '3٥'], ['12', '٨', '8', '182']]) {
     const events = [];
     const render = (value, revision = '1') => act(() => window.mountInput({
       value, 'data-escape-value': saved, 'data-reset-key': saved + '-' + revision,
@@ -130,11 +130,11 @@ test('the next digit replaces the cancelled edit before the worker replies', asy
     input.value = cancelled;
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     input.setRangeText(next, input.selectionStart, input.selectionEnd, 'end');
-    assert.equal(input.value, next);
+    assert.equal(input.value, expected);
     assert.equal(events[0].value, saved);
-    for (const echo of [cancelled, saved, next]) {
+    for (const echo of [cancelled, saved, expected]) {
       await render(echo);
-      assert.equal(input.value, next);
+      assert.equal(input.value, expected);
       assert.equal(document.activeElement, input);
     }
     await render(saved, '2');
@@ -173,6 +173,32 @@ test('only the post-Escape digits reach the linked property', async (t) => {
   assert.deepEqual(calls.filter(([, body]) => body.action === 'save')
     .map(([, body]) => [body.field, body.prior, body.value, body.propertyId]),
   [['floor', null, 0, 'flat'], ['rooms', null, 3, 'flat']]);
+});
+
+test('immediate Enter saves the new input once and Escape alone cannot submit', async (t) => {
+  const { act, calls, document, window } = await openReview(t, [
+    queue('14/16'), checked(0), checked(4), queue('14/16'),
+  ]);
+  const input = document.querySelector('[data-testid="repair-floor"]');
+  const key = key => input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+  const type = digit => {
+    input.setRangeText(digit, input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  };
+  await act(() => {
+    input.focus();
+    input.select();
+    type('8');
+    key('Escape');
+    key('Enter');
+    type('4');
+    assert.equal(input.value, '04');
+    key('Enter');
+    key('Enter');
+  });
+  assert.deepEqual(calls.filter(([, body]) => body.action === 'save')
+    .map(([, body]) => [body.prior, body.value]), [[0, 4]]);
+  assert.equal(input.value, '4');
 });
 
 test('immediate Escape restores the remote floor and rooms before another edit', async (t) => {
