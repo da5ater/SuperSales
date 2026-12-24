@@ -28,3 +28,4 @@
 2026-12-24T03:51:37Z	ap11-return-paths	ci	end	ready308	laptop	codex	gpt-6.3-astra	failed head=5aca355789ed49ed12afa6321fd83cbe92b55187 Twenty Front CI requires Effect suffix for the side-effect component and forbids useRef for state. App passed. Reopened draft for correction.
 2026-12-24T03:51:57Z	ap11-return-paths	fix	start	rp-fix-4	laptop	codex	gpt-6.3-astra	CI host custom rules for effect naming and ref state
 2026-12-24T03:53:32Z	ap11-return-paths	review	start	rp-review-4	laptop	codex	gpt-6.3-astra	final stateless host fix independent review
+2026-12-24T03:54:10Z	ap11-return-paths	review	end	rp-review-4	laptop	codex	gpt-6.3-astra	changes requested after stateless layer focus finding
