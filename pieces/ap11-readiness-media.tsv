@@ -26,3 +26,4 @@
 2026-12-24T10:17:08Z	ap11-readiness-media	ready	point		laptop	codex	gpt-6.3-astra	pr=312 head=1ddb1f272832ed66fe7a2182a8f5c2a7011e4402
 2026-12-24T10:17:11Z	ap11-readiness-media	ci	start	ready312	laptop	codex	gpt-6.3-astra	
 2026-12-24T10:21:05Z	ap11-readiness-media	ci	end	ready312	laptop	codex	gpt-6.3-astra	pass head=1ddb1f272832ed66fe7a2182a8f5c2a7011e4402 promotion checks clean and threads clear
+2026-12-24T10:21:13Z	ap11-readiness-media	merge	point		laptop	codex	gpt-6.3-astra	pr=312 head=1ddb1f272832ed66fe7a2182a8f5c2a7011e4402
