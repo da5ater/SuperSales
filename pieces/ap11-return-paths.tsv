@@ -17,3 +17,4 @@
 2026-12-24T02:13:55Z	ap11-return-paths	review	start	rp-review-2	laptop	codex	gpt-6.3-astra	full grouped head including history and draft guard
 2026-12-24T02:14:47Z	ap11-return-paths	review	end	rp-review-2	laptop	codex	gpt-6.3-astra	changes requested hash-only tab leaves unsaved repair
 2026-12-24T02:14:50Z	ap11-return-paths	fix	end	rp-fix-2	laptop	codex	gpt-6.3-astra	targeted cases passed, independent review identified additional tab traversal
+2026-12-24T02:15:48Z	ap11-return-paths	fix	start	rp-fix-3	laptop	codex	gpt-6.3-astra	guard dirty gallery during hash traversal
