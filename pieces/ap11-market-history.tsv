@@ -9,3 +9,4 @@
 2026-12-24T00:39:37Z	ap11-market-history	review	start	mh-review	laptop	codex	gpt-6.3-astra	independent correctness, privacy, UI and scope review
 2026-12-24T00:40:48Z	ap11-market-history	review	end	mh-review	laptop	codex	gpt-6.3-astra	held stale queue percentage, fractional quartile and restored manual edit
 2026-12-24T00:42:00Z	ap11-market-history	fix	start	mh-fix1	laptop	codex	gpt-6.3-astra	lead approved corrections for stale gap, equal weights and restoration
+2026-12-24T00:43:25Z	ap11-market-history	fix	end	mh-fix1	laptop	codex	gpt-6.3-astra	54d60d0a regression tests green
