@@ -172,7 +172,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           await chipReads(page, 'vivia', 'لسه');
           await chipReads(page, 'ai', 'مش متوصل');
           await page.getByTestId('connections-ai-open').waitFor({ state: 'visible', timeout: 5000 });
-          await page.getByTestId('connection-feed').getByText(/FB_COMMENTS_APP_ID/).waitFor({ state: 'visible' });
+          await page.getByTestId('connection-feed').getByText(/^ناقص لتوصيل التعليقات:.*FB_COMMENTS_APP_ID/).waitFor({ state: 'visible' });
           await shot(page, 'connections-empty');
         },
       },
