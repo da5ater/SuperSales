@@ -30,3 +30,4 @@
 2026-12-24T03:53:32Z	ap11-return-paths	review	start	rp-review-4	laptop	codex	gpt-6.3-astra	final stateless host fix independent review
 2026-12-24T03:54:10Z	ap11-return-paths	review	end	rp-review-4	laptop	codex	gpt-6.3-astra	changes requested after stateless layer focus finding
 2026-12-24T03:54:12Z	ap11-return-paths	fix	end	rp-fix-4	laptop	codex	gpt-6.3-astra	host lint and formatting pass, nested focus regression reproduced
+2026-12-24T03:55:24Z	ap11-return-paths	fix	start	rp-fix-5	laptop	codex	gpt-6.3-astra	nested audit Escape and click keep focus after POP
