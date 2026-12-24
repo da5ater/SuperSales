@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { facebookAction, facebookReturn } from 'src/connections/facebook-consent';
-import { pageUser } from 'src/connections/facebook-grant';
+import { pageGrant, pageUser } from 'src/connections/facebook-grant';
 import { pageFeed, READ } from 'src/connections/page-feed';
 
 const caller = (userWorkspaceId: string) => 'a.' + Buffer.from(JSON.stringify({ userWorkspaceId })).toString('base64url') + '.b';
@@ -12,9 +12,10 @@ const fixture = () => {
   const env: Record<string, string> = {
     TWENTY_APP_ACCESS_TOKEN: caller('operator'), APPLICATION_ID: 'installation',
     FB_PAGE_ID: page.id, FB_COMMENTS_APP_ID: '456', FB_COMMENTS_APP_SECRET: 'private-key',
-    FB_COMMENTS_REDIRECT_URI: 'http://localhost:3222/s/facebook-return', FB_COMMENTS_USER_TOKEN: 'previous',
+    FB_COMMENTS_REDIRECT_URI: 'http://localhost:3222/s/facebook-return',
     TEST_CONNECTION_ORIGIN: origin, FB_GRAPH_URL: origin,
   };
+  env.FB_COMMENTS_USER_TOKEN = pageGrant(env, 'previous');
   let row: Record<string, unknown> | undefined;
   let saves = 0;
   const api = {
@@ -95,6 +96,35 @@ describe('Facebook Page sign-in', () => {
     expect(graph).not.toHaveBeenCalled();
   });
 
+  it('never replaces a manual, trial or official grant with a local grant', async () => {
+    const { env, run, start, callback, saves, graph } = fixture();
+    const { challenge } = await start();
+    await callback(challenge);
+    expect(await run('pages', challenge)).toEqual({ pages: [page] });
+    graph.mockClear();
+    const official = pageGrant({ ...env, FB_GRAPH_URL: '', TEST_CONNECTION_ORIGIN: '', FB_COMMENTS_REDIRECT_URI: 'https://office.example/s/facebook-return' }, 'official');
+    for (const stored of ['manual', 'trial-' + 'a'.repeat(32), official]) {
+      env.FB_COMMENTS_USER_TOKEN = stored;
+      expect(await run('setup')).toMatchObject({ mode: 'missing' });
+      expect(await run('start')).toMatchObject({ mode: 'missing' });
+      expect(await run('confirm', challenge, page.id)).toMatchObject({ mode: 'missing' });
+      expect(env.FB_COMMENTS_USER_TOKEN).toBe(stored);
+    }
+    expect(saves()).toBe(0);
+    expect(graph).not.toHaveBeenCalled();
+  });
+
+  it('names denied access before asking for managed Pages', async () => {
+    const { run, start, callback, permissions, graph, saves, env } = fixture();
+    permissions[0].status = 'declined';
+    const { challenge } = await start();
+    await callback(challenge);
+    expect(await run('pages', challenge)).toEqual({ message: expect.stringContaining('pages_show_list') });
+    expect(graph.mock.calls.some(([url]) => url.includes('/me/accounts'))).toBe(false);
+    expect(pageUser(env)).toBe('previous');
+    expect(saves()).toBe(0);
+  });
+
   it('persists one checked grant after confirmation, even on duplicate completion, and refuses it on a different host or Page', async () => {
     const { start, callback, run, pending, env, saves, graph } = fixture();
     const { challenge } = await start();
@@ -140,7 +170,7 @@ describe('Facebook Page sign-in', () => {
     expect(await run('pages', expired.challenge)).toHaveProperty('message');
     expect(graph).not.toHaveBeenCalled();
     expect(saves()).toBe(0);
-    expect(env.FB_COMMENTS_USER_TOKEN).toBe('previous');
+    expect(pageUser(env)).toBe('previous');
   });
 
   it('checks actual grants again before replacement and never offers another managed Page', async () => {
@@ -152,9 +182,10 @@ describe('Facebook Page sign-in', () => {
     expect(await run('confirm', challenge, page.id)).toEqual({ message: expect.stringContaining(READ[0]) });
     const next = await start();
     await callback(next.challenge);
+    permissions[0].status = 'granted';
     pages.shift();
     expect(await run('pages', next.challenge)).toHaveProperty('message');
     expect(saves()).toBe(0);
-    expect(env.FB_COMMENTS_USER_TOKEN).toBe('previous');
+    expect(pageUser(env)).toBe('previous');
   });
 });

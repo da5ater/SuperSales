@@ -44,7 +44,6 @@ export const FacebookConnect = ({ setup, refresh, children }: {
         pageId: step.kind === 'choose' ? step.selected : undefined,
       });
       if ('message' in result) {
-        if (action === 'facebook-cancel') setStep({ kind: 'idle' });
         setMessage(result.message);
       } else if ('url' in result) {
         setStep({ kind: 'consent', challenge: result.challenge, url: result.url });
@@ -53,15 +52,14 @@ export const FacebookConnect = ({ setup, refresh, children }: {
       } else if ('done' in result && result.pageId) {
         setStep({ kind: 'saved', pageId: result.pageId });
       } else if ('done' in result) {
-        setStep({ kind: 'idle' });
         setMessage('اتلغت المحاولة.');
       } else {
         setMessage('راجع صلاحية التوصيل واضغط «اتأكد تاني».');
       }
     } catch {
-      if (action === 'facebook-cancel') setStep({ kind: 'idle' });
       setMessage('الاتصال اتقطع. اضغط «اتأكد تاني» وراجع حالة الصفحة.');
     } finally {
+      if (action === 'facebook-cancel') setStep({ kind: 'idle' });
       lock.current = false;
       setBusy(false);
     }

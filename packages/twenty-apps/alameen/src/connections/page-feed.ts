@@ -18,6 +18,16 @@ const rows = (body: Row): Row[] => {
   return body.data;
 };
 
+export const pagePermissions = (permissions: Row) => {
+  const permissionsList = rows(permissions);
+  const granted = (permission: string) => {
+    const matches = permissionsList.filter((entry) => entry.permission === permission);
+    return matches.length === 1 && matches[0].status === 'granted';
+  };
+  const missing = READ.filter((permission) => !granted(permission));
+  return { missing, canReply: granted(REPLY) };
+};
+
 const reconnect = (detail: string): PageFeed => ({ state: 'reconnect', detail });
 
 // Never follow a provider-supplied next URL (can contain credentials). If the
@@ -57,27 +67,22 @@ export const pageFeed = async (
   };
 
   try {
-    const [app, permissions, pages] = await Promise.all([
+    const [app, permissions] = await Promise.all([
       graph('app?fields=id', user),
       graph('me/permissions', user),
-      graph('me/accounts?fields=id,tasks&limit=100', user),
     ]);
     if (app.id !== appId) return reconnect('تسجيل الدخول لتطبيق تاني');
-    const permissionsList = rows(permissions);
-    const granted = (permission: string) => {
-      const matches = permissionsList.filter((entry) => entry.permission === permission);
-      return matches.length === 1 && matches[0].status === 'granted';
-    };
-    const missing = READ.filter((permission) => !granted(permission));
+    const { missing, canReply } = pagePermissions(permissions);
     if (missing.length) return reconnect(`فعّل صلاحيات الصفحة ${pageId} من فيسبوك: ${missing.join('، ')}`);
 
+    const pages = await graph('me/accounts?fields=id,tasks&limit=100', user);
     const selected = rows(pages).filter((entry) => entry.id === pageId);
     if (!selected.length) return reconnect(`الصفحة ${pageId} مش ظاهرة ضمن صفحات الحساب، اختارها في صلاحيات فيسبوك`);
     if (selected.length !== 1) return reconnect('فيسبوك رجّع أكتر من سجل لنفس الصفحة، راجع صلاحيات الحساب');
     const [page] = selected;
     const tasks = Array.isArray(page.tasks) ? page.tasks : [];
     if (!tasks.includes('MANAGE') && !tasks.includes('PROFILE_PLUS_FULL_CONTROL')) return reconnect('محتاج مهمة إدارة الصفحة عشان تشترك');
-    const replyMissing = granted(REPLY) ? [] : [REPLY];
+    const replyMissing = canReply ? [] : [REPLY];
     if (!tasks.includes('MODERATE') && !tasks.includes('PROFILE_PLUS_MODERATE') && !tasks.includes('PROFILE_PLUS_FULL_CONTROL')) replyMissing.push('MODERATE');
 
     const token = (await graph(`${pageId}?fields=access_token`, user)).access_token;

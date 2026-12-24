@@ -1,5 +1,5 @@
-import { pageGrant, seal, trialOrigin, unseal } from 'src/connections/facebook-grant';
-import { pageFeed, READ } from 'src/connections/page-feed';
+import { mayReplaceLocalGrant, pageGrant, seal, trialOrigin, unseal } from 'src/connections/facebook-grant';
+import { pageFeed, pagePermissions, READ } from 'src/connections/page-feed';
 import { uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { GRAPH_VERSION } from 'src/posts/facebook';
@@ -40,6 +40,9 @@ const setup = (env: Env): FacebookSetup => {
     !local && (env.FB_GRAPH_URL || env.TEST_CONNECTION_ORIGIN) && 'FB_GRAPH_URL / TEST_CONNECTION_ORIGIN',
   ].filter(Boolean);
   if (missing.length) return { mode: 'missing', message: 'خلي المسؤول يراجع إعدادات عقارات الأمين في التطبيقات: ' + missing.join('، ') };
+  if (local && !mayReplaceLocalGrant(env)) {
+    return { mode: 'missing', message: 'التجربة المحلية مش هتغيّر اتصال الصفحة الحالي. استخدم مساحة عمل منفصلة للتجربة.' };
+  }
   return { mode: local ? 'local' : 'official', pageId };
 };
 
@@ -77,7 +80,7 @@ export const facebookReturn = async (api: Api, env: Env, query: Record<string, u
   await consent.advance({ step: 'returned', code, expires: consent.pending.expires });
 };
 
-const exchange = async (env: Env, code: string, pageId: string) => {
+const exchange = async (env: Env, code: string, pageId: string): Promise<{ token: string; page: Page } | { message: string } | undefined> => {
   const local = trialOrigin(env);
   const base = (local || 'https://graph.facebook.com') + '/' + GRAPH_VERSION;
   const request = async (path: string, options: RequestInit) => {
@@ -93,7 +96,10 @@ const exchange = async (env: Env, code: string, pageId: string) => {
       redirect_uri: env.FB_COMMENTS_REDIRECT_URI!, code }),
   });
   if (typeof token !== 'string' || !token) return;
-  const { data } = await request('/me/accounts?fields=id,name,tasks&limit=100', { headers: { Authorization: 'Bearer ' + token } });
+  const headers = { Authorization: 'Bearer ' + token };
+  const { missing } = pagePermissions(await request('/me/permissions', { headers }));
+  if (missing.length) return { message: `فعّل صلاحيات الصفحة ${pageId} من فيسبوك: ${missing.join('، ')}. ابدأ من جديد.` };
+  const { data } = await request('/me/accounts?fields=id,name,tasks&limit=100', { headers });
   if (!Array.isArray(data)) return;
   const matches = data.filter((page) => page?.id === pageId);
   if (matches.length !== 1) return;
@@ -135,6 +141,7 @@ export const facebookAction = async (api: Api, env: Env, body: Record<string, un
     if (pending.step === 'select') return { pages: [pending.page] };
     const candidate = await exchange(env, pending.code, pageId);
     if (!candidate) return { message: 'صفحة المكتب مش موجودة ضمن الصفحات اللي بتديرها. راجع صلاحياتك وابدأ من جديد.' };
+    if ('message' in candidate) return candidate;
     if (!await advance({ step: 'select', ...candidate, expires: pending.expires })) return restart;
     return { pages: [candidate.page] };
   }

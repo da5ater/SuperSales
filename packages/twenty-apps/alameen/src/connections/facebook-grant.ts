@@ -43,3 +43,8 @@ export const pageUser = (env: Env) => {
     return undefined;
   }
 };
+
+export const mayReplaceLocalGrant = (env: Env) => {
+  const stored = env.FB_COMMENTS_USER_TOKEN;
+  return !stored || (stored.startsWith(prefix) && !!pageUser(env));
+};
