@@ -100,6 +100,15 @@ describe('attendance on one frozen population', () => {
     });
   });
 
+  it('keeps a live duplicate distinct when a merge event exists but the guarded merge did not finish', () => {
+    const data = inputs();
+    data.merges = new Map([['weak', 'strong']]);
+    const buyers = rankBuyers(data, now);
+    expect(buyers).toHaveLength(4);
+    expect(buyers[0]).toMatchObject({ id: 'weak', manual: true });
+    expect(buyers[1]).toMatchObject({ id: 'strong', manual: false });
+  });
+
   const outcome = (...facts: ViewingFact[]) => {
     const data = inputs();
     const snapshot = { id: 's', by: 'عينة', at, buyers: rankBuyers(data, now) };

@@ -45,7 +45,7 @@ export type PriorityPerson = {
 };
 export type PriorityCall = { id: string; personId: string; calledAt: string; outcome: string | null; updatedAt: string };
 export type PriorityMark = Choice & { buyerId: string };
-export type ViewingFact = { buyerId: string; viewingId: string; status: string; at: string; startsAt: string | null };
+export type ViewingFact = { buyerId: string | null; viewingId: string; status: string; at: string; startsAt: string | null };
 export type PriorityInputs = {
   people: PriorityPerson[];
   merges?: ReadonlyMap<string, string>;
@@ -74,13 +74,15 @@ const identities = (people: PriorityPerson[], merges: PriorityInputs['merges'], 
     const seen = new Set<string>();
     while (!seen.has(id)) {
       seen.add(id);
-      const next = peopleById.get(id)?.mergedIntoId ?? merges?.get(id);
-      if (!next) break;
+      const person = peopleById.get(id);
+      const next = person ? person.mergedIntoId : merges?.get(id);
+      if (!next) {
+        if (!person || (person.deletedAt && Date.parse(person.deletedAt) <= through)) return null;
+        return person.id;
+      }
       id = next;
     }
-    const person = peopleById.get(id);
-    if (!person || person.mergedIntoId || merges?.has(id) || (person.deletedAt && Date.parse(person.deletedAt) <= through)) return null;
-    return person.id;
+    return null;
   };
 };
 
@@ -102,8 +104,11 @@ const viewingStates = (facts: ViewingFact[], through: number) => {
     const time = Date.parse(fact.at);
     if (!(time <= through)) continue;
     const previous = states.get(fact.viewingId);
-    if (!previous || time > Date.parse(previous.at) || (time === Date.parse(previous.at) && fact.status !== 'DONE')) {
+    if (!previous || time > Date.parse(previous.at)) {
       states.set(fact.viewingId, fact);
+    } else if (time === Date.parse(previous.at)) {
+      if (previous.buyerId !== fact.buyerId) states.set(fact.viewingId, { ...fact, buyerId: null });
+      else if (fact.status !== 'DONE') states.set(fact.viewingId, fact);
     }
   }
   return [...states.values()];
@@ -121,7 +126,7 @@ export const rankBuyers = ({ people, calls, marks, facts, merges }: PriorityInpu
   const identity = identities(people, merges);
   const choices = byBuyer(marks, (mark) => identity(mark.buyerId));
   const contactsOf = byBuyer(calls, (call) => identity(call.personId));
-  const visitsOf = byBuyer(viewingStates(facts, time), (fact) => identity(fact.buyerId));
+  const visitsOf = byBuyer(viewingStates(facts, time), (fact) => fact.buyerId && identity(fact.buyerId));
   const eligible = people.filter((p) => identity(p.id) === p.id && p.buyerStage && !['DEAL', 'LOST'].includes(p.buyerStage));
   return eligible.map(({ id, name, temperature }) => {
     const history = choices(id).filter((m) => Date.parse(m.at) <= time)
@@ -157,7 +162,7 @@ export const compareBuyers = (snapshot: Snapshot, { people, facts, merges }: Pri
   const start = Date.parse(snapshot.at);
   const end = start + PRIORITY_WINDOW_MS;
   const identity = identities(people, merges, end);
-  const visitsOf = byBuyer(viewingStates(facts, Math.min(now.getTime(), end)), (fact) => identity(fact.buyerId));
+  const visitsOf = byBuyer(viewingStates(facts, Math.min(now.getTime(), end)), (fact) => fact.buyerId && identity(fact.buyerId));
   const groups = new Map<string, PriorityBuyer>();
   for (const buyer of snapshot.buyers) {
     const id = identity(buyer.id) ?? buyer.id;

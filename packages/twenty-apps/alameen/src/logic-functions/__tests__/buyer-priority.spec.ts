@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { viewingStatus, type ViewingRecord } from 'src/command-center/crm/events';
 import { type OpsEventRow } from 'src/command-center/emit';
 import { type PriorityAnswer, type PriorityCommand } from 'src/decisions/buyer-priority';
 import { CALL, OPS_EVENT, VIEWING } from 'src/ids';
 import route from 'src/logic-functions/buyer-priority.logic-function';
+import statusUpdate from 'src/logic-functions/crm-viewing-status.logic-function';
 
 const state = vi.hoisted(() => ({
   rows: [] as OpsEventRow[],
@@ -77,6 +79,40 @@ describe('the buyer priority route', () => {
     expect(await request({ action: 'save' })).toMatchObject({ ok: false });
     expect(await request({ action: 'read' })).toMatchObject({ ok: true, buyers: [], snapshots: [], comparison: null });
     expect(state.rows).toEqual([]);
+  });
+
+  const viewing = (buyerId: string | null, at: string): ViewingRecord => ({
+    buyerId, startsAt: '2026-12-26T10:00:00Z', createdAt: '2026-12-26T11:00:00Z', updatedAt: at, status: 'DONE',
+  });
+  const changeBuyer = async (from: string | null, to: string | null, time = '2026-12-27T11:00:00Z') => {
+    state.people.push({ id: 'other', buyerStage: 'QUALIFIED', temperature: 'WARM' });
+    await request({ action: 'save' });
+    const before = viewing(from, '2026-12-26T11:00:00Z');
+    const after = viewing(to, time);
+    state.rows.push(...viewingStatus({ recordId: 'v', properties: { after: before } }));
+    state.rows.push(...viewingStatus({ recordId: 'v', properties: { before, after } }));
+    vi.setSystemTime(new Date('2027-02-01T12:00:00Z'));
+    return request({ action: 'read' });
+  };
+
+  it('records the first buyer attachment by the native relation field without inventing an earlier subject', async () => {
+    expect(statusUpdate.config.databaseEventTriggerSettings?.updatedFields).toContain('buyer');
+    const result = await changeBuyer(null, 'buyer');
+    expect(state.rows.slice(1)).toMatchObject([{ subjectId: 'buyer', occurredAt: '2026-12-27T11:00:00.000Z' }]);
+    expect(result).toMatchObject({ comparison: { rows: [{ held: true }, { held: false }] } });
+  });
+
+  it('moves a reassigned viewing to its latest buyer only', async () => {
+    expect(await changeBuyer('buyer', 'other')).toMatchObject({ comparison: { rows: [{ held: false }, { held: true }] } });
+  });
+
+  it('removes attendance when the relationship is cleared', async () => {
+    expect(await changeBuyer('buyer', null)).toMatchObject({ comparison: { rows: [{ held: false }, { held: false }] } });
+    expect(state.rows[2]).toMatchObject({ subjectId: 'buyer', payload: { buyerId: null } });
+  });
+
+  it('keeps the buyer at the cutoff when a viewing is reassigned after follow-up', async () => {
+    expect(await changeBuyer('buyer', 'other', '2027-01-30T11:00:00Z')).toMatchObject({ comparison: { rows: [{ held: true }, { held: false }] } });
   });
 
   it('reopens the saved ranking after midnight with the original choice, seat and eligibility intact', async () => {

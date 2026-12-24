@@ -155,14 +155,19 @@ export type ViewingRecord = Stamped & { buyerId: string | null; status: string; 
 
 export const viewingStatus = (event: RecordEvent<ViewingRecord>): OpsEventRow[] => {
   const { before, after } = event.properties;
-  if (!after?.buyerId || !after.status || (before?.status === after.status && before.startsAt === after.startsAt)) return [];
+  const subjectId = after?.buyerId ?? before?.buyerId;
+  if (!subjectId || !after?.status) return [];
+  if (before?.status === after.status && before.startsAt === after.startsAt && before.buyerId === after.buyerId) return [];
   const occurredAt = new Date(before ? after.updatedAt : after.createdAt);
   return [crmEvent(before ? 'viewing.status' : 'viewing.created', {
-    subjectId: after.buyerId,
-    refs: { personId: after.buyerId },
+    subjectId,
+    refs: { personId: subjectId },
     actorId: actor(event),
     occurredAt,
-    dedupeKey: [event.recordId, occurredAt.toISOString(), after.status, after.startsAt].join('.'),
-    payload: { v: 1, name: 'معاينة', viewingId: event.recordId, status: after.status, startsAt: after.startsAt ?? null },
+    dedupeKey: [event.recordId, occurredAt.toISOString(), after.status, after.startsAt, after.buyerId].join('.'),
+    payload: {
+      v: 1, name: 'معاينة', viewingId: event.recordId, buyerId: after.buyerId ?? null,
+      status: after.status, startsAt: after.startsAt ?? null,
+    },
   })];
 };
