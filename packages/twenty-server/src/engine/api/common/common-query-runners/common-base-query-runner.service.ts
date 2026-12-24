@@ -15,6 +15,7 @@ import {
   CommonQueryRunnerException,
   CommonQueryRunnerExceptionCode,
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
+import { isAreaPriceOperationAllowed } from 'src/engine/api/common/common-query-runners/utils/is-area-price-operation-allowed.util';
 import { validateTimelineActivityOperationIsPermittedOrThrow } from 'src/engine/api/common/common-query-runners/utils/validate-timeline-activity-operation-is-permitted.util';
 import { STANDARD_ERROR_MESSAGE } from 'src/engine/api/common/common-query-runners/errors/standard-error-message.constant';
 import { CommonResultGettersService } from 'src/engine/api/common/common-result-getters/common-result-getters.service';
@@ -130,6 +131,22 @@ export abstract class CommonBaseQueryRunnerService<
     const selectedFieldsResult = commonQueryParser.parseSelectedFields(
       args.selectedFields,
     );
+
+    if (
+      authContext.type === 'application' &&
+      authContext.application.areaPriceCalculator &&
+      !isAreaPriceOperationAllowed(
+        flatObjectMetadata.nameSingular,
+        this.operationName,
+        args,
+        selectedFieldsResult.relations,
+      )
+    ) {
+      throw new PermissionsException(
+        PermissionsExceptionMessage.PERMISSION_DENIED,
+        PermissionsExceptionCode.PERMISSION_DENIED,
+      );
+    }
 
     const processedArgs = {
       ...(await this.processArgs(args, queryRunnerContext, this.operationName)),

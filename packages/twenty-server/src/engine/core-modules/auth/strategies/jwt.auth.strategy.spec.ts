@@ -8,6 +8,10 @@ import {
 } from 'src/engine/core-modules/auth/auth.exception';
 import { type JwtPayload } from 'src/engine/core-modules/auth/types/jwt-payload.type';
 import { JwtTokenTypeEnum } from 'src/engine/core-modules/auth/types/jwt-token-type.enum';
+import {
+  CALCULATOR_APP_ID,
+  CALCULATOR_ROLE_ID,
+} from 'src/engine/core-modules/logic-function/logic-function-executor/area-price-calculator.constants';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 
 import { JwtAuthStrategy } from './jwt.auth.strategy';
@@ -331,6 +335,91 @@ describe('JwtAuthStrategy', () => {
 
       expect(user.user?.lastName).toBe('lastNameDefault');
       expect(user.userWorkspaceId).toBe(validUserWorkspaceId);
+    });
+  });
+
+  describe('area price calculator identity', () => {
+    const payload = {
+      type: JwtTokenTypeEnum.APPLICATION_ACCESS,
+      sub: 'app',
+      applicationId: 'app',
+      workspaceId: 'workspace',
+      areaPriceCalculator: true,
+    } as const;
+    const role = {
+      id: 'calculator',
+      workspaceId: 'workspace',
+      applicationId: 'app',
+      rolePermissionFlagIds: [],
+    };
+
+    beforeEach(() => {
+      workspaceStore.workspace = { id: 'workspace' };
+      applicationStore.workspace = {
+        app: {
+          id: 'app',
+          workspaceId: 'workspace',
+          universalIdentifier: CALCULATOR_APP_ID,
+          defaultRoleId: 'ordinary',
+          name: 'Ordinary app',
+        },
+      };
+      strategy = createStrategy();
+    });
+
+    const useRole = (calculatorRole: unknown) => {
+      workspaceCacheService.getOrRecompute
+        .mockResolvedValueOnce({
+          flatApplicationMaps: { byId: applicationStore.workspace },
+        })
+        .mockResolvedValueOnce({
+          flatRoleMaps: {
+            byUniversalIdentifier: { [CALCULATOR_ROLE_ID]: calculatorRole },
+          },
+        });
+    };
+
+    it('uses the installed calculator role without changing the next job', async () => {
+      useRole(role);
+      const calculator = await strategy.validate(payload);
+      const ordinary = await strategy.validate({
+        ...payload,
+        areaPriceCalculator: undefined,
+      });
+
+      expect(calculator.application).toMatchObject({
+        name: 'حاسبة أسعار المناطق',
+        areaPriceCalculator: true,
+        defaultRoleId: 'calculator',
+      });
+      expect(ordinary.application).toMatchObject({
+        name: 'Ordinary app',
+        defaultRoleId: 'ordinary',
+      });
+      expect(ordinary.application?.areaPriceCalculator).toBeUndefined();
+    });
+
+    it.each([
+      undefined,
+      { ...role, workspaceId: 'elsewhere' },
+      { ...role, applicationId: 'other' },
+      { ...role, id: 'ordinary' },
+      { ...role, canUpdateAllObjectRecords: true },
+      { ...role, rolePermissionFlagIds: ['layouts'] },
+    ])('refuses an invalid role %j without fallback', async (invalid) => {
+      useRole(invalid);
+      await expect(strategy.validate(payload)).rejects.toMatchObject({
+        code: AuthExceptionCode.FORBIDDEN_EXCEPTION,
+      });
+    });
+
+    it('refuses a calculator claim carrying a user', async () => {
+      useRole(role);
+      await expect(
+        strategy.validate({ ...payload, userId: 'caller' }),
+      ).rejects.toMatchObject({
+        code: AuthExceptionCode.FORBIDDEN_EXCEPTION,
+      });
     });
   });
 

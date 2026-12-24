@@ -7,6 +7,7 @@ import { type Request } from 'express';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 import { Repository } from 'typeorm';
 
+import { type FlatApplication } from 'src/engine/core-modules/application/types/flat-application.type';
 import { AppTokenEntity } from 'src/engine/core-modules/app-token/app-token.entity';
 import { AuthException } from 'src/engine/core-modules/auth/auth.exception';
 import { JwtAuthStrategy } from 'src/engine/core-modules/auth/strategies/jwt.auth.strategy';
@@ -277,6 +278,28 @@ describe('AccessTokenService', () => {
       expect(jwtWrapperService.decode).toHaveBeenCalledWith(mockToken);
       expect(service['jwtStrategy'].validate).toHaveBeenCalledWith(
         mockDecodedToken,
+      );
+    });
+
+    it('restricts the calculator to the workspace record endpoint', async () => {
+      const application = { areaPriceCalculator: true } as FlatApplication;
+      jest
+        .spyOn(jwtWrapperService, 'extractJwtFromRequest')
+        .mockReturnValue(() => 'calculator');
+      jest
+        .spyOn(service['jwtStrategy'], 'validate')
+        .mockResolvedValue({ application });
+      const request = (originalUrl: string) =>
+        service.validateTokenByRequest({
+          method: 'POST',
+          originalUrl,
+        } as Request);
+
+      await expect(request('/graphql')).resolves.toEqual({ application });
+      await expect(request('/metadata')).rejects.toThrow(AuthException);
+      await expect(request('/rest/people')).rejects.toThrow(AuthException);
+      await expect(service.validateToken('calculator')).rejects.toThrow(
+        AuthException,
       );
     });
 

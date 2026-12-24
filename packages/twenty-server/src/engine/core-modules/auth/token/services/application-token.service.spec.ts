@@ -102,6 +102,34 @@ describe('ApplicationTokenService', () => {
       );
     });
 
+    it('signs the calculator as a service without the invoking user', async () => {
+      jest
+        .spyOn(workspaceRepository, 'findOne')
+        .mockResolvedValue(new WorkspaceEntity());
+      jest
+        .spyOn(applicationRepository, 'findOne')
+        .mockResolvedValue(new ApplicationEntity());
+
+      await service.generateApplicationAccessToken({
+        workspaceId: 'workspace',
+        applicationId: 'app',
+        areaPriceCalculator: true,
+        userId: 'person',
+        userWorkspaceId: 'seat',
+      });
+
+      expect(jwtWrapperService.signAsyncOrThrow).toHaveBeenCalledWith(
+        {
+          sub: 'app',
+          applicationId: 'app',
+          workspaceId: 'workspace',
+          type: JwtTokenTypeEnum.APPLICATION_ACCESS,
+          areaPriceCalculator: true,
+        },
+        expect.any(Object),
+      );
+    });
+
     it('should include optional userWorkspaceId and userId in payload', async () => {
       const workspaceId = 'workspace-id';
       const applicationId = 'application-id';

@@ -181,12 +181,22 @@ export class AccessTokenService {
     return { token, expiresAt };
   }
 
-  async validateToken(token: string): Promise<AuthContext> {
+  async validateToken(token: string, request?: Request): Promise<AuthContext> {
     await this.jwtWrapperService.verifyJwtToken(token);
 
     const decoded = this.jwtWrapperService.decode<AccessTokenJwtPayload>(token);
 
     const context = await this.jwtStrategy.validate(decoded);
+
+    if (
+      context.application?.areaPriceCalculator &&
+      (request?.method !== 'POST' || request.originalUrl !== '/graphql')
+    ) {
+      throw new AuthException(
+        'The area price calculator can only access workspace records',
+        AuthExceptionCode.FORBIDDEN_EXCEPTION,
+      );
+    }
 
     return context;
   }
@@ -201,6 +211,6 @@ export class AccessTokenService {
       );
     }
 
-    return this.validateToken(token);
+    return this.validateToken(token, request);
   }
 }

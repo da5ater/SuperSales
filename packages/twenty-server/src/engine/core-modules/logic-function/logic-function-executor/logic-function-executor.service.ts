@@ -29,6 +29,10 @@ import { BillingUsageService } from 'src/engine/core-modules/billing/services/bi
 import { BillingService } from 'src/engine/core-modules/billing/services/billing.service';
 import { FeatureFlagService } from 'src/engine/core-modules/feature-flag/services/feature-flag.service';
 import { LogicFunctionDriverFactory } from 'src/engine/core-modules/logic-function/logic-function-drivers/logic-function-driver.factory';
+import {
+  CALCULATOR_APP_ID,
+  CALCULATOR_FUNCTION_ID,
+} from 'src/engine/core-modules/logic-function/logic-function-executor/area-price-calculator.constants';
 import { buildEnvVar } from 'src/engine/core-modules/logic-function/logic-function-executor/utils/build-env-var';
 import { SecretEncryptionService } from 'src/engine/core-modules/secret-encryption/secret-encryption.service';
 import { ThrottlerService } from 'src/engine/core-modules/throttler/throttler.service';
@@ -112,6 +116,7 @@ export class LogicFunctionExecutorService {
       });
 
     const envVariables = await this.getExecutionEnvVariables({
+      flatLogicFunction,
       workspaceId,
       flatApplication,
       flatApplicationVariables,
@@ -298,6 +303,7 @@ export class LogicFunctionExecutorService {
   }
 
   private async getExecutionEnvVariables({
+    flatLogicFunction,
     workspaceId,
     flatApplication,
     flatApplicationVariables,
@@ -306,19 +312,36 @@ export class LogicFunctionExecutorService {
   }: {
     workspaceId: string;
     flatApplication: FlatApplication;
+    flatLogicFunction: FlatLogicFunction;
     flatApplicationVariables: FlatApplicationVariable[];
     userId?: string;
     userWorkspaceId?: string;
   }) {
+    const areaPriceCalculator =
+      flatApplication.universalIdentifier === CALCULATOR_APP_ID &&
+      flatLogicFunction.universalIdentifier === CALCULATOR_FUNCTION_ID;
+
     const applicationAccessToken =
       await this.applicationTokenService.generateApplicationAccessToken({
         workspaceId,
         applicationId: flatApplication.id,
-        userId,
-        userWorkspaceId,
+        ...(areaPriceCalculator
+          ? { areaPriceCalculator: true }
+          : { userId, userWorkspaceId }),
       });
 
     const baseUrl = cleanServerUrl(this.twentyConfigService.get('SERVER_URL'));
+
+    const environment = {
+      [DEFAULT_API_URL_NAME]: baseUrl ?? '',
+      [DEFAULT_APP_ACCESS_TOKEN_NAME]: applicationAccessToken.token,
+      [DEFAULT_API_KEY_NAME]: applicationAccessToken.token,
+      APPLICATION_ID: flatApplication.id,
+    };
+
+    if (areaPriceCalculator) {
+      return environment;
+    }
 
     const serverVariables = await this.buildServerVariableEnvMap(
       flatApplication.applicationRegistrationId,
@@ -329,10 +352,7 @@ export class LogicFunctionExecutorService {
     );
 
     return {
-      [DEFAULT_API_URL_NAME]: baseUrl ?? '',
-      [DEFAULT_APP_ACCESS_TOKEN_NAME]: applicationAccessToken.token,
-      [DEFAULT_API_KEY_NAME]: applicationAccessToken.token,
-      APPLICATION_ID: flatApplication.id,
+      ...environment,
       // Server variables first, workspace variables override. Workspace-level
       // values let a specific tenant customize a server default.
       ...serverVariables,
