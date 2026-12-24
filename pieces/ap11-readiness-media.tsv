@@ -2,3 +2,4 @@
 2026-12-24T09:15:14Z	ap11-readiness-media	intake	end	rm-intake	laptop	codex	gpt-6.3-astra	Base aa7f6177f confirmed stale 8 with null readback
 2026-12-24T09:15:16Z	ap11-readiness-media	design	start	rm-design	laptop	codex	gpt-6.3-astra	Trace host input synchronization
 2026-12-24T09:16:00Z	ap11-readiness-media	design	end	rm-design	laptop	codex	gpt-6.3-astra	Remote target write before cancel, no remount
+2026-12-24T09:16:03Z	ap11-readiness-media	build	start	rm-build	laptop	codex	gpt-6.3-astra	Coalesced input regression then local fix
