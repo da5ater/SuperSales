@@ -34,6 +34,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
 }) => {
   const [data, setData] = useState<Checklist | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [resetKey, setResetKey] = useState(0);
   const [gap, setGap] = useState<Gap | null>(null);
   const [returnTo, setReturnTo] = useState<{ field: ReadinessItem; key: string }>();
   const pending = useRef(false);
@@ -45,6 +46,11 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   const editingAmount = !!gap?.text;
   const editingValue = !!draft || editingAmount;
   useEffect(() => onEditing?.(editingValue), [editingValue, onEditing]);
+
+  const resetDraft = () => {
+    setResetKey(key => key + 1);
+    setDraft(null);
+  };
 
   const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies' | 'options' | 'saveGap' | 'prepareMedia',
     edit?: Draft, field?: ReadinessItem, choice?: GapOption | number | true) => {
@@ -80,7 +86,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         }
         if (result.reason !== 'invalid') {
           setRecovery(null);
-          setDraft(null);
+          resetDraft();
           setGap(null);
           setData(null);
         }
@@ -91,12 +97,12 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         const original = data?.property;
         setData(result.checklist);
         if (!current || current.id !== original?.id || !result.checklist.editable.includes(draft.field)) {
-          setDraft(null);
+          resetDraft();
           setRecovery(null);
           setFailed(true);
           setMessage(errors.changed);
         } else if (current[draft.field] === parseFact(draft.field, draft.text)) {
-          setDraft(null);
+          resetDraft();
           setRecovery(null);
           setMessage('✓ القيمة موجودة على العقار.');
           refresh?.();
@@ -108,7 +114,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         }
         return;
       }
-      setDraft(null);
+      resetDraft();
       setRecovery(null);
       setData(result.checklist);
       if (result.options && field) {
@@ -162,9 +168,12 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   const expired = data?.lastConfirmedAt && Date.now() - Date.parse(data.lastConfirmedAt) >= 30 * 86400000;
   const stale = data && ((expired && !data.viviaMissing?.includes('CONFIRMED')) || (data.viviaProgress != null && !checkedAt));
   const missing = data?.viviaMissing ?? [];
-  const cancel = () => {
+  const cancel = (source: 'escape' | 'button') => {
+    // The host already restored an editable field on Escape. A second reset
+    // could erase what the operator typed while the worker was catching up.
+    if (source === 'escape' && !recovery) setDraft(null);
+    else resetDraft();
     setRecovery(null);
-    setDraft(null);
     if (recovery === 'verify') {
       // Cancelling the draft cannot undo a write whose reply was lost.
       setData(null);
@@ -211,17 +220,13 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
               {property[field] == null ? '○ ناقص ' : '✓ '}{labels[field]}
               <input
                 dir="ltr" inputMode="numeric" data-testid={`repair-${field}`} value={text}
+                data-escape-value={String(property[field] ?? '')} data-reset-key={String(resetKey)}
                 style={{ background: '#fff', color: '#1f2937', width: 75, border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
                 readOnly={busy || !!recovery} disabled={editingAmount || !data.editable.includes(field) || (!!draft && !editing)}
                 onClick={() => !busy && !recovery && setDraft({ field, text })}
                 onInput={change} onChange={change}
                 onKeyDown={(event) => {
-                  if (event.key === 'Escape' && !busy) {
-                    // The remote element copies the key event's value before dispatch.
-                    // Batched input and Escape can leave React's value prop unchanged.
-                    if (event.currentTarget) event.currentTarget.value = String(property[field] ?? '');
-                    cancel();
-                  }
+                  if (event.key === 'Escape' && !busy) cancel('escape');
                   if (event.key === 'Enter' && editing && !busy) void request('save', draft);
                 }}
               />
@@ -230,7 +235,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
             {field === 'floor' && <span>٠ = أرضي</span>}
             {editing && <>
               <button type="button" style={button} disabled={busy || !!recovery} onClick={() => void request('save', draft)}>{text.trim() ? 'حفظ' : 'مسح القيمة'}</button>
-              <button type="button" style={button} disabled={busy} onClick={cancel}>إلغاء</button>
+              <button type="button" style={button} disabled={busy} onClick={() => cancel('button')}>إلغاء</button>
             </>}
           </div>
         );

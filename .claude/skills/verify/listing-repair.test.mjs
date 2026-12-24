@@ -15,24 +15,11 @@ const script = buildSync({
       import React, { createElement, act } from 'react';
       import { createRoot } from 'react-dom/client';
       import { createHtmlHostWrapper } from '../../twenty-front-component-renderer/src/host/utils/createHtmlHostWrapper';
-      import { applySerializedEventTargetProperties } from '../../twenty-front-component-renderer/src/constants/applySerializedEventTargetProperties';
       import Decisions from 'src/front-components/decisions.front-component';
       // Use Twenty's value synchronization and serialized input events.
       window.React = React;
       const Input = createHtmlHostWrapper('input');
-      // Mirror the remote element between React commits. A coalesced edit and
-      // Escape can leave the controlled prop unchanged across the entire batch.
-      const RemoteInput = (props) => {
-        return createElement(Input, {
-          ...props,
-          onKeyDown: (event) => {
-            const target = document.querySelector('[data-testid="' + props['data-testid'] + '"]');
-            if (target) applySerializedEventTargetProperties(target, event);
-            props.onKeyDown?.({ ...event, currentTarget: target, target });
-          },
-        });
-      };
-      window.renderElement = (type, ...args) => createElement(type === 'input' ? RemoteInput : type, ...args);
+      window.renderElement = (type, ...args) => createElement(type === 'input' ? Input : type, ...args);
       const root = createRoot(document.querySelector('main'));
       window.act = act;
       window.mountInput = (props) => root.render(createElement(Input, props));
@@ -163,6 +150,29 @@ test('Escape leaves unrelated and locked host inputs alone', async (t) => {
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(input.value, '8');
   }
+});
+
+test('only the post-Escape digits reach the linked property', async (t) => {
+  const { act, calls, click, document, window } = await openReview(t, [
+    queue('13/16'), checked(), checked(0), queue('14/16'), checked(0, 3), queue('15/16'),
+  ]);
+  for (const [field, cancelled, next] of [['floor', '8', '0'], ['rooms', '٢', '٣']]) {
+    const input = document.querySelector('[data-testid="repair-' + field + '"]');
+    await act(() => {
+      input.focus();
+      input.value = cancelled;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      input.setRangeText(next, input.selectionStart, input.selectionEnd, 'end');
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    assert.equal(input.value, next);
+    assert.equal(document.activeElement, input);
+    await click('حفظ');
+  }
+  assert.deepEqual(calls.filter(([, body]) => body.action === 'save')
+    .map(([, body]) => [body.field, body.prior, body.value, body.propertyId]),
+  [['floor', null, 0, 'flat'], ['rooms', null, 3, 'flat']]);
 });
 
 test('immediate Escape restores the remote floor and rooms before another edit', async (t) => {
