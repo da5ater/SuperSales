@@ -24,3 +24,4 @@
 2026-12-24T23:54:04Z	ap03-buyer-priority	fix	end	negative	cloud	codex		Use original cancellation and no-show times
 2026-12-24T23:54:06Z	ap03-buyer-priority	review	start	negative	cloud	codex		
 2026-12-24T23:55:14Z	ap03-buyer-priority	review	end	negative	cloud	codex		pass head=1965c101e80cddd38577a90c3f475902149de6ca
+2026-12-24T23:55:17Z	ap03-buyer-priority	verify	start	baseline	cloud	codex		
