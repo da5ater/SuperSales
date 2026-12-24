@@ -1,14 +1,18 @@
+import { randomUUID } from 'node:crypto';
+
+import { correction, isReminder, reasons, receipt, type Receipt } from 'src/decisions/reminders';
+import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type Api, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
 import { mayApprove, maySeeItem, maySeeType } from 'src/decisions/gate';
-import { type Mark, parseKey, type Queue, buildQueue, type Source } from 'src/decisions/queue';
+import { isHidden, type Mark, parseKey, type Queue, buildQueue, type Source } from 'src/decisions/queue';
 import { DECISION_MARK, uid } from 'src/ids';
-import { isPermissionDenied } from 'src/jobs/api';
+import { isPermissionDenied, WITH_DELETED } from 'src/jobs/api';
 import { type ViewerAccess } from 'src/roles/viewer';
 
 // The decisions queue's I/O: read every module's items and the marks on them, and write an answer. The rules
 // (merge, hide, rank) are pure, in queue.ts and rank.ts.
 
-const MARK_FIELDS = 'id name action until version';
+const MARK_FIELDS = 'id name action until version updatedAt';
 const DUPLICATE = 'A duplicate entry was detected';
 
 // The read runs with the caller's role: a type whose declared access missed something the role can't read is
@@ -49,13 +53,16 @@ export const readQueue = async (api: Api, modules: readonly ModuleContract[], vi
   const specOf = new Map(sources.map(({ module, type, spec }) => [`${module.id}.${type}`, spec]));
   const items = queue.items.map((entry) => {
     const spec = specOf.get(`${entry.module}.${entry.type}`);
+    if (isReminder(entry.key) && entry.open.subject !== 'person') {
+      return { ...entry, approveLabel: null, detail: 'راجع ربط المهمة بعميل واحد قبل تسجيل مكالمة' };
+    }
     return spec && mayApprove(viewer, spec, entry) ? entry : { ...entry, approveLabel: null };
   });
   return { ...queue, items };
 };
 
 // `version` is the one the person saw on the row: an answer to an item that has changed since is refused.
-export type Answer = { version: string } & ({ action: 'approve' } | { action: 'skip' } | { action: 'snooze'; until: string });
+export type Answer = { version: string; reason?: string } & ({ action: 'approve' } | { action: 'skip' } | { action: 'correct' } | { action: 'snooze'; until: string });
 
 export type Outcome = { ok: true } | { ok: false; reason: string };
 
@@ -72,6 +79,44 @@ const writeMark = async (api: Api, key: string, mark: Pick<Mark, 'action' | 'unt
     await api.gql('mutation($id: UUID!) { restoreDecisionMarks(filter: { id: { eq: $id } }) { id } }', { id });
     return (await api.updateByValueIds('DecisionMark', 'DecisionMarks', [{ id, value: mark }], (value) => value)).length > 0;
   }
+};
+
+type StoredMark = Mark & { updatedAt: string; deletedAt: string | null };
+
+// Claim before recording contact. The route timeout is 30 seconds. A lost
+// response can be retried after the claim expires with the same Call id.
+const claimReminder = async (api: Api, key: string, answer: Answer, now: Date, latestExchangeAt?: string, readOnly = false): Promise<Outcome> => {
+  const id = uid(`decisionMark.${key}`);
+  const [old] = await api.readWhereIn<StoredMark>('decisionMarks', MARK_FIELDS + ' deletedAt', 'id', [id], readOnly ? '' : WITH_DELETED);
+  const prior = receipt(old?.version);
+  const conflict = { ok: false, reason: 'حد سبقك في التذكير ده. راجع آخر تحديث قبل ما تحاول تاني' } as const;
+  if (old && !old.deletedAt && (isHidden({ key, version: answer.version, latestExchangeAt }, old, now)
+    || (prior?.pending && now.getTime() - Date.parse(prior.at) < 45_000))) return conflict;
+  if (readOnly) return { ok: true };
+  const snooze = answer.action === 'snooze';
+  if (snooze && (!reasons.some((reason) => answer.reason === reason) || !(Date.parse(answer.until) > now.getTime())))
+    return { ok: false, reason: 'اختار سبب وميعاد جاي للتأجيل' };
+  const log: Receipt = {
+    source: answer.version, at: now.toISOString(), pending: answer.action === 'approve',
+    note: snooze ? answer.reason! : answer.action === 'correct' ? correction : answer.action === 'approve' ? 'طلب تسجيل متابعة' : 'تخطي',
+  };
+  const data = { action: snooze ? 'SNOOZED' : 'SKIPPED', until: snooze ? new Date(answer.until).toISOString() : null, version: JSON.stringify({ ...log, writeId: randomUUID() }) };
+  if (!old) {
+    try {
+      await api.createMany('DecisionMark', 'DecisionMarks', [{ id, name: key, ...data }]);
+      return { ok: true };
+    } catch (error) {
+      if (String(error).includes(DUPLICATE)) return conflict;
+      throw error;
+    }
+  }
+  if (old.deletedAt) await api.gql('mutation($id: UUID!) { restoreDecisionMarks(filter: { id: { eq: $id } }) { id } }', { id });
+  // Twenty reuses the mutation filter for the event's after-image. The fresh
+  // writeId matches only this write after it lands, even for identical answers
+  // in one millisecond. Before the write only the prior revision can match.
+  const before = [old.deletedAt ? '' : sameUpdate(old.updatedAt), textRevision('version', old.version)].join(' ');
+  const guard = `or: [{ ${before} }, { ${textRevision('version', data.version)} }]`;
+  return (await api.updateByValueIds('DecisionMark', 'DecisionMarks', [{ id, value: data }], (value) => value, guard)).length ? { ok: true } : conflict;
 };
 
 const NOT_SAVED: Outcome = { ok: false, reason: 'مقدرتش أحفظ الإجابة، جرّب تاني' };
@@ -92,6 +137,12 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
   if (answer.action === 'approve') {
     if (!found.spec.approve) return { ok: false, reason: 'القرار ده مفيهوش موافقة' };
     if (!mayApprove(viewer, found.spec, item)) return { ok: false, reason: 'مش مسموحلك توافق على القرار ده' };
+    if (isReminder(key) && item.open.subject !== 'person') return { ok: false, reason: 'راجع ربط المهمة بعميل واحد' };
+    if (isReminder(key)) {
+      if (!viewer.canRead(DECISION_MARK.object)) return UNKNOWN_KEY;
+      const claim = await claimReminder(api, key, answer, now, item.latestExchangeAt, !viewer.canUpdate(DECISION_MARK.object));
+      if (!claim.ok) return claim;
+    }
     const approved = await found.spec.approve.run(api, found.recordId, now, item);
     if (typeof approved === 'string') return { ok: false, reason: approved };
     return approved ? { ok: true } : { ok: false, reason: 'القرار ده اتحل قبل كده' };
@@ -101,6 +152,8 @@ export const act = async (api: Api, modules: readonly ModuleContract[], viewer: 
   // put off too, or a seat could hide it from him.
   const mayPutOff = viewer.canUpdate(DECISION_MARK.object) && (!found.spec.approve?.fields?.length || mayApprove(viewer, found.spec, item));
   if (!mayPutOff) return { ok: false, reason: 'مش مسموحلك تأجل أو تتخطى القرار ده' };
+  if (isReminder(key)) return claimReminder(api, key, answer, now, item.latestExchangeAt);
+  if (answer.action === 'correct') return UNKNOWN_KEY;
   if (answer.action === 'skip') {
     return (await writeMark(api, key, { action: 'SKIPPED', until: null, version: item.version })) ? { ok: true } : NOT_SAVED;
   }

@@ -19,6 +19,10 @@ export type JobHealth = {
   heartbeatSeconds: number;
   paused: boolean;
   // The job's latest run, across its rows: how it stands, its last beat and its error.
+  lastRunId?: string | null;
+  lastRunAt?: string | null;
+  rowId?: string | null;
+  lastSuccessAt?: string | null;
   lastStatus: RunRow['status'] | null;
   lastBeatAt: string | null;
   error: string | null;
@@ -74,7 +78,12 @@ export const moduleHealth = (module: ModuleContract, rows: readonly RunRow[], sw
     const mine = rows.filter((row) => row.jobKey === `${module.id}.${key}`);
     const last = [...mine].sort((a, b) => latest(b.finishedAt, b.heartbeatAt, b.startedAt) - latest(a.finishedAt, a.heartbeatAt, a.startedAt))[0];
     const finished = Math.max(...mine.map((row) => time(row.finishedAt)).filter((at) => !Number.isNaN(at)));
+    const success = Math.max(...mine.map((row) => latest(row.lastSuccessAt ?? null, row.status === 'DONE' ? row.finishedAt : null)));
     const facts = {
+      rowId: last?.id ?? null,
+      lastRunId: last?.runId || null,
+      lastRunAt: last?.finishedAt ?? last?.heartbeatAt ?? last?.startedAt ?? null,
+      lastSuccessAt: Number.isFinite(success) ? new Date(success).toISOString() : null,
       key,
       label: module.jobs[key]?.label ?? key,
       quietMinutes,

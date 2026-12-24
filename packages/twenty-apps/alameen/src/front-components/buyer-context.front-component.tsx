@@ -114,7 +114,7 @@ export const ContextView = ({ context, onSchedule, onChangeSale, onOffer, onToda
       {context.today && (
         <div style={section} data-testid="buyer-today">
           <strong>اليوم</strong>
-          <div>مكالمات النهارده · {context.callsReason ?? 'الصلاحيات مش كافية'}</div>
+          <div>شغل المساعد ← مكالمات النهارده · {context.callsReason ?? 'الصلاحيات مش كافية'}</div>
           <div>المعاينات الجاية · {context.viewing === undefined ? 'الصلاحيات مش كافية' : context.viewing ? date(context.viewing) : 'مفيش معاينة محجوزة أو متأكدة من النهارده'}</div>
           {context.today.decisions.map((item, index) => <div key={index}>{item.label} · {item.reason} {item.until && date(item.until)}</div>)}
           {context.today.restricted && <div>الصلاحيات مش كافية لمراجعة كل القرارات.</div>}

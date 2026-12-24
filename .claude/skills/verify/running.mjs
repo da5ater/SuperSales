@@ -2,7 +2,7 @@
 // or writes a run through the API and waits for its card with no reload: the marker still being there afterwards
 // proves the page was never reloaded.
 import { OURS, untilServer, workspaceApi } from './api.mjs';
-import { openToday } from './today.mjs';
+import { agentWork, openToday } from './today.mjs';
 
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 const LIVE_MS = 10_000;
@@ -21,6 +21,7 @@ export const runningSteps = ({ SERVER, DEV, shot }) => {
   // اليوم fresh, then the widget's own signal that its jobRun stream is up (not a sleep).
   const openLive = async (page) => {
     await openToday(page);
+    await agentWork(page);
     await page.locator('[data-testid="running-now-live"]').waitFor({ state: 'visible', timeout: 30000 });
     await marker(page);
   };
@@ -92,6 +93,9 @@ export const runningSteps = ({ SERVER, DEV, shot }) => {
       async run({ page }) {
         await removeProbes();
         await openToday(page);
+        await agentWork(page);
+        await page.locator('[data-testid="running-now-live"], [data-testid="running-now"]')
+          .locator(':scope > [data-testid^="running-"]').first().waitFor({ state: 'visible', timeout: 30000 });
         for (const id of probes) if (await page.locator(`[data-testid^="running-${id}-"]`).count()) throw new Error(`the card of ${id} is still on اليوم after cleanup`);
       },
     },

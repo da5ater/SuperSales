@@ -3,8 +3,12 @@ import { useRef, useState } from 'react';
 import { type Review } from 'src/connections/page-answer';
 import { callRoute } from 'src/front-components/app-route';
 
-export const PageReview = ({ id, mapping }: { id: string; mapping: string }) => {
-  const [review, setReview] = useState<Review | null>(null);
+export const PageReview = ({ id, mapping, version }: { id: string; mapping: string; version: string }) => {
+  const [result, setResult] = useState<{ version: string; review: Review } | null>(null);
+  // A peer's claim retires the preview. Keep receipts and delivery warnings
+  // for this exact question, but never carry an action across revisions.
+  const review = result && result.version !== version && (result.review.text || result.review.canTakeOver)
+    ? null : result?.review;
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const run = async (action: string) => {
@@ -13,9 +17,9 @@ export const PageReview = ({ id, mapping }: { id: string; mapping: string }) => 
     setBusy(true);
     try {
       const next = await callRoute<Review>('/connections/page-feed', { id, mapping, action, revision: review?.revision });
-      setReview(next.message ? next : { message: 'راجع صلاحيات الحساب' });
+      setResult({ version, review: next.message ? next : { message: 'راجع صلاحيات الحساب' } });
     } catch {
-      setReview({ message: 'تعذّر التأكيد، راجع الردود الأول' });
+      setResult({ version, review: { message: 'تعذّر التأكيد، راجع الردود الأول' } });
     } finally {
       lock.current = false;
       setBusy(false);

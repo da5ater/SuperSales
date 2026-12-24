@@ -6,9 +6,10 @@ import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
 import { readViewingsWithoutFee } from 'src/command-center/crm/fee-decisions';
 import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
+import { readContacts, responseEvidence, type ResponsePerson } from 'src/command-center/crm/response';
 import { readViewingsToBook } from 'src/command-center/crm/viewing-decisions';
 import { isolate } from 'src/command-center/emit';
-import { CALL, LISTING, MATCH, PERSON, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
+import { CALL, LISTING, LISTING_QUESTION, MATCH, PERSON, PERSON_B6C, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { amount, isPermissionDenied, type Money } from 'src/jobs/api';
 import { FRESHNESS_TASK_KIND, FRESHNESS_TASKS, type FreshnessTaskKind } from 'src/jobs/freshness';
 import { FOREIGN, sightingTotal } from 'src/jobs/match';
@@ -18,6 +19,11 @@ import { STANDARD } from 'src/make-it-ours/state';
 import { dayLabel, visitKey, type VisitPhoto } from 'src/trust/badge';
 
 const PERSON_OBJECT = STANDARD.person.object;
+const responseFields = [
+  ...[PERSON_B6C.firstMessageAt, PERSON_B6C.bookedAt, PERSON.followUpAt].map((field) => ({ object: PERSON_OBJECT, field })),
+  ...[CALL.field.person, CALL.field.calledAt, CALL.field.outcome].map((field) => ({ object: CALL.object, field })),
+  ...[LISTING_QUESTION.field.askedAt, LISTING_QUESTION.field.askedBy].map((field) => ({ object: LISTING_QUESTION.object, field })),
+];
 const TASK_OBJECT = STANDARD.task.object;
 const ASKING_PRICE = { object: LISTING.object, field: LISTING.field.askingPrice };
 
@@ -199,7 +205,7 @@ const approveMatch = async (api: Api, recordId: string, now: Date) => {
 
 // Follow-ups ----------------------------------------------------------------------------------------------
 
-type FollowUpPerson = {
+type FollowUpPerson = ResponsePerson & {
   id: string;
   name: FullName;
   followUpAt: string;
@@ -220,10 +226,11 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
   const people = (
     await api.readAll<FollowUpPerson>(
       'people',
-      `id ${NAME} followUpAt buyerStage sellerStage lostReason priceWanted ${MONEY} ${PHONE}`,
+      `id ${NAME} followUpAt firstMessageAt bookedAt buyerStage sellerStage lostReason priceWanted ${MONEY} ${PHONE}`,
       `{ followUpAt: { lt: "${endOfToday(now)}" }${onlyId(only)} }`,
     )
   ).filter((person) => person.buyerStage !== 'LOST' && person.sellerStage !== 'LOST' && person.lostReason !== 'SPAM');
+  const contacts = await readContacts(api, people.map((person) => person.id));
   const wishes = await api.readWhereIn<{ buyerId: string; status: string; budgetMax: Money }>(
     'wishes',
     `buyerId status budgetMax ${MONEY}`,
@@ -243,7 +250,7 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
     ];
     return {
       recordId: person.id,
-      version: person.followUpAt,
+      ...responseEvidence(person, contacts.get(person.id) ?? [], now, person.followUpAt),
       line: about('متابعة', name),
       detail: detail.filter(Boolean).join(' · ') || null,
       money: asked.amount !== null ? asked : biggestBudget(budgets),
@@ -256,11 +263,11 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
 // اتابعت: logs the contact as a Call, then clears the date, guarded on the date that was read, so a date someone
 // moved in the meantime stays. Without the Call the reminder chain would count from an older contact once the
 // date is gone, and could nudge the lead the next morning. The Call's id holds the date, so a double click logs one.
-const approveFollowUp = async (api: Api, recordId: string, now: Date) => {
+const approveFollowUp = async (api: Api, recordId: string, now: Date, seen?: DecisionItem) => {
   const [item] = await readFollowUps(api, now, recordId);
-  if (!item) return false;
-  await logContact(api, `call.fromFollowUp.${recordId}.${item.version}`, recordId, now);
-  return (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ followUpAt: null }), `followUpAt: { eq: "${item.version}" }`)).length > 0;
+  if (!item?.dueAt || (seen && (seen.recordId !== recordId || seen.version !== item.version))) return false;
+  await logContact(api, `call.fromFollowUp.${recordId}.${item.dueAt}`, recordId, now);
+  return (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ followUpAt: null }), `followUpAt: { eq: "${item.dueAt}" }`)).length > 0;
 };
 
 // Suspected brokers --------------------------------------------------------------------------------------
@@ -402,7 +409,7 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
     urgency: 2,
     access: {
       objects: [PERSON_OBJECT, WISH.object, CALL.object],
-      fields: [],
+      fields: responseFields,
       money: [{ object: PERSON_OBJECT, field: PERSON.priceWanted }, { object: WISH.object, field: WISH.field.budgetMax }],
     },
     read: readFollowUps,
@@ -419,14 +426,14 @@ export const CRM_DECISIONS: Record<CrmDecision, DecisionSpec> = {
   'lead.nudge': {
     label: 'عميل ساكت',
     urgency: 2,
-    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: [], money: [] },
+    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: responseFields, money: [] },
     read: (api, now) => readLeadReminders(api, now, 'nudge'),
     approve: { label: 'كلمته', run: approveLeadReminder('nudge') },
   },
   'lead.escalation': {
     label: 'لسه ساكت',
     urgency: 3,
-    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: [], money: [] },
+    access: { objects: [TASK_OBJECT, PERSON_OBJECT, CALL.object], fields: responseFields, money: [] },
     read: (api, now) => readLeadReminders(api, now, 'escalation'),
     approve: { label: 'كلمته', run: approveLeadReminder('escalation') },
   },

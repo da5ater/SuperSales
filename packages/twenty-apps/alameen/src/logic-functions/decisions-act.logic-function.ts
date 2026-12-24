@@ -7,13 +7,13 @@ import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { readViewerAccess } from 'src/roles/viewer';
 
-type Body = { key?: unknown; action?: unknown; until?: unknown; version?: unknown };
+type Body = { key?: unknown; reason?: unknown; action?: unknown; until?: unknown; version?: unknown };
 
 // The body is the front's, so it is checked here: anything else answers ok:false.
-const answerOf = ({ action, until, version }: Body): Answer | null => {
+const answerOf = ({ action, until, version, reason }: Body): Answer | null => {
   if (typeof version !== 'string') return null;
-  if (action === 'approve' || action === 'skip') return { action, version };
-  if (action === 'snooze' && typeof until === 'string') return { action, until, version };
+  if (action === 'approve' || action === 'skip' || action === 'correct') return { action, version };
+  if (action === 'snooze' && typeof until === 'string') return { action, until, version, reason: typeof reason === 'string' ? reason : undefined };
   return null;
 };
 

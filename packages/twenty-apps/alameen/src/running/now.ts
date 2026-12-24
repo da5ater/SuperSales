@@ -21,6 +21,7 @@ export type RunRow = {
   startedAt: string | null;
   heartbeatAt: string | null;
   finishedAt: string | null;
+  lastSuccessAt?: string | null;
   stopRequestedAt: string | null;
   stopRequestedBy: string | null;
   error: string | null;

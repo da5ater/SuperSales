@@ -1,3 +1,4 @@
+import { impact, successTime } from 'src/health/impact';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
@@ -146,7 +147,9 @@ const Health = () => {
             </div>
             {module.jobs.map((job) => (
               <div key={job.key} style={styles.muted} data-testid={`health-job-${module.module}.${job.key}-${job.state}`}>
-                {job.label}: {jobLine(job, at)}
+                {job.label}: {jobLine(job, at)} · {successTime(job)}
+                {job.state !== 'ok' && <span> · {impact(job)}</span>}
+                {job.lastRunId && <bdi> · {job.lastRunId}</bdi>}
                 {job.error ? <span style={styles.alert}> وقعت: <bdi>{job.error}</bdi></span> : null}
               </div>
             ))}

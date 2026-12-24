@@ -13,6 +13,27 @@ const weight = (amount) => 1 + Math.log10(1 + amount / 100_000);
 const score = ({ amount, base, dueAt }, now) => weight(amount) * base * (1 + Math.min(Math.max(0, now - Date.parse(dueAt)) / DAY, 14) / 7);
 const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`;
 
+// Board and list reuse keys. Read every row in one layout pass and reject a
+// frame if any target was replaced, hidden, duplicated or moved.
+export const stableRankedHeights = async (keys) => {
+  const lists = document.querySelectorAll('[data-testid="today-list"]');
+  if (lists.length !== 1) return false;
+  const list = lists[0];
+  const measure = () => keys.map((key) => {
+    const matches = list.querySelectorAll(`[data-testid="decision-${key}"]`);
+    if (matches.length !== 1) return null;
+    const row = matches[0];
+    const { width, height, y } = row.getBoundingClientRect();
+    return width && height && getComputedStyle(row).visibility === 'visible' ? { row, y } : null;
+  });
+  const first = measure();
+  await new Promise(requestAnimationFrame);
+  const next = measure();
+  if (!list.isConnected || !list.matches('[data-testid="today-list"]') ||
+      next.some((item, i) => !item || item.row !== first[i]?.row || item.y !== first[i].y)) return false;
+  return next.map((item) => item.y);
+};
+
 export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
   const { graphql, route, removeEventsAbout, queueKeys } = workspaceApi({ SERVER, DEV });
@@ -135,23 +156,35 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         console.log(`     route order: ${served.map((i) => `${i.type} ${i.score.toFixed(2)}`).join(' > ')}`);
 
         await openToday(page);
-        const ys = [];
+        const board = page.getByTestId('today-board');
+        await board.waitFor({ state: 'visible' });
         for (const key of expectedOrder) {
-          await expectDecision(page, key, `the ${key} row in القرارات`);
-          ys.push((await decisionRow(page, key).first().boundingBox()).y);
+          await decisionRow(board, key).waitFor({ state: 'visible', timeout: 15000 });
+          if (await decisionRow(page, key).count() !== 1) throw new Error('board missing or duplicating ' + key);
         }
+        await page.getByTestId('today-ranked').click();
+        const list = page.getByTestId('today-list');
+        await list.waitFor({ state: 'visible' });
+        await board.waitFor({ state: 'detached' });
+        for (const key of expectedOrder) {
+          await decisionRow(list, key).waitFor({ state: 'visible', timeout: 15000 });
+          if (await decisionRow(page, key).count() !== 1) throw new Error('ranked list missing or duplicating ' + key);
+        }
+        const snapshot = await page.waitForFunction(stableRankedHeights, expectedOrder, { timeout: 15000 });
+        const ys = await snapshot.jsonValue();
+        await snapshot.dispose();
         if (!(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3] && ys[3] < ys[4])) throw new Error(`the page lists the probes at heights ${ys.join(', ')}, expected the formula's order top to bottom`);
         for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه'], [probes.notReady, 'عرض مش جاهز لفيفيا', null], [keys.broker, 'شكله سمسار', 'أيوه سمسار']]) {
-          const row = decisionRow(page, key);
+          const row = decisionRow(list, key);
           if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
-          if (label) await rowButton(page, key, label).waitFor({ state: 'visible' });
+          if (label) await rowButton(list, key, label).waitFor({ state: 'visible' });
         }
         // The extra action opens a checklist. Only a successful readiness check can close this decision.
-        const review = decisionRow(page, probes.notReady).getByRole('button', { name: /راجع الناقص/ });
+        const review = decisionRow(list, probes.notReady).getByRole('button', { name: /راجع الناقص/ });
         await review.waitFor({ state: 'visible' });
-        if ((await decisionRow(page, probes.notReady).getByRole('button').count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
+        if ((await decisionRow(list, probes.notReady).getByRole('button').and(page.locator('button:not([data-testid^="today-run-"])')).count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
         await review.click();
-        const panel = decisionRow(page, probes.notReady);
+        const panel = decisionRow(list, probes.notReady);
         await panel.getByRole('button', { name: 'راجع تاني' }).click();
         await panel.getByText('○ ناقص العقار', { exact: true }).waitFor({ state: 'visible' });
         if (await panel.getByTestId('repair-floor').count()) throw new Error('cannot repair an unlinked property');
@@ -219,8 +252,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await goneFromServer([key], 'after تخطي');
         await openToday(page);
         await expectNoDecision(page, key, 'a skipped decision', queueKeys);
-        // Skipping again keeps the one row.
-        await route('/decisions/act', { key, action: 'skip', version: mark.version });
+        // Replay the task version, not the serialized receipt that wraps it.
+        const replay = await route('/decisions/act', { key, action: 'skip', version: JSON.parse(mark.version).source });
+        if (replay.ok !== false || !replay.reason) throw new Error('a second skip overrode the shared mark');
         if ((await markOf(key)).length !== 1) throw new Error('a second skip made a second mark');
         // Deleting the mark (كل القرارات المؤجلة) unskips; skipping again must restore the deleted row, not
         // stay silently trashed.
@@ -267,6 +301,45 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openToday(page);
         await expectDecision(page, key, 'the match back in القرارات once its snooze passed');
         await shot(page, 'decisions-snooze');
+
+        const reminder = probes.keys.followUp;
+        const [before] = await probeQueue([reminder]);
+        await rowButton(page, reminder, 'أجّل').click();
+        await rowButton(page, reminder, 'مستني رد العميل').click();
+        await rowButton(page, reminder, 'ساعة').click();
+        await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
+        await openToday(page);
+        await expectNoDecision(page, reminder, 'deferred follow-up', queueKeys);
+        await page.getByRole('button', { name: 'سجل التذكيرات' }).click();
+        const history = (reason) => page.getByText(new RegExp(probes.tag + '.*' + reason));
+        await history('مستني رد العميل').waitFor({ state: 'visible' });
+        await page.evaluate((value) => { window.__reminderMarker = value; }, run);
+        const stale = await route('/decisions/act', { key: reminder, version: before.version, action: 'approve' }, 'dad');
+        if (stale.ok || (await callsOf(probes.seller)).length) throw new Error('another operator overrode the snooze');
+        const reply = await gql(`mutation { createCall(data: { name: "رد تجربة ${run}", personId: "${probes.seller}", calledAt: "${new Date(Date.now() - 60000).toISOString()}", channel: PHONE, outcome: INTERESTED }) { id } }`);
+        await expectDecision(page, reminder, 'a recorded reply wakes the reminder live');
+        const [fresh] = await probeQueue([reminder]);
+        if (fresh.version === before.version) throw new Error('new exchange did not change the revision');
+        const second = await route('/decisions/act', {
+          key: reminder, version: fresh.version, action: 'snooze', reason: 'طلب وقت تاني', until: new Date(Date.now() + HOUR).toISOString(),
+        }, 'dad');
+        if (second.ok !== true) throw new Error('second seat could not defer the revived reminder: ' + JSON.stringify(second));
+        await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
+        await history('طلب وقت تاني').waitFor({ state: 'visible', timeout: 15000 });
+        await goneFromServer([reminder], 'after the second seat snoozed again');
+        // Correct the backdated time on the same exchange so the next revision
+        // wakes the reminder without adding a second contact.
+        await gql(`mutation { updateCall(id: "${reply.createCall.id}", data: { calledAt: "${new Date().toISOString()}" }) { id } }`);
+        await expectDecision(page, reminder, 'the revised exchange wakes the second snooze live');
+        if (await page.evaluate(() => window.__reminderMarker) !== run) throw new Error('the reminder page reloaded');
+        await rowButton(page, reminder, 'التذكير ده غلط · من غير تسجيل مكالمة').click();
+        await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
+        await openToday(page);
+        await expectNoDecision(page, reminder, 'corrected reminder', queueKeys);
+        if ((await markOf(reminder)).length !== 1 || (await callsOf(probes.seller)).length !== 1)
+          throw new Error('correcting the reminder duplicated the mark or logged a contact');
+        const kept = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt sellerStage } }`)).person;
+        if (kept.sellerStage !== 'CALL' || kept.followUpAt !== before.dueAt) throw new Error('correction changed the lead');
       },
     },
     {
@@ -283,7 +356,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await gql(`mutation { updatePerson(id: "${probes.seller}", data: { followUpAt: "${moved}" }) { id } }`);
         // The page still shows the old row: approve it. The server refuses, the list reloads.
         await rowButton(page, key, 'اتابعت').click();
-        await decisionRow(page, key).first().waitFor({ state: 'visible', timeout: 15000 });
+        await page.getByText('القرار اتغير، اتحدث', { exact: false }).waitFor({ state: 'visible', timeout: 15000 });
+        await decisionRow(page, key).waitFor({ state: 'visible', timeout: 15000 });
         const person = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person;
         if (Date.parse(person.followUpAt) !== Date.parse(moved)) throw new Error(`a stale approve wrote: the follow-up date reads ${person.followUpAt}, expected ${moved}`);
         const [fresh] = await probeQueue([key]);
@@ -375,7 +449,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (again.ok !== false) throw new Error(`a second كلمته answered ${JSON.stringify(again)}`);
         // Two approves at once on the escalation: one Call, from the task's own id.
         const [escalation] = await probeQueue([keys.escalation]);
-        await Promise.all([1, 2].map(() => route('/decisions/act', { key: keys.escalation, action: 'approve', version: escalation.version })));
+        const attempts = await Promise.all(['verify', 'dad'].map((account) =>
+          route('/decisions/act', { key: keys.escalation, action: 'approve', version: escalation.version }, account)));
+        if (attempts.filter((answer) => answer.ok).length !== 1) throw new Error('expected one winning operator: ' + JSON.stringify(attempts));
         const logged = await callsOf(lead);
         if (logged.length !== 2 || logged.some((c) => c.name !== 'متابعة من اليوم' || c.outcome !== null)) {
           throw new Error(`كلمته on two reminders (one clicked twice at once) logged ${JSON.stringify(logged)}, expected two calls`);

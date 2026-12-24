@@ -33,15 +33,31 @@ export default definePageLayout({
           universalIdentifier: uid('pageLayout.today.widget.decisions'),
           title: 'القرارات',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 6, column: 0, rowSpan: 18, columnSpan: 8 },
+          gridPosition: { row: 6, column: 0, rowSpan: 20, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: DECISIONS_FRONT_COMPONENT } as never,
         },
+        {
+          universalIdentifier: uid('pageLayout.today.widget.quota'),
+          title: 'حصة النهارده',
+          type: 'FRONT_COMPONENT',
+          gridPosition: { row: 26, column: 0, rowSpan: 4, columnSpan: 12 },
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: TODAY_QUOTA_FRONT_COMPONENT } as never,
+        },
+      ],
+    },
+    {
+      universalIdentifier: uid('pageLayout.today.agentWork'),
+      title: 'شغل المساعد',
+      icon: 'IconActivity',
+      position: 1,
+      layoutMode: PageLayoutTabLayoutMode.GRID,
+      widgets: [
         {
           universalIdentifier: uid('pageLayout.today.widget.calls'),
           title: 'مكالمات النهارده',
           type: 'RECORD_TABLE',
           objectUniversalIdentifier: STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
-          gridPosition: { row: 6, column: 8, rowSpan: 9, columnSpan: 4 },
+          gridPosition: { row: 0, column: 0, rowSpan: 9, columnSpan: 6 },
           configuration: { configurationType: 'RECORD_TABLE', viewId: TODAY_CALLS_VIEW } as never,
         },
         {
@@ -49,40 +65,33 @@ export default definePageLayout({
           title: 'عروض ناقصها حاجة لفيفيا',
           type: 'RECORD_TABLE',
           objectUniversalIdentifier: LISTING.object,
-          gridPosition: { row: 15, column: 8, rowSpan: 9, columnSpan: 4 },
+          gridPosition: { row: 0, column: 6, rowSpan: 9, columnSpan: 6 },
           configuration: { configurationType: 'RECORD_TABLE', viewId: TODAY_VIVIA_GAPS_VIEW } as never,
-        },
-        {
-          universalIdentifier: uid('pageLayout.today.widget.quota'),
-          title: 'حصة النهارده',
-          type: 'FRONT_COMPONENT',
-          gridPosition: { row: 24, column: 0, rowSpan: 4, columnSpan: 12 },
-          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: TODAY_QUOTA_FRONT_COMPONENT } as never,
         },
         {
           universalIdentifier: uid('pageLayout.today.widget.newListings'),
           title: 'جديد',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 28, column: 0, rowSpan: 6, columnSpan: 12 },
+          gridPosition: { row: 9, column: 0, rowSpan: 6, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: NEW_LISTINGS_FRONT_COMPONENT } as never,
         },
         {
           universalIdentifier: uid('pageLayout.today.widget.runningNow'),
           title: 'شغال دلوقتي',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 34, column: 0, rowSpan: 5, columnSpan: 12 },
+          gridPosition: { row: 15, column: 0, rowSpan: 5, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: RUNNING_NOW_FRONT_COMPONENT } as never,
         },
         {
           universalIdentifier: uid('pageLayout.today.widget.health'),
           title: 'صحة الأقسام',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 39, column: 0, rowSpan: 8, columnSpan: 12 },
+          gridPosition: { row: 20, column: 0, rowSpan: 8, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: HEALTH_FRONT_COMPONENT } as never,
         },
         // The deals still in progress, one bar per stage; a closed or fell-through deal needs nothing today, and
         // the full board is الصفقات حسب المرحلة on الصفقات.
-        chart('pageLayout.today', 'deals', 'الصفقات الشغالة', DEAL.object, { row: 47, column: 0, rowSpan: 9, columnSpan: 12 }, {
+        chart('pageLayout.today', 'deals', 'الصفقات الشغالة', DEAL.object, { row: 28, column: 0, rowSpan: 9, columnSpan: 12 }, {
           configurationType: 'BAR_CHART',
           aggregateFieldMetadataUniversalIdentifier: idField(DEAL.object),
           aggregateOperation: 'COUNT',
@@ -99,7 +108,7 @@ export default definePageLayout({
           title: 'النبض',
           type: 'RECORD_TABLE',
           objectUniversalIdentifier: OPS_EVENT.object,
-          gridPosition: { row: 56, column: 0, rowSpan: 16, columnSpan: 12 },
+          gridPosition: { row: 37, column: 0, rowSpan: 16, columnSpan: 12 },
           // A RECORD_TABLE names its view by viewId (a universal id), like a FIELD widget.
           configuration: { configurationType: 'RECORD_TABLE', viewId: PULSE_VIEW } as never,
         },

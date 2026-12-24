@@ -27,7 +27,7 @@ const script = buildSync({
       window.unmount = () => root.unmount();
     `,
   },
-  external: ['twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
+  external: ['src/pulse/live', 'twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
   define: { 'process.env.NODE_ENV': '"development"' },
   alias: { react: './node_modules/react', '@': '../../twenty-front-component-renderer/src' },
   tsconfigRaw: { compilerOptions: { paths: { 'src/*': ['./src/*'] }, baseUrl: app } }, jsxFactory: 'window.renderElement', bundle: true, write: false,
@@ -53,9 +53,17 @@ async function openReview(t, replies, expand = true) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
+    listenToObject: ({ objectNames, onEvent, onConnected }) => {
+      if (objectNames.includes('call')) {
+        window.onCall = onEvent;
+        window.reconnect = onConnected;
+      }
+      return () => {};
+    }, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
+      if (path === '/health') return { modules: [] };
       calls.push([path, body]);
       const reply = replies.shift();
       if (reply instanceof Error) throw reply;
@@ -348,4 +356,111 @@ test('a matching value on another property never confirms the lost save', async 
   assert.doesNotMatch(document.body.textContent, /القيمة موجودة/);
   assert.equal(button('حفظ'), undefined);
   assert.deepEqual(calls.slice(1).map(([, body]) => body.action), ['read', 'save', 'read']);
+});
+
+test('a new reply closes the old snooze choices and both views show the same reminder', async (t) => {
+  const reminder = version => ({ total: 1, items: [{ ...queue('متابعة').items[0], key: 'crm.followUp.due.one', version, module: 'crm',
+    open: { subject: 'person', id: 'one' }, type: 'followUp.due', responseLine: version, dueAt: '2026-01-01T00:00:00Z' }] });
+  const { act, click, document, window, calls, button } = await openReview(t, [reminder('before'), reminder('after')], false);
+  const row = '[data-testid="decision-crm.followUp.due.one"]';
+  assert.equal(document.querySelectorAll('[data-testid="today-board"] ' + row).length, 1);
+  await click('قائمة بالأولوية');
+  assert.equal(document.querySelectorAll('[data-testid="today-list"] ' + row).length, 1);
+  await click('أجّل');
+  assert.equal(button('ساعة'), undefined);
+  await click('مستني رد العميل');
+  assert.ok(button('ساعة'));
+  await act(async () => {
+    window.onCall();
+    await new Promise(resolve => setTimeout(resolve, 1300));
+  });
+  assert.match(document.querySelector(row).textContent, /after/);
+  assert.equal(button('ساعة'), undefined);
+  assert.deepEqual(calls.map(([path]) => path), ['/decisions', '/decisions']);
+});
+
+test('a second snooze and reconnect reconcile without reloading the page or replacing a live listing draft', async (t) => {
+  const reminder = { ...queue('متابعة').items[0], key: 'crm.followUp.due.one', type: 'followUp.due', module: 'crm',
+    version: 'reply', open: { subject: 'person', id: 'one' }, responseLine: 'رد العميل' };
+  const revived = { items: [reminder, ...queue('13/16').items], total: 2 };
+  const deferred = { ...queue('13/16'), history: [{ key: reminder.key, line: 'متابعة', note: 'طلب وقت تاني', at: new Date().toISOString() }] };
+  const slow = Promise.withResolvers();
+  const { act, window, document, calls, edit, click } = await openReview(t, [queue('13/16'), checked(), slow.promise, deferred, revived]);
+  const input = await edit('floor', '٣');
+  const row = () => document.querySelector('[data-testid="decision-crm.followUp.due.one"]');
+  const settle = async (fire) => act(async () => { fire(); await new Promise(resolve => setTimeout(resolve, 1350)); });
+  await settle(() => window.onCall({ objectNameSingular: 'call', action: 'CREATED' }));
+  await settle(() => {
+    for (let i = 0; i < 10; i++) window.onCall({ objectNameSingular: 'decisionMark', action: 'UPDATED' });
+  });
+  assert.equal(calls.filter(([path]) => path === '/decisions').length, 2);
+  await act(async () => slow.resolve(revived));
+  assert.ok(row());
+  await settle(() => {});
+  assert.equal(row(), null);
+  await click('سجل التذكيرات');
+  assert.match(document.body.textContent, /طلب وقت تاني/);
+  await settle(() => window.reconnect());
+  assert.ok(row());
+  assert.equal(document.querySelector('[data-testid="repair-floor"]'), input);
+  assert.equal(input.value, '٣');
+  assert.equal(calls.filter(([path]) => path === '/decisions').length, 4);
+});
+
+const pageQuestion = (version, trialReviewKey = 'question-a') => ({
+  items: [{ ...queue('من البوست').items[0], key: 'posts.page.question.a', recordId: 'a', module: 'posts',
+    type: 'page.question', version, commentUrl: 'https://example.org/comment', trialReply: 'mapping', trialReviewKey,
+    open: { subject: 'post', id: 'post' }, line: 'بكام؟' }], total: 1,
+});
+const preview = { message: 'معاينة', revision: 'price-a', text: 'السعر المطلوب', parent: '456_789' };
+const receipt = { message: 'تم الرد', parent: '456_789', receipt: '456_900' };
+
+test('a claim during delivery and a late queue refresh preserve one exact Page receipt', async (t) => {
+  const pending = Promise.withResolvers();
+  const { act, click, calls, document, button, window } = await openReview(t, [
+    pageQuestion('original'), preview, pending.promise, pageQuestion('claim'), pageQuestion('sent'), receipt, pageQuestion('changed', 'new-terms'),
+  ], false);
+  await click('راجع الرد التجريبي');
+  const deliver = button('اعتمد وجرّب');
+  await act(() => { deliver.click(); deliver.click(); });
+  await click('تحديث');
+  await act(async () => pending.resolve(receipt));
+  assert.match(document.body.textContent, /رقم الرد.*456_900/);
+  await act(async () => {
+    window.onCall({ objectNameSingular: 'listingQuestion', action: 'UPDATED' });
+    await new Promise(resolve => setTimeout(resolve, 1350));
+  });
+  assert.match(document.body.textContent, /رقم الرد.*456_900/);
+  await click('راجع الرد التجريبي');
+  assert.match(document.body.textContent, /رقم الرد.*456_900/);
+  assert.equal(calls.filter(([, body]) => body.action === 'deliver').length, 1);
+  await click('تحديث');
+  assert.doesNotMatch(document.body.textContent, /رقم الرد|456_900/);
+});
+
+test('a peer update invalidates a Page preview and a late response cannot cross changed terms', async (t) => {
+  const pending = Promise.withResolvers();
+  const { act, click, button, document } = await openReview(t, [
+    pageQuestion('original'), preview, pageQuestion('peer'), pending.promise, pageQuestion('peer', 'different-price'),
+  ], false);
+  await click('راجع الرد التجريبي');
+  assert.ok(button('اعتمد وجرّب'));
+  await click('تحديث');
+  assert.equal(button('اعتمد وجرّب'), undefined);
+  await click('راجع الرد التجريبي');
+  await click('تحديث');
+  await act(async () => pending.resolve(receipt));
+  assert.doesNotMatch(document.body.textContent, /رقم الرد|456_900|السعر المطلوب/);
+});
+
+test('a lost Page delivery response stays uncertain after a claim refresh', async (t) => {
+  const { click, button, document } = await openReview(t, [
+    pageQuestion('original'), preview, new Error('offline'), pageQuestion('claim'),
+  ], false);
+  await click('راجع الرد التجريبي');
+  await click('اعتمد وجرّب');
+  await click('تحديث');
+  assert.match(document.body.textContent, /تعذّر التأكيد/);
+  assert.equal(button('اعتمد وجرّب'), undefined);
+  assert.equal(button('هرد بنفسي'), undefined);
 });

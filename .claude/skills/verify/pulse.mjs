@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { OURS, workspaceApi } from './api.mjs';
-import { openToday, queueLoaded } from './today.mjs';
+import { agentWork, openToday, queueLoaded } from './today.mjs';
 
 const HOUR = 3_600_000;
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -47,6 +47,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const tableUp = page.waitForResponse(tableStream, { timeout: 30000 });
     await page.reload();
     await queueLoaded(page);
+    await agentWork(page);
     const answer = await (await tableUp).json();
     if (answer?.data?.addQueryToEventStream !== true) throw new Error(`the table's event stream was refused: ${JSON.stringify(answer)}`);
     await page.locator('[data-testid="new-listings-live"]').waitFor({ state: 'visible', timeout: 30000 });
@@ -66,6 +67,8 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
     made.listings.push(id);
     return { id, name };
   };
+  const stripLoaded = (page) => page.locator('[data-testid="new-listings-empty"], button[data-testid^="new-listing-"]').first()
+    .waitFor({ state: 'visible', timeout: 30000 });
   const card = (page, id) => page.locator(`[data-testid="new-listing-${id}"]`);
 
   const removeProbes = async () => {
@@ -129,6 +132,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // The private one was written first: by now it would have shown too if it could. Check again after a reload.
         if (await page.getByText(stamp('vivia')).count()) throw new Error('a private module\'s event shows in النبض');
         await page.reload();
+        await agentWork(page);
         await page.getByText(stamp('crm')).first().waitFor({ state: 'visible' });
         if (await page.getByText(stamp('vivia')).count()) throw new Error('a private module\'s event shows in النبض after a reload');
         await shot(page, 'pulse-private');
@@ -162,6 +166,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         const listing = await createListing('seen');
         await openToday(page);
+        await agentWork(page);
         await card(page, listing.id).waitFor({ state: 'visible' });
         await card(page, listing.id).click();
         await page.waitForURL(new RegExp(`/object/listing/${listing.id}`));
@@ -170,6 +175,8 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (rows.length !== 1 || rows[0].name !== VERIFY_USER_NAME || !rows[0].userId) throw new Error(`expected one seen row for ${VERIFY_USER_NAME}, got ${JSON.stringify(rows)}`);
 
         await openToday(page);
+        await agentWork(page);
+        await stripLoaded(page);
         if (await card(page, listing.id).count()) throw new Error('the card is still in the strip after the user opened the listing and the page reloaded');
         const todayUrl = page.url();
 
@@ -188,6 +195,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await dad.getByRole('button', { name: 'Sign in' }).click();
           await dad.getByPlaceholder('Password').waitFor({ state: 'hidden', timeout: 15000 });
           await dad.goto(todayUrl);
+          await agentWork(dad);
           await card(dad, listing.id).waitFor({ state: 'visible', timeout: 30000 });
         } finally {
           await dadContext.close();
@@ -205,6 +213,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const relisted = await createListing('relisted', `, createdAt: "${ago(49)}", listedAt: "${ago(47)}"`);
         const recent = await createListing('recent', `, createdAt: "${ago(47)}", listedAt: "${ago(47)}"`);
         await openToday(page);
+        await agentWork(page);
         await card(page, relisted.id).waitFor({ state: 'visible' });
         await card(page, recent.id).waitFor({ state: 'visible' });
         if (await card(page, old.id).count()) throw new Error('a listing made 49 hours ago shows in جديد');
@@ -216,6 +225,8 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await removeProbes();
         await openToday(page);
+        await agentWork(page);
+        await stripLoaded(page);
         for (const id of made.listings) if (await card(page, id).count()) throw new Error(`the card of ${id} is still in جديد after cleanup`);
       },
     },

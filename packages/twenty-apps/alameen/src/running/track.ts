@@ -86,9 +86,19 @@ const upsert = async (api: TrackApi, row: ReturnType<typeof startRow>) => {
     if (!String(error).includes(DUPLICATE)) throw error;
     const { id, ...data } = row;
     await api.gql('mutation($id: UUID!) { restoreJobRuns(filter: { id: { eq: $id } }) { id } }', { id });
+    // Upgraded rows can still have only finishedAt. Copy it in the same guarded
+    // write that replaces the old run, never in a later migration over a newer run.
+    const { jobRun } = await api.gql<{ jobRun: { runId: string | null; status: RunStatus; startedAt: string | null; finishedAt: string | null; lastSuccessAt: string | null } | null }>(
+      'query($id: UUID!) { jobRun(filter: { id: { eq: $id } }) { runId status startedAt finishedAt lastSuccessAt } }', { id },
+    );
+    if (!jobRun) throw new Error(`jobRun ${id} was not there to read`);
+    if (jobRun.startedAt && Date.parse(jobRun.startedAt) > Date.parse(row.startedAt)) return;
+    const carry = jobRun.status === 'DONE' && jobRun.finishedAt && !jobRun.lastSuccessAt;
+    const guard = jobRun.runId ? 'runId: { eq: $previous }' : 'runId: { is: NULL }';
     const result = await api.gql<{ updateJobRuns: { id: string }[] }>(
-      'mutation($id: UUID!, $data: JobRunUpdateInput!) { updateJobRuns(filter: { id: { eq: $id } }, data: $data) { id } }',
-      { id, data },
+      `mutation($id: UUID!, $data: JobRunUpdateInput!${jobRun.runId ? ', $previous: UUID!' : ''}) {
+        updateJobRuns(filter: { id: { eq: $id }, ${guard} ${carry ? ', status: { eq: DONE }, lastSuccessAt: { is: NULL }' : ''} }, data: $data) { id } }`,
+      { id, previous: jobRun.runId, data: carry ? { ...data, lastSuccessAt: jobRun.finishedAt } : data },
     );
     if (!result.updateJobRuns.length) throw new Error(`jobRun ${id} was not there to overwrite`);
   }
@@ -185,7 +195,7 @@ export const runTracked = async <R>(
   // beating and shows dead, which is what it is to the lane.
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([
-    update('end the run', { status, finishedAt: now, heartbeatAt: now, ...shown, error }).then(() => false),
+    update('end the run', { status, finishedAt: now, heartbeatAt: now, ...(status === 'DONE' ? { lastSuccessAt: now } : {}), ...shown, error }).then(() => false),
     new Promise<true>((resolve) => {
       timeout = setTimeout(() => resolve(true), END_WRITE_TIMEOUT_MS);
     }),

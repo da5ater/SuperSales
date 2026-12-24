@@ -117,3 +117,12 @@ describe('module health', () => {
     expect(restate(now, NOW + 2 * 60_000)).toMatchObject({ state: 'late', jobs: [{ state: 'late' }, { state: 'ok' }] });
   });
 });
+
+it('points to the precise failing run, preserving the earlier success and excluding stopped runs', () => {
+  const failed = row('crm.recent', { id: 'stable', runId: 'exact', status: 'FAILED', finishedAt: ago(1), error: 'failed' });
+  const stopped = row('crm.recent', { status: 'STOPPED', finishedAt: ago(2) });
+  expect(health([failed, stopped]).jobs[0]).toMatchObject({ lastRunId: 'exact', lastSuccessAt: null });
+  expect(health([row('crm.recent', { finishedAt: ago(4) }), failed, stopped]).jobs[0]).toMatchObject({
+    lastRunId: 'exact', lastSuccessAt: ago(4), state: 'failing',
+  });
+});

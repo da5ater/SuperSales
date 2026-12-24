@@ -51,7 +51,7 @@ const script = buildSync({
     window.mount = () => root.render(<RouterProvider router={router} future={{ v7_startTransition: true }} />);
     window.dispose = () => { root.unmount(); router.dispose(); };
   ` },
-  external: ['twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
+  external: ['src/pulse/live', 'twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
   define: { 'process.env.NODE_ENV': '"development"' },
   alias: { 'react-dom': './node_modules/react-dom', react: './node_modules/react', '@': '../../twenty-front-component-renderer/src' },
   jsxFactory: 'window.renderElement',
@@ -78,8 +78,10 @@ async function setup(t, path) {
   };
   let floor = null;
   window.require = () => ({
+    listenToObject: () => () => {}, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     callRoute: async (route, body) => {
+      if (route === '/health') return { modules: [] };
       requests.push([route, body.action]);
       if (route === '/decisions') return { total: 1, items: [{ key: 'one', recordId: 'one', module: 'vivia',
         type: 'listing.notReady', line: 'flat', money: {}, open: { subject: 'listing', id: 'one' } }] };

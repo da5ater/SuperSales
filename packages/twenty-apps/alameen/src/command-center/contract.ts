@@ -4,6 +4,7 @@
 // this, never a module's own code.
 
 import { type createApi } from 'src/jobs/api';
+import { type ViewerAccess } from 'src/roles/viewer';
 import { type FieldRef } from 'src/roles/access';
 
 // What an event is about: the record a line links to.
@@ -57,6 +58,8 @@ export type Api = ReturnType<typeof createApi>;
 
 // What a source hands the queue for one open item. The queue adds module and type from the registry.
 export type DecisionItem = {
+  responseLine?: string;
+  latestExchangeAt?: string;
   // The record the decision is about (task, match, person, ...).
   recordId: string;
   // Changes when the item changes: a skip holds only for the version it saw.
@@ -75,6 +78,7 @@ export type DecisionItem = {
   copy?: string | null;
   commentUrl?: string;
   trialReply?: string;
+  trialReviewKey?: string;
   // Objects this one item shows beyond its type's `access.objects` (a match on a sighting), by universal id.
   objects?: readonly string[];
 };
@@ -86,6 +90,7 @@ export type DecisionAccess = { objects: readonly string[]; fields: readonly Fiel
 
 // One type of decision a module asks of a person.
 export type DecisionSpec = {
+  visibleTo?: (viewer: ViewerAccess) => boolean;
   // Arabic type label shown as a chip.
   label: string;
   // The type's base urgency.

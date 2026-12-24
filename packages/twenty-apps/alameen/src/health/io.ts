@@ -12,7 +12,7 @@ import { type StopAnswer } from 'src/running/io';
 // صحة الأقسام's I/O: read every module's health jobs and switches, and flip one switch. The rules are pure, in
 // health.ts.
 
-const RUN_FIELDS = 'id name module jobKey status step progress runId startedAt heartbeatAt finishedAt stopRequestedAt stopRequestedBy error';
+const RUN_FIELDS = 'id name module jobKey status step progress runId startedAt heartbeatAt finishedAt lastSuccessAt stopRequestedAt stopRequestedBy error';
 const SWITCH_FIELDS = 'id off changedAt changedBy version';
 const DUPLICATE = 'A duplicate entry was detected';
 

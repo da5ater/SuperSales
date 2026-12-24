@@ -5,7 +5,8 @@ import { type ViewerAccess } from 'src/roles/viewer';
 // declares it reads and writes (DecisionSpec.access).
 
 // A type's read runs with the caller's role and selects its money fields too, so an unreadable one hides the type.
-export const maySeeType = (viewer: ViewerAccess, { access }: DecisionSpec) =>
+export const maySeeType = (viewer: ViewerAccess, { access, visibleTo }: DecisionSpec) =>
+  (!visibleTo || visibleTo(viewer)) &&
   access.objects.every((object) => viewer.canRead(object)) &&
   [...access.fields, ...access.money].every(({ object, field }) => viewer.canReadField(object, field));
 
