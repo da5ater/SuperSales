@@ -18,3 +18,4 @@
 2026-12-24T00:28:47Z	ap11-connection-recovery	ci	end	ready306	laptop	codex	gpt-6.3-astra	pass head=d0b4b09e7184ec9031e87472b382ae0fef594861 promotion checks clean and threads clear
 2026-12-24T00:28:56Z	ap11-connection-recovery	merge	point		laptop	codex	gpt-6.3-astra	pr=306 head=d0b4b09e7184ec9031e87472b382ae0fef594861
 2026-12-24T00:29:00Z	ap11-connection-recovery	catchup	start	ledger306	laptop	codex	gpt-6.3-astra	
+2026-12-24T00:29:09Z	ap11-connection-recovery	catchup	end	ledger306	laptop	codex	gpt-6.3-astra	PR 306 page-access
