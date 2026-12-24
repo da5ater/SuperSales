@@ -3,3 +3,4 @@
 2026-12-24T04:48:16Z	ap11-request-fit	handoff	skip		laptop	codex	gpt-6.3-astra	explicit no handoff
 2026-12-24T04:48:18Z	ap11-request-fit	design	start		laptop	codex	gpt-6.3-astra	
 2026-12-24T04:48:47Z	ap11-request-fit	design	end		laptop	codex	gpt-6.3-astra	Pair plus predecessor, queue readback and independent viewings
+2026-12-24T04:48:49Z	ap11-request-fit	build	start		laptop	codex	gpt-6.3-astra	
