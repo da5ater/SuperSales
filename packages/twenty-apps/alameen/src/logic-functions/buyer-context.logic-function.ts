@@ -5,7 +5,7 @@ import { type RoutePayload } from 'twenty-sdk/logic-function';
 import { applyCall, canLog, readTours } from 'src/decisions/call-actions';
 import { type Command } from 'src/decisions/call-session';
 import { callsReason, readBuyerToday } from 'src/decisions/buyer-today';
-import { AREA, CALL, LISTING, LISTING_QUESTION, PERSON_B6C, VIEWING, LOGIC_FUNCTION, MATCH, PERSON, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
+import { uid, AREA, CALL, LISTING, LISTING_QUESTION, PERSON_B6C, VIEWING, LOGIC_FUNCTION, MATCH, PERSON, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { type MatchStatus } from 'src/jobs/buyers-waiting';
 import { compareOffer, type OfferRow } from 'src/jobs/match';
@@ -29,7 +29,7 @@ type Person = {
   sellFirstLeadId?: string | null;
   sellFirstLead?: { id: string; name: Person['name'] } | null;
 };
-type Call = { name: string | null; calledAt: string; channel: string; outcome: string | null };
+type Call = { manualTakeover?: boolean; callbackDueAt?: string | null; name: string | null; calledAt: string; channel: string; outcome: string | null };
 type Match = { id: string; wishId: string; listingId: string | null; sightingId?: string | null; status: MatchStatus };
 type Proposal = {
   id: string;
@@ -88,7 +88,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
   const showCalls = [PERSON_B6C.bookedAt, PERSON.lostReason].every((field) => viewer.canReadField(STANDARD.person.object, field));
   const now = new Date();
   const [person] = await api.readAll<Person>('people', `name { firstName lastName } buyerStage sellerStage leadSource followUpAt ${viewer.canReadField(STANDARD.person.object, PERSON_B6C.firstMessageAt) ? 'firstMessageAt' : ''} ${showCalls ? 'bookedAt lostReason' : ''} moneyReadiness
-    ${showSale ? 'sellFirstLeadId sellFirstLead { id name { firstName lastName } }' : ''}`, `{ id: { eq: "${id}" } }`);
+    ${showSale ? 'sellFirstLeadId sellFirstLead { id name { firstName lastName } }' : ''}`, `{ id: { eq: "${id}" } mergedIntoId: { is: NULL } }`);
   if (!person) return null;
 
   const byBuyer = `{ buyerId: { eq: "${id}" } }`;
@@ -97,7 +97,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     api.readAll<Wish & { name: string | null; notes: string | null }>('wishes', `${WISH_FIELDS} name notes`, `{ buyerId: { eq: "${id}" } status: { eq: ACTIVE } }`),
     api.readAll<Match>('matches', `id wishId listingId status${withSightings ? ' sightingId' : ''}`, visibleMatches),
     api.readAll<Proposal & { listingId: string | null; name: string | null }>('proposals', 'id listingId name proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
-    api.readAll<Call>('calls', 'name calledAt channel outcome', `{ personId: { eq: "${id}" } }`),
+    api.readAll<Call>('calls', `name calledAt channel outcome ${viewer.canReadField(CALL.object, uid('call.callbackDueAt')) ? 'callbackDueAt' : ''} ${viewer.canReadField(CALL.object, uid('call.manualTakeover')) ? 'manualTakeover' : ''}`, `{ personId: { eq: "${id}" } }`),
     showQuestions ? api.readAll<Question>('listingQuestions',
       `id question answer askedAt askedById ${allowReview ? 'reviewState' : ''} listing { id name ${allowVisits ? 'propertyId' : ''} }`,
       allowReview ? `{ or: [{ askedById: { eq: "${id}" } }, { reviewState: { like: "%${id}%" } }] }` : `{ askedById: { eq: "${id}" } }`) : [],
@@ -128,6 +128,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     person,
     ...actions,
     canLog: canLog(viewer),
+    canSetFollowUp: viewer.canUpdateField(STANDARD.person.object, PERSON.followUpAt),
     token: randomUUID(),
     team: await readTours(api, viewer, id),
     firstContact: [person.firstMessageAt, ...calls.filter((c) => c.outcome && !['NO_ANSWER', 'WRONG_NUMBER'].includes(c.outcome)).map((c) => c.calledAt)]
@@ -137,8 +138,10 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     callsReason: showCalls ? callsReason(person, now) : null,
     today: inspectToday ? await readBuyerToday(api, viewer, id, new Set(matches.map((m) => m.id)),
       showViewings ? new Set(bookings.map((v) => v.id)) : null, now) : null,
+    lastVivia: calls.find((c) => c.channel === 'VIVIA' && c.outcome && !['NO_ANSWER', 'WRONG_NUMBER'].includes(c.outcome) && Date.parse(c.calledAt) <= now.valueOf()) ?? null,
+    lastTakeover: calls.find((c) => c.manualTakeover === true)?.calledAt ?? null,
     lastCall: calls[0] ?? null,
-    lastExchange: calls.find((c) => c.outcome !== 'NO_ANSWER' && c.outcome !== 'WRONG_NUMBER') ?? null,
+    lastExchange: calls.find((c) => c.outcome && Date.parse(c.calledAt) <= now.valueOf() && c.outcome !== 'NO_ANSWER' && c.outcome !== 'WRONG_NUMBER') ?? null,
     history: proposals.flatMap<Proposal>(({ listingId, name, ...entry }) => {
       if (entry.listing) return [entry];
       // New saves a blank WAITING draft. A deleted listing leaves its proposal name or a recorded answer.

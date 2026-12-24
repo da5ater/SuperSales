@@ -464,3 +464,91 @@ test('a lost Page delivery response stays uncertain after a claim refresh', asyn
   assert.equal(button('اعتمد وجرّب'), undefined);
   assert.equal(button('هرد بنفسي'), undefined);
 });
+
+test('a board call keeps both notes, selected flat and takeover across refresh, failed save and guarded exit', async (t) => {
+  const item = { ...queue('').items[0], key: 'buyer', open: { subject: 'person', id: 'buyer' }, line: 'هالة', type: 'followUp.due' };
+  const flat = { id: 'flat', name: 'شقة', live: true, kind: 'listing', status: 'NEW', fit: 'EXACT', propertyId: 'home', listingId: 'flat', total: 1900000, date: '2026-01-01' };
+  const context = { token: 'same', person: { name: { firstName: 'هالة' } }, openQuestions: [], history: [], canLog: true, canSetFollowUp: true,
+    requests: [{ id: 'cash', name: 'كاش', areas: [], propertyTypes: [], matches: [flat, { ...flat, id: 'other', listingId: 'other', propertyId: 'second', total: 1700000 }] },
+      { id: 'land', name: 'أرض', areas: [], propertyTypes: [], matches: [] }] };
+  const answer = { ok: true, context };
+  const { calls, act, button, document, window } = await openReview(t, [{ items: [item], total: 1 }, Error('offline'), answer, answer, Error('reply lost'), answer], false);
+  const find = (key) => document.querySelector('[data-testid="' + key + '"]');
+  const press = (key) => act(async () => find(key).click());
+  const type = (key, value) => act(() => {
+    const input = find(key);
+    input.value = value;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await press('decision-call-buyer');
+  assert.match(find('board-caller').textContent, /مقدرتش أحمّل/);
+  await act(async () => button('تحديث').click());
+  await press('call-start');
+  await press('call-listing-flat');
+  await press('call-stop-other');
+  await type('call-note', 'المصعد');
+  await press('call-request-land');
+  await type('call-note', 'مساحة الأرض');
+  await press('call-takeover');
+  await press('call-request-cash');
+  await press('call-layout');
+  assert.match(find('call-side').textContent, /200,000/);
+  await act(async () => button('رجوع للوحة').click());
+  await act(async () => button('كمّل المكالمة').click());
+  await act(async () => button('تحديث').click());
+  assert.equal(find('call-note').value, 'المصعد');
+  assert.match(find('call-stop-other').textContent, /شيل/);
+  await press('call-outcome-CALL_BACK');
+  assert.equal(find('call-save').disabled, true);
+  await type('call-callback', '2031-01-01T10:00');
+  await act(async () => { find('call-save').click(); find('call-save').click(); });
+  assert.match(find('call-panel').textContent, /مقدرتش أتأكد/);
+  assert.equal(find('call-note').value, 'المصعد');
+  await press('call-save');
+  const writes = calls.filter(([, body]) => body.command);
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[0], writes[1]);
+  const cmd = writes[1][1].command;
+  assert.equal(cmd.manualTakeover, true);
+  assert.equal(cmd.callback, '2031-01-01T10:00');
+  assert.deepEqual(Array.from(cmd.intents, (w) => w.note), ['المصعد', 'مساحة الأرض']);
+  assert.equal(find('call-save').disabled, true);
+});
+
+test('an offer needs fresh confirmation, fees stay with the wish and a closed request releases its note', async (t) => {
+  const item = { ...queue('').items[0], key: 'buyer', open: { subject: 'person', id: 'buyer' }, line: 'هالة', type: 'followUp.due' };
+  const flat = { id: 'f', name: 'الشقة', live: true, kind: 'listing', status: 'NEW', fit: 'EXACT', propertyId: 'home', listingId: 'flat', total: 1900000, date: '2026-01-01' };
+  const wish = { id: 'cash', name: 'كاش', areas: [], propertyTypes: [], matches: [flat] };
+  const land = { ...wish, id: 'land', matches: [{ ...flat, id: 'l', name: 'الأرض', listingId: 'land', propertyId: 'plot' }] };
+  const context = { person: { name: { firstName: 'هالة' } }, openQuestions: [], history: [], canOffer: true, canLog: true,
+    team: { tours: [], agents: [], editable: true }, requests: [wish, land] };
+  const offered = { ...flat, previous: { id: 'offer', proposedAt: '2026-01-01', outcome: 'WAITING' } };
+  const { act, button, calls, document, window } = await openReview(t, [{ items: [item], total: 1 }, { ok: true, context },
+    { ok: true, context: { ...context, requests: [{ ...wish, matches: [offered] }, land] } },
+    { ok: true, context: { ...context, requests: [land] } }], false);
+  const find = (key) => document.querySelector('[data-testid="' + key + '"]');
+  const press = (key) => act(async () => (find(key) ?? button(key)).click());
+  const type = (key, value) => act(() => {
+    find(key).value = value;
+    find(key).dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  for (const key of ['decision-call-buyer', 'call-start', 'call-listing-flat', 'call-stop-flat']) await press(key);
+  await type('call-note', 'حافظ على الملاحظة');
+  await type('viewing-agreement', '650');
+  await press('اتعرض عليها');
+  await press('أيوه، سجّل العرض');
+  assert.equal(button('أيوه، سجّل العرض'), undefined);
+  assert.ok(button('سجّل عرض تاني'));
+  assert.equal(calls.filter(([, body]) => body.offer).length, 1);
+  for (const key of ['call-request-land', 'call-listing-land', 'call-stop-land']) await press(key);
+  assert.equal(find('viewing-agreement').value, '');
+  await press('call-request-cash');
+  assert.equal(find('viewing-agreement').value, '650');
+  await press('تحديث');
+  await press('call-outcome-SPOKE');
+  assert.equal(find('call-save').disabled, true);
+  await press('احتفظ بالملاحظة');
+  assert.equal(find('call-note').value, 'حافظ على الملاحظة');
+  assert.equal(find('call-save').disabled, false);
+  assert.equal(find('viewing-book'), null);
+});

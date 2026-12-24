@@ -221,6 +221,8 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
   const [expanded, setExpanded] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const { listing, home, area } = data;
+  const ask = egpAmount(listing.askingPrice);
+  const delta = ask !== null && ask > 0 && reference?.total && reference.total > 0 ? ask - reference.total : null;
   const valuation = comparisons && !comparisons.unavailable ? comparisons.valuation : null;
   return (
     <div
@@ -267,6 +269,11 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
       {loading && <div role="status">بنراجع السجلات…</div>}
       {!loading && !failed && valuation && <OwnerAnswer evidence={valuation} ask={egpAmount(listing.askingPrice)} size={home?.sizeM2 ?? null} expanded={expanded} />}
       {!expanded && !valuation && <div>تقدير السوق · مفيش نطاق متاح. افتح السعر لمراجعة العقارات المشابهة.</div>}
+      {!loading && !failed && delta !== null && <div data-testid="price-difference">
+        فرق المطلوب عن مرجع المساحة · <strong style={{ background: delta > 0 ? '#fff4df' : '#e5faf4', color: delta > 0 ? '#8a350a' : '#07564a' }}>
+          <bdi dir="ltr">{delta > 0 ? '+' : ''}{delta.toLocaleString('en-US')}</bdi> جنيه · {delta > 0 ? 'أعلى' : delta < 0 ? 'أقل' : 'مساوي'}
+        </strong> · مش سعر بيع مؤكد
+      </div>}
       {!loading && !failed && reference && <AreaReference reference={reference} size={home?.sizeM2 ?? null}
         open={auditOpen} onToggle={() => setAuditOpen(!auditOpen)} toggle={areaToggle} />}
       {expanded && (
@@ -281,7 +288,7 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
   );
 };
 
-const Load = ({ id }: { id: string }) => {
+export const Load = ({ id }: { id: string }) => {
   const [data, setData] = useState<Card | null>();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);

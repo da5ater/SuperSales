@@ -75,6 +75,7 @@ export default defineObject({
         ['WHATSAPP', 'واتساب', 'green'],
         ['MESSENGER', 'ماسنجر', 'sky'],
         ['IN_PERSON', 'مقابلة', 'orange'],
+        ['VIVIA', 'فيفيا', 'purple'],
       ]),
     },
     {
