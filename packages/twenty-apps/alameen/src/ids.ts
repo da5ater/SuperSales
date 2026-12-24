@@ -441,6 +441,7 @@ export const PAGE_COMMENT = objectIds('pageComment', [
   'pageKey',
   'postKey',
   'commentKey',
+  'authorName',
   'replyState',
   'commentText',
   'occurredAt',

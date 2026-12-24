@@ -9,6 +9,7 @@ type Question = {
   postKey: string;
   commentKey: string;
   commentText: string | null;
+  authorName: string | null;
   occurredAt: string;
   updatedAt: string;
   status: 'RECEIVED' | 'RECHECK' | 'REMOVED';
@@ -33,7 +34,7 @@ export const pageQuestion: DecisionSpec = {
     const page = process.env.FB_PAGE_ID?.trim();
     if (!page || !/^[1-9]\d{0,39}$/.test(page)) return [];
     const rows = await api.readAll<Question>(
-      'pageComments', 'id pageKey postKey commentKey commentText occurredAt updatedAt status',
+      'pageComments', 'id pageKey postKey commentKey commentText authorName occurredAt updatedAt status',
       `{ pageKey: { eq: "${page}" }, status: { in: [RECEIVED, RECHECK] } }`,
     );
     const questions = rows.filter((q) =>
@@ -67,7 +68,7 @@ export const pageQuestion: DecisionSpec = {
         recordId: q.id,
         version: uid(JSON.stringify([q.status, q.occurredAt, q.updatedAt, q.postKey, matches.length, post?.id, listing?.id, listing?.name])),
         line: q.status === 'RECEIVED' && q.commentText?.trim() ? isolate(q.commentText) : 'التعليق اتغيّر، راجع النص على فيسبوك',
-        detail: [`بوست ${isolate(q.postKey)}`, eventTime.format(new Date(q.occurredAt)), source].join(' · '),
+        detail: [q.status === 'RECEIVED' && q.authorName ? isolate(q.authorName) : null, `بوست ${isolate(q.postKey)}`, eventTime.format(new Date(q.occurredAt)), source].filter(Boolean).join(' · '),
         ...(trial ? {
           trialReply: uid(JSON.stringify([q.postKey, post?.id, listing?.id, listing?.name])),
           // Claiming and recording a reply change q.updatedAt, even when the

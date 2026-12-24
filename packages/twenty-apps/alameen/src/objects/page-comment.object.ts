@@ -20,6 +20,7 @@ export default defineObject({
     nullable(F.postKey, 'postKey', FieldType.TEXT, 'رقم المنشور', 'IconHash', 'رقم المنشور بالكامل على فيسبوك. مثال: 123_456'),
     nullable(F.commentKey, 'commentKey', FieldType.TEXT, 'رقم التعليق', 'IconHash', 'رقم التعليق بالكامل على فيسبوك. مثال: 456_789'),
     nullable(F.replyState, 'replyState', FieldType.TEXT, 'سجل الرد التجريبي', 'IconHistory', 'آخر محاولة للرد على التعليق في وجهة التجربة فقط. مثال: في انتظار التأكيد'),
+    nullable(F.authorName, 'authorName', FieldType.TEXT, 'صاحب التعليق', 'IconUser', 'الاسم الظاهر على فيسبوك لو متاح. مثال: سارة'),
     nullable(F.commentText, 'commentText', FieldType.TEXT, 'نص التعليق', 'IconMessage', 'النص زي ما وصل، بيتمسح عند التعديل أو الحذف. مثال: بكام؟'),
     nullable(F.occurredAt, 'occurredAt', FieldType.DATE_TIME, 'وقت الحدث', 'IconCalendar', 'وقت الإشعار من فيسبوك. مثال: ١٥ ديسمبر ٥:٠٠ م'),
     {
