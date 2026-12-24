@@ -129,6 +129,42 @@ test('slow floor refresh cannot replace the more recent room count', async (t) =
   assert.match(button('راجع الناقص').textContent, /15\/16/);
 });
 
+test('the next digit replaces the cancelled edit before the worker replies', async (t) => {
+  const { act, document, window } = await openReview(t, [queue('13/16'), checked()]);
+  for (const [saved, cancelled, next] of [['', '8', '0'], ['3', '2', '٣'], ['12', '٨', '8']]) {
+    const events = [];
+    const render = (value, revision = '1') => act(() => window.mountInput({
+      value, 'data-escape-value': saved, 'data-reset-key': saved + '-' + revision,
+      onKeyDown: event => events.push(event),
+    }));
+    await render(saved);
+    const input = document.querySelector('input');
+    input.focus();
+    input.value = cancelled;
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    input.setRangeText(next, input.selectionStart, input.selectionEnd, 'end');
+    assert.equal(input.value, next);
+    assert.equal(events[0].value, saved);
+    for (const echo of [cancelled, saved, next]) {
+      await render(echo);
+      assert.equal(input.value, next);
+      assert.equal(document.activeElement, input);
+    }
+    await render(saved, '2');
+    assert.equal(input.value, saved);
+  }
+});
+
+test('Escape leaves unrelated and locked host inputs alone', async (t) => {
+  const { act, document, window } = await openReview(t, [queue('13/16'), checked()]);
+  for (const props of [{}, { 'data-escape-value': '3', 'data-reset-key': '1', readOnly: true }]) {
+    await act(() => window.mountInput({ value: '8', onKeyDown: () => {}, ...props }));
+    const input = document.querySelector('input');
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(input.value, '8');
+  }
+});
+
 test('immediate Escape restores the remote floor and rooms before another edit', async (t) => {
   const { act, calls, document, window, button } = await openReview(t, [queue('13/16'), checked(null, 3)]);
   for (const [field, typed, expected] of [['floor', '8', ''], ['rooms', '٨', '3'], ['floor', '٨', '']]) {
