@@ -152,3 +152,34 @@ describe('a type with no approve', () => {
     expect(created).toHaveLength(1);
   });
 });
+
+describe('shared reminders', () => {
+  const key = 'crm.followUp.due.r1';
+  const setup = () => {
+    const { api, module, created, updated } = fake();
+    const spec = module.decisions['thing.open'];
+    const crm = defineModule({ ...module, id: 'crm', decisions: { 'followUp.due': spec } });
+    return { api, created, updated, spec, crm };
+  };
+
+  it('requires a reason and keeps a correction on the mark without logging contact', async () => {
+    const { api, created, spec, crm } = setup();
+    expect((await act(api, [crm], ALL, key, { action: 'snooze', version: 'v1', until: '2027-01-01' }, NOW)).ok).toBe(false);
+    expect(created).toHaveLength(0);
+    expect((await act(api, [crm], ALL, key, { action: 'correct', version: 'v1' }, NOW)).ok).toBe(true);
+    expect(created).toMatchObject([{ name: key, action: 'SKIPPED', version: expect.stringContaining('من غير تسجيل مكالمة') }]);
+    expect(spec.approve!.run).not.toHaveBeenCalled();
+  });
+
+  it('refuses a competing create or stale update before the second person can log a call', async () => {
+    const { api, spec, crm } = setup();
+    vi.mocked(api.createMany).mockRejectedValueOnce(new Error('A duplicate entry was detected'));
+    const approve = () => act(api, [crm], ALL, key, { action: 'approve', version: 'v1' }, NOW);
+    expect((await approve()).ok).toBe(false);
+    vi.mocked(api.readWhereIn).mockResolvedValueOnce([{ version: 'old', updatedAt: NOW.toISOString(), action: 'SKIPPED' }] as never);
+    vi.mocked(api.updateByValueIds).mockResolvedValueOnce([]);
+    expect((await approve()).ok).toBe(false);
+    expect(vi.mocked(api.updateByValueIds).mock.calls[0][4]).toContain('version: { eq: "old" }');
+    expect(spec.approve!.run).not.toHaveBeenCalled();
+  });
+});

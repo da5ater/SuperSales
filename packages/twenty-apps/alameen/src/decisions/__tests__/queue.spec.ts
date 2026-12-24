@@ -141,3 +141,23 @@ describe('where the buyer appears today', () => {
     expect(buyerDecisions([due, others], [], NOW, 'a', new Set(), new Set())[0].reason).toContain('بعد أول');
   });
 });
+
+it('merges identical keys before the cut while retaining separate questions on the same customer', () => {
+  const shared = { subject: 'person', id: 'a' } as const;
+  const questions = source('posts', 'page.question', 2, [item('q1', { open: shared }), item('q2', { open: shared })]);
+  const result = buildQueue([questions, questions], [], NOW, 2);
+  expect(result.items.map((entry) => entry.recordId)).toEqual(['q1', 'q2']);
+  expect(result.total).toBe(2);
+  expect(buyerDecisions([questions, questions], [], NOW, 'a', new Set(), new Set())).toHaveLength(2);
+});
+
+it('wakes a deferred reminder on a new exchange but keeps unrelated snoozes until their deadline', () => {
+  const due = source('crm', 'followUp.due', 2, [item('a')]);
+  const mark: Mark = { name: 'crm.followUp.due.a', action: 'SNOOZED', until: inHours(2),
+    version: JSON.stringify({ source: 'a-v1', at: NOW.toISOString(), note: 'طلب وقت تاني' }) };
+  expect(buildQueue([due], [mark], NOW)).toMatchObject({ total: 0, history: [{ note: 'طلب وقت تاني' }] });
+  due.items = [item('a', { version: 'a-v1|reply' })];
+  expect(buildQueue([due], [mark], NOW).total).toBe(1);
+  expect(buyerDecisions([due], [mark], NOW, 'a', new Set(), new Set())[0].reason).toContain('ظاهر');
+  expect(isHidden({ key: 'vivia.listing.notReady.a', version: 'changed' }, mark, NOW)).toBe(true);
+});

@@ -4,7 +4,7 @@
 // them and their events.
 import { OURS, workspaceApi } from './api.mjs';
 import { openTab, recordTabs } from './tabs.mjs';
-import { openToday } from './today.mjs';
+import { agentWork, openToday } from './today.mjs';
 
 const SAMPLE = { flat: 'a1a00000-0000-4000-8000-000002000001' };
 const STATUSES = ['متاح', 'محتاج تأكيد', 'محجوز', 'اتباع', 'اتسحب'];
@@ -197,6 +197,7 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const callName = (key) => `مكالمة ${key} تجربة ${run}`;
         await page.goto(`${FRONT}/objects/listings`);
         await openToday(page);
+        await agentWork(page);
         const widget = (title) => page.locator('.widget[data-widget-id]').filter({ hasText: title });
         const inWidget = async (title, text, what) => {
           try { await widget(title).getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
@@ -269,6 +270,7 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (page.url() !== today || await anchor.getAttribute('data-testid') !== key || Math.abs(await offset() - before) > 1)
           throw new Error('closing the viewing did not return to the same position in القرارات');
 
+        await agentWork(page);
         try { await widget('الصفقات الشغالة').locator('svg, canvas').first().waitFor({ timeout: 15000 }); }
         catch { throw new Error(`the الصفقات الشغالة chart drew nothing: "${await shows('الصفقات الشغالة')}"`); }
         await shot(page, 'today-viewings-deals');

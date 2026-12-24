@@ -57,6 +57,7 @@ export type Api = ReturnType<typeof createApi>;
 
 // What a source hands the queue for one open item. The queue adds module and type from the registry.
 export type DecisionItem = {
+  responseLine?: string;
   // The record the decision is about (task, match, person, ...).
   recordId: string;
   // Changes when the item changes: a skip holds only for the version it saw.

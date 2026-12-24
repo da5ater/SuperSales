@@ -43,3 +43,8 @@ export const expectNoDecisionText = async (page, texts, where) => {
     if (await page.getByText(text).filter({ visible: true }).count()) throw new Error(`${where} shows "${text}"`);
   }
 };
+
+export const agentWork = async (page) => {
+  await page.getByText('شغل المساعد', { exact: true }).filter({ visible: true }).first().click();
+  await page.getByText('مكالمات النهارده', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
+};

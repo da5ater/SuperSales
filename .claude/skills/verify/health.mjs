@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { OURS, untilServer, workspaceApi } from './api.mjs';
-import { openToday } from './today.mjs';
+import { agentWork, openToday } from './today.mjs';
 
 const LIVE_MS = 10_000;
 const HOLD_SECONDS = 30;
@@ -23,6 +23,7 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
   };
   const openLive = async (page) => {
     await openToday(page);
+    await agentWork(page);
     await page.locator('[data-testid="health-live"]').waitFor({ state: 'visible', timeout: 30000 });
     await marker(page);
   };
@@ -113,6 +114,7 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
         async run({ page }) {
           await switchesOn();
           await openToday(page);
+          await agentWork(page);
           await shows(switchButton(page, MATCHING).filter({ hasText: 'شغّال' }), 'المطابقة on after cleanup', 30000);
         },
       },

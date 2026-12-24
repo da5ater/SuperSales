@@ -135,6 +135,11 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         console.log(`     route order: ${served.map((i) => `${i.type} ${i.score.toFixed(2)}`).join(' > ')}`);
 
         await openToday(page);
+        await page.getByTestId('today-board').waitFor();
+        for (const key of expectedOrder) {
+          if (await decisionRow(page, key).count() !== 1) throw new Error('board missing or duplicating ' + key);
+        }
+        await page.getByTestId('today-ranked').click();
         const ys = [];
         for (const key of expectedOrder) {
           await expectDecision(page, key, `the ${key} row in القرارات`);

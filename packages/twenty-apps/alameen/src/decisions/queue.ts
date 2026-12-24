@@ -1,3 +1,4 @@
+import { isReminder, receipt } from 'src/decisions/reminders';
 import { type DecisionItem, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
 import { byRank, score, TOP } from 'src/decisions/rank';
 
@@ -14,7 +15,7 @@ export type QueueEntry = DecisionItem & {
   score: number;
 };
 
-export type Queue = { items: QueueEntry[]; total: number };
+export type Queue = { items: QueueEntry[]; total: number; history?: { key: string; line: string; note: string; at: string; until: string | null }[] };
 
 export const decisionKey = (module: Pick<ModuleContract, 'id'>, type: string, recordId: string) => `${module.id}.${type}.${recordId}`;
 
@@ -24,6 +25,11 @@ export type Source = { module: Pick<ModuleContract, 'id' | 'label'>; type: strin
 // A snooze hides until its time; a skip hides while the item is the version the person skipped.
 export const isHidden = (entry: Pick<QueueEntry, 'key' | 'version'>, mark: Mark | undefined, now: Date) => {
   if (!mark) return false;
+  if (isReminder(entry.key)) {
+    const log = receipt(mark.version);
+    if (log?.pending || (log?.source ?? mark.version) !== entry.version) return false;
+    if (mark.action === 'SKIPPED') return true;
+  }
   if (mark.action === 'SNOOZED') return mark.until !== null && new Date(mark.until).getTime() > now.getTime();
   // Twenty stores an empty text as null, so the two read alike.
   return (mark.version ?? '') === entry.version;
@@ -45,8 +51,16 @@ export const buildQueue = (sources: readonly Source[], marks: readonly Mark[], n
       score: score(item, spec, now),
     })),
   );
-  const visible = entries.filter((entry) => !isHidden(entry, markOf.get(entry.key), now)).sort(byRank);
-  return { items: visible.slice(0, limit), total: visible.length };
+  const unique = new Map(entries.map((entry) => [entry.key, entry]));
+  const visible = [...unique.values()].filter((entry) => !isHidden(entry, markOf.get(entry.key), now)).sort(byRank);
+  const history = marks.flatMap((mark) => {
+    const entry = unique.get(mark.name);
+    const log = receipt(mark.version);
+    if (!entry || !isReminder(entry.key) || !log) return [];
+    const changed = log.source !== entry.version;
+    return [{ key: entry.key, line: entry.line, note: log.note + (changed ? ' · البيانات اتغيرت' : ''), at: log.at, until: changed ? null : mark.until }];
+  });
+  return { items: visible.slice(0, limit), total: visible.length, ...(history.length ? { history } : {}) };
 };
 
 // Finds the module and type a key belongs to: ids and types contain dots, so the key is matched against the

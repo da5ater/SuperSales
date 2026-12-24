@@ -27,7 +27,7 @@ const script = buildSync({
       window.unmount = () => root.unmount();
     `,
   },
-  external: ['twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
+  external: ['src/pulse/live', 'twenty-sdk/define', 'twenty-sdk/front-component', 'src/front-components/app-route', 'src/ids'],
   define: { 'process.env.NODE_ENV': '"development"' },
   alias: { react: './node_modules/react', '@': '../../twenty-front-component-renderer/src' },
   tsconfigRaw: { compilerOptions: { paths: { 'src/*': ['./src/*'] }, baseUrl: app } }, jsxFactory: 'window.renderElement', bundle: true, write: false,
@@ -53,9 +53,11 @@ async function openReview(t, replies, expand = true) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
+    listenToObject: () => () => {}, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
+      if (path === '/health') return { modules: [] };
       calls.push([path, body]);
       const reply = replies.shift();
       if (reply instanceof Error) throw reply;

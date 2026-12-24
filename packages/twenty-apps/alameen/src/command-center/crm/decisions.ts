@@ -6,6 +6,7 @@ import { type Api, type DecisionItem, type DecisionSpec, type Price } from 'src/
 import { about, stage, toPrice } from 'src/command-center/crm/labels';
 import { readViewingsWithoutFee } from 'src/command-center/crm/fee-decisions';
 import { approveLeadReminder, logContact, readBookings, readLeadReminders } from 'src/command-center/crm/lead-decisions';
+import { readContacts, responseEvidence, type ResponsePerson } from 'src/command-center/crm/response';
 import { readViewingsToBook } from 'src/command-center/crm/viewing-decisions';
 import { isolate } from 'src/command-center/emit';
 import { CALL, LISTING, MATCH, PERSON, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
@@ -199,7 +200,7 @@ const approveMatch = async (api: Api, recordId: string, now: Date) => {
 
 // Follow-ups ----------------------------------------------------------------------------------------------
 
-type FollowUpPerson = {
+type FollowUpPerson = ResponsePerson & {
   id: string;
   name: FullName;
   followUpAt: string;
@@ -220,10 +221,11 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
   const people = (
     await api.readAll<FollowUpPerson>(
       'people',
-      `id ${NAME} followUpAt buyerStage sellerStage lostReason priceWanted ${MONEY} ${PHONE}`,
+      `id ${NAME} followUpAt firstMessageAt bookedAt buyerStage sellerStage lostReason priceWanted ${MONEY} ${PHONE}`,
       `{ followUpAt: { lt: "${endOfToday(now)}" }${onlyId(only)} }`,
     )
   ).filter((person) => person.buyerStage !== 'LOST' && person.sellerStage !== 'LOST' && person.lostReason !== 'SPAM');
+  const contacts = await readContacts(api, people.map((person) => person.id));
   const wishes = await api.readWhereIn<{ buyerId: string; status: string; budgetMax: Money }>(
     'wishes',
     `buyerId status budgetMax ${MONEY}`,
@@ -243,7 +245,7 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
     ];
     return {
       recordId: person.id,
-      version: person.followUpAt,
+      ...responseEvidence(person, contacts.get(person.id) ?? [], now, person.followUpAt),
       line: about('متابعة', name),
       detail: detail.filter(Boolean).join(' · ') || null,
       money: asked.amount !== null ? asked : biggestBudget(budgets),
@@ -256,11 +258,11 @@ const readFollowUps = async (api: Api, now: Date, only?: string): Promise<Decisi
 // اتابعت: logs the contact as a Call, then clears the date, guarded on the date that was read, so a date someone
 // moved in the meantime stays. Without the Call the reminder chain would count from an older contact once the
 // date is gone, and could nudge the lead the next morning. The Call's id holds the date, so a double click logs one.
-const approveFollowUp = async (api: Api, recordId: string, now: Date) => {
+const approveFollowUp = async (api: Api, recordId: string, now: Date, seen?: DecisionItem) => {
   const [item] = await readFollowUps(api, now, recordId);
-  if (!item) return false;
-  await logContact(api, `call.fromFollowUp.${recordId}.${item.version}`, recordId, now);
-  return (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ followUpAt: null }), `followUpAt: { eq: "${item.version}" }`)).length > 0;
+  if (!item?.dueAt || (seen && (seen.recordId !== recordId || seen.version !== item.version))) return false;
+  await logContact(api, `call.fromFollowUp.${recordId}.${item.dueAt}`, recordId, now);
+  return (await api.updateByValueIds('Person', 'People', [{ id: recordId, value: true }], () => ({ followUpAt: null }), `followUpAt: { eq: "${item.dueAt}" }`)).length > 0;
 };
 
 // Suspected brokers --------------------------------------------------------------------------------------
