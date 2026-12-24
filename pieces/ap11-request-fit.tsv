@@ -16,3 +16,4 @@
 2026-12-24T05:31:03Z	ap11-request-fit	ready	point		laptop	codex	gpt-6.3-astra	pr=309 head=565c8c749cc3028118e909112eba8e9bba09336b
 2026-12-24T05:31:05Z	ap11-request-fit	ci	start	ready309	laptop	codex	gpt-6.3-astra	
 2026-12-24T05:33:36Z	ap11-request-fit	ci	end	ready309	laptop	codex	gpt-6.3-astra	pass head=565c8c749cc3028118e909112eba8e9bba09336b promotion checks clean and threads clear
+2026-12-24T05:33:45Z	ap11-request-fit	merge	point		laptop	codex	gpt-6.3-astra	pr=309 head=565c8c749cc3028118e909112eba8e9bba09336b
