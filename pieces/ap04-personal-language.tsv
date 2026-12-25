@@ -63,3 +63,4 @@
 2026-12-25T13:28:00Z	ap04-personal-language	verify	end	ninth	cloud	codex		Gallery and checklist passed, upload chooser timeout, isolated probes removed
 2026-12-25T13:28:03Z	ap04-personal-language	fix	start	upload	cloud	codex		Target the file value and catch chooser timeouts in cleanup
 2026-12-25T13:28:08Z	ap04-personal-language	fix	end	upload	cloud	codex		head=15ab47e6ca5bd44b8128987e1950fb184d543688
+2026-12-25T13:28:11Z	ap04-personal-language	review	start	tenth	cloud	codex		head=15ab47e6ca5bd44b8128987e1950fb184d543688
