@@ -18,3 +18,4 @@
 2026-12-25T14:48:29Z	batch-04	fix	start	upgrade	cloud	codex		Recheck post-install metadata after cache expiration and restore verifier coverage
 2026-12-25T14:50:20Z	batch-04	review	start	migration	cloud	codex		Review bounded post-install metadata read and affected checks
 2026-12-25T14:50:23Z	batch-04	verify	start	replay	cloud	codex		Fresh pinned upgrade in both disposable workspaces
+2026-12-25T14:59:42Z	batch-04	verify	end	replay	cloud	codex		pass Both workspaces upgraded from pinned base with no manual changes head=485d8b5253b08eacf4b725fa1ae2fa2c7aa413b1
