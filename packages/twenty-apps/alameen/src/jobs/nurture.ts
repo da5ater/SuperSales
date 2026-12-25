@@ -1,10 +1,3 @@
-import { lastContact } from 'src/jobs/lead-lifecycle';
-
-// The nurture list (#68): owners and past clients we have not talked to in NURTURE_DAYS, for the monthly
-// home-value message. The job only marks who is due; it never sends anything. Each person's due date is stored
-// (last contact + N days), so the view's "in the past" filter moves with the clock and a row is rewritten only
-// when a contact, a deal or the group changes.
-
 const DAY_MS = 86_400_000;
 export const NURTURE_DAYS_DEFAULT = 30;
 
@@ -29,14 +22,14 @@ export type NurturePerson = {
   nurtureDueAt: Date | null;
 };
 
-export type NurtureDeal = { buyerId: string | null; sellerId: string | null; stage: string; agreedAt: Date };
+export type NurtureDeal = { id: string; buyerId: string | null; sellerId: string | null; stage: string; agreedAt: Date };
 
 export type NurtureFacts = {
   // Owners of a listing that is not in the trash.
   ownerIds: ReadonlySet<string>;
   deals: readonly NurtureDeal[];
-  calls: readonly { personId: string; calledAt: Date; outcome: string | null }[];
-  questions: readonly { askedById: string; askedAt: Date }[];
+  calls: readonly { id: string; personId: string; calledAt: Date; outcome: string | null }[];
+  questions: readonly { id: string; askedById: string; askedAt: Date }[];
 };
 
 // Brokers, our own realtors and spam get no home-value message. A closed deal (or a buyer at صفقة) makes a past
@@ -52,37 +45,62 @@ export type NurtureRow = { nurtureGroup: NurtureGroup | null; lastContactAt: str
 export type NurtureChange = { id: string; value: NurtureRow };
 
 const time = (date: Date | null) => date?.getTime() ?? null;
-const latest = (dates: readonly Date[]) =>
-  dates.reduce<Date | null>((best, date) => (best === null || date.getTime() > best.getTime() ? date : best), null);
 
-// The rows whose group, last contact or due date differ from what they hold. A person who left both groups is
-// cleared, so they drop off the list.
-export const planNurture = (people: readonly NurturePerson[], facts: NurtureFacts, days: number, now: Date): NurtureChange[] => {
-  const callsOf = new Map<string, NurtureFacts['calls'][number][]>();
-  for (const call of facts.calls) callsOf.set(call.personId, [...(callsOf.get(call.personId) ?? []), call]);
-  const askedOf = new Map<string, Date[]>();
-  for (const question of facts.questions) askedOf.set(question.askedById, [...(askedOf.get(question.askedById) ?? []), question.askedAt]);
+export type FollowUp = {
+  id: string;
+  group: NurtureGroup;
+  source: { kind: 'person' | 'call' | 'listingQuestion' | 'deal'; id: string; at: string };
+  elapsed: number;
+  days: number;
+  dueAt: string;
+  due: boolean;
+  version: string;
+};
+
+const reached = new Set(['SPOKE', 'INTERESTED', 'NOT_INTERESTED', 'BOOKED', 'CALL_BACK']);
+
+export const calculateNurture = (people: readonly NurturePerson[], facts: NurtureFacts, days: number, now: Date) => {
+  const latest = new Map<string, FollowUp['source']>();
   const closed = new Set<string>();
-  const dealsAt = new Map<string, Date[]>();
+  const observe = (personId: string, kind: FollowUp['source']['kind'], id: string, date: Date) => {
+    if (!(date <= now)) return;
+    const at = date.toISOString();
+    const previous = latest.get(personId);
+    if (!previous || at > previous.at || (at === previous.at && id > previous.id)) latest.set(personId, { kind, id, at });
+  };
+  for (const call of facts.calls) {
+    if (call.outcome && reached.has(call.outcome)) observe(call.personId, 'call', call.id, call.calledAt);
+  }
+  for (const question of facts.questions) observe(question.askedById, 'listingQuestion', question.id, question.askedAt);
   for (const deal of facts.deals) {
     for (const id of [deal.buyerId, deal.sellerId]) {
-      if (id === null) continue;
+      if (!id) continue;
       if (deal.stage === 'CLOSED') closed.add(id);
-      if (deal.agreedAt.getTime() <= now.getTime()) dealsAt.set(id, [...(dealsAt.get(id) ?? []), deal.agreedAt]);
+      observe(id, 'deal', deal.id, deal.agreedAt);
     }
   }
 
-  return people.flatMap((person): NurtureChange[] => {
-    const group = nurtureGroupOf(person, facts.ownerIds.has(person.id), closed.has(person.id));
-    const talked = group
-      ? lastContact({ createdAt: person.createdAt, calls: callsOf.get(person.id) ?? [], questionsAskedAt: askedOf.get(person.id) ?? [], followUpAt: null, bookedAt: null }, now)
-      : null;
-    const contact = group ? latest([...(talked ? [talked] : []), ...(dealsAt.get(person.id) ?? [])]) : null;
-    const due = group ? new Date((contact ?? person.createdAt).getTime() + days * DAY_MS) : null;
-    const same =
-      person.nurtureGroup === group && time(person.lastContactAt) === time(contact) && time(person.nurtureDueAt) === time(due);
-    return same
-      ? []
-      : [{ id: person.id, value: { nurtureGroup: group, lastContactAt: contact?.toISOString() ?? null, nurtureDueAt: due?.toISOString() ?? null } }];
-  });
+  const changes: NurtureChange[] = [];
+  const followUps: FollowUp[] = [];
+  for (const person of people) {
+    const { id } = person;
+    const group = nurtureGroupOf(person, facts.ownerIds.has(id), closed.has(id));
+    const contact = group ? latest.get(id) : undefined;
+    const source = contact ?? { kind: 'person' as const, id, at: person.createdAt.toISOString() };
+    const from = Date.parse(source.at);
+    const dueAt = new Date(from + days * DAY_MS).toISOString();
+    if (group) {
+      followUps.push({
+        id, group, source, days, dueAt,
+        elapsed: Math.floor((now.getTime() - from) / DAY_MS),
+        due: Date.parse(dueAt) <= now.getTime(),
+        version: [group, source.kind, source.id, source.at, days].join('|'),
+      });
+    }
+    if (person.nurtureGroup !== group || time(person.lastContactAt) !== (contact ? from : null)
+      || time(person.nurtureDueAt) !== (group ? Date.parse(dueAt) : null)) {
+      changes.push({ id, value: { nurtureGroup: group, lastContactAt: contact?.at ?? null, nurtureDueAt: group ? dueAt : null } });
+    }
+  }
+  return { changes, followUps };
 };

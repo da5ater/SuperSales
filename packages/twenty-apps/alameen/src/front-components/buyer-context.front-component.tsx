@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Nurture } from 'src/front-components/nurture';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, navigate, useSelectedRecordIds } from 'twenty-sdk/front-component';
 
@@ -211,6 +212,7 @@ export const Customer = ({ recordId, onBoard }: { recordId: string; onBoard?: ()
         compare={(match, onOffer) => <Comparison key={JSON.stringify([match.id, match.previous])} match={match} onOffer={onOffer} inCall />} />
         : <button style={button} type="button" data-testid="call-start" onClick={() => setActive(true)}>ابدأ مكالمة · <bdi>{answer.context.person.name.firstName} {answer.context.person.name.lastName}</bdi></button>)}
       {!active && <>
+      {answer?.ok && <Nurture personId={recordId} />}
       {!onBoard && <BuyerPriority recordId={recordId} />}
       {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
       {answer?.ok && request.offer && <div role="status">العرض موجود في السجل. مفيش رسالة اتبعتت.</div>}

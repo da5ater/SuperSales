@@ -12,6 +12,7 @@ import { compareOffer, type OfferRow } from 'src/jobs/match';
 import { type Listing, LISTING_FIELDS, listingRow, type Sighting, SIGHTING_FIELDS, sightingRow, type Wish, WISH_FIELDS, wishRow } from 'src/jobs/match-run';
 import { cairoDay } from 'src/jobs/monthly-target';
 import { logProposal, proposalId, proposalName, type Outcome } from 'src/jobs/proposals';
+import { afterNurtureCall } from 'src/decisions/nurture';
 import { STANDARD } from 'src/make-it-ours/state';
 import { safeUrl } from 'src/pricing/display';
 import { mayRead, readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
@@ -294,6 +295,7 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; command?: Comma
     if (!before) return unavailable;
     const reason = await applyCall(api, buyerId, before, event.body.command);
     if (reason) return { ok: false, reason };
+    if (event.body.command.action === 'log') await afterNurtureCall(api, viewer, buyerId, new Date());
   } else if (offer !== undefined) {
     if (change !== undefined || event.body?.scheduleSaleFollowUp || !canOffer || !isId(offer?.matchId) || !isId(offer.listingId)) return unavailable;
     const before = await load();

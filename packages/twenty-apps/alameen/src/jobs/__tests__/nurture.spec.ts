@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { nurtureDays, nurtureGroupOf, planNurture, type NurtureFacts, type NurturePerson } from 'src/jobs/nurture';
+import { nurtureDays, nurtureGroupOf, calculateNurture, type NurtureFacts, type NurturePerson } from 'src/jobs/nurture';
 
 const DAY = 86_400_000;
 const now = new Date('2026-12-12T08:00:00Z');
@@ -19,7 +19,7 @@ const person = (id: string, over: Partial<NurturePerson> = {}): NurturePerson =>
   ...over,
 });
 const facts = (over: Partial<NurtureFacts> = {}): NurtureFacts => ({ ownerIds: new Set(), deals: [], calls: [], questions: [], ...over });
-const plan = (people: NurturePerson[], f: NurtureFacts = facts(), days = 30) => Object.fromEntries(planNurture(people, f, days, now).map((c) => [c.id, c.value]));
+const plan = (people: NurturePerson[], f: NurtureFacts = facts(), days = 30) => Object.fromEntries(calculateNurture(people, f, days, now).changes.map((c) => [c.id, c.value]));
 
 describe('nurtureDays', () => {
   it('should read a whole number from 1 to 365 and fall back to 30 otherwise', () => {
@@ -48,7 +48,33 @@ describe('nurtureGroupOf', () => {
   });
 });
 
-describe('planNurture', () => {
+describe('calculateNurture', () => {
+  it('keeps one dated source through missing, failed and answered calls', () => {
+    const owner = person('sami', { sellerStage: 'LOST' });
+    const calls = [null, 'WRONG_NUMBER', 'NO_ANSWER', 'OTHER'].map((outcome, index) =>
+      ({ personId: owner.id, id: String(index), calledAt: ago(index), outcome }));
+    const explain = () => calculateNurture([owner], facts({ calls }), 30, now).followUps[0];
+    expect(explain()).toMatchObject({
+      group: 'OWNER', dueAt: ago(70).toISOString(), elapsed: 100, due: true,
+      source: { kind: 'person', id: owner.id, at: ago(100).toISOString() },
+    });
+    calls.push({ id: 'spoke', personId: owner.id, calledAt: ago(2), outcome: 'SPOKE' });
+    expect(explain()).toMatchObject({
+      dueAt: ago(-28).toISOString(), elapsed: 2, due: false,
+      source: { kind: 'call', id: 'spoke', at: ago(2).toISOString() },
+    });
+  });
+
+  it('explains the exact due instant using a newer question over a closed deal', () => {
+    const f = facts({
+      questions: [{ id: 'q', askedById: 'buyer', askedAt: ago(7) }],
+      deals: [{ id: 'd', buyerId: 'buyer', sellerId: 'seller', stage: 'CLOSED', agreedAt: ago(10) }],
+    });
+    const { followUps } = calculateNurture([person('buyer'), person('seller')], f, 7, now);
+    expect(followUps[0]).toMatchObject({ due: true, group: 'PAST_CLIENT', dueAt: now.toISOString(), source: { kind: 'listingQuestion', id: 'q' } });
+    expect(followUps[1]).toMatchObject({ elapsed: 10, source: { kind: 'deal', id: 'd' } });
+  });
+
   it('should date an owner never contacted from the day they were added', () => {
     expect(plan([person('o')], facts({ ownerIds: new Set(['o']) }))).toEqual({
       o: { nurtureGroup: 'OWNER', lastContactAt: null, nurtureDueAt: ago(70).toISOString() },
@@ -59,11 +85,11 @@ describe('planNurture', () => {
     const f = facts({
       ownerIds: new Set(['o']),
       calls: [
-        { personId: 'o', calledAt: ago(40), outcome: null },
-        { personId: 'o', calledAt: ago(5), outcome: 'NO_ANSWER' },
+        { id: 'call', personId: 'o', calledAt: ago(40), outcome: null },
+        { id: 'call', personId: 'o', calledAt: ago(5), outcome: 'NO_ANSWER' },
       ],
-      questions: [{ askedById: 'o', askedAt: ago(35) }],
-      deals: [{ buyerId: 'c', sellerId: 'o', stage: 'CLOSED', agreedAt: ago(20) }],
+      questions: [{ id: 'question', askedById: 'o', askedAt: ago(35) }],
+      deals: [{ id: 'deal', buyerId: 'c', sellerId: 'o', stage: 'CLOSED', agreedAt: ago(20) }],
     });
     expect(plan([person('o'), person('c')], f)).toEqual({
       o: { nurtureGroup: 'PAST_CLIENT', lastContactAt: ago(20).toISOString(), nurtureDueAt: ago(-10).toISOString() },
@@ -72,12 +98,12 @@ describe('planNurture', () => {
   });
 
   it('should keep an open deal as contact but not as a past client', () => {
-    const f = facts({ deals: [{ buyerId: 'b', sellerId: null, stage: 'AGREED', agreedAt: ago(3) }] });
+    const f = facts({ deals: [{ id: 'deal', buyerId: 'b', sellerId: null, stage: 'AGREED', agreedAt: ago(3) }] });
     expect(plan([person('b')], f)).toEqual({});
   });
 
   it('should ignore contact after now', () => {
-    const f = facts({ ownerIds: new Set(['o']), calls: [{ personId: 'o', calledAt: ago(-1), outcome: 'ANSWERED' }] });
+    const f = facts({ ownerIds: new Set(['o']), calls: [{ id: 'call', personId: 'o', calledAt: ago(-1), outcome: 'SPOKE' }] });
     expect(plan([person('o')], f).o.lastContactAt).toBeNull();
   });
 

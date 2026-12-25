@@ -40,6 +40,7 @@ const HL = 'health';
 const OC = 'owner-called';
 const SG = 'stage-gaps';
 const ALL = '*';
+const monthlyFollowUp = [NU, O, LD, OF, BM, DC, PS, PU, RN, HL, 'connections', 'buyer-priority'];
 
 const APP = 'packages/twenty-apps/alameen';
 const SRC = `${APP}/src`;
@@ -143,8 +144,10 @@ export const RULES = [
   row(`${SRC}/logic-functions/{broker-nightly,broker-recent,office-nightly}.logic-function.ts`, [BR, DC], 'broker and office jobs'),
   row(`${SRC}/jobs/deal-money.ts`, [DL, VR, RP, NU, RF], 'deal money, and the deal object takes its collection options'),
   row(`${SRC}/logic-functions/deal-money.logic-function.ts`, [DL, RP], 'deal money'),
-  row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF, NU], 'the reminder chain, its decisions and event lines; nurture reads its lastContact'),
-  row(`${SRC}/jobs/nurture.ts`, [NU], 'the nurture list'),
+  row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF, NU], 'the reminder chain, its decisions and event lines'),
+  row(`${SRC}/jobs/{nurture,nurture-run}.ts`, monthlyFollowUp, 'monthly follow-up dates on People and Today'),
+  row(`${SRC}/decisions/nurture.ts`, monthlyFollowUp, 'monthly follow-up actions and permissions'),
+  row(`${SRC}/front-components/nurture.tsx`, monthlyFollowUp, 'monthly follow-up controls on People and Today'),
   row(`${SRC}/logic-functions/nurture.logic-function.ts`, [NU], 'the nurture list'),
   row(`${SRC}/logic-functions/lead-lifecycle.logic-function.ts`, [LL, DC, EV, PU, L, O], 'the reminder chain'),
   row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP, PS, 'connections'], 'matching, and the decision and event lines it feeds'),
@@ -216,7 +219,7 @@ export const RULES = [
   row(`${SRC}/vivia/update-guards.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, BM, PU, RN, HL], 'guards the reply claim and question approvals'),
   row(`${SRC}/vivia/question-visibility.ts`, [LM, DC, PS, SG, OF, BM, O, LD, PU, 'connections'], 'visibility shared by the listing question board and buyer context'),
   row(`${SRC}/vivia/**`, [LM, DC, PS, SG], 'what Vivia answers from'),
-  row(`${SRC}/front-components/app-route.ts`, [BM, L, LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
+  row(`${SRC}/front-components/app-route.ts`, [NU, BM, L, LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
   row(`${SRC}/front-components/serialized-value.ts`, [OC, 'connections', LM, O, LD, OF, DC, PS, PU, BM], "reads an input's value from the sandbox's events"),
   row(`${SRC}/fields/{property-types,type-facts}.ts`, ['buyer-priority', SG, BM, L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC, O, PU, 'connections'], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
   row(`${SRC}/{front-components/family-intake.tsx,family-intake/contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections'], 'the private offer inside the decisions widget'),

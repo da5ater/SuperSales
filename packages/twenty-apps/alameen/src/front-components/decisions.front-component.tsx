@@ -7,6 +7,7 @@ import type { JobHealth } from 'src/health/health';
 import { listenToObject } from 'src/pulse/live';
 import { PageReview } from 'src/front-components/page-review';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Nurture } from 'src/front-components/nurture';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
@@ -268,6 +269,7 @@ const Decisions = () => {
           {queue.history?.length ? <button type="button" style={styles.button} onClick={() => setHistory(!history)}>سجل التذكيرات</button> : null}
           <span style={styles.muted}>{dueOnly ? 'المستحق دلوقتي' : 'الكل'} · آخر تحديث {at.toLocaleTimeString('ar-EG')}</span>
         </div>
+        {!caller && <Nurture onCall={setCaller} />}
         {history && queue.history?.map((log) => <div style={styles.muted} key={log.key}>{log.line} · {log.note} · {new Date(log.at).toLocaleString('ar-EG')}{log.until && ' لحد ' + new Date(log.until).toLocaleString('ar-EG')}</div>)}
         {health.failed && <span role="alert" style={styles.late}>مقدرناش نتأكد من آخر تشغيل. حدّث الحالة.</span>}
         {health.jobs.filter((job) => !queue.items.some((item) => affects(job, item.type) && (!dueOnly || (item.dueAt && Date.parse(item.dueAt) <= now.getTime())))).map((job) =>
