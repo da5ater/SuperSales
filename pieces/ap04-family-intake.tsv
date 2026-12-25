@@ -35,3 +35,4 @@
 2026-12-25T12:12:28Z	ap04-family-intake	verify	end	installed4	cloud	codex		pass head=e954f27211779ffb1e039ad5ce682f0506a09911
 2026-12-25T12:12:31Z	ap04-family-intake	catchup	skip		cloud	codex		Lead records after landing
 2026-12-25T12:15:00Z	ap04-family-intake	ready	point		laptop	codex		pr=351 head=e954f27211779ffb1e039ad5ce682f0506a09911
+2026-12-25T16:41:11Z	ap04-family-intake	merge	point		laptop	codex		pr=355 head=99d316aff022e8e179420527654ad4d005a752d2
