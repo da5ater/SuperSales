@@ -38,3 +38,4 @@
 2026-12-25T15:38:53Z	batch-04	review	start	officeColumn	cloud	codex		Standard field label coverage
 2026-12-25T15:38:57Z	batch-04	review	end	officeColumn	cloud	codex		pass Independent review approved standard overrides head=99d316aff022e8e179420527654ad4d005a752d2
 2026-12-25T15:39:00Z	batch-04	verify	start	replay3	cloud	codex		Fresh two-workspace upgrade
+2026-12-25T15:42:30Z	batch-04	verify	start	checks3	cloud	codex		Affected gates and signed-in workflows
