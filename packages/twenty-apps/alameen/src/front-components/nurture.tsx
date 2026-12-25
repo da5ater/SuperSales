@@ -20,7 +20,7 @@ const Row = ({ item, english, canAct, refresh, onCall }: RowProps) => {
   const { source, due, until, elapsed, days } = item;
   const label = {
     person: t('Added', 'اتضاف'),
-    call: t('Answered call', 'مكالمة اترد عليها'),
+    call: t('Confirmed conversation', 'محادثة مؤكدة'),
     listingQuestion: t('Question from client', 'سؤال من العميل'),
     deal: t('Deal agreed', 'اتفاق على صفقة'),
   }[source.kind];

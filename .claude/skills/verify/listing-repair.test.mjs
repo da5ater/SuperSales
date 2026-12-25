@@ -85,6 +85,7 @@ async function openReview(t, replies, expand = true) {
     callRoute: async (path, body) => {
       if (path === '/health') return { modules: [] };
       calls.push([path, body]);
+      if (path === '/decisions' && body?.monthly === 'list') return { english: false, rows: [], canAct: false };
       const reply = replies.shift();
       if (reply instanceof Error) throw reply;
       return reply;
@@ -680,6 +681,7 @@ test('a board call keeps both notes, selected flat and takeover across refresh, 
   await press('decision-call-buyer');
   assert.match(find('board-caller').textContent, /مقدرتش أحمّل/);
   await act(async () => button('تحديث').click());
+  assert.ok(calls.some(([path, body]) => path === '/decisions' && body.monthly === 'list' && body.personId === 'buyer'));
   await press('call-start');
   await press('call-listing-flat');
   await press('call-stop-other');

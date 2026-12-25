@@ -16,7 +16,7 @@ const person = {
 };
 
 const fixture = () => {
-  const marks: Mark[] = [];
+  const marks: (Mark & { id: string })[] = [];
   const calls: { id: string; personId: string; outcome: string; calledAt: string }[] = [];
   const api = {
     metadata: async () => ({ currentUser: { workspaceMember: { locale: 'en' } } }),
@@ -26,7 +26,17 @@ const fixture = () => {
       if (plural === 'calls') return calls;
       return plural === 'decisionMarks' ? marks : [];
     },
-    createMany: vi.fn(async (_singular: string, _plural: string, rows: Mark[]) => marks.push(...rows)),
+    createMany: vi.fn(async (_singular: string, _plural: string, rows: typeof marks) => {
+      if (marks.some((mark) => rows.some((row) => row.id === mark.id))) throw new Error('A duplicate entry was detected');
+      marks.push(...rows.map((row) => ({ ...row, updatedAt: now.toISOString() })));
+    }),
+    gql: vi.fn().mockRejectedValue(new Error('Partner cannot restore marks')),
+    updateByValueIds: vi.fn(async (_singular: string, _plural: string, [{ id, value }]: { id: string; value: Partial<Mark> }[]) => {
+      const mark = marks.find((row) => row.id === id);
+      if (!mark) return [];
+      Object.assign(mark, value);
+      return [id];
+    }),
     updateByValue: vi.fn(),
   } as unknown as Api;
   const row = async () => (await monthlyRows(api, viewer, now, id)).rows![0];
@@ -52,6 +62,18 @@ describe('monthly follow-up', () => {
       id, value: { lastContactAt: now.toISOString(), nurtureDueAt: next.dueAt, nurtureGroup: 'PAST_CLIENT' },
     }], expect.any(Function));
     expect(await act(api, [], viewer, key, answer, now)).toMatchObject({ ok: false });
+  });
+
+  it('lets a partner snooze again after expiry without restoring the live mark', async () => {
+    const { api, row } = fixture();
+    const partner = { ...viewer, canSoftDelete: () => false };
+    const { key, version } = await row();
+    const expiry = new Date('2026-12-26T08:00:00Z');
+    const answer = { action: 'snooze', version, until: expiry.toISOString() } as const;
+    expect(await act(api, [], partner, key, answer, now)).toEqual({ ok: true });
+    const until = '2026-12-27T08:00:00.000Z';
+    expect(await act(api, [], partner, key, { ...answer, until }, expiry)).toEqual({ ok: true });
+    expect((await monthlyRows(api, partner, expiry, id)).rows).toMatchObject([{ until }]);
   });
 
   it('keeps a saved call successful when the People projection cannot refresh', async () => {
