@@ -9,14 +9,17 @@ const now = new Date('2026-12-18T00:00:00Z');
 const listingId = '11111111-1111-4111-8111-111111111111';
 const propertyId = '22222222-2222-4222-8222-222222222222';
 const operator = { canRead: () => true, canUpdate: () => true, canReadField: () => true, canUpdateField: () => true };
-const floor = { listingId, action: 'save', propertyId, field: 'floor', prior: null, value: 0 };
+const floor = { listingId, action: 'save', propertyId, propertyType: 'APARTMENT', field: 'floor', prior: null, value: 0 };
 
 function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const listing = {
     id: listingId, updatedAt: now.toISOString(), propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
     viviaReady: false, viviaMissing: [] as string[], viviaProgress: null as number | null,
   };
-  const property = { deletedAt: null, id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED' };
+  const property = {
+    propertyType: 'APARTMENT', frontage: null, permittedUse: null, irrigation: null, roadAccess: null,
+    deletedAt: null, id: propertyId, area: {}, sizeM2: 120, rooms: null, floor: null, finishing: 'LUX', licenceStatus: 'LICENSED',
+  };
   const media = ['LIVING_ROOM', 'KITCHEN', 'BATH', 'VIEW', 'BUILDING'].map((shot) => ({
     id: shot, shot, listingId, visibility: 'PUBLIC', checksum: shot, deletedAt: null, file: [{}], kind: 'PHOTO', stage: 'RAW',
   }));
@@ -53,7 +56,7 @@ describe('listing repair', () => {
     expect(listing.viviaProgress).toBe(13 / 16);
     expect(await run(floor)).toMatchObject({ ok: true, saved: true, checked: true });
     expect(property.floor).toBe(0);
-    expect(writes[1]).toEqual([propertyId, { floor: 0 }, 'floor: { is: NULL }']);
+    expect(writes[1]).toEqual([propertyId, { floor: 0 }, 'propertyType: { eq: APARTMENT } floor: { is: NULL }']);
     expect(listing.viviaProgress).toBe(14 / 16);
     await run({ ...floor, field: 'rooms', value: 3 });
     expect(property.rooms).toBe(3);
@@ -70,6 +73,42 @@ describe('listing repair', () => {
     listing.lastConfirmedAt = '2026-11-01T00:00:00Z';
     await run();
     expect(listing.viviaMissing).toEqual(['FLOOR', 'EDITED_VIDEO', 'CONFIRMED']);
+  });
+
+  it('keeps each answer when switching type, and refuses stale or inapplicable edits', async () => {
+    const { run, property, writes } = fixture();
+    const change = (prior: string, value: string) => run({ ...floor, field: 'propertyType', propertyType: prior, prior, value });
+    await run(floor);
+    await run({ ...floor, field: 'rooms', value: 3 });
+    expect(await change('APARTMENT', 'SHOP')).toMatchObject({ ok: true, checklist: { editable: ['propertyType', 'floor', 'frontage', 'permittedUse'] } });
+    const count = writes.length;
+    expect(await run({ ...floor, prior: 0, value: 4 })).toEqual({ ok: false, reason: 'changed' });
+    expect(await run({ ...floor, field: 'rooms', propertyType: 'SHOP', prior: 3, value: 2 })).toEqual({ ok: false, reason: 'access' });
+    expect(await change('SHOP', 'UNKNOWN')).toEqual({ ok: false, reason: 'invalid' });
+    expect(writes).toHaveLength(count);
+    const shop = { ...floor, field: 'frontage', propertyType: 'SHOP', value: '٤ متر' };
+    expect(await run(shop)).toMatchObject({ ok: true, saved: true });
+    expect(await run(shop)).toEqual({ ok: false, reason: 'changed' });
+    expect(await change('SHOP', 'AGRICULTURAL_LAND')).toMatchObject({
+      ok: true, checklist: { editable: ['propertyType', 'irrigation', 'roadAccess'] },
+    });
+    expect(await change('AGRICULTURAL_LAND', 'APARTMENT')).toMatchObject({
+      ok: true, checklist: { editable: ['propertyType', 'floor', 'rooms'] },
+    });
+    expect(property).toMatchObject({ propertyType: 'APARTMENT', floor: 0, rooms: 3, frontage: '٤ متر', irrigation: null });
+    await change('APARTMENT', 'SHOP');
+    expect(await run({ ...shop, prior: '٤ متر', value: null })).toMatchObject({ ok: true, saved: true });
+    expect(property.frontage).toBeNull();
+  });
+
+  it('uses the signed-in locale and checks permission for the exact field', async () => {
+    const { api, writes } = fixture();
+    const viewer = { ...operator, locale: 'en-US', canUpdateField: (_object: string, field: string) => field !== PROPERTY.field.propertyType };
+    const read = await repairListing(api, viewer, { action: 'read', listingId }, now);
+    expect(read).toMatchObject({ ok: true, checklist: { english: true, editable: ['floor', 'rooms'] } });
+    const edit = { ...floor, field: 'propertyType', prior: 'APARTMENT', value: 'SHOP' };
+    expect(await repairListing(api, viewer, edit, now)).toEqual({ ok: false, reason: 'access' });
+    expect(writes).toHaveLength(0);
   });
 
   it('never writes through stale links, bad input, restricted fields or a paused switch', async () => {
