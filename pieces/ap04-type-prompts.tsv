@@ -11,3 +11,4 @@
 2026-12-25T11:47:25Z	ap04-type-prompts	fix	end	schema	cloud	codex		42 manifest tests passed; new identifiers only
 2026-12-25T11:47:27Z	ap04-type-prompts	build	end		cloud	codex		
 2026-12-25T11:47:29Z	ap04-type-prompts	review	start	audit1	cloud	codex		
+2026-12-25T11:47:31Z	ap04-type-prompts	verify	start	scoped1	cloud	codex		
