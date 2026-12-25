@@ -26,3 +26,4 @@
 2026-12-25T15:12:03Z	batch-04	verify	end	gates	cloud	codex		pass 13 independent gates and signed-in workflows head=485d8b5253b08eacf4b725fa1ae2fa2c7aa413b1
 2026-12-25T15:12:05Z	batch-04	fix	start	singular	cloud	codex		Singular English one-day interval
 2026-12-25T15:12:08Z	batch-04	review	start	copy	cloud	codex		Review one-day copy
+2026-12-25T15:12:10Z	batch-04	verify	start	replay2	cloud	codex		Repeat two workspace upgrade on final copy revision
