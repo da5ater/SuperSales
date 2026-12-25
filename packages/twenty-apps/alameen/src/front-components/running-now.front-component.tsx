@@ -132,7 +132,7 @@ const RunningNow = () => {
   const shown = runs?.filter((run) => isListed(run, at)) ?? null;
 
   return (
-    <div style={styles.root} dir={dir} data-testid={live ? 'running-now-live' : 'running-now'}>
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid={live ? 'running-now-live' : 'running-now'}>
       {shown === null ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {shown?.length === 0 ? <span style={styles.muted} data-testid="running-now-empty">{t('مفيش حاجة شغالة دلوقتي', 'No jobs running right now')}</span> : null}
       {shown?.map((run) => {

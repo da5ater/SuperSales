@@ -136,7 +136,7 @@ const MonthlyTargetWidget = () => {
   }, [t]);
 
   return (
-    <div style={styles.root} dir={dir} data-testid="monthly-target">
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="monthly-target">
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('الهدف الشهري مش متاح ليك', 'You do not have access to the monthly target')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل الهدف الشهري، جرب تعمل refresh', 'Could not load the monthly target. Refresh the page.')}</span> : null}

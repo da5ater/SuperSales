@@ -134,7 +134,7 @@ const Health = () => {
           .join(t('، ', ', '));
 
   return (
-    <div style={styles.root} dir={dir} data-testid={live ? 'health-live' : 'health'}>
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid={live ? 'health-live' : 'health'}>
       {modules === null ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {modules?.map((stale) => {
         const module = restate(stale, at);

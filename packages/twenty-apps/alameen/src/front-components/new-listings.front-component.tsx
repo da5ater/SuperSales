@@ -90,7 +90,7 @@ const NewListings = () => {
   };
 
   return (
-    <div style={styles.root} dir={dir} data-testid={live ? 'new-listings-live' : 'new-listings'}>
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid={live ? 'new-listings-live' : 'new-listings'}>
       {cards === null ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {cards?.length === 0 ? <span style={styles.muted} data-testid="new-listings-empty">{t('مفيش عروض جديدة', 'No new listings')}</span> : null}
       {cards?.map((card) => (

@@ -1,5 +1,5 @@
 import { UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
-import { Args, Mutation, Query } from '@nestjs/graphql';
+import { Args, Context, Mutation, Query } from '@nestjs/graphql';
 
 import { PermissionFlagType } from 'twenty-shared/constants';
 import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorators/metadata-resolver.decorator';
@@ -10,6 +10,8 @@ import { ApplicationDTO } from 'src/engine/core-modules/application/dtos/applica
 import { MarketplaceAppDTO } from 'src/engine/core-modules/application/application-marketplace/dtos/marketplace-app.dto';
 import { MarketplaceAppDetailDTO } from 'src/engine/core-modules/application/application-marketplace/dtos/marketplace-app-detail.dto';
 import { MarketplaceQueryService } from 'src/engine/core-modules/application/application-marketplace/marketplace-query.service';
+import { type I18nContext } from 'src/engine/core-modules/i18n/types/i18n-context.type';
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { AuthWorkspace } from 'src/engine/decorators/auth/auth-workspace.decorator';
 import { NoPermissionGuard } from 'src/engine/guards/no-permission.guard';
@@ -35,17 +37,50 @@ export class MarketplaceResolver {
   ) {}
 
   @Query(() => [MarketplaceAppDTO])
-  async findManyMarketplaceApps(): Promise<MarketplaceAppDTO[]> {
-    return this.marketplaceQueryService.findManyMarketplaceApps();
+  async findManyMarketplaceApps(
+    @Context() context: I18nContext,
+  ): Promise<MarketplaceAppDTO[]> {
+    const apps = await this.marketplaceQueryService.findManyMarketplaceApps();
+    const { locale } = context.req;
+
+    return apps.map((app) => ({
+      ...app,
+      name: localizeApplicationMetadata(app.id, app.name, locale),
+      description: localizeApplicationMetadata(app.id, app.description, locale),
+    }));
   }
 
   @Query(() => MarketplaceAppDetailDTO)
   async findMarketplaceAppDetail(
     @Args('universalIdentifier') universalIdentifier: string,
+    @Context() context: I18nContext,
   ): Promise<MarketplaceAppDetailDTO> {
-    return this.marketplaceQueryService.findMarketplaceAppDetail(
-      universalIdentifier,
-    );
+    const detail =
+      await this.marketplaceQueryService.findMarketplaceAppDetail(
+        universalIdentifier,
+      );
+    const { manifest } = detail;
+    const localize = (source: string) =>
+      localizeApplicationMetadata(
+        detail.universalIdentifier,
+        source,
+        context.req.locale,
+      );
+
+    return {
+      ...detail,
+      name: localize(detail.name),
+      manifest: manifest?.application
+        ? {
+            ...manifest,
+            application: {
+              ...manifest.application,
+              displayName: localize(manifest.application.displayName),
+              description: localize(manifest.application.description),
+            },
+          }
+        : manifest,
+    };
   }
 
   @Mutation(() => Boolean, {

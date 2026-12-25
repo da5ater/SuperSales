@@ -25,7 +25,7 @@ export const TrialSession = ({ account, health }: { account: Account; health?: H
       setBusy(false);
     }
   };
-  return <div dir={dir} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+  return <div dir={dir} style={{ direction: dir, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
     {health && <span>{health.warning ? reportText(health.warning, en) : t('الجلسة التجريبية شغالة', 'Test session active')}{health.lastAlive && <> {t('· آخر اتصال', '· Last connection')} <bdi>{new Date(health.lastAlive).toLocaleString(locale)}</bdi></>}</span>}
     {!health?.managed && <>
       <button type="button" disabled={busy} data-testid={'trial-start-' + account} onClick={() => void run('start')}>

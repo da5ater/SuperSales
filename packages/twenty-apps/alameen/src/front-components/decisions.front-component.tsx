@@ -239,7 +239,7 @@ const Decisions = () => {
   const now = new Date();
 
   return (
-    <div style={styles.root} dir={dir}>
+    <div style={{ ...styles.root, direction: dir }} dir={dir}>
       {caller && <div data-testid="board-caller">
         <Customer key={caller} recordId={caller} onBoard={() => setCaller(null)} />
       </div>}

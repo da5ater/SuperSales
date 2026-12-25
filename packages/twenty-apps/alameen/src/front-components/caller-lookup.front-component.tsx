@@ -110,7 +110,7 @@ const CallerLookup = () => {
       <h2 style={{ fontSize: 18, margin: 0 }}>{t('مين بيتصل؟', 'Who’s calling?')}</h2>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {t('الاسم أو رقم التليفون', 'Name or phone number')}
-        <input dir={numeric ? 'ltr' : 'auto'} style={field} value={query} disabled={busy} onInput={change} onChange={change} data-testid="caller-query" />
+        <input dir={numeric ? 'ltr' : 'auto'} style={{ ...field, direction: numeric ? 'ltr' : dir }} value={query} disabled={busy} onInput={change} onChange={change} data-testid="caller-query" />
       </label>
       <button type="button" style={button} disabled={busy || !query.trim()} onClick={() => void find()} data-testid="caller-search">
         {search.status === 'searching' ? t('بندور…', 'Searching…') : t('بحث', 'Search')}
@@ -158,7 +158,7 @@ const CallerLookup = () => {
           {edit === 'share' && <span>{t('الرقم هيفضل على الملفين. كل واحد له سجل منفصل.', 'Both records will keep the number and their own history.')}</span>}
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {edit === 'add' ? t('الرقم المصري التاني', 'Second Egyptian phone number') : t('اسم المتصل بالكامل', 'Caller’s full name')}
-            <input dir={edit === 'add' ? 'ltr' : 'auto'} style={field} value={value} onInput={input} onChange={input} data-testid="caller-value" />
+            <input dir={edit === 'add' ? 'ltr' : 'auto'} style={{ ...field, direction: edit === 'add' ? 'ltr' : dir }} value={value} onInput={input} onChange={input} data-testid="caller-value" />
           </label>
           <button type="button" style={button} disabled={!value.trim()} onClick={() => void save()} data-testid="caller-save">
             {edit === 'add' ? t('اتأكدت من صاحب الرقم، ضيفه', 'Owner confirmed, add number') : edit === 'reassign' ? t('اتأكدت، انقل الرقم وافتح ملف جديد', 'Confirmed, transfer number and create record') : t('اتأكدت، افتح ملف جديد', 'Confirmed, create record')}

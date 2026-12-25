@@ -82,7 +82,7 @@ const OwnerCalled = () => {
     <label style={styles.field}>
       <span style={styles.label}>{label}</span>
       <input
-        style={styles.input}
+        style={{ ...styles.input, direction: extra.ltr ? 'ltr' : dir }}
         data-testid={`owner-called-${field}`}
         value={form[field]}
         dir={extra.ltr ? 'ltr' : 'auto'}

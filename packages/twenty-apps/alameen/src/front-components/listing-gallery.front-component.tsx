@@ -45,7 +45,7 @@ const Viewer = ({ photos, index, onIndex, onClose, onImageError }: { photos: Gal
         <button type="button" style={styles.button} onClick={onClose}>{t('رجوع للصور', 'Back to photos')}</button>
         <button type="button" style={styles.button} disabled={index === 0} onClick={() => onIndex(index - 1)}>{t('السابقة', 'Previous')}</button>
         <button type="button" style={styles.button} disabled={index === photos.length - 1} onClick={() => onIndex(index + 1)}>{t('التالية', 'Next')}</button>
-        <span dir="ltr" style={styles.muted}>{`${index + 1} / ${photos.length}`}</span>
+        <span dir="ltr" style={{ ...styles.muted, direction: 'ltr' }}>{`${index + 1} / ${photos.length}`}</span>
       </div>
       <img
         data-testid="gallery-full"

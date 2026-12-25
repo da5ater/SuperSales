@@ -20,6 +20,7 @@ type FormatDimensionValueParams = {
   fieldMetadata: FlatFieldMetadata;
   dateGranularity?: ObjectRecordGroupByDateGranularity;
   subFieldName?: string;
+  locale?: string;
   userTimezone: string;
   firstDayOfTheWeek: FirstDayOfTheWeek;
 };
@@ -51,6 +52,7 @@ export const formatDimensionValue = ({
   fieldMetadata,
   dateGranularity,
   subFieldName,
+  locale,
   userTimezone,
   firstDayOfTheWeek,
 }: FormatDimensionValueParams): string => {
@@ -108,6 +110,7 @@ export const formatDimensionValue = ({
         effectiveDateGranularity,
         userTimezone,
         firstDayOfTheWeek,
+        locale,
       );
     }
 

@@ -82,7 +82,7 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       else setLog((before) => ({ ...before, [key]: value }));
     };
     return <label style={{ display: 'block', marginBlock: 6 }}>{label}
-      <input type={time ? 'datetime-local' : 'text'} dir={time ? 'ltr' : 'auto'} style={{ ...button, width: '100%', boxSizing: 'border-box', cursor: 'text' }}
+      <input type={time ? 'datetime-local' : 'text'} dir={time ? 'ltr' : 'auto'} style={{ ...button, direction: time ? 'ltr' : dir, width: '100%', boxSizing: 'border-box', cursor: 'text' }}
         maxLength={3000} data-testid={id} value={key === 'note' ? intent.note : form[key]} onInput={change} onChange={change}
         disabled={busy || (saved && ['note', 'objection', 'next', 'callback'].includes(key))} />
     </label>;

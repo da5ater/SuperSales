@@ -161,7 +161,7 @@ const Connections = () => {
     <label style={styles.field}>
       <span>{label}</span>
       <input
-        style={styles.input}
+        style={{ ...styles.input, direction: 'ltr' }}
         data-testid={`connections-ai-${field}`}
         type={secret ? 'password' : 'text'}
         dir="ltr"
@@ -267,7 +267,7 @@ const Connections = () => {
   };
 
   return (
-    <div style={styles.root} dir={dir} data-testid="connections">
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="connections">
       <div style={styles.row}>
         <span style={styles.muted}>{checking ? t('بتأكد…', 'Checking…') : t('كل حساب بيتوصل مرة واحدة، والسيستم بيستخدمه من بعدها.', 'Connect each account once to keep using it here.')}</span>
         <button type="button" style={styles.button} data-testid="connections-recheck" disabled={checking} onClick={() => void load()}>

@@ -31,6 +31,7 @@ type ProcessTwoDimensionalResultsParams = {
   primarySubFieldName?: string | null;
   secondaryDateGranularity?: ObjectRecordGroupByDateGranularity | null;
   secondarySubFieldName?: string | null;
+  locale?: string;
   userTimezone: string;
   firstDayOfTheWeek: FirstDayOfTheWeek;
 };
@@ -43,6 +44,7 @@ export const processTwoDimensionalResults = ({
   primarySubFieldName,
   secondaryDateGranularity,
   secondarySubFieldName,
+  locale,
   userTimezone,
   firstDayOfTheWeek,
 }: ProcessTwoDimensionalResultsParams): ProcessTwoDimensionalResultsOutput => {
@@ -65,6 +67,7 @@ export const processTwoDimensionalResults = ({
       fieldMetadata: primaryAxisGroupByField,
       dateGranularity: primaryDateGranularity ?? undefined,
       subFieldName: primarySubFieldName ?? undefined,
+      locale,
       userTimezone,
       firstDayOfTheWeek,
     });
@@ -74,6 +77,7 @@ export const processTwoDimensionalResults = ({
       fieldMetadata: secondaryAxisGroupByField,
       dateGranularity: secondaryDateGranularity ?? undefined,
       subFieldName: secondarySubFieldName ?? undefined,
+      locale,
       userTimezone,
       firstDayOfTheWeek,
     });

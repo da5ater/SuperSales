@@ -123,6 +123,9 @@
     "باقي للشريك": "Partner balance",
     "نصيب الشريك ناقص اللي دفعناله، مش أقل من صفر. محسوب كل ٥ دقايق من الدفعات، متعدلوش. مثال: ٣٬٠٠٠ جنيه": "Partner share less payments, never below zero. Updated every five minutes. Do not edit"
   },
+  "04f62d9b-07b4-5d35-a4ac-03817c350c26": {
+    "اسم موديل تحويل الصوت لكلام، مثلا whisper-1 أو whisper-large-v3. فاضي: الخط بيطلب الكلام مكتوب": "Speech-to-text model name, such as whisper-1 or whisper-large-v3. If blank, the broker line asks for text instead."
+  },
   "05271aaf-dd8b-5665-bda0-8ef0e0fd3514": {
     "بيانات المتغير": "Variable details"
   },
@@ -144,6 +147,9 @@
   },
   "065bdd0f-367e-5a7c-a9b1-1192715245e8": {
     "عروض اتشاركت مع المكتب": "Listings shared with office"
+  },
+  "06618721-8629-5692-9a61-f2e28a6fcbd7": {
+    "مفتاح خدمة الذكاء الاصطناعي. فاضي: القواعد المحلية بتفرز": "AI service API key. Leave blank to sort posts using local rules."
   },
   "06620f55-d03f-539d-84dd-ba492938e146": {
     "البوستات": "Posts"
@@ -497,6 +503,9 @@
     "آخر مرة الشغلانة خلصت بنجاح حتى لو التشغيل الحالي فشل. مثال: ١٥ ديسمبر ٢:١٠ ص": "Last successful completion, even if the current run failed",
     "آخر نجاح": "Last success"
   },
+  "193323e3-d7f3-5aff-a65a-73572ebf02c5": {
+    "Approve, skip or snooze one decision of the القرارات queue": "Approve, skip or snooze one decision in the Decisions queue."
+  },
   "195a6cfc-8fbd-55c1-9608-701ffedd7661": {
     "المشتري رد قال إيه. مثال: مهتم": "Buyer’s reply",
     "رده": "Response",
@@ -676,6 +685,9 @@
   },
   "21a17eb9-4706-5387-aee3-7b2b3b631712": {
     "النشاط": "Activity"
+  },
+  "21df9c49-4bac-570a-baab-46662a280789": {
+    "إيميل الشخص اللي بتروحله تذكيرات العملاء. فاضي: لو فيه عضو واحد بس بتروحله، غير كده من غير مسؤول": "Email of the person assigned client reminders. If blank, the only workspace member gets the reminders. In larger workspaces they stay unassigned."
   },
   "21fa3b92-0004-583c-858a-c94ebe26083d": {
     "المكالمات": "Calls"
@@ -973,6 +985,9 @@
   "2cbce5d5-216d-5596-b7d4-2ed6e2e933e3": {
     "JobRun تشغيلة": "Job run"
   },
+  "2cec2aab-a1b3-56b2-a2f6-2e1044d2e4a0": {
+    "The النسب widget on القمع: close rate and the share of people who moved on from each step": "Show the closing rate and the share of people who advanced from each step on Funnel."
+  },
   "2cf630cb-4047-5521-824b-dcdb413cd10c": {
     "أول رد مننا": "First reply from us",
     "بيتملى من أول مكالمة لو فاضي. مثال: ١٥ ديسمبر ٣:٣٣ م": "Filled from the first call if blank"
@@ -983,6 +998,9 @@
   },
   "2d390304-0882-555e-b22c-e6e588384b23": {
     "سجّله": "Created by"
+  },
+  "2d43d39c-2031-5267-806a-db1c15777587": {
+    "The جديد strip: listings made or listed in the last 48 hours that this user has not opened": "Show listings created or published in the last 48 hours that this user has yet to open."
   },
   "2d46a037-3750-550b-baff-cb5efb0c68e2": {
     "الملاحظات": "Notes"
@@ -1116,6 +1134,9 @@
   "33c09d00-81da-576b-b816-7ccb1ac7abc2": {
     "معرض الصور": "Gallery"
   },
+  "340792c9-0fcb-576c-b90b-1ca59075f100": {
+    "اسم الموديل اللي بيفرز البوستات. فاضي: القواعد المحلية بتفرز": "Model name for sorting posts. Leave blank to use local rules."
+  },
   "34596210-9665-537e-8346-0250482354e1": {
     "الأسئلة": "Questions",
     "سؤال": "Question",
@@ -1191,6 +1212,9 @@
     "شغال": "Working",
     "لقى": "Found a property",
     "متوقف": "Paused"
+  },
+  "375d602a-4e49-568a-946a-4cb40f02c9f1": {
+    "سر تطبيق فيسبوك لتسجيل الدخول والتحقق من توقيع إشعارات التعليقات": "Facebook app secret used for sign-in and to verify the signatures on comment notifications."
   },
   "37c90f2c-b109-59e8-b951-1a248631187d": {
     "الملاحظات": "Notes"
@@ -1377,6 +1401,9 @@
   },
   "3f81e4a7-209b-55a0-b72c-f4a97d6adef6": {
     "Listing عرض": "Listing"
+  },
+  "4025091f-bd16-53a1-962a-b7f726b582c3": {
+    "شغال دلوقتي: the background job runs going on now and the ones that failed or stopped lately": "Show active background jobs and those that recently failed or stopped."
   },
   "40481b70-bb4a-5724-9794-68f241452cd7": {
     "الطلب حسب المنطقة": "Demand by area"
@@ -1661,6 +1688,9 @@
   "4eac6a81-7090-5016-8b89-c0c95aaadc76": {
     "الملاحظات": "Notes"
   },
+  "4eba6205-29df-5467-926e-26d03a09935f": {
+    "سيبه فاضي. للتجربة بس: عنوان سيرفر بديل لفيسبوك": "Leave blank. Use an alternative Facebook server URL only for testing."
+  },
   "4ee9774e-f34b-500d-ae04-2547bd6da51f": {
     "صلاحيات وظائف تطبيق عقارات الأمين": "Permissions for Al-Amin Real Estate app functions",
     "عقارات الأمين": "Al-Amin Real Estate"
@@ -1734,6 +1764,9 @@
   "51dec968-6ecb-594a-b457-246a6ddc1331": {
     "البيانات": "Details"
   },
+  "51e81806-ed6d-56a3-8524-686c9aec48ba": {
+    "Recompute the موثّق badge end date of a property's listings when its papers-checked date changes": "Recalculate when the Verified badge expires for each listing when the property’s document review date changes."
+  },
   "51f9c81a-df0b-5ce5-af15-fe77857a4fa3": {
     "OpsSwitch مفتاح إيقاف": "Pause switch"
   },
@@ -1750,12 +1783,18 @@
   "52a6e906-2e26-584b-8859-0099b6ddee12": {
     "الملفات": "Files"
   },
+  "52be4483-486b-5d8b-9b2e-688d6fd6013f": {
+    "Phone number ID بتاع رقم خط الوسطاء من WhatsApp Manager. فاضي: الخط مقفول": "Phone number ID for the broker line in WhatsApp Manager. Leave blank to disable the line."
+  },
   "52ee2039-d9db-5ba9-bd28-9bd197d0fee8": {
     "بدأ النشر": "Publishing started",
     "محسوب: وقت ما النشر بدأ. مثال: ١٥ ديسمبر ٥:٠٠ م": "Automatically recorded start of publishing"
   },
   "53180027-6b9c-5730-acc4-8bcc1573e2d3": {
     "المهام": "Tasks"
+  },
+  "5389fa87-4c99-5c2c-be49-1f9aa7e90c04": {
+    "عنوان خدمة تحويل الصوت لكلام للرسايل الصوتية على خط الوسطاء، مثلا https://api.openai.com/v1 أو https://api.groq.com/openai/v1. فاضي: الخط بيطلب الكلام مكتوب": "Speech-to-text service URL for voice messages on the broker line, such as https://api.openai.com/v1 or https://api.groq.com/openai/v1. If blank, the line asks for text instead."
   },
   "53bbd2d0-bbd5-5e4d-9ffe-e76c458835c1": {
     "العرض": "Listing"
@@ -2053,6 +2092,9 @@
     "المنطقة": "Area",
     "المنطقة اللي فيها العقار. مثال: الحي الشرقي": "Area containing the property"
   },
+  "5f241d47-ffd1-5d4e-b520-c4c498388834": {
+    "العمولة اللي عايزين نحصّلها كل شهر بالجنيه، مثلا 200000. فاضي: من غير هدف": "Monthly commission target in EGP, for example 200000. Leave blank for no target."
+  },
   "5f67a414-0a35-5447-8cb2-05dd432a1377": {
     "الملفات": "Files",
     "الملفات اللي البوست اتعمل منها. مثال: مطبخ ١": "Files used to make the post"
@@ -2108,6 +2150,9 @@
   },
   "62273f8a-e14a-561f-ba1c-85d8247f3f80": {
     "المعاينات حسب الحالة": "Viewings by status"
+  },
+  "622a39ea-8330-5875-8e24-9242c70e9114": {
+    "جلسة فيفيا التجريبية من غير كلمة سر": "Passwordless Vivia test session."
   },
   "6232fbcf-0b44-5f45-bbc2-bff82c9ef540": {
     "DecisionMark قرار مؤجل": "Deferred decision"
@@ -2265,6 +2310,9 @@
     "اتفرز إمتى": "Classified at",
     "البوست اتفرز إمتى. مثال: ١٥ ديسمبر ٣:٠٠ م": "Time classified"
   },
+  "69245a4f-aae6-5a32-8504-73c97158574f": {
+    "The الإعلانات والبوستات widget on القمع: leads, replies, viewings and deals per post or ad": "Show leads, replies, viewings and deals per post or ad on Funnel."
+  },
   "69385493-8e42-527f-be00-40710e2a4dc5": {
     "كل الطلبات": "All requests"
   },
@@ -2413,6 +2461,9 @@
   "6faf75da-67b5-5a8e-9ce5-92ff14f2fe01": {
     "الملاحظات": "Notes"
   },
+  "6fbbf75c-02da-5e61-93d7-551591acf950": {
+    "سيبه فاضي. للتجربة بس: عنوان سيرفر بديل لواتساب": "Leave blank. Use an alternative WhatsApp server URL only for testing."
+  },
   "7015aad0-cba0-5745-8372-283a631f0189": {
     "النشاط": "Activity"
   },
@@ -2556,6 +2607,15 @@
   "76a9a881-32c3-540f-9f7d-1f39153f66a1": {
     "الملاحظات": "Notes"
   },
+  "76c9f31e-34f9-586d-b664-c45a856bad8f": {
+    "صحة الأقسام: whether each module ran lately, and its kill switches": "Show each module’s recent activity and pause switches."
+  },
+  "76cdd8d6-69f7-5140-9fcf-cce818d822a7": {
+    "توكن مستخدم فيسبوك لإدارة اشتراك الصفحة في التعليقات، منفصل عن توكن النشر": "Facebook user token for managing the Page’s comment subscription. Use a separate token for publishing."
+  },
+  "76dde3a8-1fcb-5f1a-b9f7-650357f31b06": {
+    "بعد كام يوم من آخر تواصل المالك أو العميل القديم يظهر في تواصل شهري. فاضي أو غلط: 30": "Days since last contact before an owner or past client appears in Monthly follow-up. Defaults to 30 if blank or invalid."
+  },
   "76e616db-471e-5f37-bf28-1992e90a6d49": {
     "عمولة البايع مبلغ متفق عليه": "Agreed seller commission",
     "لو مكتوب، بيتحسب بدل النسبة. مثال: ٢٠٬٠٠٠ جنيه": "This fixed amount overrides the percentage"
@@ -2648,6 +2708,9 @@
   "7b2c1858-6653-5e2a-ab30-367fa80a5b8e": {
     "الملفات": "Files"
   },
+  "7b32ac88-e514-541f-a5cb-3d712fd84f63": {
+    "مالك كلمنا: بيسجّل المالك والعقار والعرض مرة واحدة": "Record the owner, property and listing together when an owner calls."
+  },
   "7b34fb1f-b0fa-51da-8197-caa023eba73e": {
     "صفحة السؤال": "Question page"
   },
@@ -2732,6 +2795,9 @@
   },
   "7fb2753b-edc0-5ca5-803f-6ea60fbfc639": {
     "آخر من عدّل": "Updated by"
+  },
+  "7fb8c288-41ff-57e7-8913-2f8b1de89b45": {
+    "Page access token للصفحة، بصلاحية pages_manage_posts و pages_read_engagement": "Page access token with the pages_manage_posts and pages_read_engagement permissions."
   },
   "80255494-6eb3-5cc6-bc3e-0ee716207bd6": {
     "رقم التعليق": "Comment ID",
@@ -2895,6 +2961,9 @@
   "8659485d-b038-56d6-ab6d-6d2cdd0878aa": {
     "البيانات": "Details"
   },
+  "8664de56-8b2f-586b-b7ee-1330b368355f": {
+    "عنوان خدمة الذكاء الاصطناعي اللي بتفرز بوستات الجروبات (بتاعة OpenAI أو زيها)، مثلا https://.../v1. فاضي: القواعد المحلية بتفرز": "OpenAI or compatible API URL for sorting group posts, such as https://.../v1. Leave blank to use local rules."
+  },
   "866530d2-bb25-50ec-b4b9-1c0ee1d85ba0": {
     "الملاحظات": "Notes"
   },
@@ -2942,6 +3011,9 @@
   "8a447b07-cc46-5fa5-b3f4-74e1ffc3d683": {
     "آخر من عدّل": "Updated by"
   },
+  "8a461e02-605f-53a7-b56c-c64717be7d16": {
+    "البحث عن المتصل بالاسم أو التليفون من غير عرض سجلّه": "Find a caller by name or phone number without displaying their record."
+  },
   "8a89f03c-22bd-5aff-a805-b24b4238513d": {
     "الجروب": "Group",
     "الجروب اللي البوست جه منه. مثال: عقارات دسوق للبيع والإيجار": "Source group"
@@ -2968,6 +3040,9 @@
   },
   "8b912eeb-88d0-577e-889b-c70f360b36db": {
     "الإرسالات tied to the MediaSend": "Related deliveries"
+  },
+  "8bbd8ee4-4368-5dbf-b157-39e1962a279c": {
+    "The القرارات queue: every module's open decisions, ranked by money and urgency": "Rank open decisions from all modules by amount and urgency."
   },
   "8bc17296-3515-53f9-8fc1-e684088c4940": {
     "المكالمات اللي اتعملت مع الشخص. مثال: مكالمة أحمد ١٤ ديسمبر": "Calls with this person",
@@ -3524,6 +3599,9 @@
   "a333a01e-c259-5cc9-a7d7-8961eb4dcc03": {
     "بيانات العميل": "Client details"
   },
+  "a36d5207-04df-5199-8ff9-f646eba6045e": {
+    "عنوان السيستم اللي بيتفتح منه، مثلا https://crm.example.com. فاضي: الردود من غير لينكات": "URL used to open the system, such as https://crm.example.com. Leave blank to omit links from replies."
+  },
   "a42beedb-0d8f-553a-b747-cb994d704ca0": {
     "العرض": "Listing"
   },
@@ -3546,6 +3624,9 @@
   },
   "a582c516-6350-5cfa-a175-bba36a58af9d": {
     "العميل": "Client"
+  },
+  "a59f2b26-3719-5855-8b2e-71692029e98f": {
+    "رقم الواتساب اللي بيتحط في الرد على طلبات الجروبات، مثلا 01xxxxxxxxx. فاضي: الرد من غير لينك": "WhatsApp number to include in replies to group requests, such as 01xxxxxxxxx. Leave blank to omit the link."
   },
   "a5bbe139-547d-507c-b5f6-011621d603be": {
     "تاريخ التسجيل": "Created at"
@@ -3815,6 +3896,9 @@
   "b219047e-bf77-5b25-a6bd-eef7dc64333b": {
     "Media وسيط": "Media item"
   },
+  "b24b82f3-dad5-5e82-baac-d025b3e48214": {
+    "رمز التحقق اللي بتختاره لرابط استقبال تعليقات الصفحة في إعدادات فيسبوك": "Verification token you choose for the Page comments webhook in Facebook settings."
+  },
   "b2772820-db05-50f4-a356-31ffd9facca0": {
     "الأرقام": "Metrics"
   },
@@ -3908,6 +3992,9 @@
   "b656e00d-ff0f-5edd-bf25-332a4a767aec": {
     "الأحداث": "Events",
     "الأحداث اللي حصلت للشخص. مثال: اتنقل لمرحلة مؤهل": "Events about this person"
+  },
+  "b66edf5c-38e4-5209-947e-09ceb1b13b9d": {
+    "رقم صفحة فيسبوك اللي البوستات بتتنشر عليها": "ID of the Facebook Page where posts are published."
   },
   "b675f6e8-11d3-544a-a6b8-7d24c8413de8": {
     "الاسم": "Name",
@@ -4024,6 +4111,9 @@
     "رقم البوست على فيسبوك": "Facebook post ID",
     "رقم البوست على فيسبوك. مثال: 1234567890123456": "Facebook post ID"
   },
+  "ba5cab16-47ad-5ce2-b66e-b7c71853b860": {
+    "The public photos of one listing, in shot order, for the gallery on its فيفيا tab": "Show a listing’s public photos in the order they were taken in the Vivia tab gallery."
+  },
   "ba95f8b2-a432-59d4-b739-ac539aeb70bf": {
     "رقم سمسار": "Agent number",
     "عندنا مطابق": "Match available",
@@ -4131,6 +4221,9 @@
     "الوسيط بتاعنا": "Our agent",
     "الوسيط بتاعنا اللي قاد الصفقة. مثال: محمود": "Our lead agent"
   },
+  "be8f96c8-d8a4-5544-b4c9-a209b753d09f": {
+    "Verify token: أي كلمة سر بتكتبها هنا وفي إعدادات الـ Webhook في Meta": "Verification token. Enter the same password here and in the Meta webhook settings."
+  },
   "bead4a7d-e6cd-5e22-a722-fa85829d41aa": {
     "تاريخ الحذف": "Deleted at"
   },
@@ -4144,6 +4237,9 @@
   "bf82c7c2-039d-50fe-a86a-67ec336724b5": {
     "OpsEvent حدث": "Event"
   },
+  "bfeb32c8-a9db-5a43-b5fd-8185784953a8": {
+    "Recompute a listing's موثّق badge end date when its visit, confirmation, status or deal type changes, or every listing's when run by hand": "Recalculate when the Verified badge expires if a listing’s visit, confirmation, status or deal type changes. A manual run checks all listings."
+  },
   "c00d9338-3346-58b8-aec6-cd1b5c63751a": {
     "الإيجار الحالي": "Current rent",
     "الإيجار الشهري الحالي لو العقار متأجر. مثال: ٢٬٥٠٠ جنيه": "Current monthly rent if occupied"
@@ -4151,6 +4247,9 @@
   "c01e6b24-4ff8-54de-a7ed-0ed27a825510": {
     "رقم واتساب ينتهي يوم": "WhatsApp ID expires on",
     "رقم واتساب ينتهي يوم، محسوب. مثال: ١٥ يناير": "Calculated WhatsApp ID expiration date"
+  },
+  "c01f0114-4ddf-55a9-86e2-ddbd17ad7389": {
+    "The الهدف الشهري widget on الفلوس and حصة النهارده on اليوم: this month against the commission target, and the deals and calls it takes": "Show progress toward the monthly commission target on Money and the deals and calls needed today on Today."
   },
   "c0288a8a-5b5e-5cb8-9d57-31be87588675": {
     "المتوقع من البايعين": "Expected from sellers"
@@ -4178,8 +4277,14 @@
     "محتاج تأكيد": "Needs confirmation",
     "محجوز": "Reserved"
   },
+  "c1111d64-d836-564c-a31d-535c02c85ea9": {
+    "مفتاح خدمة تحويل الصوت لكلام. فاضي: الخط بيطلب الكلام مكتوب": "Speech-to-text API key. If blank, the broker line asks for text instead."
+  },
   "c1178b21-2fdf-5fc8-b862-0e887ea62b89": {
     "البيعة اللي مستنيها": "Pending sale"
+  },
+  "c11a5e55-3ec5-5c43-98c4-930ed9d11913": {
+    "Monthly: the market note (most-asked areas and types, price per m² ranges) as a draft post on اليوم": "Draft a monthly post on Today with the most requested areas and property types and price ranges per m²."
   },
   "c11b66d5-d63a-5781-8e00-69f300e9e08e": {
     "الملفات": "Files"
@@ -4543,6 +4648,9 @@
   "d3ddf661-7945-534c-9fd4-f46c5fbc5349": {
     "المكتب": "Office"
   },
+  "d40c6481-0485-5e9a-90c2-344e2b1fd462": {
+    "رابط رجوع فيسبوك لمساحة العمل، بينتهي بـ /s/facebook-return ولازم يطابق إعدادات تطبيق فيسبوك": "Facebook redirect URL for this workspace. It must end in /s/facebook-return and match your Facebook app settings."
+  },
   "d4631a23-1d31-5ce1-afbf-88d9e7b5f93c": {
     "الملاحظات": "Notes"
   },
@@ -4633,6 +4741,9 @@
   "d9e4e9dd-9bd6-50e7-ae88-1db7769713a9": {
     "آخر من عدّل": "Updated by"
   },
+  "d9f2b271-761f-53ec-9800-fd890213b8c7": {
+    "للتجربة المحلية فقط، نفس عنوان بديل فيسبوك": "For local testing only. Use the same URL as the test Facebook server."
+  },
   "da002b2c-8b61-58c2-9f3a-18486e233c31": {
     "اتحصّل من المشتري": "Collected from buyer",
     "محسوب كل ٥ دقايق من الدفعات، متعدلوش. مثال: ١٠٬٠٠٠ جنيه": "Calculated from payments every five minutes. Do not edit"
@@ -4646,6 +4757,9 @@
   },
   "da906155-ab88-51e0-88f5-c75859208021": {
     "كل المطابقات": "All matches"
+  },
+  "daa26ca1-262a-5977-9ff2-a693dc1dbc79": {
+    "Every 5 minutes: sort new Facebook group posts; a request becomes a wish with a drafted reply on اليوم": "Sort new Facebook group posts every five minutes. Create a buyer request and draft a reply on Today for each request."
   },
   "daee6089-fc6d-5aa2-9d55-1efcd1aa4c90": {
     "ListingShare مشاركة مع مكتب": "Office share"
@@ -4895,6 +5009,9 @@
   "e59fb154-37e7-59ae-be9a-c4f2bcf1986e": {
     "المهام": "Tasks"
   },
+  "e5b2c3b8-6333-5fe3-8fb0-6909cfc93b9f": {
+    "توكن WhatsApp Cloud API (System user token بصلاحية whatsapp_business_messaging)": "WhatsApp Cloud API system user token with the whatsapp_business_messaging permission."
+  },
   "e5bbe1a3-4c69-50ce-8345-db4863ddce49": {
     "ميعاد الاتصال المتفق عليه وقت المكالمة. مثال: الخميس الساعة ٤ العصر": "Callback time agreed during the call",
     "نكلمه تاني إمتى": "Call back at"
@@ -5142,6 +5259,9 @@
   "f0ceee85-26ff-589f-a14f-f659435e0c4a": {
     "عروض اتشاركت معاه": "Shared listings"
   },
+  "f0f60b69-bc1d-5188-a0fc-a04c082c3662": {
+    "الاتصالات: whether each outside account (Meta, Vivia, the AI model) is connected": "Show whether each external account is connected, including Meta, Vivia and the AI model."
+  },
   "f104136d-5b52-5eb0-9aff-d6645330a6e7": {
     "البيانات": "Details"
   },
@@ -5169,6 +5289,9 @@
   "f1ce7a2e-169a-5c68-a76b-13e40b2c6a99": {
     "البوست": "Post",
     "البوست اللي الملف اتنشر فيه. مثال: ريل عرض شقة شارع الجيش ١٢٠ م": "Post featuring this file"
+  },
+  "f21ef3a4-0d10-54f1-a2d6-d3eea709a3c9": {
+    "إيميل الشخص اللي بتروحله مهام الاتصال. فاضي: لو فيه عضو واحد بس بتروحله، غير كده من غير مسؤول": "Email of the person assigned call tasks. If blank, the only workspace member gets the tasks. In larger workspaces they stay unassigned."
   },
   "f27e4b54-5fde-5798-b378-0920de3b6612": {
     "المناطق": "Areas"
@@ -5256,6 +5379,9 @@
   },
   "f6eebe70-5799-56ca-86aa-6aabc95c0e39": {
     "طلبات ربط فيسبوك tied to the FacebookConsent": "Related Facebook connection requests"
+  },
+  "f7442e2c-3003-5853-a1e5-738a18f3c906": {
+    "App secret بتاع تطبيق Meta، بيتأكد بيه إن الرسالة جاية من واتساب. فاضي: مفيش رسالة بتتقبل": "Meta app secret used to verify that messages come from WhatsApp. If blank, no messages are accepted."
   },
   "f756354c-dcb7-500e-abf7-fe23175e185f": {
     "البيانات": "Details"
@@ -5402,6 +5528,9 @@
   "fc63fc98-66f2-5dd2-b56c-e876caf4b293": {
     "نسخة الفانل": "Funnel version",
     "نسخة الفانل اللي جابت العميل. مثال: فانل الريل ديسمبر": "Funnel version that brought the client"
+  },
+  "fc7414cf-bf7c-5105-9d25-289b07b1f074": {
+    "رقم تطبيق فيسبوك لاستقبال تعليقات الصفحة": "Facebook app ID for receiving Page comments."
   },
   "fc8f13c6-e91e-54bd-a97b-54bafa2e907a": {
     "مناطق الطلبات tied to the WishArea": "Related requested areas"

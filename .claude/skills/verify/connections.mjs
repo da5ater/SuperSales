@@ -468,7 +468,10 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             await page.reload();
             await row.filter({ hasText: 'عرض تجربة ' + suffix }).waitFor();
             const context = await row.textContent();
-            const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'medium', hour12: true }).format(at * 1000).toUpperCase();
+            const time = new Intl.DateTimeFormat('en-US', {
+              timeZone: 'Africa/Cairo', month: '2-digit', day: '2-digit', year: 'numeric',
+              hour: 'numeric', minute: '2-digit', second: '2-digit',
+            }).format(at * 1000);
             if (!['سارة', postKey, time, 'بكام؟'].every((text) => context.includes(text))) throw new Error('Incomplete question context');
             stand.trial.access.engagement = false;
             await card.getByText('Review test reply').press('Enter');

@@ -74,7 +74,7 @@ export const FacebookConnect = ({ setup, refresh, children }: {
   return (
     <div
       dir={dir}
-      style={{ display: 'flex', flexDirection: 'column', gap: 6, overflowWrap: 'anywhere' }}
+      style={{ direction: dir, display: 'flex', flexDirection: 'column', gap: 6, overflowWrap: 'anywhere' }}
       onKeyDown={(event) => {
         if (!pending || event.key !== 'Escape' || event.repeat) return;
         event.preventDefault();

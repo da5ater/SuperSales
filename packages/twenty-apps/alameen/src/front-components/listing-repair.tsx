@@ -195,7 +195,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   };
 
   return (
-    <div dir={dir} data-testid={`listing-repair-${listingId}`} style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
+    <div dir={dir} data-testid={`listing-repair-${listingId}`} style={{ direction: dir, display: 'flex', flexDirection: 'column', gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
       <div style={row}>
         <strong>{t('تقدم فيفيا', 'Vivia progress')}</strong>
         {data && <bdi dir="ltr">{widgetLabel(progressText(data.viviaProgress, missing, data.viviaReady), en)}</bdi>}
@@ -296,7 +296,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           }}>{control.text}</button>);
         if (numeric && (active || returned === 'amount')) elements.splice(1, 0, <label key="amount" style={row} data-testid={active && editingAmount ? 'repair-draft' : undefined}>
           {gapKey === 'PRICE' ? t('السعر المطلوب بالجنيه', 'Asking price in EGP') : t('المساحة بالمتر', 'Size in m²')}
-          <input dir="ltr" inputMode="numeric" style={{ color: '#1f2937', background: '#fff' }} value={active ? gap.text : ''} readOnly={busy || !active}
+          <input dir="ltr" inputMode="numeric" style={{ direction: 'ltr', color: '#1f2937', background: '#fff' }} value={active ? gap.text : ''} readOnly={busy || !active}
             disabled={!!draft || (editingAmount && !active)} placeholder={active ? '' : t('اضغط للتعديل', 'Click to edit')}
             onClick={() => { if (!active && !busy) void request('options', undefined, gapKey); }}
             onKeyDown={(event) => {

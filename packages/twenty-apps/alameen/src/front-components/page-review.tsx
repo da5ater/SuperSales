@@ -42,7 +42,7 @@ export const PageReview = ({ id, mapping, version, configured = false }: { confi
     event.preventDefault();
     event.stopPropagation();
     approve(false);
-  }} style={{ minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, overflowWrap: 'anywhere' }} data-testid={'page-review-' + id}>
+  }} style={{ direction: dir, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, overflowWrap: 'anywhere' }} data-testid={'page-review-' + id}>
     <button type="button" disabled={busy} onClick={() => void run('preview')}>{configured ? t('راجع الرد المقترح', 'Review suggested reply') : t('راجع الرد التجريبي', 'Review test reply')}</button>
     <span role="status">{busy ? t('براجع…', 'Reviewing…') : result?.approved && review?.revision ? t('المسودة معتمدة. لسه مفيش إرسال.', 'Draft approved. Nothing sent yet.') : review && reportText(review.message, en)}</span>
     {review?.parent && <span>{t('تحت التعليق', 'Under comment')} <bdi>{review.parent}</bdi></span>}

@@ -110,7 +110,7 @@ export const ContextView = ({ context, onSchedule, onChangeSale, onOffer, onToda
   const seller = SELLER_STAGES.find(([value]) => value === person.sellerStage)?.[1];
   const buyer = BUYER_STAGES.find(([value]) => value === person.buyerStage)?.[1];
   return (
-    <div dir={dir} data-testid="buyer-context">
+    <div dir={dir} style={{ direction: dir }} data-testid="buyer-context">
       <strong><bdi>{person.name.firstName} {person.name.lastName}</bdi>{buyer && t(' · مشتري ', ' · Buyer ') + widgetLabel(buyer, en)}{seller && t(' · بايع ', ' · Seller ') + widgetLabel(seller, en)}</strong>
       {person.leadSource && <div>{t('جه منين؟', 'Lead source')} {source[person.leadSource]}</div>}
       {lastCall && <div>{t('آخر محاولة تواصل ·', 'Last contact attempt ·')} {date(lastCall.calledAt)} · {channel[lastCall.channel]} {lastCall.outcome && `· ${callResult[lastCall.outcome]}`}</div>}

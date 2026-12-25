@@ -22,6 +22,23 @@ const userTimezone = 'Europe/Paris';
 const firstDayOfTheWeek = FirstDayOfTheWeek.MONDAY;
 
 describe('formatDimensionValue', () => {
+  it('keeps the same Gregorian month across chart languages', () => {
+    const dimension = {
+      fieldMetadata: createMockFieldMetadata({ type: FieldMetadataType.DATE }),
+      value: '2026-12-01',
+      dateGranularity: ObjectRecordGroupByDateGranularity.MONTH,
+      firstDayOfTheWeek,
+      userTimezone,
+    };
+
+    expect(formatDimensionValue({ ...dimension, locale: 'ar-SA' })).toBe(
+      'ديسمبر 2026',
+    );
+    expect(formatDimensionValue({ ...dimension, locale: 'en' })).toBe(
+      'December 2026',
+    );
+  });
+
   describe('null and undefined values', () => {
     it('should return "Not Set" for null value', () => {
       const fieldMetadata = createMockFieldMetadata({

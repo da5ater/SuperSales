@@ -48,7 +48,7 @@ export const useTodayHealth = () => {
 export const RunException = ({ job, refresh }: { job: JobHealth; refresh: () => void }) => {
   const { dir, t, en, locale } = useOfficeLanguage();
   const [open, setOpen] = useState(false);
-  return <div dir={dir} style={{ fontSize: 13, color: '#854d0e', background: '#fefce8', padding: 8, borderRadius: 6, overflowWrap: 'anywhere' }}>
+  return <div dir={dir} style={{ direction: dir, fontSize: 13, color: '#854d0e', background: '#fefce8', padding: 8, borderRadius: 6, overflowWrap: 'anywhere' }}>
     <strong>{reportText(job.label, en)} · {job.state === 'paused' ? t('موقوفة', 'Paused') : job.state === 'late' ? t('متأخرة', 'Late') : t('متعثرة', 'Failing')}</strong>
     <div>{reportText(impact(job), en)} · {jobLastSuccess(job, en, locale)}</div>
     {job.rowId && <button type="button" data-testid={'today-run-' + (job.lastRunId || job.rowId)} onClick={() => setOpen(!open)}>

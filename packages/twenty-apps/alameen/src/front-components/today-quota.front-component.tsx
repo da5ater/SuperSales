@@ -82,7 +82,7 @@ const TodayQuotaWidget = () => {
   }, [t]);
 
   return (
-    <div style={styles.root} dir={dir} data-testid="today-quota">
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="today-quota">
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('حصة النهارده مش متاحة ليك', 'You do not have access to today’s quota')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل حصة النهارده، جرب تعمل refresh', 'Could not load today’s quota. Refresh the page.')}</span> : null}

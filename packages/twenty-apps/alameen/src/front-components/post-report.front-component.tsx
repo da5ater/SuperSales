@@ -47,7 +47,7 @@ const PostReportWidget = () => {
   const loaded = typeof report === 'object' && report !== null ? report : null;
 
   return (
-    <div style={styles.root} dir={dir} data-testid="post-report">
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="post-report">
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('التقرير ده مش متاح ليك', 'You do not have access to this report')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل التقرير، جرب تعمل refresh', 'Could not load the report. Refresh the page.')}</span> : null}

@@ -54,7 +54,7 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
   };
   const locked = busy || disabled;
   const question = board?.rows.find((q) => q.id === board.pendingId);
-  return <div dir={dir} style={{ display: 'grid', gap: 8, overflowWrap: 'anywhere' }}>
+  return <div dir={dir} style={{ direction: dir, display: 'grid', gap: 8, overflowWrap: 'anywhere' }}>
     <div style={row}>
       <strong>{t('الأسئلة والمتابعة', 'Questions and follow-up')}</strong>
       <button type="button" style={button} disabled={locked} onClick={() => void send({ op: 'read' })}>{board || error ? t('حدّث الأسئلة', 'Refresh questions') : t('راجع الأسئلة', 'Review questions')}</button>

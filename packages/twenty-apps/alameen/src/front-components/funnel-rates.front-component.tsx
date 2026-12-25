@@ -63,7 +63,7 @@ const FunnelRatesWidget = () => {
   const loaded = typeof rates === 'object' && rates !== null ? rates : null;
 
   return (
-    <div style={styles.root} dir={dir} data-testid="funnel-rates">
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="funnel-rates">
       {rates === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {rates === null ? <span style={styles.muted}>{t('النسب مش متاحة ليك', 'You do not have access to these rates')}</span> : null}
       {rates === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل النسب، جرب تعمل refresh', 'Could not load rates. Refresh the page.')}</span> : null}
