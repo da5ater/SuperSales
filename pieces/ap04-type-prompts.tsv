@@ -30,3 +30,4 @@
 2026-12-25T12:14:55Z	ap04-type-prompts	catchup	end		cloud	codex		Disposable records, both display modes, simulated note, approval and cleanup passed
 2026-12-25T12:14:57Z	ap04-type-prompts	ci	skip		cloud	codex		Draft jobs skipped, pending integration
 2026-12-25T12:18:23Z	ap04-type-prompts	ready	point		laptop	codex		pr=349 head=b918429dd160739f070b363796b6d159496b822c
+2026-12-25T16:41:01Z	ap04-type-prompts	merge	point		laptop	codex		pr=355 head=99d316aff022e8e179420527654ad4d005a752d2
