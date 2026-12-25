@@ -124,6 +124,7 @@ export const typePromptSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await answer.fill('2 metres');
         await button('Save answer').click();
         await untilServer('the review and its answer', async () => (await records()).typeQuestions.edges.length, 2);
+        await button('Call').click();
         await example(rejected, 'call-2', 'What colour is the door?');
         await panel.getByText('What colour is the door?', { exact: true }).waitFor();
         await button('Facebook').click();
