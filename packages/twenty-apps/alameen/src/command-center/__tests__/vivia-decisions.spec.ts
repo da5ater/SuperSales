@@ -41,6 +41,15 @@ describe('two real modules in one queue', () => {
   });
 });
 
+it('suspends an old floor question on farmland and surfaces it again on an apartment', async () => {
+  const property = { propertyType: 'AGRICULTURAL_LAND' };
+  const row = { id: 'q', question: 'الدور كام؟', listing: { id: 'l', name: 'عرض', status: 'AVAILABLE', property } };
+  const spec = VIVIA_DECISIONS['listing.question'];
+  expect(await spec.read(apiOf([row]), NOW)).toEqual([]);
+  property.propertyType = 'APARTMENT';
+  expect(await spec.read(apiOf([row]), NOW)).toMatchObject([{ recordId: 'q' }]);
+});
+
 it('keeps two question records on one listing separate when one is answered', async () => {
   const topic = { id: 'q1', question: 'الدور؟', listing: { id: 'l1', name: 'شقة', status: 'AVAILABLE' }, updatedAt: NOW.toISOString() };
   const other = { ...topic, id: 'q2', question: 'عدد الأوض؟' };

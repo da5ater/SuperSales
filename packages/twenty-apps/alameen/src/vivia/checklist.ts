@@ -1,4 +1,4 @@
-import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
+import { readinessItems, type ReadinessItem } from 'src/vivia/readiness';
 
 export type Fact = 'floor' | 'rooms';
 export type Property = { id: string; floor: number | null; rooms: number | null };
@@ -9,12 +9,12 @@ export type RepairResult =
   | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'permissionUnchecked' | 'savedRelinked' | 'savedUnchecked' }
   | { ok: true; checklist: Checklist; saved: boolean; checked: boolean; preview?: string; options?: { items: GapOption[]; version: string; canUpload?: boolean }; mediaId?: string };
 
-const total = READINESS_ITEMS.length;
-
-export const progressText = (progress: number | null, missing: readonly string[], ready: boolean) => {
+export const progressText = (progress: number | null, missing: readonly string[], ready: boolean, propertyType?: string | null) => {
   if (progress == null) return 'لسه متراجعش';
-  const done = total * progress;
-  if (done !== total - missing.length || ready !== (done === total)) return 'محتاج مراجعة';
+  const items: readonly string[] = readinessItems(propertyType);
+  const total = items.length;
+  const done = total - missing.length;
+  if (missing.some((item) => !items.includes(item)) || Math.abs(progress - done / total) > 1e-9 || ready !== (done === total)) return 'محتاج مراجعة';
   return `${done}/${total}`;
 };
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type MediaRow } from 'src/vivia/media';
-import { readiness, READINESS_ITEMS, type ReadinessListing, type ReadinessProperty } from 'src/vivia/readiness';
+import { readiness, type ReadinessListing, type ReadinessProperty } from 'src/vivia/readiness';
 
 const NOW = new Date('2026-12-09T09:00:00Z');
 const DAY = 86_400_000;
@@ -49,6 +49,25 @@ describe('readiness', () => {
     expect(missing(listing, { ...property, floor: 0 })).toEqual([]);
   });
 
+  it('requires shop details without residential rooms or interior photos', () => {
+    const shop = { ...property, propertyType: 'SHOP', floor: 0, rooms: null, frontage: '  ', permittedUse: null };
+    const photos = complete.map((m) => ['LIVING_ROOM', 'KITCHEN', 'BATH'].includes(m.shot ?? '') ? { ...m, shot: 'STREET' } : m);
+    expect(readiness(listing, shop, photos, NOW)).toEqual({
+      ready: false, missing: ['FRONTAGE', 'PERMITTED_USE'], progress: 12 / 14,
+    });
+    expect(missing(listing, { ...shop, frontage: '٦ متر', permittedUse: 'بقالة' }, photos)).toEqual([]);
+  });
+
+  it('requires irrigation and road access on farmland, without a floor, finishing or a building', () => {
+    const plot = { ...property, propertyType: 'AGRICULTURAL_LAND', floor: null, rooms: null, finishing: null };
+    const photos = complete.map((m) => m.kind === 'PHOTO' ? { ...m, shot: 'VIEW' } : m);
+    expect(readiness(listing, plot, photos, NOW)).toEqual({
+      ready: false, missing: ['IRRIGATION', 'ROAD_ACCESS'], progress: 9 / 11,
+    });
+    expect(missing(listing, { ...plot, irrigation: 'تنقيط', roadAccess: 'طريق ممهد' }, photos)).toEqual([]);
+    expect(missing(listing, { ...plot, propertyType: 'APARTMENT' })).toEqual(['ROOMS', 'FLOOR', 'FINISHING']);
+  });
+
   it('misses the property and everything on it when the listing has none', () => {
     expect(missing(listing, null)).toEqual(['PROPERTY', 'AREA', 'SIZE', 'ROOMS', 'FLOOR', 'FINISHING', 'PAPERS']);
   });
@@ -90,7 +109,10 @@ describe('readiness', () => {
   });
 
   it('lists what is missing in checklist order', () => {
-    const order = READINESS_ITEMS.map(([item]) => item);
+    const order = [
+      'PROPERTY', 'AREA', 'PRICE', 'SIZE', 'ROOMS', 'FLOOR', 'FINISHING', 'PAPERS',
+      'FIVE_PHOTOS', 'SHOT_LIVING_ROOM', 'SHOT_KITCHEN', 'SHOT_BATH', 'SHOT_VIEW', 'SHOT_BUILDING', 'EDITED_VIDEO', 'CONFIRMED',
+    ];
     const all = readiness({ ...listing, askingPrice: null, lastConfirmedAt: daysAgo(40) }, null, [], NOW).missing;
     expect(all).toEqual(order);
   });

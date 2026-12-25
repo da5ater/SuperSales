@@ -6,7 +6,7 @@ export const canReviewQuestions = (viewer: ViewerAccess) =>
   mayRead(viewer, [LISTING.object, Q.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) &&
   [Q.field.listing, Q.field.question, Q.field.askedBy, Q.field.answer, Q.field.reviewState, Q.field.answerApproval].every((f) => viewer.canReadField(Q.object, f)) &&
   [LISTING_B9.limitedReplies, LISTING.field.property, LISTING.field.installmentYears].every((f) => viewer.canReadField(LISTING.object, f)) &&
-  viewer.canUpdateField(Q.object, Q.field.reviewState);
+  viewer.canReadField(PROPERTY.object, PROPERTY.field.propertyType) && viewer.canUpdateField(Q.object, Q.field.reviewState);
 
 export const canReadQuestionBuyers = (viewer: ViewerAccess) => mayRead(viewer, [VIEWING.object, STANDARD.person.object]) &&
   [VIEWING.field.name, VIEWING.field.buyer, VIEWING.field.property, VIEWING.field.listing, VIEWING.field.status].every((f) => viewer.canReadField(VIEWING.object, f));

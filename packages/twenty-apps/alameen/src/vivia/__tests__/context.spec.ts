@@ -34,6 +34,7 @@ const PRIVATE = {
     'trustedUntil', 'visitApprovedAt', 'visitApprovedFor', 'visitPhoto', 'visitedAt'],
   property: [
     'coOwners',
+    'frontage', 'irrigation', 'permittedUse', 'roadAccess',
     'createdBy',
     'deals',
     'listings',
@@ -207,7 +208,7 @@ describe('buildViviaContext', () => {
 
 describe('viviaQuery', () => {
   // The private fields each selection may hold: only the gate columns, read to decide which rows she sees.
-  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: [], media: ['checksum', 'deletedAt'], post: ['status'], question: ['answer', 'answerApproval', 'listingId', 'question'] };
+  const GATE_COLUMNS: Record<ObjectName, readonly string[]> = { listing: [], property: ['frontage', 'irrigation', 'permittedUse', 'roadAccess'], media: ['checksum', 'deletedAt'], post: ['status'], question: ['answer', 'answerApproval', 'listingId', 'question'] };
 
   it.each([
     ['listing', LISTING_SAYABILITY],

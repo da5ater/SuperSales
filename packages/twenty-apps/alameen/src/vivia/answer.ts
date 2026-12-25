@@ -1,3 +1,4 @@
+import { typeFacts } from 'src/fields/type-facts';
 import { staleBefore } from 'src/jobs/freshness';
 
 export const prompts = {
@@ -9,6 +10,11 @@ export const prompts = {
 };
 export type Topic = keyof typeof prompts;
 export const topics = Object.keys(prompts) as Topic[];
+export const appliesToProperty = (topic: Topic, propertyType?: string | null) => {
+  const facts = typeFacts(propertyType);
+  if (topic === 'gas') return facts.includes('rooms');
+  return (topic !== 'rooms' && topic !== 'floor') || facts.includes(topic);
+};
 export const topicOf = (words: string) => topics.find((topic) =>
   prompts[topic].slice(0, -1) === (words ?? '').trim().replace(/\s*\(عينة\)$/, '').replace(/[؟?]$/, '').replace('5', '٥').replace(/\s+/g, ' '));
 

@@ -1,4 +1,5 @@
-import { approved } from 'src/vivia/answer';
+import { needsFinishing, typeFacts } from 'src/fields/type-facts';
+import { appliesToProperty, approved, topicOf } from 'src/vivia/answer';
 import {
   LISTING_QUESTION_SAYABILITY,
   LISTING_SAYABILITY,
@@ -121,7 +122,7 @@ const project = (value: unknown, selection: Selection): unknown => {
   );
 };
 
-const say = (registry: Registry, row: Row): Row =>
+const say = (registry: Registry, row: Row): Record<string, unknown> =>
   Object.fromEntries([
     ...('id' in row ? [['id', row.id]] : []),
     ...Object.entries(registry).flatMap(([key, rule]) => {
@@ -140,15 +141,32 @@ const say = (registry: Registry, row: Row): Row =>
 const SHOT_ORDER = ['LIVING_ROOM', 'BEDROOM', 'KITCHEN', 'BATH', 'VIEW', 'STREET', 'BUILDING'];
 const shotRank = (shot: string | null) => (shot !== null && SHOT_ORDER.includes(shot) ? SHOT_ORDER.indexOf(shot) : SHOT_ORDER.length);
 
+const publicProperty = (property: NonNullable<ViviaInput['property']>) => {
+  const result = say(PROPERTY_SAYABILITY, property);
+  const applicable = typeFacts(property.propertyType);
+  if (!applicable.includes('floor')) {
+    delete result.floor;
+    delete result.isTopFloor;
+  }
+  if (!applicable.includes('rooms')) {
+    delete result.rooms;
+    delete result.receptionLayout;
+  }
+  if (!needsFinishing(property.propertyType)) delete result.finishing;
+  return result;
+};
+
 export const buildViviaContext = ({ listing, property, media, posts, questions }: ViviaInput, now: Date): ViviaContext => ({
   listing: say(LISTING_SAYABILITY, listing),
-  property: property === null ? null : say(PROPERTY_SAYABILITY, property),
+  property: property === null ? null : publicProperty(property),
   media: media
     .filter((m) => isViviaMedia(m, listing.id) && (m.kind !== 'VIDEO' || m.stage === 'EDITED' || m.stage === 'PUBLISHED'))
     .sort((a, b) => shotRank(a.shot) - shotRank(b.shot) || Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
     .map((m) => say(MEDIA_SAYABILITY, m)),
   posts: posts.filter((p) => (p.status ?? 'PUBLISHED') === 'PUBLISHED').map((p) => say(POST_SAYABILITY, p)),
   questions: questions.flatMap((q) => {
+    const topic = typeof q.question === 'string' && topicOf(q.question);
+    if (topic && !appliesToProperty(topic, property?.propertyType)) return [];
     const answer = approved(q, listing, property?.id, now);
     return answer ? [answer] : [];
   }),

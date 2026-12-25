@@ -1,3 +1,4 @@
+import { typeFacts } from 'src/fields/type-facts';
 import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
@@ -38,7 +39,7 @@ const allowed = (policy: InboundPolicy) =>
 const query = `query LimitedReplyFacts($id: UUID!) {
   listing(filter: { id: { eq: $id } }) {
     id limitedReplies propertyId status installmentYears lastConfirmedAt askingPrice { amountMicros currencyCode }
-    property { id deletedAt area { name } floor rooms sizeM2 finishing licenceStatus }
+    property { id deletedAt propertyType area { name } floor rooms sizeM2 finishing licenceStatus }
   }
   listingQuestions(first: 200, filter: { listingId: { eq: $id }, answerApproval: { is: NOT_NULL } }) {
     edges { node { id listingId question answer answerApproval } }
@@ -57,6 +58,7 @@ const eligible = async (policy: Policy) => {
   return mayRead(viewer, [LISTING.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) &&
     viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies) &&
     viewer.canUpdateField(LISTING.object, LISTING_B9.limitedReplies) &&
+    viewer.canReadField(PROPERTY.object, PROPERTY.field.propertyType) &&
     viewer.canReadField(PROPERTY.object, PROPERTY.field.sizeM2) && viewer.canReadField(PROPERTY.object, PROPERTY.field.floor);
 };
 
@@ -85,6 +87,7 @@ export const limitedReplyFacts = async (
   const area = property?.area as { name?: string } | null;
   return {
     available: true,
+    propertyType: listing.property.propertyType,
     questions: context.questions,
     askingPrice: Number.isSafeInteger(amount) && amount > 0 && price?.currencyCode === 'EGP' ? { amountMicros: amount, currencyCode: 'EGP' } : null,
     area: area?.name?.trim() || null,
@@ -101,7 +104,8 @@ export const previewReply = async (api: Api, listingId: string, preview: Preview
   const facts = await limitedReplyFacts(api, listingId, preview);
   if (!facts) return 'مفيش رد متاح دلوقتي. راجع الإذن وتأكيد العرض وربط العقار وتشغيل فيفيا.';
   const size = facts.sizeM2 === null ? 'المساحة لسه مش متأكد منها.' : `المساحة ${facts.sizeM2} متر مربع.`;
+  if (!typeFacts(facts.propertyType).includes('floor')) return size;
   const floor = facts.floor === null ? 'الدور لسه مش متأكد عندي. تحب أتأكد لك، ولا نتكلم فيه وقت المعاينة؟'
-    : facts.floor === 0 ? 'الشقة أرضي.' : `الدور ${facts.floor}.`;
+    : facts.floor === 0 ? (facts.propertyType === 'SHOP' ? 'المحل أرضي.' : 'الشقة أرضي.') : `الدور ${facts.floor}.`;
   return `${size} ${floor}`;
 };

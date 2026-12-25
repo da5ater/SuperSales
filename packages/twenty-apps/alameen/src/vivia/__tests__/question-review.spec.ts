@@ -60,6 +60,23 @@ function fixture() {
 const target = (q: Board['rows'][number]) => ({ id: q.id, version: q.version });
 const approve = { op: 'approve', decision: 'yes', source: 'owner', evidence: 'private number 01234567' } as const;
 describe('listing questions', () => {
+  it('does not reuse hidden answers or open irrelevant follow-ups when a flat changes type', async () => {
+    const { property, ask, context, rows, inbound } = fixture();
+    Object.assign(property, { propertyType: 'AGRICULTURAL_LAND', floor: 0 });
+    expect(context().property).not.toHaveProperty('floor');
+    expect(context().property).not.toHaveProperty('rooms');
+    expect(context().property).not.toHaveProperty('finishing');
+    await expect(ask(prompts.rooms)).rejects.toThrow();
+    expect(await inbound('one', { op: 'ask', words: prompts.floor })).toBeNull();
+    Object.assign(property, { propertyType: 'SHOP' });
+    expect((await ask(prompts.floor)).reply).toBe('المحل أرضي.');
+    await expect(ask(prompts.rooms)).rejects.toThrow();
+    Object.assign(property, { propertyType: 'APARTMENT' });
+    expect((await ask(prompts.rooms)).reply).toContain('3');
+    expect((await ask(prompts.floor)).reply).toBe('الشقة أرضي.');
+    expect(rows).toHaveLength(2);
+  });
+
   it('distinguishes the prepared answers and keeps both out of public context', async () => {
     const { run, context, ask, rows } = fixture();
     const board = await run({ op: 'read' });
