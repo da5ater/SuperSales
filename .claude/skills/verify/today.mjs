@@ -44,7 +44,8 @@ export const expectNoDecisionText = async (page, texts, where) => {
   }
 };
 
-export const agentWork = async (page) => {
-  await page.getByText('Assistant activity', { exact: true }).filter({ visible: true }).first().click();
-  await page.getByText('Today’s calls', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
+export const agentWork = async (page, locale = 'en') => {
+  const english = locale === 'en';
+  await page.getByText(english ? 'Assistant activity' : 'شغل المساعد', { exact: true }).filter({ visible: true }).first().click();
+  await page.getByText(english ? 'Today’s calls' : 'مكالمات النهارده', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
 };

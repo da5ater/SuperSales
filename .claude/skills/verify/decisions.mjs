@@ -508,7 +508,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectDecision(page, key, 'a fee-agreed buyer with no viewing in القرارات');
         const row = decisionRow(page, key);
         if (!(await row.getByText('Book a viewing', { exact: true }).count())) throw new Error(`${key} has no Book a viewing chip`);
-        if (!(await row.getByText(/محتاج معاينة تتحجز/).count())) throw new Error(`${key} reads ${JSON.stringify(await row.innerText())}`);
+        if (!(await row.getByText(/Viewing needed/).count())) throw new Error(`${key} reads ${JSON.stringify(await row.innerText())}`);
         await expectTaskActions(row, key, { personId: buyer });
 
         const viewing = (await gql(`mutation { createViewing(data: { name: ${JSON.stringify(`معاينة قرار تجربة ${tag}`)}, buyerId: "${buyer}", status: BOOKED,
@@ -521,7 +521,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await gql(`mutation { updateViewing(id: "${viewing}", data: { status: CANCELLED }) { id } }`);
         await openToday(page);
         await expectDecision(page, key, 'the buyer again after the viewing was cancelled');
-        if (!(await decisionRow(page, key).getByText(/المعاينة اتلغت، احجزله تاني/).count())) throw new Error(`after the cancel ${key} reads ${JSON.stringify(await decisionRow(page, key).innerText())}`);
+        if (!(await decisionRow(page, key).getByText(/Viewing cancelled\. Reschedule it\./).count())) throw new Error(`after the cancel ${key} reads ${JSON.stringify(await decisionRow(page, key).innerText())}`);
         await expectTaskActions(row, key, { personId: buyer });
         await shot(page, 'decisions-viewing-to-book');
       },

@@ -1,6 +1,5 @@
 export type FrontComponentExecutionContext = {
   frontComponentId: string;
-  locale?: string;
   userId: string | null;
   /**
    * @deprecated Use `selectedRecordIds` instead. Derive single record as `selectedRecordIds.length === 1 ? selectedRecordIds[0] : null`.

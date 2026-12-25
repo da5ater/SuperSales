@@ -195,7 +195,10 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await dad.getByRole('button', { name: 'Sign in' }).click();
           await dad.getByPlaceholder('Password').waitFor({ state: 'hidden', timeout: 15000 });
           await dad.goto(todayUrl);
-          await agentWork(dad);
+          const { workspaceMembers } = await gql(`{ workspaceMembers(filter: { userEmail: { eq: ${JSON.stringify(accounts.dad.email)} } }) { edges { node { locale } } } }`);
+          const locale = workspaceMembers.edges[0].node.locale;
+          await dad.locator(`html[lang="${locale}"][dir="${locale.startsWith('ar') ? 'rtl' : 'ltr'}"]`).waitFor();
+          await agentWork(dad, locale);
           await card(dad, listing.id).waitFor({ state: 'visible', timeout: 30000 });
         } finally {
           await dadContext.close();
