@@ -19,3 +19,4 @@
 2026-12-25T17:47:39Z	ap04-flat-tabs	catchup	end	reverse	cloud	codex		passed
 2026-12-25T17:47:42Z	ap04-flat-tabs	verify	end	v2	cloud	codex		pass head=afcb657828b38d119efe3f76dd4d535c7da09cb4
 2026-12-25T17:47:46Z	ap04-flat-tabs	ci	skip		cloud	codex		Draft jobs skipped
+2026-12-25T17:48:58Z	ap04-flat-tabs	ready	point		laptop	codex		pr=356 head=afcb657828b38d119efe3f76dd4d535c7da09cb4
