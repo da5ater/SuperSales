@@ -14,3 +14,4 @@
 2026-12-25T11:50:27Z	ap04-personal-language	review	end	first	cloud	codex		hold role labels and data isolation
 2026-12-25T11:50:30Z	ap04-personal-language	verify	end	first	cloud	codex		failed app export discovery, selector coverage and stale SDK
 2026-12-25T11:50:33Z	ap04-personal-language	fix	start	catalog	cloud	codex		include labels, role translations and verifier coverage
+2026-12-25T11:51:12Z	ap04-personal-language	fix	end	catalog	cloud	codex		head=135d27a025ef70bc5ff4317b747122f459503f4d
