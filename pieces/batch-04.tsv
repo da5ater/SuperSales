@@ -29,3 +29,4 @@
 2026-12-25T15:12:10Z	batch-04	verify	start	replay2	cloud	codex		Repeat two workspace upgrade on final copy revision
 2026-12-25T15:21:19Z	batch-04	verify	end	replay2	cloud	codex		pass Fresh upgrade of both workspaces head=da040a97e31c4ef52e2607b319698dda7b3e563c
 2026-12-25T15:21:23Z	batch-04	review	end	copy	cloud	codex		pass
+2026-12-25T15:21:26Z	batch-04	fix	end	singular	cloud	codex		pass
