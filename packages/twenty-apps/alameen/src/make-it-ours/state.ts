@@ -25,6 +25,7 @@ export const STANDARD = {
   person: {
     object: '20202020-e674-48e5-a542-72570eee7213',
     fields: {
+      name: '20202020-3875-44d5-8c33-a6239011cab8',
       company: '20202020-e2f3-448e-b34c-2d625f0025fd',
       pointOfContactForOpportunities: '20202020-911b-4a7d-b67b-918aa9a5b33a',
     },

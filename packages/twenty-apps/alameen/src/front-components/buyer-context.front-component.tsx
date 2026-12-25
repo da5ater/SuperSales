@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, navigate, useSelectedRecordIds } from 'twenty-sdk/front-component';
 
+import { BuyerPriority } from 'src/front-components/buyer-priority';
 import { CallPanel } from 'src/front-components/call-panel';
 import { BUYER_STAGES, SELLER_STAGES } from 'src/fields/person-stages';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
@@ -210,6 +211,7 @@ export const Customer = ({ recordId, onBoard }: { recordId: string; onBoard?: ()
         compare={(match, onOffer) => <Comparison key={JSON.stringify([match.id, match.previous])} match={match} onOffer={onOffer} inCall />} />
         : <button style={button} type="button" data-testid="call-start" onClick={() => setActive(true)}>ابدأ مكالمة · <bdi>{answer.context.person.name.firstName} {answer.context.person.name.lastName}</bdi></button>)}
       {!active && <>
+      {!onBoard && <BuyerPriority recordId={recordId} />}
       {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
       {answer?.ok && request.offer && <div role="status">العرض موجود في السجل. مفيش رسالة اتبعتت.</div>}
       {answer?.ok && request.saleChange && answer.context.person.sellFirstLeadId === null && (

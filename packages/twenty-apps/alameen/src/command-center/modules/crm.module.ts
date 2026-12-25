@@ -2,6 +2,7 @@ import { defineModule, event, job, type Price } from 'src/command-center/contrac
 import { CRM_DECISIONS } from 'src/command-center/crm/decisions';
 import { about, price, type Side, stage } from 'src/command-center/crm/labels';
 import { isolate } from 'src/command-center/emit';
+import { type PriorityBuyer } from 'src/decisions/buyer-priority';
 import { LOGIC_FUNCTION, LOGIC_FUNCTION_B114, LOGIC_FUNCTION_B16, LOGIC_FUNCTION_B64, LOGIC_FUNCTION_B68, LOGIC_FUNCTION_B6C } from 'src/ids';
 import { type ChainStep, type Reason, REASON_LINE } from 'src/jobs/lead-lifecycle';
 
@@ -16,6 +17,33 @@ export const crm = defineModule({
   pulse: 'shown',
   label: 'العملاء والعروض',
   events: {
+    'buyer.priority': event<{ v: 1; name: string; by: string; hot: boolean; reason: string }>({
+      version: 1,
+      subject: 'person',
+      source: { jobs: [LOGIC_FUNCTION.buyerPriority] },
+      line: (p) => about(p.hot ? 'اتحددت أولوية' : 'اتلغت أولوية', p.name),
+    }),
+    'buyer.snapshot': event<{ v: 1; name: string; by: string; buyers: PriorityBuyer[] }>({
+      version: 1,
+      subject: 'person',
+      source: { jobs: [LOGIC_FUNCTION.buyerPriority] },
+      line: (p) => about('اتحفظت مقارنة', p.name),
+    }),
+    'viewing.created': event<{ v: 1; name: string; viewingId: string; buyerId?: string | null; status: string; statusChanged: boolean; startsAt: string | null }>({
+      version: 1,
+      subject: 'person',
+      source: { trigger: { eventName: 'viewing.created', follows: { 'viewing.*': 'A new tour stop records its initial status once.' } } },
+      line: (p) => about('اتسجلت حالة', p.name),
+    }),
+    'viewing.status': event<{ v: 1; name: string; viewingId: string; buyerId?: string | null; status: string; statusChanged: boolean; startsAt: string | null }>({
+      version: 1,
+      subject: 'person',
+      source: { trigger: {
+        eventName: 'viewing.updated', updatedFields: ['status', 'startsAt', 'buyer'],
+        follows: { 'viewing.*': 'A tour update records one fact per changed status, time or buyer and never writes back to a viewing.' },
+      } },
+      line: (p) => about('اتغيّرت حالة', p.name),
+    }),
     'person.created': event<{ v: 1; name: string }>({
       version: 1,
       subject: 'person',
@@ -234,6 +262,8 @@ export const crm = defineModule({
     listingTrust: job('موثّق: عرض', { function: LOGIC_FUNCTION_B114.listingTrust }, { lane: 'hidden' }),
     listingTrustProperty: job('موثّق: عقار', { function: LOGIC_FUNCTION_B114.listingTrustProperty }, { lane: 'hidden' }),
     personCreated: job('حدث: عميل جديد', { function: LOGIC_FUNCTION.crmPersonCreated }, { lane: 'hidden' }),
+    viewingCreated: job('حدث: معاينة جديدة', { function: LOGIC_FUNCTION.crmViewingCreated }, { lane: 'hidden' }),
+    viewingStatus: job('حدث: حالة المعاينة', { function: LOGIC_FUNCTION.crmViewingStatus }, { lane: 'hidden' }),
     leadStageChanged: job('حدث: مرحلة عميل أو بيعة', { function: LOGIC_FUNCTION.crmLeadStageChanged }, { lane: 'hidden' }),
     listingCreated: job('حدث: عرض جديد', { function: LOGIC_FUNCTION.crmListingCreated }, { lane: 'hidden' }),
     listingPriceChanged: job('حدث: سعر عرض', { function: LOGIC_FUNCTION.crmListingPriceChanged }, { lane: 'hidden' }),
