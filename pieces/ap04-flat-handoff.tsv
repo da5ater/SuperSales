@@ -37,3 +37,4 @@
 2026-12-25T12:12:34Z	ap04-flat-handoff	review	end	9f0de3a211	cloud	codex		pass head=9f0de3a2113fb599d2a99cc3e8236b9cf8c2ecc5
 2026-12-25T12:28:27Z	ap04-flat-handoff	verify	end	9f0de3a211	cloud	codex		pass head=9f0de3a2113fb599d2a99cc3e8236b9cf8c2ecc5
 2026-12-25T12:28:30Z	ap04-flat-handoff	catchup	end	flat	cloud	codex		Shared booking and private drafts checked head=9f0de3a2113fb599d2a99cc3e8236b9cf8c2ecc5
+2026-12-25T12:31:04Z	ap04-flat-handoff	build	end		cloud	codex		Late correction for unkeyed start. Build completed 2026-12-25 11:34:15–11:42:31 UTC (8m16s), implementation committed at c86c56621c. Original end used key feature.
