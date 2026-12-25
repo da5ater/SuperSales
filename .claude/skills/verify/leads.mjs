@@ -7,7 +7,7 @@ import { OURS, workspaceApi } from './api.mjs';
 import { expectDecision, expectNoDecision, expectNoDecisionText, followUpKey, matchKey, openToday } from './today.mjs';
 import { newRecord } from './new-record.mjs';
 
-const BUYER_STAGES = ['اتواصل', 'مؤهل', 'مكالمة محجوزة', 'اتكلمنا', 'وافق على العمولة', 'معاينة', 'صفقة', 'ضاع'];
+const BUYER_STAGES = ['Contacted', 'Qualified', 'Call booked', 'Spoke', 'Accepted commission', 'Viewing', 'Deal', 'Lost'];
 const SAMPLE = {
   areaCenter: 'a1a00000-0000-4000-8000-000001000001',
   areaArmy: 'a1a00000-0000-4000-8000-000001000002',
@@ -99,10 +99,10 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   // Opens a People view through the view picker, the way a user switches boards, and reloads it.
   const openPeopleView = async (page, name) => {
-    await page.getByText('الناس', { exact: true }).first().click();
+    await page.getByText('People', { exact: true }).first().click();
     await page.waitForURL(/\/objects\/people/);
     await page.locator('[data-testid="top-bar-title"]').waitFor();
-    await page.getByText(/^(All الناس|المشترين|البايعين)/).filter({ visible: true }).first().click();
+    await page.getByText(/^(All People|Buyers|Sellers)/).filter({ visible: true }).first().click();
     await page.getByText(name, { exact: true }).filter({ visible: true }).last().click();
     await page.waitForURL(/viewId=/);
     await page.reload(); // the board is read from the server, not the client cache
@@ -190,7 +190,7 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'leads-buyers-board',
       async run({ page }) {
         sampleBefore = await sampleMatches();
-        await openPeopleView(page, 'المشترين');
+        await openPeopleView(page, 'Buyers');
         // The board shows only buyers through its hidden no-stage column, not a filter chip that Twenty would
         // draw in English ("مرحلة المشتري: NotEmpty").
         if (await page.getByText(/NotEmpty/).filter({ visible: true }).count()) throw new Error("the buyers' board shows a NotEmpty filter chip");
@@ -231,15 +231,15 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'leads-stage-move',
       async run({ page }) {
         await page.goto(`${FRONT}/object/person/${ids.buyer}`);
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
-        await chooseOnRecord(page, 'buyerStage', 'مؤهل');
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
+        await chooseOnRecord(page, 'buyerStage', 'Qualified');
         await untilSaved('people', ids.buyer, 'buyerStage', { buyerStage: 'QUALIFIED' });
         await page.reload();
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
         const shown = await recordField(page, 'buyerStage').innerText();
-        if (!shown.includes('مؤهل')) throw new Error(`the buyer's page shows stage "${shown}" after a reload, expected مؤهل`);
-        await openPeopleView(page, 'المشترين');
-        await expectColumn(page, probe.buyer, 'مؤهل', BUYER_STAGES);
+        if (!shown.includes('Qualified')) throw new Error(`the buyer's page shows stage "${shown}" after a reload, expected Qualified`);
+        await openPeopleView(page, 'Buyers');
+        await expectColumn(page, probe.buyer, 'Qualified', BUYER_STAGES);
         if ((await personId(buyer.first, buyer.last)).buyerStage !== 'QUALIFIED') throw new Error('the server does not hold QUALIFIED');
         await shot(page, 'leads-stage-move');
       },
@@ -250,12 +250,12 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         ids.seller = (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(seller.first)}, lastName: ${JSON.stringify(seller.last)} },
           sellerStage: CALL, leadSource: SIGN }) { id } }`)).createPerson.id;
-        await openPeopleView(page, 'البايعين');
-        await expectColumn(page, probe.seller, 'اتكلمنا', ['اتواصل', 'مؤهل', 'اتكلمنا', 'التصوير محجوز', 'اتعرض', 'ضاع']);
+        await openPeopleView(page, 'Sellers');
+        await expectColumn(page, probe.seller, 'Spoke', ['Contacted', 'Qualified', 'Spoke', 'Photo shoot booked', 'Listed', 'Lost']);
         await expectNoText(page, [probe.buyer], "the sellers' board");
         await shot(page, 'leads-sellers-board');
-        await openPeopleView(page, 'المشترين');
-        await expectColumn(page, probe.buyer, 'مؤهل', BUYER_STAGES);
+        await openPeopleView(page, 'Buyers');
+        await expectColumn(page, probe.buyer, 'Qualified', BUYER_STAGES);
         await expectNoText(page, [probe.seller], "the buyers' board");
       },
     },
@@ -264,10 +264,10 @@ export const leadsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // so the Wish page lists the area by name.
       name: 'wish-with-areas',
       async run({ page }) {
-        await page.getByText('الطلبات', { exact: true }).first().click();
+        await page.getByText('Requests', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/wishes/);
-        await newRecord(page, () => page.getByRole('button', { name: 'Create new طلب' }).click());
-        await page.getByPlaceholder('الطلب').waitFor();
+        await newRecord(page, () => page.getByRole('button', { name: 'Create new Request' }).click());
+        await page.getByPlaceholder('Request').waitFor();
         await page.keyboard.type(probe.wish);
         await page.keyboard.press('Enter');
         await expectText(page, probe.wish, 'the new wish in its side panel');

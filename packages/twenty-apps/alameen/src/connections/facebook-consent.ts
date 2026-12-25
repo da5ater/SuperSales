@@ -10,7 +10,7 @@ type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn' | 'createMany' | 'up
 type Row = { id: string; sealedConsent: string };
 type Page = { id: string; name: string };
 type Pending = { expires: number } & (
-  | { step: 'waiting' }
+  | { step: 'waiting'; locale?: string }
   | { step: 'returned'; code: string }
   | { step: 'select'; token: string; page: Page }
 );
@@ -75,9 +75,10 @@ export const facebookReturn = async (api: Api, env: Env, query: Record<string, u
   const { code, error } = query;
   if (error !== undefined || typeof code !== 'string' || !code || code.length > 4096) {
     await consent.advance();
-    return;
+  } else {
+    await consent.advance({ step: 'returned', code, expires: consent.pending.expires });
   }
-  await consent.advance({ step: 'returned', code, expires: consent.pending.expires });
+  return consent.pending.locale;
 };
 
 const exchange = async (env: Env, code: string, pageId: string): Promise<{ token: string; page: Page } | { message: string } | undefined> => {
@@ -122,7 +123,7 @@ export const facebookAction = async (api: Api, env: Env, body: Record<string, un
       return { message: 'إعدادات فيسبوك اتغيّرت. اضغط «اتأكد تاني» قبل تسجيل الدخول.' };
     }
     const challenge = seal(env, 'state', id);
-    const sealedConsent = seal(env, challenge, JSON.stringify({ step: 'waiting', expires: Date.now() + 600000 }));
+    const sealedConsent = seal(env, challenge, JSON.stringify({ step: 'waiting', locale: body.locale === 'en' ? 'en' : 'ar-SA', expires: Date.now() + 600000 }));
     const previous = await read(api, id);
     if (previous) {
       if (!await replace(api, previous, sealedConsent)) return restart;

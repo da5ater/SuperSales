@@ -34,7 +34,7 @@ export const feeSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const view = (await metadata(OURS, '{ getViews { id name } }')).getViews.find((v) => v.name === NO_FEE_VIEW);
     if (!view) throw new Error(`no view named ${NO_FEE_VIEW}: is the app installed?`);
     await page.goto(`${FRONT}/objects/viewings?viewId=${view.id}`);
-    await page.getByText(NO_FEE_VIEW, { exact: true }).first().waitFor();
+    await page.getByText('Viewings without commission', { exact: true }).first().waitFor();
   };
 
   // Soft-deletes the probes (Twenty's own delete) and their events; safe to run twice or with nothing made, so a
@@ -63,7 +63,7 @@ export const feeSteps = ({ FRONT, SERVER, DEV, shot }) => {
           startsAt: "${new Date(run + DAY).toISOString()}", status: BOOKED, mode: IN_PERSON }) { id } }`));
         await openToday(page);
         await expectDecision(page, noFeeKey(ids.viewing), 'the booked viewing with no fee on اليوم');
-        await expectText(page, 'من غير عمولة', 'the decision chip من غير عمولة');
+        await expectText(page, 'No commission agreed', 'the decision chip for a missing commission agreement');
         await shot(page, 'fee-missing-today');
         await openNoFeeView(page);
         await expectText(page, probe.viewing, `the viewing in ${NO_FEE_VIEW}`);

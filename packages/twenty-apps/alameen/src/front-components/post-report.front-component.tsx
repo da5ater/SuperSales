@@ -76,7 +76,7 @@ const PostReportWidget = () => {
               </div>
             );
           })}
-          {loaded.hidden > 0 ? <span style={styles.muted}>{t(`و ${loaded.hidden} بوست تاني أقل`, loaded.hidden === 1 ? 'And 1 more post' : `And ${loaded.hidden} more posts`)}</span> : null}
+          {loaded.hidden > 0 ? <span style={styles.muted}>{t('و ' + loaded.hidden + ' بوست تاني أقل', loaded.hidden === 1 ? 'And 1 more post' : 'And ' + loaded.hidden + ' more posts')}</span> : null}
           <div style={{ ...styles.row, fontWeight: 600 }} data-testid="post-report-total">
             <span>{t('الكل', 'Total')}</span>
             <Numbers row={loaded.total} />

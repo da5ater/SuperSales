@@ -272,7 +272,7 @@ export const groupPostsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (counted.listingsSeen !== 3) throw new Error(`the office counts ${counted.listingsSeen} posts, expected 3 (two broker posts and the request)`);
 
           await page.goto(`${FRONT}/object/company/${office}`);
-          await page.getByText('بوستاته في الجروبات').first().waitFor({ timeout: 20_000 });
+          await page.getByText('Group posts').first().waitFor({ timeout: 20_000 });
           // A request's row shows its wish line, not the post's text.
           await page.getByText(/شقة في شارع الجيش/).first().waitFor({ timeout: 20_000 });
           await shot(page, 'group-broker-office');

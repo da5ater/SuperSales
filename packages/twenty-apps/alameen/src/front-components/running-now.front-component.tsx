@@ -1,4 +1,5 @@
-import { elapsed, reportText } from 'src/front-components/report-language';
+import { elapsed } from 'src/front-components/job-language';
+import { reportText } from 'src/front-components/report-language';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
@@ -153,7 +154,7 @@ const RunningNow = () => {
             {state === 'dead' ? <span style={styles.alert}>{t('مش بيرد', 'Unresponsive')}</span> : null}
             {state === 'failed' ? <span style={styles.alert}>{t('وقع', 'Failed')}{run.error ? <>: <bdi>{reportText(run.error, en)}</bdi></> : null}</span> : null}
             {state === 'stopped' ? <span style={styles.muted}>{t('اتوقف', 'Stopped')}{stoppedBy ? <> {t('بطلب', 'at the request of')} <bdi>{stoppedBy}</bdi></> : null}</span> : null}
-            {run.status === 'RUNNING' ? <span style={styles.muted}>{t(`آخر نبضة من ${age}`, `Last heartbeat ${age} ago`)}</span> : null}
+            {run.status === 'RUNNING' ? <span style={styles.muted}>{t('آخر نبضة من ' + age, 'Last heartbeat ' + age + ' ago')}</span> : null}
             <span style={styles.muted}>{t('بدأ', 'Started')} <bdi>{clock(run.startedAt)}</bdi></span>
             {state === 'stopping' ? (
               <span style={styles.muted} data-testid={`running-stopping-${run.id}`}>

@@ -167,11 +167,17 @@ describe('alameen manifest', () => {
       }
     };
     for (const [key, entries] of Object.entries(manifest)) {
-      if (Array.isArray(entries) && ['objects', 'fields', 'views', 'navigationMenuItems', 'pageLayouts', 'pageLayoutTabs', 'commandMenuItems', 'frontComponents'].includes(key)) {
+      if (Array.isArray(entries) && ['objects', 'fields', 'views', 'navigationMenuItems', 'pageLayouts', 'pageLayoutTabs', 'commandMenuItems', 'frontComponents', 'roles'].includes(key)) {
         for (const entry of entries) check(entry);
       }
     }
     expect(missing).toEqual([]);
+
+    const field = manifest.objects.flatMap((object) => object.fields).find(({ label }) => ARABIC.test(label));
+    if (!field) throw new Error('No packaged Arabic field');
+    delete catalog[field.universalIdentifier][field.label];
+    check(field);
+    expect(missing).toContain(`${field.universalIdentifier} label: ${field.label}`);
   });
 
   it('labels everything a user sees in Arabic', () => {

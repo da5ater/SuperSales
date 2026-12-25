@@ -55,8 +55,7 @@ const ALLOWED_CONSOLE_ERRORS = [
   },
 ];
 
-// Twenty's Person object as the alameen app relabels it (make-it-ours): menu الناس, record شخص.
-const PEOPLE = { menu: 'الناس', create: 'Create new شخص', delete: 'Delete شخص' };
+const PEOPLE = { menu: 'People', create: 'Create new Person', delete: 'Delete Person' };
 
 const runId = new Date().toISOString().replace(/[:.]/g, '-');
 const ART = join(DEV, '.run/verify', runId);

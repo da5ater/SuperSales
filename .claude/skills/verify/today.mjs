@@ -15,11 +15,11 @@ export const toBookKey = (personId) => `crm.viewing.toBook.${personId}`;
 export const decisionRow = (page, key) => page.locator(`[data-testid="decision-${key}"]`);
 
 // The queue has answered: a row's button, or the empty line. Until then the widget says it is loading.
-export const queueLoaded = (page) => page.getByText(/^(مفيش قرارات دلوقتي|تخطي)$/).first().waitFor({ state: 'visible', timeout: 30000 });
+export const queueLoaded = (page) => page.getByText(/^(No decisions right now|Skip)$/).first().waitFor({ state: 'visible', timeout: 30000 });
 
 // Opens اليوم from the menu and reloads, so what shows is what the server answers now, never the client's copy.
 export const openToday = async (page) => {
-  await page.getByText('اليوم', { exact: true }).first().click();
+  await page.getByText('Today', { exact: true }).first().click();
   await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
   await page.reload();
   await queueLoaded(page);
@@ -45,6 +45,6 @@ export const expectNoDecisionText = async (page, texts, where) => {
 };
 
 export const agentWork = async (page) => {
-  await page.getByText('شغل المساعد', { exact: true }).filter({ visible: true }).first().click();
-  await page.getByText('مكالمات النهارده', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
+  await page.getByText('Assistant activity', { exact: true }).filter({ visible: true }).first().click();
+  await page.getByText('Today’s calls', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
 };

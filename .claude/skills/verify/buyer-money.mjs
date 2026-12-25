@@ -64,7 +64,6 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
 
   const recordField = (page, name) => page.locator(`[id^="fields-"][id$="-${name}"]`).filter({ visible: true }).first();
-  // In Arabic RTL a field's value sits at the right end of its box, so click near the box's start.
   const chooseOnRecord = async (page, name, option) => {
     const field = recordField(page, name);
     await field.scrollIntoViewIfNeeded();
@@ -77,7 +76,7 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const openLeadTab = async (page, id, shows) => {
     await page.goto(`${FRONT}/object/person/${id}`);
-    await openTab(page, 'العميل', { shows: page.getByText(shows, { exact: true }).filter({ visible: true }).first() });
+    await openTab(page, 'Client', { shows: page.getByText(shows, { exact: true }).filter({ visible: true }).first() });
   };
   const expectText = async (page, text, what) => {
     try { await page.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 20000 }); }
@@ -112,44 +111,44 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
           buyerStage: QUALIFIED }) { id } }`)).createPerson.id;
         ids.seller = (await gql(`mutation { createPerson(data: { name: { firstName: ${JSON.stringify(seller.first)}, lastName: ${JSON.stringify(seller.last)} },
           sellerStage: QUALIFIED }) { id } }`)).createPerson.id;
-        await openLeadTab(page, ids.buyer, 'الفلوس');
-        await chooseOnRecord(page, 'moneyReadiness', 'لازم يبيع الأول');
+        await openLeadTab(page, ids.buyer, 'Money');
+        await chooseOnRecord(page, 'moneyReadiness', 'Must sell first');
         await untilSaved('people', ids.buyer, 'moneyReadiness', { moneyReadiness: 'MUST_SELL_FIRST' });
         await untilSaved('people', ids.buyer, 'sellFirstLeadId', { sellFirstLeadId: null });
-        const pickSeller = page.locator('button').filter({ hasText: 'اختار البائع' });
+        const pickSeller = page.locator('button').filter({ hasText: 'Choose seller' });
         await pickSeller.scrollIntoViewIfNeeded();
         if (!await pickSeller.evaluate((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.tabIndex >= 0))
           throw new Error('the empty sale has no visible, keyboard-accessible seller button');
         await shot(page, 'buyer-money-empty-sale');
         const context = page.getByTestId('buyer-context');
         const sale = context.getByTestId('buyer-sale');
-        await openLeadTab(page, ids.buyer, 'الفلوس');
-        await sale.getByText('سجّل متابعة النهارده', { exact: true }).click();
-        await context.getByText(/المتابعة الجاية ·/).waitFor({ state: 'visible' });
+        await openLeadTab(page, ids.buyer, 'Money');
+        await sale.getByText('Schedule a follow-up today', { exact: true }).click();
+        await context.getByText(/Next follow-up ·/).waitFor({ state: 'visible' });
         const appointment = (await gql(`{ people(filter: { id: { eq: "${ids.buyer}" } }) { edges { node { followUpAt } } } }`)).people.edges[0].node.followUpAt;
         if (!appointment) throw new Error('the buyer has no saved follow-up');
-        await openLeadTab(page, ids.buyer, 'الفلوس');
-        await sale.getByText(/البائع مش معروف/).waitFor({ state: 'visible' });
-        if (await sale.getByText('سجّل متابعة النهارده').count()) throw new Error('a second appointment was offered');
+        await openLeadTab(page, ids.buyer, 'Money');
+        await sale.getByText(/Seller unknown/).waitFor({ state: 'visible' });
+        if (await sale.getByText('Schedule a follow-up today').count()) throw new Error('a second appointment was offered');
         await shot(page, 'buyer-money-follow-up');
         await pickSeller.press('Enter');
         const sellerPicker = page.locator('[role="listbox"][id^="record-field-card-relation-picker:"][id*="-sellFirstLead:"][id$="-options"]');
         await sellerPicker.locator('input').fill(String(run));
         await sellerPicker.getByText(probe.seller, { exact: true }).click();
         await untilSaved('people', ids.buyer, 'sellFirstLeadId', { sellFirstLeadId: ids.seller });
-        await chooseOnRecord(page, 'viewingMode', 'فيديوهات بس');
+        await chooseOnRecord(page, 'viewingMode', 'Videos only');
         await untilSaved('people', ids.buyer, 'viewingMode', { viewingMode: 'VIDEOS_ONLY' });
         await gql(`mutation { updatePerson(id: "${ids.buyer}", data: {
           downPaymentAffordable: ${egp(150_000)}, installmentYearsNeeded: 5 }) { id } }`);
 
-        await openLeadTab(page, ids.buyer, 'الفلوس');
-        for (const [name, shown] of [['moneyReadiness', 'لازم يبيع الأول'], ['viewingMode', 'فيديوهات بس'], ['installmentYearsNeeded', '5']]) {
+        await openLeadTab(page, ids.buyer, 'Money');
+        for (const [name, shown] of [['moneyReadiness', 'Must sell first'], ['viewingMode', 'Videos only'], ['installmentYearsNeeded', '5']]) {
           const text = await recordField(page, name).innerText();
           if (!text.includes(shown)) throw new Error(`the buyer's ${name} shows "${text}" after a reload, expected ${shown}`);
         }
         const down = await recordField(page, 'downPaymentAffordable').innerText();
         if (!/150/.test(down)) throw new Error(`the buyer's down payment shows "${down}", expected 150,000`);
-        await expectText(page, 'البيعة اللي مستنيها', "the البيعة اللي مستنيها card on the buyer's العميل tab");
+        await expectText(page, 'Pending sale', "the Pending sale card on the buyer's Client tab");
         await expectText(page, probe.seller, "the seller lead on the buyer's العميل tab");
         await page.getByText(probe.seller).filter({ visible: true }).first().scrollIntoViewIfNeeded();
         await shot(page, 'buyer-money-buyer-tab');
@@ -157,8 +156,8 @@ export const buyerMoneySteps = ({ FRONT, SERVER, DEV, shot }) => {
         await untilSaved('people', ids.buyer, 'followUpAt', { followUpAt: appointment });
         await sale.getByText(probe.seller, { exact: true }).click();
         await page.waitForURL((url) => url.pathname.endsWith(`/object/person/${ids.seller}`));
-        await openTab(page, 'العميل', { shows: page.getByText('مشترين مستنيين بيعته', { exact: true }).first() });
-        await expectText(page, 'مشترين مستنيين بيعته', "the مشترين مستنيين بيعته card on the seller's العميل tab");
+        await openTab(page, 'Client', { shows: page.getByText('Buyers waiting for this sale', { exact: true }).first() });
+        await expectText(page, 'Buyers waiting for this sale', "the waiting buyers card on the seller's Client tab");
         await expectText(page, probe.buyer, "the waiting buyer on the seller's العميل tab");
         await page.getByText(probe.buyer).filter({ visible: true }).first().scrollIntoViewIfNeeded();
         await shot(page, 'buyer-money-seller-tab');

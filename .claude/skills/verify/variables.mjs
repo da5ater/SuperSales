@@ -48,12 +48,12 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
   // Add New on a record page's المتغيرات tab: the row is made for this record, the note typed into its title,
   // then the variable picked on its المتغير card in the side panel.
   const addVariable = async (page, note) => {
-    await openTab(page, 'المتغيرات');
+    await openTab(page, 'Variables');
     const add = page.getByText('Add New', { exact: true }).filter({ visible: true }).last();
     await add.waitFor();
     const box = await add.boundingBox();
     await page.mouse.click(box.x + 10, box.y + box.height / 2);
-    await page.getByPlaceholder('ملاحظة').waitFor();
+    await page.getByPlaceholder('Note').waitFor();
     await page.keyboard.type(note);
     await page.keyboard.press('Enter');
     await expectText(page, note, 'the new row in its side panel');
@@ -103,19 +103,19 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'variables-create',
       async run({ page }) {
         await page.goto(FRONT);
-        await page.getByText('المتغيرات', { exact: true }).first().click();
+        await page.getByText('Variables', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/variables/);
-        await newRecord(page, () => page.getByRole('button', { name: 'Create new متغير' }).click());
-        await page.getByPlaceholder('المتغير').waitFor();
+        await newRecord(page, () => page.getByRole('button', { name: 'Create new Variable' }).click());
+        await page.getByPlaceholder('Variable').waitFor();
         await page.keyboard.type(probe.variable);
         await page.keyboard.press('Enter');
         await expectText(page, probe.variable, 'the new variable in its side panel');
         ({ id: ids.variable } = await untilSaved('variables', `{ name: { eq: ${JSON.stringify(probe.variable)} } }`, 'id', {}));
-        await choose(page, 'status', 'بنجربه');
+        await choose(page, 'status', 'Testing');
         await page.getByRole('button', { name: 'Close side panel' }).click();
         await untilSaved('variables', ids.variable, 'status', { status: 'TESTING' });
-        await openRecord(page, 'variable', ids.variable, 'نثبته لو');
-        await expectText(page, 'بنجربه', 'the variable page reads بنجربه after a reload');
+        await openRecord(page, 'variable', ids.variable, 'Adopt if');
+        await expectText(page, 'Testing', 'the variable page reads Testing after a reload');
         await shot(page, 'variables-create');
       },
     },
@@ -124,11 +124,11 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'variables-on-deal',
       async run({ page }) {
         ({ createDeal: { id: ids.deal } } = await gql(`mutation { createDeal(data: { name: ${JSON.stringify(probe.deal)} }) { id } }`));
-        await openRecord(page, 'deal', ids.deal, 'جانب المشتري');
+        await openRecord(page, 'deal', ids.deal, 'Buyer side');
         await addVariable(page, probe.dealNote);
         await expectRow('dealVariables', 'deal', ids.deal, probe.dealNote);
-        await openRecord(page, 'deal', ids.deal, 'جانب المشتري');
-        await openTab(page, 'المتغيرات');
+        await openRecord(page, 'deal', ids.deal, 'Buyer side');
+        await openTab(page, 'Variables');
         await expectText(page, probe.variable, "the deal's المتغيرات tab lists the variable after a reload");
         await expectCount(page, 1, "the deal's المتغيرات tab");
         await shot(page, 'variables-on-deal');
@@ -138,11 +138,11 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'variables-on-call',
       async run({ page }) {
         ({ createCall: { id: ids.call } } = await gql(`mutation { createCall(data: { name: ${JSON.stringify(probe.call)} }) { id } }`));
-        await openRecord(page, 'call', ids.call, 'وقت المكالمة');
+        await openRecord(page, 'call', ids.call, 'Call time');
         await addVariable(page, probe.callNote);
         await expectRow('callVariables', 'call', ids.call, probe.callNote);
-        await openRecord(page, 'call', ids.call, 'وقت المكالمة');
-        await openTab(page, 'المتغيرات');
+        await openRecord(page, 'call', ids.call, 'Call time');
+        await openTab(page, 'Variables');
         await expectText(page, probe.variable, "the call's المتغيرات tab lists the variable after a reload");
         await shot(page, 'variables-on-call');
       },
@@ -158,12 +158,12 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (dealVariables.totalCount !== 2 || callVariables.totalCount !== 1) {
           throw new Error(`the API counts ${dealVariables.totalCount} deals and ${callVariables.totalCount} calls for the variable, expected 2 and 1`);
         }
-        await openRecord(page, 'variable', ids.variable, 'نثبته لو');
-        await openTab(page, 'الصفقات');
+        await openRecord(page, 'variable', ids.variable, 'Adopt if');
+        await openTab(page, 'Deals');
         await expectText(page, probe.otherDeal, 'the variable page lists the second deal');
         await expectCount(page, 2, 'the variable page, الصفقات');
         await shot(page, 'variables-count');
-        await openTab(page, 'المكالمات');
+        await openTab(page, 'Calls');
         await expectText(page, probe.call, 'the variable page lists the call');
         await expectCount(page, 1, 'the variable page, المكالمات');
       },
@@ -182,8 +182,8 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await gql(`mutation { deleteDeal(id: "${ids.otherDeal}") { id } }`);
         const hidden = await variableRows();
         if (hidden.dealRows !== 1) throw new Error(`after trashing a deal variable-rows wrote ${hidden.dealRows} deal rows, expected 1`);
-        await openRecord(page, 'variable', ids.variable, 'نثبته لو');
-        await openTab(page, 'الصفقات');
+        await openRecord(page, 'variable', ids.variable, 'Adopt if');
+        await openTab(page, 'Deals');
         await expectText(page, probe.deal, 'the variable page still lists the live deal');
         await expectCount(page, 1, 'the variable page with one of its deals in the trash');
         if (await page.getByText(probe.otherDeal, { exact: true }).count()) throw new Error('the variable page lists the trashed deal');
@@ -194,8 +194,8 @@ export const variablesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (shown.dealRows !== 1) throw new Error(`after restoring the deal variable-rows wrote ${shown.dealRows} deal rows, expected 1`);
         const again = await variableRows();
         if (again.dealRows || again.callRows) throw new Error(`a second variable-rows run wrote ${JSON.stringify(again)}; it must write none`);
-        await openRecord(page, 'variable', ids.variable, 'نثبته لو');
-        await openTab(page, 'الصفقات');
+        await openRecord(page, 'variable', ids.variable, 'Adopt if');
+        await openTab(page, 'Deals');
         await expectCount(page, 2, 'the variable page after the deal was restored');
       },
     },

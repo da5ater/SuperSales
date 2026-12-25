@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { OURS, untilServer, workspaceApi } from './api.mjs';
 
-const steps = ({ FRONT, SERVER, DEV, shot }) => {
+export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql } = workspaceApi({ SERVER, DEV });
   const { ours } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
   const preference = async ({ email }) => {
@@ -67,4 +67,4 @@ const steps = ({ FRONT, SERVER, DEV, shot }) => {
   }];
 };
 
-export const group = { name: 'personal-language', order: 151, steps };
+export const group = { name: 'personal-language', order: 151, steps: personalLanguageSteps };

@@ -107,7 +107,7 @@ export const trustSteps = ({ SERVER, DEV, shot }) => {
         await openToday(page);
         await expectDecision(page, probe.key, 'the صورة الزيارة row in القرارات');
         const row = decisionRow(page, probe.key).first();
-        for (const text of ['صورة الزيارة', 'الصورة تمام']) {
+        for (const text of ['Visit photo', 'Approve photo']) {
           if (!(await row.getByText(text, { exact: true }).count())) throw new Error(`the visit row on اليوم has no "${text}"`);
         }
         await shot(page, 'trust-visit-decision');

@@ -9,7 +9,7 @@ import { agentWork, openToday } from './today.mjs';
 const LIVE_MS = 10_000;
 const HOLD_SECONDS = 30;
 const MODULES = ['crm', 'vivia', 'deals', 'posts', 'groups', 'realtor', 'system'];
-const CHIPS = ['سليم', 'متأخر', 'واقع', 'موقوف', 'مش معروف'];
+const CHIPS = ['Healthy', 'Late', 'Failing', 'Paused', 'Unknown'];
 const MATCHING = 'crm.matching';
 
 export const healthSteps = ({ SERVER, DEV, shot }) => {
@@ -51,7 +51,7 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
             const chip = (await page.locator(`[data-testid="health-state-${module}"]`).innerText()).trim();
             if (!CHIPS.includes(chip)) throw new Error(`the ${module} chip reads "${chip}"`);
           }
-          await shows(page.locator('[data-testid="health-module-system"]').getByText('لسه مبتبلغش'), 'the backup line');
+          await shows(page.locator('[data-testid="health-module-system"]').getByText('No reports yet'), 'the backup line');
           await shows(switchButton(page, MATCHING), 'the المطابقة switch');
           await shot(page, 'health-cards');
         },
@@ -64,7 +64,7 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
           await openLive(page);
           const button = switchButton(page, MATCHING);
           const reads = (text) => button.filter({ hasText: text });
-          await shows(reads('شغّال'), 'المطابقة on');
+          await shows(reads('On'), 'المطابقة on');
           const before = await nightlyRow();
           const job = runJob('match-nightly', { holdSeconds: HOLD_SECONDS });
           job.catch(() => {});
@@ -80,7 +80,7 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
           await shows(page.locator('[data-testid="switch-confirm"]'), 'the confirm in the card');
           await shot(page, 'health-confirm');
           await page.locator('[data-testid="switch-confirm"]').click();
-          await shows(reads('موقوف'), 'المطابقة off');
+          await shows(reads('Paused'), 'المطابقة off');
           const answer = await job;
           if (answer?.stopped !== true) throw new Error(`match-nightly answered ${JSON.stringify(answer)}, not { stopped: true }`);
           const after = await nightlyRow();
@@ -89,8 +89,8 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
           if (again?.paused !== MATCHING) throw new Error(`match-nightly with المطابقة off answered ${JSON.stringify(again)}, not { paused: '${MATCHING}' }`);
           await shot(page, 'health-switch-off');
           await button.click();
-          await shows(reads('شغّال'), 'المطابقة back on');
-          await markerKept(page, 'صحة الأقسام');
+          await shows(reads('On'), 'المطابقة back on');
+          await markerKept(page, 'Module health');
         },
       },
       {
@@ -115,7 +115,7 @@ export const healthSteps = ({ SERVER, DEV, shot }) => {
           await switchesOn();
           await openToday(page);
           await agentWork(page);
-          await shows(switchButton(page, MATCHING).filter({ hasText: 'شغّال' }), 'المطابقة on after cleanup', 30000);
+          await shows(switchButton(page, MATCHING).filter({ hasText: 'On' }), 'المطابقة on after cleanup', 30000);
         },
       },
     ],

@@ -7,7 +7,7 @@ import { OURS, workspaceApi } from './api.mjs';
 
 const DAY = 86_400_000;
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
-const VIEW = 'تواصل شهري';
+const VIEW = 'Monthly follow-up';
 
 export const nurtureSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();

@@ -1,7 +1,3 @@
-import type { JobHealth } from 'src/health/health';
-import { successTime } from 'src/health/impact';
-import { ageText } from 'src/running/now';
-
 const messages = new Map<string, string>([
   ['العملاء والعروض', 'Clients and listings'],
   ['المطابقة', 'Matching'],
@@ -355,23 +351,9 @@ const messages = new Map<string, string>([
   ['المفتاح اتقفل، بس مقدرتش أوقف اللي شغال دلوقتي', 'The switch is off, but the current job could not be stopped'],
 ]);
 
-export const elapsed = (seconds: number, en: boolean) => {
-  if (!en) return ageText(seconds);
-  if (seconds < 120) return seconds + ' sec';
-  if (seconds < 7200) return Math.floor(seconds / 60) + ' min';
-  return Math.floor(seconds / 3600) + ' hr';
-};
-
-export const jobLastSuccess = (job: JobHealth, en: boolean, locale: string) => {
-  if (!en) return successTime(job);
-  return job.lastSuccessAt
-    ? 'Last success ' + new Date(job.lastSuccessAt).toLocaleString(locale, { timeZone: 'Africa/Cairo' })
-    : 'No successful run recorded';
-};
-
 const latinDigits = (value: string) => value.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660));
 
-const displayDate = (value: string) => latinDigits(value).replace(/\u200f/g, '').replace('،', ',').replace(/ ص$/, ' AM').replace(/ م$/, ' PM');
+const displayDate = (value: string) => latinDigits(value).replace(/\u200f/g, '').replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/, '$2/$1/$3').replace('،', ',').replace(/ ص$/, ' AM').replace(/ م$/, ' PM');
 
 const formats: [RegExp, string][] = [
   [/^(-?[\d,]+) ج$/, '$1 EGP'],
@@ -447,7 +429,7 @@ const decisionPart = (part: string) => {
   const field = /^(الوارد|آخر سؤال وارد|أول رد مؤكد|محاولة بدون رد|رقم غلط|مسؤول المتابعة|الحجز|المتابعة الجاية|بوست|طلب في|الوكيل كان هيبعت (?:رسالة|تعليق) على طلب في) (.*)$/s.exec(part);
   if (field) {
     const [, key, value] = field;
-    const detail = key !== 'مسؤول المتابعة' && /^\u2068[٠-٩]{1,2}\u200f?\//.test(value)
+    const detail = ['الوارد', 'آخر سؤال وارد', 'أول رد مؤكد', 'محاولة بدون رد', 'رقم غلط', 'الحجز', 'المتابعة الجاية'].includes(key) && /^\u2068[٠-٩]{1,2}\u200f?\//.test(value)
       ? '\u2068' + displayDate(value.slice(1, -1)) + '\u2069'
       : messages.get(value) ?? value;
     return english(key) + ' ' + detail;

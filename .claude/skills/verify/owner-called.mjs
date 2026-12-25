@@ -62,7 +62,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         await page.goto(`${FRONT}/objects/listings`);
         await page.getByText(/\(عينة\)/).first().waitFor({ timeout: 30000 });
-        await openCommand(page, 'مين بيتصل؟');
+        await openCommand(page, 'Who’s calling?');
         const input = page.getByTestId('caller-query');
         await input.fill('٠١٠٩٩٩٩٠٠١٤');
         await page.locator('[data-testid="caller-search"]:enabled').waitFor();
@@ -73,19 +73,19 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const panel = page.getByTestId('caller-panel');
         const match = panel.getByTestId('caller-match').filter({ hasText: 'هالة' });
         await match.waitFor();
-        await checkDirection(panel, 'rtl');
+        await checkDirection(panel, 'ltr');
         await checkDirection(input, 'ltr');
         await checkDirection(match.locator('bdi').filter({ hasText: '0014' }), 'ltr');
         await match.click();
         const confirm = page.getByTestId('caller-confirm');
         await confirm.waitFor();
         if (page.url().includes(buyer)) throw new Error('Opened the buyer before confirmation');
-        await checkDirection(panel, 'rtl');
+        await checkDirection(panel, 'ltr');
         await checkDirection(panel.locator('bdi').filter({ hasText: '0014' }), 'ltr');
         await shot(page, 'caller-confirm');
-        await panel.getByRole('button', { name: 'إضافة رقم تاني لنفس الشخص', exact: true }).click();
+        await panel.getByRole('button', { name: 'Add another number for this person', exact: true }).click();
         await checkDirection(panel.getByTestId('caller-value'), 'ltr');
-        await panel.getByRole('button', { name: 'إلغاء', exact: true }).click();
+        await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
         await confirm.press('Enter');
         await page.waitForURL((url) => url.pathname === `/object/person/${buyer}`);
         await page.getByText(/هالة.*عينة/).first().waitFor();
@@ -106,7 +106,7 @@ export const ownerCalledSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/objects/listings`);
         // Ctrl K before the page has drawn opens nothing: wait for the table's rows (the sample's names).
         await page.getByText(/\(عينة\)/).first().waitFor({ timeout: 30000 });
-        await openCommand(page, 'مالك كلمنا');
+        await openCommand(page, 'Owner called');
         const field = (name) => page.getByTestId(`owner-called-${name}`);
         await field('ownerName').waitFor({ timeout: 20000 });
         // The area choices arrive from the route after the form draws; a person picks one once they show.

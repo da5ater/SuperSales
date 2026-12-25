@@ -1,4 +1,5 @@
-import { jobLastSuccess, reportText } from 'src/front-components/report-language';
+import { jobLastSuccess } from 'src/front-components/job-language';
+import { reportText } from 'src/front-components/report-language';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 

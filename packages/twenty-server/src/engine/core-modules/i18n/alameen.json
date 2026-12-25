@@ -449,6 +449,9 @@
     "مشاهدة عرض": "Listing view",
     "مين فتح العرض وامتى": "Who opened a listing and when"
   },
+  "17693874-0287-56b9-bf23-43206889d4e6": {
+    "حاسبة أسعار المناطق": "Area price calculator"
+  },
   "17945164-02e4-5e34-8aff-d2b35409f435": {
     "اتنشر": "Published",
     "البوست مسودة ولا اتنشر. مثال: مسودة": "Publication status of this post",
@@ -1087,6 +1090,10 @@
   "326ca17e-275a-5b3b-9891-777d617b9ef4": {
     "الصفقة": "Deal"
   },
+  "326da08c-cb7e-583c-aefe-2ee139ce776c": {
+    "وسيط من برّه": "Outside agent",
+    "يشوف العروض والعقارات والمناطق بس، من غير المالك ورقمه وأقل سعر والعمولة والعربون": "Can see listings, properties and areas only. Owner details, minimum prices, commissions and deposits are hidden."
+  },
   "32884e01-a714-54c9-86e2-451a2760ee92": {
     "كل متغيرات المكالمات": "All call variables"
   },
@@ -1123,6 +1130,10 @@
   "34bbe5f2-8668-5a56-95f4-af4ab4b6ca38": {
     "صفحة اللي كتب البوست على فيسبوك. مثال: facebook.com/profile.php?id=100012345": "Facebook profile of the author",
     "صفحة اللي نزله": "Author profile"
+  },
+  "34ef5b66-9264-5524-9939-84a79b0d4d7e": {
+    "شريك": "Partner",
+    "كل شغل العروض والمشترين، والصفقات ونصيبه منها، من غير الإعدادات": "Can manage listings, buyers and deals and view their share, without settings access."
   },
   "355bfc77-c5b6-5ad4-8671-bebd0dc4fdc7": {
     "سبب فشل الفرز": "Classification failure",
@@ -1649,6 +1660,10 @@
   },
   "4eac6a81-7090-5016-8b89-c0c95aaadc76": {
     "الملاحظات": "Notes"
+  },
+  "4ee9774e-f34b-500d-ae04-2547bd6da51f": {
+    "صلاحيات وظائف تطبيق عقارات الأمين": "Permissions for Al-Amin Real Estate app functions",
+    "عقارات الأمين": "Al-Amin Real Estate"
   },
   "4ef36d5c-af5c-5431-a43b-f9b093b64197": {
     "المنطقة": "Area"
@@ -3359,6 +3374,10 @@
   },
   "9d5b0938-bd34-5add-b604-f19e31dbb632": {
     "الترشيحات tied to the Proposal": "Related proposals"
+  },
+  "9d69fbe5-f006-58d8-b251-4afc4c38fda2": {
+    "العروض والمشترين والمعاينات والمكالمات، من غير الصفقات وأقل سعر وفلوس المالك": "Can work with listings, buyers, viewings and calls. Deals, minimum prices and owner finances are hidden.",
+    "مندوب": "Salesperson"
   },
   "9d816b8c-fdfa-54a4-8759-2325896c9de3": {
     "العقار في السوق عامل إزاي. مثال: معروض للبيع": "Current market status",

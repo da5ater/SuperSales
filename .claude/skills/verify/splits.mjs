@@ -102,7 +102,7 @@ export const splitsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         await page.goto(`${FRONT}/object/listing/${ids.listing}`);
         await page.reload();
-        await openTab(page, 'المشاركات', { shows: page.getByText(named).filter({ visible: true }).first() });
+        await openTab(page, 'Shares', { shows: page.getByText(named).filter({ visible: true }).first() });
         await expectText(page, 'اتفقنا في التليفون', 'the newer share\'s note on the listing\'s المشاركات tab');
         await expectText(page, '40', 'the newer share\'s 40% on the المشاركات tab');
         await shot(page, 'splits-share-listing');
@@ -140,7 +140,7 @@ export const splitsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         await page.goto(`${FRONT}/object/person/${ids.realtor}`);
         await page.reload();
-        await openTab(page, 'العميل', { shows: page.getByText('بيانات العميل').filter({ visible: true }).first() });
+        await openTab(page, 'Client', { shows: page.getByText('Client details').filter({ visible: true }).first() });
         await expectField(page, 'realtorSharePercent', '30');
       },
     },
@@ -166,7 +166,7 @@ export const splitsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await dealMoney();
         await expectDeal({ partnerPaid: 5_000, partnerOwed: 0 }, 'paying the rest');
         await page.reload();
-        await expectText(page, OWED_VIEW, 'the owed view after paying the rest');
+        await expectText(page, 'Outstanding partner payments', 'the owed view after paying the rest');
         await page.waitForTimeout(1000);
         if (await page.getByText(probe.deal, { exact: true }).filter({ visible: true }).count()) throw new Error('the owed view still lists the deal after the partner was paid in full');
       },

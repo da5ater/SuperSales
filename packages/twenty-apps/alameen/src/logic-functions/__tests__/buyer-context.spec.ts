@@ -12,6 +12,7 @@ import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.log
 const buyer = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 vi.mock('twenty-sdk/front-component', () => ({
   useSelectedRecordIds: () => [buyer],
+  useFrontComponentExecutionContext: (select: (context: { locale: string }) => string) => select({ locale: data.locale }),
 }));
 
 const name = { firstName: 'هالة', lastName: 'عينة' };
@@ -22,6 +23,7 @@ const wish = {
   wishAreas: { edges: ['center', 'army'].map((areaId) => ({ node: { areaId } })) },
 };
 const data = vi.hoisted(() => ({
+  locale: 'ar-SA',
   rows: {} as Record<string, unknown[]>,
   gql: vi.fn(),
   writable: true,
@@ -81,6 +83,7 @@ describe('customer tab', () => {
   });
 
   beforeEach(() => {
+    data.locale = 'ar-SA';
     data.gql.mockReset();
     data.writable = true;
     data.reads = [];
@@ -107,6 +110,17 @@ describe('customer tab', () => {
         { id: 'p2', listing: { id: 'house', name: 'بيت' }, outcome: 'NOT_INTERESTED', proposedAt: now },
       ],
     };
+  });
+
+  it('renders English controls without translating buyer, area or listing names', async () => {
+    data.locale = 'en';
+    const { html } = await view();
+    expect(html).toContain('What is the buyer looking for?');
+    expect(html).toContain('هالة');
+    expect(html).toContain('وسط البلد');
+    expect(html).toContain('شقة المكتب');
+    expect(html).not.toContain('بيدوّر على إيه؟');
+    expect(renderToStaticMarkup(createElement(panel.config.component))).toContain('direction:ltr');
   });
 
   it('keeps a buyer’s distinct requests separate and uses the actual offer even while the match is NEW', async () => {

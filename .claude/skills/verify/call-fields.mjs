@@ -16,7 +16,6 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const gql = (query) => graphql(OURS, query);
 
   const recordField = (page, name) => page.locator(`[id^="fields-"][id$="-${name}"]`).filter({ visible: true }).first();
-  // In Arabic RTL a field's value sits at the right end of its box, so click near the box's start.
   const clickRecordField = async (page, name) => {
     const field = recordField(page, name);
     await field.waitFor();
@@ -81,17 +80,17 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (JSON.stringify(fresh) !== JSON.stringify(empty)) throw new Error(`a new call starts with ${JSON.stringify(fresh)}, expected ${JSON.stringify(empty)}`);
 
         await page.goto(`${FRONT}/object/call/${ids.call}`);
-        await chooseOnRecord(page, 'branch', 'مشتري');
-        await chooseOnRecord(page, 'leadSource', 'إعلان');
-        await chooseOnRecord(page, 'commitment', '٨');
-        await chooseOnRecord(page, 'recordingConsent', 'وافق');
+        await chooseOnRecord(page, 'branch', 'Buyer');
+        await chooseOnRecord(page, 'leadSource', 'Ad');
+        await chooseOnRecord(page, 'commitment', '8');
+        await chooseOnRecord(page, 'recordingConsent', 'Agreed');
         await typeOnRecord(page, 'durationMinutes', '12');
         await clickRecordField(page, 'magicStatementHeard');
         await untilSaved('calls', ids.call, CALL_FIELDS,
           { branch: 'BUYER', leadSource: 'AD', durationMinutes: 12, commitment: 'SCORE_8', magicStatementHeard: true, recordingConsent: 'YES' });
 
         await page.reload();
-        for (const [name, shown] of [['branch', 'مشتري'], ['leadSource', 'إعلان'], ['commitment', '٨'], ['recordingConsent', 'وافق'], ['durationMinutes', '12']]) {
+        for (const [name, shown] of [['branch', 'Buyer'], ['leadSource', 'Ad'], ['commitment', '8'], ['recordingConsent', 'Agreed'], ['durationMinutes', '12']]) {
           await recordField(page, name).waitFor();
           await expectRecordField(page, name, shown);
         }
@@ -102,7 +101,7 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const row = page.locator(`[data-selectable-id="${ids.call}"]`).first();
         try { await row.waitFor({ timeout: 15000 }); }
         catch { throw new Error('the probe call is not on كل المكالمات'); }
-        for (const shown of ['مشتري', 'إعلان', '٨', 'وافق']) {
+        for (const shown of ['Buyer', 'Ad', '8', 'Agreed']) {
           try { await row.getByText(shown, { exact: true }).first().waitFor({ timeout: 10000 }); }
           catch { throw new Error(`the probe call's row on كل المكالمات has no ${shown}`); }
         }
@@ -113,12 +112,12 @@ export const callFieldsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'funnel-version-lead-deal',
       async run({ page }) {
         await page.goto(`${FRONT}/object/person/${ids.lead}`);
-        await page.locator('a[data-testid^="tab-"]', { hasText: 'العميل' }).first().click();
-        await expectText(page, 'بيانات العميل', 'the العميل tab');
+        await page.locator('a[data-testid^="tab-"]', { hasText: 'Client' }).first().click();
+        await expectText(page, 'Client details', 'the Client tab');
         await typeOnRecord(page, 'funnelVersion', probe.funnel);
         await untilSaved('people', ids.lead, 'funnelVersion', { funnelVersion: probe.funnel });
         await page.reload();
-        await page.locator('a[data-testid^="tab-"]', { hasText: 'العميل' }).first().click();
+        await page.locator('a[data-testid^="tab-"]', { hasText: 'Client' }).first().click();
         await recordField(page, 'funnelVersion').waitFor();
         await expectRecordField(page, 'funnelVersion', probe.funnel);
         await shot(page, 'funnel-version-lead');

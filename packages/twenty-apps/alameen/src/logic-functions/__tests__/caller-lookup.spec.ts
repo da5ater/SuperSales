@@ -8,7 +8,9 @@ import ownerCalled from 'src/logic-functions/owner-called.logic-function';
 import route, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
 
 const { readAll, canRead, canUpdate, gql } = vi.hoisted(() => ({ readAll: vi.fn(), canRead: vi.fn(), canUpdate: vi.fn(), gql: vi.fn() }));
-vi.mock('twenty-sdk/front-component', () => ({}));
+vi.mock('twenty-sdk/front-component', () => ({
+  useFrontComponentExecutionContext: (select: (context: { locale: string }) => string) => select({ locale: 'ar-SA' }),
+}));
 vi.mock('src/jobs/api', () => ({ createApi: () => ({ readAll, gql }) }));
 vi.mock('src/roles/viewer', () => ({ readViewerAccess: async () => ({ canRead, canUpdate }) }));
 
@@ -16,7 +18,7 @@ const search = (query: unknown, extra: Record<string, unknown> = {}) =>
   route.config.handler({ body: { query, ...extra } } as Parameters<typeof route.config.handler>[0]) as Promise<CallerAnswer>;
 
 describe('incoming caller', () => {
-  it('keeps the panel RTL when Twenty drops the dir attribute in an English workspace', () => {
+  it('keeps the Arabic panel RTL when Twenty drops the dir attribute', () => {
     const html = renderToStaticMarkup(createElement(panel.config.component));
     expect(html).toMatch(/^<div[^>]*style="[^"]*direction:rtl/);
   });

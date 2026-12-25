@@ -284,7 +284,7 @@ const Decisions = () => {
           </div>)}
         </div>
       </>}
-      {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{t(`فيه ${queue.total - queue.items.length} قرار كمان`, queue.total - queue.items.length === 1 ? '1 more decision' : `${queue.total - queue.items.length} more decisions`)}</span> : null}
+      {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{t('فيه ' + (queue.total - queue.items.length) + ' قرار كمان', queue.total - queue.items.length === 1 ? '1 more decision' : queue.total - queue.items.length + ' more decisions')}</span> : null}
       </div>
     </div>
   );
