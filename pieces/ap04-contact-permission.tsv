@@ -13,3 +13,4 @@
 2026-12-25T11:45:24Z	ap04-contact-permission	review	start	installed-head	cloud	codex		6d93f93a81
 2026-12-25T11:45:27Z	ap04-contact-permission	review	end	installed-head	cloud	codex		independent pass, home value caller belongs to 275
 2026-12-25T11:49:27Z	ap04-contact-permission	verify	end	installed1	cloud	codex		failed mobile navigation covered preview head=6d93f93a8147cacef6be60579480bbeba94b7443
+2026-12-25T11:49:30Z	ap04-contact-permission	fix	start	mobile	cloud	codex		open visible record at phone width
