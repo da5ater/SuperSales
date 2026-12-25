@@ -61,3 +61,4 @@
 2026-12-25T13:24:46Z	ap04-personal-language	verify	start	ninth	cloud	codex		head=7740d110daf604e8df2a6bc48b5187626e8c1157
 2026-12-25T13:27:57Z	ap04-personal-language	review	end	ninth	cloud	codex		pass 7740d110 viewer and checklist
 2026-12-25T13:28:00Z	ap04-personal-language	verify	end	ninth	cloud	codex		Gallery and checklist passed, upload chooser timeout, isolated probes removed
+2026-12-25T13:28:03Z	ap04-personal-language	fix	start	upload	cloud	codex		Target the file value and catch chooser timeouts in cleanup
