@@ -13,3 +13,4 @@
 2026-12-25T11:44:06Z	ap04-flat-handoff	verify	end	c86c56621c	cloud	codex		superseded before live run
 2026-12-25T11:44:09Z	ap04-flat-handoff	fix	start	retry	cloud	codex		
 2026-12-25T11:44:42Z	ap04-flat-handoff	fix	end	retry	cloud	codex		Preserve staging and mark unavailable originals
+2026-12-25T11:45:06Z	ap04-flat-handoff	review	start	9f5f6630a4	cloud	codex		
