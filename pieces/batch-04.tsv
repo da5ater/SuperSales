@@ -22,3 +22,4 @@
 2026-12-25T14:59:46Z	batch-04	review	end	migration	cloud	codex		pass
 2026-12-25T14:59:49Z	batch-04	fix	end	upgrade	cloud	codex		pass
 2026-12-25T14:59:52Z	batch-04	build	end	combined	cloud	codex		pass
+2026-12-25T14:59:55Z	batch-04	verify	start	gates	cloud	codex		Affected tests and signed-in workflows
