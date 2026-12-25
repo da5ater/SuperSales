@@ -31,3 +31,4 @@
 2026-12-25T12:20:10Z	ap04-personal-language	verify	start	fourth	cloud	codex		head=12766400f6772dc00f23978dd193e2d196ac2b82
 2026-12-25T12:22:00Z	ap04-personal-language	review	end	fourth	cloud	codex		pass 12766400 with focused verifier rerun
 2026-12-25T12:27:56Z	ap04-personal-language	verify	end	fourth	cloud	codex		switch, seats, records and views passed, report selector missed numeric cell
+2026-12-25T12:28:00Z	ap04-personal-language	fix	start	report	cloud	codex		check direct row cells including isolated ratios and monthly counts
