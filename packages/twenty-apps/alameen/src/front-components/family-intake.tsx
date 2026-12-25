@@ -115,9 +115,10 @@ const Offer = ({ item, busy, request }: {
           </div>
         ))}
         {photos.length > 0 && <div style={row}>
-          {photos.map(({ sender, at, messageId, url }, index) => (
+          {photos.map(({ sender, at, messageId, url, text }, index) => (
             <div key={messageId} style={{ ...muted, width: 100 }}>
               {url && <img src={url} alt={`${t('صورة الشقة')} ${index + 1} · ${sender}`} style={{ width: '100%', height: 76, objectFit: 'cover', borderRadius: 6 }} />}
+              {text && <div><bdi>{text}</bdi></div>}
               <bdi>{sender}</bdi> · <bdi>{new Date(at).toLocaleString(locale, { timeZone: 'Africa/Cairo' })}</bdi>
             </div>
           ))}

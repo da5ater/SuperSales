@@ -39,7 +39,8 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     const result = await route('/family-intake', {
       action: 'receive', simulated: true, name, offerId: id, conversation, index,
       sender: { id: sender === dad ? 'dad' : 'broker', name: sender },
-      created_at: new Date(seed - (60 - index) * 1000).toISOString(), content,
+      created_at: new Date(seed - (60 - index) * 1000).toISOString(),
+      content: file?.mimeType === 'audio/wav' ? transcript : content,
       listingIds: flats.map((flat) => flat.listingId),
       attachment: file && { base64: file.bytes.toString('base64'), label: file.label, mimeType: file.mimeType },
     });
@@ -139,7 +140,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     const [flat] = flats;
     const { listingId, propertyId } = flat;
     (await familyFiles(seed)).forEach((file, index) => filesByMessage.set(index, file));
-    for (const index of [4, 2, 0, 6, 1, 4, 5, 3]) await deliver(index);
+    for (const index of [4, 2, 0, 6, 1, 4, 5, 3]) await deliver(index, index === 4 ? 'صورة الشباك' : '');
     media.push(...(await files()).map((file) => file.id));
     assert.equal(media.length, 7);
     const ready = await untilServer('six private thumbnails', files, (rows) =>
@@ -188,6 +189,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     await visible(name);
     await visible(dad);
     await visible(transcript);
+    await visible('صورة الشباك');
     assert.equal(await field('price').inputValue(), '1500000');
     assert.equal(await field('area').inputValue(), '120');
     assert.equal(await field('floor').inputValue(), '');

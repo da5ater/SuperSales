@@ -40,7 +40,7 @@ const HL = 'health';
 const OC = 'owner-called';
 const SG = 'stage-gaps';
 const ALL = '*';
-const monthlyFollowUp = [NU, O, LD, OF, BM, DC, PS, PU, RN, HL, 'connections', 'buyer-priority'];
+const monthlyFollowUp = ['contact-permission', NU, O, LD, OF, BM, DC, PS, PU, RN, HL, 'connections', 'buyer-priority'];
 
 const APP = 'packages/twenty-apps/alameen';
 const SRC = `${APP}/src`;

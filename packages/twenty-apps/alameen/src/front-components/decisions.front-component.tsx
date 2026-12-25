@@ -261,18 +261,18 @@ const Decisions = () => {
         {queue ? t('مقدرتش أحدّث القرارات. دي آخر نسخة.', 'Could not refresh decisions. Showing the last saved list.') : t('مقدرتش أحمّل القرارات.', 'Could not load decisions.')}{' '}
         <button type="button" style={styles.button} onClick={() => { if (!queue) setLoadFailed(false); void load(); }}>{t('حاول تاني', 'Try again')}</button>
       </div>}
-      {!loadFailed && queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
       {!loadFailed && queue === null ? <span style={styles.muted}>{t('بحمّل القرارات...', 'Loading decisions…')}</span> : null}
-      {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>{t('مفيش قرارات دلوقتي', 'No decisions right now')}</span> : null}
+      <FamilyIntake refresh={familyRefresh} empty={queue?.items.length === 0} />
       {queue && <>
         <div style={styles.actions}>
           <button type="button" style={ranked ? styles.button : styles.primary} disabled={editing || !!busyKeys.size} onClick={() => setRanked(false)}>{t('لوحة', 'Board')}</button>
           <button type="button" data-testid="today-ranked" style={ranked ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setRanked(true)}>{t('قائمة بالأولوية', 'Priority list')}</button>
           <button type="button" style={dueOnly ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setDueOnly(!dueOnly)}>{dueOnly ? t('إلغاء الفلتر', 'Clear filter') : t('المستحق دلوقتي بس', 'Due now only')}</button>
-          <button type="button" style={styles.button} disabled={editing || !!busyKeys.size} onClick={() => { void load(); void health.refresh(); }}>{t('تحديث', 'Refresh')}</button>
+          <button type="button" style={styles.button} disabled={editing || !!busyKeys.size} onClick={() => { void load(); void health.refresh(); setFamilyRefresh((n) => n + 1); }}>{t('تحديث', 'Refresh')}</button>
           {queue.history?.length ? <button type="button" style={styles.button} onClick={() => setHistory(!history)}>{t('سجل التذكيرات', 'Reminder history')}</button> : null}
           <span style={styles.muted}>{dueOnly ? t('المستحق دلوقتي', 'Due now') : t('الكل', 'All')} {t('· آخر تحديث', '· Updated')} <bdi>{at.toLocaleTimeString(locale)}</bdi></span>
         </div>
+        {!caller && <Nurture onCall={setCaller} />}
         {history && queue.history?.map((log) => <div style={styles.muted} key={log.key}><bdi>{decisionText(log.line, en)}</bdi> · {decisionText(log.note, en)} · <bdi>{new Date(log.at).toLocaleString(locale)}</bdi>{log.until && <>{t(' لحد ', ' until ')}<bdi>{new Date(log.until).toLocaleString(locale)}</bdi></>}</div>)}
         {health.failed && <span role="alert" style={styles.late}>{t('مقدرناش نتأكد من آخر تشغيل. حدّث الحالة.', 'Could not verify the latest run. Refresh the status.')}</span>}
         {health.jobs.filter((job) => !queue.items.some((item) => affects(job, item.type) && (!dueOnly || (item.dueAt && Date.parse(item.dueAt) <= now.getTime())))).map((job) =>

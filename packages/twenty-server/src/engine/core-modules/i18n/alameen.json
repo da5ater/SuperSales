@@ -346,6 +346,9 @@
   "103901ac-1bd4-5696-9506-ff2b66f89105": {
     "الملفات": "Files"
   },
+  "104fd41c-ea62-5314-946a-498b0eb11d32": {
+    "TypeQuestion سؤال نوع العقار": "Related property type question"
+  },
   "10599ba4-74aa-5da5-aa0b-6ddcbe643bd2": {
     "المتغير": "Variable"
   },
@@ -696,6 +699,9 @@
   "21a17eb9-4706-5387-aee3-7b2b3b631712": {
     "النشاط": "Activity"
   },
+  "21cbfaa0-4749-5292-9428-3991e5a9b37a": {
+    "أسئلة أنواع العقارات tied to the TypeQuestion": "Tasks linked to this property type question"
+  },
   "21df9c49-4bac-570a-baab-46662a280789": {
     "إيميل الشخص اللي بتروحله تذكيرات العملاء. فاضي: لو فيه عضو واحد بس بتروحله، غير كده من غير مسؤول": "Email of the person assigned client reminders. If blank, the only workspace member gets the reminders. In larger workspaces they stay unassigned."
   },
@@ -839,6 +845,9 @@
   },
   "26363e1f-4593-53e8-a4a5-145181d6b7b8": {
     "الرئيسية": "Overview"
+  },
+  "263f1395-c60e-5640-a6d9-9b1ee8c98eac": {
+    "TypeQuestion سؤال نوع العقار": "Related property type question"
   },
   "264d5a10-d0e2-5c73-a602-fcc922dab6c9": {
     "آخر تعديل": "Updated at"
@@ -1830,6 +1839,9 @@
   },
   "53bbd2d0-bbd5-5e4d-9ffe-e76c458835c1": {
     "العرض": "Listing"
+  },
+  "53bf5c83-3984-5456-8bfd-1b1ae5892a5e": {
+    "TypeQuestion سؤال نوع العقار": "Related property type question"
   },
   "540493a0-671d-5e71-bd1d-7e08fc16dd11": {
     "العقار": "Property",
@@ -4632,6 +4644,9 @@
   "cfabadac-ae61-5c04-9f5c-bc4b93195e2f": {
     "تاريخ التسجيل": "Created at"
   },
+  "cfc2be8c-6b04-50bd-890b-c94b4d2ea343": {
+    "أسئلة أنواع العقارات tied to the TypeQuestion": "Notes linked to this property type question"
+  },
   "cfeb9dc3-8941-568c-a3a9-e577ca51e986": {
     "الموافقة على زيارة": "Visit approval",
     "للنظام: وقت وصورة الزيارة اللي محمد وافق عليها. لو الوقت أو الصورة اتغيروا لازم يوافق تاني. مثال: 2026-12-10T08:00:00.000Z|معرّف الصورة": "Approved time and photo. Changing either requires fresh approval"
@@ -5303,6 +5318,9 @@
   "ed24e5f3-a3a3-5703-8eec-3d0dded1921f": {
     "الملفات": "Files"
   },
+  "ed40c389-22b0-5976-b112-109b124d52e1": {
+    "أسئلة أنواع العقارات tied to the TypeQuestion": "Attachments for this property type question"
+  },
   "ed6365e4-2e1a-59e7-a651-89bf9cc05cd3": {
     "PageComment تعليق الصفحة": "Page comment"
   },
@@ -5321,12 +5339,18 @@
     "مكالمة": "Call",
     "مكالمة أو شات أو مقابلة مع عميل": "Call, chat or meeting with a client"
   },
+  "ee53578d-73b7-5881-a7d9-7fa27bef24a4": {
+    "TypeQuestion سؤال نوع العقار": "Related property type question"
+  },
   "ee8280dc-9867-5a6c-bee9-c3a33919ff6a": {
     "المالك يقبل الفصال في السعر ولا لأ. مثال: متعلّم لو بيقبل الفصال": "Whether the owner will negotiate",
     "قابل للتفاوض": "Negotiable"
   },
   "ee86d2bd-3cdc-5b3e-bf80-17df43a5492f": {
     "Call مكالمة": "Call"
+  },
+  "ee8e6ea9-bb7e-59d2-b19f-bb4a33bdfdd4": {
+    "أسئلة أنواع العقارات tied to the TypeQuestion": "Activity for this property type question"
   },
   "eebfe098-e077-50c7-afef-0f8257eb20a7": {
     "اتبعت لـ": "Sent to"
@@ -5551,7 +5575,12 @@
     "ناقص صورة المطبخ": "Kitchen photo missing",
     "ناقص عدد الأوض": "Room count missing",
     "ناقص فيديو متعدل": "Edited video missing",
-    "ناقص ٥ صور عامة": "Needs 5 public photos"
+    "ناقص ٥ صور عامة": "Needs 5 public photos",
+    "ناقص عرض واجهة المحل": "Missing shop frontage",
+    "ناقص النشاط المسموح": "Missing permitted use",
+    "ناقص طريقة الري": "Missing irrigation method",
+    "ناقص وصف الطريق للأرض": "Missing road access details",
+    "ناقص نوع العقار": "Missing property type"
   },
   "f9b8ca3f-3821-5baa-86be-f2500615df2e": {
     "جاهز لفيفيا": "Ready for Vivia"
@@ -5587,7 +5616,8 @@
     "الملفات": "Files"
   },
   "fb5d79e5-8ebb-5818-9ce2-0b414183147d": {
-    "السماسرة": "Agents"
+    "السماسرة": "Agents",
+    "أشخاص مرتبطون بالمكتب": "People linked to this office"
   },
   "fb79e094-3199-5ec0-9fd7-490122ea3be2": {
     "النشاط": "Activity"

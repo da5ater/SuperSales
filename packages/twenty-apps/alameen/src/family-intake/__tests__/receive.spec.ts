@@ -58,12 +58,20 @@ describe('simulated Chatwoot intake', () => {
     }]);
   });
 
-  it('uses the offline fixture transcript for flat.wav', async () => {
+  it('keeps the supplied simulated transcript and never invents facts for untranscribed audio', async () => {
     const { api, media, events } = fixture();
     const attachment = { label: 'flat.wav', mimeType: 'audio/wav', base64: 'UklGRiYAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQIAAAAAAA==' } as const;
-    expect(await receive(api, viewer, { ...message, content: '', attachment })).toEqual({ ok: true });
+    const content = 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه';
+    expect(await receive(api, viewer, { ...message, content, attachment })).toEqual({ ok: true });
     expect(media).toMatchObject([{ kind: 'VOICE_NOTE', stage: 'RAW', visibility: 'INTERNAL' }]);
-    expect(events).toMatchObject([{ payload: { kind: 'voice', text: 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه' } }]);
+    const bytes = Buffer.from(attachment.base64, 'base64');
+    bytes.writeInt16LE(120, 44);
+    const second = { ...attachment, base64: bytes.toString('base64') };
+    expect(await receive(api, viewer, { ...message, index: 2, content: '', attachment: second })).toEqual({ ok: true });
+    expect(await receive(api, viewer, { ...message, index: 3, content: 'الدور التالت', attachment: second })).toEqual({ ok: true });
+    expect(events.map((row) => row.payload)).toMatchObject([
+      { kind: 'voice', text: content }, { kind: 'voice', text: '' }, { kind: 'voice', text: 'الدور التالت' },
+    ]);
   });
 
   it('narrows candidates only for an exact name from Dad', async () => {

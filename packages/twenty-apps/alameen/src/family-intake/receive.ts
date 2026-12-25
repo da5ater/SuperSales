@@ -83,7 +83,7 @@ export const receive = async (api: Api, viewer: ViewerAccess, request: ReceiveRe
     }
     const payload = {
       messageId, conversationId, source: sender.id, sender: sender.name, kind,
-      text: kind === 'voice' ? 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه' : content,
+      text: content,
       listingIds: matches.length === 1 ? [matches[0].id] : listingIds,
       ...(attachment && { mediaId }),
     };
