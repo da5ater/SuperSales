@@ -21,3 +21,4 @@
 2026-12-25T14:59:42Z	batch-04	verify	end	replay	cloud	codex		pass Both workspaces upgraded from pinned base with no manual changes head=485d8b5253b08eacf4b725fa1ae2fa2c7aa413b1
 2026-12-25T14:59:46Z	batch-04	review	end	migration	cloud	codex		pass
 2026-12-25T14:59:49Z	batch-04	fix	end	upgrade	cloud	codex		pass
+2026-12-25T14:59:52Z	batch-04	build	end	combined	cloud	codex		pass
