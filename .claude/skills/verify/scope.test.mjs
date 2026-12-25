@@ -85,7 +85,7 @@ test('both buyer-context entry points run offer comparisons and the seller follo
   for (const file of ['logic-functions/buyer-context.logic-function.ts', 'front-components/buyer-context.front-component.tsx']) {
     const selection = selectGroups([`packages/twenty-apps/alameen/src/${file}`], RULES);
     assert.equal(selection.full, null);
-    assert.deepEqual(selection.groups.sort(), ['buyer-money', 'buyer-priority', 'connections', 'decisions', 'leads', 'make-it-ours', 'offered', 'posts', 'pulse']);
+    assert.deepEqual(selection.groups.sort(), ['buyer-money', 'buyer-priority', 'connections', 'contact-permission', 'decisions', 'family-intake', 'leads', 'make-it-ours', 'offered', 'posts', 'pulse']);
   }
 });
 

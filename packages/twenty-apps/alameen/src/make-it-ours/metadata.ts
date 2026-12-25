@@ -55,8 +55,21 @@ const readMenu = async (api: Api): Promise<SnapshotMenuItem[]> =>
     .filter((m) => m.userWorkspaceId === null)
     .map(({ userWorkspaceId: _, ...m }) => m);
 
+const readInstalledObjects = async (api: Api) => {
+  try {
+    return await readObjects(api);
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.startsWith('GraphQL metadata 200:') ||
+      !error.message.includes('"message":"Could not find flat entity in maps"')) throw error;
+
+    const workspaceCacheExpiryMs = 11_000;
+    await new Promise((resolve) => setTimeout(resolve, workspaceCacheExpiryMs));
+    return readObjects(api);
+  }
+};
+
 export const readSnapshot = async (api: Api): Promise<Snapshot> => {
-  const objects = await readObjects(api);
+  const objects = await readInstalledObjects(api);
   const idOf = (uid: string) => objects.find((o) => o.universalIdentifier === uid)?.id;
   const company = idOf(STANDARD.company.object);
   const person = idOf(STANDARD.person.object);
