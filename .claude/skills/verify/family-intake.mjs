@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
 import { familyFiles, transcript } from './family-files.mjs';
@@ -98,6 +100,37 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     started = false;
   };
 
+  const checkPartner = async (page) => {
+    const { dad: account } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours;
+    const context = await page.context().browser().newContext();
+    try {
+      const partner = await context.newPage();
+      const errors = [];
+      partner.on('pageerror', (error) => errors.push(error.message));
+      partner.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+      await partner.goto(`${FRONT}/welcome?locale=en`);
+      const email = partner.getByPlaceholder('Email');
+      const viaEmail = partner.getByRole('button', { name: 'Continue with Email' });
+      await email.or(viaEmail).first().waitFor();
+      if (await viaEmail.isVisible()) await viaEmail.click();
+      await email.fill(account.email);
+      await partner.getByRole('button', { name: 'Continue', exact: true }).click();
+      await partner.getByPlaceholder('Password').fill(account.password);
+      await partner.getByRole('button', { name: 'Sign in' }).click();
+      await partner.getByPlaceholder('Password').waitFor({ state: 'hidden' });
+      await openToday(partner);
+      const card = partner.getByTestId(`family-offer-${id}`);
+      await card.getByTestId('family-open').press('Enter');
+      await card.getByText('تأكيد العرض', { exact: true }).waitFor();
+      assert.equal(await card.evaluate((node) => getComputedStyle(node).direction), 'rtl');
+      await card.getByTestId('family-confirm').scrollIntoViewIfNeeded();
+      await shot(partner, 'family-partner-rtl');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  };
+
   const run = async ({ page }) => {
     const before = await roles();
     assert(before.length);
@@ -157,13 +190,19 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
       images.filter((image) => image.naturalWidth > 0).map((image) => image.currentSrc)), (urls) => urls.length === 6 && new Set(urls).size === 6);
     await checkFiles();
     assert.deepEqual(await outbound(), []);
+    await field('authorize').scrollIntoViewIfNeeded();
     await shot(page, 'family-floor-preview');
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByText('اليوم', { exact: true }).first().click();
+    await field('open').waitFor({ state: 'visible' });
+    if (!await field('authorize').isVisible()) await field('open').click();
     await field('authorize').scrollIntoViewIfNeeded();
     assert(await card.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
     await shot(page, 'family-mobile');
     await page.setViewportSize(viewport);
+    await open();
+    await visible(question);
     await field('authorize').click();
     const log = await untilServer('one test request', outbound, (entries) => entries.length === 1);
     const [{ at, writeId, ...request }] = log;
@@ -179,13 +218,15 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     assert.equal(reply.question, null);
     const floor = async () => (await gql(`{ property(filter: { id: { eq: "${propertyId}" } }) { floor } }`)).property.floor;
     assert.equal(await floor(), null);
+    await checkPartner(page);
+    assert.equal(await card.evaluate((node) => getComputedStyle(node).direction), 'ltr');
     await field('area').fill('');
     await untilServer('disabled incomplete offer', () => field('confirm').isDisabled(), Boolean);
     await field('area').press('Escape');
     await untilServer('restored original area', () => field('area').inputValue(), '120');
     await field('area').fill('١٢١');
     await field('area').press('Tab');
-    assert(await field('floor').evaluate((input) => input === document.activeElement));
+    assert(await field('floor').evaluate((input) => input.matches(':focus')));
     await shot(page, 'family-confirm');
     await field('confirm').click();
     await untilSaved('properties', propertyId, 'floor sizeM2', { floor: 3, sizeM2: 121 });

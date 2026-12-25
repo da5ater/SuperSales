@@ -51,18 +51,19 @@ const propose = (evidence: Evidence[], candidates: Candidate[], baseline?: Famil
 export const logKey = (id: string, action: 'confirm' | 'authorize' | 'conflict') => `family.${action}.${id}`;
 
 const assemble = (id: string, events: Event[], listings: Map<string, Listing>, media: Map<string, Media>, marks: Map<string, Mark>): Review[] => {
-  const dad = events.filter(({ payload }) => payload.source === 'dad').pop()?.payload;
+  const family = events.map(({ payload }) => payload).filter((message) => message.source === 'dad');
+  const dad = family[family.length - 1];
   if (!dad?.conversationId || events.some(({ payload }) => payload.conversationId !== dad.conversationId)) return [];
   const readMark = (action: Parameters<typeof logKey>[1]) => JSON.parse(marks.get(logKey(id, action))?.version ?? 'null');
   const confirmation = readMark('confirm');
   const saved = confirmation?.status === 'confirmed';
-  const linked = events.flatMap(({ payload }) => {
+  const linked = family.flatMap((payload) => {
     const row = payload.mediaId && media.get(payload.mediaId);
     return row && row.listingId ? [row.listingId] : [];
   });
   const ids = [...new Set(dad.listingIds)].filter((listingId) =>
     linked.every((id) => id === listingId) &&
-    (!saved || listingId === confirmation.listingId) && events.every(({ payload }) => payload.listingIds.includes(listingId)),
+    (!saved || listingId === confirmation.listingId) && family.every((message) => message.listingIds.includes(listingId)),
   );
   const candidates: Candidate[] = [];
   const records: Listing[] = [];
@@ -76,27 +77,34 @@ const assemble = (id: string, events: Event[], listings: Map<string, Listing>, m
   }
   if (!candidates.length) return [];
   const evidence: Evidence[] = [];
+  const relevant: Evidence[] = [];
   const attachments = new Map<string, Media>();
   for (const { occurredAt, payload } of events) {
     const { source, sender, kind, messageId, text, mediaId } = payload;
+    let applies = source === 'dad' || (ids.length === 1 && payload.listingIds.includes(ids[0]));
     let url: string | null = null;
     if (kind !== 'text') {
       const row = mediaId && media.get(mediaId);
       if (!row || !row.file?.[0] || row.kind !== (kind === 'voice' ? 'VOICE_NOTE' : 'PHOTO')) return [];
-      if ((row.listingId || row.propertyId) && !candidates.some((c) => c.listingId === row.listingId && c.propertyId === row.propertyId)) return [];
+      if ((row.listingId || row.propertyId) && !candidates.some((c) => c.listingId === row.listingId && c.propertyId === row.propertyId)) {
+        if (source === 'dad') return [];
+        applies = false;
+      }
       if (source === 'dad') attachments.set(row.id, row);
-      url = (kind === 'photo' && row.thumbnail?.[0]?.url) || row.file[0].url;
+      if (applies) url = (kind === 'photo' && row.thumbnail?.[0]?.url) || row.file[0].url;
     }
-    evidence.push({ source, sender, kind, messageId, text, at: occurredAt, url });
+    const message = { source, sender, kind, messageId, text, at: occurredAt, url };
+    evidence.push(message);
+    if (applies) relevant.push(message);
   }
   const files = [...attachments.values()];
   const attachmentsOnly = saved && files.some((row) => !row.listingId);
   const confirmed = saved && !attachmentsOnly;
   const current = candidates.length === 1 ? candidates[0].current : undefined;
-  const { proposed, broker, question } = propose(evidence, candidates, saved ? confirmation.baseline : current);
+  const { proposed, broker, question } = propose(relevant, candidates, saved ? confirmation.baseline : current);
   const answer = readMark('conflict');
   const status = answer?.messageId === broker?.messageId && ['deferred', 'accepted', 'rejected'].includes(answer?.status) ? answer.status : undefined;
-  const conflict = broker && (status || answer?.status === 'saving' || broker.floor !== (saved ? candidates[0].current.floor : proposed.floor))
+  const conflict = broker && (status || broker.floor !== (saved ? candidates[0].current.floor : proposed.floor))
     ? { floor: broker.floor, status: status ?? 'pending' } : null;
   const log = readMark('authorize');
   const authorized = log?.text === question && log?.recipient === dad.sender && JSON.stringify(log?.listingIds) === JSON.stringify(ids);

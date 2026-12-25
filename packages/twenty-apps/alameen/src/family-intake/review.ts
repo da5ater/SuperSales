@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { type ConfirmedFacts, type FamilyRequest, type FamilyResult } from 'src/family-intake/contract';
-import { type Api, inbox, logKey, type Review } from 'src/family-intake/inbox';
+import { type Api, inbox, logKey, type Mark, type Review } from 'src/family-intake/inbox';
 import { DECISION_MARK, LISTING, MEDIA, OPS_EVENT, PROPERTY, uid } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import { type ViewerAccess } from 'src/roles/viewer';
@@ -45,10 +45,19 @@ const record = async (api: Api, review: Review, name: string, value: object) => 
   return true;
 };
 
-const claim = async (api: Api, review: Review, name: string, value: object) => {
+const busy = (review: Review, name: string) => {
   const prior = JSON.parse(review.marks.get(name)?.version ?? 'null');
-  if (prior?.status === 'saving' && Date.now() - Date.parse(prior.at) < 45_000) return false;
+  return prior?.status === 'saving' && Date.now() - Date.parse(prior.at) < 45_000;
+};
+
+const claim = async (api: Api, review: Review, name: string, value: object) => {
+  if (busy(review, name)) return false;
   return record(api, review, name, { ...value, status: 'saving' });
+};
+
+const ownsClaim = async (api: Api, review: Review, name: string) => {
+  const [current] = await api.readWhereIn<Mark>('decisionMarks', 'id name version', 'name', [name]);
+  return current && current.version === review.marks.get(name)?.version;
 };
 
 const confirm = async (api: Api, review: Review, { listingId, facts }: Extract<FamilyRequest, { action: 'confirm' }>) => {
@@ -92,7 +101,7 @@ const confirm = async (api: Api, review: Review, { listingId, facts }: Extract<F
     committed = await record(api, review, name, { ...receipt, status: 'confirmed' });
     return committed ? null : changed;
   } finally {
-    if (!committed) {
+    if (!committed && await ownsClaim(api, review, name)) {
       try {
         if (wroteProperty) {
           await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor: property.floor, sizeM2: property.sizeM2 } }],
@@ -120,18 +129,25 @@ const apply = async (api: Api, review: Review, request: Exclude<FamilyRequest, {
   if (!conflict || !['pending', 'deferred'].includes(conflict.status)) return invalid;
   const name = logKey(id, 'conflict');
   const receipt = { messageId: review.brokerId, floor: conflict.floor };
-  const prior = JSON.parse(review.marks.get(name)?.version ?? 'null');
-  if (prior?.status === 'saving' && request.action !== 'accept') return changed;
+  if (request.action !== 'accept' && busy(review, name)) return changed;
   const status = request.action === 'defer' ? 'deferred' : request.action === 'reject' ? 'rejected' : 'accepted';
   if (request.action === 'accept') {
     if (!confirmed) return invalid;
     const { property } = review.listings[0];
     if (!await claim(api, review, name, receipt)) return changed;
     const changes = [{ id: property.id, value: conflict.floor }];
-    if (await api.updateByValue('Property', 'Properties', changes, (floor) => ({ floor }), sameUpdate(property.updatedAt)) !== 1) {
-      await record(api, review, name, { ...receipt, status: 'changed' });
-      return changed;
+    try {
+      const count = await api.updateByValue('Property', 'Properties', changes, (floor) => ({ floor }), sameUpdate(property.updatedAt));
+      if (count === 1) return await record(api, review, name, { ...receipt, status }) ? null : changed;
+    } catch (error) {
+      if (await ownsClaim(api, review, name)) {
+        const [current] = await api.readWhereIn<{ floor: number | null }>('properties', 'floor', 'id', [property.id]);
+        await record(api, review, name, { ...receipt, status: current?.floor === conflict.floor ? 'accepted' : 'changed' });
+      }
+      throw error;
     }
+    await record(api, review, name, { ...receipt, status: 'changed' });
+    return changed;
   }
   return await record(api, review, name, { ...receipt, status }) ? null : changed;
 };

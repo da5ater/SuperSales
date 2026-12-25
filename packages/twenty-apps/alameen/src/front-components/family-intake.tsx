@@ -137,7 +137,7 @@ const Offer = ({ item, busy, request, locale }: {
                 <span style={muted}>{t('الحالي')} <bdi>{candidate.current[field] ?? '—'}</bdi></span>
                 <span style={muted}>{t('المقترح')} <bdi>{proposed[field] ?? '—'}</bdi></span>
                 {!confirmed && !attachmentsOnly && <input data-testid={field === 'sizeM2' ? 'family-area' : `family-${field}`} value={draft[field]}
-                  style={{ ...button, cursor: 'text', minWidth: 0 }} dir="ltr" inputMode="numeric" readOnly={busy}
+                  style={{ ...button, cursor: 'text', direction: 'ltr', minWidth: 0 }} dir="ltr" inputMode="numeric" readOnly={busy}
                   data-escape-value={String(proposed[field] ?? '')} data-reset-key={version}
                   onKeyDown={(event) => {
                     if (event.key === 'Escape') setDraft((current) => ({ ...current, [field]: String(proposed[field] ?? '') }));
@@ -203,7 +203,7 @@ export const FamilyIntake = ({ refresh = 0, empty = false }: { refresh?: number;
   useEffect(() => { void request({ action: 'read' }); }, [refresh]);
 
   if (!data?.items.length && !error) return empty ? <span style={muted}>{t('مفيش قرارات دلوقتي')}</span> : null;
-  return <div dir={locale === 'en' ? 'ltr' : 'rtl'} style={{ display: 'grid', gap: 8, minWidth: 0 }}>
+  return <div style={{ direction: locale === 'en' ? 'ltr' : 'rtl', display: 'grid', gap: 8, minWidth: 0 }}>
     {error && <div role="alert" style={{ ...row, color: '#b91c1c' }}>
       {t(error)}
       <button type="button" style={button} onClick={() => void request({ action: 'read' })}>{t('تحديث')}</button>

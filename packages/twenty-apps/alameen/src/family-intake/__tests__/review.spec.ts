@@ -39,7 +39,7 @@ const fixture = () => {
     readAll: async <T>() => [...events] as T[],
     readWhereIn: async <T>(table: string, _fields: string, key: string, ids: readonly string[]) =>
       structuredClone(rows[table].filter((row) => ids.includes(String(Reflect.get(row, key))))) as T[],
-    createMany: async (_type, _plural, data) => marks.push(...data) && data.length,
+    createMany: async (_type, _plural, data) => marks.push(...structuredClone(data)) && data.length,
     updateByValue: async (_type, plural, changes, data, guard) => {
       for (const { id, value } of changes) {
         const row = rows[plural[0].toLowerCase() + plural.slice(1)].find((entry) => entry.id === id);
@@ -106,6 +106,64 @@ describe('family intake', () => {
     expect(item.candidates[0].current.floor).toBe(7);
     expect(item.proposed.floor).toBe(3);
     expect(item.evidence.map((entry) => entry.messageId)).toEqual(['audio', 'reply', 'outside', 'second']);
+  });
+
+  it('keeps broker evidence without letting it choose or hide the family flat', async () => {
+    const { message, read } = fixture();
+    message('dad', 'الدور التالت', 'text', ['a', 'b']);
+    message('outside', 'الدور الخامس', 'text', ['b'], 'broker');
+    const ambiguous = await read();
+    expect(ambiguous.candidates.map((row) => row.listingId)).toEqual(['a', 'b']);
+    expect(ambiguous.question?.text).toBe('تقصد أنهي شقة؟');
+    message('choice', 'a');
+    const resolved = await read();
+    expect(resolved.candidates.map((row) => row.listingId)).toEqual(['a']);
+    expect(resolved.evidence[1]).toMatchObject({ source: 'broker', text: 'الدور الخامس' });
+    expect(resolved.conflict).toBeNull();
+  });
+
+  it.each(['reject', 'defer'] as const)('allows %s after an interrupted broker acceptance', async (action) => {
+    const { message, read, api, marks } = fixture();
+    message('dad', 'أرضي');
+    const { id, version } = await read();
+    first(await familyIntake(api, viewer, { action: 'confirm', listingId: 'a', id, version, facts }));
+    message('outside', 'الدور الخامس', 'text', ['a'], 'broker');
+    const write = api.updateByValue;
+    api.updateByValue = async (type, plural, changes, data, guard) => {
+      if (type === 'Property' || action === 'defer') throw new Error('interrupted');
+      return write(type, plural, changes, data, guard);
+    };
+    expect(await familyIntake(api, viewer, { action: 'accept', id, version: (await read()).version })).toEqual({ ok: false, reason: 'failed' });
+    api.updateByValue = write;
+    if (action === 'defer') {
+      const claim = marks.find((row) => row.name === 'family.conflict.thread');
+      if (!claim) throw new Error('Missing broker claim');
+      const active = await read();
+      expect(await familyIntake(api, viewer, { action, id, version: active.version })).toEqual({ ok: false, reason: 'changed' });
+      claim.version = JSON.stringify({ ...JSON.parse(String(claim.version)), at: new Date(0).toISOString() });
+      message('later', 'الدور السابع', 'text', ['a'], 'broker');
+    }
+    const item = first(await familyIntake(api, viewer, { action, id, version: (await read()).version }));
+    expect(item.conflict).toEqual(action === 'reject' ? { floor: 5, status: 'rejected' } : { floor: 7, status: 'deferred' });
+    expect(item.candidates[0].current.floor).toBe(0);
+  });
+
+  it('records acceptance when the floor write succeeds but its response is lost', async () => {
+    const { message, read, api } = fixture();
+    message('dad', 'أرضي');
+    const { id, version } = await read();
+    first(await familyIntake(api, viewer, { action: 'confirm', listingId: 'a', id, version, facts }));
+    message('outside', 'الدور الخامس', 'text', ['a'], 'broker');
+    const write = api.updateByValue;
+    api.updateByValue = async (type, plural, changes, data, guard) => {
+      const count = await write(type, plural, changes, data, guard);
+      if (type === 'Property') throw new Error('lost response');
+      return count;
+    };
+    await familyIntake(api, viewer, { action: 'accept', id, version: (await read()).version });
+    const item = await read();
+    expect(item.conflict).toEqual({ floor: 5, status: 'accepted' });
+    expect(item.candidates[0].current.floor).toBe(5);
   });
 
   it('uses the known floor when interpreting an area reply', async () => {
@@ -198,6 +256,27 @@ describe('family intake', () => {
     const retry = first(await familyIntake(api, viewer, { ...command, version, facts: { ...facts, floor: 8 } }));
     expect(retry.confirmed).toBe(true);
     expect(retry.candidates[0].current.floor).toBe(8);
+  });
+
+  it.each([true, false])('preserves confirmed facts after a lost response with mark readable = %s', async (readable) => {
+    const { api, message, read } = fixture();
+    message('dad', 'أرضي');
+    const { id, version } = await read();
+    const write = api.updateByValue;
+    const lookup = api.readWhereIn;
+    api.updateByValue = async (type, plural, changes, data, guard) => {
+      const count = await write(type, plural, changes, data, guard);
+      if (type === 'DecisionMark') {
+        if (!readable) api.readWhereIn = async () => { throw new Error('offline'); };
+        throw new Error('lost response');
+      }
+      return count;
+    };
+    await familyIntake(api, viewer, { action: 'confirm', listingId: 'a', id, version, facts });
+    api.readWhereIn = lookup;
+    const item = await read();
+    expect(item.confirmed).toBe(true);
+    expect(item.candidates[0].current).toEqual(facts);
   });
 
   it('pins a partially attached batch to its original property on retry', async () => {
