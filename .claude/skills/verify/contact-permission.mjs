@@ -54,9 +54,17 @@ const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await preview(page, 'excluded');
       const record = page.getByTestId('permission-record');
       assert.ok(await record.isDisabled());
-      await page.getByTestId('permission-scope').selectOption('SIMILAR_LISTINGS');
+      const scope = page.getByTestId('permission-scope');
+      await scope.selectOption('HOME_VALUE');
+      await page.getByTestId('permission-method').selectOption('IN_PERSON');
+      await record.click();
+      await untilSaved('people', buyer, fields, { whatsappConsentScope: 'HOME_VALUE', whatsappConsentHow: 'IN_PERSON' });
+      await page.getByTestId('permission-result').getByText('Permission covers a different purpose').waitFor();
+      await preview(page, 'excluded');
+      await scope.selectOption('SIMILAR_LISTINGS');
       await page.getByTestId('permission-method').selectOption('CALL');
-      await record.focus();
+      await page.getByTestId('permission-method').press('Tab');
+      assert.ok(await record.evaluate(button => button === document.activeElement));
       await page.keyboard.press('Enter');
       const saved = await untilSaved('people', buyer, fields, {
         whatsappConsentScope: 'SIMILAR_LISTINGS', whatsappConsentHow: 'CALL', whatsappWithdrawnAt: null,
@@ -66,6 +74,14 @@ const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await open(page);
       await preview(page, 'eligible');
       await shot(page, 'permission-granted');
+      await page.route('**/s/contact-permission', route => route.fulfill({
+        json: { ok: false, reason: 'unavailable', locale: 'en' },
+      }), { times: 1 });
+      await page.getByTestId('permission-prepare').click();
+      await page.getByText(/Permission unavailable/).waitFor();
+      assert.equal(await page.getByTestId('permission-eligible').count(), 0);
+      await page.getByTestId('permission-refresh').click();
+      await page.getByTestId('permission-result').waitFor();
       second = await page.context().browser().newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
       const dad = await second.newPage();
       const { email, password } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8')).ours.dad;
@@ -85,6 +101,11 @@ const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
       const withdrawn = await untilSaved('people', buyer, fields, row => Boolean(row?.whatsappWithdrawnAt));
       assert.deepEqual(withdrawn, { ...saved, whatsappWithdrawnAt: withdrawn.whatsappWithdrawnAt });
       await preview(dad, 'excluded');
+      const panel = dad.getByTestId('contact-permission');
+      assert.equal(await panel.evaluate(el => getComputedStyle(el).direction), 'rtl');
+      await dad.setViewportSize({ width: 390, height: 844 });
+      await panel.scrollIntoViewIfNeeded();
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await shot(dad, 'permission-withdrawn-ar');
       await open(page);
       await preview(page, 'excluded');
@@ -103,6 +124,7 @@ export const group = {
   scope: [
     { glob: src + '/front-components/contact-permission.tsx', why: 'buyer permission controls' },
     { glob: src + '/logic-functions/contact-permission.logic-function.ts', why: 'permission reads and changes' },
+    { glob: src + '/jobs/contact-permission.ts', why: 'server permission check' },
     { glob: src + '/decisions/contact-permission.ts', why: 'similar listing eligibility' },
     { glob: src + '/fields/person-whatsapp-*.field.ts', why: 'proof and withdrawal' },
   ],
