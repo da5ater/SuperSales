@@ -21,6 +21,7 @@ export type FamilyItem = {
   evidence: Evidence[];
   question: { recipient: string; text: string; authorized: boolean } | null;
   confirmed: boolean;
+  attachmentsOnly: boolean;
   conflict: { floor: number; status: 'pending' | 'deferred' | 'accepted' | 'rejected' } | null;
 };
 

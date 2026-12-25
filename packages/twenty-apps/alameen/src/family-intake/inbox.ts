@@ -4,7 +4,7 @@ import { type createApi, egpAmount, type Money } from 'src/jobs/api';
 import { extractFacts, loneAnswer, QUESTION } from 'src/realtor-line/facts';
 
 export type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'readWhereIn' | 'createMany' | 'updateByValue'>;
-type Message = Omit<Evidence, 'url' | 'at'> & { mediaId?: string; listingIds: string[] };
+type Message = Omit<Evidence, 'url' | 'at'> & { conversationId: string; mediaId?: string; listingIds: string[] };
 type Event = { subjectId: string; occurredAt: string; payload: Message };
 type Listing = {
   id: string; updatedAt: string; name: string; askingPrice: Money;
@@ -27,11 +27,11 @@ export type Review = {
 const questions = { floor: 'الشقة في الدور الكام؟', price: QUESTION.price, sizeM2: QUESTION.sizeM2 };
 const missing = (facts: FamilyFacts) => (['floor', 'sizeM2', 'price'] as const).find((field) => facts[field] === null);
 
-const propose = (evidence: Evidence[], candidates: Candidate[]) => {
-  const proposed: FamilyFacts = { floor: null, sizeM2: null, price: null };
+const propose = (evidence: Evidence[], candidates: Candidate[], baseline?: FamilyFacts) => {
+  const proposed: FamilyFacts = { floor: null, sizeM2: null, price: null, ...baseline };
   let broker: { floor: number; messageId: string } | undefined;
   for (const message of evidence) {
-    if (!message.text) continue;
+    if (!message.text || candidates.some((candidate) => candidate.name === message.text.trim())) continue;
     const facts = extractFacts(message.text, []);
     if (message.source === 'broker') {
       const floor = facts.floor ?? loneAnswer('floor', message.text)?.floor;
@@ -43,10 +43,6 @@ const propose = (evidence: Evidence[], candidates: Candidate[]) => {
       proposed[field] = facts[field] ?? reply?.[field] ?? proposed[field];
     }
   }
-  const current = candidates.length === 1 ? candidates[0].current : null;
-  proposed.floor ??= current?.floor ?? null;
-  proposed.sizeM2 ??= current?.sizeM2 ?? null;
-  proposed.price ??= current?.price ?? null;
   const field = missing(proposed);
   const question = candidates.length > 1 ? 'تقصد أنهي شقة؟' : field ? questions[field] : null;
   return { proposed, broker, question };
@@ -56,16 +52,24 @@ export const logKey = (id: string, action: 'confirm' | 'authorize' | 'conflict')
 
 const assemble = (id: string, events: Event[], listings: Map<string, Listing>, media: Map<string, Media>, marks: Map<string, Mark>): Review[] => {
   const dad = events.filter(({ payload }) => payload.source === 'dad').pop()?.payload;
-  if (!dad) return [];
+  if (!dad?.conversationId || events.some(({ payload }) => payload.conversationId !== dad.conversationId)) return [];
   const readMark = (action: Parameters<typeof logKey>[1]) => JSON.parse(marks.get(logKey(id, action))?.version ?? 'null');
   const confirmation = readMark('confirm');
-  const confirmed = confirmation?.status === 'confirmed';
-  const ids = confirmed ? [confirmation.listingId as string] : [...new Set(dad.listingIds)];
+  const saved = confirmation?.status === 'confirmed';
+  const linked = events.flatMap(({ payload }) => {
+    const row = payload.mediaId && media.get(payload.mediaId);
+    return row && row.listingId ? [row.listingId] : [];
+  });
+  const ids = [...new Set(dad.listingIds)].filter((listingId) =>
+    linked.every((id) => id === listingId) &&
+    (!saved || listingId === confirmation.listingId) && events.every(({ payload }) => payload.listingIds.includes(listingId)),
+  );
   const candidates: Candidate[] = [];
   const records: Listing[] = [];
   for (const listingId of ids) {
     const listing = listings.get(listingId);
     if (listing?.property?.propertyType !== 'APARTMENT' || listing.property.deletedAt || (listing.askingPrice?.amountMicros != null && listing.askingPrice.currencyCode !== 'EGP')) return [];
+    if (saved && listing.property.id !== confirmation.propertyId) return [];
     const { floor, sizeM2 } = listing.property;
     records.push(listing);
     candidates.push({ listingId, propertyId: listing.property.id, name: listing.name, current: { floor, sizeM2, price: egpAmount(listing.askingPrice) } });
@@ -79,25 +83,28 @@ const assemble = (id: string, events: Event[], listings: Map<string, Listing>, m
     if (kind !== 'text') {
       const row = mediaId && media.get(mediaId);
       if (!row || !row.file?.[0] || row.kind !== (kind === 'voice' ? 'VOICE_NOTE' : 'PHOTO')) return [];
-      if ((row.listingId && !ids.includes(row.listingId)) || (row.propertyId && !candidates.some((c) => c.propertyId === row.propertyId))) return [];
+      if ((row.listingId || row.propertyId) && !candidates.some((c) => c.listingId === row.listingId && c.propertyId === row.propertyId)) return [];
       if (source === 'dad') attachments.set(row.id, row);
       url = (kind === 'photo' && row.thumbnail?.[0]?.url) || row.file[0].url;
     }
     evidence.push({ source, sender, kind, messageId, text, at: occurredAt, url });
   }
-  const { proposed, broker, question } = propose(evidence, candidates);
+  const files = [...attachments.values()];
+  const attachmentsOnly = saved && files.some((row) => !row.listingId);
+  const confirmed = saved && !attachmentsOnly;
+  const current = candidates.length === 1 ? candidates[0].current : undefined;
+  const { proposed, broker, question } = propose(evidence, candidates, saved ? confirmation.baseline : current);
   const answer = readMark('conflict');
   const status = answer?.messageId === broker?.messageId && ['deferred', 'accepted', 'rejected'].includes(answer?.status) ? answer.status : undefined;
-  const conflict = broker && (status || answer?.status === 'saving' || broker.floor !== (confirmed ? candidates[0].current.floor : proposed.floor))
+  const conflict = broker && (status || answer?.status === 'saving' || broker.floor !== (saved ? candidates[0].current.floor : proposed.floor))
     ? { floor: broker.floor, status: status ?? 'pending' } : null;
   const log = readMark('authorize');
   const authorized = log?.text === question && log?.recipient === dad.sender && JSON.stringify(log?.listingIds) === JSON.stringify(ids);
-  const files = [...attachments.values()];
   const version = uid(JSON.stringify([events, records, files.map((m) => [m.id, m.updatedAt, m.file?.[0].fileId]),
     ['confirm', 'conflict', 'authorize'].map((key) => marks.get(`family.${key}.${id}`)?.version)]));
   const item = {
-    id, version, candidates, evidence, proposed, confirmed, conflict,
-    question: !confirmed && question ? { recipient: dad.sender, text: question, authorized } : null,
+    id, version, candidates, evidence, attachmentsOnly, proposed: attachmentsOnly ? candidates[0].current : proposed, confirmed, conflict,
+    question: !saved && question ? { recipient: dad.sender, text: question, authorized } : null,
   };
   return [{ item, listings: records, media: files, brokerId: broker?.messageId, marks }];
 };
@@ -106,13 +113,26 @@ export const inbox = async (api: Api): Promise<Review[]> => {
   const events = await api.readAll<Event>('opsEvents', 'subjectId occurredAt payload',
     '{ eventType: { eq: "family.intake" } module: { eq: "family" } version: { eq: 1 } subjectObject: { eq: "conversation" } }');
   const threads = new Map<string, Map<string, Event>>();
+  const owners = new Map<string, string>();
+  const ambiguous = new Set<string>();
   for (const event of events.sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt))) {
     const { subjectId, payload } = event;
     if (!subjectId || !payload?.messageId || !Array.isArray(payload.listingIds)) continue;
     const thread = threads.get(subjectId) ?? new Map<string, Event>();
-    if (!thread.has(payload.messageId)) thread.set(payload.messageId, event);
+    const previous = thread.get(payload.messageId);
+    if (previous && previous.payload.conversationId !== payload.conversationId) ambiguous.add(subjectId);
+    if (payload.mediaId) {
+      const owner = owners.get(payload.mediaId);
+      if (owner && owner !== subjectId) {
+        ambiguous.add(owner);
+        ambiguous.add(subjectId);
+      }
+      owners.set(payload.mediaId, subjectId);
+    }
+    if (!previous) thread.set(payload.messageId, event);
     threads.set(subjectId, thread);
   }
+  for (const id of ambiguous) threads.delete(id);
   const messages = [...threads.values()].flatMap((thread) => [...thread.values()].map((event) => event.payload));
   const [listings, media, marks] = await Promise.all([
     api.readWhereIn<Listing>('listings', 'id updatedAt name askingPrice { currencyCode amountMicros } property { propertyType id updatedAt floor sizeM2 deletedAt }',

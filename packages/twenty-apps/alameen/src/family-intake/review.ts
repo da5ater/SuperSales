@@ -57,21 +57,56 @@ const confirm = async (api: Api, review: Review, { listingId, facts }: Extract<F
   const property = listing.property;
   const propertyId = property.id;
   if (review.media.some((row) => (row.listingId || row.propertyId) && (row.listingId !== listingId || row.propertyId !== propertyId))) return changed;
-  const { floor, sizeM2, price } = facts;
-  const name = logKey(review.item.id, 'confirm');
-  const receipt = { listingId, propertyId, floor, sizeM2, price };
-  if (!await claim(api, review, name, receipt)) return changed;
-  const link = `propertyId: { eq: "${propertyId}" } ${sameUpdate(listing.updatedAt)}`;
-  if (await api.updateByValue('Listing', 'Listings', [{ id: listingId, value: price }], (value) => ({ askingPrice: egpMoney(value) }), link) !== 1) return changed;
-  if (await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor, sizeM2 } }], (value) => value, sameUpdate(property.updatedAt)) !== 1) return changed;
   const detached = review.media.filter((row) => !row.listingId);
-  if (detached.length) {
+  const attach = async () => {
+    if (!detached.length) return true;
     const revisions = detached.map((row) => `{ id: { eq: "${row.id}" } ${sameUpdate(row.updatedAt)} }`);
     const guard = `visibility: { eq: INTERNAL } stage: { eq: RAW } propertyId: { is: NULL } listingId: { is: NULL } or: [${revisions.join(', ')}]`;
     const changes = detached.map(({ id }) => ({ id, value: { listingId, propertyId } }));
-    if (await api.updateByValue('Media', 'Medias', changes, (value) => value, guard) !== changes.length) return changed;
+    return await api.updateByValue('Media', 'Medias', changes, (value) => value, guard) === changes.length;
+  };
+  if (review.item.attachmentsOnly) return await attach() ? null : changed;
+
+  const { floor, sizeM2, price } = facts;
+  const name = logKey(review.item.id, 'confirm');
+  const baseline = review.item.candidates.find((candidate) => candidate.listingId === listingId)?.current;
+  const receipt = { listingId, propertyId, floor, sizeM2, price, baseline };
+  if (!await claim(api, review, name, receipt)) return changed;
+  const link = `propertyId: { eq: "${propertyId}" }`;
+  const askingPrice = egpMoney(price);
+  let wrotePrice = false;
+  let wroteProperty = false;
+  let committed = false;
+  try {
+    wrotePrice = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value: askingPrice }],
+      (value) => ({ askingPrice: value }), `${link} ${sameUpdate(listing.updatedAt)}`) === 1;
+    if (!wrotePrice) return changed;
+    wroteProperty = await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor, sizeM2 } }],
+      (value) => value, sameUpdate(property.updatedAt)) === 1;
+    if (!wroteProperty) return changed;
+    const [current] = await api.readWhereIn<typeof listing>('listings',
+      'id askingPrice { currencyCode amountMicros } property { id floor sizeM2 }', 'id', [listingId]);
+    if (current?.property?.id !== propertyId || current.property.floor !== floor || current.property.sizeM2 !== sizeM2 ||
+      current.askingPrice?.currencyCode !== 'EGP' || Number(current.askingPrice.amountMicros) !== askingPrice.amountMicros) return changed;
+    if (!await attach()) return changed;
+    committed = await record(api, review, name, { ...receipt, status: 'confirmed' });
+    return committed ? null : changed;
+  } finally {
+    if (!committed) {
+      try {
+        if (wroteProperty) {
+          await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor: property.floor, sizeM2: property.sizeM2 } }],
+            (value) => value, `floor: { eq: ${floor} } sizeM2: { eq: ${sizeM2} }`);
+        }
+        if (wrotePrice) {
+          await api.updateByValue('Listing', 'Listings', [{ id: listingId, value: listing.askingPrice }],
+            (value) => ({ askingPrice: value }), `${link} askingPrice: { amountMicros: { eq: ${askingPrice.amountMicros} } currencyCode: { eq: "EGP" } }`);
+        }
+      } finally {
+        await record(api, review, name, { status: 'changed' });
+      }
+    }
   }
-  return await record(api, review, name, { ...receipt, status: 'confirmed' }) ? null : changed;
 };
 
 const apply = async (api: Api, review: Review, request: Exclude<FamilyRequest, { action: 'read' }>) => {
@@ -93,7 +128,10 @@ const apply = async (api: Api, review: Review, request: Exclude<FamilyRequest, {
     const { property } = review.listings[0];
     if (!await claim(api, review, name, receipt)) return changed;
     const changes = [{ id: property.id, value: conflict.floor }];
-    if (await api.updateByValue('Property', 'Properties', changes, (floor) => ({ floor }), sameUpdate(property.updatedAt)) !== 1) return changed;
+    if (await api.updateByValue('Property', 'Properties', changes, (floor) => ({ floor }), sameUpdate(property.updatedAt)) !== 1) {
+      await record(api, review, name, { ...receipt, status: 'changed' });
+      return changed;
+    }
   }
   return await record(api, review, name, { ...receipt, status }) ? null : changed;
 };

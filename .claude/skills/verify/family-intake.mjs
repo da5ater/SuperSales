@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-import { appUid } from '../../../alameen/dev/app-id.mjs';
-import { OURS, untilServer, workspaceApi } from './api.mjs';
+import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
 import { familyFiles, transcript } from './family-files.mjs';
 import { openToday } from './today.mjs';
 
@@ -11,8 +10,8 @@ const broker = 'سمسار خارجي';
 const question = 'الشقة في الدور الكام؟';
 const nodes = (result) => result.edges.map(({ node }) => node);
 
-const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
-  const { graphql, metadata, signIn, route, removeEventsAbout, untilSaved } = workspaceApi({ SERVER, DEV });
+export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
+  const { graphql, metadata, route, removeEventsAbout, untilSaved } = workspaceApi({ SERVER, DEV });
   const gql = (query, variables) => graphql(OURS, query, variables);
   const seed = Date.now();
   const id = randomUUID();
@@ -33,48 +32,17 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     flats.push({ listingId: listing.id, propertyId: property.id });
   };
 
-  const upload = async ({ bytes, label, mimeType }) => {
-    const form = new FormData();
-    form.append('operations', JSON.stringify({
-      query: 'mutation($file: Upload!, $field: String!) { uploadFilesFieldFileByUniversalIdentifier(file: $file, fieldMetadataUniversalIdentifier: $field) { id } }',
-      variables: { file: null, field: appUid('media.file') },
-    }));
-    form.append('map', JSON.stringify({ 0: ['variables.file'] }));
-    form.append('0', new Blob([bytes], { type: mimeType }), label);
-    const response = await fetch(`${SERVER}/metadata`, {
-      method: 'POST', headers: { authorization: `Bearer ${await signIn('verify')}`, 'x-apollo-operation-name': 'upload' }, body: form,
-    });
-    const { data, errors } = await response.json();
-    assert(!errors?.length, JSON.stringify(errors));
-    const file = [{ fileId: data.uploadFilesFieldFileByUniversalIdentifier.id, label }];
-    const kind = mimeType.startsWith('audio/') ? 'VOICE_NOTE' : 'PHOTO';
-    const { createMedia } = await gql('mutation($data: MediaCreateInput!) { createMedia(data: $data) { id } }', {
-      data: { name, file, kind, stage: 'RAW', visibility: 'INTERNAL' },
-    });
-    media.push(createMedia.id);
-    return createMedia.id;
-  };
-
+  const conversation = { id: randomUUID() };
   const deliver = async (index, content = '', sender = dad) => {
     const file = filesByMessage.get(index);
-    const message = {
-      id: index, conversation: { id }, created_at: new Date(seed - (60 - index) * 1000).toISOString(),
-      message_type: 'incoming', sender: { name: sender }, content,
-      attachments: file ? [{ file_type: file.mimeType === 'audio/wav' ? 'audio' : 'image', file }] : [],
-    };
-    const attachment = message.attachments[0];
-    const messageId = `chatwoot-${message.conversation.id}-${message.id}`;
-    if (attachment && !file.mediaId) file.mediaId = await upload(attachment.file);
-    const occurredAt = message.created_at;
-    const payload = {
-      messageId, source: message.sender.name === dad ? 'dad' : 'broker', sender: message.sender.name,
-      text: attachment?.file_type === 'audio' ? attachment.file.transcript : message.content,
-      kind: attachment ? (attachment.file_type === 'audio' ? 'voice' : 'photo') : 'text', mediaId: file?.mediaId,
-      listingIds: (attachment ? flats : [flats[0]]).map((flat) => flat.listingId),
-    };
-    return gql('mutation($data: OpsEventCreateInput!) { createOpsEvent(data: $data) { id } }', {
-      data: { name, eventType: 'family.intake', module: 'family', version: 1, subjectObject: 'conversation', subjectId: id, occurredAt, payload },
+    const result = await route('/family-intake', {
+      action: 'receive', simulated: true, name, offerId: id, conversation, index,
+      sender: { id: sender === dad ? 'dad' : 'broker', name: sender },
+      created_at: new Date(seed - (60 - index) * 1000).toISOString(), content,
+      listingIds: flats.map((flat) => flat.listingId),
+      attachment: file && { base64: file.bytes.toString('base64'), label: file.label, mimeType: file.mimeType },
     });
+    assert.deepEqual(result, { ok: true }, 'Chatwoot delivery ' + index + ' ' + result.reason);
   };
 
   const read = async () => {
@@ -118,6 +86,15 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
       deleteListings(filter: { name: { in: ${names} } }) { id }
       deleteProperties(filter: { name: { in: ${names} } }) { id } }`);
     await removeEventsAbout(ids);
+    const remaining = await gql(`{
+      properties(filter: { name: { in: ${names} } }) { totalCount }
+      listings(filter: { name: { in: ${names} } }) { totalCount }
+      medias(filter: { name: { eq: "${name}" } }) { totalCount }
+      decisionMarks(filter: { name: { in: ${marks} } }) { totalCount }
+      opsEvents(filter: { subjectId: { eq: "${id}" } }) { totalCount }
+    }`);
+    for (const [key, value] of Object.entries(remaining)) assert.equal(value.totalCount, 0, key);
+    console.log('Removed family intake probes');
     started = false;
   };
 
@@ -131,6 +108,7 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     const { listingId, propertyId } = flat;
     (await familyFiles(seed)).forEach((file, index) => filesByMessage.set(index, file));
     for (const index of [4, 2, 0, 6, 1, 4, 5, 3]) await deliver(index);
+    media.push(...(await files()).map((file) => file.id));
     assert.equal(media.length, 7);
     const ready = await untilServer('six private thumbnails', files, (rows) =>
       rows.length === 7 && rows.every((row) => row.checksum) &&
@@ -146,6 +124,10 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     const visible = (text) => card.getByText(text).first().waitFor({ state: 'visible' });
     const item = await read();
     assert.equal(item.evidence.length, 7);
+    const partner = await route('/family-intake', { action: 'read' }, 'dad');
+    assert(partner.ok && partner.items.some((offer) => offer.id === id));
+    const eventCount = await gql(`{ opsEvents(filter: { subjectId: { eq: "${id}" } }) { totalCount } }`);
+    assert.equal(eventCount.opsEvents.totalCount, 7);
     assert.deepEqual(await route('/family-intake', { action: 'read' }, 'outsider'), { ok: false, reason: 'access' });
     assert.equal(item.candidates.length, 2);
     assert.equal(item.question.recipient, dad);
@@ -155,10 +137,11 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     await visible(name);
     await visible(other);
     await checkFiles();
+    assert.equal(await field('confirm').count(), 0);
     assert.deepEqual(await outbound(), []);
     await shot(page, 'family-choose-flat');
 
-    await deliver(7, 'شقة العيلة');
+    await deliver(7, name);
     await open();
     await visible(question);
     await visible(name);
@@ -175,6 +158,12 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     await checkFiles();
     assert.deepEqual(await outbound(), []);
     await shot(page, 'family-floor-preview');
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await field('authorize').scrollIntoViewIfNeeded();
+    assert(await card.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+    await shot(page, 'family-mobile');
+    await page.setViewportSize(viewport);
     await field('authorize').click();
     const log = await untilServer('one test request', outbound, (entries) => entries.length === 1);
     const [{ at, writeId, ...request }] = log;
@@ -190,7 +179,13 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     assert.equal(reply.question, null);
     const floor = async () => (await gql(`{ property(filter: { id: { eq: "${propertyId}" } }) { floor } }`)).property.floor;
     assert.equal(await floor(), null);
+    await field('area').fill('');
+    await untilServer('disabled incomplete offer', () => field('confirm').isDisabled(), Boolean);
+    await field('area').press('Escape');
+    await untilServer('restored original area', () => field('area').inputValue(), '120');
     await field('area').fill('١٢١');
+    await field('area').press('Tab');
+    assert(await field('floor').evaluate((input) => input === document.activeElement));
     await shot(page, 'family-confirm');
     await field('confirm').click();
     await untilSaved('properties', propertyId, 'floor sizeM2', { floor: 3, sizeM2: 121 });
@@ -250,6 +245,8 @@ const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
       assert.equal(saved.evidence.filter((message) => message.text === text && Date.parse(message.at)).length, 1);
     }
     assert.deepEqual(await route('/family-intake', { action: 'read' }, 'outsider'), { ok: false, reason: 'access' });
+    const isolated = await graphql(TEST, `{ opsEvents(filter: { subjectId: { eq: "${id}" } }) { totalCount } }`);
+    assert.equal(isolated.opsEvents.totalCount, 0);
     assert.deepEqual(await roles(), before);
     assert.deepEqual(await outbound(), log);
     console.log(JSON.stringify({ conversation: id, log, records }));
@@ -266,6 +263,10 @@ export const group = {
   scope: [
     { glob: '.claude/skills/verify/family-files.mjs', why: 'offline evidence' },
     { glob: '.claude/skills/verify/today.mjs', why: 'the Today queue' },
+    { glob: `${src}/front-components/{app-route,serialized-value}.ts`, why: 'authorized calls and manual inputs' },
+    { glob: `${src}/vivia/update-guards.ts`, why: 'review revisions' },
+    { glob: `${src}/{groups/rules,groups/sort,jobs/phone,jobs/market,fields/property-types,objects/property.object}.ts`, why: 'Arabic facts and flat type' },
+    { glob: `${src}/realtor-line/{facts,ask}.ts`, why: 'voice and reply parsing' },
     { glob: `${src}/family-intake/**`, why: 'conversation and review state' },
     { glob: `${src}/logic-functions/family-intake.logic-function.ts`, why: 'the family intake route' },
     { glob: `${src}/front-components/family-intake.tsx`, why: 'the review card' },

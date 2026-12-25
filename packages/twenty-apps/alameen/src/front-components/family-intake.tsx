@@ -31,6 +31,7 @@ const english = {
   'اسمح بالسؤال': 'Authorize',
   'الحالي': 'Current',
   'المقترح': 'Proposed',
+  'اربط الملفات الجديدة': 'Attach new files',
   'تأكيد العرض': 'Confirm offer',
   'دور الوسيط': 'Broker floor',
   'قبول': 'Accept',
@@ -72,7 +73,7 @@ const Offer = ({ item, busy, request, locale }: {
 }) => {
   const t = translate(locale);
   const dateLocale = locale === 'en' ? 'en' : 'ar-EG';
-  const { id, version, candidates, proposed, evidence, question, conflict, confirmed } = item;
+  const { id, version, candidates, proposed, evidence, question, conflict, confirmed, attachmentsOnly } = item;
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
   const candidate = candidates.length === 1 ? candidates[0] : candidates.find((option) => option.listingId === selected);
@@ -106,7 +107,7 @@ const Offer = ({ item, busy, request, locale }: {
         </div>}
         {evidence.filter((source) => source.kind !== 'photo').map((source) => (
           <div key={source.messageId} style={{ display: 'grid', gap: 4, minWidth: 0 }}>
-            <span style={muted}><bdi>{source.sender}</bdi> · <bdi>{new Date(source.at).toLocaleString(dateLocale)}</bdi></span>
+            <span style={muted}><bdi>{source.sender}</bdi> · <bdi>{new Date(source.at).toLocaleString(dateLocale, { timeZone: 'Africa/Cairo' })}</bdi></span>
             {source.kind === 'voice' && source.url && <audio controls preload="metadata" src={source.url} aria-label={`${t('تسجيل')} · ${source.sender}`} style={{ width: '100%', maxWidth: 360 }} />}
             <bdi>{source.text}</bdi>
           </div>
@@ -115,7 +116,7 @@ const Offer = ({ item, busy, request, locale }: {
           {photos.map(({ sender, at, messageId, url }, index) => (
             <div key={messageId} style={{ ...muted, width: 100 }}>
               {url && <img src={url} alt={`${t('صورة الشقة')} ${index + 1} · ${sender}`} style={{ width: '100%', height: 76, objectFit: 'cover', borderRadius: 6 }} />}
-              <bdi>{sender}</bdi> · <bdi>{new Date(at).toLocaleString(dateLocale)}</bdi>
+              <bdi>{sender}</bdi> · <bdi>{new Date(at).toLocaleString(dateLocale, { timeZone: 'Africa/Cairo' })}</bdi>
             </div>
           ))}
         </div>}
@@ -135,8 +136,12 @@ const Offer = ({ item, busy, request, locale }: {
                 <strong>{t(label)}</strong>
                 <span style={muted}>{t('الحالي')} <bdi>{candidate.current[field] ?? '—'}</bdi></span>
                 <span style={muted}>{t('المقترح')} <bdi>{proposed[field] ?? '—'}</bdi></span>
-                {!confirmed && <input data-testid={field === 'sizeM2' ? 'family-area' : `family-${field}`} value={draft[field]}
+                {!confirmed && !attachmentsOnly && <input data-testid={field === 'sizeM2' ? 'family-area' : `family-${field}`} value={draft[field]}
                   style={{ ...button, cursor: 'text', minWidth: 0 }} dir="ltr" inputMode="numeric" readOnly={busy}
+                  data-escape-value={String(proposed[field] ?? '')} data-reset-key={version}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setDraft((current) => ({ ...current, [field]: String(proposed[field] ?? '') }));
+                  }}
                   onInput={(event) => {
                     const value = readSerializedValue(event) ?? '';
                     setDraft((current) => ({ ...current, [field]: value }));
@@ -146,7 +151,7 @@ const Offer = ({ item, busy, request, locale }: {
           </div>
           {!confirmed && <div style={row}>
             <button type="button" data-testid="family-confirm" disabled={busy || !Object.values(facts).every(Number.isSafeInteger)} style={primary}
-              onClick={() => request({ action: 'confirm', id, version, listingId: candidate.listingId, facts })}>{t('تأكيد العرض')}</button>
+              onClick={() => request({ action: 'confirm', id, version, listingId: candidate.listingId, facts })}>{t(attachmentsOnly ? 'اربط الملفات الجديدة' : 'تأكيد العرض')}</button>
           </div>}
         </>}
         {conflict && <div style={{ ...row, borderTop: '1px solid #e5e5e5', paddingTop: 8 }}>
@@ -197,13 +202,13 @@ export const FamilyIntake = ({ refresh = 0, empty = false }: { refresh?: number;
 
   useEffect(() => { void request({ action: 'read' }); }, [refresh]);
 
-  if (!data?.items.length) return empty ? <span style={muted}>{t('مفيش قرارات دلوقتي')}</span> : null;
+  if (!data?.items.length && !error) return empty ? <span style={muted}>{t('مفيش قرارات دلوقتي')}</span> : null;
   return <div dir={locale === 'en' ? 'ltr' : 'rtl'} style={{ display: 'grid', gap: 8, minWidth: 0 }}>
     {error && <div role="alert" style={{ ...row, color: '#b91c1c' }}>
       {t(error)}
       <button type="button" style={button} onClick={() => void request({ action: 'read' })}>{t('تحديث')}</button>
     </div>}
     {busy && <span role="status" style={muted}>{t('براجع العرض…')}</span>}
-    {data.items.map((item) => <Offer locale={locale} key={JSON.stringify([item.id, item.proposed])} item={item} busy={busy} request={request} />)}
+    {data?.items.map((item) => <Offer locale={locale} key={JSON.stringify([item.id, item.proposed])} item={item} busy={busy} request={request} />)}
   </div>;
 };

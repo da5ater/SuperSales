@@ -7,7 +7,7 @@ export async function familyFiles(seed) {
   const bytes = execFileSync('espeak-ng', ['-v', 'ar', '-s', String(145 + seed % 30), '--stdout', 'شقة مية وعشرين متر بسعر مليون ونص جنيه']);
   bytes.writeUInt32LE(bytes.length - 8, 4);
   bytes.writeUInt32LE(bytes.length - 44, 40);
-  const files = [{ bytes, transcript, label: 'flat.wav', mimeType: 'audio/wav' }];
+  const files = [{ bytes, label: 'flat.wav', mimeType: 'audio/wav' }];
   const walls = ['#d3e4ee', '#f2ceb1', '#bdd9cc', '#cac0dd', '#efdcac', '#cdd5b7'];
   for (const [index, color] of walls.entries()) {
     const room = `<svg width="320" height="200" xmlns="http://www.w3.org/2000/svg">

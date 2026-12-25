@@ -26,10 +26,10 @@ const fixture = () => {
     id, updatedAt, kind: id === 'audio' ? 'VOICE_NOTE' : 'PHOTO', listingId: null, propertyId: null,
     file: [{ fileId: id, url: 'file-' + id }], thumbnail: [{ url: 'thumb-' + id }],
   }));
-  const message = (messageId: string, text: string, kind = 'text', listingIds = ['a'], source = 'dad') => {
+  const message = (messageId: string, text: string, kind = 'text', listingIds = ['a'], source = 'dad', conversationId = 'chat', subjectId = 'thread') => {
     events.unshift({
-      occurredAt: new Date(Date.parse(updatedAt) + events.length * 1000).toISOString(), subjectId: 'thread',
-      payload: { messageId, text, sender: source === 'dad' ? 'بابا' : 'وسيط', source, listingIds, kind, mediaId: kind === 'text' ? undefined : messageId },
+      occurredAt: new Date(Date.parse(updatedAt) + events.length * 1000).toISOString(), subjectId,
+      payload: { conversationId, messageId, text, sender: source === 'dad' ? 'بابا' : 'وسيط', source, listingIds, kind, mediaId: kind === 'text' ? undefined : messageId },
     });
   };
   const rows: Record<string, { id: unknown }[] | Record<string, unknown>[]> = {
@@ -37,12 +37,15 @@ const fixture = () => {
   };
   const api: Api = {
     readAll: async <T>() => [...events] as T[],
-    readWhereIn: async <T>(table: string) => rows[table] as T[],
+    readWhereIn: async <T>(table: string, _fields: string, key: string, ids: readonly string[]) =>
+      structuredClone(rows[table].filter((row) => ids.includes(String(Reflect.get(row, key))))) as T[],
     createMany: async (_type, _plural, data) => marks.push(...data) && data.length,
-    updateByValue: async (_type, plural, changes, data) => {
+    updateByValue: async (_type, plural, changes, data, guard) => {
       for (const { id, value } of changes) {
-        const row = rows[plural.toLowerCase()].find((entry) => entry.id === id);
+        const row = rows[plural[0].toLowerCase() + plural.slice(1)].find((entry) => entry.id === id);
         if (!row) throw new Error('missing record');
+        const floor = guard?.match(/floor: \{ eq: (\d+)/)?.[1];
+        if (floor && Reflect.get(row, 'floor') !== Number(floor)) return 0;
         Object.assign(row, data(value));
       }
       return changes.length;
@@ -103,6 +106,115 @@ describe('family intake', () => {
     expect(item.candidates[0].current.floor).toBe(7);
     expect(item.proposed.floor).toBe(3);
     expect(item.evidence.map((entry) => entry.messageId)).toEqual(['audio', 'reply', 'outside', 'second']);
+  });
+
+  it('uses the known floor when interpreting an area reply', async () => {
+    const { message, listings, read } = fixture();
+    Object.assign(listings[0].property, { floor: 0 });
+    message('reply', '٤٥');
+    expect((await read()).proposed).toEqual({ floor: 0, sizeM2: 45, price: null });
+  });
+
+  it('limits all evidence to the same conversation and shared candidates', async () => {
+    const { message, read, api } = fixture();
+    message('1', '', 'photo', ['b']);
+    message('audio', '', 'voice', ['a', 'b']);
+    expect((await read()).candidates.map((row) => row.listingId)).toEqual(['b']);
+    message('reply', '٣', 'text', ['b'], 'dad', 'other');
+    expect(await familyIntake(api, viewer, { action: 'read' })).toMatchObject({ items: [] });
+  });
+
+  it('keeps unrelated offers and their files separate in one conversation', async () => {
+    const { message, api, media } = fixture();
+    message('1', '', 'photo');
+    message('2', '', 'photo', ['b'], 'dad', 'chat', 'other');
+    message('audio', '', 'voice', ['b']);
+    const item = first(await familyIntake(api, viewer, { action: 'read' }));
+    expect(item.id).toBe('other');
+    first(await familyIntake(api, viewer, { action: 'confirm', listingId: 'b', id: item.id, version: item.version, facts }));
+    expect(media.filter((row) => row.listingId).map((row) => row.id)).toEqual(['2']);
+  });
+
+  it('requires confirmation of late photos without replaying facts', async () => {
+    const { message, read, api, media, listings } = fixture();
+    message('audio', 'الدور التالت', 'voice');
+    const confirm = async () => {
+      const { id, version } = await read();
+      return first(await familyIntake(api, viewer, { action: 'confirm', listingId: 'a', id, version, facts }));
+    };
+    expect((await confirm()).confirmed).toBe(true);
+    Object.assign(listings[0].property, { floor: 7 });
+    message('1', '', 'photo');
+    expect(await read()).toMatchObject({ confirmed: false, proposed: { floor: 7 } });
+    expect(media[1].listingId).toBeNull();
+    expect((await confirm()).confirmed).toBe(true);
+    expect(listings[0].property.floor).toBe(7);
+    expect(media[1].listingId).toBe('a');
+  });
+
+  it.each(['Property', 'Media'])('restores facts and allows immediate retry on a stale %s', async (stale) => {
+    const { message, read, api, listings } = fixture();
+    message('1', '', 'photo');
+    const confirm = async () => {
+      const { id, version } = await read();
+      return familyIntake(api, viewer, { action: 'confirm', listingId: 'a', id, version, facts });
+    };
+    const write = api.updateByValue;
+    api.updateByValue = async (type, plural, changes, data, guard) =>
+      type === stale ? 0 : write(type, plural, changes, data, guard);
+    expect(await confirm()).toEqual({ ok: false, reason: 'changed' });
+    expect(listings[0]).toMatchObject({ askingPrice: null, property: { floor: null, sizeM2: null } });
+    api.updateByValue = write;
+    expect(first(await confirm()).confirmed).toBe(true);
+  });
+
+  it('rejects a file claimed by two offers', async () => {
+    const { api, message } = fixture();
+    message('1', '', 'photo');
+    message('1', '', 'photo', ['a'], 'dad', 'chat', 'other');
+    expect(await familyIntake(api, viewer, { action: 'read' })).toMatchObject({ items: [] });
+  });
+
+  it.each(['Property', 'Media'])('recovers after interruption before writing %s', async (interrupted) => {
+    const { api, message, listings, media, read } = fixture();
+    message('1', '', 'photo');
+    const item = await read();
+    const command = { action: 'confirm', listingId: 'a', id: item.id, version: item.version, facts } as const;
+    const write = api.updateByValue;
+    let interrupt = true;
+    api.updateByValue = async (type, plural, changes, data, guard) => {
+      if (interrupt && type === interrupted) {
+        interrupt = false;
+        Object.assign(listings[0].property, { floor: 8 });
+        throw new Error('interrupted');
+      }
+      return write(type, plural, changes, data, guard);
+    };
+    expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'failed' });
+    expect(listings[0]).toMatchObject({ askingPrice: null, property: { floor: 8 } });
+    expect(media[1].listingId).toBeNull();
+    expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'changed' });
+    const version = (await read()).version;
+    const retry = first(await familyIntake(api, viewer, { ...command, version, facts: { ...facts, floor: 8 } }));
+    expect(retry.confirmed).toBe(true);
+    expect(retry.candidates[0].current.floor).toBe(8);
+  });
+
+  it('pins a partially attached batch to its original property on retry', async () => {
+    const { api, message, media, read } = fixture();
+    message('1', '', 'photo', ['a', 'b']);
+    message('2', '', 'photo', ['a', 'b']);
+    const write = api.updateByValue;
+    api.updateByValue = async (type, plural, changes, data, guard) =>
+      write(type, plural, type === 'Media' ? changes.slice(0, 1) : changes, data, guard);
+    const { id, version } = await read();
+    const command = { action: 'confirm', listingId: 'a', id, version, facts } as const;
+    expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'changed' });
+    const next = await read();
+    expect(next.candidates.map((row) => row.listingId)).toEqual(['a']);
+    expect(await familyIntake(api, viewer, { ...command, version: next.version, listingId: 'b' })).toEqual({ ok: false, reason: 'invalid' });
+    expect(first(await familyIntake(api, viewer, { ...command, version: next.version })).confirmed).toBe(true);
+    expect(media.slice(1, 3).map((row) => row.propertyId)).toEqual(['flat-a', 'flat-a']);
   });
 
   it('denies outsiders, hidden media and stale questions after a reply', async () => {
