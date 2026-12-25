@@ -219,6 +219,7 @@ export const RULES = [
   row(`${SRC}/front-components/app-route.ts`, [BM, L, LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
   row(`${SRC}/front-components/serialized-value.ts`, [OC, 'connections', LM, O, LD, OF, DC, PS, PU, BM], "reads an input's value from the sandbox's events"),
   row(`${SRC}/fields/{property-types,type-facts}.ts`, ['buyer-priority', SG, BM, L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC, O, PU, 'connections'], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
+  row(`${SRC}/{front-components/family-intake.tsx,family-intake/contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections'], 'the private offer inside the decisions widget'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
   row(`${SRC}/front-components/{listing-repair,listing-questions,type-questions}.tsx`, ['connections', LM, O, LD, OF, DC, PS, PU], 'the shared listing checklist'),

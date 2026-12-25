@@ -632,6 +632,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".logicFunctions/decisions 8bbd8ee4-4368-5dbf-b157-39e1962a279c",
   ".logicFunctions/decisions-act 193323e3-d7f3-5aff-a65a-73572ebf02c5",
   ".logicFunctions/facebook-return e6f4bd97-49f5-5ad8-afde-3ad3a6396e11",
+  ".logicFunctions/family-intake 111aad12-fad1-5d98-95c8-2557625faaaf",
   ".logicFunctions/funnel-rates 2cec2aab-a1b3-56b2-a2f6-2e1044d2e4a0",
   ".logicFunctions/group-posts 1055f1ba-3e4b-56f2-8226-23221628e8ae",
   ".logicFunctions/group-replies-pause 43212963-c109-5c91-9810-060d44760858",

@@ -11,6 +11,7 @@ import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
 import { TrialSession } from 'src/front-components/trial-session';
+import { FamilyIntake } from 'src/front-components/family-intake';
 import { ListingRepair } from 'src/front-components/listing-repair';
 import { accessToken, apiUrl, callRoute, refreshAccessToken } from 'src/front-components/app-route';
 import { DECISIONS_FRONT_COMPONENT } from 'src/ids';
@@ -130,6 +131,7 @@ const Decisions = () => {
   const [caller, setCaller] = useState<string | null>(null);
   const [queue, setQueue] = useState<Queue | null>(null);
   const health = useTodayHealth();
+  const [familyRefresh, setFamilyRefresh] = useState(0);
   const [ranked, setRanked] = useState(false);
   const [dueOnly, setDueOnly] = useState(false);
   const [history, setHistory] = useState(false);
@@ -256,13 +258,13 @@ const Decisions = () => {
         <button type="button" style={styles.button} onClick={() => { if (!queue) setLoadFailed(false); void load(); }}>حاول تاني</button>
       </div>}
       {!loadFailed && queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
-      {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>مفيش قرارات دلوقتي</span> : null}
+      <FamilyIntake refresh={familyRefresh} empty={queue?.items.length === 0} />
       {queue && <>
         <div style={styles.actions}>
           <button type="button" style={ranked ? styles.button : styles.primary} disabled={editing || !!busyKeys.size} onClick={() => setRanked(false)}>لوحة</button>
           <button type="button" data-testid="today-ranked" style={ranked ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setRanked(true)}>قائمة بالأولوية</button>
           <button type="button" style={dueOnly ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setDueOnly(!dueOnly)}>{dueOnly ? 'إلغاء الفلتر' : 'المستحق دلوقتي بس'}</button>
-          <button type="button" style={styles.button} disabled={editing || !!busyKeys.size} onClick={() => { void load(); void health.refresh(); }}>تحديث</button>
+          <button type="button" style={styles.button} disabled={editing || !!busyKeys.size} onClick={() => { void load(); void health.refresh(); setFamilyRefresh((n) => n + 1); }}>تحديث</button>
           {queue.history?.length ? <button type="button" style={styles.button} onClick={() => setHistory(!history)}>سجل التذكيرات</button> : null}
           <span style={styles.muted}>{dueOnly ? 'المستحق دلوقتي' : 'الكل'} · آخر تحديث {at.toLocaleTimeString('ar-EG')}</span>
         </div>
