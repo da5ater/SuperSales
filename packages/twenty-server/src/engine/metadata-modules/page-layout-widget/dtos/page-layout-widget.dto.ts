@@ -41,6 +41,9 @@ export class PageLayoutWidgetDTO {
   @IDField(() => UUIDScalarType)
   id: string;
 
+  @HideField()
+  universalIdentifier?: string;
+
   @Field(() => UUIDScalarType, { nullable: false })
   applicationId: string;
 

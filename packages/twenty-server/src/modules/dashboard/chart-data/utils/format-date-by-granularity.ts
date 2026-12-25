@@ -16,10 +16,13 @@ export const formatDateByGranularity = (
     | ObjectRecordGroupByDateGranularity.NONE,
   userTimezone: string,
   firstDayOfTheWeek: FirstDayOfTheWeek,
+  locale?: string,
 ): string => {
+  const dateLocale = locale === 'ar-SA' ? 'ar-EG-u-nu-latn' : locale;
+
   switch (granularity) {
     case ObjectRecordGroupByDateGranularity.DAY:
-      return plainDate.toLocaleString(undefined, {
+      return plainDate.toLocaleString(dateLocale, {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -37,10 +40,10 @@ export const formatDateByGranularity = (
         firstDayOfTheWeek,
       ).subtract({ days: 1 });
 
-      const startMonth = startOfWeek.toLocaleString(undefined, {
+      const startMonth = startOfWeek.toLocaleString(dateLocale, {
         month: 'short',
       });
-      const endMonth = endOfWeek.toLocaleString(undefined, {
+      const endMonth = endOfWeek.toLocaleString(dateLocale, {
         month: 'short',
       });
       const startDay = startOfWeek.day;
@@ -59,17 +62,21 @@ export const formatDateByGranularity = (
       return `${startMonth} ${startDay} - ${endDay}, ${endYear}`;
     }
     case ObjectRecordGroupByDateGranularity.MONTH:
-      return plainDate.toLocaleString(undefined, {
+      return plainDate.toLocaleString(dateLocale, {
         year: 'numeric',
         month: 'long',
       });
     case ObjectRecordGroupByDateGranularity.QUARTER: {
+      if (locale === 'ar-SA') {
+        return `الربع ${Math.ceil(plainDate.month / 3)} ${plainDate.year}`;
+      }
+
       return `Q${Math.ceil(plainDate.month / 3)} ${plainDate.year}`;
     }
     case ObjectRecordGroupByDateGranularity.YEAR:
       return plainDate.year.toString();
     case ObjectRecordGroupByDateGranularity.NONE:
     default:
-      return plainDate.toLocaleString();
+      return plainDate.toLocaleString(dateLocale);
   }
 };

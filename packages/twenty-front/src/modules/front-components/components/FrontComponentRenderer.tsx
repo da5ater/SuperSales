@@ -6,7 +6,7 @@ import { frontComponentApplicationTokenPairComponentState } from '@/front-compon
 import { getFrontComponentUrl } from '@/front-components/utils/getFrontComponentUrl';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
-import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react/macro';
 import { useCallback, useContext, useEffect } from 'react';
 import { FrontComponentRenderer as SharedFrontComponentRenderer } from 'twenty-front-component-renderer';
 import { isDefined } from 'twenty-shared/utils';
@@ -26,6 +26,7 @@ export const FrontComponentRenderer = ({
   commandMenuItemId,
   selectedRecordIds,
 }: FrontComponentRendererProps) => {
+  const { t, i18n } = useLingui();
   const { colorScheme } = useContext(ThemeContext);
   const { enqueueErrorSnackBar } = useSnackBar();
 
@@ -34,12 +35,17 @@ export const FrontComponentRenderer = ({
     frontComponentId,
   );
 
-  const { executionContext, frontComponentHostCommunicationApi } =
+  const { executionContext: hostContext, frontComponentHostCommunicationApi } =
     useFrontComponentExecutionContext({
       frontComponentId,
       commandMenuItemId,
       selectedRecordIds,
     });
+
+  const executionContext =
+    'locale' in hostContext
+      ? hostContext
+      : { ...hostContext, locale: i18n.locale };
 
   const handleError = useCallback(
     (error?: Error) => {
@@ -53,7 +59,7 @@ export const FrontComponentRenderer = ({
         message: t`Failed to load front component: ${errorMessage}`,
       });
     },
-    [enqueueErrorSnackBar],
+    [enqueueErrorSnackBar, t],
   );
 
   const { data, loading, error } = useQuery(FindOneFrontComponentDocument, {

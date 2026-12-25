@@ -59,6 +59,7 @@ export class ViewFieldGroupResolver {
       );
 
     return resolveViewFieldGroupName({
+      universalIdentifier: viewFieldGroup.universalIdentifier,
       name: viewFieldGroup.name,
       applicationId: viewFieldGroup.applicationId,
       twentyStandardApplicationId: twentyStandardFlatApplication.id,

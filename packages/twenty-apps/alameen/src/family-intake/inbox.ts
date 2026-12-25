@@ -1,4 +1,5 @@
 import { type Candidate, type Evidence, type FamilyFacts, type FamilyItem } from 'src/family-intake/contract';
+import { missingTypeFacts } from 'src/fields/type-facts';
 import { uid } from 'src/ids';
 import { type createApi, egpAmount, type Money } from 'src/jobs/api';
 import { extractFacts, loneAnswer, QUESTION } from 'src/realtor-line/facts';
@@ -24,8 +25,12 @@ export type Review = {
   marks: Map<string, Mark[]>;
 };
 
+const intakeType = 'APARTMENT';
 const questions = { floor: 'الشقة في الدور الكام؟', price: QUESTION.price, sizeM2: QUESTION.sizeM2 };
-const missing = (facts: FamilyFacts) => (['floor', 'sizeM2', 'price'] as const).find((field) => facts[field] === null);
+const missing = (facts: FamilyFacts): keyof FamilyFacts | undefined => {
+  if (missingTypeFacts(intakeType, facts).includes('floor')) return 'floor';
+  return (['sizeM2', 'price'] as const).find((field) => facts[field] === null);
+};
 
 const propose = (evidence: Evidence[], candidates: Candidate[], baseline?: FamilyFacts) => {
   const proposed: FamilyFacts = { floor: null, sizeM2: null, price: null, ...baseline };
@@ -69,7 +74,7 @@ const assemble = (id: string, events: Event[], listings: Map<string, Listing>, m
   const records: Listing[] = [];
   for (const listingId of ids) {
     const listing = listings.get(listingId);
-    if (listing?.property?.propertyType !== 'APARTMENT' || listing.property.deletedAt || (listing.askingPrice?.amountMicros != null && listing.askingPrice.currencyCode !== 'EGP')) return [];
+    if (listing?.property?.propertyType !== intakeType || listing.property.deletedAt || (listing.askingPrice?.amountMicros != null && listing.askingPrice.currencyCode !== 'EGP')) return [];
     if (saved && listing.property.id !== confirmation.propertyId) return [];
     const { floor, sizeM2 } = listing.property;
     records.push(listing);

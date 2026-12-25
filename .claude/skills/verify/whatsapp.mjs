@@ -32,7 +32,7 @@ export const whatsappSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const openClientTab = async (page, key) => {
     await page.goto(`${FRONT}/object/person/${ids[key]}`);
-    await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+    await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
     await recordField(page, 'whatsappConsentAt').waitFor();
   };
   const expectRecordField = async (page, field, text) => {
@@ -45,8 +45,8 @@ export const whatsappSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const openWhatsapp = async (page) => {
     await page.goto(`${FRONT}/objects/people`);
     await page.locator('[data-testid="top-bar-title"]').waitFor();
-    await page.getByText(/^(All الناس|المشترين|البايعين|السماسرة|واتساب)/).filter({ visible: true }).first().click();
-    await page.getByText('واتساب', { exact: true }).filter({ visible: true }).last().click();
+    await page.getByText(/^(All People|Buyers|Sellers|Agents|WhatsApp)/).filter({ visible: true }).first().click();
+    await page.getByText('WhatsApp', { exact: true }).filter({ visible: true }).last().click();
     await page.waitForURL(/viewId=/);
     await page.reload();
     await page.locator('[data-testid^="row-id-"]').or(page.getByText(/^Add your first|^No records matching/)).first().waitFor();
@@ -81,7 +81,7 @@ export const whatsappSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         await openClientTab(page, 'A');
         await clickRecordField(page, 'whatsappConsentHow');
-        await page.getByRole('listbox').getByText('في مكالمة', { exact: true }).click();
+        await page.getByRole('listbox').getByText('On a call', { exact: true }).click();
         await page.getByRole('listbox').waitFor({ state: 'hidden' });
         await clickRecordField(page, 'inLeadsGroup');
         await clickRecordField(page, 'onBroadcastList');
@@ -97,9 +97,9 @@ export const whatsappSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await untilSaved('people', ids.A, FIELDS,
           { whatsappConsentAt: '2026-12-01', whatsappConsentHow: 'CALL', inLeadsGroup: true, onBroadcastList: true });
         await page.reload();
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
         await recordField(page, 'whatsappConsentHow').waitFor();
-        await expectRecordField(page, 'whatsappConsentHow', 'في مكالمة');
+        await expectRecordField(page, 'whatsappConsentHow', 'On a call');
         await shot(page, 'whatsapp-consent-fields');
       },
     },

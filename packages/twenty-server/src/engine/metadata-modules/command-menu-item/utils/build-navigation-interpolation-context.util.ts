@@ -15,14 +15,17 @@ export type NavigationInterpolationObjectMetadata = {
 
 export const buildNavigationInterpolationContext = ({
   objectMetadata,
+  universalIdentifier,
   locale,
   i18nInstance,
 }: {
   objectMetadata: NavigationInterpolationObjectMetadata;
+  universalIdentifier?: string;
   locale: keyof typeof APP_LOCALES | undefined;
   i18nInstance: I18n;
 }): Record<string, unknown> => {
   const overrideInput = {
+    universalIdentifier,
     labelPlural: objectMetadata.labelPlural,
     labelSingular: objectMetadata.labelSingular,
     description: objectMetadata.description ?? undefined,

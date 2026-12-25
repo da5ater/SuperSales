@@ -73,6 +73,7 @@ async function openReview(t, replies, expand = true) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
+    useFrontComponentExecutionContext: (select) => select({ locale: 'ar-SA' }),
     listenToObject: ({ objectNames, onEvent, onConnected }) => {
       if (objectNames.includes('call')) {
         window.onCall = onEvent;
@@ -83,6 +84,7 @@ async function openReview(t, replies, expand = true) {
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
+      if (path === '/family-intake') return { ok: true, items: [] };
       if (path === '/type-questions') return { propertyId: 'flat', questions: [] };
       if (path === '/health') return { modules: [] };
       calls.push([path, body]);

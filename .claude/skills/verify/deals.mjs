@@ -103,7 +103,7 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const openDeal = async (page, id) => {
     await page.goto(`${FRONT}/object/deal/${id}`);
     await page.reload(); // every value is read back from the server
-    await expectText(page, 'جانب المشتري', 'the deal page after a reload');
+    await expectText(page, 'Buyer side', 'the deal page after a reload');
   };
 
   // Soft-deletes the probes and their events through the API; safe to run twice or with nothing created.
@@ -135,8 +135,8 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         ({ createProperty: { id: ids.property } } = await gql(`mutation { createProperty(data: { name: ${JSON.stringify(probe.property)},
           areaId: "${ids.area}", sizeM2: 100 }) { id } }`));
 
-        await openMenu(page, 'الصفقات', 'deals');
-        await createFromIndex(page, 'صفقة', 'الصفقة', probe.deal);
+        await openMenu(page, 'Deals', 'deals');
+        await createFromIndex(page, 'Deal', 'Deal', probe.deal);
         await expectText(page, probe.deal, 'the new deal in its side panel');
         ({ id: ids.deal } = await untilSaved('deals', byName(probe.deal), 'id', {}));
         await dealMoney();
@@ -163,16 +163,16 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await openDeal(page, ids.deal);
         // The fields sit in a column of their own on a wide page, so the first tab, الدفعات, is open already.
-        await page.getByText('الدفعات', { exact: true }).filter({ visible: true }).first().click();
+        await page.getByText('Payments', { exact: true }).filter({ visible: true }).first().click();
         const add = page.getByText('Add New', { exact: true }).last();
         await add.waitFor({ state: 'visible' });
         const box = await add.boundingBox();
         await page.mouse.click(box.x + 10, box.y + box.height / 2);
-        await page.getByPlaceholder('الدفعة').waitFor();
+        await page.getByPlaceholder('Payment').waitFor();
         await page.keyboard.type(probe.payment);
         await page.keyboard.press('Enter');
         await expectText(page, probe.payment, 'the new payment in its side panel');
-        await choose(page, 'purpose', 'عمولة من المشتري');
+        await choose(page, 'purpose', 'Buyer commission');
         await typeMoney(page, 'amount', 5_000, '5k');
         await page.getByRole('button', { name: 'Close side panel' }).click();
         ({ id: ids.payment } = await untilSaved('dealPayments', byName(probe.payment), `id dealId purpose amount ${MONEY}`,
@@ -184,8 +184,8 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectField(page, 'buyerExpected', '20k');
         await expectField(page, 'buyerCollected', '5k');
         await expectField(page, 'buyerUncollected', '15k');
-        await expectField(page, 'buyerCollection', 'دفع جزء');
-        await expectField(page, 'sellerCollection', 'مدفعش');
+        await expectField(page, 'buyerCollection', 'Partly paid');
+        await expectField(page, 'sellerCollection', 'Unpaid');
         await shot(page, 'deals-buyer-payment');
         const again = await dealMoney();
         if (again.written !== 0) throw new Error(`a second deal-money run wrote ${again.written} deals; it must write none`);
@@ -199,7 +199,7 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await dealMoney();
         await expectDeal(ids.deal, { buyer: { expected: 20_000, collected: 0, uncollected: 20_000, status: 'UNPAID' }, status: 'UNPAID' }, 'trashing the payment');
         await openDeal(page, ids.deal);
-        await expectField(page, 'buyerCollection', 'مدفعش');
+        await expectField(page, 'buyerCollection', 'Unpaid');
         await shot(page, 'deals-trash-payment');
       },
     },
@@ -216,7 +216,7 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           status: 'UNPAID',
         }, 'a run');
         await openDeal(page, ids.sellerOnly);
-        await expectField(page, 'buyerCollection', 'مش واخدين منه');
+        await expectField(page, 'buyerCollection', 'No commission');
         await expectField(page, 'sellerExpected', '25k');
         await shot(page, 'deals-seller-only');
       },
@@ -224,18 +224,18 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'deals-viewing-video',
       async run({ page }) {
-        await openMenu(page, 'المعاينات', 'viewings');
-        await createFromIndex(page, 'معاينة', 'المعاينة', probe.viewing);
+        await openMenu(page, 'Viewings', 'viewings');
+        await createFromIndex(page, 'Viewing', 'Viewing', probe.viewing);
         await expectText(page, probe.viewing, 'the new viewing in its side panel');
-        await choose(page, 'mode', 'فيديو');
+        await choose(page, 'mode', 'Video');
         await pickRelation(page, 'buyer', SAMPLE_BUYER);
         await page.getByRole('button', { name: 'Close side panel' }).click();
         const { id } = await untilSaved('viewings', byName(probe.viewing), 'id mode buyerId', (v) => v?.mode === 'VIDEO' && v.buyerId !== null);
         await page.goto(`${FRONT}/object/viewing/${id}`);
         await page.reload();
         await expectText(page, SAMPLE_BUYER, 'the viewing page shows its buyer after a reload');
-        await expectField(page, 'mode', 'فيديو');
-        await expectField(page, 'status', 'محجوزة');
+        await expectField(page, 'mode', 'Video');
+        await expectField(page, 'status', 'Booked');
         const { viewings } = await gql(`{ viewings(filter: { id: { eq: "${id}" } }) { edges { node { mode status buyer { name { firstName } } } } } }`);
         const v = viewings.edges[0].node;
         if (v.mode !== 'VIDEO' || v.status !== 'BOOKED' || !v.buyer) throw new Error(`the API has the viewing as ${JSON.stringify(v)}`);
@@ -272,7 +272,7 @@ export const dealsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (await page.getByText(probe.deal, { exact: true }).count()) throw new Error('the uncollected view lists a deal that fell through');
         // Twenty's short amount format: 83000 reads 83k, 1250000 reads 1.3m.
         const short = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}m` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : String(n));
-        const footer = page.getByText(/^Sum of العمولة الباقية/).filter({ visible: true }).first().locator('xpath=..');
+        const footer = page.getByText(/^Sum of Outstanding commission/).filter({ visible: true }).first().locator('xpath=..');
         try { await footer.getByText(short(sum), { exact: true }).waitFor({ timeout: 15000 }); }
         catch { throw new Error(`the footer under العمولة الباقية reads "${await footer.innerText().catch(() => '(none)')}", the API sums ${short(sum)}`); }
         console.log(`     ${deals.totalCount} deals owe ${sum} EGP: API sum and view footer agree (${short(sum)})`);

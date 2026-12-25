@@ -4,6 +4,8 @@ import { type Api } from 'src/command-center/contract';
 import { act } from 'src/decisions/io';
 import { afterNurtureCall, monthlyDraft, monthlyRows } from 'src/decisions/nurture';
 import { type Mark } from 'src/decisions/queue';
+import { activeContact, proofFields } from 'src/jobs/contact-permission';
+import * as access from 'src/roles/viewer';
 import { NO_ACCESS, type ViewerAccess } from 'src/roles/viewer';
 
 const viewer: ViewerAccess = { canRead: () => true, canUpdate: () => true, canReadField: () => true, canUpdateField: () => true };
@@ -16,12 +18,18 @@ const person = {
 };
 
 const fixture = () => {
+  const proof = {
+    id, whatsappConsentAt: '2020-01-01', whatsappConsentHow: 'CALL', whatsappConsentScope: 'HOME_VALUE',
+    whatsappWithdrawnAt: null as string | null, inLeadsGroup: true, onBroadcastList: true,
+  };
+  const readProof = vi.fn(async () => [proof]);
   const marks: (Mark & { id: string })[] = [];
   const calls: { id: string; personId: string; outcome: string; calledAt: string }[] = [];
   const api = {
     metadata: async () => ({ currentUser: { workspaceMember: { locale: 'en' } } }),
     readAll: vi.fn(async (plural: string) => plural === 'people' ? [person] : []),
-    readWhereIn: async (plural: string, _fields: string, _field: string, ids: string[]) => {
+    readWhereIn: async (plural: string, fields: string, field: string, ids: string[], filter?: string) => {
+      if (plural === 'people' && fields === `id ${proofFields}` && field === 'id' && filter === activeContact && ids.includes(id)) return readProof();
       if (plural === 'people' && ids.includes(id)) return [person];
       if (plural === 'calls') return calls;
       return plural === 'decisionMarks' ? marks : [];
@@ -40,7 +48,7 @@ const fixture = () => {
     updateByValue: vi.fn(),
   } as unknown as Api;
   const row = async () => (await monthlyRows(api, viewer, now, id)).rows![0];
-  return { api, calls, row };
+  return { api, calls, row, proof, readProof };
 };
 
 describe('monthly follow-up', () => {
@@ -52,7 +60,7 @@ describe('monthly follow-up', () => {
     expect(await act(api, [], viewer, key, answer, now)).toEqual({ ok: true });
     calls.push({ id: 'failed', personId: id, outcome: 'NO_ANSWER', calledAt: now.toISOString() });
     expect(await row()).toMatchObject({ until, dueAt, version });
-    expect(await monthlyDraft(api, viewer, now, id, version, async () => true)).toEqual({ status: 'stale' });
+    expect(await monthlyDraft(api, viewer, now, id, version)).toEqual({ status: 'stale' });
     calls.push({ id: 'answered', personId: id, outcome: 'SPOKE', calledAt: now.toISOString() });
     await afterNurtureCall(api, viewer, id, now);
     const next = await row();
@@ -96,23 +104,32 @@ describe('monthly follow-up', () => {
     const { key, version } = (await monthlyRows(api, viewer, now)).rows![0];
     const readOnly = { ...viewer, canUpdate: () => false };
     expect(await act(api, [], readOnly, key, { action: 'snooze', until: '2026-12-26', version }, now)).toMatchObject({ ok: false });
-    expect(await monthlyDraft(api, readOnly, now, id, version, async () => true)).toEqual({ status: 'stale' });
+    expect(await monthlyDraft(api, readOnly, now, id, version)).toEqual({ status: 'stale' });
     expect(api.createMany).not.toHaveBeenCalled();
   });
 
-  it('checks home-value permission again for each private draft and never writes a message', async () => {
-    const { api, row } = fixture();
+  it('requires fresh home-value proof even for a member of both lists with the same reminder version', async () => {
+    const { api, row, proof, readProof } = fixture();
     const { version } = await row();
-    const scopes = new Set(['SIMILAR_LISTINGS']);
-    const prepare = () => monthlyDraft(api, viewer, now, id, version, async (_api, personId, purpose) => personId === id && scopes.has(purpose));
-    expect(await monthlyDraft(api, viewer, now, id, version)).toEqual({ status: 'blocked' });
-    expect(await monthlyDraft(api, viewer, now, id, version, async () => { throw new Error('unavailable'); })).toEqual({ status: 'blocked' });
-    expect(await prepare()).toEqual({ status: 'blocked' });
-    scopes.add('HOME_VALUE');
-    expect(await prepare()).toEqual({ status: 'private', text: 'Hello Sami, would you like an update on home values in your area?' });
-    scopes.delete('HOME_VALUE');
-    expect(await prepare()).toEqual({ status: 'blocked' });
-    expect(api.createMany).not.toHaveBeenCalled();
-    expect(api.updateByValue).not.toHaveBeenCalled();
+    const prepare = () => monthlyDraft(api, viewer, now, id, version);
+    const rights = vi.spyOn(access, 'readViewerAccess').mockResolvedValue(viewer);
+    try {
+      for (const scope of ['REQUEST_ONLY', 'SIMILAR_LISTINGS', '']) {
+        proof.whatsappConsentScope = scope;
+        expect(await prepare()).toEqual({ status: 'blocked' });
+      }
+      proof.whatsappConsentScope = 'HOME_VALUE';
+      rights.mockResolvedValueOnce(NO_ACCESS);
+      expect(await prepare()).toEqual({ status: 'blocked' });
+      readProof.mockRejectedValueOnce(new Error('unavailable'));
+      expect(await prepare()).toEqual({ status: 'blocked' });
+      expect(await prepare()).toEqual({ status: 'private', text: 'Hello Sami, would you like an update on home values in your area?' });
+      proof.whatsappWithdrawnAt = '2020-01-02';
+      expect(await prepare()).toEqual({ status: 'blocked' });
+      expect(api.createMany).not.toHaveBeenCalled();
+      expect(api.updateByValue).not.toHaveBeenCalled();
+    } finally {
+      rights.mockRestore();
+    }
   });
 });

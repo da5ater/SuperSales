@@ -26,6 +26,7 @@ export type ListingRow = {
 export type Card = {
   id: string;
   name: string;
+  unnamed?: boolean;
   area: string | null;
   price: string | null;
   deal: string | null;
@@ -89,6 +90,7 @@ const personName = (name: { firstName: string | null; lastName: string | null } 
 export const toCard = (row: ListingRow, photoUrl: string | null, now: Date): Card => ({
   id: row.id,
   name: row.name?.trim() || 'عرض من غير اسم',
+  unnamed: !row.name?.trim(),
   area: row.property?.area?.name ?? null,
   price:
     row.askingPrice?.amountMicros === null || row.askingPrice?.amountMicros === undefined

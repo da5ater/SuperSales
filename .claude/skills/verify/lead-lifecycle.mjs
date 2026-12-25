@@ -103,7 +103,7 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const openClientTab = async (page, key) => {
     await page.goto(`${FRONT}/object/person/${ids[key]}`);
-    await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+    await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
     await recordField(page, 'buyerStage').waitFor();
   };
   // Opens a view of an object's index page through the view picker and reloads it, so the rows are the server's.
@@ -166,12 +166,12 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.keyboard.press('Escape');
         await untilSaved('people', ids.booked, 'bookedAt', (p) => Date.parse(p?.bookedAt) === tomorrow.getTime());
         await page.reload();
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
         const shown = await recordField(page, 'bookedAt').innerText();
         if (!shown.includes('11:00')) throw new Error(`the booked time shows "${shown}" after a reload, expected 11:00 tomorrow`);
-        await openView(page, 'people', 'المواعيد');
+        await openView(page, 'people', 'Appointments');
         await expectText(page, fullName('booked'), 'the probe on المواعيد after a reload');
-        await openView(page, 'people', 'المشترين');
+        await openView(page, 'people', 'Buyers');
         const card = page.locator('[data-rfd-draggable-id]', { hasText: fullName('booked') }).first();
         await card.waitFor();
         if (!(await card.innerText()).includes('11:00')) throw new Error(`the buyers' board card does not show the booked time: ${await card.innerText()}`);
@@ -194,7 +194,7 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const mohamed = members.find((m) => m.userEmail === 'mohamed@alameen.dev')?.id;
         if (nudge.assigneeId !== mohamed) throw new Error(`the nudge is assigned to ${nudge.assigneeId}, expected Mohamed (LEAD_ASSIGNEE_EMAIL)`);
         await expectIdle('lead-chain-nudge');
-        await openView(page, 'tasks', 'تذكيرات العملاء');
+        await openView(page, 'tasks', 'Client reminders');
         await expectText(page, nudge.title, 'the nudge on تذكيرات العملاء after a reload');
         const [event] = await eventsAbout('quiet');
         if (event?.name !== `مشتري ساكت من 2 يوم (مفيش تواصل): ⁨${fullName('quiet')}⁩`) throw new Error(`the event reads ${JSON.stringify(event)}`);
@@ -230,12 +230,12 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         const before = (await tasksOf('quiet')).map((t) => t.id);
         await page.goto(`${FRONT}/object/person/${ids.quiet}`);
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
         await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-calls:"]').first().click();
         await page.getByText('Add New', { exact: true }).last().click();
-        const title = page.getByPlaceholder('الخلاصة');
+        const title = page.getByPlaceholder('Summary');
         if (!(await title.waitFor({ timeout: 4000 }).then(() => true, () => false))) {
-          await page.getByText(/^(Untitled|بدون عنوان)$/).last().click();
+          await page.getByText('Untitled', { exact: true }).last().click();
           await title.waitFor();
         }
         await title.fill(`مكالمة تجربة ${run}`);
@@ -243,7 +243,7 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByRole('button', { name: 'Close side panel' }).click();
         const call = await untilSaved('calls', `{ personId: { eq: "${ids.quiet}" }, name: { eq: "مكالمة تجربة ${run}" } }`, 'id', {});
         await page.goto(`${FRONT}/object/call/${call.id}`);
-        await chooseOnRecord(page, 'outcome', 'مهتم');
+        await chooseOnRecord(page, 'outcome', 'Interested');
         await untilSaved('calls', call.id, 'outcome', { outcome: 'INTERESTED' });
         await page.goto(`${FRONT}/objects/people`);
         const { written } = await lifecycle();
@@ -315,8 +315,8 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await lifecycle();
         await expectKinds('unanswered', ['LEAD_NUDGE:TODO', 'LEAD_ESCALATION:TODO', 'LEAD_CLOSE:TODO'], 'seven days after the escalation');
         await openClientTab(page, 'unanswered');
-        await chooseOnRecord(page, 'buyerStage', 'ضاع');
-        await chooseOnRecord(page, 'lostReason', 'اختفى');
+        await chooseOnRecord(page, 'buyerStage', 'Lost');
+        await chooseOnRecord(page, 'lostReason', 'Lost contact');
         await untilSaved('people', ids.unanswered, 'buyerStage lostReason', { buyerStage: 'LOST', lostReason: 'WENT_SILENT' });
         await page.reload();
         await page.goto(`${FRONT}/objects/people`);
@@ -335,7 +335,7 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'call-objections',
       async run({ page }) {
         const lowBudget = async () => {
-          await openView(page, 'people', 'ضاعوا ليه');
+          await openView(page, 'people', 'Reasons for loss');
           await page.locator('[data-rfd-droppable-id]').first().waitFor();
           return (await gql(`{ people(filter: { lostReason: { eq: LOW_BUDGET } }) { totalCount } }`)).people.totalCount;
         };
@@ -344,19 +344,19 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const callId = (await gql(`mutation { createCall(data: { name: ${JSON.stringify(callName)}, personId: "${ids.objecting}", outcome: NOT_INTERESTED }) { id } }`)).createCall.id;
         await page.goto(`${FRONT}/object/call/${callId}`);
         await clickRecordField(page, 'objections');
-        for (const option of ['مش عايز وسيط', 'رفض العمولة']) await page.getByRole('listbox').getByText(option, { exact: true }).click();
+        for (const option of ['Does not want an agent', 'Declined commission']) await page.getByRole('listbox').getByText(option, { exact: true }).click();
         await page.keyboard.press('Escape');
         await untilSaved('calls', callId, 'objections', (c) => [...(c?.objections ?? [])].sort().join() === 'NO_MIDDLEMAN,REFUSED_FEE');
         await page.reload();
-        for (const option of ['مش عايز وسيط', 'رفض العمولة']) await expectText(page, option, `${option} on the call after a reload`);
-        await openView(page, 'calls', 'اعتراضات');
+        for (const option of ['Does not want an agent', 'Declined commission']) await expectText(page, option, `${option} on the call after a reload`);
+        await openView(page, 'calls', 'Objections');
         await expectText(page, callName, 'the call on اعتراضات after a reload');
         const before = await lowBudget();
         await gql(`mutation { updatePerson(id: "${ids.objecting}", data: { buyerStage: LOST, lostReason: LOW_BUDGET }) { id } }`);
         const after = await lowBudget();
         if (after !== before + 1) throw new Error(`الميزانية قليلة counts ${before} then ${after}`);
-        const column = await columnOf(page, fullName('objecting'), ['الميزانية قليلة', 'اختفى', 'رفض العمولة', 'مش عايز وسيط', 'سبام']);
-        if (column !== 'الميزانية قليلة') throw new Error(`the lost probe sits under ${column} on ضاعوا ليه`);
+        const column = await columnOf(page, fullName('objecting'), ['Budget too low', 'Lost contact', 'Declined commission', 'Does not want an agent', 'Spam']);
+        if (column !== 'Budget too low') throw new Error(`the lost probe sits under ${column} on Reasons for loss`);
         await shot(page, 'call-objections');
       },
     },
@@ -386,9 +386,9 @@ export const leadLifecycleSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const events = await eventsAbout('replyA');
         if (events.length !== 1 || events[0].name !== `اترد عليه في 3 دقيقة: ⁨${fullName('replyA')}⁩`) throw new Error(`A's events: ${JSON.stringify(events)}`);
         await expectIdle('first-reply');
-        await openView(page, 'people', 'سرعة الرد');
-        const headers = ['في ٥ دقايق', 'متأخر', 'مفيش رد'];
-        for (const [key, column] of [['replyA', 'في ٥ دقايق'], ['replyB', 'متأخر']]) {
+        await openView(page, 'people', 'Response time');
+        const headers = ['Within 5 minutes', 'Late', 'No reply'];
+        for (const [key, column] of [['replyA', 'Within 5 minutes'], ['replyB', 'Late']]) {
           const got = await columnOf(page, fullName(key), headers);
           if (got !== column) throw new Error(`${key} sits under ${got ?? '(no card)'} on سرعة الرد, expected ${column}`);
         }

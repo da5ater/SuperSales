@@ -32,6 +32,7 @@ type GetPieChartDataParams = {
   objectMetadataId: string;
   configuration: PieChartConfigurationDTO;
   authContext: WorkspaceAuthContext;
+  locale?: string;
 };
 
 @Injectable()
@@ -46,6 +47,7 @@ export class PieChartDataService {
     objectMetadataId,
     configuration,
     authContext,
+    locale,
   }: GetPieChartDataParams): Promise<PieChartDataDTO> {
     try {
       if (
@@ -96,6 +98,7 @@ export class PieChartDataService {
       const groupByField = getFieldMetadata(
         configuration.groupByFieldMetadataId,
         flatFieldMetadataMaps,
+        locale,
       );
 
       const limit =
@@ -137,6 +140,7 @@ export class PieChartDataService {
         rawResults,
         groupByField,
         configuration,
+        locale,
         userTimezone: configuration.timezone ?? 'UTC',
         firstDayOfTheWeek:
           (configuration.firstDayOfTheWeek as CalendarStartDay | undefined) ??
@@ -161,6 +165,7 @@ export class PieChartDataService {
     rawResults,
     groupByField,
     configuration,
+    locale,
     userTimezone,
     firstDayOfTheWeek,
   }: {
@@ -170,6 +175,7 @@ export class PieChartDataService {
     }>;
     groupByField: FlatFieldMetadata;
     configuration: PieChartConfigurationDTO;
+    locale?: string;
     userTimezone: string;
     firstDayOfTheWeek: CalendarStartDay;
   }): PieChartDataDTO {
@@ -202,6 +208,7 @@ export class PieChartDataService {
       primaryAxisGroupByField: groupByField,
       dateGranularity: configuration.dateGranularity,
       subFieldName: configuration.groupBySubFieldName,
+      locale,
       userTimezone,
       firstDayOfTheWeek: convertedFirstDayOfTheWeek,
     });

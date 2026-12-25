@@ -1,3 +1,4 @@
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useEffect, useRef, useState } from 'react';
 
 import { permissionMethods as methods, permissionScopes as scopes, type PermissionAnswer, type PermissionCommand, type PermissionRow } from 'src/decisions/contact-permission';
@@ -9,6 +10,7 @@ const field = { font: 'inherit', color: 'inherit', background: 'transparent', bo
 const button = { ...field, cursor: 'pointer', whiteSpace: 'normal' } as const;
 
 export const ContactPermission = ({ recordId }: { recordId: string }) => {
+  const { en: english, dir: direction } = useOfficeLanguage();
   const [answer, setAnswer] = useState<PermissionAnswer | null>(null);
   const [scope, setScope] = useState('');
   const [method, setMethod] = useState('');
@@ -27,7 +29,7 @@ export const ContactPermission = ({ recordId }: { recordId: string }) => {
       setAnswer(result);
       if (result.ok && command.action !== 'prepare') reset();
     } catch {
-      setAnswer({ ok: false, reason: 'unavailable', locale: answer?.locale ?? 'ar' });
+      setAnswer({ ok: false, reason: 'unavailable', locale: english ? 'en' : 'ar' });
     } finally {
       setBusy(false);
       pending.current = false;
@@ -36,8 +38,6 @@ export const ContactPermission = ({ recordId }: { recordId: string }) => {
   const read = () => void send({ action: 'read', personId: recordId });
   useEffect(read, [recordId]);
 
-  const english = answer?.locale.startsWith('en');
-  const direction = english ? 'ltr' : 'rtl';
   const text = (en: string, ar: string) => english ? en : ar;
   const reasons = {
     eligible: text('Agreed to similar listings', 'وافق على عروض مشابهة'),

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, closeSidePanel, enqueueSnackbar, navigate, unmountFrontComponent } from 'twenty-sdk/front-component';
 
-import { callRoute } from 'src/front-components/app-route';
-import { readSerializedValue } from 'src/front-components/serialized-value';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
+import { callRoute } from 'src/front-components/app-route';
+import { widgetLabel } from 'src/front-components/property-widget-labels';
+import { readSerializedValue } from 'src/front-components/serialized-value';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { OWNER_CALLED_FRONT_COMPONENT } from 'src/ids';
 import { offersFloor } from 'src/quick-add/owner-called';
 
@@ -14,7 +16,7 @@ type Area = { id: string; name: string };
 type Saved = { ok: true; listingId: string; reusedPerson: boolean } | { ok: false; reason: string };
 
 const styles = {
-  root: { direction: 'rtl', fontFamily: 'inherit', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box', width: '100%' },
+  root: { fontFamily: 'inherit', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box', width: '100%' },
   title: { fontSize: 18, fontWeight: 600, margin: 0 },
   muted: { fontSize: 12, color: '#6b7280' },
   field: { display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 },
@@ -30,6 +32,7 @@ type Form = typeof EMPTY;
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const OwnerCalled = () => {
+  const { en, t, dir } = useOfficeLanguage();
   const [form, setForm] = useState<Form>(EMPTY);
   const [areas, setAreas] = useState<Area[]>([]);
   const [saving, setSaving] = useState(false);
@@ -37,7 +40,7 @@ const OwnerCalled = () => {
   useEffect(() => {
     callRoute<{ areas: Area[] }>('/owner-called', { action: 'form' })
       .then((answer) => setAreas(answer.areas))
-      .catch((error) => enqueueSnackbar({ message: `مقدرتش أحمل المناطق: ${errorText(error)}`, variant: 'error' }));
+      .catch((error) => enqueueSnackbar({ message: t('مقدرتش أحمل المناطق: ', 'Could not load areas. ') + errorText(error), variant: 'error' }));
   }, []);
 
   const change = (field: keyof Form) => (event: unknown) => {
@@ -51,15 +54,18 @@ const OwnerCalled = () => {
     try {
       const answer = await callRoute<Saved>('/owner-called', { action: 'save', ...form });
       if (!answer.ok) {
-        enqueueSnackbar({ message: answer.reason, variant: 'warning' });
+        const message = answer.reason.endsWith(' بس العرض ماتسجلش')
+          ? answer.reason.split('. ').map((part) => widgetLabel(part, en)).join('. ')
+          : widgetLabel(answer.reason, en);
+        enqueueSnackbar({ message, variant: 'warning' });
         return;
       }
       // Saved: the form empties at once, so a failed move to the listing never invites a second save.
       listingId = answer.listingId;
       setForm(EMPTY);
-      enqueueSnackbar({ message: answer.reusedPerson ? 'اتسجل على المالك اللي عندنا بنفس الرقم' : 'اتسجل', variant: 'success' });
+      enqueueSnackbar({ message: answer.reusedPerson ? t('اتسجل على المالك اللي عندنا بنفس الرقم', 'Saved under the existing owner with this number') : t('اتسجل', 'Saved'), variant: 'success' });
     } catch (error) {
-      enqueueSnackbar({ message: `مقدرتش أسجّل: ${errorText(error)}`, variant: 'error' });
+      enqueueSnackbar({ message: t('مقدرتش أسجّل: ', 'Could not save. ') + errorText(error), variant: 'error' });
       return;
     } finally {
       setSaving(false);
@@ -69,7 +75,7 @@ const OwnerCalled = () => {
       unmountFrontComponent();
       closeSidePanel();
     } catch (error) {
-      enqueueSnackbar({ message: `اتسجل، بس مقدرتش أفتح العرض: ${errorText(error)}`, variant: 'warning' });
+      enqueueSnackbar({ message: t('اتسجل، بس مقدرتش أفتح العرض: ', 'Saved, but could not open the listing. ') + errorText(error), variant: 'warning' });
     }
   };
 
@@ -77,10 +83,10 @@ const OwnerCalled = () => {
     <label style={styles.field}>
       <span style={styles.label}>{label}</span>
       <input
-        style={styles.input}
+        style={{ ...styles.input, direction: extra.ltr ? 'ltr' : dir }}
         data-testid={`owner-called-${field}`}
         value={form[field]}
-        dir={extra.ltr ? 'ltr' : undefined}
+        dir={extra.ltr ? 'ltr' : 'auto'}
         inputMode={extra.inputMode}
         onChange={change(field)}
         onInput={change(field)}
@@ -93,33 +99,33 @@ const OwnerCalled = () => {
       <span style={styles.label}>{label}</span>
       <select style={styles.input} data-testid={`owner-called-${field}`} value={form[field]} onChange={change(field)}>
         {options.map(([value, optionLabel]) => (
-          <option key={value} value={value}>{optionLabel}</option>
+          <option dir="auto" key={value} value={value}>{optionLabel}</option>
         ))}
       </select>
     </label>
   );
 
   return (
-    <div style={styles.root} dir="rtl" data-testid="owner-called">
-      <h2 style={styles.title}>مالك كلمنا</h2>
-      <span style={styles.muted}>فورم واحد. بيعمل العقار والعرض والمالك مرة واحدة.</span>
-      {text('ownerName', 'اسم المالك')}
-      {text('phone', 'التليفون', { ltr: true, inputMode: 'tel' })}
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="owner-called">
+      <h2 style={styles.title}>{t('مالك كلمنا', 'Owner called')}</h2>
+      <span style={styles.muted}>{t('فورم واحد. بيعمل العقار والعرض والمالك مرة واحدة.', 'Create the property, listing and owner in one form.')}</span>
+      {text('ownerName', t('اسم المالك', 'Owner name'))}
+      {text('phone', t('التليفون', 'Phone'), { ltr: true, inputMode: 'tel' })}
       <div style={styles.row}>
-        {select('propertyType', 'النوع', PROPERTY_TYPES.map(([key, label]) => [key, label] as const))}
-        {select('areaId', 'المنطقة', [['', ''] as const, ...areas.map(({ id, name }) => [id, name] as const)])}
+        {select('propertyType', t('النوع', 'Type'), PROPERTY_TYPES.map(([key, label]) => [key, widgetLabel(label, en)] as const))}
+        {select('areaId', t('المنطقة', 'Area'), [['', ''] as const, ...areas.map(({ id, name }) => [id, name] as const)])}
       </div>
-      {text('street', 'الشارع')}
+      {text('street', t('الشارع', 'Street'))}
       <div style={styles.row}>
-        {text('sizeM2', 'المساحة (م²)', { inputMode: 'numeric' })}
-        {offersFloor(form.propertyType) && text('floor', 'الدور', { inputMode: 'numeric' })}
+        {text('sizeM2', t('المساحة (م²)', 'Size (m²)'), { inputMode: 'numeric' })}
+        {offersFloor(form.propertyType) && text('floor', t('الدور', 'Floor'), { inputMode: 'numeric' })}
       </div>
       <div style={styles.row}>
-        {select('dealType', 'البيع ولا الإيجار', [['SALE', 'بيع'], ['RENT', 'إيجار']])}
-        {text('askingPrice', 'السعر المطلوب', { inputMode: 'decimal' })}
+        {select('dealType', t('البيع ولا الإيجار', 'Sale or rent'), [['SALE', t('بيع', 'Sale')], ['RENT', t('إيجار', 'Rent')]])}
+        {text('askingPrice', t('السعر المطلوب', 'Asking price'), { inputMode: 'decimal' })}
       </div>
-      <span style={styles.muted}>للبيع السعر كله، وللإيجار في الشهر</span>
-      <button type="button" style={styles.button} data-testid="owner-called-save" disabled={saving} onClick={() => void onSave()}>سجّل</button>
+      <span style={styles.muted}>{t('للبيع السعر كله، وللإيجار في الشهر', 'Enter the full sale price or the monthly rent.')}</span>
+      <button type="button" style={styles.button} data-testid="owner-called-save" disabled={saving} onClick={() => void onSave()}>{t('سجّل', 'Save')}</button>
     </div>
   );
 };

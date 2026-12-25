@@ -56,12 +56,12 @@ export const runningSteps = ({ SERVER, DEV, shot }) => {
           (got) => got !== null,
         );
         await shows(card(page, row.id, 'running'), 'the running card of match-nightly');
-        await shows(page.locator(`[data-testid="running-${row.id}-running"]`).getByText(/مستني \d+ من 60 ثانية/), 'its step line');
+        await shows(page.locator(`[data-testid="running-${row.id}-running"]`).getByText(/Waiting \d+ of 60 seconds/), 'its step line');
         await shot(page, 'running-card');
         await page.locator(`[data-testid="running-stop-${row.id}"]`).click();
         await shows(page.locator(`[data-testid="running-stopping-${row.id}"]`), 'بيوقف… on the card');
         await shows(card(page, row.id, 'stopped'), 'the grey STOPPED card', 15_000);
-        await markerKept(page, 'شغال دلوقتي');
+        await markerKept(page, 'Running now');
         const answer = await job;
         if (answer?.stopped !== true) throw new Error(`match-nightly answered ${JSON.stringify(answer)}, not { stopped: true }`);
         const after = await nightlyRow();
@@ -81,10 +81,10 @@ export const runningSteps = ({ SERVER, DEV, shot }) => {
           startedAt: "${ago}", heartbeatAt: "${ago}" }) { id } }`);
         probes.push(createJobRun.id);
         await shows(card(page, createJobRun.id, 'dead'), 'the red card of a run that stopped beating');
-        await shows(card(page, createJobRun.id, 'dead').getByText('مش بيرد'), 'مش بيرد');
+        await shows(card(page, createJobRun.id, 'dead').getByText('Unresponsive'), 'Unresponsive');
         await shows(card(page, createJobRun.id, 'dead').getByText(name), 'its own name');
         if (await page.locator(`[data-testid="running-stop-${createJobRun.id}"]`).count()) throw new Error('a job no module declares offers أوقف');
-        await markerKept(page, 'شغال دلوقتي');
+        await markerKept(page, 'Running now');
         await shot(page, 'running-dead');
       },
     },

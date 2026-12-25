@@ -42,7 +42,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const tableStream = (response) =>
     response.request().method() === 'POST' && (response.request().postData() ?? '').includes('addQueryToEventStream') && (response.request().postData() ?? '').includes('opsEvent');
   const openLive = async (page) => {
-    await page.getByText('اليوم', { exact: true }).first().click();
+    await page.getByText('Today', { exact: true }).first().click();
     await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
     const tableUp = page.waitForResponse(tableStream, { timeout: 30000 });
     await page.reload();
@@ -102,7 +102,7 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
           delays.push(await showsWithin(page.getByText(person.name, { exact: false }), since, `the line of ${person.name} in النبض`));
           last = person;
         }
-        await markerKept(page, 'النبض');
+        await markerKept(page, 'Pulse');
         console.log(`     pulse delay over ${LIVE_TRIES} tries: p50 ${median(delays)} ms, max ${Math.max(...delays)} ms (${delays.join(', ')})`);
         // The line's link: the person's chip in the row opens the person in Twenty's side panel (its Open button
         // goes to the full page).
@@ -150,11 +150,11 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
           delays.push(await showsWithin(card(page, listing.id), since, `the card of ${listing.name} in جديد`));
           if (attempt === 0) {
             const text = await card(page, listing.id).innerText();
-            for (const want of ['1,200,000 ج', 'بيع', 'API']) if (!text.includes(want)) throw new Error(`the card reads "${text.replace(/\n/g, ' | ')}", expected ${want}`);
+            for (const want of ['1,200,000 EGP', 'Sale', 'API']) if (!text.includes(want)) throw new Error(`the card reads "${text.replace(/\n/g, ' | ')}", expected ${want}`);
             if (!(await card(page, listing.id).locator('bdi').filter({ hasText: listing.name }).count())) throw new Error('the card\'s name is not inside a <bdi>');
           }
         }
-        await markerKept(page, 'جديد');
+        await markerKept(page, 'New');
         console.log(`     جديد delay over ${LIVE_TRIES} tries: p50 ${median(delays)} ms, max ${Math.max(...delays)} ms (${delays.join(', ')})`);
         await shot(page, 'new-listing-live');
       },
@@ -195,7 +195,10 @@ export const pulseSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await dad.getByRole('button', { name: 'Sign in' }).click();
           await dad.getByPlaceholder('Password').waitFor({ state: 'hidden', timeout: 15000 });
           await dad.goto(todayUrl);
-          await agentWork(dad);
+          const { workspaceMembers } = await gql(`{ workspaceMembers(filter: { userEmail: { eq: ${JSON.stringify(accounts.dad.email)} } }) { edges { node { locale } } } }`);
+          const locale = workspaceMembers.edges[0].node.locale;
+          await dad.locator(`html[lang="${locale}"][dir="${locale.startsWith('ar') ? 'rtl' : 'ltr'}"]`).waitFor();
+          await agentWork(dad, locale);
           await card(dad, listing.id).waitFor({ state: 'visible', timeout: 30000 });
         } finally {
           await dadContext.close();

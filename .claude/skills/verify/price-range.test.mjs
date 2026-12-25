@@ -59,6 +59,7 @@ async function render(t, replies, remote = false) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
+    useFrontComponentExecutionContext: (select) => select({ locale: 'ar-SA' }),
     defineFrontComponent: ({ component }) => component, uid: () => '', useRecordId: () => 'listing',
     callRoute: async () => {
       const next = replies.shift();

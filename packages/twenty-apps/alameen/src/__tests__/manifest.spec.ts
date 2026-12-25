@@ -32,7 +32,7 @@ type Field = {
   options?: { value: string; label: string }[];
 };
 type Manifest = {
-  application: { displayName: string };
+  application: { displayName: string; applicationVariables?: Record<string, unknown> };
   objects: {
     universalIdentifier: string;
     labelIdentifierFieldMetadataUniversalIdentifier: string;
@@ -148,6 +148,41 @@ const identities = (node: unknown, path: string, out: string[]): string[] => {
 describe('alameen manifest', () => {
   it('keeps every universalIdentifier (a changed one drops the entity and its data)', () => {
     expect(identities(manifest, '', []).sort()).toMatchSnapshot();
+  });
+
+  it('provides English for every Arabic metadata label, option and help text', () => {
+    const catalog: Record<string, Record<string, string>> = JSON.parse(
+      readFileSync(join(APP_PATH, '../../twenty-server/src/engine/core-modules/i18n/alameen.json'), 'utf8'),
+    );
+    const missing: string[] = [];
+    const check = (item: unknown, owner?: string) => {
+      if (!item || typeof item !== 'object') return;
+      const id = 'universalIdentifier' in item && typeof item.universalIdentifier === 'string'
+        ? item.universalIdentifier : owner;
+      for (const [key, value] of Object.entries(item)) {
+        if (Array.isArray(value)) {
+          for (const child of value) check(child, id);
+        } else if (typeof value === 'string' && ARABIC.test(value) &&
+          ['name', 'displayName', 'title', 'label', 'labelSingular', 'labelPlural', 'description', 'shortLabel', 'longLabel'].includes(key)) {
+          const translation = id && catalog[id]?.[value];
+          if (!translation?.trim() || ARABIC.test(translation)) missing.push(`${id} ${key}: ${value}`);
+        }
+      }
+    };
+    check(manifest.application);
+    for (const variable of Object.values(manifest.application.applicationVariables ?? {})) check(variable);
+    for (const [key, entries] of Object.entries(manifest)) {
+      if (Array.isArray(entries) && ['objects', 'fields', 'views', 'navigationMenuItems', 'pageLayouts', 'pageLayoutTabs', 'commandMenuItems', 'frontComponents', 'logicFunctions', 'roles'].includes(key)) {
+        for (const entry of entries) check(entry);
+      }
+    }
+    expect(missing).toEqual([]);
+
+    const field = manifest.objects.flatMap((object) => object.fields).find(({ label }) => ARABIC.test(label));
+    if (!field) throw new Error('No packaged Arabic field');
+    delete catalog[field.universalIdentifier][field.label];
+    check(field);
+    expect(missing).toContain(`${field.universalIdentifier} label: ${field.label}`);
   });
 
   it('labels everything a user sees in Arabic', () => {

@@ -10,6 +10,7 @@ export type ReportPost = { id: string; name: string | null; channel: string | nu
 export type PostReportRow = {
   postId: string;
   name: string;
+  unnamed?: boolean;
   channelLabel: string;
   postedAt: string | null;
   // a lead of it came in as إعلان: the post ran as a paid ad
@@ -53,6 +54,7 @@ export const postReport = (
       {
         postId: post.id,
         name: post.name?.trim() || 'منشور من غير اسم',
+        unnamed: !post.name?.trim(),
         channelLabel: (post.channel && CHANNEL_LABEL.get(post.channel)) || '-',
         postedAt: post.postedAt,
         ad: own.some((lead) => lead.leadSource === AD_SOURCE),

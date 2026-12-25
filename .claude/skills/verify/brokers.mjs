@@ -65,11 +65,11 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const row = (page, id) => page.locator(`[data-testid="row-id-${id}"]`);
   // Opens السماسرة through the view picker of الناس and reloads it, so the rows come from the server.
   const openBrokers = async (page) => {
-    await page.getByText('الناس', { exact: true }).first().click();
+    await page.getByText('People', { exact: true }).first().click();
     await page.waitForURL(/\/objects\/people/);
     await page.locator('[data-testid="top-bar-title"]').waitFor();
-    await page.getByText(/^(All الناس|المشترين|البايعين|السماسرة)/).filter({ visible: true }).first().click();
-    await page.getByText('السماسرة', { exact: true }).filter({ visible: true }).last().click();
+    await page.getByText(/^(All People|Buyers|Sellers|Agents)/).filter({ visible: true }).first().click();
+    await page.getByText('Agents', { exact: true }).filter({ visible: true }).last().click();
     await page.waitForURL(/viewId=/);
     await page.reload();
     await page.locator('[data-testid^="row-id-"]').or(page.getByText(/^Add your first|^No records matching/)).first().waitFor();
@@ -99,7 +99,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const openClientTab = async (page, key) => {
     await page.goto(`${FRONT}/object/person/${ids[key]}`);
-    await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+    await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
     await recordField(page, 'brokerStatus').waitFor();
   };
   const expectRecordField = async (page, field, text) => {
@@ -134,15 +134,15 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectCounts('A', { brokerLikelihood: 'HIGH', propertiesSeen: 3, postsSeen: 3, groupsSeen: 3 });
         await openBrokers(page);
         await expectListed(page, 'A', true);
-        for (const text of ['عالي', '3']) {
+        for (const text of ['High', '3']) {
           try { await row(page, ids.A).getByText(text, { exact: true }).first().waitFor({ timeout: 15000 }); }
           catch { throw new Error(`probe A's row on السماسرة does not show ${text}`); }
         }
         await shot(page, 'broker-three-properties');
         await openClientTab(page, 'A');
         await page.reload();
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
-        await expectRecordField(page, 'brokerLikelihood', 'عالي');
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
+        await expectRecordField(page, 'brokerLikelihood', 'High');
       },
     },
     {
@@ -174,16 +174,16 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'broker-decision-kept',
       async run({ page }) {
         await openClientTab(page, 'A');
-        await chooseOnRecord(page, 'brokerStatus', 'مش سمسار');
+        await chooseOnRecord(page, 'brokerStatus', 'Not an agent');
         await untilSaved('people', ids.A, 'brokerStatus', { brokerStatus: 'NOT_BROKER' });
         await page.reload();
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
-        await expectRecordField(page, 'brokerStatus', 'مش سمسار');
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
+        await expectRecordField(page, 'brokerStatus', 'Not an agent');
         await brokerRecent();
         await runJob('broker-nightly');
         await expectCounts('A', { brokerStatus: 'NOT_BROKER', brokerLikelihood: 'HIGH' });
         await openClientTab(page, 'B');
-        await chooseOnRecord(page, 'brokerStatus', 'سمسار');
+        await chooseOnRecord(page, 'brokerStatus', 'Agent');
         await untilSaved('people', ids.B, 'brokerStatus', { brokerStatus: 'BROKER' });
         await openBrokers(page);
         await expectListed(page, 'B', true);
@@ -284,8 +284,8 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await linked.getByTestId(`office-source-${original}`).waitFor();
         await linked.getByText(fullName('A'), { exact: true }).first().waitFor();
         const post = page.getByTestId(`office-item-direct-${direct}`);
-        await post.getByText('من المكتب مباشرة', { exact: false }).waitFor();
-        await post.getByText('غير معروف', { exact: false }).first().waitFor();
+        await post.getByText('Directly from the office', { exact: false }).waitFor();
+        await post.getByText('Unknown', { exact: false }).first().waitFor();
         if (await page.locator('[data-testid^="office-item-"]').count() !== 2) throw new Error('expected one paired and one standalone post');
         if ((await nightly()).written.companies !== 0) throw new Error('repeat recount changed the result');
         await expire(sightingsOf.A[1]);
@@ -305,9 +305,9 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         })).createPerson.id;
         await openClientTab(page, 'E');
         await clickRecordField(page, 'asksALot');
-        await chooseOnRecord(page, 'residence', 'مسافر برا');
-        await chooseOnRecord(page, 'sourceWarmth', 'يعرفنا');
-        await chooseOnRecord(page, 'brokerStatus', 'وسيط معانا');
+        await chooseOnRecord(page, 'residence', 'Abroad');
+        await chooseOnRecord(page, 'sourceWarmth', 'Knows us');
+        await chooseOnRecord(page, 'brokerStatus', 'Our agent');
         await clickRecordField(page, 'moneyNeededBy');
         // The picker opens on today's date, already typed into its input (mm/dd/yyyy), with no placeholder.
         const date = page.locator('input').filter({ visible: true }).and(page.locator('[value*="/"]')).first();
@@ -320,10 +320,10 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await untilSaved('people', ids.E, 'asksALot residence sourceWarmth moneyNeededBy brokerStatus',
           { asksALot: true, residence: 'ABROAD', sourceWarmth: 'WARM', moneyNeededBy: '2027-03-15', brokerStatus: 'OUR_REALTOR' });
         await page.reload();
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
-        await expectRecordField(page, 'residence', 'مسافر برا');
-        await expectRecordField(page, 'sourceWarmth', 'يعرفنا');
-        await expectRecordField(page, 'brokerStatus', 'وسيط معانا');
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
+        await expectRecordField(page, 'residence', 'Abroad');
+        await expectRecordField(page, 'sourceWarmth', 'Knows us');
+        await expectRecordField(page, 'brokerStatus', 'Our agent');
         await shot(page, 'person-role-fields');
       },
     },
@@ -335,9 +335,9 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-calls:"]').first().click();
         await page.getByText('Add New', { exact: true }).last().click();
         // The new call opens in the side panel with its title closed: open it, then type the summary.
-        const title = page.getByPlaceholder('الخلاصة');
+        const title = page.getByPlaceholder('Summary');
         if (!(await title.waitFor({ timeout: 4000 }).then(() => true, () => false))) {
-          await page.getByText(/^(Untitled|بدون عنوان)$/).last().click(); // the side panel's title, after the card's chip
+          await page.getByText('Untitled', { exact: true }).last().click(); // the side panel's title, after the card's chip
           await title.waitFor();
         }
         await title.fill(call);
@@ -346,28 +346,27 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByRole('button', { name: 'Close side panel' }).click();
         const { id: callId } = await untilSaved('calls', `{ name: { eq: ${JSON.stringify(call)} } }`, 'id personId', { personId: ids.A });
         await page.goto(`${FRONT}/object/call/${callId}`);
-        await chooseOnRecord(page, 'channel', 'واتساب');
-        await chooseOnRecord(page, 'outcome', 'حجز معاد');
+        await chooseOnRecord(page, 'channel', 'WhatsApp');
+        await chooseOnRecord(page, 'outcome', 'Appointment booked');
         await untilSaved('calls', callId, 'channel outcome', { channel: 'WHATSAPP', outcome: 'BOOKED' });
         await openClientTab(page, 'A');
         await page.reload();
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
         await expectText(page, call, "the call on A's مكالماته card after a reload");
         await shot(page, 'call-on-person');
       },
     },
     {
-      // المكالمات sits between الناس and المكاتب, and its table lists the call with Arabic headers.
       name: 'calls-menu',
       async run({ page }) {
         const y = async (label) => (await page.getByText(label, { exact: true }).first().boundingBox())?.y;
-        const [people, calls, offices] = [await y('الناس'), await y('المكالمات'), await y('المكاتب')];
+        const [people, calls, offices] = [await y('People'), await y('Calls'), await y('Offices')];
         if (!(people < calls && calls < offices)) throw new Error(`the menu order is not الناس, المكالمات, المكاتب (y: ${people}, ${calls}, ${offices})`);
-        await page.getByText('المكالمات', { exact: true }).first().click();
+        await page.getByText('Calls', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/calls/);
         await page.reload();
         await expectText(page, call, 'the call in كل المكالمات after a reload');
-        for (const header of ['الخلاصة', 'العميل', 'الوسيلة', 'النتيجة']) await expectText(page, header, `the column ${header}`);
+        for (const header of ['Summary', 'Client', 'Channel', 'Outcome']) await expectText(page, header, `the column ${header}`);
         await shot(page, 'calls-menu');
       },
     },
@@ -377,7 +376,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         const id = (await gql(`mutation { createListing(data: { name: ${JSON.stringify(listing)}, propertyId: "${SAMPLE.flat}", dealType: SALE, status: AVAILABLE }) { id } }`)).createListing.id;
         await page.goto(`${FRONT}/object/listing/${id}`);
-        await expectText(page, 'مين جاب العرض للمكتب؟', 'the listing introducer question');
+        await expectText(page, 'Who brought the listing to the office?', 'the listing introducer question');
         await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-sourcedBy:"]').first().click();
         await page.keyboard.type(fullName('E'));
         await page.getByRole('listbox').getByText(fullName('E'), { exact: true }).click();

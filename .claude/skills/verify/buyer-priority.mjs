@@ -16,7 +16,7 @@ export const buyerPrioritySteps = ({ FRONT, SERVER, DEV, shot }) => {
   const openPriority = async (page) => {
     await page.goto(`${FRONT}/object/person/${buyer}`);
     const open = page.getByTestId('priority-open');
-    await openTab(page, 'العميل', { shows: open });
+    await openTab(page, 'Client', { shows: open });
     await open.click();
     await page.getByTestId('priority-current').waitFor();
   };
@@ -62,9 +62,9 @@ export const buyerPrioritySteps = ({ FRONT, SERVER, DEV, shot }) => {
         await priority('reason').fill(reason);
         await priority('mark').click();
         await priority('history').getByText(reason, { exact: true }).waitFor();
-        await priority('current').getByText('الاختيار اليدوي لوحده مش دليل على الاهتمام.').waitFor();
+        await priority('current').getByText('Manual selection alone does not establish interest.').waitFor();
         await priority('save').click();
-        await page.getByText('اتحفظ الترتيب للمقارنة.', { exact: true }).waitFor();
+        await page.getByText('Ranking saved for comparison.', { exact: true }).waitFor();
         snapshot = await priority('snapshots').inputValue();
         assert.ok(snapshot, 'the saved comparison has an event ID');
         await untilSaved('opsEvents', snapshot, 'eventType', { eventType: 'crm.buyer.snapshot' });
@@ -76,7 +76,7 @@ export const buyerPrioritySteps = ({ FRONT, SERVER, DEV, shot }) => {
         assert.equal(await priority('snapshots').inputValue(), snapshot);
         const source = priority('source-' + call);
         assert.equal(await source.getAttribute('href'), '/object/call/' + call);
-        assert.match(await source.innerText(), /· مهتم ·/);
+        assert.match(await source.innerText(), /· Interested ·/);
         const link = `a[href="/object/person/${buyer}"]`;
         await priority('list-selected').first().locator(link).waitFor();
         const comparison = priority('comparison');
@@ -85,13 +85,13 @@ export const buyerPrioritySteps = ({ FRONT, SERVER, DEV, shot }) => {
         await priority('outcomes').click();
         const frozen = priority('frozen-' + call);
         assert.equal(await frozen.getAttribute('href'), '/object/call/' + call);
-        const date = await page.evaluate((at) => new Date(at).toLocaleDateString('ar-EG', {
+        const date = await page.evaluate((at) => new Date(at).toLocaleDateString('en', {
           timeZone: 'Africa/Cairo', dateStyle: 'medium',
         }), calledAt.toISOString());
         const original = await frozen.innerText();
-        assert.match(original, /· مردش ·/);
+        assert.match(original, /· No answer ·/);
         assert.ok(original.includes(date), `expected the call date ${date} in ${original}`);
-        await priority('outcome-' + buyer).getByText(/بعد الترتيب · النتيجة لسه مش معروفة/).waitFor();
+        await priority('outcome-' + buyer).getByText(/After ranking · Outcome unknown/).waitFor();
         await frozen.scrollIntoViewIfNeeded();
         await shot(page, 'buyer-priority-frozen');
       },

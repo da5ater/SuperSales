@@ -7,7 +7,7 @@ import { convertAggregateOperationToExtendedAggregateOperation } from '@/object-
 import { useGraphWidgetQueryCommon } from '@/page-layout/widgets/graph/hooks/useGraphWidgetQueryCommon';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { UserContext } from '@/users/contexts/UserContext';
-import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react/macro';
 import { useContext, useMemo } from 'react';
 import { FIELD_FOR_TOTAL_COUNT_AGGREGATE_OPERATION } from 'twenty-shared/constants';
 import { findById, isDefined } from 'twenty-shared/utils';
@@ -30,6 +30,7 @@ export const usePieChartCenterMetricData = ({
   configuration,
   skip,
 }: UsePieChartCenterMetricDataProps): UsePieChartCenterMetricDataResult => {
+  const { t, i18n } = useLingui();
   const { objectMetadataItem } = useObjectMetadataItemById({
     objectId: objectMetadataItemId,
   });
@@ -98,7 +99,7 @@ export const usePieChartCenterMetricData = ({
       centerMetricAggregateOperation === AggregateOperations.COUNT_FALSE;
 
     if (isCountOrSum) {
-      return t`Total`;
+      return i18n.locale === 'ar-SA' ? t`Sum` : t`Total`;
     }
 
     const isPercentage =
@@ -111,7 +112,7 @@ export const usePieChartCenterMetricData = ({
     }
 
     return getAggregateOperationLabel(centerMetricAggregateOperation);
-  }, [centerMetricAggregateOperation]);
+  }, [centerMetricAggregateOperation, i18n.locale, t]);
 
   const centerMetricValue = useMemo(() => {
     if (!isDefined(aggregateFieldMetadataItem)) {

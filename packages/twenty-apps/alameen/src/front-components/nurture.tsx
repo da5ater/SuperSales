@@ -1,3 +1,4 @@
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useEffect, useState } from 'react';
 import { AppPath, navigate } from 'twenty-sdk/front-component';
 
@@ -93,20 +94,19 @@ export const Nurture = ({ personId, onCall }: Controls & { personId?: string }) 
     return () => { cancelled = true; };
   }, [expanded, revision, personId]);
 
+  const { en: english, dir: direction, t } = useOfficeLanguage();
   if (personId && result && !result.rows?.length) return null;
-  const english = result?.english;
-  const title = english === undefined ? 'تواصل شهري · Monthly follow-up' : english ? 'Monthly follow-up' : 'تواصل شهري';
-  const direction = english ? 'ltr' : 'rtl';
+  const title = t('تواصل شهري', 'Monthly follow-up');
   return <div dir={direction} style={{ direction, minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.6 }}>
     <div style={actions}>
       {personId ? <strong>{title}</strong> : <button type="button" style={button} data-testid="nurture-open" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{title}</button>}
       {expanded && <button type="button" style={button} data-testid="nurture-refresh" onClick={refresh}>{english ? 'Refresh' : 'تحديث'}</button>}
     </div>
     {expanded && <>
-      {failed ? <div role="alert">تعذر تحميل المتابعات · Could not load follow-ups</div> : !result ? <span role="status">…</span>
+      {failed ? <div role="alert">{t('تعذر تحميل المتابعات', 'Could not load follow-ups')}</div> : !result ? <span role="status">…</span>
         : result.rows === null ? <div>{english ? 'You cannot view follow-ups.' : 'معندكش صلاحية تعرض المتابعات.'}</div>
         : result.rows.length === 0 ? <div>{english ? 'No owners or past clients.' : 'مفيش ملاك أو عملاء قدام.'}</div>
-        : result.rows.map((item) => <Row key={item.id} item={item} english={result.english} canAct={result.canAct} refresh={refresh} onCall={onCall} />)}
+        : result.rows.map((item) => <Row key={item.id} item={item} english={english} canAct={result.canAct} refresh={refresh} onCall={onCall} />)}
     </>}
   </div>;
 };

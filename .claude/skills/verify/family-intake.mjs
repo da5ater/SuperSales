@@ -5,7 +5,6 @@ import { join } from 'node:path';
 
 import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
 import { familyFiles, transcript } from './family-files.mjs';
-import { openToday } from './today.mjs';
 
 const dad = 'بابا';
 const broker = 'سمسار خارجي';
@@ -118,7 +117,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
       await partner.getByPlaceholder('Password').fill(account.password);
       await partner.getByRole('button', { name: 'Sign in' }).click();
       await partner.getByPlaceholder('Password').waitFor({ state: 'hidden' });
-      await openToday(partner);
+      await partner.getByText('اليوم', { exact: true }).first().click();
       const card = partner.getByTestId(`family-offer-${id}`);
       await card.getByTestId('family-open').press('Enter');
       await card.getByText('تأكيد العرض', { exact: true }).waitFor();
@@ -151,7 +150,9 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     const card = page.getByTestId(`family-offer-${id}`);
     const field = (key) => card.getByTestId(`family-${key}`);
     const open = async () => {
-      await openToday(page);
+      await page.getByText('Today', { exact: true }).first().click();
+      await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
+      await page.reload();
       await field('open').click();
     };
     const visible = (text) => card.getByText(text).first().waitFor({ state: 'visible' });
@@ -201,7 +202,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     await shot(page, 'family-floor-preview');
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByText('اليوم', { exact: true }).first().click();
+    await page.getByText('Today', { exact: true }).first().click();
     await field('open').waitFor({ state: 'visible' });
     if (!await field('authorize').isVisible()) await field('open').click();
     await field('authorize').scrollIntoViewIfNeeded();
@@ -226,6 +227,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     assert.equal(reply.question, null);
     const floor = async () => (await gql(`{ property(filter: { id: { eq: "${propertyId}" } }) { floor } }`)).property.floor;
     assert.equal(await floor(), null);
+    await card.getByText('Confirm offer', { exact: true }).waitFor();
     await checkPartner(page);
     assert.equal(await card.evaluate((node) => getComputedStyle(node).direction), 'ltr');
     await field('area').fill('');
@@ -251,8 +253,9 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     for (const text of [dad, broker, 'الدور التالت', 'الدور الخامس']) await visible(text);
     const pending = await read();
     await visible(/[0-9٠-٩]+:[0-9٠-٩]{2}:[0-9٠-٩]{2}/);
-    await visible(/Broker floor\s*5|دور الوسيط\s*5/);
-    await visible(/Current\s*3$|الحالي\s*3$/);
+    await visible(/^Broker floor\s*5$/);
+    await visible(/^Current\s*3$/);
+    await card.getByText('Pending', { exact: true }).waitFor();
     assert.equal(pending.conflict.floor, 5);
     assert.equal(pending.conflict.status, 'pending');
     assert.equal(await floor(), 3);
@@ -311,10 +314,9 @@ export const group = {
   name: 'family-intake', order: 230, steps: familySteps,
   scope: [
     { glob: '.claude/skills/verify/family-files.mjs', why: 'offline evidence' },
-    { glob: '.claude/skills/verify/today.mjs', why: 'the Today queue' },
-    { glob: `${src}/front-components/{app-route,serialized-value}.ts`, why: 'authorized calls and manual inputs' },
+    { glob: `${src}/front-components/{app-route,serialized-value,use-office-language}.ts`, why: 'authorized calls and manual inputs' },
     { glob: `${src}/vivia/update-guards.ts`, why: 'review revisions' },
-    { glob: `${src}/{groups/rules,groups/sort,jobs/phone,jobs/market,fields/property-types,objects/property.object}.ts`, why: 'Arabic facts and flat type' },
+    { glob: `${src}/{groups/rules,groups/sort,jobs/phone,jobs/market,fields/property-types,fields/type-facts,objects/property.object}.ts`, why: 'Arabic facts and flat type' },
     { glob: `${src}/realtor-line/{facts,ask}.ts`, why: 'voice and reply parsing' },
     { glob: `${src}/family-intake/**`, why: 'conversation and review state' },
     { glob: `${src}/logic-functions/family-intake.logic-function.ts`, why: 'the family intake route' },

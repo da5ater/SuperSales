@@ -6,15 +6,15 @@ import { OURS, workspaceApi } from './api.mjs';
 import { bookingKey, brokerKey, toBookKey, callKey, decisionRow, expectDecision, expectNoDecision, followUpKey, leadKey, matchKey, notReadyKey, openToday } from './today.mjs';
 
 // Runs inside the row. A lead task key and the person it opens have different identities.
-export function checkTaskActions(row, { key, personId, approve, reminder }) {
+export function checkTaskActions(row, { key, personId, approve, reminder, english }) {
   const groups = row.querySelectorAll('[data-testid="task-actions"]');
   if (groups.length !== 1) throw new Error(`${key} has ${groups.length} action groups`);
   const expected = [
-    ['تعديل', 'decision-edit-' + key], ['تخطي'], ['أجّل'],
+    [english ? 'Edit' : 'تعديل', 'decision-edit-' + key], [english ? 'Skip' : 'تخطي'], [english ? 'Snooze' : 'أجّل'],
   ];
-  if (personId) expected.push(['ملف المكالمة', 'decision-call-' + personId]);
+  if (personId) expected.push([english ? 'Call details' : 'ملف المكالمة', 'decision-call-' + personId]);
   if (approve) expected.push([approve]);
-  if (reminder) expected.push(['التذكير ده غلط · من غير تسجيل مكالمة']);
+  if (reminder) expected.push([english ? 'Incorrect reminder · Do not log a call' : 'التذكير ده غلط · من غير تسجيل مكالمة']);
   const buttons = Array.from(groups[0].querySelectorAll('button'));
   const labels = buttons.map((button) => button.textContent.trim());
   for (const [label, id] of expected) {
@@ -28,7 +28,7 @@ export function checkTaskActions(row, { key, personId, approve, reminder }) {
 }
 
 const expectTaskActions = async (row, key, options = {}) => {
-  const labels = await row.evaluate(checkTaskActions, { key, ...options });
+  const labels = await row.evaluate(checkTaskActions, { key, ...options, english: true });
   const actions = row.getByTestId('task-actions');
   for (const name of labels) await actions.getByRole('button', { name, exact: true }).waitFor({ state: 'visible' });
 };
@@ -202,23 +202,23 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const ys = await snapshot.jsonValue();
         await snapshot.dispose();
         if (!(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3] && ys[3] < ys[4])) throw new Error(`the page lists the probes at heights ${ys.join(', ')}, expected the formula's order top to bottom`);
-        for (const [key, chip, label] of [[keys.followUp, 'متابعة', 'اتابعت'], [keys.call, 'مكالمة المالك', 'المالك أكد'], [keys.match, 'مطابقة جديدة', 'اتعرضت عليه'], [probes.notReady, 'عرض مش جاهز لفيفيا', null], [keys.broker, 'شكله سمسار', 'أيوه سمسار']]) {
+        for (const [key, chip, label] of [[keys.followUp, 'Follow-up', 'Followed up'], [keys.call, 'Call the owner', 'Owner confirmed'], [keys.match, 'New match', 'Shown to client'], [probes.notReady, 'Listing not ready for Vivia', null], [keys.broker, 'Possible broker', 'Confirm broker']]) {
           const row = decisionRow(list, key);
           if (!(await row.getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
           const personId = key === keys.followUp ? probes.seller : key === keys.broker ? probes.broker : undefined;
           await expectTaskActions(row, key, { personId, approve: label, reminder: key === keys.followUp });
         }
         // The extra action opens a checklist. Only a successful readiness check can close this decision.
-        const review = decisionRow(list, probes.notReady).getByRole('button', { name: /راجع الناقص/ })
+        const review = decisionRow(list, probes.notReady).getByRole('button', { name: /Review missing details/ })
           .and(list.getByTestId('decision-repair-' + probes.matchListing));
         await review.waitFor({ state: 'visible' });
         if ((await decisionRow(list, probes.notReady).getByRole('button').and(page.locator('button:not([data-testid^="today-run-"])')).count()) !== 4) throw new Error('expected review, edit, skip and snooze only');
         await review.click();
         const panel = decisionRow(list, probes.notReady);
-        await panel.getByRole('button', { name: 'راجع تاني' }).click();
-        await panel.getByText('○ ناقص العقار', { exact: true }).waitFor({ state: 'visible' });
+        await panel.getByRole('button', { name: 'Check again' }).click();
+        await panel.getByText('○ Missing property', { exact: true }).waitFor({ state: 'visible' });
         if (await panel.getByTestId('repair-floor').count()) throw new Error('cannot repair an unlinked property');
-        await panel.getByRole('button', { name: 'اقفل المراجعة' }).click();
+        await panel.getByRole('button', { name: 'Close review' }).click();
         await shot(page, 'decisions-ranking');
       },
     },
@@ -229,7 +229,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const probes = await makeProbes();
         const { keys } = probes;
         await openToday(page);
-        for (const [key, label] of [[keys.followUp, 'اتابعت'], [keys.call, 'المالك أكد'], [keys.match, 'اتعرضت عليه'], [keys.broker, 'أيوه سمسار']]) {
+        for (const [key, label] of [[keys.followUp, 'Followed up'], [keys.call, 'Owner confirmed'], [keys.match, 'Shown to client'], [keys.broker, 'Confirm broker']]) {
           await expectDecision(page, key, `${key} in القرارات`);
           await rowButton(page, key, label).click();
           await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
@@ -275,7 +275,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const key = probes.keys.followUp;
         await openToday(page);
         await expectDecision(page, key, 'the follow-up in القرارات');
-        await rowButton(page, key, 'تخطي').click();
+        await rowButton(page, key, 'Skip').click();
         await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
         const [mark] = await markOf(key);
         if (!mark || mark.action !== 'SKIPPED' || mark.until !== null) throw new Error(`the skip left the mark ${JSON.stringify(mark)}`);
@@ -291,7 +291,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await gql(`mutation { deleteDecisionMarks(filter: { name: { eq: ${JSON.stringify(key)} } }) { id } }`);
         await openToday(page);
         await expectDecision(page, key, 'the follow-up back in القرارات after its mark was deleted');
-        await rowButton(page, key, 'تخطي').click();
+        await rowButton(page, key, 'Skip').click();
         await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
         await goneFromServer([key], 'after skipping again over a deleted mark');
         const [again] = await markOf(key);
@@ -313,9 +313,9 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const key = probes.keys.match;
         await openToday(page);
         await expectDecision(page, key, 'the match in القرارات');
-        await rowButton(page, key, 'أجّل').click();
-        for (const choice of ['ساعة', 'بكرة الصبح', 'الأسبوع الجاي']) await rowButton(page, key, choice).waitFor({ state: 'visible' });
-        await rowButton(page, key, 'ساعة').click();
+        await rowButton(page, key, 'Snooze').click();
+        for (const choice of ['One hour', 'Tomorrow morning', 'Next week']) await rowButton(page, key, choice).waitFor({ state: 'visible' });
+        await rowButton(page, key, 'One hour').click();
         await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
         const [mark] = await markOf(key);
         const wait = mark ? Date.parse(mark.until) - Date.now() : NaN;
@@ -334,15 +334,15 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         const reminder = probes.keys.followUp;
         const [before] = await probeQueue([reminder]);
-        await rowButton(page, reminder, 'أجّل').click();
-        await rowButton(page, reminder, 'مستني رد العميل').click();
-        await rowButton(page, reminder, 'ساعة').click();
+        await rowButton(page, reminder, 'Snooze').click();
+        await rowButton(page, reminder, 'Waiting for the client to reply').click();
+        await rowButton(page, reminder, 'One hour').click();
         await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
         await openToday(page);
         await expectNoDecision(page, reminder, 'deferred follow-up', queueKeys);
-        await page.getByRole('button', { name: 'سجل التذكيرات' }).click();
+        await page.getByRole('button', { name: 'Reminder history' }).click();
         const history = (reason) => page.getByText(new RegExp(probes.tag + '.*' + reason));
-        await history('مستني رد العميل').waitFor({ state: 'visible' });
+        await history('Waiting for the client to reply').waitFor({ state: 'visible' });
         await page.evaluate((value) => { window.__reminderMarker = value; }, run);
         const stale = await route('/decisions/act', { key: reminder, version: before.version, action: 'approve' }, 'dad');
         if (stale.ok || (await callsOf(probes.seller)).length) throw new Error('another operator overrode the snooze');
@@ -355,14 +355,14 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }, 'dad');
         if (second.ok !== true) throw new Error('second seat could not defer the revived reminder: ' + JSON.stringify(second));
         await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
-        await history('طلب وقت تاني').waitFor({ state: 'visible', timeout: 15000 });
+        await history('Client asked for more time').waitFor({ state: 'visible', timeout: 15000 });
         await goneFromServer([reminder], 'after the second seat snoozed again');
         // Correct the backdated time on the same exchange so the next revision
         // wakes the reminder without adding a second contact.
         await gql(`mutation { updateCall(id: "${reply.createCall.id}", data: { calledAt: "${new Date().toISOString()}" }) { id } }`);
         await expectDecision(page, reminder, 'the revised exchange wakes the second snooze live');
         if (await page.evaluate(() => window.__reminderMarker) !== run) throw new Error('the reminder page reloaded');
-        await rowButton(page, reminder, 'التذكير ده غلط · من غير تسجيل مكالمة').click();
+        await rowButton(page, reminder, 'Incorrect reminder · Do not log a call').click();
         await decisionRow(page, reminder).waitFor({ state: 'detached', timeout: 15000 });
         await openToday(page);
         await expectNoDecision(page, reminder, 'corrected reminder', queueKeys);
@@ -385,8 +385,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const moved = new Date(Date.now() - 6 * DAY).toISOString();
         await gql(`mutation { updatePerson(id: "${probes.seller}", data: { followUpAt: "${moved}" }) { id } }`);
         // The page still shows the old row: approve it. The server refuses, the list reloads.
-        await rowButton(page, key, 'اتابعت').click();
-        await page.getByText('القرار اتغير، اتحدث', { exact: false }).waitFor({ state: 'visible', timeout: 15000 });
+        await rowButton(page, key, 'Followed up').click();
+        await page.getByText('The decision changed. Refresh the list.', { exact: false }).waitFor({ state: 'visible', timeout: 15000 });
         await decisionRow(page, key).waitFor({ state: 'visible', timeout: 15000 });
         const person = (await gql(`{ person(filter: { id: { eq: "${probes.seller}" } }) { followUpAt } }`)).person;
         if (Date.parse(person.followUpAt) !== Date.parse(moved)) throw new Error(`a stale approve wrote: the follow-up date reads ${person.followUpAt}, expected ${moved}`);
@@ -420,7 +420,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         ]) {
           await openToday(page);
           await expectDecision(page, key, `${key} in القرارات`);
-          const edit = rowButton(page, key, 'تعديل');
+          const edit = rowButton(page, key, 'Edit');
           await edit.scrollIntoViewIfNeeded();
           const start = await edit.evaluate((button) => button.getBoundingClientRect().top);
           const today = page.url();
@@ -432,7 +432,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.waitForFunction(({ key, start }) => {
             const button = document.activeElement;
             return button?.getAttribute('data-testid') === `decision-edit-${key}` &&
-              button.textContent === 'تعديل' && Math.abs(button.getBoundingClientRect().top - start) < 2;
+              button.textContent === 'Edit' && Math.abs(button.getBoundingClientRect().top - start) < 2;
           }, { key, start }, { timeout: 15000 });
           await page.goForward();
           await page.waitForURL(new RegExp(`/object/${path}/${record}`), { timeout: 15000 });
@@ -464,7 +464,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const keys = { nudge: leadKey('nudge', tasks.nudge), escalation: leadKey('escalation', tasks.escalation), close: leadKey('close', tasks.close), booking: bookingKey(booked) };
         made.keys.push(...Object.values(keys));
         await openToday(page);
-        for (const [key, chip, label] of [[keys.nudge, 'عميل ساكت', 'كلمته'], [keys.escalation, 'لسه ساكت', 'كلمته'], [keys.close, 'نقفله ضاع؟', null], [keys.booking, 'معاد النهارده', null]]) {
+        for (const [key, chip, label] of [[keys.nudge, 'Inactive lead', 'Contacted'], [keys.escalation, 'Still inactive', 'Contacted'], [keys.close, 'Mark as lost?', null], [keys.booking, 'Appointment today', null]]) {
           await expectDecision(page, key, `${key} in القرارات`);
           if (!(await decisionRow(page, key).getByText(chip, { exact: true }).count())) throw new Error(`${key} has no ${chip} chip`);
           await expectTaskActions(decisionRow(page, key), key, {
@@ -472,7 +472,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           });
         }
         const [served] = await probeQueue([keys.nudge]);
-        await rowButton(page, keys.nudge, 'كلمته').click();
+        await rowButton(page, keys.nudge, 'Contacted').click();
         await decisionRow(page, keys.nudge).waitFor({ state: 'detached', timeout: 15000 });
         const task = (await gql(`{ task(filter: { id: { eq: "${tasks.nudge}" } }) { status } }`)).task;
         if (task.status !== 'DONE') throw new Error(`the nudge is ${task.status} after كلمته, expected DONE`);
@@ -507,8 +507,8 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openToday(page);
         await expectDecision(page, key, 'a fee-agreed buyer with no viewing in القرارات');
         const row = decisionRow(page, key);
-        if (!(await row.getByText('معاينة تتحجز', { exact: true }).count())) throw new Error(`${key} has no معاينة تتحجز chip`);
-        if (!(await row.getByText(/محتاج معاينة تتحجز/).count())) throw new Error(`${key} reads ${JSON.stringify(await row.innerText())}`);
+        if (!(await row.getByText('Book a viewing', { exact: true }).count())) throw new Error(`${key} has no Book a viewing chip`);
+        if (!(await row.getByText(/Viewing needed/).count())) throw new Error(`${key} reads ${JSON.stringify(await row.innerText())}`);
         await expectTaskActions(row, key, { personId: buyer });
 
         const viewing = (await gql(`mutation { createViewing(data: { name: ${JSON.stringify(`معاينة قرار تجربة ${tag}`)}, buyerId: "${buyer}", status: BOOKED,
@@ -521,7 +521,7 @@ export const decisionsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await gql(`mutation { updateViewing(id: "${viewing}", data: { status: CANCELLED }) { id } }`);
         await openToday(page);
         await expectDecision(page, key, 'the buyer again after the viewing was cancelled');
-        if (!(await decisionRow(page, key).getByText(/المعاينة اتلغت، احجزله تاني/).count())) throw new Error(`after the cancel ${key} reads ${JSON.stringify(await decisionRow(page, key).innerText())}`);
+        if (!(await decisionRow(page, key).getByText(/Viewing cancelled\. Reschedule it\./).count())) throw new Error(`after the cancel ${key} reads ${JSON.stringify(await decisionRow(page, key).innerText())}`);
         await expectTaskActions(row, key, { personId: buyer });
         await shot(page, 'decisions-viewing-to-book');
       },

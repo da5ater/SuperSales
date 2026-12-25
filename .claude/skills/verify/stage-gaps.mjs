@@ -106,13 +106,13 @@ export const stageGapsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         await waitForMissing('the buyer before the page opens', ['MONEY_READINESS']);
         await page.goto(`${FRONT}/object/person/${ids.buyer}`);
-        await openTab(page, 'العميل', { shows: page.getByText('ناقص للمرحلة', { exact: true }).filter({ visible: true }).first() });
+        await openTab(page, 'Client', { shows: page.getByText('Missing for stage', { exact: true }).filter({ visible: true }).first() });
         try {
-          await page.getByText('ناقص جاهزية الفلوس', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 20000 });
+          await page.getByText('Funds readiness missing', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 20000 });
         } catch {
           throw new Error('expected: the chip ناقص جاهزية الفلوس under ناقص للمرحلة on the buyer\'s العميل tab');
         }
-        if (await page.getByText('ناقص الميزانية', { exact: true }).filter({ visible: true }).count()) throw new Error('the page still shows ناقص الميزانية for a buyer with a budget');
+        if (await page.getByText('Budget missing', { exact: true }).filter({ visible: true }).count()) throw new Error('the page still shows Budget missing for a buyer with a budget');
         await shot(page, 'stage-gaps-chips');
       },
     },

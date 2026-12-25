@@ -65,7 +65,7 @@ jobs:
           reach() { if echo "$changed" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
           outside=$(echo "$changed" | grep -Ev '^(packages/twenty-apps/alameen/|packages/alameen-desktop/|alameen/|\.claude/)|\.md$' || true)
           echo "root=$([ -n "$outside" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          reach app '^(\.github/|packages/twenty-apps/alameen/)'
+          reach app '^(\.github/|packages/twenty-apps/alameen/|packages/twenty-server/src/engine/core-modules/i18n/alameen\.json$)'
           reach desktop '^(\.github/|packages/alameen-desktop/|\.nvmrc$)'
           cat "$GITHUB_OUTPUT"
   checks:
@@ -128,5 +128,5 @@ jobs:
         run: yarn lint
       - name: Typecheck
         run: yarn typecheck
-      - name: Unit tests (manifest builds; ids unchanged; labels Arabic)
+      - name: Unit tests (manifest builds; ids unchanged, Arabic and English labels)
         run: yarn test

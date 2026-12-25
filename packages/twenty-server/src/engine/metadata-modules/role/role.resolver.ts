@@ -4,7 +4,14 @@ import {
   UseInterceptors,
   UsePipes,
 } from '@nestjs/common';
-import { Args, Mutation, Parent, Query, ResolveField } from '@nestjs/graphql';
+import {
+  Args,
+  Context,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+} from '@nestjs/graphql';
 
 import { msg } from '@lingui/core/macro';
 import { PermissionFlagType } from 'twenty-shared/constants';
@@ -16,6 +23,8 @@ import { ApiKeyRoleService } from 'src/engine/core-modules/api-key/services/api-
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { PreventNestToAutoLogGraphqlErrorsFilter } from 'src/engine/core-modules/graphql/filters/prevent-nest-to-auto-log-graphql-errors.filter';
 import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
+import { I18nContext } from 'src/engine/core-modules/i18n/types/i18n-context.type';
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { UserWorkspaceService } from 'src/engine/core-modules/user-workspace/user-workspace.service';
 import { WorkspaceMemberDTO } from 'src/engine/core-modules/user/dtos/workspace-member.dto';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
@@ -98,6 +107,27 @@ export class RoleResolver {
     private readonly workspaceCacheService: WorkspaceCacheService,
     private readonly workspaceManyOrAllFlatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
   ) {}
+
+  @ResolveField(() => String)
+  label(@Parent() role: RoleDTO, @Context() context: I18nContext) {
+    return localizeApplicationMetadata(
+      role.universalIdentifier,
+      role.label,
+      context.req.locale,
+    );
+  }
+
+  @ResolveField(() => String, { nullable: true })
+  description(@Parent() role: RoleDTO, @Context() context: I18nContext) {
+    return (
+      role.description &&
+      localizeApplicationMetadata(
+        role.universalIdentifier,
+        role.description,
+        context.req.locale,
+      )
+    );
+  }
 
   @Query(() => [RoleDTO])
   async getRoles(

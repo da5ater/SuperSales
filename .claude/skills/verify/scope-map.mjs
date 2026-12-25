@@ -87,6 +87,8 @@ const row = (glob, groups, why) => ({ glob, groups, why });
 export const RULES = [
   row(`${SRC}/fields/viewing-{slot-key,partner-operator-id,tour-revision}.field.ts`, [OF, BM, DC, DL, RP, FE], 'joint tour assignment and slot protection'),
   row(`${SRC}/fields/call-{callback-due-at,manual-takeover}.field.ts`, [LL, OF, BM, DC, LD], 'callback deadline on the call and customer'),
+  row(`${SRC}/front-components/{property-widget-labels.tsx,report-language.ts,use-office-language.ts}`, [ALL], 'localized copy shared across office screens'),
+  row(`${SRC}/front-components/job-language.ts`, ['connections', O, LD, OF, DC, PS, PU, HL, RN], 'job status on Today and Health'),
   row(`${SRC}/front-components/call-panel.tsx`, [O, LD, OF, BM, DC, PS, PU, 'connections'], 'call controls shared by the board and customer'),
   row(`${SRC}/decisions/call-{actions,session}.ts`, [O, LD, OF, BM, DC, PS, PU, 'connections'], 'manual calls and joint viewing reservations'),
   // Not part of any run: docs, unit tests, lint and test config, CI, other skills.

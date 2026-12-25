@@ -1,3 +1,5 @@
+import { decisionText, reportText } from 'src/front-components/report-language';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { Customer } from 'src/front-components/buyer-context.front-component';
 import { columns } from 'src/decisions/board';
 import { correction, isReminder, reasons } from 'src/decisions/reminders';
@@ -25,7 +27,7 @@ import { snoozeChoices } from 'src/decisions/snooze';
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const styles = {
-  root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 8, boxSizing: 'border-box', width: '100%' },
+  root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 8, boxSizing: 'border-box', width: '100%' },
   row: { flexWrap: 'wrap', color: '#1f2937', display: 'flex', alignItems: 'center', gap: 6, padding: '10px 12px', border: '1px solid #e5e5e5', borderRadius: 8, background: '#fff' },
   chip: { fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#eef2ff', color: '#3730a3', whiteSpace: 'nowrap' },
   main: { flex: '1 1 180px', display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 },
@@ -36,16 +38,6 @@ const styles = {
   primary: { padding: '4px 12px', borderRadius: 6, border: '1px solid #2563eb', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 13 },
   menu: { display: 'flex', flexWrap: 'wrap', gap: 6, marginInlineStart: 4 },
 } as const;
-
-// A post's caption, for pasting into the Facebook groups by hand.
-const onCopy = async (text: string) => {
-  try {
-    await copyToClipboard(text);
-    enqueueSnackbar({ message: 'الكلام اتنسخ', variant: 'success' });
-  } catch (error) {
-    enqueueSnackbar({ message: `مقدرتش أنسخ: ${errorText(error)}`, variant: 'error' });
-  }
-};
 
 const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, onEdit, refresh, setBusy, warn }: {
   onCall: (id: string) => void;
@@ -61,6 +53,16 @@ const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, o
   refresh: () => void;
   onEdit: (entry: QueueEntry) => void;
 }) => {
+  const { t, en } = useOfficeLanguage();
+  const onCopy = async (text: string) => {
+    try {
+      await copyToClipboard(text);
+      enqueueSnackbar({ message: t('الكلام اتنسخ', 'Text copied'), variant: 'success' });
+    } catch (error) {
+      enqueueSnackbar({ message: `${t('مقدرتش أنسخ', 'Could not copy')}: ${errorText(error)}`, variant: 'error' });
+    }
+  };
+
   const [editing, setEditing] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [snoozing, setSnoozing] = useState(false);
@@ -76,50 +78,50 @@ const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, o
   return (
     <div style={styles.row} data-testid={`decision-${entry.key}`}>
       {entry.type === 'listing.notReady' && <span aria-hidden="true">○</span>}
-      <span style={styles.chip}>{entry.label}</span>
+      <span style={styles.chip}>{reportText(entry.label, en)}</span>
       <div style={styles.main}>
-        <bdi style={{ overflowWrap: 'anywhere' }}>{entry.line}</bdi>
+        <bdi style={{ overflowWrap: 'anywhere' }}>{decisionText(entry.line, en)}</bdi>
         {entry.module === 'vivia' && (entry.type === 'listing.notReady' || entry.type === 'listing.question') ? (
-          <button type="button" style={{ ...styles.button, textAlign: 'right' }} disabled={busy || editing}
+          <button type="button" style={{ ...styles.button, textAlign: 'start' }} disabled={busy || editing}
             data-testid={`decision-repair-${entry.recordId}`} onClick={() => setRepairing((open) => !open)}>
-            {repairing ? 'اقفل المراجعة' : <><span>{entry.type === 'listing.question' ? 'راجع السؤال' : 'راجع الناقص'}</span> · {entry.detail}</>}
+            {repairing ? t('اقفل المراجعة', 'Close review') : <><span>{entry.type === 'listing.question' ? t('راجع السؤال', 'Review question') : t('راجع الناقص', 'Review missing details')}</span> · <bdi>{entry.detail && decisionText(entry.detail, en)}</bdi></>}
           </button>
-        ) : entry.detail ? <span style={{ ...styles.muted, overflowWrap: 'anywhere' }}><bdi>{entry.detail}</bdi></span> : null}
+        ) : entry.detail ? <span style={{ ...styles.muted, overflowWrap: 'anywhere' }}><bdi>{decisionText(entry.detail, en)}</bdi></span> : null}
       </div>
       <div style={{ ...styles.main, flex: '0 0 auto', alignItems: 'flex-end' }}>
-        {money ? <span><bdi>{money}</bdi></span> : null}
-        {due ? <span style={due === 'النهارده' ? styles.muted : styles.late}>{due}</span> : null}
+        {money ? <span><bdi>{reportText(money, en)}</bdi></span> : null}
+        {due ? <span style={due === 'النهارده' ? styles.muted : styles.late}>{reportText(due, en)}</span> : null}
       </div>
-      {entry.responseLine && <div style={{ ...styles.muted, flexBasis: '100%' }}>{entry.responseLine}</div>}
+      {entry.responseLine && <div style={{ ...styles.muted, flexBasis: '100%' }}>{decisionText(entry.responseLine, en)}</div>}
       {jobs.map((job) => <RunException key={job.lastRunId ?? job.key} job={job} refresh={refreshHealth} />)}
       <div data-testid="task-actions" style={styles.actions}>
-        {entry.commentUrl ? <a href={entry.commentUrl} target="_blank" rel="noopener noreferrer">افتح التعليق ↗</a> : null}
-        {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy || editing} onClick={() => onAct(entry, 'approve')}>{entry.approveLabel}</button> : null}
-        {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>انسخ الكلام</button> : null}
+        {entry.commentUrl ? <a href={entry.commentUrl} target="_blank" rel="noopener noreferrer">{t('افتح التعليق ↗', 'Open comment ↗')}</a> : null}
+        {entry.approveLabel ? <button type="button" style={styles.primary} disabled={busy || editing} onClick={() => onAct(entry, 'approve')}>{reportText(entry.approveLabel, en)}</button> : null}
+        {entry.copy ? <button type="button" style={styles.button} data-testid={`decision-copy-${entry.key}`} onClick={() => void onCopy(entry.copy!)}>{t('انسخ الكلام', 'Copy text')}</button> : null}
         {entry.open.subject === 'person' && <button type="button" style={styles.button} disabled={busy || editing}
-          data-testid={'decision-call-' + entry.open.id} onClick={() => onCall(entry.open.id)}>ملف المكالمة</button>}
+          data-testid={'decision-call-' + entry.open.id} onClick={() => onCall(entry.open.id)}>{t('ملف المكالمة', 'Call details')}</button>}
         {entry.open.subject === 'connection' ? (
-          entry.open.id === 'managed-page' ? <span>افتح الاتصالات وجدّد توصيل الصفحة</span> :
+          entry.open.id === 'managed-page' ? <span>{t('افتح الاتصالات وجدّد توصيل الصفحة', 'Open Connections and reconnect the page')}</span> :
             <TrialSession account={entry.open.id === 'page' ? 'page' : 'vivia'} />
         ) :
-        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy || editing} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? 'راجع التعليق' : entry.commentUrl ? 'راجع البوست' : 'تعديل'}</button>}
-        <button type="button" style={styles.button} disabled={busy || editing} onClick={() => onAct(entry, 'skip')}>تخطي</button>
-        <button type="button" style={styles.button} disabled={busy || editing} onClick={() => setSnoozing((open) => !open)}>أجّل</button>
-        {reminder && <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'correct')}>{correction}</button>}
+        <button type="button" style={styles.button} data-testid={`decision-edit-${entry.key}`} disabled={busy || editing} onClick={() => onEdit(entry)}>{entry.open.subject === 'pageComment' ? t('راجع التعليق', 'Review comment') : entry.commentUrl ? t('راجع البوست', 'Review post') : t('تعديل', 'Edit')}</button>}
+        <button type="button" style={styles.button} disabled={busy || editing} onClick={() => onAct(entry, 'skip')}>{t('تخطي', 'Skip')}</button>
+        <button type="button" style={styles.button} disabled={busy || editing} onClick={() => setSnoozing((open) => !open)}>{t('أجّل', 'Snooze')}</button>
+        {reminder && <button type="button" style={styles.button} disabled={busy} onClick={() => onAct(entry, 'correct')}>{reportText(correction, en)}</button>}
         {snoozing ? (
           <span style={styles.menu}>
             {reminder && reasons.map((choice) => <button type="button" key={choice} style={reason === choice ? styles.primary : styles.button}
-              disabled={busy} onClick={() => setReason(choice)}>{choice}</button>)}
+              disabled={busy} onClick={() => setReason(choice)}>{reportText(choice, en)}</button>)}
             {(!reminder || reason) && snoozeChoices(now).map(({ label }) => (
               // The time is worked out at the click: a menu left open for an hour would otherwise snooze to the past.
               <button key={label} type="button" style={styles.button} disabled={busy || editing} onClick={() => onAct(entry, 'snooze', snoozeChoices(new Date()).find((choice) => choice.label === label)?.until, reason)}>
-                {label}
+                {reportText(label, en)}
               </button>
             ))}
           </span>
         ) : null}
       </div>
-      {busy && <span role="status" style={styles.muted}>بنفّذ طلبك…</span>}
+      {busy && <span role="status" style={styles.muted}>{t('بنفّذ طلبك…', 'Working…')}</span>}
       {entry.commentUrl && entry.pageReview && <PageReview configured id={entry.recordId} mapping={entry.pageReview} version={entry.pageReview} />}
       {entry.commentUrl && entry.trialReply && <PageReview key={entry.trialReviewKey ?? entry.version} id={entry.recordId} mapping={entry.trialReply} version={entry.version} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.open.id} refresh={refresh}
@@ -129,6 +131,7 @@ const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, o
 };
 
 const Decisions = () => {
+  const { dir, t, en, locale } = useOfficeLanguage();
   const [caller, setCaller] = useState<string | null>(null);
   const [queue, setQueue] = useState<Queue | null>(null);
   const health = useTodayHealth();
@@ -212,7 +215,7 @@ const Decisions = () => {
     try {
       const outcome = await callRoute<{ ok: boolean; reason?: string }>('/decisions/act', { key: entry.key, action, reason, until: until?.toISOString(), version: entry.version });
       if (!outcome.ok) {
-        warn(entry, outcome.reason ?? 'مقدرتش أنفذ القرار');
+        warn(entry, outcome.reason ?? t('مقدرتش أنفذ القرار', 'Could not apply this decision'));
       } else {
         setQueue((current) => current && current.items.some((item) => item.key === entry.key)
           ? { ...current, items: current.items.filter((item) => item.key !== entry.key), total: current.total - 1 }
@@ -220,7 +223,7 @@ const Decisions = () => {
       }
       await load();
     } catch {
-      warn(entry, 'مقدرتش أتأكد من تنفيذ القرار. راجع القائمة قبل ما تحاول تاني.');
+      warn(entry, t('مقدرتش أتأكد من تنفيذ القرار. راجع القائمة قبل ما تحاول تاني.', 'Could not confirm the decision. Check the list before trying again.'));
       await load();
     } finally {
       acting.current.delete(entry.key);
@@ -232,52 +235,52 @@ const Decisions = () => {
     try {
       await navigate(AppPath.RecordShowPage, { objectNameSingular: entry.open.subject, objectRecordId: entry.open.id });
     } catch {
-      warn(entry, 'مقدرتش أفتح السجل. راجع صلاحياتك وحاول تاني.');
+      warn(entry, t('مقدرتش أفتح السجل. راجع صلاحياتك وحاول تاني.', 'Could not open this record. Check your permissions and try again.'));
     }
   };
 
   const now = new Date();
 
   return (
-    <div style={styles.root} dir="rtl">
+    <div style={{ ...styles.root, direction: dir }} dir={dir}>
       {caller && <div data-testid="board-caller">
         <Customer key={caller} recordId={caller} onBoard={() => setCaller(null)} />
       </div>}
       <div style={{ display: caller ? 'none' : 'contents' }}>
       {Object.entries(warnings).map(([key, warning]) => (
         <div key={key} role="alert" style={styles.late}>
-          <bdi>{warning.line}</bdi> · {warning.message}{' '}
+          <bdi>{decisionText(warning.line, en)}</bdi> · {reportText(warning.message, en)}{' '}
           <button type="button" style={styles.button} onClick={() => setWarnings((current) => {
             const next = { ...current };
             delete next[key];
             return next;
-          })}>إخفاء التنبيه</button>
+          })}>{t('إخفاء التنبيه', 'Dismiss warning')}</button>
         </div>
       ))}
       {loadFailed && <div role="alert" style={styles.late}>
-        {queue ? 'مقدرتش أحدّث القرارات. دي آخر نسخة.' : 'مقدرتش أحمّل القرارات.'}{' '}
-        <button type="button" style={styles.button} onClick={() => { if (!queue) setLoadFailed(false); void load(); }}>حاول تاني</button>
+        {queue ? t('مقدرتش أحدّث القرارات. دي آخر نسخة.', 'Could not refresh decisions. Showing the last saved list.') : t('مقدرتش أحمّل القرارات.', 'Could not load decisions.')}{' '}
+        <button type="button" style={styles.button} onClick={() => { if (!queue) setLoadFailed(false); void load(); }}>{t('حاول تاني', 'Try again')}</button>
       </div>}
       {!loadFailed && queue === null ? <span style={styles.muted}>بحمّل القرارات...</span> : null}
-      <FamilyIntake refresh={familyRefresh} empty={queue?.items.length === 0} />
+      {!loadFailed && queue === null ? <span style={styles.muted}>{t('بحمّل القرارات...', 'Loading decisions…')}</span> : null}
+      {queue !== null && queue.items.length === 0 ? <span style={styles.muted}>{t('مفيش قرارات دلوقتي', 'No decisions right now')}</span> : null}
       {queue && <>
         <div style={styles.actions}>
-          <button type="button" style={ranked ? styles.button : styles.primary} disabled={editing || !!busyKeys.size} onClick={() => setRanked(false)}>لوحة</button>
-          <button type="button" data-testid="today-ranked" style={ranked ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setRanked(true)}>قائمة بالأولوية</button>
-          <button type="button" style={dueOnly ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setDueOnly(!dueOnly)}>{dueOnly ? 'إلغاء الفلتر' : 'المستحق دلوقتي بس'}</button>
-          <button type="button" style={styles.button} disabled={editing || !!busyKeys.size} onClick={() => { void load(); void health.refresh(); setFamilyRefresh((n) => n + 1); }}>تحديث</button>
-          {queue.history?.length ? <button type="button" style={styles.button} onClick={() => setHistory(!history)}>سجل التذكيرات</button> : null}
-          <span style={styles.muted}>{dueOnly ? 'المستحق دلوقتي' : 'الكل'} · آخر تحديث {at.toLocaleTimeString('ar-EG')}</span>
+          <button type="button" style={ranked ? styles.button : styles.primary} disabled={editing || !!busyKeys.size} onClick={() => setRanked(false)}>{t('لوحة', 'Board')}</button>
+          <button type="button" data-testid="today-ranked" style={ranked ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setRanked(true)}>{t('قائمة بالأولوية', 'Priority list')}</button>
+          <button type="button" style={dueOnly ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setDueOnly(!dueOnly)}>{dueOnly ? t('إلغاء الفلتر', 'Clear filter') : t('المستحق دلوقتي بس', 'Due now only')}</button>
+          <button type="button" style={styles.button} disabled={editing || !!busyKeys.size} onClick={() => { void load(); void health.refresh(); }}>{t('تحديث', 'Refresh')}</button>
+          {queue.history?.length ? <button type="button" style={styles.button} onClick={() => setHistory(!history)}>{t('سجل التذكيرات', 'Reminder history')}</button> : null}
+          <span style={styles.muted}>{dueOnly ? t('المستحق دلوقتي', 'Due now') : t('الكل', 'All')} {t('· آخر تحديث', '· Updated')} <bdi>{at.toLocaleTimeString(locale)}</bdi></span>
         </div>
-        {!caller && <Nurture onCall={setCaller} />}
-        {history && queue.history?.map((log) => <div style={styles.muted} key={log.key}>{log.line} · {log.note} · {new Date(log.at).toLocaleString('ar-EG')}{log.until && ' لحد ' + new Date(log.until).toLocaleString('ar-EG')}</div>)}
-        {health.failed && <span role="alert" style={styles.late}>مقدرناش نتأكد من آخر تشغيل. حدّث الحالة.</span>}
+        {history && queue.history?.map((log) => <div style={styles.muted} key={log.key}><bdi>{decisionText(log.line, en)}</bdi> · {decisionText(log.note, en)} · <bdi>{new Date(log.at).toLocaleString(locale)}</bdi>{log.until && <>{t(' لحد ', ' until ')}<bdi>{new Date(log.until).toLocaleString(locale)}</bdi></>}</div>)}
+        {health.failed && <span role="alert" style={styles.late}>{t('مقدرناش نتأكد من آخر تشغيل. حدّث الحالة.', 'Could not verify the latest run. Refresh the status.')}</span>}
         {health.jobs.filter((job) => !queue.items.some((item) => affects(job, item.type) && (!dueOnly || (item.dueAt && Date.parse(item.dueAt) <= now.getTime())))).map((job) =>
           <RunException key={job.lastRunId ?? job.key} job={job} refresh={health.refresh} />)}
         <div data-testid={ranked ? 'today-list' : 'today-board'} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
           {columns(queue.items, ranked, dueOnly, now).map((lane) => <div key={lane.title} style={{ flex: '1 1 270px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6, background: '#f5f6f8', borderRadius: 10, padding: 8 }}>
-            <strong style={{ color: '#334155', fontSize: 14 }}>{lane.title} · {lane.items.length}</strong>
-            {!lane.items.length && <span style={styles.muted}>{dueOnly ? 'مفيش حاجة مطابقة للفلتر' : 'مفيش شغل مفتوح هنا'}</span>}
+            <strong style={{ color: '#334155', fontSize: 14 }}>{reportText(lane.title, en)} · {lane.items.length}</strong>
+            {!lane.items.length && <span style={styles.muted}>{dueOnly ? t('مفيش حاجة مطابقة للفلتر', 'No items match this filter') : t('مفيش شغل مفتوح هنا', 'No open tasks here')}</span>}
             {lane.items.map((entry) => (
               <Row onCall={(id) => setCaller((active) => active ?? id)} key={isReminder(entry.key) ? entry.key + ':' + entry.version : entry.key} entry={entry} now={now} busy={busyKeys.has(entry.key)} onAct={onAct} onEdit={onEdit} refresh={load} setBusy={setBusy} warn={warn}
                 editLock={editLock} jobs={health.jobs.filter((job) => affects(job, entry.type))} refreshHealth={health.refresh} />
@@ -285,7 +288,7 @@ const Decisions = () => {
           </div>)}
         </div>
       </>}
-      {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{`فيه ${queue.total - queue.items.length} قرار كمان`}</span> : null}
+      {queue !== null && queue.total > queue.items.length ? <span style={styles.muted}>{t('فيه ' + (queue.total - queue.items.length) + ' قرار كمان', queue.total - queue.items.length === 1 ? '1 more decision' : queue.total - queue.items.length + ' more decisions')}</span> : null}
       </div>
     </div>
   );

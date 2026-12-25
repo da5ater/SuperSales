@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { type QuestionBoard, type QuestionCommand, type QuestionResult } from 'src/vivia/type-questions';
 
 const row = { display: 'flex', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere', alignItems: 'center', flexWrap: 'wrap', gap: 6 } as const;
@@ -10,20 +11,20 @@ const button = { maxWidth: '100%', whiteSpace: 'normal' as const, overflowWrap: 
 const input = { unicodeBidi: 'plaintext', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' } as const;
 const empty = { detail: '', reference: '', note: '' };
 
-export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: { listingId: string; propertyId: string; propertyType: string; english: boolean }) => {
-  const t = (ar: string, en: string) => english ? en : ar;
+export const TypeQuestions = ({ listingId, propertyId, propertyType }: { listingId: string; propertyId: string; propertyType: string }) => {
+  const { t, dir, locale } = useOfficeLanguage();
   const [board, setBoard] = useState<QuestionBoard>();
   const [expanded, setExpanded] = useState(false);
   const [channel, setChannel] = useState<'facebook' | 'call'>('facebook');
   const [example, setExample] = useState(empty);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<'invalid' | 'duplicate' | 'changed' | 'failed'>();
+  const [busy, setBusy] = useState(true);
   const pending = useRef(false);
   const send = async (command: QuestionCommand) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
-    setError('');
+    setError(undefined);
     try {
       const result = await callRoute<QuestionResult>('/type-questions', { listingId, propertyType, propertyId, command });
       if ('error' in result) {
@@ -32,31 +33,33 @@ export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: 
           return;
         }
         if (result.error === 'changed') setBoard(undefined);
-        setError({
-          invalid: t('راجع التفصيلة والمصدر والنص.', 'Check the detail, source and text.'),
-          duplicate: t('المصدر ده متسجل قبل كده. إعادة النشر مش مثال جديد.', 'Already recorded. A repost does not count twice.'),
-          changed: t('السجل اتغيّر. حدّث الأسئلة وراجعها.', 'The record changed. Refresh and review the questions.'),
-        }[result.error]);
+        setError(result.error);
         return;
       }
       setBoard(result);
       if (command.op === 'record') setExample({ ...empty, detail: command.detail });
     } catch {
-      setError(t('مقدرتش أتأكد من النتيجة. حدّث الأسئلة.', 'Could not confirm the result. Refresh the questions.'));
+      setError('failed');
     } finally {
       pending.current = false;
       setBusy(false);
     }
   };
   useEffect(() => { void send({ op: 'read' }); }, [listingId, propertyId, propertyType]);
-  if (!board && !error) return null;
-  const date = (at: string) => new Date(at).toLocaleString(english ? 'en-GB' : 'ar-EG', { timeZone: 'Africa/Cairo' });
+  if (!board && !error && !busy) return null;
+  const errors = {
+    invalid: t('راجع التفصيلة والمصدر والنص.', 'Check the detail, source and text.'),
+    duplicate: t('المصدر ده متسجل قبل كده. إعادة النشر مش مثال جديد.', 'Already recorded. A repost does not count twice.'),
+    changed: t('السجل اتغيّر. حدّث الأسئلة وراجعها.', 'The record changed. Refresh and review the questions.'),
+    failed: t('مقدرتش أتأكد من النتيجة. حدّث الأسئلة.', 'Could not confirm the result. Refresh the questions.'),
+  };
+  const date = (at: string) => new Date(at).toLocaleString(locale, { timeZone: 'Africa/Cairo' });
   const labels = {
     detail: t('التفصيلة الناقصة', 'Missing detail'),
     reference: t('مرجع المصدر الأصلي', 'Original reference'),
     note: t('نص الاعتراض أو ملخص المكالمة', 'Objection or call summary'),
   };
-  return <div style={{ ...stack, direction: english ? 'ltr' : 'rtl' }}>
+  return <div style={{ ...stack, direction: dir }}>
     <div style={row}>
       {board && <button type="button" style={button} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? t('اقفل الاعتراضات', 'Close objections') : t('راجع الاعتراضات المتكررة', 'Review repeated objections')}
@@ -65,7 +68,8 @@ export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: 
         {t('حدّث أسئلة النوع', 'Refresh type questions')}
       </button>}
     </div>
-    {error && <span role="alert">{error}</span>}
+    {busy && <span role="status">{t('براجع الأسئلة…', 'Checking questions…')}</span>}
+    {error && <span role="alert">{errors[error]}</span>}
     {board && expanded && <div style={stack}>
       <span>{t('سجّل مثالين من مصدرين مختلفين لنفس التفصيلة. مفيش إرسال، والسؤال مش هيظهر غير بعد الموافقة.', 'Record two original sources for the same detail. Questions stay private and only appear after approval.')}</span>
       <div style={row}>{(['facebook', 'call'] as const).map((source) =>
@@ -92,34 +96,34 @@ export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: 
       const target = { id: q.id, version: q.version };
       return <div key={q.id} style={{ ...stack, borderTop: '1px solid #94a3b8', paddingTop: 6 }}>
         {expanded && <>
-          <strong><bdi>{q.detail}</bdi> · {q.examples.length}</strong>
+          <strong><bdi>{q.detail}</bdi> · {q.examples.length.toLocaleString(locale)}</strong>
           {q.examples.map((example, index) => <div key={index}>
-            {example.channel === 'facebook' ? t('فيسبوك', 'Facebook') : t('مكالمة', 'Call')} · <bdi>{example.reference}</bdi> · {date(example.at)}
-            <div style={{ unicodeBidi: 'plaintext' }}>{example.note}</div>
+            {example.channel === 'facebook' ? t('فيسبوك', 'Facebook') : t('مكالمة', 'Call')} · <bdi>{example.reference}</bdi> · <bdi>{date(example.at)}</bdi>
+            <div style={{ unicodeBidi: 'plaintext' }}><bdi>{example.note}</bdi></div>
           </div>)}
           {q.state === 'collecting' && <div style={row}>
             <button type="button" style={button} disabled={busy} onClick={() => setExample({ ...example, detail: q.detail })}>
               {t('سجّل مصدر تاني لنفس التفصيلة', 'Use this detail for a second source')}
             </button>
           </div>}
-          {q.state === 'pending' && <QuestionInput key={q.version} value={q.question} busy={busy} english={english}
+          {q.state === 'pending' && <QuestionInput key={q.version} value={q.question} busy={busy}
             save={(value) => void send({ ...target, op: 'edit', value })}
             decide={(op) => void send({ ...target, op })} />}
           {(q.state === 'dismissed' || q.state === 'approved') && <span>
-            {q.state === 'dismissed' ? t('مرفوض', 'Dismissed') : t('معتمد', 'Approved')} · {date(q.decision.at)}
+            {q.state === 'dismissed' ? t('مرفوض', 'Dismissed') : t('معتمد', 'Approved')} · <bdi>{date(q.decision.at)}</bdi>
           </span>}
         </>}
         {q.state === 'approved' && <QuestionInput key={q.answer?.version ?? q.version} label={q.question} value={q.answer?.answer ?? ''}
-          busy={busy} english={english} save={(value) => void send({ ...target, op: 'answer', value, answerVersion: q.answer?.version })} />}
+          busy={busy} save={(value) => void send({ ...target, op: 'answer', value, answerVersion: q.answer?.version })} />}
       </div>;
     })}
   </div>;
 };
 
-const QuestionInput = ({ label, value, busy, english, save, decide }: {
-  label?: string; value: string; busy: boolean; english: boolean; save: (next: string) => void; decide?: (op: 'approve' | 'dismiss') => void;
+const QuestionInput = ({ label, value, busy, save, decide }: {
+  label?: string; value: string; busy: boolean; save: (next: string) => void; decide?: (op: 'approve' | 'dismiss') => void;
 }) => {
-  const t = (ar: string, en: string) => english ? en : ar;
+  const { t } = useOfficeLanguage();
   const [draft, setDraft] = useState(value);
   const current = useRef(value);
   const change = (text: string) => {

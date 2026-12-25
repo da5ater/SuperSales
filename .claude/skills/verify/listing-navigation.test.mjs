@@ -78,9 +78,11 @@ async function setup(t, path) {
   };
   let floor = null;
   window.require = () => ({
+    useFrontComponentExecutionContext: (select) => select({ locale: 'ar-SA' }),
     listenToObject: () => () => {}, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     callRoute: async (route, body) => {
+      if (route === '/family-intake') return { ok: true, items: [] };
       if (route === '/type-questions') return { propertyId: 'flat', questions: [] };
       if (route === '/health') return { modules: [] };
       requests.push([route, body.action]);

@@ -47,7 +47,7 @@ export const typePromptSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const open = async () => {
           await page.goto(`${FRONT}/object/listing/${listing.id}`);
           await page.reload();
-          await page.getByRole('tab', { name: 'فيفيا' }).or(page.getByText('فيفيا', { exact: true })).filter({ visible: true }).first().click();
+          await page.getByRole('tab', { name: 'Vivia', exact: true }).or(page.getByText('Vivia', { exact: true })).filter({ visible: true }).first().click();
           await button('Review repeated objections').waitFor();
           for (const control of [field('progressive'), field('propertyType'), button('Review repeated objections')]) {
             assert.equal(await control.evaluate((element) => getComputedStyle(element).direction), 'ltr');
@@ -103,10 +103,11 @@ export const typePromptSteps = ({ FRONT, SERVER, DEV, shot }) => {
         };
         const answer = panel.getByLabel(question, { exact: true });
         const proposal = panel.getByLabel('Proposed question', { exact: true });
-        await example(detail, 'post-1', 'Will the cart fit?');
+        await example(detail, 'مكالمة', 'Will the cart fit?');
         await panel.getByText('Will the cart fit?', { exact: true }).waitFor();
-        await example(detail, 'post-1', 'Repost of the cart question');
-        await panel.getByText(/A repost does not count twice/).waitFor();
+        await panel.getByText('مكالمة', { exact: true }).waitFor();
+        await example(detail, 'مكالمة', 'Repost of the cart question');
+        await panel.getByText('Already recorded. A repost does not count twice.', { exact: true }).waitFor();
         assert.equal(await proposal.count(), 0);
         await button('Call').click();
         await example(detail, 'call-1', 'How wide is the shop door?');
@@ -169,7 +170,7 @@ export const group = {
     { glob: `${src}/page-layouts/type-question-record-page.page-layout.ts`, why: 'review metadata' },
     { glob: `${src}/fields/{property-types,type-facts,finishings}.ts`, why: 'property choices and applicable facts' },
     { glob: `${src}/front-components/{listing-repair,listing-questions,type-questions}.tsx`, why: 'editing and objection review' },
-    { glob: `${src}/front-components/{app-route,serialized-value}.ts`, why: 'saving input in the renderer' },
+    { glob: `${src}/front-components/{app-route,serialized-value,use-office-language}.ts`, why: 'saving input in the renderer' },
     { glob: `${src}/logic-functions/{listing-repair,type-questions}.logic-function.ts`, why: 'authenticated actions' },
     { glob: `${src}/vivia/**`, why: 'readiness, evidence and answer rules' },
     { glob: `${src}/jobs/{freshness,readiness-run,market,match}.ts`, why: 'saved checklist and gap choices' },

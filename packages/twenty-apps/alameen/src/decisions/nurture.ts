@@ -1,5 +1,6 @@
 import { type Api } from 'src/command-center/contract';
 import { CALL, DEAL, DECISION_MARK, LISTING, LISTING_QUESTION, PERSON, PERSON_B68 } from 'src/ids';
+import { checkContactPermission } from 'src/jobs/contact-permission';
 import { type FollowUp } from 'src/jobs/nurture';
 import { readNurture } from 'src/jobs/nurture-run';
 import { STANDARD } from 'src/make-it-ours/state';
@@ -52,14 +53,11 @@ export const currentDue = async (api: Api, viewer: ViewerAccess, now: Date, id: 
   return canAct && row?.due && !row.until && row.version === version ? { row, english } : null;
 };
 
-type Permission = (api: Api, personId: string, purpose: 'HOME_VALUE') => Promise<boolean>;
-
-export const monthlyDraft = async (api: Api, viewer: ViewerAccess, now: Date, id: unknown, version: unknown,
-  checkContactPermission: Permission = async () => false) => {
+export const monthlyDraft = async (api: Api, viewer: ViewerAccess, now: Date, id: unknown, version: unknown) => {
   const current = await currentDue(api, viewer, now, id, version);
   if (!current) return { status: 'stale' } as const;
   const { row, english } = current;
-  const allowed = await checkContactPermission(api, row.id, 'HOME_VALUE').catch(() => false);
+  const allowed = await checkContactPermission(api, row.id, 'HOME_VALUE');
   if (allowed !== true) return { status: 'blocked' } as const;
   const greeting = row.name ? ' ' + row.name : '';
   const text = english

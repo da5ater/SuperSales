@@ -187,6 +187,26 @@ describe('family intake', () => {
     expect(item.candidates[0].current.floor).toBe(5);
   });
 
+  it('stops asking after a ground-floor reply even when rooms are unknown', async () => {
+    const { message, read, listings } = fixture();
+    message('audio', 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه', 'voice');
+    expect((await read()).question?.text).toBe('الشقة في الدور الكام؟');
+    message('reply', '٠');
+    expect(await read()).toMatchObject({ proposed: { floor: 0 }, question: null });
+    expect(listings[0].property.floor).toBeNull();
+  });
+
+  it.each(['SHOP', 'AGRICULTURAL_LAND', 'HOUSE'])('withdraws the apartment question after a switch to %s', async (type) => {
+    const { api, message, read, listings, marks } = fixture();
+    message('audio', 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه', 'voice');
+    const { id, version, question } = await read();
+    expect(question?.text).toBe('الشقة في الدور الكام؟');
+    listings[0].property.propertyType = type;
+    expect(await familyIntake(api, viewer, { action: 'read' })).toMatchObject({ ok: true, items: [] });
+    expect(await familyIntake(api, viewer, { action: 'authorize', id, version })).toEqual({ ok: false, reason: 'changed' });
+    expect(marks).toHaveLength(0);
+  });
+
   it('uses the known floor when interpreting an area reply', async () => {
     const { message, listings, read } = fixture();
     Object.assign(listings[0].property, { floor: 0 });

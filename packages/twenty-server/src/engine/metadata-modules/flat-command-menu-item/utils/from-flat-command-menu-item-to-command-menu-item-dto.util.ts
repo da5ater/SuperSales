@@ -5,6 +5,7 @@ export const fromFlatCommandMenuItemToCommandMenuItemDto = (
   flatCommandMenuItem: FlatCommandMenuItem,
 ): CommandMenuItemDTO => ({
   id: flatCommandMenuItem.id,
+  universalIdentifier: flatCommandMenuItem.universalIdentifier,
   workflowVersionId: flatCommandMenuItem.workflowVersionId ?? undefined,
   frontComponentId: flatCommandMenuItem.frontComponentId ?? undefined,
   engineComponentKey: flatCommandMenuItem.engineComponentKey,

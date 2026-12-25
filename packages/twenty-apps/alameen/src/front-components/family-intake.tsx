@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FamilyItem, FamilyRequest, FamilyResult } from 'src/family-intake/contract';
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 
 const row = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 } as const;
 const button = { font: 'inherit', color: '#1f2937', background: '#fff', padding: '6px 10px', border: '1px solid #d4d4d8', borderRadius: 6, cursor: 'pointer', minHeight: 36 };
@@ -45,8 +46,10 @@ const english = {
   'مفيش قرارات دلوقتي': 'No decisions right now',
 };
 type Label = keyof typeof english;
-type Locale = 'ar' | 'en';
-const translate = (locale: Locale) => (label: Label) => locale === 'en' ? english[label] : label;
+const useFamilyLanguage = () => {
+  const { t, dir, locale } = useOfficeLanguage();
+  return { dir, locale, t: (label: Label) => t(label, english[label]) };
+};
 
 const fields = [
   ['price', 'السعر بالجنيه'],
@@ -65,14 +68,12 @@ const parseDigits = (raw: string) => {
   return /^\d+$/.test(digits) ? Number(digits) : NaN;
 };
 
-const Offer = ({ item, busy, request, locale }: {
-  locale: Locale;
+const Offer = ({ item, busy, request }: {
   item: FamilyItem;
   busy: boolean;
   request: (body: FamilyRequest) => void;
 }) => {
-  const t = translate(locale);
-  const dateLocale = locale === 'en' ? 'en' : 'ar-EG';
+  const { locale, t } = useFamilyLanguage();
   const { id, version, candidates, proposed, evidence, question, conflict, confirmed, attachmentsOnly } = item;
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
@@ -108,7 +109,7 @@ const Offer = ({ item, busy, request, locale }: {
         </div>}
         {evidence.filter((source) => source.kind !== 'photo').map((source) => (
           <div key={source.messageId} style={{ display: 'grid', gap: 4, minWidth: 0 }}>
-            <span style={muted}><bdi>{source.sender}</bdi> · <bdi>{new Date(source.at).toLocaleString(dateLocale, { timeZone: 'Africa/Cairo' })}</bdi></span>
+            <span style={muted}><bdi>{source.sender}</bdi> · <bdi>{new Date(source.at).toLocaleString(locale, { timeZone: 'Africa/Cairo' })}</bdi></span>
             {source.kind === 'voice' && source.url && <audio controls preload="metadata" src={source.url} aria-label={`${t('تسجيل')} · ${source.sender}`} style={{ width: '100%', maxWidth: 360 }} />}
             <bdi>{source.text}</bdi>
           </div>
@@ -117,7 +118,7 @@ const Offer = ({ item, busy, request, locale }: {
           {photos.map(({ sender, at, messageId, url }, index) => (
             <div key={messageId} style={{ ...muted, width: 100 }}>
               {url && <img src={url} alt={`${t('صورة الشقة')} ${index + 1} · ${sender}`} style={{ width: '100%', height: 76, objectFit: 'cover', borderRadius: 6 }} />}
-              <bdi>{sender}</bdi> · <bdi>{new Date(at).toLocaleString(dateLocale, { timeZone: 'Africa/Cairo' })}</bdi>
+              <bdi>{sender}</bdi> · <bdi>{new Date(at).toLocaleString(locale, { timeZone: 'Africa/Cairo' })}</bdi>
             </div>
           ))}
         </div>}
@@ -135,8 +136,8 @@ const Offer = ({ item, busy, request, locale }: {
             {fields.map(([field, label]) => (
               <label key={field} style={{ display: 'grid', gap: 4, flex: '1 1 130px', minWidth: 0 }}>
                 <strong>{t(label)}</strong>
-                <span style={muted}>{t('الحالي')} <bdi>{candidate.current[field] ?? '—'}</bdi></span>
-                <span style={muted}>{t('المقترح')} <bdi>{proposed[field] ?? '—'}</bdi></span>
+                <span style={muted}>{t('الحالي')} <bdi>{candidate.current[field]?.toLocaleString(locale) ?? '—'}</bdi></span>
+                <span style={muted}>{t('المقترح')} <bdi>{proposed[field]?.toLocaleString(locale) ?? '—'}</bdi></span>
                 {!confirmed && !attachmentsOnly && <input data-testid={field === 'sizeM2' ? 'family-area' : `family-${field}`} value={draft[field]}
                   style={{ ...button, cursor: 'text', direction: 'ltr', minWidth: 0 }} dir="ltr" inputMode="numeric" readOnly={busy}
                   data-escape-value={String(proposed[field] ?? '')} data-reset-key={version}
@@ -156,7 +157,7 @@ const Offer = ({ item, busy, request, locale }: {
           </div>}
         </>}
         {conflict && <div style={{ ...row, borderTop: '1px solid #e5e5e5', paddingTop: 8 }}>
-          <strong>{t('دور الوسيط')} <bdi>{conflict.floor}</bdi></strong>
+          <strong>{t('دور الوسيط')} <bdi>{conflict.floor.toLocaleString(locale)}</bdi></strong>
           <span style={muted}>{t(conflictLabels[conflict.status])}</span>
           {pending && <>
             <button type="button" data-testid="family-accept" style={button} disabled={busy || !confirmed}
@@ -175,10 +176,9 @@ const Offer = ({ item, busy, request, locale }: {
 
 export const FamilyIntake = ({ refresh = 0, empty = false }: { refresh?: number; empty?: boolean }) => {
   const [data, setData] = useState<Extract<FamilyResult, { ok: true }> | null>(null);
-  const locale = data?.locale ?? 'ar';
-  const t = translate(locale);
+  const { dir, t } = useFamilyLanguage();
   const [error, setError] = useState<Label | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const pending = useRef(false);
 
   const request = async (body: FamilyRequest) => {
@@ -203,13 +203,13 @@ export const FamilyIntake = ({ refresh = 0, empty = false }: { refresh?: number;
 
   useEffect(() => { void request({ action: 'read' }); }, [refresh]);
 
-  if (!data?.items.length && !error) return empty ? <span style={muted}>{t('مفيش قرارات دلوقتي')}</span> : null;
-  return <div style={{ direction: locale === 'en' ? 'ltr' : 'rtl', display: 'grid', gap: 8, minWidth: 0 }}>
+  if (!busy && !data?.items.length && !error) return empty ? <span style={{ ...muted, direction: dir }}>{t('مفيش قرارات دلوقتي')}</span> : null;
+  return <div style={{ direction: dir, display: 'grid', gap: 8, minWidth: 0 }}>
     {error && <div role="alert" style={{ ...row, color: '#b91c1c' }}>
       {t(error)}
       <button type="button" style={button} onClick={() => void request({ action: 'read' })}>{t('تحديث')}</button>
     </div>}
     {busy && <span role="status" style={muted}>{t('براجع العرض…')}</span>}
-    {data?.items.map((item) => <Offer locale={locale} key={JSON.stringify([item.id, item.proposed])} item={item} busy={busy} request={request} />)}
+    {data?.items.map((item) => <Offer key={JSON.stringify([item.id, item.proposed])} item={item} busy={busy} request={request} />)}
   </div>;
 };
