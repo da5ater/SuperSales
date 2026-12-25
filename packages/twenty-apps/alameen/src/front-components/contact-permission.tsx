@@ -43,10 +43,12 @@ export const ContactPermission = ({ recordId }: { recordId: string }) => {
     eligible: text('Agreed to similar listings', 'وافق على عروض مشابهة'),
     withdrawn: text('Permission withdrawn', 'سحب الموافقة'),
     missing: text('Missing proof of permission', 'إثبات الموافقة ناقص'),
+    differentScope: text('Permission covers a different purpose', 'الموافقة لغرض تاني'),
     requestOnly: text('This request only', 'الطلب ده بس'),
     invalid: text('Invalid proof of permission', 'بيانات الموافقة مش صحيحة'),
   };
   const labels: Record<string, string> = {
+    HOME_VALUE: text('Home value only', 'تقييم البيت بس'),
     REQUEST_ONLY: reasons.requestOnly,
     SIMILAR_LISTINGS: text('Similar listings', 'عروض مشابهة'),
     WHATSAPP: text('WhatsApp', 'واتساب'),
@@ -87,7 +89,7 @@ export const ContactPermission = ({ recordId }: { recordId: string }) => {
         <div>
           {text('Leads group', 'جروب العملاء')} · {member(person.inLeadsGroup)} · {text('Broadcast membership', 'عضوية قائمة البث')} · {member(person.onBroadcastList)}
         </div>
-        <div>{text('Membership does not prove permission. Saving records today’s Cairo date without enrolling anyone or sending messages.', 'العضوية مش دليل موافقة. الحفظ بيسجّل تاريخ النهارده بتوقيت القاهرة من غير ما يضيف حد أو يبعت رسايل.')}</div>
+        <div>{text('Membership does not prove permission. Saving replaces the previous scope and records today’s Cairo date without enrolling anyone or sending messages.', 'العضوية مش دليل موافقة. الحفظ بيغيّر النطاق السابق وبيسجّل تاريخ النهارده بتوقيت القاهرة من غير ما يضيف حد أو يبعت رسايل.')}</div>
         {!answer.canWrite && <div>{text('View only', 'للعرض بس')}</div>}
         {answer.canWrite && person.reason !== 'withdrawn' && (
           <div style={row} onKeyDown={(event) => { if (event.key === 'Escape') reset(); }}>
