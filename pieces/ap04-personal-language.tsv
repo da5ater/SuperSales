@@ -19,3 +19,4 @@
 2026-12-25T11:51:18Z	ap04-personal-language	verify	start	second	cloud	codex		installed upgrade and packaged app
 2026-12-25T11:54:02Z	ap04-personal-language	review	end	second	cloud	codex		pass 135d27a, admin help fallback noted
 2026-12-25T12:01:50Z	ap04-personal-language	verify	end	second	cloud	codex		failed Settings navigation check after returning to English, signed-in RTL passed
+2026-12-25T12:01:54Z	ap04-personal-language	fix	start	third	cloud	codex		assert visible controls, switch and mixed values, cover admin descriptions
