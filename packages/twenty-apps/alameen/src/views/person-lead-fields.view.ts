@@ -37,6 +37,8 @@ export default defineView(
     PERSON.groupsSeen,
     PERSON_B63.whatsappConsentAt,
     PERSON_B63.whatsappConsentHow,
+    PERSON_B63.whatsappConsentScope,
+    PERSON_B63.whatsappWithdrawnAt,
     PERSON_B63.inLeadsGroup,
     PERSON_B63.onBroadcastList,
     // #71: when this person is one of our realtors (Dad, the friend), their usual share of a deal.
