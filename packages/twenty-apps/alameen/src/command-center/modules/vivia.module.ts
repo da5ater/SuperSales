@@ -66,6 +66,7 @@ export const vivia = defineModule({
     'listing.viviaProgress',
     'listing.viviaCheckedAt',
     'listingQuestion.*',
+    'typeQuestion.*',
     'media.checksum', // media-file
     'media.thumbnail',
     'media.widthPx',

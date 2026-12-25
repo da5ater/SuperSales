@@ -33,7 +33,7 @@ const changed = { error: 'changed' } as const;
 const questionId = (type: string, detail: string) => uid(`type-question.${type}.${key(detail)}`);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-const stamped = (value: unknown): value is Stamp => record(value) && !!clean(value.actor, 200) &&
+const stamped = (value: unknown): value is Stamp & Record<string, unknown> => record(value) && !!clean(value.actor, 200) &&
   typeof value.at === 'string' && Number.isFinite(Date.parse(value.at));
 const exampleOf = (value: unknown): value is Example => record(value) && stamped(value) &&
   typeof value.listingId === 'string' && uuid.test(value.listingId) && (value.channel === 'facebook' || value.channel === 'call') &&

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppPath, navigate } from 'twenty-sdk/front-component';
 
 import { PROPERTY_TYPES } from 'src/fields/property-types';
-import { missingTypeFacts, typeFacts } from 'src/fields/type-facts';
+import { knownType, missingTypeFacts, typeFacts } from 'src/fields/type-facts';
 import { ListingQuestions } from 'src/front-components/listing-questions';
 import { TypeQuestions } from 'src/front-components/type-questions';
 import { callRoute } from 'src/front-components/app-route';
@@ -15,13 +15,13 @@ const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', backg
 const labels = {
   propertyType: ['نوع العقار', 'Property type'], floor: ['الدور', 'Floor'], rooms: ['عدد الأوض', 'Rooms'],
   frontage: ['عرض الواجهة', 'Frontage'], permittedUse: ['النشاط المسموح', 'Permitted use'],
-  irrigation: ['مصدر الري', 'Irrigation'], roadAccess: ['الوصول للطريق', 'Road access'],
+  irrigation: ['طريقة الري', 'Irrigation'], roadAccess: ['الوصول للطريق', 'Road access'],
 };
 const typeNames = {
   APARTMENT: 'Apartment', HOUSE: 'House', BUILDING_LAND: 'Building land', AGRICULTURAL_LAND: 'Farmland',
   SHOP: 'Shop', BUILDING: 'Building', FACTORY: 'Factory',
 };
-const inlineGaps = new Set(['FLOOR', 'ROOMS', 'FRONTAGE', 'PERMITTED_USE', 'IRRIGATION', 'ROAD_ACCESS']);
+const inlineGaps = new Set(['PROPERTY_TYPE', 'FLOOR', 'ROOMS', 'FRONTAGE', 'PERMITTED_USE', 'IRRIGATION', 'ROAD_ACCESS']);
 const errors = {
   access: 'معندكش صلاحية للمراجعة دي.',
   changed: 'البيانات اتغيرت. راجع العرض تاني قبل الحفظ.',
@@ -187,6 +187,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
 
   const property = data?.property;
   const applicable = typeFacts(property?.propertyType);
+  const identified = knownType(property?.propertyType);
   const unanswered = property ? missingTypeFacts(property.propertyType, property) : [];
   const fields: Fact[] = ['propertyType', ...(progressive ? unanswered.slice(0, 1) : applicable)];
   const checkedAt = data?.viviaCheckedAt ? new Date(data.viviaCheckedAt) : null;
@@ -239,7 +240,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
             disabled={busy || editingValue} onClick={() => setProgressive(!progressive)}>
             {progressive ? (english ? 'Show all details' : 'كل التفاصيل') : (english ? 'One missing detail at a time' : 'الناقص سؤال بسؤال')}
           </button>
-          <span role="status">{unanswered.length ? (english ? `${unanswered.length} missing` : `ناقص ${unanswered.length}`)
+          <span role="status">{!identified ? (english ? 'Choose a property type' : 'اختار نوع العقار') : unanswered.length ? (english ? `${unanswered.length} missing` : `ناقص ${unanswered.length}`)
             : (english ? 'Type details complete' : 'تفاصيل النوع كاملة')}</span>
         </div>
       )}
@@ -264,6 +265,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
                 <select data-testid="repair-propertyType" value={text} disabled={disabled || busy || !!recovery}
                   style={{ color: '#1f2937', background: '#fff', padding: 5, font: 'inherit', maxWidth: '100%' }}
                   onChange={change} onKeyDown={(event) => { if (event.key === 'Escape' && !busy) cancel('button'); }}>
+                  {!identified && <option value="" disabled>{english ? 'Choose a property type' : 'اختار نوع العقار'}</option>}
                   {PROPERTY_TYPES.map(([key, label]) => <option key={key} value={key}>{english ? typeNames[key] : label}</option>)}
                 </select>
               ) : <input
@@ -356,8 +358,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           </div>
         );
       })}
-      {property?.propertyType && <TypeQuestions key={listingId + property.propertyType} listingId={listingId} propertyType={property.propertyType} english={english} />}
-      {data?.canManageReplies && <ListingQuestions propertyType={property?.propertyType} key={listingId + data.limitedReplies + data.viviaCheckedAt} listingId={listingId} revision={data.limitedReplies} disabled={busy || editingValue} onSaving={onSaving} />}
+      {identified && property?.propertyType && <TypeQuestions key={listingId + property.id + property.propertyType} propertyId={property.id} listingId={listingId} propertyType={property.propertyType} english={english} />}
+      {data?.canManageReplies && <ListingQuestions propertyType={property?.propertyType} key={listingId + property?.id + property?.propertyType + data.limitedReplies + data.viviaCheckedAt} listingId={listingId} revision={data.limitedReplies} disabled={busy || editingValue} onSaving={onSaving} />}
     </div>
   );
 };

@@ -7,7 +7,7 @@ import { type Money } from 'src/jobs/api';
 import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/vivia/question-visibility';
 import { appliesToProperty, prompts, topicOf } from 'src/vivia/answer';
 import { progressText } from 'src/vivia/checklist';
-import { READINESS_ITEMS } from 'src/vivia/readiness';
+import { READINESS_ITEMS, readinessItems } from 'src/vivia/readiness';
 
 const LABEL: Record<string, string> = Object.fromEntries(READINESS_ITEMS);
 
@@ -90,7 +90,8 @@ export const VIVIA_DECISIONS: Record<'listing.notReady' | 'listing.question', De
         '{ status: { in: [AVAILABLE, UNCONFIRMED] }, viviaReady: { eq: false } }',
       );
       return listings.map((listing): DecisionItem => {
-        const missing = listing.viviaMissing ?? [];
+        const applicable: readonly string[] = readinessItems(listing.property?.propertyType, !!listing.property);
+        const missing = (listing.viviaMissing ?? []).filter((item) => applicable.includes(item));
         return {
           recordId: listing.id,
           // The checklist is the item: a skip holds until what is missing changes. An unchecked listing needs a

@@ -4,7 +4,7 @@ import { readinessItems, type ReadinessItem } from 'src/vivia/readiness';
 
 export type Fact = TypeFact | 'propertyType';
 type NumericFact = 'floor' | 'rooms';
-export type TextFact = Exclude<TypeFact, NumericFact>;
+type TextFact = Exclude<TypeFact, NumericFact>;
 export type Property = { id: string; propertyType: (typeof PROPERTY_TYPES)[number][0] } &
   Record<NumericFact, number | null> & Record<TextFact, string | null>;
 export type Listing = { id: string; updatedAt: string; propertyId: string | null; limitedReplies: string | null; viviaCheckedAt: string | null; lastConfirmedAt: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
@@ -16,7 +16,7 @@ export type RepairResult =
 
 export const progressText = (progress: number | null, missing: readonly string[], ready: boolean, propertyType?: string | null) => {
   if (progress == null) return 'لسه متراجعش';
-  const items: readonly string[] = readinessItems(propertyType);
+  const items: readonly string[] = readinessItems(propertyType, missing.includes('PROPERTY_TYPE') || propertyType !== undefined);
   const total = items.length;
   const done = total - missing.length;
   if (missing.some((item) => !items.includes(item)) || Math.abs(progress - done / total) > 1e-9 || ready !== (done === total)) return 'محتاج مراجعة';

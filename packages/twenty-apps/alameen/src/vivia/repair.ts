@@ -6,6 +6,7 @@ import { typeFacts } from 'src/fields/type-facts';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
+import { readinessItems } from 'src/vivia/readiness';
 import { repairGap } from 'src/vivia/gap-actions';
 import { previewReply, repliesEnabled } from 'src/vivia/limited-replies';
 import { runReadiness } from 'src/jobs/readiness-run';
@@ -21,7 +22,7 @@ const facts: Fact[] = ['propertyType', 'floor', 'rooms', 'frontage', 'permittedU
 const isFact = (key: unknown): key is Fact => facts.some((field) => key === field);
 
 const factGuard = (property: Property, field: Fact) => {
-  const type = `propertyType: { eq: ${property.propertyType} }`;
+  const type = property.propertyType == null ? 'propertyType: { is: NULL }' : `propertyType: { eq: ${property.propertyType} }`;
   if (field === 'propertyType') return type;
   if (field === 'floor' || field === 'rooms') {
     const prior = property[field];
@@ -38,6 +39,7 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
   const [property] = listing.propertyId
     ? await api.readAll<Property>('properties', 'id ' + facts.join(' '), `{ id: { eq: "${listing.propertyId}" } }`)
     : [];
+  const applicable = readinessItems(property?.propertyType, !!property);
   const editable = facts.filter((field) => property && (field === 'propertyType' || typeFacts(property.propertyType).includes(field)) &&
     viewer.canUpdateField(PROPERTY.object, PROPERTY.field[field]));
   if (property) {
@@ -46,7 +48,9 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
     }
   }
   return {
-    ...listing, english: viewer.locale?.startsWith('en'), property: property ?? null, editable,
+    ...listing,
+    viviaMissing: (listing.viviaMissing ?? []).filter((item) => applicable.includes(item)),
+    english: viewer.locale?.startsWith('en'), property: property ?? null, editable,
     limitedReplies: canReadReplies && listing.limitedReplies ? listing.limitedReplies : null,
     repliesEnabled: canReadReplies && repliesEnabled(listing),
     canManageReplies: canReadReplies && viewer.canUpdateField(LISTING.object, LISTING_B9.limitedReplies),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { OURS, untilServer, workspaceApi } from './api.mjs';
 
-const typePromptSteps = ({ FRONT, SERVER, DEV, shot }) => {
+export const typePromptSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const run = Date.now();
