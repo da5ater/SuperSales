@@ -48,3 +48,4 @@
 2026-12-25T13:15:44Z	ap04-personal-language	review	start	seventh	cloud	codex		head=bbd7cf60b54e4d9ef73f9c2a2a108349a1c125e7
 2026-12-25T13:15:47Z	ap04-personal-language	verify	start	seventh	cloud	codex		head=bbd7cf60b54e4d9ef73f9c2a2a108349a1c125e7
 2026-12-25T13:17:50Z	ap04-personal-language	review	end	seventh	cloud	codex		pass bbd7cf60, production unchanged and both gallery orders covered
+2026-12-25T13:18:19Z	ap04-personal-language	verify	end	seventh	cloud	codex		Picker returned empty style while switching to Arabic, all probes cleaned
