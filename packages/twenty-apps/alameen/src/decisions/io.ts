@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { currentDue } from 'src/decisions/nurture';
 import { correction, isReminder, reasons, receipt, type Receipt } from 'src/decisions/reminders';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type Api, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
@@ -127,6 +128,13 @@ const UNKNOWN_KEY: Outcome = { ok: false, reason: 'القرار ده مش معر
 // never there) answers ok:false rather than failing. An item `viewer` may not see answers as an unknown key, so
 // the answer says nothing of what is behind it; approve also needs update on what it writes.
 export const act = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, key: string, answer: Answer, now: Date): Promise<Outcome> => {
+  if (key.startsWith('crm.nurture.')) {
+    if (answer.action !== 'snooze' || !(Date.parse(answer.until) > now.getTime())) return UNKNOWN_KEY;
+    const current = await currentDue(api, viewer, now, key.slice('crm.nurture.'.length), answer.version);
+    if (!current || current.row.key !== key) return UNKNOWN_KEY;
+    const mark = { action: 'SNOOZED', until: new Date(answer.until).toISOString(), version: answer.version } as const;
+    return (await writeMark(api, key, mark)) ? { ok: true } : NOT_SAVED;
+  }
   const found = parseKey(modules, key);
   if (!found || !maySeeType(viewer, found.spec)) return UNKNOWN_KEY;
   const item = (await readVisible(api, found.spec, now)).find((candidate) => candidate.recordId === found.recordId);
