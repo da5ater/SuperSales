@@ -129,6 +129,7 @@ export const group = {
     { glob: src + '/front-components/{app-route,serialized-value}.ts', why: 'permission requests and select events' },
     { glob: src + '/jobs/{monthly-target,funnel-rates}.ts', why: 'Cairo dates' },
     { glob: src + '/pulse/new-listings.ts', why: 'signed-in member identity' },
+    { glob: src + '/decisions/display.ts', why: 'member lookup dependency' },
     { glob: src + '/front-components/contact-permission.tsx', why: 'buyer permission controls' },
     { glob: src + '/logic-functions/contact-permission.logic-function.ts', why: 'permission reads and changes' },
     { glob: src + '/jobs/contact-permission.ts', why: 'server permission check' },
