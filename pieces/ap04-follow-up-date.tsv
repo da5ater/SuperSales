@@ -16,3 +16,4 @@
 2026-12-25T11:46:11Z	ap04-follow-up-date	verify	end	v1	cloud	codex		failed Board fixture mismatch; installed path superseded after review
 2026-12-25T11:46:14Z	ap04-follow-up-date	fix	end	f1	cloud	codex		Board response isolated, repeat snooze and conversation label fixed
 2026-12-25T11:46:16Z	ap04-follow-up-date	review	start	r2	cloud	codex		
+2026-12-25T11:46:19Z	ap04-follow-up-date	verify	start	v2	cloud	codex		
