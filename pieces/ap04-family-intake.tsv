@@ -13,3 +13,4 @@
 2026-12-25T11:46:11Z	ap04-family-intake	fix	end	repair1	cloud	codex		scope and interruption tests passed
 2026-12-25T11:46:16Z	ap04-family-intake	review	start	review2	cloud	codex		
 2026-12-25T11:46:18Z	ap04-family-intake	verify	start	installed1	cloud	codex		
+2026-12-25T11:50:40Z	ap04-family-intake	review	end	review2	cloud	codex		hold lost acknowledgement and broker identity
