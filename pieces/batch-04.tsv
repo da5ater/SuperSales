@@ -35,3 +35,4 @@
 2026-12-25T15:32:35Z	batch-04	verify	start	full	cloud	codex		Complete installed plan with cleanup
 2026-12-25T15:36:57Z	batch-04	verify	end	full	cloud	codex		failed Block 2 missing English office people column head=da040a97e31c4ef52e2607b319698dda7b3e563c
 2026-12-25T15:37:00Z	batch-04	fix	start	officeColumn	cloud	codex		Translate standard field overrides
+2026-12-25T15:38:53Z	batch-04	review	start	officeColumn	cloud	codex		Standard field label coverage
