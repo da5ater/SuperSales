@@ -30,3 +30,4 @@
 2026-12-25T12:01:20Z	ap04-flat-handoff	verify	start	3ff8797	cloud	codex		
 2026-12-25T12:05:59Z	ap04-flat-handoff	review	end	3ff8797	cloud	codex		pass head=3ff8797fe08b5ac3a895bdf80be503045bee8e39
 2026-12-25T12:11:08Z	ap04-flat-handoff	verify	end	3ff8797	cloud	codex		failed original quote fixture changed head=3ff8797fe08b5ac3a895bdf80be503045bee8e39
+2026-12-25T12:11:12Z	ap04-flat-handoff	fix	start	quotes	cloud	codex		Check linked and unlinked quotes separately
