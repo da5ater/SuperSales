@@ -54,6 +54,7 @@ export const PageLayoutLeftPanel = ({
 
       <PageLayoutContentProvider
         value={{
+          isInPinnedTab: true,
           tabId: pinnedLeftTabId,
           layoutMode,
         }}
