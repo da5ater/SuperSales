@@ -10,7 +10,7 @@ const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', backg
 const input = { maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' } as const;
 const empty = { detail: '', reference: '', note: '' };
 
-export const TypeQuestions = ({ listingId, propertyType, english }: { listingId: string; propertyType: string; english: boolean }) => {
+export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: { listingId: string; propertyId: string; propertyType: string; english: boolean }) => {
   const t = (ar: string, en: string) => english ? en : ar;
   const [board, setBoard] = useState<QuestionBoard>();
   const [expanded, setExpanded] = useState(false);
@@ -25,12 +25,13 @@ export const TypeQuestions = ({ listingId, propertyType, english }: { listingId:
     setBusy(true);
     setError('');
     try {
-      const result = await callRoute<QuestionResult>('/type-questions', { listingId, propertyType, propertyId: board?.propertyId, command });
+      const result = await callRoute<QuestionResult>('/type-questions', { listingId, propertyType, propertyId, command });
       if ('error' in result) {
         if (result.error === 'access') {
           setBoard(undefined);
           return;
         }
+        if (result.error === 'changed') setBoard(undefined);
         setError({
           invalid: t('راجع التفصيلة والمصدر والنص.', 'Check the detail, source and text.'),
           duplicate: t('المصدر ده متسجل قبل كده. إعادة النشر مش مثال جديد.', 'Already recorded. A repost does not count twice.'),
@@ -47,7 +48,7 @@ export const TypeQuestions = ({ listingId, propertyType, english }: { listingId:
       setBusy(false);
     }
   };
-  useEffect(() => { void send({ op: 'read' }); }, [listingId, propertyType]);
+  useEffect(() => { void send({ op: 'read' }); }, [listingId, propertyId, propertyType]);
   if (!board && !error) return null;
   const date = (at: string) => new Date(at).toLocaleString(english ? 'en-GB' : 'ar-EG', { timeZone: 'Africa/Cairo' });
   const labels = {

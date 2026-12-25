@@ -83,6 +83,38 @@ describe('questions from repeated objections', () => {
     expect(question(await run({ ...zero, value: '', answerVersion: saved.answer?.version })).answer?.answer).toBe('');
   });
 
+  it('ignores broken evidence and unrelated rows without replacing the original record', async () => {
+    const { run, records } = fixture();
+    await run(facebook);
+    const pending = question(await run(call));
+    const approved = question(await run({ op: 'approve', id: pending.id, version: pending.version }));
+    records.push({ ...records[0], id: 'unrelated' });
+    await run({ ...facebook, detail: 'Access' });
+    for (const reviewState of [
+      null, '{', 'null', JSON.stringify({ ...approved, decision: null }),
+      JSON.stringify({ ...approved, examples: [approved.examples[0], approved.examples[0]] }),
+      JSON.stringify({ ...approved, examples: [null, approved.examples[1]] }),
+      JSON.stringify({ ...approved, detail: 'Another topic' }),
+    ]) {
+      records[0].reviewState = reviewState;
+      expect(await run()).toMatchObject({ questions: [{ detail: 'Access' }] });
+      expect(await run(facebook)).toEqual({ error: 'changed' });
+      expect(records[0].reviewState).toBe(reviewState);
+    }
+  });
+
+  it('does not present or overwrite a damaged answer', async () => {
+    const { run, records } = fixture();
+    await run(facebook);
+    const pending = question(await run(call));
+    const { id, version } = question(await run({ op: 'approve', id: pending.id, version: pending.version }));
+    const answer = { op: 'answer', id, version, value: '0' } as const;
+    await run(answer);
+    records[1].reviewState = JSON.stringify({ answer: 'invented', version });
+    expect(question(await run()).answer).toBeUndefined();
+    expect(await run(answer)).toEqual({ error: 'changed' });
+  });
+
   it('keeps dismissed examples without turning them into questions', async () => {
     const { run } = fixture();
     await run(facebook);
@@ -100,6 +132,7 @@ describe('questions from repeated objections', () => {
     }
     for (const patch of [{ propertyType: 'APARTMENT' }, { propertyId: 'previous-property' }]) {
       expect(await typeQuestions(api, admin, 'operator', { ...request, ...patch }, now)).toEqual({ error: 'changed' });
+      expect(await typeQuestions(api, admin, 'operator', { ...request, ...patch, command: { op: 'read' } }, now)).toEqual({ error: 'changed' });
     }
     expect(records).toEqual([]);
   });
