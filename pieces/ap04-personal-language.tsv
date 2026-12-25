@@ -44,3 +44,4 @@
 2026-12-25T12:41:04Z	ap04-personal-language	review	end	sixth	cloud	codex		pass 45c81af2, SDK and hook identical to baseline
 2026-12-25T13:15:22Z	ap04-personal-language	verify	end	sixth	cloud	codex		Installed switch and eleven other groups passed, second sighting panel and English gallery assertion failed
 2026-12-25T13:15:25Z	ap04-personal-language	fix	start	gallery	cloud	codex		Check both gallery directions and wait for the previous sighting editor to close
+2026-12-25T13:15:42Z	ap04-personal-language	fix	end	gallery	cloud	codex		head=bbd7cf60b54e4d9ef73f9c2a2a108349a1c125e7
