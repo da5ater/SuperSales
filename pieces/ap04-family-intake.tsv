@@ -10,3 +10,4 @@
 2026-12-25T11:43:24Z	ap04-family-intake	review	end	review1	cloud	codex		hold intake and concurrency
 2026-12-25T11:43:30Z	ap04-family-intake	verify	end	first	cloud	codex		fail scope and confirmation
 2026-12-25T11:43:35Z	ap04-family-intake	fix	start	repair1	cloud	codex		
+2026-12-25T11:46:11Z	ap04-family-intake	fix	end	repair1	cloud	codex		scope and interruption tests passed
