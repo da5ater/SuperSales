@@ -270,7 +270,7 @@ describe('family intake', () => {
       return write(type, plural, changes, data, guard);
     };
     expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'failed' });
-    expect(listings[0]).toMatchObject({ askingPrice: null, property: { floor: 8 } });
+    expect(listings[0]).toMatchObject({ askingPrice: null, property: { floor: 8, sizeM2: null } });
     expect(media[1].listingId).toBeNull();
     expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'changed' });
     const version = (await read()).version;
@@ -280,10 +280,11 @@ describe('family intake', () => {
   });
 
   it.each([
-    { lost: 'Listing', newerFloor: null },
-    { lost: 'Property', newerFloor: null },
-    { lost: 'Property', newerFloor: 8 },
-  ])('recovers a lost $lost response with newer floor $newerFloor', async ({ lost, newerFloor }) => {
+    { lost: 'Listing', newerFloor: null, newerSize: null },
+    { lost: 'Property', newerFloor: null, newerSize: null },
+    { lost: 'Property', newerFloor: 8, newerSize: null },
+    { lost: 'Property', newerFloor: null, newerSize: 134 },
+  ])('recovers a lost $lost response with newer floor $newerFloor or area $newerSize', async ({ lost, newerFloor, newerSize }) => {
     const { api, message, read, listings } = fixture();
     message('dad', 'أرضي');
     const { id, version } = await read();
@@ -293,6 +294,7 @@ describe('family intake', () => {
       if (type === lost) {
         api.updateByValue = write;
         if (newerFloor !== null) Object.assign(listings[0].property, { floor: newerFloor });
+        if (newerSize !== null) Object.assign(listings[0].property, { sizeM2: newerSize });
         throw new Error('lost response');
       }
       return count;
@@ -301,8 +303,7 @@ describe('family intake', () => {
     expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'failed' });
     const item = await read();
     expect(item.confirmed).toBe(false);
-    expect(item.candidates[0].current).toMatchObject({ price: null, floor: newerFloor });
-    if (newerFloor === null) expect(item.candidates[0].current.sizeM2).toBeNull();
+    expect(item.candidates[0].current).toEqual({ price: null, floor: newerFloor, sizeM2: newerSize });
     expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'changed' });
   });
 

@@ -113,9 +113,12 @@ const confirm = async (api: Api, review: Review, { listingId, facts }: Extract<F
     if (!committed && await ownsClaim(api, review, name)) {
       try {
         const current = await readListing();
-        if (priceCount === 1 && propertyCount !== 0 && matchesProperty(current)) {
-          await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor: property.floor, sizeM2: property.sizeM2 } }],
-            (value) => value, `floor: { eq: ${floor} } sizeM2: { eq: ${sizeM2} }`);
+        if (priceCount === 1 && propertyCount !== 0 && current?.property?.id === propertyId) {
+          for (const field of ['floor', 'sizeM2'] as const) {
+            if (current.property[field] !== facts[field] || property[field] === facts[field]) continue;
+            await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: property[field] }],
+              (value) => ({ [field]: value }), `${field}: { eq: ${facts[field]} }`);
+          }
         }
         if (priceCount !== 0 && matchesPrice(current)) {
           await api.updateByValue('Listing', 'Listings', [{ id: listingId, value: listing.askingPrice }],
