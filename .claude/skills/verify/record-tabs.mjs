@@ -29,7 +29,7 @@ export const recordTabsSteps = ({ shot }) => [
       const desktop = page.viewportSize();
       const tabs = recordTabs(page);
       const tab = (title) => tabs.filter({ hasText: new RegExp(`^${title}$`) });
-      const more = page.getByTestId('tab-tab-more-button').filter({ visible: true, hasText: /\bMore\b/ });
+      const more = page.getByTestId('tab-tab-more-button').filter({ visible: true });
       const titles = async () => (await tabs.allInnerTexts()).map((text) => text.trim());
       const checkStrip = async (primary) => {
         await more.waitFor();
@@ -38,6 +38,7 @@ export const recordTabsSteps = ({ shot }) => [
       };
       const checkMore = async (primary, object) => {
         await checkStrip(primary);
+        assert.equal((await more.innerText()).trim(), 'More');
         await more.press('Enter');
         await tab('Timeline').and(page.locator(':focus')).waitFor();
         assert.deepEqual(await titles(), [...primary, ...GENERIC]);
@@ -52,12 +53,13 @@ export const recordTabsSteps = ({ shot }) => [
         const hash = await tab('Files').evaluate((link) => link.hash);
         await page.keyboard.press('Enter');
         await page.waitForURL((url) => url.hash === hash);
-        const files = page.getByRole('button', { name: 'Add file', exact: true });
+        const files = page.getByText('Add file', { exact: true }).filter({ visible: true });
         await files.waitFor();
         await page.setViewportSize({ width: 390, height: 844 });
         await page.reload();
         await files.waitFor();
         assert.equal(new URL(page.url()).hash, hash);
+        await more.getByText('Files', { exact: true }).waitFor();
         await checkStrip(primary);
         await more.click();
         for (const title of GENERIC) await tab(title).waitFor();
@@ -92,7 +94,7 @@ export const recordTabsSteps = ({ shot }) => [
 export const group = {
   name: 'record-tabs', order: 21, steps: recordTabsSteps,
   scope: [
-    { glob: 'packages/twenty-front/src/modules/page-layout/components/{AlameenRecordTabs,PageLayoutTabsRenderer}.tsx', why: 'record tab navigation' },
+    { glob: 'packages/twenty-front/src/modules/page-layout/components/AlameenRecordTabs.tsx', why: 'record tab navigation' },
     { glob: 'packages/twenty-front/src/modules/page-layout/utils/getAlameenRecordTabPresentation.ts', why: 'installed record tab selection' },
     { glob: '.claude/skills/verify/tabs.mjs', why: 'visible record tabs' },
     { glob: 'packages/twenty-apps/alameen/src/page-layouts/{person-market,person-wishes,office}-tab.page-layout-tab.ts', why: 'Client, Properties and Office tabs' },
