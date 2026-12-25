@@ -67,3 +67,4 @@
 2026-12-25T13:28:14Z	ap04-personal-language	verify	start	tenth	cloud	codex		head=15ab47e6ca5bd44b8128987e1950fb184d543688
 2026-12-25T13:31:38Z	ap04-personal-language	review	end	tenth	cloud	codex		pass 15ab47e6, picker and unchanged production verified
 2026-12-25T13:31:41Z	ap04-personal-language	verify	end	tenth	cloud	codex		pass 22 steps with cleanup on 15ab47e6, 219 selected steps across unchanged production, upstream merge remains blocked
+2026-12-25T13:34:38Z	ap04-personal-language	verify	end	tenth	cloud	codex		pass scoped head=15ab47e6ca5bd44b8128987e1950fb184d543688 22 final signed-in checks with cleanup, 219 distinct with carried production evidence, full upstream blocked
