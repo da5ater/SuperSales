@@ -27,3 +27,4 @@
 2026-12-25T15:12:05Z	batch-04	fix	start	singular	cloud	codex		Singular English one-day interval
 2026-12-25T15:12:08Z	batch-04	review	start	copy	cloud	codex		Review one-day copy
 2026-12-25T15:12:10Z	batch-04	verify	start	replay2	cloud	codex		Repeat two workspace upgrade on final copy revision
+2026-12-25T15:21:19Z	batch-04	verify	end	replay2	cloud	codex		pass Fresh upgrade of both workspaces head=da040a97e31c4ef52e2607b319698dda7b3e563c
