@@ -21,3 +21,4 @@
 2026-12-25T12:01:50Z	ap04-personal-language	verify	end	second	cloud	codex		failed Settings navigation check after returning to English, signed-in RTL passed
 2026-12-25T12:01:54Z	ap04-personal-language	fix	start	third	cloud	codex		assert visible controls, switch and mixed values, cover admin descriptions
 2026-12-25T12:08:36Z	ap04-personal-language	fix	end	third	cloud	codex		head=cbfdeae43ef51340742041857c39dd0d9a42e423
+2026-12-25T12:08:38Z	ap04-personal-language	review	start	third	cloud	codex		head=cbfdeae4
