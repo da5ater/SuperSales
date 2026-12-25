@@ -3,3 +3,4 @@
 2026-12-25T12:40:04Z	ap04-office-source	intake	end	office04	cloud	codex		Verified develop and staged dependency
 2026-12-25T12:40:07Z	ap04-office-source	design	start	source04	cloud	codex		Attribution and access
 2026-12-25T12:41:40Z	ap04-office-source	design	end	source04	cloud	codex		Shared qualifying rows and distinct role identities
+2026-12-25T12:41:42Z	ap04-office-source	build	start	base04	cloud	codex		Clean fixture and staged comparison
