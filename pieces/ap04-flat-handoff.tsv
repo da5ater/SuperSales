@@ -19,3 +19,4 @@
 2026-12-25T11:45:59Z	ap04-flat-handoff	catchup	start	flat	cloud	codex		
 2026-12-25T11:50:52Z	ap04-flat-handoff	verify	end	9f5f6630a4	cloud	codex		failed installed listing details and linked source head=9f5f6630a40b74686d8ce4f11ffff72bd1958e83
 2026-12-25T11:50:55Z	ap04-flat-handoff	fix	start	upgrade	cloud	codex		Reload permitted listings directly and restore relocated widgets
+2026-12-25T11:52:01Z	ap04-flat-handoff	fix	end	upgrade	cloud	codex		Use direct listing reads and distinct relocated widgets
