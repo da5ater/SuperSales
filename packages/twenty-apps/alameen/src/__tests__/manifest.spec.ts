@@ -10,6 +10,7 @@ import { allJobs, contractProblems, type LoadedFunction, unregisteredJobs, untra
 import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
 import { APP_OBJECTS, LISTING, MARKET, REPORTS, ROLE, uid } from 'src/ids';
+import { FIELDS, OBJECTS } from 'src/make-it-ours/state';
 import { idField } from 'src/page-layouts/charts';
 import { APP_OBJECT_ACCESS, type AppObjectKey, OUTSIDER_MAY_SEE, READ_ONLY_FIELDS, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
 import { seatObjectAccess } from 'src/roles/build-role';
@@ -169,6 +170,8 @@ describe('alameen manifest', () => {
         }
       }
     };
+    for (const { object, ...labels } of OBJECTS) check(labels, object);
+    for (const { field, label } of FIELDS) check({ label }, field);
     check(manifest.application);
     for (const variable of Object.values(manifest.application.applicationVariables ?? {})) check(variable);
     for (const [key, entries] of Object.entries(manifest)) {
