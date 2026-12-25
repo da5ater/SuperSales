@@ -247,7 +247,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByTestId('funnel-rates-close').getByText(close).waitFor();
         // The row's three cells, compared whole: "1/10" must not pass on "21/100".
         const want = [`${reached(1)}/${reached(0)}`, percent(reached(1), reached(0))];
-        const cells = (await page.getByTestId('funnel-rate-buyer-STARTED').locator('span').allInnerTexts()).map((t) => t.trim());
+        const cells = (await page.getByTestId('funnel-rate-buyer-STARTED').locator(':scope > span, :scope > bdi').allInnerTexts()).map((t) => t.trim());
         if (cells[1] !== want[0] || cells[2] !== want[1]) {
           throw new Error(`the first buyer step reads ${JSON.stringify(cells)}; the API counts ${want.join(' ')}`);
         }
@@ -281,7 +281,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByTestId('monthly-target-headline').getByText(headline).waitFor({ timeout: 15_000 }).catch(async () => {
           throw new Error(`the headline reads ${JSON.stringify(await page.getByTestId('monthly-target').innerText())}; the API gives ${headline}`);
         });
-        const cells = (await page.getByTestId('monthly-target-deals').locator('span').allInnerTexts()).map((t) => t.trim());
+        const cells = (await page.getByTestId('monthly-target-deals').locator(':scope > span, :scope > bdi').allInnerTexts()).map((t) => t.trim());
         if (cells[1] !== String(deals)) throw new Error(`صفقات اتفقنا عليها reads ${cells[1]}; the API counts ${deals} live deals agreed this month`);
         // شهر بشهر: this month's row is newest, and reads the same deals, their expected commission and collected.
         const { deals: sums } = await gql(`{ deals(filter: { ${range('agreedAt')}, stage: { neq: FELL_THROUGH } }) { sumBuyerExpectedAmountMicros sumSellerExpectedAmountMicros } }`);
