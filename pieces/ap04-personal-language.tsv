@@ -12,3 +12,4 @@
 2026-12-25T11:45:14Z	ap04-personal-language	review	start	first	cloud	codex		draft 353
 2026-12-25T11:45:17Z	ap04-personal-language	verify	start	first	cloud	codex		draft 353
 2026-12-25T11:50:27Z	ap04-personal-language	review	end	first	cloud	codex		hold role labels and data isolation
+2026-12-25T11:50:30Z	ap04-personal-language	verify	end	first	cloud	codex		failed app export discovery, selector coverage and stale SDK
