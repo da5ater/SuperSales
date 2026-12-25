@@ -21,3 +21,4 @@
 2026-12-25T12:04:57Z	ap04-follow-up-date	verify	end	v2	cloud	codex		pass head=d902a2a0f75a55434ed3907829261e4828ef6c5d
 2026-12-25T12:05:00Z	ap04-follow-up-date	incident	point		cloud	codex		Existing outsider Today queue fails on decisionMarks on base and head. Monthly data and drafts denied.
 2026-12-25T12:07:20Z	ap04-follow-up-date	ready	point		laptop	codex		pr=352 head=d902a2a0f75a55434ed3907829261e4828ef6c5d
+2026-12-25T16:41:08Z	ap04-follow-up-date	merge	point		laptop	codex		pr=355 head=99d316aff022e8e179420527654ad4d005a752d2
