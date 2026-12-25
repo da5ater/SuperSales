@@ -15,3 +15,4 @@
 2026-12-25T14:41:52Z	batch-04	incident	point		cloud	codex		Metadata lookup failed after migration in one workspace. Reconciled one field and verified both installations.
 2026-12-25T14:41:55Z	batch-04	verify	start	smoke	cloud	codex		Installed interaction checks
 2026-12-25T14:48:26Z	batch-04	verify	end	smoke	cloud	codex		pass Joint signed-in smoke, fresh proof still required head=9cbc9b9dfb78acf3c610eae34f2ca17951d6cd5d
+2026-12-25T14:48:29Z	batch-04	fix	start	upgrade	cloud	codex		Recheck post-install metadata after cache expiration and restore verifier coverage
