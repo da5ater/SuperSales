@@ -12,3 +12,4 @@
 2026-12-25T11:42:02Z	ap04-follow-up-date	verify	start	v1	cloud	codex		
 2026-12-25T11:43:33Z	ap04-follow-up-date	review	end	r1	cloud	codex		Changes requested: repeated snooze and source label
 2026-12-25T11:43:36Z	ap04-follow-up-date	fix	start	f1	cloud	codex		Handle existing snooze and label conversations
+2026-12-25T11:45:17Z	ap04-follow-up-date	incident	point		cloud	codex		Board test double consumed call responses for follow-up reads; isolate response and assert person
