@@ -14,3 +14,4 @@
 2026-12-25T11:47:31Z	ap04-type-prompts	verify	start	scoped1	cloud	codex		
 2026-12-25T11:52:20Z	ap04-type-prompts	review	end	audit1	cloud	codex		Changes requested on buyer context and English numeric controls
 2026-12-25T11:52:23Z	ap04-type-prompts	verify	end	scoped1	cloud	codex		failed Source selector after reload; first upgrade and cleanup passed
+2026-12-25T11:52:25Z	ap04-type-prompts	fix	start	followup	cloud	codex		Buyer follow-ups, quick-add and explicit source selection
