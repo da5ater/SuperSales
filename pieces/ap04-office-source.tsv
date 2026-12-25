@@ -10,3 +10,4 @@
 2026-12-25T13:07:01Z	ap04-office-source	review	end	review04	cloud	codex		failed duplicate and retry ownership head=49ada5d862bb604820199aa26323076d516b3649
 2026-12-25T13:07:04Z	ap04-office-source	verify	end	upgrade04	cloud	codex		failed paired post counted twice head=49ada5d862bb604820199aa26323076d516b3649
 2026-12-25T13:07:07Z	ap04-office-source	fix	start	pair04	cloud	codex		Match original by office and sighting and require tracked retry ownership
+2026-12-25T13:15:18Z	ap04-office-source	fix	end	pair04	cloud	codex		Matched by sighting and office and awaited retry claim head=1428fa684395c23a3da6ba041ac8bedd726b36f6
