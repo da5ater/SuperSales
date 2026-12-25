@@ -215,6 +215,18 @@ describe('alameen manifest', () => {
     expect(missing).toEqual([]);
   });
 
+  it('keeps listing work tabs visible and groups activity under all details', () => {
+    const tabs = manifest.pageLayouts?.find((layout) => layout.objectUniversalIdentifier === LISTING.object)?.tabs;
+    expect(tabs?.map((tab) => tab.title)).toEqual(['الرئيسية', 'البوست', 'فيفيا', 'الترشيحات', 'المشاركات', 'كل التفاصيل']);
+    const details = tabs?.find((tab) => tab.title === 'كل التفاصيل');
+    expect(details?.widgets?.map((widget) => [widget.type, widget.gridPosition?.row])).toEqual([
+      ['TIMELINE', 0],
+      ['TASKS', 1],
+      ['NOTES', 2],
+      ['FILES', 3],
+    ]);
+  });
+
   // A record page's fields widgets show only the visible fields of the views they name (every field when one
   // names none), so a field left out of all of them, or a page pointing at another view, never shows. A page
   // may split its fields over several tabs, one fields widget each (the Property page, B16).
