@@ -17,3 +17,4 @@
 2026-12-25T11:52:25Z	ap04-type-prompts	fix	start	followup	cloud	codex		Buyer follow-ups, quick-add and explicit source selection
 2026-12-25T11:52:27Z	ap04-type-prompts	review	start	audit2	cloud	codex		
 2026-12-25T11:52:30Z	ap04-type-prompts	verify	start	scoped2	cloud	codex		
+2026-12-25T11:57:22Z	ap04-type-prompts	review	end	audit2	cloud	codex		Buyer and quick-add fixes passed
