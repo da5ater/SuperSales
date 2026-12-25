@@ -4,11 +4,20 @@ import {
   UseInterceptors,
   UsePipes,
 } from '@nestjs/common';
-import { Args, Mutation, Query } from '@nestjs/graphql';
+import {
+  Args,
+  Context,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+} from '@nestjs/graphql';
 
 import { PermissionFlagType } from 'twenty-shared/constants';
 
 import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
+import { type I18nContext } from 'src/engine/core-modules/i18n/types/i18n-context.type';
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { AuthWorkspace } from 'src/engine/decorators/auth/auth-workspace.decorator';
 import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorators/metadata-resolver.decorator';
@@ -39,6 +48,18 @@ export class PageLayoutResolver {
     private readonly pageLayoutUpdateService: PageLayoutUpdateService,
     private readonly pageLayoutResetService: PageLayoutResetService,
   ) {}
+
+  @ResolveField(() => String)
+  name(
+    @Parent() layout: Pick<PageLayoutDTO, 'name' | 'universalIdentifier'>,
+    @Context() context: I18nContext,
+  ): string {
+    return localizeApplicationMetadata(
+      layout.universalIdentifier,
+      layout.name,
+      context.req.locale,
+    );
+  }
 
   @Query(() => [PageLayoutDTO])
   @UseGuards(NoPermissionGuard)

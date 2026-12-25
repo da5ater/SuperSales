@@ -6,6 +6,7 @@ import {
   isDefined,
 } from 'twenty-shared/utils';
 
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { type CommandMenuItemDTO } from 'src/engine/metadata-modules/command-menu-item/dtos/command-menu-item.dto';
 import { EngineComponentKey } from 'src/engine/metadata-modules/command-menu-item/enums/engine-component-key.enum';
 import { buildNavigationInterpolationContext } from 'src/engine/metadata-modules/command-menu-item/utils/build-navigation-interpolation-context.util';
@@ -25,7 +26,15 @@ export const interpolateNavigationCommandMenuItemField = ({
   locale: keyof typeof APP_LOCALES | undefined;
   i18nInstance: I18n;
 }): string | undefined => {
-  const rawValue = commandMenuItem[fieldName];
+  const value = commandMenuItem[fieldName];
+  const rawValue =
+    fieldName !== 'icon' && isDefined(value)
+      ? localizeApplicationMetadata(
+          commandMenuItem.universalIdentifier,
+          value,
+          locale,
+        )
+      : value;
 
   if (
     commandMenuItem.engineComponentKey !== EngineComponentKey.NAVIGATION ||
@@ -44,6 +53,7 @@ export const interpolateNavigationCommandMenuItemField = ({
 
   const context = buildNavigationInterpolationContext({
     objectMetadata,
+    universalIdentifier: objectMetadata.universalIdentifier,
     locale,
     i18nInstance,
   });

@@ -1,5 +1,12 @@
 import { Inject, UseGuards, UseInterceptors } from '@nestjs/common';
-import { Args, Mutation, Query } from '@nestjs/graphql';
+import {
+  Args,
+  Context,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+} from '@nestjs/graphql';
 
 import { PermissionFlagType } from 'twenty-shared/constants';
 import { isDefined } from 'twenty-shared/utils';
@@ -8,6 +15,8 @@ import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorato
 import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/graphql-types/scalars';
 import { ApplicationTokenService } from 'src/engine/core-modules/auth/token/services/application-token.service';
 import { type AuthContextUser } from 'src/engine/core-modules/auth/types/auth-context.type';
+import { type I18nContext } from 'src/engine/core-modules/i18n/types/i18n-context.type';
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { type WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { AuthUserWorkspaceId } from 'src/engine/decorators/auth/auth-user-workspace-id.decorator';
 import { AuthUser } from 'src/engine/decorators/auth/auth-user.decorator';
@@ -40,6 +49,20 @@ export class FrontComponentResolver {
     private readonly applicationTokenService: ApplicationTokenService,
     private readonly workspaceCacheService: WorkspaceCacheService,
   ) {}
+
+  @ResolveField(() => String, { nullable: true })
+  description(
+    @Parent() component: FrontComponentDTO,
+    @Context() context: I18nContext,
+  ) {
+    return isDefined(component.description)
+      ? localizeApplicationMetadata(
+          component.universalIdentifier,
+          component.description,
+          context.req.locale,
+        )
+      : component.description;
+  }
 
   @Query(() => [FrontComponentDTO])
   @UseGuards(NoPermissionGuard)

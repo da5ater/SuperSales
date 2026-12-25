@@ -117,6 +117,7 @@ describe('useFrontComponentExecutionContext', () => {
 
       expect(result.current.executionContext).toEqual({
         frontComponentId: FRONT_COMPONENT_ID,
+        locale: i18n.locale,
         userId: 'user-123',
         recordId: 'record-456',
         selectedRecordIds: ['record-456'],
@@ -131,6 +132,7 @@ describe('useFrontComponentExecutionContext', () => {
 
       expect(result.current.executionContext).toEqual({
         frontComponentId: FRONT_COMPONENT_ID,
+        locale: i18n.locale,
         userId: 'user-123',
         recordId: null,
         selectedRecordIds: ['record-1', 'record-2', 'record-3'],

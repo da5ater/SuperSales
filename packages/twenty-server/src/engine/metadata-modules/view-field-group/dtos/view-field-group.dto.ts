@@ -11,6 +11,9 @@ export class ViewFieldGroupDTO {
   @IDField(() => UUIDScalarType)
   id: string;
 
+  @HideField()
+  universalIdentifier?: string;
+
   @Field({ nullable: false })
   name: string;
 

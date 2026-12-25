@@ -73,6 +73,7 @@ async function openReview(t, replies, expand = true) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
+    useFrontComponentExecutionContext: (select) => select({ locale: 'ar-SA' }),
     listenToObject: ({ objectNames, onEvent, onConnected }) => {
       if (objectNames.includes('call')) {
         window.onCall = onEvent;

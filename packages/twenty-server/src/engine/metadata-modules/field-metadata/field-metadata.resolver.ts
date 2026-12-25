@@ -1,6 +1,7 @@
 import { UseFilters, UseGuards, UsePipes } from '@nestjs/common';
 import { Args, Context, Mutation, Parent, ResolveField } from '@nestjs/graphql';
 
+import { GraphQLJSON } from 'graphql-type-json';
 import { PermissionFlagType } from 'twenty-shared/constants';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -22,6 +23,7 @@ import { RelationDTO } from 'src/engine/metadata-modules/field-metadata/dtos/rel
 import { UpdateOneFieldMetadataInput } from 'src/engine/metadata-modules/field-metadata/dtos/update-field.input';
 import { FieldMetadataService } from 'src/engine/metadata-modules/field-metadata/services/field-metadata.service';
 import { fieldMetadataGraphqlApiExceptionHandler } from 'src/engine/metadata-modules/field-metadata/utils/field-metadata-graphql-api-exception-handler.util';
+import { resolveFieldMetadataOptions } from 'src/engine/metadata-modules/field-metadata/utils/resolve-field-metadata-options.util';
 import { resolveFieldMetadataStandardOverride } from 'src/engine/metadata-modules/field-metadata/utils/resolve-field-metadata-standard-override.util';
 import { fromFlatFieldMetadataToFieldMetadataDto } from 'src/engine/metadata-modules/flat-field-metadata/utils/from-flat-field-metadata-to-field-metadata-dto.util';
 import { PermissionsGraphqlApiExceptionFilter } from 'src/engine/metadata-modules/permissions/utils/permissions-graphql-api-exception.filter';
@@ -73,6 +75,17 @@ export class FieldMetadataResolver {
       context.req.locale,
       i18n,
     );
+  }
+
+  @ResolveField(() => GraphQLJSON, { nullable: true })
+  options(
+    @Parent() fieldMetadata: Pick<
+      FieldMetadataDTO,
+      'universalIdentifier' | 'options'
+    >,
+    @Context() context: I18nContext,
+  ) {
+    return resolveFieldMetadataOptions(fieldMetadata, context.req.locale);
   }
 
   @ResolveField(() => String, { nullable: true })

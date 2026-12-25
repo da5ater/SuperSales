@@ -21,6 +21,9 @@ export class NavigationMenuItemDTO {
   @Field(() => UUIDScalarType)
   id: string;
 
+  @HideField()
+  universalIdentifier?: string;
+
   @IsUUID()
   @IsOptional()
   @Field(() => UUIDScalarType, { nullable: true })

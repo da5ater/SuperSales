@@ -35,7 +35,7 @@ const { ours } = JSON.parse(readFileSync(process.env.ALAMEEN_ACCOUNTS || join(DE
 const call = async (endpoint, token, query, variables) => {
   const res = await fetch(`${SERVER}/${endpoint}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    headers: { 'content-type': 'application/json', 'x-locale': 'ar-SA', ...(token && { authorization: `Bearer ${token}` }) },
     body: JSON.stringify({ query, variables }),
   });
   const body = await res.json();

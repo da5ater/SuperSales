@@ -3,27 +3,34 @@ import { type I18n } from '@lingui/core';
 import { isDefined } from 'twenty-shared/utils';
 
 import { generateMessageId } from 'src/engine/core-modules/i18n/utils/generateMessageId';
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { type PageLayoutTabOverrides } from 'src/engine/metadata-modules/page-layout-tab/entities/page-layout-tab.entity';
 
 export const resolvePageLayoutTabTitle = ({
+  universalIdentifier,
   title,
   applicationId,
   twentyStandardApplicationId,
   overrides,
   i18nInstance,
 }: {
+  universalIdentifier?: string;
   title: string;
   applicationId: string;
   twentyStandardApplicationId: string;
   overrides?: PageLayoutTabOverrides | null;
   i18nInstance: I18n;
 }): string => {
-  if (applicationId !== twentyStandardApplicationId) {
+  if (isDefined(overrides?.title)) {
     return title;
   }
 
-  if (isDefined(overrides?.title)) {
-    return title;
+  if (applicationId !== twentyStandardApplicationId) {
+    return localizeApplicationMetadata(
+      universalIdentifier,
+      title,
+      i18nInstance.locale,
+    );
   }
 
   const messageId = generateMessageId(title);

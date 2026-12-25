@@ -7,6 +7,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { I18nService } from 'src/engine/core-modules/i18n/i18n.service';
 import { generateMessageId } from 'src/engine/core-modules/i18n/utils/generateMessageId';
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { findFlatEntityByIdInFlatEntityMapsOrThrow } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps-or-throw.util';
 import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
@@ -345,11 +346,16 @@ export class ViewService {
   }
 
   processViewNameWithTemplate(
-    viewName: string,
-    isCustom: boolean,
+    view: Pick<ViewDTO, 'name' | 'isCustom' | 'universalIdentifier'>,
     objectLabelPlural?: string,
     locale?: keyof typeof APP_LOCALES,
   ): string {
+    const viewName = localizeApplicationMetadata(
+      view.universalIdentifier,
+      view.name,
+      locale,
+    );
+
     if (viewName.includes('{objectLabelPlural}') && objectLabelPlural) {
       const messageId = generateMessageId(viewName);
       const translatedTemplate = this.i18nService.translateMessage({
@@ -367,7 +373,7 @@ export class ViewService {
       return viewName.replace('{objectLabelPlural}', objectLabelPlural);
     }
 
-    if (!isCustom) {
+    if (!view.isCustom) {
       const messageId = generateMessageId(viewName);
       const translatedMessage = this.i18nService.translateMessage({
         messageId,

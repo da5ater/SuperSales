@@ -48,7 +48,7 @@ export const workspaceApi = ({ SERVER, DEV }) => {
   const call = async (workspace, endpoint, query, variables) => {
     const res = await fetch(`${SERVER}/${endpoint}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${tokenOf(workspace)}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${tokenOf(workspace)}`, 'x-locale': 'ar-SA', 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, variables }),
     });
     const body = await res.json();

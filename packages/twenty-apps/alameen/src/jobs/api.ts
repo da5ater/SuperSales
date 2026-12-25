@@ -43,6 +43,7 @@ export const createApi = () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(endpoint === 'metadata' ? { 'x-locale': 'ar-SA' } : {}),
         Authorization: `Bearer ${process.env.TWENTY_APP_ACCESS_TOKEN}`,
       },
       body: JSON.stringify({ query, variables }),

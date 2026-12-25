@@ -326,6 +326,8 @@ export class DataloaderService {
                     ...acc,
                     [property]: resolveFieldMetadataStandardOverride(
                       {
+                        universalIdentifier:
+                          flatFieldMetadata.universalIdentifier,
                         label: flatFieldMetadata.label,
                         description: flatFieldMetadata.description ?? undefined,
                         icon: flatFieldMetadata.icon ?? undefined,

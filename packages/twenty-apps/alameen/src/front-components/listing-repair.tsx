@@ -1,24 +1,16 @@
-import { ListingQuestions } from 'src/front-components/listing-questions';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AppPath, navigate } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
+import { ListingQuestions } from 'src/front-components/listing-questions';
+import { widgetLabel } from 'src/front-components/property-widget-labels';
 import { readSerializedValue } from 'src/front-components/serialized-value';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { type Checklist, type Fact, type GapOption, parseFact, progressText, type RepairResult } from 'src/vivia/checklist';
 import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
 
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
 const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
-const labels = { floor: 'الدور', rooms: 'عدد الأوض' };
-const errors = {
-  access: 'معندكش صلاحية للمراجعة دي.',
-  changed: 'البيانات اتغيرت. راجع العرض تاني قبل الحفظ.',
-  paused: 'فيفيا موقوفة. المراجعة مش متاحة دلوقتي.',
-  invalid: 'راجع الرقم وحاول تاني.',
-  permissionUnchecked: 'مقدرتش أتأكد من الإذن. حمّل العرض تاني.',
-  savedRelinked: 'اتحفظ على العقار السابق، بس رابط العرض اتغيّر. راجع العقارين قبل أي تعديل تاني.',
-  savedUnchecked: 'اتحفظ التعديل، بس المراجعة فشلت. راجع تاني.',
-};
 
 type Gap = { canUpload?: boolean; field: ReadinessItem; items: GapOption[]; version: string; text: string };
 const isMedia = (gap: ReadinessItem) => gap === 'EDITED_VIDEO' || gap === 'FIVE_PHOTOS' || gap.startsWith('SHOT_');
@@ -32,6 +24,17 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   onSaving?: (saving: boolean) => void;
   onWarning?: (message: string) => void;
 }) => {
+  const { en, t, dir, locale } = useOfficeLanguage();
+  const labels = { floor: t('الدور', 'Floor'), rooms: t('عدد الأوض', 'Room count') };
+  const errors = {
+    access: t('معندكش صلاحية للمراجعة دي.', 'You do not have permission to review this.'),
+    changed: t('البيانات اتغيرت. راجع العرض تاني قبل الحفظ.', 'Details changed. Check the listing again before saving.'),
+    paused: t('فيفيا موقوفة. المراجعة مش متاحة دلوقتي.', 'Vivia is paused. Reviews are unavailable.'),
+    invalid: t('راجع الرقم وحاول تاني.', 'Check the number and try again.'),
+    permissionUnchecked: t('مقدرتش أتأكد من الإذن. حمّل العرض تاني.', 'Could not verify permission. Reload the listing.'),
+    savedRelinked: t('اتحفظ على العقار السابق، بس رابط العرض اتغيّر. راجع العقارين قبل أي تعديل تاني.', 'Saved on the previous property, but the listing link changed. Check both properties before editing again.'),
+    savedUnchecked: t('اتحفظ التعديل، بس المراجعة فشلت. راجع تاني.', 'Changes saved, but the review failed. Check again.'),
+  };
   const [data, setData] = useState<Checklist | null>(null);
   const [draft, renderDraft] = useState<Draft | null>(null);
   const currentDraft = useRef<Draft | null>(null);
@@ -65,7 +68,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
     const value = edit && parseFact(edit.field, edit.text);
     if (edit && value === undefined) {
       setFailed(true);
-      setMessage(edit.field === 'floor' ? 'اكتب رقم دور صحيح من ٠ وطالع.' : 'اكتب عدد أوض صحيح من ١ وطالع.');
+      setMessage(edit.field === 'floor' ? t('اكتب رقم دور صحيح من ٠ وطالع.', 'Enter a whole floor number of 0 or more.') : t('اكتب عدد أوض صحيح من ١ وطالع.', 'Enter a whole number of rooms, at least 1.'));
       return;
     }
     const permission = action === 'enableReplies' || action === 'revokeReplies';
@@ -74,7 +77,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
     if (writing) onSaving?.(true);
     setBusy(true);
     setFailed(false);
-    setMessage(permission ? 'بحفظ اختيارك…' : action === 'save' ? 'بحفظ وبراجع…' : 'براجع العرض…');
+    setMessage(permission ? t('بحفظ اختيارك…', 'Saving your choice…') : action === 'save' ? t('بحفظ وبراجع…', 'Saving and reviewing…') : t('براجع العرض…', 'Reviewing listing…'));
     try {
       const result = await callRoute<RepairResult>('/listing-repair', {
         listingId, action,
@@ -111,13 +114,13 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         } else if (current[draft.field] === parseFact(draft.field, draft.text)) {
           resetDraft();
           setRecovery(null);
-          setMessage('✓ القيمة موجودة على العقار.');
+          setMessage(t('✓ القيمة موجودة على العقار.', '✓ The property has this value.'));
           refresh?.();
         } else {
           const changed = current[draft.field] !== original[draft.field];
           setRecovery(changed ? 'conflict' : null);
           setFailed(true);
-          setMessage(changed ? 'القيمة اتغيّرت. الغِ التعديل عشان تشوف القيمة الجديدة.' : 'التعديل لسه مش ظاهر. تقدر تحفظ تاني.');
+          setMessage(changed ? t('القيمة اتغيّرت. الغِ التعديل عشان تشوف القيمة الجديدة.', 'The value changed. Cancel the edit to see the new value.') : t('التعديل لسه مش ظاهر. تقدر تحفظ تاني.', 'Your change is not visible yet. You can save again.'));
         }
         return;
       }
@@ -131,20 +134,20 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
       }
       setGap(null);
       if (result.mediaId) {
-        setMessage('ارفع الملف في خانة الملف. لما ترجع راجع العرض واختار الملف اللي عايز تخليه عام.');
+        setMessage(t('ارفع الملف في خانة الملف. لما ترجع راجع العرض واختار الملف اللي عايز تخليه عام.', 'Upload in the File field. When you return, review the listing and choose the file to make public.'));
         await navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: result.mediaId });
         return;
       }
       if (action === 'preview') {
-        setMessage(result.preview ?? '');
+        setMessage(widgetLabel(result.preview ?? '', en));
         return;
       }
       if (permission) {
-        setMessage(result.checklist.repliesEnabled ? '✓ الردود المحدودة شغّالة.' : '✓ اتلغى الإذن.');
+        setMessage(result.checklist.repliesEnabled ? t('✓ الردود المحدودة شغّالة.', '✓ Limited replies enabled.') : t('✓ اتلغى الإذن.', '✓ Permission revoked.'));
         return;
       }
-      const saved = action === 'saveGap' ? '✓ اتحفظ. ' : result.saved ? '✓ اتحفظ على العقار. ' : '';
-      setMessage(saved + (action === 'read' ? '' : result.checked ? 'المراجعة تمت.' : 'محتاج مراجعة تانية.'));
+      const saved = action === 'saveGap' ? t('✓ اتحفظ. ', '✓ Saved. ') : result.saved ? t('✓ اتحفظ على العقار. ', '✓ Saved on property. ') : '';
+      setMessage(saved + (action === 'read' ? '' : result.checked ? t('المراجعة تمت.', 'Review complete.') : t('محتاج مراجعة تانية.', 'Review again.')));
       if (action !== 'read') refresh?.();
     } catch {
       setFailed(true);
@@ -155,9 +158,9 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
       }
       if (action === 'save' || recovery === 'verify') {
         setRecovery('verify');
-        setMessage('مقدرتش أتأكد من الحفظ. راجع تاني قبل ما تحفظ.');
+        setMessage(t('مقدرتش أتأكد من الحفظ. راجع تاني قبل ما تحفظ.', 'Could not confirm the save. Review again before saving.'));
       } else {
-        setMessage('المراجعة فشلت. حاول تاني.');
+        setMessage(t('المراجعة فشلت. حاول تاني.', 'Review failed. Try again.'));
       }
     } finally {
       pending.current = false;
@@ -192,26 +195,26 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   };
 
   return (
-    <div dir="rtl" data-testid={`listing-repair-${listingId}`} style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
+    <div dir={dir} data-testid={`listing-repair-${listingId}`} style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
       <div style={row}>
-        <strong>تقدم فيفيا</strong>
-        {data && <bdi dir="ltr">{progressText(data.viviaProgress, missing, data.viviaReady)}</bdi>}
-        {checkedAt && <span>آخر مراجعة · {checkedAt.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</span>}
-        {stale && <strong>⚠ النتيجة قديمة، راجع تاني</strong>}
-        <button type="button" style={button} disabled={busy || (editingValue && recovery !== 'verify')} onClick={() => void request(data && !recovery ? 'check' : 'read')}>راجع تاني</button>
-        <span role={failed ? 'alert' : 'status'}>{message}</span>
+        <strong>{t('تقدم فيفيا', 'Vivia progress')}</strong>
+        {data && <bdi dir="ltr">{widgetLabel(progressText(data.viviaProgress, missing, data.viviaReady), en)}</bdi>}
+        {checkedAt && <span>{t('آخر مراجعة ·', 'Last review ·')} {checkedAt.toLocaleString(locale, { timeZone: 'Africa/Cairo' })}</span>}
+        {stale && <strong>{t('⚠ النتيجة قديمة، راجع تاني', '⚠ Outdated result. Check again.')}</strong>}
+        <button type="button" style={button} disabled={busy || (editingValue && recovery !== 'verify')} onClick={() => void request(data && !recovery ? 'check' : 'read')}>{t('راجع تاني', 'Check again')}</button>
+        <span role={failed ? 'alert' : 'status'}><bdi>{message}</bdi></span>
       </div>
-      {editingValue && !busy && !recovery && <span role="status">احفظ التعديل أو الغيه الأول. زر Escape بيلغي التعديل.</span>}
+      {editingValue && !busy && !recovery && <span role="status">{t('احفظ التعديل أو الغيه الأول. زر Escape بيلغي التعديل.', 'Save or cancel the edit first. Press Escape to cancel.')}</span>}
       {data?.canManageReplies && (
         <div style={row}>
-          <strong>{data.repliesEnabled ? '✓ الردود المحدودة مفعّلة' : data.limitedReplies?.startsWith('on:') ? 'الإذن متوقف بسبب تغيير العقار' : 'الردود المحدودة مقفولة'}</strong>
-          <span>للعرض ده بس، فيفيا ترد على اللي بيسأل بالمعلومات العامة المؤكدة بس. من غير ما تبدأ تواصل أو تغيّر التقدم.</span>
+          <strong>{data.repliesEnabled ? t('✓ الردود المحدودة مفعّلة', '✓ Limited replies enabled') : data.limitedReplies?.startsWith('on:') ? t('الإذن متوقف بسبب تغيير العقار', 'Permission paused because the property changed') : t('الردود المحدودة مقفولة', 'Limited replies disabled')}</strong>
+          <span>{t('للعرض ده بس، فيفيا ترد على اللي بيسأل بالمعلومات العامة المؤكدة بس. من غير ما تبدأ تواصل أو تغيّر التقدم.', 'For this listing, Vivia can answer questions using confirmed public information only. It will not initiate contact or change progress.')}</span>
           {data.limitedReplies?.startsWith('on:') ? (
-            <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('revokeReplies')}>إلغاء الردود المحدودة</button>
+            <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('revokeReplies')}>{t('إلغاء الردود المحدودة', 'Disable limited replies')}</button>
           ) : (
-            <button type="button" style={button} disabled={busy || editingValue || !property} onClick={() => void request('enableReplies')}>كمّل بردود محدودة</button>
+            <button type="button" style={button} disabled={busy || editingValue || !property} onClick={() => void request('enableReplies')}>{t('كمّل بردود محدودة', 'Continue with limited replies')}</button>
           )}
-          <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>عاين الرد من غير إرسال: المساحة كام والدور كام؟</button>
+          <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>{t('عاين الرد من غير إرسال: المساحة كام والدور كام؟', 'Preview without sending · What is the size and which floor is it on?')}</button>
         </div>
       )}
       {property && data && (['floor', 'rooms'] as const).map((field) => {
@@ -228,7 +231,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         return (
           <div key={field} style={row}>
             <label style={row} data-testid={editing && (text !== String(property[field] ?? '') || recovery || busy) ? 'repair-draft' : undefined}>
-              {property[field] == null ? '○ ناقص ' : '✓ '}{labels[field]}
+              {property[field] == null ? t('○ ناقص ', '○ Missing ') : '✓ '}{labels[field]}
               <input
                 dir="ltr" inputMode="numeric" data-testid={`repair-${field}`} value={text}
                 data-escape-value={String(property[field] ?? '')} data-reset-key={String(resetKey)}
@@ -242,11 +245,11 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
                 }}
               />
             </label>
-            {!data.editable.includes(field) && <span>معندكش صلاحية تعديل الخانة دي.</span>}
-            {field === 'floor' && <span>٠ = أرضي</span>}
+            {!data.editable.includes(field) && <span>{t('معندكش صلاحية تعديل الخانة دي.', 'You do not have permission to edit this field.')}</span>}
+            {field === 'floor' && <span>{t('٠ = أرضي', '0 = ground floor')}</span>}
             {editing && <>
-              <button type="button" style={button} disabled={busy || !!recovery} onClick={save}>{text.trim() ? 'حفظ' : 'مسح القيمة'}</button>
-              <button type="button" style={button} disabled={busy} onClick={() => cancel('button')}>إلغاء</button>
+              <button type="button" style={button} disabled={busy || !!recovery} onClick={save}>{text.trim() ? t('حفظ', 'Save') : t('مسح القيمة', 'Clear value')}</button>
+              <button type="button" style={button} disabled={busy} onClick={() => cancel('button')}>{t('إلغاء', 'Cancel')}</button>
             </>}
           </div>
         );
@@ -266,23 +269,23 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           setReturnTo({ field: gapKey, key });
           setGap(null);
         };
-        const controls = [{
+        const controls: { key: string; text: ReactNode; click: () => void }[] = [{
           key: opener,
-          text: (active ? 'إقفل' : '○') + ' ' + label + (needsProperty ? ' · اربط العقار الأول' : ''),
+          text: (active ? t('إقفل', 'Close') : '○') + ' ' + widgetLabel(label, en) + (needsProperty ? t(' · اربط العقار الأول', ' · Link a property first') : ''),
           click: () => { if (active) closeGap('toggle'); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); },
         }];
         if (active) {
-          if (media && gap.canUpload) controls.push({ key: 'upload', text: gapKey === 'EDITED_VIDEO' ? 'ارفع فيديو متعدل' : 'ضيف صورة للعرض',
+          if (media && gap.canUpload) controls.push({ key: 'upload', text: gapKey === 'EDITED_VIDEO' ? t('ارفع فيديو متعدل', 'Upload edited video') : t('ضيف صورة للعرض', 'Add listing photo'),
             click: () => void request('prepareMedia', undefined, gapKey) });
           for (const item of gap.items) {
-            if (media) controls.push({ key: 'review-' + item.id, text: 'راجع ' + (item.name || 'الملف') + (item.usable ? '' : ' · محتاج ملف وبصمة'),
+            if (media) controls.push({ key: 'review-' + item.id, text: <>{t('راجع ', 'Review ')}<bdi>{item.name || t('الملف', 'file')}</bdi>{!item.usable && t(' · محتاج ملف وبصمة', ' · File and fingerprint required')}</>,
               click: () => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: item.id }) });
-            if (!media || item.usable) controls.push({ key: 'save-' + item.id, text: media ? 'خلي الملف عام لفيفيا' : item.name,
+            if (!media || item.usable) controls.push({ key: 'save-' + item.id, text: media ? t('خلي الملف عام لفيفيا', 'Make file public for Vivia') : gapKey === 'FINISHING' || gapKey === 'PAPERS' ? widgetLabel(item.name, en) : <bdi>{item.name}</bdi>,
               click: () => void request('saveGap', undefined, gapKey, item) });
           }
-          if (numeric) controls.push({ key: 'save-amount', text: 'حفظ',
+          if (numeric) controls.push({ key: 'save-amount', text: t('حفظ', 'Save'),
             click: () => void request('saveGap', undefined, gapKey, amount ?? undefined) });
-          if (gapKey === 'CONFIRMED') controls.push({ key: 'confirm', text: 'المالك أكّد لي العرض دلوقتي',
+          if (gapKey === 'CONFIRMED') controls.push({ key: 'confirm', text: t('المالك أكّد لي العرض دلوقتي', 'The owner just confirmed this listing with me'),
             click: () => void request('saveGap', undefined, gapKey, true) });
         }
         const elements = controls.map((control) => <button type="button" key={control.key} style={button}
@@ -292,9 +295,9 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
             if (event.key === 'Escape' && active && !busy) closeGap(control.key);
           }}>{control.text}</button>);
         if (numeric && (active || returned === 'amount')) elements.splice(1, 0, <label key="amount" style={row} data-testid={active && editingAmount ? 'repair-draft' : undefined}>
-          {gapKey === 'PRICE' ? 'السعر المطلوب بالجنيه' : 'المساحة بالمتر'}
+          {gapKey === 'PRICE' ? t('السعر المطلوب بالجنيه', 'Asking price in EGP') : t('المساحة بالمتر', 'Size in m²')}
           <input dir="ltr" inputMode="numeric" style={{ color: '#1f2937', background: '#fff' }} value={active ? gap.text : ''} readOnly={busy || !active}
-            disabled={!!draft || (editingAmount && !active)} placeholder={active ? '' : 'اضغط للتعديل'}
+            disabled={!!draft || (editingAmount && !active)} placeholder={active ? '' : t('اضغط للتعديل', 'Click to edit')}
             onClick={() => { if (!active && !busy) void request('options', undefined, gapKey); }}
             onKeyDown={(event) => {
               if (busy) return;
@@ -307,12 +310,12 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         return (
           <div key={gapKey} style={row}>
             {active && media && !gap.canUpload && <span role="status" style={{ flexBasis: '100%' }}>
-              {!gap.items.length && 'مفيش ملف مناسب على العرض ده دلوقتي. '}
-              رفع ملف جديد محتاج حد عنده صلاحية الرفع. بعد ما يرفعه، اقفل الناقص وافتحه تاني.
+              {!gap.items.length && t('مفيش ملف مناسب على العرض ده دلوقتي. ', 'No suitable file on this listing yet. ')}
+              {t('رفع ملف جديد محتاج حد عنده صلاحية الرفع. بعد ما يرفعه، اقفل الناقص وافتحه تاني.', 'Someone with upload permission must add the file. Then close and reopen this item.')}
             </span>}
-            {active && media && (gap.canUpload || gap.items.length > 0) && <span style={{ flexBasis: '100%' }}>اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.</span>}
+            {active && media && (gap.canUpload || gap.items.length > 0) && <span style={{ flexBasis: '100%' }}>{t('اختار ملف من العرض ده. خليه عام بس لو راجعته ومسموح للعميل يشوفه. ده مش بينشر بوست.', 'Choose a file from this listing. Make it public only after review and with permission to show customers. This does not publish a post.')}</span>}
             {elements}
-            {active && !gap.items.length && ['AREA', 'PROPERTY'].includes(gapKey) && <span>مفيش اختيارات متاحة دلوقتي.</span>}
+            {active && !gap.items.length && ['AREA', 'PROPERTY'].includes(gapKey) && <span>{t('مفيش اختيارات متاحة دلوقتي.', 'No choices available right now.')}</span>}
           </div>
         );
       })}

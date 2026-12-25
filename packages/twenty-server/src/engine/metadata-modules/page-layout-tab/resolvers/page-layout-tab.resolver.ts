@@ -59,6 +59,7 @@ export class PageLayoutTabResolver {
       );
 
     return resolvePageLayoutTabTitle({
+      universalIdentifier: tab.universalIdentifier,
       title: tab.title,
       applicationId: tab.applicationId,
       twentyStandardApplicationId: twentyStandardFlatApplication.id,

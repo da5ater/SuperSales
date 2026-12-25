@@ -187,8 +187,15 @@ export class ViewController {
       view.name.includes('{objectLabelPlural}'),
     );
 
-    if (!hasTemplates && views.every((view) => view.isCustom)) {
-      return views;
+    if (!hasTemplates) {
+      return views.map((view) => ({
+        ...view,
+        name: this.viewService.processViewNameWithTemplate(
+          view,
+          undefined,
+          locale,
+        ),
+      }));
     }
 
     const { flatObjectMetadataMaps } =
@@ -212,6 +219,7 @@ export class ViewController {
           const i18n = this.i18nService.getI18nInstance(locale ?? 'en');
           const translatedObjectLabel = resolveObjectMetadataStandardOverride(
             {
+              universalIdentifier: objectMetadata.universalIdentifier,
               labelPlural: objectMetadata.labelPlural,
               labelSingular: objectMetadata.labelSingular,
               description: objectMetadata.description ?? undefined,
@@ -225,16 +233,14 @@ export class ViewController {
           );
 
           processedName = this.viewService.processViewNameWithTemplate(
-            view.name,
-            view.isCustom,
+            view,
             translatedObjectLabel,
             locale,
           );
         }
       } else {
         processedName = this.viewService.processViewNameWithTemplate(
-          view.name,
-          view.isCustom,
+          view,
           undefined,
           locale,
         );

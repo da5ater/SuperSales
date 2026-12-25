@@ -60,6 +60,7 @@ export class PageLayoutWidgetResolver {
       );
 
     return resolvePageLayoutWidgetTitle({
+      universalIdentifier: widget.universalIdentifier,
       title: widget.title,
       applicationId: widget.applicationId,
       twentyStandardApplicationId: twentyStandardFlatApplication.id,

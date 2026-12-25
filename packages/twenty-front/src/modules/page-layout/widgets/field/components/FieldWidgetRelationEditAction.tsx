@@ -18,6 +18,7 @@ import {
 import { isFieldMorphRelation } from '@/object-record/record-field/ui/types/guards/isFieldMorphRelation';
 import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
+import { useLingui } from '@lingui/react/macro';
 import { styled } from '@linaria/react';
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { CustomError, isDefined } from 'twenty-shared/utils';
@@ -41,6 +42,7 @@ export const FieldWidgetRelationEditAction = ({
   fieldDefinition,
   recordId,
 }: FieldWidgetRelationEditActionProps) => {
+  const { i18n } = useLingui();
   const { objectMetadataItems } = useObjectMetadataItems();
   const objectMetadataItem = objectMetadataItems.find(
     (item) =>
@@ -97,7 +99,15 @@ export const FieldWidgetRelationEditAction = ({
   const dropdownTriggerClickableComponent = isSellerLink ? (
     <Button
       type="button"
-      title={hasAtLeastOneRelationRecord ? 'غيّر البائع' : 'اختار البائع'}
+      title={
+        i18n.locale === 'en'
+          ? hasAtLeastOneRelationRecord
+            ? 'Change seller'
+            : 'Choose seller'
+          : hasAtLeastOneRelationRecord
+            ? 'غيّر البائع'
+            : 'اختار البائع'
+      }
       accent="blue"
       variant="secondary"
     />
