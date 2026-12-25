@@ -14,6 +14,67 @@ const primary = { ...button, color: 'white', background: '#106057' };
 const date = (value: string) => new Date(value).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' });
 const money = (value: unknown) => typeof value === 'number' ? value.toLocaleString('en-US') + ' جنيه' : 'غير محدد';
 
+const handoff = {
+  ar: {
+    waiting: 'سؤال مستني رد', listing: 'عرض المكتب', details: 'العقار ومصدر العرض والمعاينات', property: 'العقار', offices: 'المكاتب',
+    sourcedBy: 'اللي جاب العرض للمكتب', owner: 'المالك', unknown: 'مش معروف', sighting: 'ظهور في جروب',
+    poster: 'اللي نزّل البوست', seenAt: 'اتشاف', recordedAt: 'اتسجّل', recordedBy: 'اللي سجّله',
+    original: 'البوست الأصلي', profile: 'صفحة الناشر', postedAt: 'اتنشر', link: 'رابط البوست',
+    viewing: 'المعاينة', scheduled: 'الميعاد', BOOKED: 'محجوزة · الحضور مش مسجّل', CONFIRMED: 'متأكدة · الحضور مش مسجّل',
+    DONE: 'الحالة المسجّلة · اتعملت', NO_SHOW: 'ماجاش', CANCELLED: 'اتلغت',
+  },
+  en: {
+    waiting: 'Unanswered question', listing: 'Office listing', details: 'Property, source and viewings', property: 'Property', offices: 'Offices',
+    sourcedBy: 'Introduced to the office by', owner: 'Owner', unknown: 'Unknown', sighting: 'Group sighting',
+    poster: 'Posted by', seenAt: 'Seen', recordedAt: 'Recorded', recordedBy: 'Recorded by',
+    original: 'Original post', profile: 'Author profile', postedAt: 'Published', link: 'Post link',
+    viewing: 'Viewing', scheduled: 'Scheduled for', BOOKED: 'Booked · Attendance unrecorded', CONFIRMED: 'Confirmed · Attendance unrecorded',
+    DONE: 'Recorded status · Held', NO_SHOW: 'No show', CANCELLED: 'Cancelled',
+  },
+};
+const labels = handoff.ar;
+
+const Link = ({ href, children }: { href: string; children: ReactNode }) =>
+  <a href={href} target="_blank" rel="noopener noreferrer">{children} ↗</a>;
+const when = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? date(value) : labels.unknown;
+type Question = BuyerContext['openQuestions'][number];
+
+const ViewingLink = ({ visit }: { visit: Question['visits'][number] }) => {
+  const { BOOKED, CONFIRMED, DONE, NO_SHOW, CANCELLED } = labels;
+  const status: Record<string, string> = { BOOKED, CONFIRMED, DONE, NO_SHOW, CANCELLED };
+  return <div>
+    <Link href={'/object/viewing/' + visit.id}>{labels.viewing}</Link> · {labels.scheduled} <bdi>{when(visit.startsAt)}</bdi> · {status[visit.status] || labels.unknown}
+  </div>;
+};
+
+export const BuyerQuestion = ({ question: q }: { question: Question }) => (
+  <div style={{ overflowWrap: 'anywhere', marginBlock: 6 }} data-testid={'buyer-question-' + q.id}>
+    <strong>{labels.waiting}</strong> · <bdi>{q.question}</bdi>{q.askedAt && <> · <bdi>{when(q.askedAt)}</bdi></>}
+    <div><Link href={'/object/listing/' + q.listingId}>{labels.listing} · <bdi>{q.listingName || labels.unknown}</bdi></Link></div>
+    <details>
+      <summary style={{ cursor: 'pointer', paddingBlock: 5 }}>{labels.details}</summary>
+      <div>{q.propertyId
+        ? <Link href={'/object/property/' + q.propertyId}>{labels.property} · <bdi>{q.propertyName || labels.unknown}</bdi></Link>
+        : <>{labels.property} · {labels.unknown}</>}</div>
+      <div>{labels.sourcedBy} · <bdi>{q.sourcedBy || labels.unknown}</bdi> · {labels.owner} · <bdi>{q.owner || labels.unknown}</bdi></div>
+      {q.canReadOffices && <Link href="/objects/companies">{labels.offices}</Link>}
+      {!q.sightings.length && <div>{labels.original} · {labels.unknown}</div>}
+      {q.sightings.map((source) => <div key={source.id} style={box}>
+        <Link href={'/object/sighting/' + source.id}>{labels.sighting}</Link> · {labels.seenAt} <bdi>{when(source.seenAt)}</bdi>
+        <div>{labels.poster} · <bdi>{source.poster || labels.unknown}</bdi></div>
+        <div>{labels.recordedBy} · <bdi>{source.recordedBy || labels.unknown}</bdi> · {labels.recordedAt} <bdi>{when(source.recordedAt)}</bdi></div>
+        {source.url ? <Link href={source.url}>{labels.link}</Link> : <div>{labels.link} · {labels.unknown}</div>}
+        {!source.posts.length && <div>{labels.original} · {labels.unknown} · {labels.postedAt} · {labels.unknown}</div>}
+        {source.posts.map((post) => <div key={post.id}>
+          <Link href={'/object/groupPost/' + post.id}>{labels.original}</Link> · {labels.postedAt} <bdi>{when(post.postedAt)}</bdi> ·{' '}
+          {post.author ? <Link href={post.author}>{labels.profile}</Link> : <>{labels.profile} · {labels.unknown}</>}
+        </div>)}
+      </div>)}
+      {q.visits.map((visit) => <ViewingLink key={visit.id} visit={visit} />)}
+    </details>
+  </div>
+);
+
 const blankTour = { time: '', realtorId: '', partnerId: '', agreement: '', payer: '', scope: '' };
 type Props = {
   initial: BuyerContext; recordId: string; onClose: () => void; onBoard?: () => void;
@@ -128,7 +189,7 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       <div>آخر محادثة فيفيا · {context.lastVivia ? <bdi>{date(context.lastVivia.calledAt)} · {context.lastVivia.name}</bdi> : 'مش مسجّلة'}</div>
       {context.lastTakeover && <div>آخر استلام يدوي · {date(context.lastTakeover)}</div>}
       <div>{manual ? 'المتابعة يدوية' : <button type="button" style={button} disabled={saved || busy} data-testid="call-takeover" onClick={() => setManual(true)}>هكمّل بنفسي</button>} · ده مش إيقاف للرد الآلي</div>
-      {context.openQuestions.map((q) => <div key={q.id}>مستني رد · <bdi>{q.listingName} · {q.question}</bdi></div>)}
+      {context.openQuestions.map((q) => <BuyerQuestion key={q.id} question={q} />)}
       {person.bookedAt && <div>مكالمة أو تصوير · {date(person.bookedAt)}</div>}
       {context.viewing && <div>معاينة · {date(context.viewing)}</div>}
       {person.followUpAt && <div>متابعة · {date(person.followUpAt)}</div>}
@@ -191,7 +252,8 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       <strong>جولة معاينة · الحجز مش تأكيد ولا تحصيل</strong>
       {team.editable && input('viewing-time', 'ميعاد جديد بتوقيت القاهرة', 'time', true)}
       {team.tours.map((tour) => <div style={box} key={tour.id} data-testid={'viewing-route-' + tour.id}>
-        <bdi>{tour.name}</bdi> · {date(tour.startsAt)} · {tour.status === 'CANCELLED' ? 'اتلغت' : tour.status === 'BOOKED' ? 'محجوزة' : tour.status === 'CONFIRMED' ? 'متأكدة' : 'انتهت'}
+        <bdi>{tour.name}</bdi>
+        <ViewingLink visit={tour} />
         <div style={{ whiteSpace: 'pre-wrap' }}><bdi>{tour.notes}</bdi></div>
         <div>المدفوع · {tour.viewingFee?.amountMicros == null ? 'مفيش دفع مسجّل' : money(amount(tour.viewingFee))}</div>
         {team.editable && tour.slotKey && ['BOOKED', 'CONFIRMED'].includes(tour.status) && <div style={row}>

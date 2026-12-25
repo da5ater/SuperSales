@@ -3,7 +3,7 @@ import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, navigate, useSelectedRecordIds } from 'twenty-sdk/front-component';
 
 import { BuyerPriority } from 'src/front-components/buyer-priority';
-import { CallPanel } from 'src/front-components/call-panel';
+import { BuyerQuestion, CallPanel } from 'src/front-components/call-panel';
 import { BUYER_STAGES, SELLER_STAGES } from 'src/fields/person-stages';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { callRoute } from 'src/front-components/app-route';
@@ -111,7 +111,7 @@ export const ContextView = ({ context, onSchedule, onChangeSale, onOffer, onToda
       {context.lastExchange && context.lastExchange.calledAt !== lastCall?.calledAt && (
         <div>آخر تواصل · {date(context.lastExchange.calledAt)} · {channel[context.lastExchange.channel]} · <bdi>{context.lastExchange.name}</bdi></div>
       )}
-      {context.openQuestions.map((q) => <div key={q.id}>سؤال مستني رد · <bdi>{q.listingName}</bdi> · <bdi>{q.question}</bdi>{q.askedAt && ` · ${date(q.askedAt)}`}</div>)}
+      {context.openQuestions.map((q) => <BuyerQuestion key={q.id} question={q} />)}
       {person.bookedAt && <div>ميعاد المكالمة أو التصوير · {date(person.bookedAt)}</div>}
       {context.viewing && <div>معاينة محجوزة · {date(context.viewing)}</div>}
       {person.followUpAt && <div>المتابعة الجاية · {date(person.followUpAt)}</div>}

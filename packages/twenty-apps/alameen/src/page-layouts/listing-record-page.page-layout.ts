@@ -24,14 +24,24 @@ import { PROPOSALS_OF_LISTING_VIEW } from 'src/views/proposals-of-listing.view';
 
 const KEY = 'pageLayout.listing';
 
-// Put the read-only price before the editor. Give each widget a distinct row, including
-// fields and home widgets whose missing positions would otherwise default to row zero.
 const listingPage = (page: ReturnType<typeof recordPage>) => {
-  const widgets = page.tabs[0].widgets;
-  widgets.unshift(frontComponent(KEY, 'priceSources', PRICE_SOURCES_FRONT_COMPONENT, 'السعر ومصادره', 0));
-  page.tabs[0].widgets = widgets.map((widget, row) => ({
-    ...widget, gridPosition: { row, column: 0, rowSpan: 1, columnSpan: 12 },
+  const detailIds = ['timeline', 'tasks', 'notes', 'files'].map((name) => uid(`${KEY}.tab.${name}`));
+  const details = page.tabs.filter((tab) => detailIds.includes(tab.universalIdentifier));
+  page.tabs = page.tabs.filter((tab) => !detailIds.includes(tab.universalIdentifier));
+  const detailWidgets = details.flatMap((tab) => tab.widgets).map((widget) => ({
+    ...widget,
+    universalIdentifier: uid(`${KEY}.widget.detailsList.${widget.type.toLowerCase()}`),
   }));
+  const allDetails = listTab(KEY, 'details', 'كل التفاصيل', 'IconListDetails', 200, detailWidgets);
+  page.tabs.push(allDetails);
+
+  const home = page.tabs[0];
+  home.widgets.unshift(frontComponent(KEY, 'priceSources', PRICE_SOURCES_FRONT_COMPONENT, 'السعر ومصادره', 0));
+  for (const tab of [home, allDetails]) {
+    tab.widgets = tab.widgets.map((widget, row) => ({
+      ...widget, gridPosition: { row, column: 0, rowSpan: 1, columnSpan: 12 },
+    }));
+  }
   return page;
 };
 

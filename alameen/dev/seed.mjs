@@ -259,6 +259,9 @@ const photo = (key, name, shot, rgb, sortOrder = 1, bytes = png(rgb)) => ({
   id: MEDIA[key], name, kind: 'PHOTO', stage: 'EDITED', shot, sortOrder, visibility: 'PUBLIC', listingId: LISTING.flat, png: { bytes, label: `${key}.png` },
 });
 
+const flatQuestion = 'ينفع نعاين شقة وسط البلد بعد العصر؟ (عينة)';
+const flatAskedAt = daysAgo(1);
+
 const SAMPLE = [
   ['areas', 'Area', [
     { id: AREA.center, name: 'وسط البلد - دسوق (عينة)', ring: 'DESOUK_CITY' },
@@ -307,6 +310,20 @@ const SAMPLE = [
     { id: SIGHTING.land, name: 'يافطة أرض شارع الجيش (عينة)', propertyId: PROPERTY.land, source: 'SIGN',
       dealType: 'SALE', priceUnit: 'TOTAL', price: egp(3_200_000), seenAt: daysAgo(6) },
   ]],
+  ...(TEST_LOGINS ? [
+    ['groupPosts', 'GroupPost', [{
+      id: sampleId('flat-handoff', 'original'), name: 'شقة للبيع في وسط البلد (عينة)',
+      sightingId: SIGHTING.flat1, officeId: OFFICE.partner, postedAt: daysAgo(11), label: 'LISTING',
+    }]],
+    ['listingQuestions', 'ListingQuestion', [{
+      id: sampleId('flat-handoff', 'question'), listingId: LISTING.flat, askedById: PERSON.buyer,
+      question: flatQuestion, askedAt: flatAskedAt,
+    }]],
+    ['calls', 'Call', [{
+      id: sampleId('flat-handoff', 'conversation'), personId: PERSON.buyer, channel: 'VIVIA',
+      calledAt: flatAskedAt, name: flatQuestion, outcome: 'SPOKE',
+    }]],
+  ] : []),
   // An apartment in either area for 1.5M to 2M cash: the flat listing (1.8M, وسط البلد) and its two posts match.
   ['wishes', 'Wish', [
     { id: WISH.flat, name: 'شقة في وسط البلد أو شارع الجيش (عينة)', buyerId: PERSON.buyer, dealType: 'SALE', propertyTypes: ['APARTMENT'],
@@ -420,7 +437,7 @@ const upload = async ({ bytes, label }) => {
   return [{ fileId: body.data.uploadFilesFieldFileByUniversalIdentifier.id, label }];
 };
 const literal = (v) => JSON.stringify(v).replace(/"(\w+)":/g, '$1:');
-const ENUMS = new Set(['ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
+const ENUMS = new Set(['label', 'ring', 'officeType', 'relationship', 'propertyType', 'finishing', 'licenceStatus', 'dealType', 'status', 'source', 'priceUnit',
   'buyerStage', 'sellerStage', 'leadSource', 'temperature', 'paymentMode', 'propertyTypes',
   'kind', 'stage', 'shot', 'visibility', 'channel', 'postType', 'mode', 'outcome', 'buyerFoundVia', 'propertyFoundVia', 'purpose', 'method',
   'referralRewardStatus']);

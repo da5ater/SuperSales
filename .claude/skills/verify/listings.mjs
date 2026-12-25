@@ -1,6 +1,7 @@
 // Steps for the Desouk market objects of the alameen app (features/listings.md): Listings in Arabic, a
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
 // area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
+import { sampleId } from '../../../alameen/dev/sample-id.mjs';
 import { OURS, TEST, workspaceApi } from './api.mjs';
 import { newRecord } from './new-record.mjs';
 import { openTab } from './tabs.mjs';
@@ -234,13 +235,15 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const facebook = quoteById('a1a00000-0000-4000-8000-000004000001');
         for (const [quoteRow, facts] of [
           [office, ['مكتب تاني', '15,000 جنيه للمتر', '15,000 × 120 = 1,800,000', 'جنيه إجمالي']],
-          [facebook, ['جروب فيسبوك', 'مفيش رابط متاح', '1,750,000 جنيه إجمالي', '1,750,000 ÷ 120 ≈ 14,583', 'جنيه للمتر', 'مفيش بوست أصلي مربوط بالسعر']],
+          [facebook, ['جروب فيسبوك', 'مفيش رابط متاح', '1,750,000 جنيه إجمالي', '1,750,000 ÷ 120 ≈ 14,583', 'جنيه للمتر', 'السعر المستخرج من بوست الجروب']],
         ]) {
           const text = await quoteRow.innerText();
           for (const fact of facts) {
             if (!text.includes(fact)) throw new Error(`missing quote detail: ${fact}`);
           }
         }
+        const original = sampleId('flat-handoff', 'original');
+        await facebook.locator(`a[href$="/object/groupPost/${original}"]`).waitFor();
         const evidence = await history.innerText();
         for (const fact of ['اتكتب العقد',
           'اتباع بكام · 1,750,000 جنيه', 'السعر المطلوب وقت الصفقة · مش مسجّل', 'ريل شقة وسط البلد (عينة)']) {
@@ -334,6 +337,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.keyboard.type(sighting.name);
           await page.keyboard.press('Enter');
           await expectText(page, sighting.name, `side panel of ${sighting.name}`);
+          if (sighting === probe.sightings[0]) await choose(page, 'source', 'جروب فيسبوك');
           await clickField(page, 'price');
           await page.getByPlaceholder('Currency').waitFor();
           await page.keyboard.type(sighting.price);
@@ -367,6 +371,11 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectText(page, probe.property, 'the listing page shows its property after a reload');
         const status = await recordFieldText(page, 'status');
         if (!status.includes('متاح')) throw new Error(`a new listing should be متاح, shows "${status}"`);
+        await page.getByTestId('price-toggle').press('Enter');
+        const history = page.getByTestId('price-history');
+        const unlinked = history.locator(':scope > div').filter({ hasText: probe.sightings[0].name });
+        await unlinked.getByText('مفيش بوست أصلي مربوط بالسعر', { exact: true }).waitFor();
+        await page.getByTestId('price-toggle').press('Enter');
         await shot(page, 'create-listing');
       },
     },

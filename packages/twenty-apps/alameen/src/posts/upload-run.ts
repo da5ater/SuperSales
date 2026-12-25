@@ -17,7 +17,7 @@ import { buildViviaContext, viviaInput, viviaQuery } from 'src/vivia/context';
 
 type StagedFile = { fileId: string; label: string; extension?: string | null; url?: string | null };
 
-const MEDIA_FIELDS = 'id kind createdAt widthPx heightPx durationSeconds';
+const MEDIA_FIELDS = 'id kind createdAt widthPx heightPx durationSeconds file { fileId }';
 
 // A media made from one uploaded file is named by that file, so a rerun after a crash never makes it twice.
 export const uploadedMediaId = (listingId: string, fileId: string) => uid(`media.upload.${listingId}.${fileId}`);
@@ -36,7 +36,9 @@ const inspect = async (stream: ReadableStream<Uint8Array>, isVideo: boolean) => 
   return { checksum: hash.digest('hex'), size, probe: probe?.result() ?? null };
 };
 
-export type FileOutcome = { fileId: string; outcome: 'created' | 'existed' | 'duplicate' | 'failed'; mediaId?: string; error?: string };
+export type FileOutcome =
+  | { fileId: string; outcome: 'created' | 'existed' | 'duplicate'; mediaId: string }
+  | { fileId: string; outcome: 'failed'; error: string };
 
 const ingestFile = async (api: Api, listingId: string, file: StagedFile): Promise<FileOutcome> => {
   const mediaId = uploadedMediaId(listingId, file.fileId);
@@ -83,17 +85,16 @@ const keywordFor = async (api: Api, postId: string, taken: ReadonlySet<string>) 
   return `عرض ${postId.slice(0, 8)}`;
 };
 
-// Gathers the listing's edited photos and videos that are in no post into drafts.
-export const buildDrafts = async (api: Api, listingId: string) => {
-  const id = JSON.stringify(listingId);
-  const unassigned = await api.readAll<NewMedia>(
-    'medias',
-    MEDIA_FIELDS,
-    `{ listingId: { eq: ${id} }, postId: { is: NULL }, stage: { eq: EDITED }, kind: { in: [PHOTO, VIDEO] }, checksum: { is: NOT_NULL } }`,
-  );
+const buildDrafts = async (api: Api, listingId: string, outcomes: readonly FileOutcome[]) => {
+  const mediaIds = outcomes.flatMap((file) => file.outcome === 'created' || file.outcome === 'existed' ? [file.mediaId] : []);
+  const listingFilter = `listingId: { eq: ${JSON.stringify(listingId)} }`;
+  const eligible = `${listingFilter} postId: { is: NULL } stage: { eq: EDITED } visibility: { eq: INTERNAL } kind: { in: [PHOTO, VIDEO] } checksum: { is: NOT_NULL }`;
+  const uploaded = await api.readWhereIn<NewMedia & { file: { fileId: string }[] | null }>('medias', MEDIA_FIELDS, 'id', mediaIds, eligible);
+  const unassigned = uploaded.filter((media) => media.file?.[0]?.fileId);
   if (!unassigned.length) return { created: 0, extended: 0 };
 
-  const drafts = await api.readAll<{ id: string; postType: string }>('posts', 'id postType', `{ listingId: { eq: ${id} }, status: { eq: DRAFT } }`);
+  const pageDraft = `${listingFilter} status: { eq: DRAFT } channel: { eq: FB_PAGE }`;
+  const drafts = await api.readAll<{ id: string; postType: string }>('posts', 'id postType', `{ ${pageDraft} }`);
   const inDrafts = await api.readWhereIn<{ id: string; postId: string }>('medias', 'id postId', 'postId', drafts.map((d) => d.id));
   const open: OpenDraft[] = drafts.map((d) => ({ ...d, mediaIds: inDrafts.filter((m) => m.postId === d.id).map((m) => m.id) }));
   const plan = planDrafts(unassigned, open);
@@ -118,21 +119,23 @@ export const buildDrafts = async (api: Api, listingId: string) => {
       ctaKeyword: keyword,
     });
   }
-  await createOnce(api, 'Post', 'Posts', rows);
-  // A draft published meanwhile takes no new files: they stay in no post and the next upload drafts them.
-  const extended = [];
+  const created = await createOnce(api, 'Post', 'Posts', rows);
+  const conflict = 'المسودة أو الملفات اتغيرت أثناء الرفع. جرّب تاني.';
+  if (created !== rows.length) {
+    const targets = await api.readWhereIn<{ id: string }>('posts', 'id', 'id', rows.map((row) => row.id), pageDraft);
+    if (targets.length !== rows.length) throw new Error(conflict);
+  }
   for (const draft of plan.extend) {
-    if (await api.updateByValue('Post', 'Posts', [{ id: draft.postId, value: draft.postType }], (postType) => ({ postType }), ', status: { eq: DRAFT }')) {
-      extended.push(draft);
-    }
+    const updated = await api.updateByValue('Post', 'Posts', [{ id: draft.postId, value: draft.postType }], (postType) => ({ postType }), pageDraft);
+    if (updated !== 1) throw new Error(conflict);
   }
   const assignments = [
-    ...plan.create.flatMap((draft) => draft.mediaIds.map((mediaId) => ({ id: mediaId, value: draftPostId(draft.firstMediaId) }))),
-    ...extended.flatMap((draft) => draft.mediaIds.map((mediaId) => ({ id: mediaId, value: draft.postId }))),
+    ...plan.create.flatMap((draft) => draft.mediaIds.map((id) => ({ id, value: draftPostId(draft.firstMediaId) }))),
+    ...plan.extend.flatMap((draft) => draft.mediaIds.map((id) => ({ id, value: draft.postId }))),
   ];
-  // Only media still in no post: a rerun or a hand edit in between keeps what is there.
-  await api.updateByValue('Media', 'Medias', assignments, (postId) => ({ postId }), ', postId: { is: NULL }');
-  return { created: plan.create.length, extended: extended.length };
+  const assigned = await api.updateByValue('Media', 'Medias', assignments, (postId) => ({ postId }), eligible);
+  if (assigned !== assignments.length) throw new Error(conflict);
+  return { created, extended: plan.extend.length };
 };
 
 // Stops between files once someone pressed أوقف, and then writes nothing more: rewriting the field would be a
@@ -164,8 +167,8 @@ export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RU
     }
   }
 
+  const drafts = await buildDrafts(api, listingId, outcomes);
   if (stopped) {
-    const drafts = outcomes.some((o) => o.outcome !== 'failed') ? await buildDrafts(api, listingId) : { created: 0, extended: 0 };
     const summary = { listingId, files: outcomes, drafts, stopped: true, ms: Date.now() - started };
     console.log(JSON.stringify(summary));
     return summary;
@@ -183,7 +186,6 @@ export const handleUpload = async (api: Api, listingId: string, run: Run = NO_RU
     });
   }
 
-  const drafts = outcomes.some((o) => o.outcome !== 'failed') ? await buildDrafts(api, listingId) : { created: 0, extended: 0 };
   const summary = { listingId, files: outcomes, drafts, ms: Date.now() - started };
   console.log(JSON.stringify(summary));
   return summary;

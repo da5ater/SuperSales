@@ -5,8 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import panel, { beginPanelRequest, ContextView } from 'src/front-components/buyer-context.front-component';
-import { LISTING_QUESTION, PERSON_B60, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
+import { CallPanel } from 'src/front-components/call-panel';
+import { GROUP_POST, LISTING, LISTING_QUESTION, PERSON_B60, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
+import { STANDARD } from 'src/make-it-ours/state';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
 
 const buyer = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -59,7 +61,7 @@ vi.mock('src/jobs/api', async (original) => ({
     },
     readWhereIn: async (plural: string, fields: string, field: string, ids: string[]) => {
       data.reads.push(`${plural} ${fields} ${field} ${ids.join(',')}`);
-      return data.rows[plural].filter((r) => ids.includes((r as { id: string }).id));
+      return data.rows[plural].filter((r) => ids.includes((r as Record<string, string>)[field]));
     },
   }),
 }));
@@ -91,7 +93,7 @@ describe('customer tab', () => {
     const match = { wishId: 'flat', status: 'NEW' };
     const listing = { id: 'office', name: 'شقة المكتب', updatedAt: now, property, dealType: 'SALE', askingPrice: egpMoney(1800000), ownerId: null, status: 'AVAILABLE' };
     data.rows = {
-      listingQuestions: [], viewings: [],
+      listingQuestions: [], viewings: [], groupPosts: [],
       people: [{ name, sellFirstLeadId: null, buyerStage: 'QUALIFIED', sellerStage: 'STARTED', moneyReadiness: 'MUST_SELL_FIRST' }],
       calls: [{ calledAt: now, channel: 'PHONE', outcome: 'CALL_BACK' }],
       wishes: [wish, { ...wish, id: 'shop', propertyTypes: ['SHOP'] }],
@@ -125,7 +127,7 @@ describe('customer tab', () => {
 
   it('keeps the actual call summary, open question and upcoming site visit separate', async () => {
     Object.assign(data.rows.calls[0]!, { name: 'طلب تفاصيل المقدم' });
-    const question = { id: 'q', askedById: buyer, question: 'فيه أسانسير؟', listing: { name: 'شقة المكتب' }, askedAt: new Date().toISOString() };
+    const question = { id: 'q', askedById: buyer, question: 'فيه أسانسير؟', listing: { id: 'office', name: 'شقة المكتب' }, askedAt: new Date().toISOString() };
     data.rows.listingQuestions = [question, { ...question, question: 'answered', answer: 'yes' }, { ...question, question: 'private', listing: null }];
     data.rows.viewings = [{ id: 'booking', buyerId: buyer, status: 'BOOKED', startsAt: new Date(Date.now() + 86400000).toISOString() }];
     const { html, callsReason } = await view();
@@ -142,7 +144,8 @@ describe('customer tab', () => {
   });
 
   it('projects only unresolved words from this person, even when the shared topic has an answer', async () => {
-    const listing = { id: 'flat', name: 'شقة', propertyId: 'home' };
+    const listing = { id: 'flat', name: 'شقة' };
+    data.rows.listings.push({ ...listing, propertyId: 'home' });
     const visit = { id: 'visit', buyerId: buyer, propertyId: 'home', listingId: 'flat', status: 'DONE' };
     const waiters = [
       { person: buyer, words: ['سؤالي'], ownerName: 'private', token: 'secret' },
@@ -154,7 +157,8 @@ describe('customer tab', () => {
     data.rows.listingQuestions = [row, { ...row, listing: null }, { ...row, reviewState: 'bad json' }];
     data.rows.viewings = [visit];
     const result = await view();
-    expect(result.openQuestions).toEqual([{ id: 'topic', listingName: 'شقة', question: 'سؤالي · من المعاينة', askedAt: null }]);
+    expect(result.openQuestions).toMatchObject([{ id: 'topic', listingId: 'flat', listingName: 'شقة', question: 'سؤالي · من المعاينة',
+      askedAt: null, propertyId: 'home', visits: [{ id: 'visit', status: 'DONE' }] }]);
     expect(JSON.stringify(result)).not.toMatch(/private|secret|resolved|unrelated|another buyer|shared answer|reviewState/);
     expect(result.viewing).toBeNull();
     for (const changed of [{ status: 'CANCELLED' }, { listingId: 'different' }, { buyerId: 'different' }, { propertyId: 'other' }]) {
@@ -168,6 +172,84 @@ describe('customer tab', () => {
     data.reads = [];
     expect((await view()).openQuestions).toEqual([]);
     expect(data.reads.join(' ')).not.toContain('reviewState');
+  });
+
+  const handoff = () => {
+    const person = (firstName: string) => ({ name: { firstName, lastName: '' } });
+    const listing = { id: 'office', name: 'عرض 12' };
+    data.rows.listings[0] = { ...data.rows.listings[0]!, ...listing, propertyId: 'home', property: { ...property, name: 'شقة الدور الخامس' },
+      owner: person('المالك حسام'), sourcedBy: person('المصدر هاني') };
+    data.rows.listingQuestions = [{ id: 'q', askedById: buyer, question: 'فيه تقسيط؟', listing }];
+    const sighting = { id: 'group', propertyId: 'home', source: 'FACEBOOK_GROUP', poster: person('الناشر نادر'), createdBy: { name: 'المسجّل محمد' },
+      seenAt: '2026-02-03T14:00:00Z', recordedAt: '2026-02-04T17:00:00Z', postUrl: { primaryLinkUrl: 'https://example.com/post' } };
+    data.rows.sightings = [sighting, { ...sighting, id: 'wrong-source', source: 'OTHER_OFFICE' }, { ...sighting, id: 'wrong-home', propertyId: 'land' }, ...data.rows.sightings];
+    data.rows.groupPosts = [{ id: 'original', sightingId: 'group', postedAt: '2026-02-02T12:00:00Z', authorLink: { primaryLinkUrl: 'https://example.com/author' } },
+      { id: 'other-post', sightingId: 'wrong-home' }];
+    const visit = { id: 'joint', listingId: 'office', propertyId: 'home', buyerId: buyer, status: 'BOOKED', startsAt: '2031-02-06T12:00:00Z' };
+    data.rows.viewings = [visit, { ...visit, id: 'other-buyer', buyerId: 'other' }, { ...visit, id: 'other-listing', listingId: 'other' },
+      { ...visit, id: 'other-property', propertyId: 'land' }];
+    return { visit, sighting };
+  };
+
+  it('shows the same question and verified source links during a call, independently of matches or proposals', async () => {
+    const { visit } = handoff();
+    data.rows.matches = [];
+    const { html, ...context } = await view();
+    const callHtml = renderToStaticMarkup(createElement(CallPanel, { initial: context, recordId: buyer, onClose: vi.fn(), compare: () => null }));
+    for (const panel of [html, callHtml]) {
+      for (const path of ['/objects/companies', '/object/listing/office', '/object/property/home', '/object/viewing/joint', '/object/sighting/group',
+        '/object/groupPost/original', 'https://example.com/post', 'https://example.com/author']) {
+        expect(panel).toContain(`href="${path}" target="_blank" rel="noopener noreferrer"`);
+      }
+      for (const label of ['فيه تقسيط؟', 'شقة الدور الخامس', 'المصدر هاني', 'المالك حسام', 'الناشر نادر', 'المسجّل محمد', 'الحضور مش مسجّل']) expect(panel).toContain(label);
+      expect(panel).not.toMatch(/other-buyer|other-property|other-listing|wrong-source|wrong-home|other-post|الحالة المسجّلة · اتعملت/);
+    }
+    expect(context.openQuestions[0].sightings).toMatchObject([{ seenAt: '2026-02-03T14:00:00Z', recordedAt: '2026-02-04T17:00:00Z',
+      posts: [{ id: 'original', postedAt: '2026-02-02T12:00:00Z' }] }]);
+    visit.status = 'DONE';
+    expect((await view()).html).toContain('الحالة المسجّلة · اتعملت');
+    expect(data.gql).not.toHaveBeenCalled();
+  });
+
+  it('reads question listings together and retains the property link when the property name is unavailable', async () => {
+    handoff();
+    data.rows.listingQuestions.push({ id: 'second', askedById: buyer, question: 'فيه غاز؟', listing: { id: 'other' } });
+    data.rows.listings.push({ id: 'other', propertyId: 'second-home' });
+    const { openQuestions } = await view();
+    expect(openQuestions[1]).toMatchObject({ listingId: 'other', propertyId: 'second-home', propertyName: null, sightings: [], visits: [] });
+    expect(data.reads.filter((r) => r.startsWith('listings ') && r.includes('sourcedBy'))).toEqual([expect.stringContaining('id office,other')]);
+    data.hidden.add(LISTING.field.property);
+    const hidden = await view();
+    expect(hidden.openQuestions[0]).toMatchObject({ propertyId: null, propertyName: null, sightings: [], visits: [] });
+  });
+
+  it('keeps unknown authors, absent records and hidden fields distinct from who entered the observation', async () => {
+    const { sighting } = handoff();
+    sighting.postUrl.primaryLinkUrl = 'javascript:unsafe';
+    sighting.poster.name.firstName = '';
+    const { html } = await view();
+    expect(html).toContain('اللي نزّل البوست · <bdi>مش معروف</bdi>');
+    expect(html).toContain('المسجّل محمد');
+    expect(html).not.toContain('javascript:');
+    for (const field of [LISTING.field.owner, LISTING.field.sourcedBy, SIGHTING.field.poster, SIGHTING.field.createdBy,
+      SIGHTING.field.recordedAt, GROUP_POST.field.authorLink]) data.hidden.add(field);
+    data.reads = [];
+    const partial = await view();
+    expect(partial.html).toContain('/object/sighting/group');
+    expect(JSON.stringify(partial)).not.toMatch(/المالك حسام|المصدر هاني|المسجّل محمد|example.com\/author|2026-02-04/);
+    expect(partial.requests[0].matches.map((match) => match.id)).toEqual(['a', 'b', 'c']);
+    expect(data.reads.filter((r) => /^(listingQuestions|listings|sightings|groupPosts) /.test(r)).join(' ')).not.toMatch(/owner \{|sourcedBy|poster \{|createdBy|recordedAt|authorLink/);
+    data.hidden.add(GROUP_POST.object);
+    expect((await view()).html).toContain('البوست الأصلي · مش معروف · اتنشر · مش معروف');
+    data.hidden.add(SIGHTING.object);
+    data.reads = [];
+    data.hidden.add(STANDARD.company.object);
+    const restricted = await view();
+    expect(restricted.html).not.toContain('/objects/companies');
+    expect(restricted.html).toContain('البوست الأصلي · مش معروف');
+    expect(restricted.html).toContain('/object/listing/office');
+    expect(JSON.stringify(restricted)).not.toMatch(/object\/sighting|object\/groupPost/);
+    expect(data.reads.join(' ')).not.toMatch(/sightings|groupPosts/);
   });
 
   it('keeps older, undated and completed visits off the upcoming calendar', async () => {
