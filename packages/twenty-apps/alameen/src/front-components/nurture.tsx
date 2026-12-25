@@ -60,9 +60,9 @@ const Row = ({ item, english, canAct, refresh, onCall }: RowProps) => {
     <div style={actions}>
       {source.kind === 'person' ? t('No confirmed contact. Count from the date added.', 'مفيش تواصل مؤكد، بنحسب من يوم الإضافة.') : t('Last contact', 'آخر تواصل')}
       <button type="button" data-testid="nurture-source" style={button} onClick={() => void open(source.kind, source.id)}>{label} · {date(source.at)}</button>
-      {t(`${elapsed} days ago`, `من ${elapsed} يوم`)}
+      {t(elapsed === 1 ? '1 day ago' : `${elapsed} days ago`, `من ${elapsed} يوم`)}
     </div>
-    <div data-testid="nurture-date">{t(`Follow up after ${days} days`, `نتابع بعد ${days} يوم`)} · <strong>{date(item.dueAt)}</strong></div>
+    <div data-testid="nurture-date">{t(days === 1 ? 'Follow up after 1 day' : `Follow up after ${days} days`, `نتابع بعد ${days} يوم`)} · <strong>{date(item.dueAt)}</strong></div>
     <div style={actions}>
       {onCall && <button type="button" style={button} data-testid="nurture-call" onClick={() => onCall(item.id)}>{t('Open call file', 'ملف المكالمة')}</button>}
       {due && !until && canAct && <>
