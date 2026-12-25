@@ -1,0 +1,8 @@
+2026-12-25T11:32:36Z	ap04-flat-handoff	intake	start		cloud	codex		
+2026-12-25T11:32:36Z	ap04-flat-handoff	handoff	skip		cloud	codex		declined
+2026-12-25T11:33:43Z	ap04-flat-handoff	intake	end		cloud	codex		
+2026-12-25T11:33:43Z	ap04-flat-handoff	design	start		cloud	codex		
+2026-12-25T11:34:15Z	ap04-flat-handoff	decision	point		cloud	codex		How to connect the records?|Context links and explicit upload selection|0
+2026-12-25T11:34:15Z	ap04-flat-handoff	design	end		cloud	codex		
+2026-12-25T11:34:15Z	ap04-flat-handoff	build	start		cloud	codex		
+2026-12-25T11:35:30Z	ap04-flat-handoff	incident	point		cloud	codex		Server build retried after generator hang and missing Yarn launcher
