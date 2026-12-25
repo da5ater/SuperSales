@@ -458,7 +458,7 @@ if (created || TEST_LOGINS) {
   if (created) said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
   const jobs = created ? ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture'] : [];
-  if (TEST_LOGINS) jobs.push('listing-readiness');
+  if (TEST_LOGINS) jobs.push('listing-readiness', 'office-nightly');
   for (const name of jobs) {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
