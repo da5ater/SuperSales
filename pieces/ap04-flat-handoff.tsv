@@ -10,3 +10,4 @@
 2026-12-25T11:42:37Z	ap04-flat-handoff	review	start	c86c56621c	cloud	codex		
 2026-12-25T11:42:39Z	ap04-flat-handoff	verify	start	c86c56621c	cloud	codex		
 2026-12-25T11:44:02Z	ap04-flat-handoff	review	end	c86c56621c	cloud	codex		hold: retain staged files on draft conflict and show missing originals
+2026-12-25T11:44:06Z	ap04-flat-handoff	verify	end	c86c56621c	cloud	codex		superseded before live run
