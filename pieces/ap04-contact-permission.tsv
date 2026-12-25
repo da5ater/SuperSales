@@ -23,3 +23,4 @@
 2026-12-25T12:04:30Z	ap04-contact-permission	verify	end	installed2	cloud	codex		pass head=65c7447c9bd1ea58254783c8dbeb6ee258f6c1f2 scoped 98 steps, 17 cleanup checks
 2026-12-25T12:04:33Z	ap04-contact-permission	ci	skip		cloud	codex		draft checks skipped, lead pending
 2026-12-25T12:08:06Z	ap04-contact-permission	ready	point		laptop	codex		pr=348 head=65c7447c9bd1ea58254783c8dbeb6ee258f6c1f2
+2026-12-25T16:41:04Z	ap04-contact-permission	merge	point		laptop	codex		pr=355 head=99d316aff022e8e179420527654ad4d005a752d2
