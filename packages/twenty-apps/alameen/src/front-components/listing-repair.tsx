@@ -10,8 +10,8 @@ import { readSerializedValue } from 'src/front-components/serialized-value';
 import { type Checklist, type Fact, type GapOption, parseFact, progressText, type RepairResult } from 'src/vivia/checklist';
 import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
 
-const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
-const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
+const row = { display: 'flex', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
+const button = { maxWidth: '100%', whiteSpace: 'normal' as const, overflowWrap: 'anywhere' as const, cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
 const labels = {
   propertyType: ['نوع العقار', 'Property type'], floor: ['الدور', 'Floor'], rooms: ['عدد الأوض', 'Rooms'],
   frontage: ['عرض الواجهة', 'Frontage'], permittedUse: ['النشاط المسموح', 'Permitted use'],
@@ -211,7 +211,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   };
 
   return (
-    <div dir="rtl" data-testid={`listing-repair-${listingId}`} style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
+    <div dir="rtl" data-testid={`listing-repair-${listingId}`} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
       <div style={row}>
         <strong>تقدم فيفيا</strong>
         {data && <bdi dir="ltr">{progressText(data.viviaProgress, missing, data.viviaReady, property?.propertyType)}</bdi>}
@@ -234,7 +234,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         </div>
       )}
       {property && (
-        <div dir={english ? 'ltr' : 'rtl'} style={row}>
+        <div style={{ ...row, direction: english ? 'ltr' : 'rtl' }}>
           <strong>{english ? 'Property details' : 'تفاصيل العقار'}</strong>
           <button type="button" style={button} data-testid="repair-progressive" aria-pressed={progressive}
             disabled={busy || editingValue} onClick={() => setProgressive(!progressive)}>
@@ -258,12 +258,12 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           if (!busy && !recovery && next !== undefined) setDraft({ field, text: next });
         };
         return (
-          <div key={field} dir={english ? 'ltr' : 'rtl'} style={row}>
+          <div key={field} style={{ ...row, direction: english ? 'ltr' : 'rtl' }}>
             <label style={row} data-testid={editing && (text !== String(property[field] ?? '') || recovery || busy) ? 'repair-draft' : undefined}>
               {property[field] == null ? (english ? '○ Missing ' : '○ ناقص ') : '✓ '}{labels[field][english ? 1 : 0]}
               {field === 'propertyType' ? (
                 <select data-testid="repair-propertyType" value={text} disabled={disabled || busy || !!recovery}
-                  style={{ color: '#1f2937', background: '#fff', padding: 5, font: 'inherit', maxWidth: '100%' }}
+                  style={{ direction: 'inherit', color: '#1f2937', background: '#fff', padding: 5, font: 'inherit', maxWidth: '100%', minWidth: 0 }}
                   onChange={change} onKeyDown={(event) => { if (event.key === 'Escape' && !busy) cancel('button'); }}>
                   {!identified && <option value="" disabled>{english ? 'Choose a property type' : 'اختار نوع العقار'}</option>}
                   {PROPERTY_TYPES.map(([key, label]) => <option key={key} value={key}>{english ? typeNames[key] : label}</option>)}
@@ -271,7 +271,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
               ) : <input
                 dir={numeric ? 'ltr' : 'auto'} inputMode={numeric ? 'numeric' : 'text'} data-testid={`repair-${field}`} value={text}
                 data-escape-value={String(property[field] ?? '')} data-reset-key={String(resetKey)}
-                style={{ background: '#fff', color: '#1f2937', width: numeric ? 75 : 180, maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
+                style={{ direction: numeric ? 'ltr' : 'inherit', unicodeBidi: 'plaintext', minWidth: 0, background: '#fff', color: '#1f2937', width: numeric ? 75 : 180, maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
                 readOnly={busy || !!recovery} disabled={disabled}
                 onClick={change}
                 onInput={change} onChange={change}

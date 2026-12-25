@@ -4,10 +4,10 @@ import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { type QuestionBoard, type QuestionCommand, type QuestionResult } from 'src/vivia/type-questions';
 
-const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 } as const;
+const row = { display: 'flex', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere', alignItems: 'center', flexWrap: 'wrap', gap: 6 } as const;
 const stack = { display: 'grid', gap: 6, minWidth: 0, overflowWrap: 'anywhere' } as const;
-const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
-const input = { maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' } as const;
+const button = { maxWidth: '100%', whiteSpace: 'normal' as const, overflowWrap: 'anywhere' as const, cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
+const input = { unicodeBidi: 'plaintext', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' } as const;
 const empty = { detail: '', reference: '', note: '' };
 
 export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: { listingId: string; propertyId: string; propertyType: string; english: boolean }) => {
@@ -56,7 +56,7 @@ export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: 
     reference: t('مرجع المصدر الأصلي', 'Original reference'),
     note: t('نص الاعتراض أو ملخص المكالمة', 'Objection or call summary'),
   };
-  return <div dir={english ? 'ltr' : 'rtl'} style={stack}>
+  return <div style={{ ...stack, direction: english ? 'ltr' : 'rtl' }}>
     <div style={row}>
       {board && <button type="button" style={button} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? t('اقفل الاعتراضات', 'Close objections') : t('راجع الاعتراضات المتكررة', 'Review repeated objections')}
@@ -95,7 +95,7 @@ export const TypeQuestions = ({ listingId, propertyId, propertyType, english }: 
           <strong><bdi>{q.detail}</bdi> · {q.examples.length}</strong>
           {q.examples.map((example, index) => <div key={index}>
             {example.channel === 'facebook' ? t('فيسبوك', 'Facebook') : t('مكالمة', 'Call')} · <bdi>{example.reference}</bdi> · {date(example.at)}
-            <div dir="auto">{example.note}</div>
+            <div style={{ unicodeBidi: 'plaintext' }}>{example.note}</div>
           </div>)}
           {q.state === 'collecting' && <div style={row}>
             <button type="button" style={button} disabled={busy} onClick={() => setExample({ ...example, detail: q.detail })}>

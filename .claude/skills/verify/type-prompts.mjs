@@ -49,6 +49,9 @@ export const typePromptSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.reload();
           await page.getByRole('tab', { name: 'فيفيا' }).or(page.getByText('فيفيا', { exact: true })).filter({ visible: true }).first().click();
           await button('Review repeated objections').waitFor();
+          for (const control of [field('progressive'), field('propertyType'), button('Review repeated objections')]) {
+            assert.equal(await control.evaluate((element) => getComputedStyle(element).direction), 'ltr');
+          }
         };
         const fields = async (...expected) => {
           const displayed = await panel.locator('input[data-testid^="repair-"]').evaluateAll((inputs) => inputs.map((input) => input.dataset.testid));
