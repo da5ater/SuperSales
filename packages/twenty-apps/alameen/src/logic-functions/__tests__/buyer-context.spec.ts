@@ -144,7 +144,8 @@ describe('customer tab', () => {
   });
 
   it('projects only unresolved words from this person, even when the shared topic has an answer', async () => {
-    const listing = { id: 'flat', name: 'شقة', property: { id: 'home' } };
+    const listing = { id: 'flat', name: 'شقة' };
+    data.rows.listings.push({ ...listing, propertyId: 'home' });
     const visit = { id: 'visit', buyerId: buyer, propertyId: 'home', listingId: 'flat', status: 'DONE' };
     const waiters = [
       { person: buyer, words: ['سؤالي'], ownerName: 'private', token: 'secret' },
@@ -175,11 +176,13 @@ describe('customer tab', () => {
 
   const handoff = () => {
     const person = (firstName: string) => ({ name: { firstName, lastName: '' } });
-    const listing = { id: 'office', name: 'عرض 12', property: { id: 'home', name: 'شقة الدور الخامس' }, owner: person('المالك حسام'), sourcedBy: person('المصدر هاني') };
+    const listing = { id: 'office', name: 'عرض 12' };
+    data.rows.listings[0] = { ...data.rows.listings[0]!, ...listing, propertyId: 'home', property: { ...property, name: 'شقة الدور الخامس' },
+      owner: person('المالك حسام'), sourcedBy: person('المصدر هاني') };
     data.rows.listingQuestions = [{ id: 'q', askedById: buyer, question: 'فيه تقسيط؟', listing }];
     const sighting = { id: 'group', propertyId: 'home', source: 'FACEBOOK_GROUP', poster: person('الناشر نادر'), createdBy: { name: 'المسجّل محمد' },
       seenAt: '2026-02-03T14:00:00Z', recordedAt: '2026-02-04T17:00:00Z', postUrl: { primaryLinkUrl: 'https://example.com/post' } };
-    data.rows.sightings = [sighting, { ...sighting, id: 'wrong-source', source: 'OTHER_OFFICE' }, { ...sighting, id: 'wrong-home', propertyId: 'land' }];
+    data.rows.sightings = [sighting, { ...sighting, id: 'wrong-source', source: 'OTHER_OFFICE' }, { ...sighting, id: 'wrong-home', propertyId: 'land' }, ...data.rows.sightings];
     data.rows.groupPosts = [{ id: 'original', sightingId: 'group', postedAt: '2026-02-02T12:00:00Z', authorLink: { primaryLinkUrl: 'https://example.com/author' } },
       { id: 'other-post', sightingId: 'wrong-home' }];
     const visit = { id: 'joint', listingId: 'office', propertyId: 'home', buyerId: buyer, status: 'BOOKED', startsAt: '2031-02-06T12:00:00Z' };
@@ -208,6 +211,18 @@ describe('customer tab', () => {
     expect(data.gql).not.toHaveBeenCalled();
   });
 
+  it('reads question listings together and retains the property link when the property name is unavailable', async () => {
+    handoff();
+    data.rows.listingQuestions.push({ id: 'second', askedById: buyer, question: 'فيه غاز؟', listing: { id: 'other' } });
+    data.rows.listings.push({ id: 'other', propertyId: 'second-home' });
+    const { openQuestions } = await view();
+    expect(openQuestions[1]).toMatchObject({ listingId: 'other', propertyId: 'second-home', propertyName: null, sightings: [], visits: [] });
+    expect(data.reads.filter((r) => r.startsWith('listings ') && r.includes('sourcedBy'))).toEqual([expect.stringContaining('id office,other')]);
+    data.hidden.add(LISTING.field.property);
+    const hidden = await view();
+    expect(hidden.openQuestions[0]).toMatchObject({ propertyId: null, propertyName: null, sightings: [], visits: [] });
+  });
+
   it('keeps unknown authors, absent records and hidden fields distinct from who entered the observation', async () => {
     const { sighting } = handoff();
     sighting.postUrl.primaryLinkUrl = 'javascript:unsafe';
@@ -222,7 +237,8 @@ describe('customer tab', () => {
     const partial = await view();
     expect(partial.html).toContain('/object/sighting/group');
     expect(JSON.stringify(partial)).not.toMatch(/المالك حسام|المصدر هاني|المسجّل محمد|example.com\/author|2026-02-04/);
-    expect(data.reads.filter((r) => /^(listingQuestions|sightings|groupPosts) /.test(r)).join(' ')).not.toMatch(/owner|sourcedBy|poster|createdBy|recordedAt|authorLink/);
+    expect(partial.requests[0].matches.map((match) => match.id)).toEqual(['a', 'b', 'c']);
+    expect(data.reads.filter((r) => /^(listingQuestions|listings|sightings|groupPosts) /.test(r)).join(' ')).not.toMatch(/owner \{|sourcedBy|poster \{|createdBy|recordedAt|authorLink/);
     data.hidden.add(GROUP_POST.object);
     expect((await view()).html).toContain('البوست الأصلي · مش معروف · اتنشر · مش معروف');
     data.hidden.add(SIGHTING.object);

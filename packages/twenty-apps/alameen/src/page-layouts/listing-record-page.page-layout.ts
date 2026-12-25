@@ -28,7 +28,12 @@ const listingPage = (page: ReturnType<typeof recordPage>) => {
   const detailIds = ['timeline', 'tasks', 'notes', 'files'].map((name) => uid(`${KEY}.tab.${name}`));
   const details = page.tabs.filter((tab) => detailIds.includes(tab.universalIdentifier));
   page.tabs = page.tabs.filter((tab) => !detailIds.includes(tab.universalIdentifier));
-  const allDetails = listTab(KEY, 'timeline', 'كل التفاصيل', 'IconListDetails', 200, details.flatMap((tab) => tab.widgets));
+  const detailWidgets = details.flatMap((tab) => tab.widgets).map((widget) =>
+    widget.type === 'TIMELINE'
+      ? widget
+      : { ...widget, universalIdentifier: uid(`${KEY}.widget.details.${widget.type.toLowerCase()}`) },
+  );
+  const allDetails = listTab(KEY, 'timeline', 'كل التفاصيل', 'IconListDetails', 200, detailWidgets);
   page.tabs.push(allDetails);
 
   const home = page.tabs[0];

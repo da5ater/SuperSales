@@ -76,6 +76,7 @@ type Role = {
 type Tab = {
   title: string;
   widgets?: {
+    universalIdentifier: string;
     title: string;
     type: string;
     gridPosition?: { row: number };
@@ -225,6 +226,12 @@ describe('alameen manifest', () => {
       ['NOTES', 2],
       ['FILES', 3],
     ]);
+    expect(details?.widgets?.[0].universalIdentifier).toBe(uid('pageLayout.listing.widget.timeline'));
+    for (const name of ['tasks', 'notes', 'files']) {
+      const widget = details?.widgets?.find((item) => item.type === name.toUpperCase());
+      expect(widget?.universalIdentifier).toBe(uid(`pageLayout.listing.widget.details.${name}`));
+      expect(widget?.universalIdentifier).not.toBe(uid(`pageLayout.listing.widget.${name}`));
+    }
   });
 
   // A record page's fields widgets show only the visible fields of the views they name (every field when one
