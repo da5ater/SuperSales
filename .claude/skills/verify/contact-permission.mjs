@@ -105,8 +105,12 @@ export const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
       const panel = dad.getByTestId('contact-permission');
       assert.equal(await panel.evaluate(el => getComputedStyle(el).direction), 'rtl');
       await dad.setViewportSize({ width: 390, height: 844 });
+      await dad.locator('.tabler-icon-layout-sidebar-left-collapse').filter({ visible: true }).first().click();
+      await dad.waitForFunction(() => document.querySelector('[data-testid="contact-permission"]')?.clientWidth >= 300);
+      await preview(dad, 'excluded');
       await panel.scrollIntoViewIfNeeded();
-      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      assert.ok(await panel.evaluate(el => el.clientWidth >= 300 && el.scrollWidth <= el.clientWidth + 1));
+      assert.equal(await panel.evaluate(el => getComputedStyle(el).direction), 'rtl');
       await shot(dad, 'permission-withdrawn-ar');
       await open(page);
       await preview(page, 'excluded');
