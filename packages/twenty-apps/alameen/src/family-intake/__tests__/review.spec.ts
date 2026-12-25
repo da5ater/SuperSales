@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+
+import { type FamilyResult } from 'src/family-intake/contract';
+import { type Api } from 'src/family-intake/inbox';
+import { familyIntake } from 'src/family-intake/review';
+import { MEDIA } from 'src/ids';
+import { NO_ACCESS } from 'src/roles/viewer';
+
+const viewer = { canRead: () => true, canUpdate: () => true, canReadField: () => true, canUpdateField: () => true };
+const first = (result: FamilyResult) => {
+  if (!result.ok) throw new Error(result.reason);
+  expect(result.items).toHaveLength(1);
+  return result.items[0];
+};
+const facts = { floor: 0, price: 1_600_000, sizeM2: 125 };
+const updatedAt = '2026-01-01T00:00:00.000Z';
+
+const fixture = () => {
+  const events: unknown[] = [];
+  const marks: Record<string, unknown>[] = [];
+  const listings = ['a', 'b'].map((id) => ({
+    id, name: id, updatedAt, askingPrice: null,
+    property: { id: 'flat-' + id, propertyType: 'APARTMENT', updatedAt, floor: null, sizeM2: null },
+  }));
+  const media = ['audio', '1', '2', '3', '4', '5', '6'].map((id) => ({
+    id, updatedAt, kind: id === 'audio' ? 'VOICE_NOTE' : 'PHOTO', listingId: null, propertyId: null,
+    file: [{ fileId: id, url: 'file-' + id }], thumbnail: [{ url: 'thumb-' + id }],
+  }));
+  const message = (messageId: string, text: string, kind = 'text', listingIds = ['a'], source = 'dad') => {
+    events.unshift({
+      occurredAt: new Date(Date.parse(updatedAt) + events.length * 1000).toISOString(), subjectId: 'thread',
+      payload: { messageId, text, sender: source === 'dad' ? 'بابا' : 'وسيط', source, listingIds, kind, mediaId: kind === 'text' ? undefined : messageId },
+    });
+  };
+  const rows: Record<string, { id: unknown }[] | Record<string, unknown>[]> = {
+    listings, properties: listings.map((row) => row.property), medias: media, decisionMarks: marks,
+  };
+  const api: Api = {
+    readAll: async <T>() => [...events] as T[],
+    readWhereIn: async <T>(table: string) => rows[table] as T[],
+    createMany: async (_type, _plural, data) => marks.push(...data) && data.length,
+    updateByValue: async (_type, plural, changes, data) => {
+      for (const { id, value } of changes) {
+        const row = rows[plural.toLowerCase()].find((entry) => entry.id === id);
+        if (!row) throw new Error('missing record');
+        Object.assign(row, data(value));
+      }
+      return changes.length;
+    },
+  };
+  const read = async () => first(await familyIntake(api, viewer, { action: 'read' }));
+  return { message, read, api, media, listings, marks };
+};
+
+describe('family intake', () => {
+  it('keeps private files detached until the operator picks a candidate and confirms the corrected facts', async () => {
+    const { api, message, media, listings, read } = fixture();
+    for (const id of ['4', '3', '5', '3', '1', '6', '2']) message(id, '', 'photo', ['a', 'b']);
+    message('audio', 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه', 'voice', ['a', 'b']);
+    const item = await read();
+    expect(item.question?.text).toBe('تقصد أنهي شقة؟');
+    expect(item.proposed).toEqual({ sizeM2: 120, price: 1_500_000, floor: null });
+    expect(item.evidence.map((entry) => entry.url)).toEqual(['thumb-4', 'thumb-3', 'thumb-5', 'thumb-1', 'thumb-6', 'thumb-2', 'file-audio']);
+    const command = { action: 'confirm', id: item.id, version: item.version, listingId: '', facts } as const;
+    expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'invalid' });
+    expect(media.every((row) => row.listingId === null)).toBe(true);
+    const saved = first(await familyIntake(api, viewer, { ...command, listingId: 'b' }));
+    expect(saved.confirmed).toBe(true);
+    expect(saved.candidates).toEqual([{ listingId: 'b', name: 'b', propertyId: 'flat-b', current: facts }]);
+    expect(media.every((row) => row.listingId === 'b' && row.propertyId === 'flat-b')).toBe(true);
+    expect(listings[0].property.floor).toBeNull();
+    expect(await familyIntake(api, viewer, { ...command, listingId: 'a' })).toEqual({ ok: false, reason: 'changed' });
+  });
+
+  it('logs only an authorized test question and keeps each broker reply separate from the verified floor', async () => {
+    const { api, message, read, marks, listings } = fixture();
+    message('audio', 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه', 'voice');
+    let item = await read();
+    expect(marks).toHaveLength(0);
+    expect(item.question).toEqual({ recipient: 'بابا', text: 'الشقة في الدور الكام؟', authorized: false });
+    const act = async (action: 'authorize' | 'defer' | 'reject' | 'accept') =>
+      first(await familyIntake(api, viewer, { action, id: item.id, version: item.version }));
+    item = await act('authorize');
+    expect(item.question?.authorized).toBe(true);
+    expect(JSON.parse(String(marks[0].version))).toMatchObject({ recipient: 'بابا', text: 'الشقة في الدور الكام؟', transport: 'test', listingIds: ['a'] });
+    message('reply', 'الدور التالت');
+    message('reply', 'الدور التالت');
+    item = await read();
+    expect(item.question).toBeNull();
+    expect(item.proposed.floor).toBe(3);
+    item = first(await familyIntake(api, viewer, { action: 'confirm', listingId: 'a', id: item.id, version: item.version, facts: { ...facts, floor: 3 } }));
+    message('outside', 'الدور الخامس', 'text', ['a'], 'broker');
+    item = await read();
+    expect(item.conflict).toEqual({ floor: 5, status: 'pending' });
+    item = await act('defer');
+    expect(item.conflict?.status).toBe('deferred');
+    item = await act('reject');
+    expect(item.conflict?.status).toBe('rejected');
+    expect(listings[0].property.floor).toBe(3);
+    message('second', 'الدور السابع', 'text', ['a'], 'broker');
+    item = await read();
+    item = await act('accept');
+    expect(item.candidates[0].current.floor).toBe(7);
+    expect(item.proposed.floor).toBe(3);
+    expect(item.evidence.map((entry) => entry.messageId)).toEqual(['audio', 'reply', 'outside', 'second']);
+  });
+
+  it('denies outsiders, hidden media and stale questions after a reply', async () => {
+    const { api, message, read, marks } = fixture();
+    message('audio', 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه', 'voice');
+    const denied = { ok: false, reason: 'access' };
+    expect(await familyIntake(api, NO_ACCESS, { action: 'read' })).toEqual(denied);
+    expect(await familyIntake(api, { ...viewer, canReadField: (_, field) => field !== MEDIA.field.file }, { action: 'read' })).toEqual(denied);
+    const { id, version } = await read();
+    message('reply', 'أرضي');
+    expect((await read()).question).toBeNull();
+    expect(await familyIntake(api, viewer, { action: 'authorize', id, version })).toEqual({ ok: false, reason: 'changed' });
+    expect(marks).toHaveLength(0);
+  });
+});
