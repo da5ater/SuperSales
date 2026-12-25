@@ -83,6 +83,7 @@ const Offer = ({ item, busy, request, locale }: {
     floor: String(proposed.floor ?? ''),
   });
   const facts = { price: parseDigits(draft.price), sizeM2: parseDigits(draft.sizeM2), floor: parseDigits(draft.floor) };
+  const incomplete = busy || !Object.values(facts).every(Number.isSafeInteger);
   const photos = evidence.filter((source) => source.kind === 'photo');
   const pending = conflict && (conflict.status === 'pending' || conflict.status === 'deferred');
 
@@ -150,7 +151,7 @@ const Offer = ({ item, busy, request, locale }: {
             ))}
           </div>
           {!confirmed && <div style={row}>
-            <button type="button" data-testid="family-confirm" disabled={busy || !Object.values(facts).every(Number.isSafeInteger)} style={primary}
+            <button type="button" data-testid="family-confirm" disabled={incomplete} style={incomplete ? { ...button, background: '#f4f4f5', color: '#52525b', cursor: 'not-allowed' } : primary}
               onClick={() => request({ action: 'confirm', id, version, listingId: candidate.listingId, facts })}>{t(attachmentsOnly ? 'اربط الملفات الجديدة' : 'تأكيد العرض')}</button>
           </div>}
         </>}

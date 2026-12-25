@@ -21,7 +21,7 @@ export type Review = {
   listings: Listing[];
   media: Media[];
   brokerId?: string;
-  marks: Map<string, Mark>;
+  marks: Map<string, Mark[]>;
 };
 
 const questions = { floor: 'الشقة في الدور الكام؟', price: QUESTION.price, sizeM2: QUESTION.sizeM2 };
@@ -50,11 +50,11 @@ const propose = (evidence: Evidence[], candidates: Candidate[], baseline?: Famil
 
 export const logKey = (id: string, action: 'confirm' | 'authorize' | 'conflict') => `family.${action}.${id}`;
 
-const assemble = (id: string, events: Event[], listings: Map<string, Listing>, media: Map<string, Media>, marks: Map<string, Mark>): Review[] => {
+const assemble = (id: string, events: Event[], listings: Map<string, Listing>, media: Map<string, Media>, marks: Map<string, Mark[]>): Review[] => {
   const family = events.map(({ payload }) => payload).filter((message) => message.source === 'dad');
   const dad = family[family.length - 1];
   if (!dad?.conversationId || events.some(({ payload }) => payload.conversationId !== dad.conversationId)) return [];
-  const readMark = (action: Parameters<typeof logKey>[1]) => JSON.parse(marks.get(logKey(id, action))?.version ?? 'null');
+  const readMark = (action: 'confirm' | 'conflict') => JSON.parse(marks.get(logKey(id, action))?.[0].version ?? 'null');
   const confirmation = readMark('confirm');
   const saved = confirmation?.status === 'confirmed';
   const linked = family.flatMap((payload) => {
@@ -106,10 +106,13 @@ const assemble = (id: string, events: Event[], listings: Map<string, Listing>, m
   const status = answer?.messageId === broker?.messageId && ['deferred', 'accepted', 'rejected'].includes(answer?.status) ? answer.status : undefined;
   const conflict = broker && (status || broker.floor !== (saved ? candidates[0].current.floor : proposed.floor))
     ? { floor: broker.floor, status: status ?? 'pending' } : null;
-  const log = readMark('authorize');
-  const authorized = log?.text === question && log?.recipient === dad.sender && JSON.stringify(log?.listingIds) === JSON.stringify(ids);
+  const logs = marks.get(logKey(id, 'authorize')) ?? [];
+  const authorized = logs.some(({ version }) => {
+    const log = JSON.parse(version);
+    return log?.text === question && log?.recipient === dad.sender && JSON.stringify(log?.listingIds) === JSON.stringify(ids);
+  });
   const version = uid(JSON.stringify([events, records, files.map((m) => [m.id, m.updatedAt, m.file?.[0].fileId]),
-    ['confirm', 'conflict', 'authorize'].map((key) => marks.get(`family.${key}.${id}`)?.version)]));
+    confirmation, answer, logs.map((mark) => mark.version).sort()]));
   const item = {
     id, version, candidates, evidence, attachmentsOnly, proposed: attachmentsOnly ? candidates[0].current : proposed, confirmed, conflict,
     question: !saved && question ? { recipient: dad.sender, text: question, authorized } : null,
@@ -152,6 +155,11 @@ export const inbox = async (api: Api): Promise<Review[]> => {
   ]);
   const byListing = new Map(listings.map((row) => [row.id, row]));
   const byMedia = new Map(media.map((row) => [row.id, row]));
-  const byName = new Map(marks.map((row) => [row.name, row]));
+  const byName = new Map<string, Mark[]>();
+  for (const mark of marks) {
+    const rows = byName.get(mark.name) ?? [];
+    rows.push(mark);
+    byName.set(mark.name, rows);
+  }
   return [...threads].flatMap(([id, thread]) => assemble(id, [...thread.values()], byListing, byMedia, byName));
 };

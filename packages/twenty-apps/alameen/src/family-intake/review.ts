@@ -27,9 +27,11 @@ const valid = (facts: ConfirmedFacts) =>
   Number.isInteger(facts.price) && facts.price >= 1_000 && facts.price <= 10_000_000_000;
 
 const record = async (api: Api, review: Review, name: string, value: object) => {
-  const old = review.marks.get(name);
+  const append = name === logKey(review.item.id, 'authorize');
+  const old = append ? undefined : review.marks.get(name)?.[0];
   const version = JSON.stringify({ ...value, at: new Date().toISOString(), writeId: randomUUID() });
-  const mark = { name, version, id: old?.id ?? uid(`decisionMark.${name}`) };
+  const key = append ? JSON.stringify([name, value]) : name;
+  const mark = { name, version, id: old?.id ?? uid(`decisionMark.${key}`) };
   if (old) {
     const guard = `or: [{ ${textRevision('version', old.version)} }, { ${textRevision('version', version)} }]`;
     if (await api.updateByValue('DecisionMark', 'DecisionMarks', [{ id: old.id, value: version }], (next) => ({ version: next }), guard) !== 1) return false;
@@ -41,12 +43,12 @@ const record = async (api: Api, review: Review, name: string, value: object) => 
       throw error;
     }
   }
-  review.marks.set(name, mark);
+  if (!append) review.marks.set(name, [mark]);
   return true;
 };
 
 const busy = (review: Review, name: string) => {
-  const prior = JSON.parse(review.marks.get(name)?.version ?? 'null');
+  const prior = JSON.parse(review.marks.get(name)?.[0].version ?? 'null');
   return prior?.status === 'saving' && Date.now() - Date.parse(prior.at) < 45_000;
 };
 
@@ -57,7 +59,7 @@ const claim = async (api: Api, review: Review, name: string, value: object) => {
 
 const ownsClaim = async (api: Api, review: Review, name: string) => {
   const [current] = await api.readWhereIn<Mark>('decisionMarks', 'id name version', 'name', [name]);
-  return current && current.version === review.marks.get(name)?.version;
+  return current && current.version === review.marks.get(name)?.[0].version;
 };
 
 const confirm = async (api: Api, review: Review, { listingId, facts }: Extract<FamilyRequest, { action: 'confirm' }>) => {
@@ -83,31 +85,39 @@ const confirm = async (api: Api, review: Review, { listingId, facts }: Extract<F
   if (!await claim(api, review, name, receipt)) return changed;
   const link = `propertyId: { eq: "${propertyId}" }`;
   const askingPrice = egpMoney(price);
-  let wrotePrice = false;
-  let wroteProperty = false;
-  let committed = false;
-  try {
-    wrotePrice = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value: askingPrice }],
-      (value) => ({ askingPrice: value }), `${link} ${sameUpdate(listing.updatedAt)}`) === 1;
-    if (!wrotePrice) return changed;
-    wroteProperty = await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor, sizeM2 } }],
-      (value) => value, sameUpdate(property.updatedAt)) === 1;
-    if (!wroteProperty) return changed;
+  const readListing = async () => {
     const [current] = await api.readWhereIn<typeof listing>('listings',
       'id askingPrice { currencyCode amountMicros } property { id floor sizeM2 }', 'id', [listingId]);
-    if (current?.property?.id !== propertyId || current.property.floor !== floor || current.property.sizeM2 !== sizeM2 ||
-      current.askingPrice?.currencyCode !== 'EGP' || Number(current.askingPrice.amountMicros) !== askingPrice.amountMicros) return changed;
+    return current;
+  };
+  const matchesPrice = (current: typeof listing) => current?.property?.id === propertyId &&
+    current.askingPrice?.currencyCode === 'EGP' && Number(current.askingPrice.amountMicros) === askingPrice.amountMicros;
+  const matchesProperty = (current: typeof listing) => current?.property?.id === propertyId &&
+    current.property.floor === floor && current.property.sizeM2 === sizeM2;
+  let priceCount: number | undefined;
+  let propertyCount: number | undefined;
+  let committed = false;
+  try {
+    priceCount = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value: askingPrice }],
+      (value) => ({ askingPrice: value }), `${link} ${sameUpdate(listing.updatedAt)}`);
+    if (priceCount !== 1) return changed;
+    propertyCount = await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor, sizeM2 } }],
+      (value) => value, sameUpdate(property.updatedAt));
+    if (propertyCount !== 1) return changed;
+    const current = await readListing();
+    if (!matchesPrice(current) || !matchesProperty(current)) return changed;
     if (!await attach()) return changed;
     committed = await record(api, review, name, { ...receipt, status: 'confirmed' });
     return committed ? null : changed;
   } finally {
     if (!committed && await ownsClaim(api, review, name)) {
       try {
-        if (wroteProperty) {
+        const current = await readListing();
+        if (priceCount === 1 && propertyCount !== 0 && matchesProperty(current)) {
           await api.updateByValue('Property', 'Properties', [{ id: propertyId, value: { floor: property.floor, sizeM2: property.sizeM2 } }],
             (value) => value, `floor: { eq: ${floor} } sizeM2: { eq: ${sizeM2} }`);
         }
-        if (wrotePrice) {
+        if (priceCount !== 0 && matchesPrice(current)) {
           await api.updateByValue('Listing', 'Listings', [{ id: listingId, value: listing.askingPrice }],
             (value) => ({ askingPrice: value }), `${link} askingPrice: { amountMicros: { eq: ${askingPrice.amountMicros} } currencyCode: { eq: "EGP" } }`);
         }

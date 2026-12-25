@@ -75,6 +75,27 @@ describe('family intake', () => {
     expect(await familyIntake(api, viewer, { ...command, listingId: 'a' })).toEqual({ ok: false, reason: 'changed' });
   });
 
+  it('keeps both approved questions when the family identifies the flat', async () => {
+    const { api, message, read, marks } = fixture();
+    const authorize = async () => {
+      const { id, version, question } = await read();
+      expect(question?.authorized).toBe(false);
+      const item = first(await familyIntake(api, viewer, { action: 'authorize', id, version }));
+      expect(item.question?.authorized).toBe(true);
+    };
+    message('audio', 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه', 'voice', ['a', 'b']);
+    await authorize();
+    message('choice', 'a');
+    await authorize();
+    expect(marks.map((mark) => JSON.parse(String(mark.version)))).toMatchObject([
+      { transport: 'test', recipient: 'بابا', text: 'تقصد أنهي شقة؟', listingIds: ['a', 'b'] },
+      { transport: 'test', recipient: 'بابا', text: 'الشقة في الدور الكام؟', listingIds: ['a'] },
+    ]);
+    expect(marks[0].id).not.toBe(marks[1].id);
+    marks.reverse();
+    expect((await read()).question?.authorized).toBe(true);
+  });
+
   it('logs only an authorized test question and keeps each broker reply separate from the verified floor', async () => {
     const { api, message, read, marks, listings } = fixture();
     message('audio', 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه', 'voice');
@@ -256,6 +277,33 @@ describe('family intake', () => {
     const retry = first(await familyIntake(api, viewer, { ...command, version, facts: { ...facts, floor: 8 } }));
     expect(retry.confirmed).toBe(true);
     expect(retry.candidates[0].current.floor).toBe(8);
+  });
+
+  it.each([
+    { lost: 'Listing', newerFloor: null },
+    { lost: 'Property', newerFloor: null },
+    { lost: 'Property', newerFloor: 8 },
+  ])('recovers a lost $lost response with newer floor $newerFloor', async ({ lost, newerFloor }) => {
+    const { api, message, read, listings } = fixture();
+    message('dad', 'أرضي');
+    const { id, version } = await read();
+    const write = api.updateByValue;
+    api.updateByValue = async (type, plural, changes, data, guard) => {
+      const count = await write(type, plural, changes, data, guard);
+      if (type === lost) {
+        api.updateByValue = write;
+        if (newerFloor !== null) Object.assign(listings[0].property, { floor: newerFloor });
+        throw new Error('lost response');
+      }
+      return count;
+    };
+    const command = { action: 'confirm', listingId: 'a', id, version, facts } as const;
+    expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'failed' });
+    const item = await read();
+    expect(item.confirmed).toBe(false);
+    expect(item.candidates[0].current).toMatchObject({ price: null, floor: newerFloor });
+    if (newerFloor === null) expect(item.candidates[0].current.sizeM2).toBeNull();
+    expect(await familyIntake(api, viewer, command)).toEqual({ ok: false, reason: 'changed' });
   });
 
   it.each([true, false])('preserves confirmed facts after a lost response with mark readable = %s', async (readable) => {

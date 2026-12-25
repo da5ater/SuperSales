@@ -57,7 +57,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
   const roles = async () => (await metadata(OURS, '{ getRoles { id workspaceMembers { id } } }')).getRoles
     .flatMap((role) => role.workspaceMembers.map((member) => [role.id, member.id])).sort();
   const outbound = async () => nodes((await gql(`{ decisionMarks(filter: { name: { eq: "family.authorize.${id}" } }) {
-    edges { node { version } } } }`)).decisionMarks).map((mark) => JSON.parse(mark.version));
+    edges { node { version } } } }`)).decisionMarks).map((mark) => JSON.parse(mark.version)).sort((a, b) => a.at.localeCompare(b.at));
   const files = async () => nodes((await gql(`{ medias(filter: { name: { eq: "${name}" } }) {
     edges { node { id kind visibility stage listingId propertyId checksum thumbnail { fileId } } } } }`)).medias);
   const checkFiles = async ({ listingId = null, propertyId = null } = {}) => {
@@ -174,6 +174,13 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     assert.deepEqual(await outbound(), []);
     await shot(page, 'family-choose-flat');
 
+    await field('authorize').click();
+    const clarification = await untilServer('one listing clarification', outbound, (entries) => entries.length === 1);
+    assert.equal(clarification[0].text, item.question.text);
+    assert.equal(clarification[0].recipient, dad);
+    assert.equal(clarification[0].transport, 'test');
+    assert.deepEqual(clarification[0].listingIds, flats.map((flat) => flat.listingId));
+    await checkFiles();
     await deliver(7, name);
     await open();
     await visible(question);
@@ -189,7 +196,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     await untilServer('six distinct loaded photos', () => card.locator('img').evaluateAll((images) =>
       images.filter((image) => image.naturalWidth > 0).map((image) => image.currentSrc)), (urls) => urls.length === 6 && new Set(urls).size === 6);
     await checkFiles();
-    assert.deepEqual(await outbound(), []);
+    assert.deepEqual(await outbound(), clarification);
     await field('authorize').scrollIntoViewIfNeeded();
     await shot(page, 'family-floor-preview');
     const viewport = page.viewportSize();
@@ -204,8 +211,9 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     await open();
     await visible(question);
     await field('authorize').click();
-    const log = await untilServer('one test request', outbound, (entries) => entries.length === 1);
-    const [{ at, writeId, ...request }] = log;
+    const log = await untilServer('one additional floor request', outbound, (entries) => entries.length === 2);
+    assert.deepEqual(log.filter((entry) => entry.text !== question), clarification);
+    const { at, writeId, ...request } = log.find((entry) => entry.text === question);
     assert(Date.parse(at) && writeId);
     assert.deepEqual(request, { recipient: dad, text: question, listingIds: [listingId], transport: 'test' });
 
@@ -290,7 +298,7 @@ export const familySteps = ({ FRONT, SERVER, DEV, shot }) => {
     assert.equal(isolated.opsEvents.totalCount, 0);
     assert.deepEqual(await roles(), before);
     assert.deepEqual(await outbound(), log);
-    console.log(JSON.stringify({ conversation: id, log, records }));
+    console.log(JSON.stringify({ conversation: conversation.id, offer: id, log, records }));
     await cleanup();
   };
   const steps = [{ name: 'family-intake', run }];
