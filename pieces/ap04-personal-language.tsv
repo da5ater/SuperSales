@@ -7,3 +7,4 @@
 2026-12-25T11:33:33Z	ap04-personal-language	build	start	owner	cloud	codex		
 2026-12-25T11:35:31Z	ap04-personal-language	decision	point		cloud	codex		Preserve office defaults|Translate only app metadata and UI labels, keep record values intact|0
 2026-12-25T11:43:20Z	ap04-personal-language	verify	start	baseline	cloud	codex		
+2026-12-25T11:43:24Z	ap04-personal-language	verify	end	baseline	cloud	codex		failed reproduced mixed labels on pinned develop
