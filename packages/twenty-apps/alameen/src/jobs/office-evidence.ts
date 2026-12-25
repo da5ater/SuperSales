@@ -1,8 +1,8 @@
 import { crm } from 'src/command-center/modules/crm.module';
 import { GROUP_POST, JOB_RUN, OFFICE, PERSON, SIGHTING } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
-import { countsAsPost, type SightingSource } from 'src/jobs/broker';
-import { countsDirectly, officeWindowStart } from 'src/jobs/office';
+import type { SightingSource } from 'src/jobs/broker';
+import { officeContributions, type OfficePost, type OfficeSighting, officeWindowStart } from 'src/jobs/office';
 import { STANDARD } from 'src/make-it-ours/state';
 import { type ViewerAccess } from 'src/roles/viewer';
 import { cardState, type RunRow } from 'src/running/now';
@@ -17,6 +17,7 @@ type Item = {
   source: SightingSource;
   author: Contact | null;
   enteredBy: string | null;
+  originals: { id: string; postedAt: string; enteredBy: string | null }[];
 };
 
 export type OfficeEvidence = {
@@ -37,8 +38,8 @@ type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn'>;
 type Company = { relationship: string | null; listingsSeen: number | null };
 type Person = Roles & { id: string; name: { firstName: string | null; lastName: string | null } | null };
 type RecordSource = { id: string; createdBy: { name: string | null } | null };
-type Observation = RecordSource & { source: SightingSource; seenAt: string; posterId: string };
-type GroupPost = RecordSource & { postedAt: string | null };
+type Observation = RecordSource & OfficeSighting;
+type GroupPost = RecordSource & OfficePost;
 type LastRun = Pick<RunRow, 'status' | 'runId' | 'heartbeatAt' | 'finishedAt' | 'lastSuccessAt'>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,30 +65,31 @@ const readItems = async (api: Api, id: string, people: Contact[], now: Date) => 
   const from = officeWindowStart(now);
   const since = `{ gte: "${new Date(from).toISOString()}" }`;
   const authors = new Map(people.map(({ id, name }) => [id, { id, name }]));
-  const [linked, direct] = await Promise.all([
+  const [observations, posts] = await Promise.all([
     api.readWhereIn<Observation>('sightings', 'id source posterId seenAt createdBy { name }', 'posterId', [...authors.keys()], `seenAt: ${since}`),
-    api.readWhereIn<GroupPost>('groupPosts', 'id postedAt createdBy { name }', 'officeId', [id], `postedAt: ${since}`),
+    api.readWhereIn<GroupPost>('groupPosts', 'id officeId sightingId postedAt createdBy { name }', 'officeId', [id], `postedAt: ${since}`),
   ]);
+  const companyOf = new Map(people.map((person) => [person.id, id]));
+  const { linked, direct } = officeContributions(observations, companyOf, now, posts);
   const items: Item[] = [];
-  for (const row of linked) {
-    if (!countsAsPost(row, from)) continue;
+  for (const { observation: row, originals } of linked) {
     items.push({
       kind: 'linked', id: row.id, date: row.seenAt, source: row.source,
       author: authors.get(row.posterId) ?? null, enteredBy: row.createdBy?.name?.trim() || null,
+      originals: originals.map((post) => ({ id: post.id, postedAt: post.postedAt, enteredBy: post.createdBy?.name?.trim() || null })),
     });
   }
   for (const row of direct) {
-    if (!countsDirectly(row.postedAt, from)) continue;
     items.push({
       kind: 'direct', id: row.id, date: row.postedAt, source: 'FACEBOOK_GROUP',
-      author: null, enteredBy: row.createdBy?.name?.trim() || null,
+      author: null, enteredBy: row.createdBy?.name?.trim() || null, originals: [],
     });
   }
   return items.sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.id.localeCompare(b.id));
 };
 
 export const officeEvidence = async (
-  api: Api, viewer: ViewerAccess, request: OfficeRequest, recount: () => Promise<unknown>, now = new Date(),
+  api: Api, viewer: ViewerAccess, request: OfficeRequest, recount: (previous: LastRun | null) => Promise<unknown>, now = new Date(),
 ): Promise<OfficeEvidenceReply> => {
   const { officeId, retry, runId } = request;
   if (typeof officeId !== 'string' || !UUID.test(officeId)) return { status: 'missing' };
@@ -103,14 +105,18 @@ export const officeEvidence = async (
   const canReadPeople = readable(person.object, person.fields.company, person.fields.name, PERSON.brokerStatus, PERSON.brokerLikelihood);
   const canReadEvidence = canReadPeople &&
     readable(SIGHTING.object, SIGHTING.field.poster, SIGHTING.field.source, SIGHTING.field.seenAt, SIGHTING.field.createdBy) &&
-    readable(GROUP_POST.object, GROUP_POST.field.office, GROUP_POST.field.postedAt, GROUP_POST.field.createdBy) &&
+    readable(GROUP_POST.object, GROUP_POST.field.office, GROUP_POST.field.sighting, GROUP_POST.field.postedAt, GROUP_POST.field.createdBy) &&
     readable(JOB_RUN.object, JOB_RUN.field.status, JOB_RUN.field.runId, JOB_RUN.field.heartbeatAt, JOB_RUN.field.finishedAt, JOB_RUN.field.lastSuccessAt);
-  const mayRetry = canReadEvidence && viewer.canUpdateField(company.object, OFFICE.listingsSeen) && viewer.canUpdate(JOB_RUN.object);
+  const fields = JOB_RUN.field;
+  const mayRetry = canReadEvidence && viewer.canUpdateField(company.object, OFFICE.listingsSeen) && viewer.canUpdate(JOB_RUN.object) &&
+    [fields.name, fields.module, fields.jobKey, fields.status, fields.step, fields.progress, fields.runId, fields.startedAt,
+      fields.heartbeatAt, fields.finishedAt, fields.lastSuccessAt, fields.stopRequestedAt, fields.stopRequestedBy, fields.error]
+      .every((field) => viewer.canUpdateField(JOB_RUN.object, field));
   let run = canReadEvidence ? await readRun(api) : undefined;
   if (retry === true) {
     if (!mayRetry) return { status: 'forbidden' };
     if (runId !== (run?.runId ?? null) || isRunning(run, now.getTime())) return { status: 'conflict' };
-    await recount();
+    await recount(run ?? null);
     [office, run] = await Promise.all([readCompany(), readRun(api)]);
     if (!office) return { status: 'missing' };
     if (!run?.runId || run.runId === runId) return { status: 'error' };

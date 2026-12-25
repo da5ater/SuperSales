@@ -260,24 +260,40 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await nightly();
         if ((await listingsSeen()) !== 2) throw new Error(`the office holds ${await listingsSeen()} after C left, expected 2`);
         const expired = new Date(Date.now() - 366 * 86_400_000).toISOString();
-        for (const id of sightingsOf.A.slice(1)) {
-          await gql(`mutation { updateSighting(id: "${id}", data: { seenAt: "${expired}" }) { id } }`);
-        }
+        const expire = (id) => gql(`mutation { updateSighting(id: "${id}", data: { seenAt: "${expired}" }) { id } }`);
+        await expire(sightingsOf.A[2]);
         await nightly();
-        if ((await listingsSeen()) !== null) throw new Error('expired observations still count');
+        if ((await listingsSeen()) !== 1) throw new Error('expected one unexpired observation');
 
-        const direct = await gql(`mutation { createGroupPost(data: {
-          name: ${JSON.stringify(office)}, officeId: "${ids.office}", postedAt: "${new Date().toISOString()}", label: LISTING
-        }) { id } }`);
+        const addPost = async (sightingId) => {
+          const { createGroupPost } = await gql(`mutation($data: GroupPostCreateInput!) { createGroupPost(data: $data) { id } }`, {
+            data: { name: office, officeId: ids.office, postedAt: new Date().toISOString(), label: 'LISTING', sightingId },
+          });
+          return createGroupPost.id;
+        };
+        const original = await addPost(sightingsOf.A[1]);
+        await nightly();
+        if ((await listingsSeen()) !== 1) throw new Error('the original and its observation counted twice');
+        const direct = await addPost(null);
         await page.reload();
         await page.getByTestId('office-retry').click();
-        await untilSaved('companies', ids.office, 'listingsSeen', { listingsSeen: 1 });
+        await untilSaved('companies', ids.office, 'listingsSeen', { listingsSeen: 2 });
         await page.reload();
         await page.getByTestId('office-count').click();
-        const post = page.getByTestId(`office-item-direct-${direct.createGroupPost.id}`);
+        const linked = page.getByTestId(`office-item-linked-${sightingsOf.A[1]}`);
+        await linked.getByTestId(`office-source-${original}`).waitFor();
+        await linked.getByText(fullName('A'), { exact: true }).first().waitFor();
+        const post = page.getByTestId(`office-item-direct-${direct}`);
         await post.getByText('من المكتب مباشرة', { exact: false }).waitFor();
         await post.getByText('غير معروف', { exact: false }).first().waitFor();
-        if ((await nightly()).written.companies !== 0) throw new Error('direct post was counted twice');
+        if (await page.locator('[data-testid^="office-item-"]').count() !== 2) throw new Error('expected one paired and one standalone post');
+        if ((await nightly()).written.companies !== 0) throw new Error('repeat recount changed the result');
+        await expire(sightingsOf.A[1]);
+        for (const id of [original, direct]) {
+          await gql(`mutation { updateGroupPost(id: "${id}", data: { postedAt: "${expired}" }) { id } }`);
+        }
+        await nightly();
+        if ((await listingsSeen()) !== null) throw new Error('expired observations or direct posts still count');
       },
     },
     {

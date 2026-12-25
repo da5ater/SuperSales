@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { JOB_RUN, OFFICE, SIGHTING } from 'src/ids';
+import { GROUP_POST, JOB_RUN, OFFICE, SIGHTING } from 'src/ids';
 import { officeEvidence, type OfficeRequest } from 'src/jobs/office-evidence';
 import { NO_ACCESS, type ViewerAccess } from 'src/roles/viewer';
 
@@ -12,7 +12,7 @@ const viewer: ViewerAccess = {
 };
 const done = { status: 'DONE', runId: 'first', finishedAt: ago(0) };
 const observation = { id: 'seen', source: 'FACEBOOK_GROUP', seenAt: ago(10), posterId: 'person', createdBy: { name: 'Recorder' } };
-const post = { id: 'direct', postedAt: ago(11), createdBy: { name: 'Recorder' } };
+const post = { id: 'direct', officeId, sightingId: null, postedAt: ago(11), createdBy: { name: 'Recorder' } };
 
 const fixture = () => {
   const rows: Record<string, unknown[]> = {
@@ -40,6 +40,30 @@ const fixture = () => {
 };
 
 describe('office evidence', () => {
+  it('keeps the original link, dates and both recorders on one contribution for the linked post', async () => {
+    const { rows, read } = fixture();
+    rows.companies = [{ relationship: 'PARTNER', listingsSeen: 1 }];
+    rows.sightings = [observation];
+    rows.groupPosts = [{ ...post, sightingId: observation.id, createdBy: { name: 'Original recorder' } }];
+    expect(await read()).toMatchObject({ office: {
+      state: 'checked', count: 1, items: [{
+        kind: 'linked', id: observation.id, date: ago(10), author: { id: 'person', name: 'سعيد' }, enteredBy: 'Recorder',
+        originals: [{ id: 'direct', postedAt: ago(11), enteredBy: 'Original recorder' }],
+      }],
+    } });
+    rows.groupPosts.push({ ...post, id: 'other' });
+    expect(await read()).toMatchObject({ office: {
+      state: 'stale', items: [{ kind: 'linked' }, { kind: 'direct', id: 'other', author: null, originals: [] }],
+    } });
+  });
+
+  it('withholds detail if the original-to-observation link is restricted', async () => {
+    const { read, select } = fixture();
+    const seat = { ...viewer, canReadField: (_: string, field: string) => field !== GROUP_POST.field.sighting };
+    expect(await read({}, seat)).toMatchObject({ office: { state: 'restricted', items: [], canRetry: false } });
+    expect(select.mock.calls.map(([table]) => table)).toEqual(['companies', 'people']);
+  });
+
   it('names the person only on their observation, not the direct post or the record creator', async () => {
     const { rows, read } = fixture();
     rows.companies = [{ relationship: 'PARTNER', listingsSeen: 2 }];

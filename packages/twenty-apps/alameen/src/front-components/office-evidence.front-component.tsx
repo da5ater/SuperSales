@@ -28,7 +28,7 @@ const Contribution = ({ item }: { item: Item }) => {
       <strong>{direct ? 'من المكتب مباشرة' : 'عن طريق شخص مرتبط بالمكتب'}</strong>
       <div>{sources[item.source] ?? 'مصدر غير معروف'} · {direct ? 'تاريخ النشر' : 'تاريخ الرصد'} <bdi>{date(item.date)}</bdi></div>
       <div style={row}>
-        صاحب المنشور
+        {item.originals.length ? 'صاحب المنشور حسب الرصد' : 'صاحب المنشور'}
         {author ? (
           <button type="button" style={button} onClick={() => void open('person', author.id)}>
             <bdi>{author.name || 'من غير اسم'}</bdi>
@@ -40,6 +40,16 @@ const Contribution = ({ item }: { item: Item }) => {
         onClick={() => void open(direct ? 'groupPost' : 'sighting', item.id)}>
         {direct ? 'افتح بوست الجروب' : 'افتح الرصد'}
       </button>
+      {item.originals.length > 0 && <div>الرصد والبوست الأصلي لنفس المنشور، فحسبناه مرة واحدة.</div>}
+      {item.originals.map((post) => (
+        <div key={post.id}>
+          <div>تاريخ النشر <bdi>{date(post.postedAt)}</bdi> · ناشر البوست الأصلي غير معروف</div>
+          <div>سجّل البوست <bdi>{post.enteredBy || 'غير معروف'}</bdi></div>
+          <button type="button" style={button} data-testid={`office-source-${post.id}`} onClick={() => void open('groupPost', post.id)}>
+            افتح بوست الجروب
+          </button>
+        </div>
+      ))}
     </div>
   );
 };

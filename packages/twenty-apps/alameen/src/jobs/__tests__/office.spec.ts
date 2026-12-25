@@ -1,21 +1,44 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Post } from 'src/jobs/broker';
-import { countOffices, planOfficeWrites } from 'src/jobs/office';
+import { countOffices, type OfficeSighting, planOfficeWrites } from 'src/jobs/office';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
 const DAY = 86_400_000;
 const at = (daysAgo: number) => new Date(NOW.getTime() - daysAgo * DAY).toISOString();
-const post = (posterId: string, over: Partial<Post> = {}): Post => ({
+let nextId = 0;
+const post = (posterId: string, over: Partial<OfficeSighting> = {}): OfficeSighting => ({
+  id: String(++nextId),
   posterId,
-  propertyId: null,
   source: 'FACEBOOK_GROUP',
-  postUrl: null,
   seenAt: at(1),
   ...over,
 });
 
 describe('countOffices', () => {
+  it('counts the original and its observation once, and a separate office post once more', () => {
+    const companyOf = new Map([['A', 'office']]);
+    const seen = post('A', { seenAt: at(10) });
+    const original = { officeId: 'office', sightingId: seen.id, postedAt: at(11) };
+    const standalone = { ...original, sightingId: null };
+    expect(countOffices([seen], companyOf, NOW).get('office')).toBe(1);
+    expect(countOffices([seen], companyOf, NOW, [original]).get('office')).toBe(1);
+    const recount = () => countOffices([seen], companyOf, NOW, [original, standalone]);
+    expect(recount().get('office')).toBe(2);
+    expect(planOfficeWrites([{ id: 'office', listingsSeen: 2 }], recount())).toEqual([]);
+    expect(countOffices([seen], companyOf, new Date(NOW.getTime() + 356 * DAY), [original]).size).toBe(0);
+  });
+
+  it('matches only a qualifying observation for the same office and preserves an independently valid post', () => {
+    const companyOf = new Map([['A', 'office']]);
+    const seen = post('A');
+    const other = { officeId: 'other', sightingId: seen.id, postedAt: at(1) };
+    expect(countOffices([seen], companyOf, NOW, [other])).toEqual(new Map([['office', 1], ['other', 1]]));
+    const original = { ...other, officeId: 'office' };
+    expect(countOffices([{ ...seen, seenAt: at(366) }], companyOf, NOW, [original]).get('office')).toBe(1);
+    expect(countOffices([seen], companyOf, NOW, [{ ...original, postedAt: at(366) }]).get('office')).toBe(1);
+    expect(countOffices([seen], companyOf, NOW, [{ ...original, sightingId: 'unrelated' }]).get('office')).toBe(2);
+  });
+
   it('sums the posts of two posters in one office', () => {
     const companyOf = new Map([['A', 'office'], ['B', 'office']]);
     expect(countOffices([post('A'), post('A'), post('B')], companyOf, NOW)).toEqual(new Map([['office', 3]]));

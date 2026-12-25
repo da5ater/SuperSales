@@ -7,7 +7,7 @@ import { createApi } from 'src/jobs/api';
 import { officeEvidence, type OfficeRequest } from 'src/jobs/office-evidence';
 import { runOffices } from 'src/jobs/office-run';
 import { readViewerAccess } from 'src/roles/viewer';
-import { trackedFunction } from 'src/running/track';
+import { JobRunConflict, trackedFunction } from 'src/running/track';
 
 export default defineLogicFunction({
   universalIdentifier: uid('logicFunction.officeEvidence'),
@@ -17,8 +17,13 @@ export default defineLogicFunction({
   handler: async (event: RoutePayload<OfficeRequest>) => {
     const api = createApi();
     const viewer = await readViewerAccess(api);
-    return officeEvidence(api, viewer, event.body ?? {}, () =>
-      trackedFunction(crm, 'officeNightly', () => runOffices(api, { now: new Date() })).handler({}));
+    try {
+      return await officeEvidence(api, viewer, event.body ?? {}, (retryAfter) =>
+        trackedFunction(crm, 'officeNightly', () => runOffices(api, { now: new Date() }), { retryAfter }).handler({}));
+    } catch (error) {
+      if (error instanceof JobRunConflict) return { status: 'conflict' };
+      throw error;
+    }
   },
   httpRouteTriggerSettings: { path: '/office-evidence', httpMethod: 'POST', isAuthRequired: true },
 });

@@ -1,28 +1,49 @@
 import { BROKER_WINDOW_DAYS, countsAsPost, type Post } from 'src/jobs/broker';
 
-export type OfficePost = { officeId: string; postedAt: string | null };
+export type OfficeSighting = Pick<Post, 'posterId' | 'source' | 'seenAt'> & { id: string };
+export type OfficePost = { officeId: string; sightingId: string | null; postedAt: string | null };
 
 export const officeWindowStart = (now: Date) => now.getTime() - BROKER_WINDOW_DAYS * 86_400_000;
 
-export const countsDirectly = (postedAt: string | null, from: number): postedAt is string =>
-  postedAt !== null && Date.parse(postedAt) >= from;
+const inWindow = (post: OfficePost, from: number): post is OfficePost & { postedAt: string } =>
+  post.postedAt !== null && Date.parse(post.postedAt) >= from;
+
+export const officeContributions = <S extends OfficeSighting, G extends OfficePost>(
+  posts: readonly S[],
+  companyOf: ReadonlyMap<string, string | null>,
+  now: Date,
+  groupPosts: readonly G[],
+) => {
+  const from = officeWindowStart(now);
+  type Dated = G & { postedAt: string };
+  const linked = new Map<string, { officeId: string; observation: S; originals: Dated[] }>();
+  const direct: Dated[] = [];
+  for (const observation of posts) {
+    const officeId = companyOf.get(observation.posterId);
+    if (officeId && countsAsPost(observation, from)) {
+      linked.set(observation.id, { officeId, observation, originals: [] });
+    }
+  }
+  for (const post of groupPosts) {
+    if (!inWindow(post, from)) continue;
+    const pair = post.sightingId && linked.get(post.sightingId);
+    if (pair && pair.officeId === post.officeId) pair.originals.push(post);
+    else direct.push(post);
+  }
+  return { linked: linked.values(), direct };
+};
 
 export const countOffices = (
-  posts: readonly Pick<Post, 'posterId' | 'source' | 'seenAt'>[],
+  posts: readonly OfficeSighting[],
   companyOf: ReadonlyMap<string, string | null>,
   now: Date,
   groupPosts: readonly OfficePost[] = [],
 ): Map<string, number> => {
   const offices = new Map<string, number>();
-  const from = officeWindowStart(now);
+  const { linked, direct } = officeContributions(posts, companyOf, now, groupPosts);
   const add = (id: string) => offices.set(id, (offices.get(id) ?? 0) + 1);
-  for (const post of posts) {
-    const office = companyOf.get(post.posterId);
-    if (office && countsAsPost(post, from)) add(office);
-  }
-  for (const post of groupPosts) {
-    if (countsDirectly(post.postedAt, from)) add(post.officeId);
-  }
+  for (const { officeId } of linked) add(officeId);
+  for (const { officeId } of direct) add(officeId);
   return offices;
 };
 
