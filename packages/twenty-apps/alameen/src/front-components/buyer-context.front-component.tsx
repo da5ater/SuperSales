@@ -5,6 +5,7 @@ import { AppPath, navigate, useSelectedRecordIds } from 'twenty-sdk/front-compon
 
 import { BuyerPriority } from 'src/front-components/buyer-priority';
 import { BuyerQuestion, CallPanel } from 'src/front-components/call-panel';
+import { ContactPermission } from 'src/front-components/contact-permission';
 import { BUYER_STAGES, SELLER_STAGES } from 'src/fields/person-stages';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { callRoute } from 'src/front-components/app-route';
@@ -213,6 +214,7 @@ export const Customer = ({ recordId, onBoard }: { recordId: string; onBoard?: ()
         : <button style={button} type="button" data-testid="call-start" onClick={() => setActive(true)}>ابدأ مكالمة · <bdi>{answer.context.person.name.firstName} {answer.context.person.name.lastName}</bdi></button>)}
       {!active && <>
       {answer?.ok && <Nurture personId={recordId} />}
+      {!onBoard && <ContactPermission key={recordId} recordId={recordId} />}
       {!onBoard && <BuyerPriority recordId={recordId} />}
       {answer?.ok && <div>البيانات وقت آخر تحديث. لو عدّلت بيانات العميل، اضغط تحديث.</div>}
       {answer?.ok && request.offer && <div role="status">العرض موجود في السجل. مفيش رسالة اتبعتت.</div>}

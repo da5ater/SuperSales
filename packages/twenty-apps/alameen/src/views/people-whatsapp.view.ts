@@ -37,6 +37,8 @@ export default defineView({
     PERSON_B63.onBroadcastList,
     PERSON_B63.whatsappConsentAt,
     PERSON_B63.whatsappConsentHow,
+    PERSON_B63.whatsappConsentScope,
+    PERSON_B63.whatsappWithdrawnAt,
     PERSON.buyerStage,
     P.phones.universalIdentifier,
   ]),

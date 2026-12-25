@@ -156,6 +156,8 @@ export const RULES = [
   row(`${SRC}/logic-functions/crm-viewing-{created,status}.logic-function.ts`, [EV, PU, DC, OF, DL], 'dated viewing status events'),
   row(`${SRC}/logic-functions/buyer-priority.logic-function.ts`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'daily choices and saved buyer comparisons'),
   row(`${SRC}/decisions/buyer-priority.ts`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'buyer ranking and viewing attendance'),
+  row(`${SRC}/front-components/contact-permission.tsx`, [OF, BM, O, LD, DC, PS, PU, 'connections', 'buyer-priority'], 'WhatsApp permission in buyer context'),
+  row(`${SRC}/decisions/contact-permission.ts`, [OF, BM, O, LD, DC, PS, PU, 'connections', 'buyer-priority'], 'purpose and evidence in the permission panel'),
   row(`${SRC}/front-components/buyer-priority.tsx`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'buyer priority in the customer tab'),
   row(`${SRC}/logic-functions/buyer-context.logic-function.ts`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'buyer requests, offer history and sale follow-up'),
   row(`${SRC}/logic-functions/buyers-waiting.logic-function.ts`, [BW], 'the مستنيين ده route'),

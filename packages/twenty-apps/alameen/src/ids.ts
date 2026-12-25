@@ -304,6 +304,7 @@ export const LOGIC_FUNCTION = {
   newListings: uid('logicFunction.newListings'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
   buyerPriority: uid('logicFunction.buyerPriority'),
+  contactPermission: uid('logicFunction.contactPermission'),
   crmViewingCreated: uid('logicFunction.crmViewingCreated'),
   crmViewingStatus: uid('logicFunction.crmViewingStatus'),
   buyerContext: uid('logicFunction.buyerContext'),
@@ -641,6 +642,8 @@ export const PERSON_B60 = {
 export const PERSON_B63 = {
   whatsappConsentAt: uid('person.whatsappConsentAt'),
   whatsappConsentHow: uid('person.whatsappConsentHow'),
+  whatsappConsentScope: uid('person.whatsappConsentScope'),
+  whatsappWithdrawnAt: uid('person.whatsappWithdrawnAt'),
   inLeadsGroup: uid('person.inLeadsGroup'),
   onBroadcastList: uid('person.onBroadcastList'),
 };
