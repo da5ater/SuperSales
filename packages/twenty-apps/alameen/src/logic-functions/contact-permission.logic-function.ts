@@ -41,9 +41,9 @@ const handler = async ({ body }: RoutePayload<PermissionCommand>): Promise<Permi
     const today = permissionDay();
     if (body.action === 'record' || body.action === 'withdraw') {
       if (body.action === 'record' && (!permissionMethods.includes(body.method) || !permissionScopes.includes(body.scope))) return unavailable;
-      const value = body.action === 'withdraw'
-        ? { whatsappWithdrawnAt: today }
-        : { whatsappConsentAt: today, whatsappConsentHow: body.method, whatsappConsentScope: body.scope };
+      const value = body.action === 'record'
+        ? { whatsappConsentAt: today, whatsappConsentHow: body.method, whatsappConsentScope: body.scope }
+        : { whatsappWithdrawnAt: today };
       const written = await api.updateByValue('Person', 'People', [{ id: body.personId, value }], (patch) => patch,
         `, ${activeContact}, whatsappWithdrawnAt: { is: NULL }`);
       if (written !== 1) return unavailable;
@@ -53,7 +53,7 @@ const handler = async ({ body }: RoutePayload<PermissionCommand>): Promise<Permi
     const people = preparing
       ? await api.readAll<Person>('people', fields, `{ ${activeContact} }`)
       : await api.readWhereIn<Person>('people', fields, 'id', [body.personId], activeContact);
-    const rows = people.map((person) => ({
+    const rows = people.map<PermissionRow>((person) => ({
       ...person,
       name: [person.name?.firstName, person.name?.lastName].join(' ').trim(),
       reason: contactEligibility(person, today),
