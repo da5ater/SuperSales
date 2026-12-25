@@ -20,3 +20,4 @@
 2026-12-25T11:52:29Z	ap04-family-intake	review	start	review3	cloud	codex		
 2026-12-25T11:52:32Z	ap04-family-intake	verify	start	installed2	cloud	codex		
 2026-12-25T11:56:31Z	ap04-family-intake	review	end	review3	cloud	codex		hold lost response and log history
+2026-12-25T11:56:34Z	ap04-family-intake	verify	end	installed2	cloud	codex		family replay passed, further fixes pending
