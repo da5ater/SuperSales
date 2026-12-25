@@ -76,6 +76,14 @@ test('a path with no row, or a shared one, means the full pass', () => {
   assert.equal(selectGroups(['alameen/dev/seed.mjs'], RULES).full.why, 'unmapped');
 });
 
+test('record navigation selects its own checks and preserves the full shared renderer pass', () => {
+  const layout = 'packages/twenty-front/src/modules/page-layout';
+  for (const path of ['components/AlameenRecordTabs.tsx', 'utils/getAlameenRecordTabPresentation.ts']) {
+    assert.ok(selectGroups([`${layout}/${path}`], RULES).groups.includes('record-tabs'));
+  }
+  assert.ok(selectGroups([`${layout}/components/PageLayoutTabsRenderer.tsx`], RULES).full);
+});
+
 test('docs only runs no group; a step file runs its group', () => {
   assert.deepEqual(selectGroups(['README.md', 'packages/twenty-docs/a/b.md'], RULES), { full: null, mapped: selectGroups(['README.md', 'packages/twenty-docs/a/b.md'], RULES).mapped, groups: [] });
   assert.deepEqual(selectGroups(['.claude/skills/verify/deals.mjs'], RULES).groups, ['deals']);
