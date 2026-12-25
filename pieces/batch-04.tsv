@@ -33,3 +33,4 @@
 2026-12-25T15:21:28Z	batch-04	verify	start	checks2	cloud	codex		Repeat affected gates and installed smoke
 2026-12-25T15:32:32Z	batch-04	verify	end	checks2	cloud	codex		pass Affected gates and signed-in checks on upgraded workspaces head=da040a97e31c4ef52e2607b319698dda7b3e563c
 2026-12-25T15:32:35Z	batch-04	verify	start	full	cloud	codex		Complete installed plan with cleanup
+2026-12-25T15:36:57Z	batch-04	verify	end	full	cloud	codex		failed Block 2 missing English office people column head=da040a97e31c4ef52e2607b319698dda7b3e563c
