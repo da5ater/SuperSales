@@ -15,3 +15,4 @@
 2026-12-25T11:45:17Z	ap04-follow-up-date	incident	point		cloud	codex		Board test double consumed call responses for follow-up reads; isolate response and assert person
 2026-12-25T11:46:11Z	ap04-follow-up-date	verify	end	v1	cloud	codex		failed Board fixture mismatch; installed path superseded after review
 2026-12-25T11:46:14Z	ap04-follow-up-date	fix	end	f1	cloud	codex		Board response isolated, repeat snooze and conversation label fixed
+2026-12-25T11:46:16Z	ap04-follow-up-date	review	start	r2	cloud	codex		
