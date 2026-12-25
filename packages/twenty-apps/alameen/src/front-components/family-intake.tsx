@@ -6,7 +6,7 @@ import { readSerializedValue } from 'src/front-components/serialized-value';
 
 const row = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 } as const;
 const button = { font: 'inherit', color: '#1f2937', background: '#fff', padding: '6px 10px', border: '1px solid #d4d4d8', borderRadius: 6, cursor: 'pointer', minHeight: 36 };
-const primary = { ...button, color: '#fff', background: '#2563eb', borderColor: '#2563eb' };
+const primary = { ...button, color: '#fff', background: '#2563eb', border: '1px solid #2563eb' };
 const muted = { color: '#4b5563', fontSize: 12 };
 const english = {
   'السعر بالجنيه': 'Price (EGP)',
