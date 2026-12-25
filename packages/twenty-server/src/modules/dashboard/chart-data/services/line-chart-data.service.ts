@@ -42,6 +42,7 @@ type GetLineChartDataParams = {
   objectMetadataId: string;
   configuration: LineChartConfigurationDTO;
   authContext: WorkspaceAuthContext;
+  locale?: string;
 };
 
 @Injectable()
@@ -56,6 +57,7 @@ export class LineChartDataService {
     objectMetadataId,
     configuration,
     authContext,
+    locale,
   }: GetLineChartDataParams): Promise<LineChartDataDTO> {
     try {
       const { flatObjectMetadataMaps, flatFieldMetadataMaps } =
@@ -94,11 +96,13 @@ export class LineChartDataService {
       const primaryAxisGroupByField = getFieldMetadata(
         configuration.primaryAxisGroupByFieldMetadataId,
         flatFieldMetadataMaps,
+        locale,
       );
 
       const aggregateField = getFieldMetadata(
         configuration.aggregateFieldMetadataId,
         flatFieldMetadataMaps,
+        locale,
       );
 
       const isTwoDimensional = isDefined(
@@ -111,6 +115,7 @@ export class LineChartDataService {
         secondaryAxisGroupByField = getFieldMetadata(
           configuration.secondaryAxisGroupByFieldMetadataId!,
           flatFieldMetadataMaps,
+          locale,
         );
       }
 
@@ -180,6 +185,7 @@ export class LineChartDataService {
           secondaryAxisGroupByField,
           aggregateField,
           configuration,
+          locale,
           userTimezone,
           firstDayOfTheWeek,
           seriesIdPrefix,
@@ -191,6 +197,7 @@ export class LineChartDataService {
         primaryAxisGroupByField,
         aggregateField,
         configuration,
+        locale,
         userTimezone,
         firstDayOfTheWeek,
         seriesIdPrefix,
@@ -215,6 +222,7 @@ export class LineChartDataService {
     primaryAxisGroupByField,
     aggregateField,
     configuration,
+    locale,
     userTimezone,
     firstDayOfTheWeek,
     seriesIdPrefix,
@@ -223,6 +231,7 @@ export class LineChartDataService {
     primaryAxisGroupByField: FlatFieldMetadata;
     aggregateField: FlatFieldMetadata;
     configuration: LineChartConfigurationDTO;
+    locale?: string;
     userTimezone: string;
     firstDayOfTheWeek: CalendarStartDay;
     seriesIdPrefix: string;
@@ -265,6 +274,7 @@ export class LineChartDataService {
       primaryAxisGroupByField,
       dateGranularity: configuration.primaryAxisDateGranularity,
       subFieldName: configuration.primaryAxisGroupBySubFieldName,
+      locale,
       userTimezone,
       firstDayOfTheWeek: convertedFirstDayOfTheWeek,
     });
@@ -332,6 +342,7 @@ export class LineChartDataService {
     secondaryAxisGroupByField,
     aggregateField,
     configuration,
+    locale,
     userTimezone,
     firstDayOfTheWeek,
     seriesIdPrefix,
@@ -341,6 +352,7 @@ export class LineChartDataService {
     secondaryAxisGroupByField: FlatFieldMetadata;
     aggregateField: FlatFieldMetadata;
     configuration: LineChartConfigurationDTO;
+    locale?: string;
     userTimezone: string;
     firstDayOfTheWeek: CalendarStartDay;
     seriesIdPrefix: string;
@@ -391,6 +403,7 @@ export class LineChartDataService {
       secondaryDateGranularity:
         configuration.secondaryAxisGroupByDateGranularity,
       secondarySubFieldName: configuration.secondaryAxisGroupBySubFieldName,
+      locale,
       userTimezone,
       firstDayOfTheWeek: convertedFirstDayOfTheWeek,
     });

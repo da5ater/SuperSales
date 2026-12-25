@@ -5,15 +5,18 @@ import { type RoutePayload } from 'twenty-sdk/logic-function';
 import { applyCall, canLog, readTours } from 'src/decisions/call-actions';
 import { type Command } from 'src/decisions/call-session';
 import { callsReason, readBuyerToday } from 'src/decisions/buyer-today';
-import { uid, AREA, CALL, LISTING, LISTING_QUESTION, PERSON_B6C, VIEWING, LOGIC_FUNCTION, MATCH, PERSON, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
+import { uid, AREA, CALL, GROUP_POST, LISTING, LISTING_QUESTION, PERSON_B6C, VIEWING, LOGIC_FUNCTION, MATCH, PERSON, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, WISH, WISH_AREA } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { type MatchStatus } from 'src/jobs/buyers-waiting';
 import { compareOffer, type OfferRow } from 'src/jobs/match';
 import { type Listing, LISTING_FIELDS, listingRow, type Sighting, SIGHTING_FIELDS, sightingRow, type Wish, WISH_FIELDS, wishRow } from 'src/jobs/match-run';
 import { cairoDay } from 'src/jobs/monthly-target';
 import { logProposal, proposalId, proposalName, type Outcome } from 'src/jobs/proposals';
+import { afterNurtureCall } from 'src/decisions/nurture';
 import { STANDARD } from 'src/make-it-ours/state';
+import { safeUrl } from 'src/pricing/display';
 import { mayRead, readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
+import { appliesToProperty, topicOf } from 'src/vivia/answer';
 import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/vivia/question-visibility';
 
 type Person = {
@@ -43,16 +46,49 @@ type Proposal = {
 type Visit = {
   id: string; buyerId: string; listingId: string | null; propertyId: string | null; status: string; startsAt: string | null;
 };
+type Contact = { name: Person['name'] | null } | null;
+const fullName = (contact?: Contact) => [contact?.name?.firstName, contact?.name?.lastName].join(' ').trim() || null;
 type Question = {
   id: string; askedById: string | null; question: string | null; answer: string | null; askedAt: string; reviewState?: string | null;
-  listing: { id: string; name: string | null; propertyId: string | null } | null;
+  listing: { id: string; name?: string | null; property?: { propertyType: string | null } | null } | null;
+};
+type QuestionListing = {
+  id: string; propertyId?: string | null; property?: { name: string | null } | null;
+  sourcedBy?: Contact; owner?: Contact;
 };
 
-const buyerQuestions = (rows: Question[], buyerId: string, visits: Visit[], allowReview: boolean) => {
-  const questions: { id: string; listingName: string | null; question: string; askedAt: string | null }[] = [];
+type OpenQuestion = {
+  id: string; listingId: string; listingName: string | null; question: string; askedAt: string | null;
+  canReadOffices: boolean; propertyId: string | null; propertyName: string | null; sourcedBy: string | null; owner: string | null;
+  visits: Pick<Visit, 'id' | 'startsAt' | 'status'>[];
+};
+
+const buyerQuestions = async (api: ReturnType<typeof createApi>, viewer: ViewerAccess, rows: Question[], buyerId: string, visits: Visit[], allowReview: boolean) => {
+  const questions: OpenQuestion[] = [];
+  const ids = [...new Set(rows.flatMap((row) => row.listing?.id ? [row.listing.id] : []))];
+  const names = viewer.canReadField(STANDARD.person.object, STANDARD.person.fields.name);
+  const field = (id: string) => viewer.canReadField(LISTING.object, id);
+  const property = field(LISTING.field.property);
+  const propertyName = property && viewer.canReadField(PROPERTY.object, PROPERTY.field.name);
+  const owner = names && field(LISTING.field.owner);
+  const sourcedBy = names && field(LISTING.field.sourcedBy);
+  const listings = ids.length ? await api.readWhereIn<QuestionListing>('listings', `id
+    ${property ? 'propertyId' : ''} ${propertyName ? 'property { name }' : ''}
+    ${owner ? 'owner { name { firstName lastName } }' : ''}
+    ${sourcedBy ? 'sourcedBy { name { firstName lastName } }' : ''}`, 'id', ids) : [];
+  const byId = new Map(listings.map((listing) => [listing.id, listing]));
   for (const row of rows) {
     const { listing } = row;
-    if (!listing) continue;
+    if (!listing?.id) continue;
+    const details = byId.get(listing.id);
+    const propertyId = property ? details?.propertyId ?? null : null;
+    const linkedVisits = visits.filter((visit) => propertyId && visit.propertyId === propertyId &&
+      visit.buyerId === buyerId && visit.listingId === listing.id);
+    const applicable = (text: string) => {
+      const topic = topicOf(text);
+      return !topic || appliesToProperty(topic, listing.property?.propertyType);
+    };
+    if (row.question && !applicable(row.question)) continue;
     const words = new Set<string>();
     let hasWaiter = false;
     if (allowReview && row.reviewState) {
@@ -63,15 +99,61 @@ const buyerQuestions = (rows: Question[], buyerId: string, visits: Visit[], allo
         if (waiter?.person !== buyerId) continue;
         hasWaiter = true;
         if (waiter.resolvedAt || !Array.isArray(waiter.words)) continue;
-        if (waiter.viewingId && !visits.some((visit) => visit.id === waiter.viewingId && visit.buyerId === buyerId && completedVisit(visit, listing))) continue;
-        for (const word of waiter.words) if (typeof word === 'string' && word.trim()) words.add(word);
+        if (waiter.viewingId && !linkedVisits.some((visit) => visit.id === waiter.viewingId && completedVisit(visit, { id: listing.id, propertyId }))) continue;
+        for (const word of waiter.words) if (typeof word === 'string' && word.trim() && applicable(word)) words.add(word);
       }
     }
     // A shared topic's creation date and wording can belong to a different buyer.
     if (!hasWaiter && row.askedById === buyerId && row.question?.trim() && !row.answer?.trim()) words.add(row.question);
-    if (words.size) questions.push({ id: row.id, listingName: listing.name, question: [...words].join(' · '), askedAt: hasWaiter ? null : row.askedAt });
+    if (words.size) questions.push({
+      id: row.id, listingId: listing.id, listingName: field(LISTING.field.name) ? listing.name ?? null : null, question: [...words].join(' · '), askedAt: hasWaiter ? null : row.askedAt,
+      canReadOffices: viewer.canRead(STANDARD.company.object),
+      propertyId, propertyName: propertyName ? details?.property?.name ?? null : null,
+      sourcedBy: sourcedBy ? fullName(details?.sourcedBy) : null,
+      owner: owner ? fullName(details?.owner) : null,
+      visits: linkedVisits.map(({ id, status, startsAt }) => ({ id, status, startsAt })),
+    });
   }
-  return questions;
+  const sources = await questionSources(api, viewer, questions);
+  return questions.map((q) => ({ ...q, sightings: sources.filter((source) => source.propertyId === q.propertyId) }));
+};
+
+type Link = { primaryLinkUrl: string | null } | null;
+type Observation = {
+  id: string; propertyId: string; source: string; seenAt?: string; recordedAt?: string;
+  postUrl?: Link; poster?: Contact; createdBy?: { name: string | null } | null;
+};
+type Original = { id: string; sightingId: string; postedAt?: string | null; authorLink?: Link };
+
+const questionSources = async (api: ReturnType<typeof createApi>, viewer: ViewerAccess, questions: OpenQuestion[]) => {
+  const propertyIds = [...new Set(questions.flatMap((q) => q.propertyId ? [q.propertyId] : []))];
+  const s = SIGHTING.field;
+  const canSee = (field: string) => viewer.canReadField(SIGHTING.object, field);
+  if (!propertyIds.length || !viewer.canRead(SIGHTING.object) || !canSee(s.property) || !canSee(s.source)) return [];
+  const poster = canSee(s.poster) && viewer.canReadField(STANDARD.person.object, STANDARD.person.fields.name);
+  const rows = await api.readWhereIn<Observation>('sightings', `id propertyId source
+    ${canSee(s.seenAt) ? 'seenAt' : ''} ${canSee(s.recordedAt) ? 'recordedAt' : ''}
+    ${canSee(s.postUrl) ? 'postUrl { primaryLinkUrl }' : ''} ${canSee(s.createdBy) ? 'createdBy { name }' : ''}
+    ${poster ? 'poster { name { firstName lastName } }' : ''}`, 'propertyId', propertyIds, 'source: { eq: FACEBOOK_GROUP }');
+  const sightings = rows.filter((row) => row.source === 'FACEBOOK_GROUP' && propertyIds.includes(row.propertyId));
+  const post = GROUP_POST.field;
+  const readable = (field: string) => viewer.canReadField(GROUP_POST.object, field);
+  const posts = sightings.length && viewer.canRead(GROUP_POST.object) && readable(post.sighting)
+    ? await api.readWhereIn<Original>('groupPosts', `id sightingId ${readable(post.postedAt) ? 'postedAt' : ''}
+      ${readable(post.authorLink) ? 'authorLink { primaryLinkUrl }' : ''}`, 'sightingId', sightings.map((row) => row.id))
+    : [];
+  return sightings.map((row) => ({
+    id: row.id, propertyId: row.propertyId,
+    seenAt: canSee(s.seenAt) ? row.seenAt ?? null : null,
+    recordedAt: canSee(s.recordedAt) ? row.recordedAt ?? null : null,
+    recordedBy: canSee(s.createdBy) ? row.createdBy?.name?.trim() || null : null,
+    poster: poster ? fullName(row.poster) : null,
+    url: canSee(s.postUrl) ? safeUrl(row.postUrl?.primaryLinkUrl) : null,
+    posts: posts.filter((p) => p.sightingId === row.id).map((p) => ({
+      id: p.id, postedAt: readable(post.postedAt) ? p.postedAt ?? null : null,
+      author: readable(post.authorLink) ? safeUrl(p.authorLink?.primaryLinkUrl) : null,
+    })),
+  }));
 };
 
 const NEEDS = [STANDARD.person.object, CALL.object, MATCH.object, WISH.object, WISH_AREA.object, AREA.object, LISTING.object, PROPERTY.object, PROPOSAL.object];
@@ -83,6 +165,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     (field) => viewer.canReadField(LISTING_QUESTION.object, field));
   const showViewings = viewer.canRead(VIEWING.object) && [VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status].every(
     (field) => viewer.canReadField(VIEWING.object, field));
+  const showType = viewer.canReadField(LISTING.object, LISTING.field.property) && viewer.canReadField(PROPERTY.object, PROPERTY.field.propertyType);
   const allowReview = showQuestions && canReviewQuestions(viewer);
   const allowVisits = allowReview && showViewings && canReadQuestionBuyers(viewer);
   const showCalls = [PERSON_B6C.bookedAt, PERSON.lostReason].every((field) => viewer.canReadField(STANDARD.person.object, field));
@@ -99,7 +182,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     api.readAll<Proposal & { listingId: string | null; name: string | null }>('proposals', 'id listingId name proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
     api.readAll<Call>('calls', `name calledAt channel outcome ${viewer.canReadField(CALL.object, uid('call.callbackDueAt')) ? 'callbackDueAt' : ''} ${viewer.canReadField(CALL.object, uid('call.manualTakeover')) ? 'manualTakeover' : ''}`, `{ personId: { eq: "${id}" } }`),
     showQuestions ? api.readAll<Question>('listingQuestions',
-      `id question answer askedAt askedById ${allowReview ? 'reviewState' : ''} listing { id name ${allowVisits ? 'propertyId' : ''} }`,
+      `id question answer askedAt askedById ${allowReview ? 'reviewState' : ''} listing { id ${viewer.canReadField(LISTING.object, LISTING.field.name) ? 'name' : ''} ${showType ? 'property { propertyType }' : ''} }`,
       allowReview ? `{ or: [{ askedById: { eq: "${id}" } }, { reviewState: { like: "%${id}%" } }] }` : `{ askedById: { eq: "${id}" } }`) : [],
     showViewings ? api.readAll<Visit>('viewings', `id buyerId status startsAt ${allowVisits ? 'listingId propertyId' : ''}`,
       `{ buyerId: { eq: "${id}" } status: { in: [BOOKED, CONFIRMED${allowVisits ? ', DONE' : ''}] } }`) : [],
@@ -110,12 +193,13 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
   const active = wishes.filter((w) => w.buyer?.id === id && w.status === 'ACTIVE').map((w) => ({ ...wishRow(w), name: w.name, notes: w.notes }));
   const activeIds = new Set(active.map((w) => w.id));
   const relevant = matches.filter((m) => m.status !== 'DISMISSED' && activeIds.has(m.wishId));
-  const [areas, listings, sightings] = await Promise.all([
+  const [areas, listings, sightings, openQuestions] = await Promise.all([
     api.readWhereIn<{ id: string; name: string }>('areas', 'id name', 'id', active.flatMap((w) => w.areaIds)),
     api.readWhereIn<Listing & { updatedAt: string; propertyId: string | null }>('listings', `${LISTING_FIELDS} updatedAt propertyId`, 'id', relevant.flatMap((m) => m.listingId ? [m.listingId] : [])),
     withSightings
       ? api.readWhereIn<Sighting & { source: string }>('sightings', `${SIGHTING_FIELDS} source`, 'id', relevant.flatMap((m) => m.sightingId && !m.listingId ? [m.sightingId] : []))
       : [],
+    buyerQuestions(api, viewer, questions, id, allowVisits ? viewings : [], allowReview),
   ]);
   calls.sort((a, b) => Date.parse(b.calledAt) - Date.parse(a.calledAt));
   const areaName = (areaId: string | null) => areas.find((area) => area.id === areaId)?.name;
@@ -133,7 +217,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     team: await readTours(api, viewer, id),
     firstContact: [person.firstMessageAt, ...calls.filter((c) => c.outcome && !['NO_ANSWER', 'WRONG_NUMBER'].includes(c.outcome)).map((c) => c.calledAt)]
       .filter((at): at is string => !!at).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
-    openQuestions: buyerQuestions(questions, id, allowVisits ? viewings : [], allowReview),
+    openQuestions,
     viewing: showViewings ? upcoming.sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null : undefined,
     callsReason: showCalls ? callsReason(person, now) : null,
     today: inspectToday ? await readBuyerToday(api, viewer, id, new Set(matches.map((m) => m.id)),
@@ -211,6 +295,7 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; command?: Comma
     if (!before) return unavailable;
     const reason = await applyCall(api, buyerId, before, event.body.command);
     if (reason) return { ok: false, reason };
+    if (event.body.command.action === 'log') await afterNurtureCall(api, viewer, buyerId, new Date());
   } else if (offer !== undefined) {
     if (change !== undefined || event.body?.scheduleSaleFollowUp || !canOffer || !isId(offer?.matchId) || !isId(offer.listingId)) return unavailable;
     const before = await load();

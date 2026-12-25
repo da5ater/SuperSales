@@ -60,7 +60,7 @@ const queue = (detail) => ({
 });
 const checked = (floor = null, rooms = null) => ({
   ok: true, saved: floor !== null, checked: true,
-  checklist: { property: { id: 'flat', floor, rooms }, editable: ['floor', 'rooms'] },
+  checklist: { property: { id: 'flat', propertyType: 'APARTMENT', floor, rooms }, editable: ['floor', 'rooms'] },
 });
 
 async function openReview(t, replies, expand = true) {
@@ -73,6 +73,7 @@ async function openReview(t, replies, expand = true) {
   };
   window.IS_REACT_ACT_ENVIRONMENT = true;
   window.require = () => ({
+    useFrontComponentExecutionContext: (select) => select({ locale: 'ar-SA' }),
     listenToObject: ({ objectNames, onEvent, onConnected }) => {
       if (objectNames.includes('call')) {
         window.onCall = onEvent;
@@ -83,8 +84,11 @@ async function openReview(t, replies, expand = true) {
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
+      if (path === '/family-intake') { window.familyReads = (window.familyReads ?? 0) + 1; return { ok: true, items: [] }; }
+      if (path === '/type-questions') return { propertyId: 'flat', questions: [] };
       if (path === '/health') return { modules: [] };
       calls.push([path, body]);
+      if (path === '/decisions' && body?.monthly === 'list') return { english: false, rows: [], canAct: false };
       const reply = replies.shift();
       if (reply instanceof Error) throw reply;
       return reply;
@@ -543,6 +547,8 @@ test('a new reply closes the old snooze choices and both views show the same rem
     open: { subject: 'person', id: 'one' }, type: 'followUp.due', responseLine: version, dueAt: '2026-01-01T00:00:00Z' }] });
   const { act, click, document, window, calls, button } = await openReview(t, [reminder('before'), reminder('after')], false);
   const row = '[data-testid="decision-crm.followUp.due.one"]';
+  assert.equal(window.familyReads, 1);
+  assert.ok(document.querySelector('[data-testid="nurture-open"]'));
   assert.equal(document.querySelectorAll('[data-testid="today-board"] ' + row).length, 1);
   await click('قائمة بالأولوية');
   assert.equal(document.querySelectorAll('[data-testid="today-list"] ' + row).length, 1);
@@ -680,6 +686,7 @@ test('a board call keeps both notes, selected flat and takeover across refresh, 
   await press('decision-call-buyer');
   assert.match(find('board-caller').textContent, /مقدرتش أحمّل/);
   await act(async () => button('تحديث').click());
+  assert.ok(calls.some(([path, body]) => path === '/decisions' && body.monthly === 'list' && body.personId === 'buyer'));
   await press('call-start');
   await press('call-listing-flat');
   await press('call-stop-other');

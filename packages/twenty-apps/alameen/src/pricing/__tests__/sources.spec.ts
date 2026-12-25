@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DEAL, POST, SIGHTING } from 'src/ids';
+import { DEAL, GROUP_POST, LISTING, POST, SIGHTING } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
+import { STANDARD } from 'src/make-it-ours/state';
 import { calculation, exact, safeUrl } from 'src/pricing/display';
 import { readSources } from 'src/pricing/read';
 import { NO_ACCESS } from 'src/roles/viewer';
@@ -19,7 +20,7 @@ const sample = {
   groupPosts: [{ id: 'original', sightingId: 'facebook' }],
   posts: [{ id: 'marketing' }],
 };
-const admin = { ...NO_ACCESS, canRead: () => true };
+const admin = { ...NO_ACCESS, canRead: () => true, canReadField: () => true };
 const fixture = (rows: Record<string, unknown[]> = sample) => {
   const read = vi.fn<(plural: string, ...args: unknown[]) => Promise<unknown[]>>(async (plural) => structuredClone(rows[plural]));
   const readWhereIn = async <T,>(plural: string, ...params: unknown[]) => await read(plural, ...params) as T[];
@@ -38,6 +39,30 @@ describe('one flat on the owner call', () => {
     expect(api.read).toHaveBeenCalledWith('sightings', expect.any(String), 'propertyId', ['flat'], 'dealType: { eq: SALE }');
     expect(api.read).toHaveBeenCalledWith('deals', expect.any(String), 'listingId', [id], 'dealType: { eq: SALE }');
     expect(api.read).toHaveBeenCalledWith('groupPosts', expect.any(String), 'sightingId', ['facebook', 'office']);
+  });
+
+  it('requests each source identity only when the caller can read it', async () => {
+    const api = fixture();
+    const fields = (plural: string) => api.read.mock.calls.find(([key]) => key === plural)?.[1];
+    await readSources(api, admin, id);
+    expect(fields('listings')).toContain('sourcedBy { id name { firstName lastName } }');
+    expect(fields('listings')).toContain('owner { id name { firstName lastName } }');
+    expect(fields('listings')).toContain('createdBy { name }');
+    expect(fields('sightings')).toContain('poster { id name { firstName lastName } }');
+    expect(fields('sightings')).toContain('recordedAt');
+    expect(fields('sightings')).toContain('createdBy { name }');
+    expect(fields('groupPosts')).toContain('authorLink');
+    api.read.mockClear();
+    const hidden = [LISTING.field.owner, SIGHTING.field.createdBy, GROUP_POST.field.authorLink];
+    await readSources(api, { ...admin, canReadField: (_, field) => !hidden.includes(field) }, id);
+    expect(fields('listings')).not.toContain('owner');
+    expect(fields('listings')).toContain('sourcedBy');
+    expect(fields('sightings')).not.toContain('createdBy');
+    expect(fields('groupPosts')).not.toContain('authorLink');
+    api.read.mockClear();
+    await readSources(api, { ...admin, canReadField: (_, field) => field !== STANDARD.person.fields.name }, id);
+    expect(fields('listings')).not.toMatch(/owner|sourcedBy|phones/);
+    expect(fields('sightings')).not.toMatch(/poster|phones/);
   });
 
   it('never queries hidden sources or exposes a post via a hidden quote', async () => {

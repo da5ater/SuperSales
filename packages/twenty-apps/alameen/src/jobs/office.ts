@@ -1,29 +1,49 @@
-// The office count (#97), pure: how many posts an office and its people were seen making. Its people's part is
-// the sum of their postsSeen, counted from the Sightings with the broker rules (countPosts) so it never waits for
-// broker-nightly to have run first; the office's own part is its posts in the Facebook groups (B15 slice 5). A
-// group post that is also a Sighting has no poster, so no post counts twice. An office with no counted post has no
-// count (null, never 0), like a poster.
-import { BROKER_WINDOW_DAYS, countPosts, type Post } from 'src/jobs/broker';
+import { BROKER_WINDOW_DAYS, countsAsPost, type Post } from 'src/jobs/broker';
 
-// A group post group-sort linked to its poster's office.
-export type OfficePost = { officeId: string; postedAt: string | null };
+export type OfficeSighting = Pick<Post, 'posterId' | 'source' | 'seenAt'> & { id: string };
+export type OfficePost = { officeId: string; sightingId: string | null; postedAt: string | null };
 
-// listingsSeen of every office with at least one counted post; a poster with no company counts for no office.
+export const officeWindowStart = (now: Date) => now.getTime() - BROKER_WINDOW_DAYS * 86_400_000;
+
+const inWindow = (post: OfficePost, from: number): post is OfficePost & { postedAt: string } =>
+  post.postedAt !== null && Date.parse(post.postedAt) >= from;
+
+export const officeContributions = <S extends OfficeSighting, G extends OfficePost>(
+  posts: readonly S[],
+  companyOf: ReadonlyMap<string, string | null>,
+  now: Date,
+  groupPosts: readonly G[],
+) => {
+  const from = officeWindowStart(now);
+  type Dated = G & { postedAt: string };
+  const linked = new Map<string, { officeId: string; observation: S; originals: Dated[] }>();
+  const direct: Dated[] = [];
+  for (const observation of posts) {
+    const officeId = companyOf.get(observation.posterId);
+    if (officeId && countsAsPost(observation, from)) {
+      linked.set(observation.id, { officeId, observation, originals: [] });
+    }
+  }
+  for (const post of groupPosts) {
+    if (!inWindow(post, from)) continue;
+    const pair = post.sightingId && linked.get(post.sightingId);
+    if (pair && pair.officeId === post.officeId) pair.originals.push(post);
+    else direct.push(post);
+  }
+  return { linked: linked.values(), direct };
+};
+
 export const countOffices = (
-  posts: readonly Post[],
+  posts: readonly OfficeSighting[],
   companyOf: ReadonlyMap<string, string | null>,
   now: Date,
   groupPosts: readonly OfficePost[] = [],
 ): Map<string, number> => {
   const offices = new Map<string, number>();
-  for (const [posterId, counts] of countPosts(posts, now)) {
-    const companyId = companyOf.get(posterId);
-    if (companyId && counts.postsSeen) offices.set(companyId, (offices.get(companyId) ?? 0) + counts.postsSeen);
-  }
-  const from = now.getTime() - BROKER_WINDOW_DAYS * 86_400_000;
-  for (const post of groupPosts) {
-    if (post.postedAt && Date.parse(post.postedAt) >= from) offices.set(post.officeId, (offices.get(post.officeId) ?? 0) + 1);
-  }
+  const { linked, direct } = officeContributions(posts, companyOf, now, groupPosts);
+  const add = (id: string) => offices.set(id, (offices.get(id) ?? 0) + 1);
+  for (const { officeId } of linked) add(officeId);
+  for (const { officeId } of direct) add(officeId);
   return offices;
 };
 

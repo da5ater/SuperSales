@@ -1,6 +1,7 @@
 // "مالك كلمنا" (B16): an owner phoned, one form makes the owner, the property and the listing. Pure: the route does
 // the reads and writes around these rules. Plain imports only (twenty-sdk/define is stubbed in route bundles).
 import { PROPERTY_TYPES } from 'src/fields/property-types';
+import { typeFacts } from 'src/fields/type-facts';
 import { asciiDigits, phoneKey } from 'src/jobs/phone';
 
 export type PropertyTypeKey = (typeof PROPERTY_TYPES)[number][0];
@@ -37,6 +38,8 @@ const optionalNumber = (value: unknown): number | null | typeof Number.NaN => {
   return raw === '' ? null : /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : Number.NaN;
 };
 
+export const offersFloor = (type: string) => type === 'HOUSE' || typeFacts(type).includes('floor');
+
 export const parseOwnerCalled = (body: unknown): ParseResult => {
   const raw = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
 
@@ -59,7 +62,7 @@ export const parseOwnerCalled = (body: unknown): ParseResult => {
   const sizeM2 = optionalNumber(raw.sizeM2);
   if (Number.isNaN(sizeM2) || (sizeM2 !== null && (!Number.isInteger(sizeM2) || sizeM2 <= 0))) return { ok: false, reason: 'المساحة لازم تكون رقم صحيح أكبر من صفر' };
 
-  const floor = optionalNumber(raw.floor);
+  const floor = offersFloor(propertyType) ? optionalNumber(raw.floor) : null;
   if (Number.isNaN(floor) || (floor !== null && !Number.isInteger(floor))) return { ok: false, reason: 'الدور لازم يكون رقم صحيح' };
 
   const askingPrice = optionalNumber(raw.askingPrice);

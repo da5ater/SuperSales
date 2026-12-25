@@ -14,6 +14,8 @@ import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/
 import { ApiKeyEntity } from 'src/engine/core-modules/api-key/api-key.entity';
 import { ApplicationEntity } from 'src/engine/core-modules/application/application.entity';
 import { getWorkspaceAuthContext } from 'src/engine/core-modules/auth/storage/workspace-auth-context.storage';
+import { type I18nContext } from 'src/engine/core-modules/i18n/types/i18n-context.type';
+import { localizeApplicationMetadata } from 'src/engine/core-modules/i18n/utils/localize-application-metadata.util';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { AuthApiKey } from 'src/engine/decorators/auth/auth-api-key.decorator';
 import { AuthUserWorkspaceId } from 'src/engine/decorators/auth/auth-user-workspace-id.decorator';
@@ -39,6 +41,17 @@ export class NavigationMenuItemResolver {
   constructor(
     private readonly navigationMenuItemService: NavigationMenuItemService,
   ) {}
+
+  @ResolveField(() => String, { nullable: true })
+  name(@Parent() item: NavigationMenuItemDTO, @Context() context: I18nContext) {
+    return isDefined(item.name)
+      ? localizeApplicationMetadata(
+          item.universalIdentifier,
+          item.name,
+          context.req.locale,
+        )
+      : item.name;
+  }
 
   @Query(() => [NavigationMenuItemDTO])
   @UseGuards(NoPermissionGuard)

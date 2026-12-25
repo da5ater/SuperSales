@@ -9,10 +9,10 @@ import { OURS, workspaceApi } from './api.mjs';
 import { callKey, expectDecision, expectNoDecision, openToday } from './today.mjs';
 
 // The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it.
-const MENU = ['اليوم', 'الأحداث', 'العقارات', 'العروض', 'الطلبات', 'الناس', 'المكالمات', 'المكاتب', 'الترشيحات', 'المعاينات', 'الصفقات', 'المتغيرات', 'المهام', 'بوستات الجروبات', 'المناطق', 'الظهورات', 'السوق', 'الفلوس', 'القمع', 'Dashboards'];
+const MENU = ['Today', 'Events', 'Properties', 'Listings', 'Requests', 'People', 'Calls', 'Offices', 'Proposals', 'Viewings', 'Deals', 'Variables', 'Tasks', 'Group posts', 'Areas', 'Sightings', 'Market', 'Money', 'Funnel', 'Dashboards'];
 const MENU_GONE = ['Opportunities', 'Companies', 'People', 'Tasks', 'Notes', 'Workflows'];
 // The offices table: our columns, and none of Twenty's sales fields.
-const OFFICE_COLUMNS = ['الاسم', 'النوع', 'المنطقة', 'العلاقة', 'التليفونات', 'صفحة الفيسبوك', 'ظهورات شفناها', 'السماسرة'];
+const OFFICE_COLUMNS = ['Name', 'Type', 'Area', 'Relationship', 'Phone numbers', 'Facebook Page', 'Posts observed for this office', 'People linked to this office'];
 const OFFICE_GONE = ['Employees', 'Domain', 'ARR', 'Opportunities', 'Account Owner'];
 // Two of the workspace's members (alameen/dev/accounts.json): call tasks go to Dad, as in the dev workspace.
 const { ours: ACCOUNTS } = JSON.parse(readFileSync(new URL('../../../alameen/dev/accounts.json', import.meta.url), 'utf8'));
@@ -99,7 +99,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const items = await sidebar(page);
         const got = items.slice(0, MENU.length);
         if (JSON.stringify(got) !== JSON.stringify(MENU)) throw new Error(`the menu reads ${JSON.stringify(items)}, expected it to start ${JSON.stringify(MENU)}`);
-        const gone = items.filter((i) => MENU_GONE.includes(i));
+        const gone = items.slice(MENU.length).filter((item) => MENU_GONE.includes(item));
         if (gone.length) throw new Error(`the menu still has ${gone.join(', ')}`);
         console.log(`     menu: ${items.join(' · ')}`);
         await shot(page, 'sidebar-order');
@@ -121,7 +121,7 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/object/company/${company.node.id}`);
         await page.reload();
         await expectText(page, company.node.name, 'an office record page after a reload');
-        await expectText(page, 'العلاقة', 'the office tab with the relationship field');
+        await expectText(page, 'Relationship', 'the office tab with the relationship field');
         await expectNoText(page, OFFICE_GONE, 'the office record page');
         await shot(page, 'no-opportunities');
       },
@@ -143,8 +143,8 @@ export const makeItOursSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/object/company/${createCompany.id}`);
         await page.reload();
         await expectText(page, probe.office, 'the probe office page after a reload');
-        await expectText(page, 'شريك', 'relationship شريك on the probe office');
-        await expectText(page, 'مطور', 'type مطور on the probe office');
+        await expectText(page, 'Partner', 'relationship Partner on the probe office');
+        await expectText(page, 'Developer', 'type Developer on the probe office');
         await shot(page, 'offices-fields');
       },
     },

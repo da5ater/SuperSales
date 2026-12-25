@@ -71,7 +71,7 @@ describe('the small readers', () => {
 
 describe('missingFacts', () => {
   it('asks in the #44 checklist order, the deal after the type and the owner phone last', () => {
-    expect(missingFacts({})).toEqual(['propertyType', 'dealType', 'areaId', 'price', 'sizeM2', 'rooms', 'floor', 'finishing', 'papers', 'ownerPhone']);
+    expect(missingFacts({})).toEqual(['propertyType', 'dealType', 'areaId', 'price', 'sizeM2', 'papers', 'ownerPhone']);
     expect(missingFacts({ propertyType: 'APARTMENT', dealType: 'SALE', areaId: AREA, price: 1, sizeM2: 1, rooms: 1, floor: 0, finishing: 'LUX', papers: 'NONE' })).toEqual(['ownerPhone']);
   });
 

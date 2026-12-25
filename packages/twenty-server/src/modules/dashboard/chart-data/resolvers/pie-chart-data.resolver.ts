@@ -1,9 +1,10 @@
 import { UseFilters, UseGuards, UsePipes } from '@nestjs/common';
-import { Args, Query } from '@nestjs/graphql';
+import { Args, Context, Query } from '@nestjs/graphql';
 
 import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorators/metadata-resolver.decorator';
 import { getWorkspaceAuthContext } from 'src/engine/core-modules/auth/storage/workspace-auth-context.storage';
 import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
+import { type I18nContext } from 'src/engine/core-modules/i18n/types/i18n-context.type';
 import { NoPermissionGuard } from 'src/engine/guards/no-permission.guard';
 import { WorkspaceAuthGuard } from 'src/engine/guards/workspace-auth.guard';
 import { PieChartDataInput } from 'src/modules/dashboard/chart-data/dtos/inputs/pie-chart-data.input';
@@ -21,6 +22,7 @@ export class PieChartDataResolver {
   @Query(() => PieChartDataDTO)
   @UseGuards(NoPermissionGuard)
   async pieChartData(
+    @Context() context: I18nContext,
     @Args('input') input: PieChartDataInput,
   ): Promise<PieChartDataDTO> {
     const authContext = getWorkspaceAuthContext();
@@ -30,6 +32,7 @@ export class PieChartDataResolver {
       configuration: input.configuration,
       workspaceId: authContext.workspace.id,
       authContext,
+      locale: context.req.locale,
     });
   }
 }

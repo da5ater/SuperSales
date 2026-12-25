@@ -1,0 +1,135 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { OURS, untilServer, workspaceApi } from './api.mjs';
+
+export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
+  const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { ours } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
+  const gql = (query) => graphql(OURS, query);
+  const preference = async ({ email }) => {
+    const { workspaceMembers } = await graphql(OURS, `{ workspaceMembers(filter: { userEmail: { eq: ${JSON.stringify(email)} } }) { edges { node { locale } } } }`);
+    return workspaceMembers.edges[0].node.locale;
+  };
+  const visible = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  const direction = async (element, locale) => {
+    const actual = await untilServer('visible control direction', async () => {
+      await element.waitFor({ state: 'visible' });
+      return element.evaluate((node) => node.isConnected ? getComputedStyle(node).direction : '');
+    }, (value) => value !== '', { seconds: 5 });
+    if (actual !== (locale === 'en' ? 'ltr' : 'rtl')) throw new Error(`Expected ${locale} control direction, got ${actual}`);
+  };
+  const checkLanguage = async (page, locale) => {
+    const dir = locale === 'en' ? 'ltr' : 'rtl';
+    await page.locator(`html[lang="${locale}"][dir="${dir}"]`).waitFor();
+    if (!page.url().includes('/settings/')) {
+      await visible(page, locale === 'en' ? 'Properties' : 'العقارات').waitFor();
+    }
+  };
+  const change = async (page, locale) => {
+    const english = locale === 'en';
+    await page.goto(`${FRONT}/settings/experience`);
+    const picker = visible(page, english ? 'العربية' : 'English');
+    await direction(picker, english ? 'ar-SA' : 'en');
+    await picker.click();
+    await visible(page, english ? 'الإنجليزية' : 'Arabic').click();
+    await untilServer('saved language', () => preference(ours.verify), locale);
+    const selected = visible(page, english ? 'English' : 'العربية');
+    await checkLanguage(page, locale);
+    await direction(selected, locale);
+    await page.reload();
+    await checkLanguage(page, locale);
+    await direction(selected, locale);
+  };
+
+  return [{
+    name: 'personal-language',
+    async run({ page }) {
+      const ids = JSON.parse(execFileSync('node', [join(DEV, 'seed.mjs'), '--ids'], { encoding: 'utf8' }));
+      const members = [ours.owner, ours.dad];
+      const before = await Promise.all(members.map(preference));
+      const created = new Map();
+      const listingName = 'بيع';
+      const postName = '١٢/١٠ عقارات · Sale: بيع ← ١٢، EGP · طلب في القاهرة';
+      const inspect = async (locale) => {
+        const english = locale === 'en';
+        for (const [kind, name, label, opposite] of [
+          ['property', 'شقة ١٢٠ متر - وسط البلد (عينة)', 'Apartment', 'شقة'],
+          ['listing', 'بيع شقة وسط البلد (عينة)', 'Available', 'متاح'],
+        ]) {
+          await page.goto(`${FRONT}/object/${kind}/${ids[kind]}`);
+          await checkLanguage(page, locale);
+          await visible(page, name).waitFor();
+          await visible(page, english ? label : opposite).waitFor();
+          if (await visible(page, english ? opposite : label).count()) throw new Error(`${kind} has a stale option label`);
+          await shot(page, `${kind}-${locale}`);
+        }
+        await visible(page, english ? 'Vivia' : 'فيفيا').click();
+        const photos = page.locator('[data-testid^="gallery-photo-"]');
+        await direction(photos.first(), locale);
+        await direction(photos.nth(1), locale);
+        const [first, second] = await Promise.all([photos.first().boundingBox(), photos.nth(1).boundingBox()]);
+        if (!(english ? first.x < second.x : first.x > second.x)) throw new Error(`Wrong gallery order for ${locale} at ${first.x} and ${second.x}`);
+        await photos.first().press('Enter');
+        await direction(page.getByRole('button', { name: english ? 'Next' : 'التالية', exact: true }), locale);
+        await page.getByRole('button', { name: english ? 'Back to photos' : 'رجوع للصور', exact: true }).click();
+        await direction(photos.first(), locale);
+        await shot(page, `gallery-${locale}`);
+        await visible(page, english ? 'Today' : 'اليوم').click();
+        await page.waitForURL(/\/page\//);
+        await visible(page, english ? 'Decisions' : 'القرارات').click();
+        await page.getByText(english ? /^(No decisions right now|Skip)$/ : /^(مفيش قرارات دلوقتي|تخطي)$/).first().waitFor();
+        await shot(page, `decisions-${locale}`);
+        await visible(page, english ? 'Assistant activity' : 'شغل المساعد').click();
+        await visible(page, english ? 'Today’s calls' : 'مكالمات النهارده').waitFor();
+        const listing = page.getByTestId('new-listing-' + created.get('Listings'));
+        await listing.scrollIntoViewIfNeeded();
+        await direction(listing, locale);
+        await listing.focus();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        if (!await listing.evaluate((node) => node === document.activeElement)) throw new Error('Cannot return to the listing with Shift+Tab');
+        await listing.locator('bdi').first().waitFor();
+        if (await listing.locator('bdi').first().textContent() !== listingName) throw new Error('Today changed the listing name');
+        if (await listing.getByText(english ? 'Sale' : 'بيع', { exact: true }).count() !== (english ? 1 : 2)) throw new Error('Wrong listing deal label');
+        await shot(page, `today-${locale}`);
+        await visible(page, english ? 'Funnel' : 'القمع').click();
+        const row = page.getByTestId('post-report-' + created.get('Posts'));
+        await row.scrollIntoViewIfNeeded();
+        await row.getByText(english ? 'Instagram' : 'إنستجرام', { exact: true }).waitFor();
+        await direction(row, locale);
+        if (await row.locator('bdi').textContent() !== postName) throw new Error('Report changed the post name');
+        await shot(page, `funnel-${locale}`);
+        await visible(page, english ? 'Money' : 'الفلوس').click();
+        await visible(page, english ? 'Outstanding commission by stage' : 'العمولة الباقية حسب المرحلة').scrollIntoViewIfNeeded();
+        await visible(page, english ? 'Agreed' : 'اتفقنا').waitFor();
+        await visible(page, english ? 'Unpaid' : 'مدفعش').waitFor();
+        await visible(page, english ? 'Total' : 'المجموع').waitFor();
+        await shot(page, `money-${locale}`);
+      };
+      try {
+        created.set('Listings', (await gql(`mutation { createListing(data: { name: "${listingName}", dealType: SALE, status: AVAILABLE }) { id } }`)).createListing.id);
+        created.set('Posts', (await gql(`mutation { createPost(data: { name: ${JSON.stringify(postName)}, channel: INSTAGRAM }) { id } }`)).createPost.id);
+        created.set('People', (await gql(`mutation { createPerson(data: { name: { firstName: "عينة", lastName: "تقرير" }, sourcePostId: "${created.get('Posts')}" }) { id } }`)).createPerson.id);
+        await inspect('en');
+        try {
+          await change(page, 'ar-SA');
+          await inspect('ar-SA');
+        } finally {
+          if (await preference(ours.verify) !== 'en') await change(page, 'en');
+        }
+        await inspect('en');
+      } finally {
+        for (const [plural, id] of [...created].reverse()) {
+          await gql(`mutation { delete${plural}(filter: { id: { in: ["${id}"] } }) { id } }`);
+        }
+        await removeEventsAbout([...created.values()]);
+      }
+      const after = await Promise.all(members.map(preference));
+      if (before.some((locale, i) => locale !== after[i])) throw new Error('Another member’s language changed');
+    },
+  }];
+};
+
+export const group = { name: 'personal-language', order: 151, steps: personalLanguageSteps };

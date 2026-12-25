@@ -12,10 +12,9 @@ const OPEN = ['NEW', 'OFFERED', 'INTERESTED'];
 
 // The page's headline for a count; the same words as headline() in src/front-components/buyers-waiting.tsx.
 const headline = (count) => {
-  if (count === 0) return 'مفيش مشتري مستني حاجة زي دي دلوقتي';
-  if (count === 1) return 'مشتري واحد بيدوّر على حاجة زي دي بالظبط';
-  if (count === 2) return 'مشتريين بيدوّروا على حاجة زي دي بالظبط';
-  return `${count} ${count <= 10 ? 'مشترين' : 'مشتري'} بيدوّروا على حاجة زي دي بالظبط`;
+  if (count === 0) return 'No buyers are looking for this right now';
+  if (count === 1) return 'One buyer is looking for exactly this';
+  return `${count} buyers are looking for exactly this`;
 };
 
 export const buyersWaitingSteps = ({ FRONT, SERVER, DEV, shot }) => {

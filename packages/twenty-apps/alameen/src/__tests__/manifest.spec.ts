@@ -10,6 +10,7 @@ import { allJobs, contractProblems, type LoadedFunction, unregisteredJobs, untra
 import { discoverProcesses } from 'src/command-center/processes';
 import { MODULES } from 'src/command-center/registry';
 import { APP_OBJECTS, LISTING, MARKET, REPORTS, ROLE, uid } from 'src/ids';
+import { FIELDS, OBJECTS } from 'src/make-it-ours/state';
 import { idField } from 'src/page-layouts/charts';
 import { APP_OBJECT_ACCESS, type AppObjectKey, OUTSIDER_MAY_SEE, READ_ONLY_FIELDS, RESTRICTED_FIELDS, SALESPERSON_MAY_SEE, SEATS, type Seat } from 'src/roles/access';
 import { seatObjectAccess } from 'src/roles/build-role';
@@ -32,7 +33,7 @@ type Field = {
   options?: { value: string; label: string }[];
 };
 type Manifest = {
-  application: { displayName: string };
+  application: { displayName: string; applicationVariables?: Record<string, unknown> };
   objects: {
     universalIdentifier: string;
     labelIdentifierFieldMetadataUniversalIdentifier: string;
@@ -74,8 +75,11 @@ type Role = {
   permissionFlagUniversalIdentifiers?: string[];
 };
 type Tab = {
+  universalIdentifier: string;
+  layoutMode: string;
   title: string;
   widgets?: {
+    universalIdentifier: string;
     title: string;
     type: string;
     gridPosition?: { row: number };
@@ -147,6 +151,43 @@ describe('alameen manifest', () => {
     expect(identities(manifest, '', []).sort()).toMatchSnapshot();
   });
 
+  it('provides English for every Arabic metadata label, option and help text', () => {
+    const catalog: Record<string, Record<string, string>> = JSON.parse(
+      readFileSync(join(APP_PATH, '../../twenty-server/src/engine/core-modules/i18n/alameen.json'), 'utf8'),
+    );
+    const missing: string[] = [];
+    const check = (item: unknown, owner?: string) => {
+      if (!item || typeof item !== 'object') return;
+      const id = 'universalIdentifier' in item && typeof item.universalIdentifier === 'string'
+        ? item.universalIdentifier : owner;
+      for (const [key, value] of Object.entries(item)) {
+        if (Array.isArray(value)) {
+          for (const child of value) check(child, id);
+        } else if (typeof value === 'string' && ARABIC.test(value) &&
+          ['name', 'displayName', 'title', 'label', 'labelSingular', 'labelPlural', 'description', 'shortLabel', 'longLabel'].includes(key)) {
+          const translation = id && catalog[id]?.[value];
+          if (!translation?.trim() || ARABIC.test(translation)) missing.push(`${id} ${key}: ${value}`);
+        }
+      }
+    };
+    for (const { object, ...labels } of OBJECTS) check(labels, object);
+    for (const { field, label } of FIELDS) check({ label }, field);
+    check(manifest.application);
+    for (const variable of Object.values(manifest.application.applicationVariables ?? {})) check(variable);
+    for (const [key, entries] of Object.entries(manifest)) {
+      if (Array.isArray(entries) && ['objects', 'fields', 'views', 'navigationMenuItems', 'pageLayouts', 'pageLayoutTabs', 'commandMenuItems', 'frontComponents', 'logicFunctions', 'roles'].includes(key)) {
+        for (const entry of entries) check(entry);
+      }
+    }
+    expect(missing).toEqual([]);
+
+    const field = manifest.objects.flatMap((object) => object.fields).find(({ label }) => ARABIC.test(label));
+    if (!field) throw new Error('No packaged Arabic field');
+    delete catalog[field.universalIdentifier][field.label];
+    check(field);
+    expect(missing).toContain(`${field.universalIdentifier} label: ${field.label}`);
+  });
+
   it('labels everything a user sees in Arabic', () => {
     const notArabic: string[] = [];
     const expectArabic = (where: string, text: string | undefined) => {
@@ -213,6 +254,25 @@ describe('alameen manifest', () => {
     }
 
     expect(missing).toEqual([]);
+  });
+
+  it('keeps listing work tabs visible and groups activity under all details', () => {
+    const tabs = manifest.pageLayouts?.find((layout) => layout.objectUniversalIdentifier === LISTING.object)?.tabs;
+    expect(tabs?.map((tab) => tab.title)).toEqual(['الرئيسية', 'البوست', 'فيفيا', 'الترشيحات', 'المشاركات', 'كل التفاصيل']);
+    const details = tabs?.find((tab) => tab.title === 'كل التفاصيل');
+    expect(details?.universalIdentifier).toBe(uid('pageLayout.listing.tab.details'));
+    expect(details?.layoutMode).toBe('VERTICAL_LIST');
+    expect(details?.widgets?.map((widget) => [widget.type, widget.gridPosition?.row])).toEqual([
+      ['TIMELINE', 0],
+      ['TASKS', 1],
+      ['NOTES', 2],
+      ['FILES', 3],
+    ]);
+    for (const name of ['timeline', 'tasks', 'notes', 'files']) {
+      const widget = details?.widgets?.find((item) => item.type === name.toUpperCase());
+      expect(widget?.universalIdentifier).toBe(uid(`pageLayout.listing.widget.detailsList.${name}`));
+      expect(widget?.universalIdentifier).not.toBe(uid(`pageLayout.listing.widget.${name}`));
+    }
   });
 
   // A record page's fields widgets show only the visible fields of the views they name (every field when one

@@ -1,8 +1,11 @@
+import { jobLastSuccess } from 'src/front-components/job-language';
+import { reportText } from 'src/front-components/report-language';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { accessToken, apiUrl, callRoute, refreshAccessToken } from 'src/front-components/app-route';
 import { jobState, type ModuleHealth, type JobHealth } from 'src/health/health';
-import { impact, successTime } from 'src/health/impact';
+import { impact } from 'src/health/impact';
 import { listenToObject } from 'src/pulse/live';
 
 export const useTodayHealth = () => {
@@ -43,17 +46,18 @@ export const useTodayHealth = () => {
 };
 
 export const RunException = ({ job, refresh }: { job: JobHealth; refresh: () => void }) => {
+  const { dir, t, en, locale } = useOfficeLanguage();
   const [open, setOpen] = useState(false);
-  return <div style={{ fontSize: 13, color: '#854d0e', background: '#fefce8', padding: 8, borderRadius: 6, overflowWrap: 'anywhere' }}>
-    <strong>{job.label} · {job.state === 'paused' ? 'موقوفة' : job.state === 'late' ? 'متأخرة' : 'متعثرة'}</strong>
-    <div>{impact(job)} · {successTime(job)}</div>
+  return <div dir={dir} style={{ direction: dir, fontSize: 13, color: '#854d0e', background: '#fefce8', padding: 8, borderRadius: 6, overflowWrap: 'anywhere' }}>
+    <strong>{reportText(job.label, en)} · {job.state === 'paused' ? t('موقوفة', 'Paused') : job.state === 'late' ? t('متأخرة', 'Late') : t('متعثرة', 'Failing')}</strong>
+    <div>{reportText(impact(job), en)} · {jobLastSuccess(job, en, locale)}</div>
     {job.rowId && <button type="button" data-testid={'today-run-' + (job.lastRunId || job.rowId)} onClick={() => setOpen(!open)}>
-      {open ? 'ارجع للكارت' : 'تفاصيل شغل المساعد'}
+      {open ? t('ارجع للكارت', 'Back to card') : t('تفاصيل شغل المساعد', 'Assistant activity details')}
     </button>}
     {open && <div data-testid={'today-event-' + (job.lastRunId || job.rowId)}>
-      <bdi>{job.lastRunId || 'رقم التشغيل غير مسجّل'}</bdi> · <bdi>{job.lastRunAt}</bdi> · <bdi>{job.error || job.lastStatus}</bdi>
-      <div>راجع شغل المساعد ← صحة الأقسام. بعد معالجة السبب اتأكد من نجاح التشغيل الجاي.</div>
-      <button type="button" onClick={refresh}>راجع الحالة تاني</button>
+      <bdi>{job.lastRunId || t('رقم التشغيل غير مسجّل', 'No run ID recorded')}</bdi> · <bdi>{job.lastRunAt && new Date(job.lastRunAt).toLocaleString(locale)}</bdi> · <bdi>{job.error ? reportText(job.error, en) : job.lastStatus && reportText(job.lastStatus, en)}</bdi>
+      <div>{t('راجع شغل المساعد ← صحة الأقسام. بعد معالجة السبب اتأكد من نجاح التشغيل الجاي.', 'Open Assistant activity → Module health. After fixing the problem, check that the next run succeeds.')}</div>
+      <button type="button" onClick={refresh}>{t('راجع الحالة تاني', 'Check status again')}</button>
     </div>}
   </div>;
 };

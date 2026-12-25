@@ -251,7 +251,7 @@ export const planMerges = (
     const names = [...new Set([keeper, ...duplicates].flatMap((p) => Object.keys(p.fields)))].filter((f) => !skip.has(f)).sort();
     for (const field of names) {
       const kind = kinds[field];
-      if (kind === 'NOTE_ONLY') {
+      if (kind === 'NOTE_ONLY' || ['whatsappConsentAt', 'whatsappConsentHow', 'whatsappConsentScope'].includes(field)) {
         for (const d of duplicates) if (!isEmpty(d.fields[field]) && !same(d.fields[field], keeper.fields[field])) notCopied.push({ fromId: d.id, field });
         continue;
       }

@@ -84,7 +84,7 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
   const checkCard = async (state, reply) => {
     const feed = card.getByTestId('connection-feed');
     await feed.getByTestId(state === 'available' ? 'connections-feed-subscribe' : 'connections-feed-confirmed').waitFor();
-    await card.getByText(reply ? /الجلسة التجريبية شغالة/ : /راجع صلاحيات الصفحة واشتراك التعليقات من الاتصالات/).waitFor();
+    await card.getByText(reply ? /Test session active/ : /Check page permissions and the comment subscription in Connections/).waitFor();
     const text = await feed.innerText();
     if (!text.includes(pageId) || text.includes('pages_manage_engagement') === reply) throw new Error('Incorrect Page or reply permission after consent');
     if (await card.getByTestId('trial-start-page').count() || await card.getByTestId('trial-revoke-page').count()) throw new Error('Stale Page controls after consent');
@@ -95,11 +95,11 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     const option = control('page-' + pageId);
     await option.waitFor();
     if (!(await option.innerText()).includes(pageId)) throw new Error('Missing selected Page identity');
-    if (!(await option.evaluate((node) => getComputedStyle(node).direction === 'rtl' && node.scrollWidth <= node.clientWidth + 1))) throw new Error('Page choice overflow or direction');
+    if (!(await option.evaluate((node) => getComputedStyle(node).direction === 'ltr' && node.scrollWidth <= node.clientWidth + 1))) throw new Error('Page choice overflow or direction');
     await option.press('Space');
     await shot(page, 'facebook-managed-page');
     await control('confirm').press('Enter');
-    await control('status').filter({ hasText: 'اتحفظ اتصال الصفحة' }).waitFor();
+    await control('status').filter({ hasText: 'Saved the connection for page' }).waitFor();
     const saved = await untilServer('saved Facebook access', check, reply
       ? (answer) => answer.pageId === pageId && answer.state === 'subscribed' && !answer.replyMissing.length
       : connected);
@@ -134,7 +134,7 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await setVariables({ FB_GRAPH_URL: stand.url, TEST_CONNECTION_ORIGIN: stand.url, FB_COMMENTS_REDIRECT_URI: redirect });
     if (size) await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await control('setup').filter({ hasText: 'محاكاة محلية' }).waitFor();
+    await control('setup').filter({ hasText: 'Local simulation' }).waitFor();
     const challenge = await connect();
     if ((await pending(OURS)).length !== 1 || (await pending(TEST)).length) throw new Error('Consent isolation failed');
     for (const action of ['start', 'pages', 'confirm', 'cancel']) {
@@ -156,7 +156,7 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
         if ((await api('confirm', { challenge: attempt, pageId: '1' })).done) throw new Error('Wrong Page accepted');
       } else if ((await api('pages', { challenge: attempt })).pages?.length) throw new Error('Consent missing');
       await control('cancel').click();
-      await control('status').filter({ hasText: 'اتلغت المحاولة' }).waitFor();
+      await control('status').filter({ hasText: 'Connection cancelled' }).waitFor();
       if ((await api('confirm', { challenge: attempt, pageId })).done) throw new Error('Cancelled consent accepted');
       if (!connected(await check())) throw new Error('Previous grant lost');
       await checkCard('subscribed', false);
@@ -167,8 +167,8 @@ export const verifyFacebook = async ({ page, SERVER, stand, setVariables, openCo
     await control('start').waitFor();
     const health = async () => (await route('/connections/page-feed', { action: 'health' })).health.find((item) => item.account === 'page');
     if (!(await health()).warning) throw new Error('Expired grant still healthy');
-    await card.getByText(/جدّد توصيل الصفحة من الاتصالات/).waitFor();
-    await card.getByTestId('connection-feed').getByText(/فيسبوك رفض الوصول للصفحة/).waitFor();
+    await card.getByText(/Reconnect the page in Connections/).waitFor();
+    await card.getByTestId('connection-feed').getByText(/Facebook denied access to page/).waitFor();
     await connect(true);
     const current = await health();
     if (!current.managed || !current.lastAlive || current.warning) throw new Error('Missing saved reply grant after reload');

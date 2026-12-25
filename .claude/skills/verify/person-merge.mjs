@@ -91,9 +91,9 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const others = stale.edges.filter((e) => !String(e.node.name?.lastName).includes(String(run)));
         if (others.length) throw new Error(`live people already on the probe phones: ${others.map((e) => `${e.node.id} ${e.node.name?.lastName}`).join(', ')}; trash them first`);
 
-        await page.getByText('الناس', { exact: true }).first().click();
+        await page.getByText('People', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/people/);
-        ids.a = track('people', await newRecord(page, () => page.getByRole('button', { name: 'Create new شخص' }).click()));
+        ids.a = track('people', await newRecord(page, () => page.getByRole('button', { name: 'Create new Person' }).click()));
         await page.getByPlaceholder(zw('First name')).fill(names.a.firstName);
         await page.keyboard.press('Tab');
         await page.keyboard.type(names.a.lastName);
@@ -203,18 +203,18 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/object/person/${ids.a}`);
         await page.reload();
         await expectText(page, full('a'), "A's page after a reload");
-        await page.locator('a[data-testid^="tab-"]', { hasText: 'العميل' }).first().click();
+        await page.locator('a[data-testid^="tab-"]', { hasText: 'Client' }).first().click();
         await expectText(page, titles.callA, "A's own call on its calls card");
         await expectText(page, titles.callB, "B's call on A's calls card");
         if (await page.getByText(titles.callTrashed, { exact: true }).count()) throw new Error('the trashed call shows on A');
         await shot(page, 'person-merge-calls');
-        await openTab(page, '(Tasks|المهام)', { shows: page.getByText(titles.taskB, { exact: true }).first() });
-        await openTab(page, '(Notes|الملاحظات)', { shows: page.getByText(merge.title, { exact: true }).first() });
+        await openTab(page, 'Tasks', { shows: page.getByText(titles.taskB, { exact: true }).first() });
+        await openTab(page, 'Notes', { shows: page.getByText(merge.title, { exact: true }).first() });
         await expectText(page, titles.noteA, "A's own note");
         await shot(page, 'person-merge-notes');
 
         // B is not on الناس.
-        await page.getByText('الناس', { exact: true }).first().click();
+        await page.getByText('People', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/people/);
         await page.reload();
         await page.locator('[data-testid^="row-id-"]').first().waitFor();
@@ -224,7 +224,7 @@ export const personMergeSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const { opsEvents } = await gql(`{ opsEvents(filter: { eventType: { eq: "crm.person.merged" }, subjectId: { eq: "${ids.a}" } }) { edges { node { id name payload } } } }`);
         if (opsEvents.edges.length !== 1) throw new Error(`${opsEvents.edges.length} merge events about A, expected 1`);
         const event = opsEvents.edges[0].node;
-        await page.getByText('الأحداث', { exact: true }).first().click();
+        await page.getByText('Events', { exact: true }).first().click();
         await page.waitForURL(/\/objects\/opsEvents/);
         await page.reload();
         try { await page.locator(`[data-testid="row-id-${event.id}"]`).first().waitFor({ state: 'visible', timeout: 15000 }); }

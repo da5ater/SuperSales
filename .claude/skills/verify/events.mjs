@@ -64,7 +64,7 @@ export const eventsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   // The event list from the الأحداث menu item, reloaded, and the row of one event in it.
   const openEvents = async (page) => {
-    await page.getByText('الأحداث', { exact: true }).first().click();
+    await page.getByText('Events', { exact: true }).first().click();
     await page.waitForURL(/\/objects\/opsEvents/);
     await page.reload(); // rows from the server, not the client cache
   };
@@ -116,8 +116,8 @@ export const eventsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           buyerStage: STARTED, leadSource: SIGN }) { id } }`)).createPerson.id;
         await waitForEvents(ofType('crm.person.created', `, personId: { eq: "${ids.buyer}" }`), 1, 'the new buyer');
         await page.goto(`${FRONT}/object/person/${ids.buyer}`);
-        await page.getByText('العميل', { exact: true }).filter({ visible: true }).first().click();
-        await chooseOnRecord(page, 'buyerStage', 'مؤهل');
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
+        await chooseOnRecord(page, 'buyerStage', 'Qualified');
         const [event] = await waitForEvents(ofType('crm.lead.stage_changed', `, subjectId: { eq: "${ids.buyer}" }`), 1, 'the stage move');
         if (event.subjectObject !== 'person' || event.personId !== ids.buyer || event.version !== 1) throw new Error(`the stage event reads ${JSON.stringify(event)}`);
         if (event.payload.from !== 'STARTED' || event.payload.to !== 'QUALIFIED' || event.payload.side !== 'buyer') throw new Error(`the stage event's payload is ${JSON.stringify(event.payload)}`);

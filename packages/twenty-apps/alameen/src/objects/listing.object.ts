@@ -317,7 +317,7 @@ export default defineObject({
       universalIdentifier: F.sourcedBy,
       name: 'sourcedBy',
       type: FieldType.RELATION,
-      label: 'جابه',
+      label: 'مين جاب العرض للمكتب؟',
       description: 'الشخص اللي جابلنا العرض ده. مثال: محمود',
       icon: 'IconUserPlus',
       relationTargetObjectMetadataUniversalIdentifier:

@@ -1,5 +1,6 @@
 // The facts of a flat a realtor texts to the line (B18 slice 2, #90), read by phrase rules over Egyptian Arabic.
 // Pure. Each fact is set only when the text says it; a message that says nothing new gives {}.
+import { knownType, needsFinishing, typeFacts } from 'src/fields/type-facts';
 import { areasIn, budget, normalize, propertyTypes, size } from 'src/groups/rules';
 import { type PropertyType } from 'src/groups/sort';
 import { asciiDigits, phoneKey } from 'src/jobs/phone';
@@ -140,25 +141,21 @@ export const extractFacts = (raw: string, areas: readonly AreaRef[]): DraftFacts
 
 // The facts a listing needs before its summary card, in the #44 checklist order (READINESS_ITEMS' text items),
 // with the deal type after the property and the owner's phone last. Rooms and floor only where they mean something.
-const ROOMED: readonly PropertyType[] = ['APARTMENT', 'HOUSE'];
-const FLOORED: readonly PropertyType[] = ['APARTMENT', 'SHOP'];
-const FINISHED: readonly PropertyType[] = ['APARTMENT', 'HOUSE', 'SHOP', 'BUILDING'];
-
 export const missingFacts = (facts: DraftFacts): Fact[] => {
-  const type = facts.propertyType;
+  const applicable = typeFacts(facts.propertyType);
   const needed: Fact[] = [
     'propertyType',
     'dealType',
     'areaId',
     'price',
     'sizeM2',
-    ...(!type || ROOMED.includes(type) ? (['rooms'] as const) : []),
-    ...(!type || FLOORED.includes(type) ? (['floor'] as const) : []),
-    ...(!type || FINISHED.includes(type) ? (['finishing'] as const) : []),
+    ...(applicable.includes('rooms') ? (['rooms'] as const) : []),
+    ...(applicable.includes('floor') ? (['floor'] as const) : []),
+    ...(needsFinishing(facts.propertyType) ? (['finishing'] as const) : []),
     'papers',
     'ownerPhone',
   ];
-  return needed.filter((fact) => facts[fact] === undefined);
+  return needed.filter((fact) => fact === 'propertyType' ? !knownType(facts.propertyType) : facts[fact] === undefined);
 };
 
 // A lone value answering the question the line just asked ("كام أوضة؟" → "٣", "الدور الكام؟" → "الرابع"): it fills

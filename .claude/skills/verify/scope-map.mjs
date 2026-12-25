@@ -40,6 +40,7 @@ const HL = 'health';
 const OC = 'owner-called';
 const SG = 'stage-gaps';
 const ALL = '*';
+const monthlyFollowUp = ['contact-permission', NU, O, LD, OF, BM, DC, PS, PU, RN, HL, 'connections', 'buyer-priority'];
 
 const APP = 'packages/twenty-apps/alameen';
 const SRC = `${APP}/src`;
@@ -81,11 +82,19 @@ const objectRows = Object.entries(BY_OBJECT).flatMap(([name, groups]) => [
   { glob: `${SRC}/page-layouts/${name}-record-page.page-layout.ts`, groups, why: `the ${name} record page`, optional: true },
 ]);
 
-const row = (glob, groups, why) => ({ glob, groups, why });
+const row = (glob, groups, why) => ({
+  glob,
+  groups: glob.startsWith(SRC) && groups.includes(DC) && groups.includes(OF)
+    ? [...new Set([...groups, 'contact-permission', 'family-intake'])]
+    : groups,
+  why,
+});
 
 export const RULES = [
   row(`${SRC}/fields/viewing-{slot-key,partner-operator-id,tour-revision}.field.ts`, [OF, BM, DC, DL, RP, FE], 'joint tour assignment and slot protection'),
   row(`${SRC}/fields/call-{callback-due-at,manual-takeover}.field.ts`, [LL, OF, BM, DC, LD], 'callback deadline on the call and customer'),
+  row(`${SRC}/front-components/{property-widget-labels.tsx,report-language.ts,use-office-language.ts}`, [ALL], 'localized copy shared across office screens'),
+  row(`${SRC}/front-components/job-language.ts`, ['connections', O, LD, OF, DC, PS, PU, HL, RN], 'job status on Today and Health'),
   row(`${SRC}/front-components/call-panel.tsx`, [O, LD, OF, BM, DC, PS, PU, 'connections'], 'call controls shared by the board and customer'),
   row(`${SRC}/decisions/call-{actions,session}.ts`, [O, LD, OF, BM, DC, PS, PU, 'connections'], 'manual calls and joint viewing reservations'),
   // Not part of any run: docs, unit tests, lint and test config, CI, other skills.
@@ -135,16 +144,21 @@ export const RULES = [
   { ...row(`${SRC}/command-center/registry.ts`, [ALL], 'lists the modules events and the queue read'), additiveOnly: true },
 
   // Jobs and the logic functions that run them.
-  row(`${SRC}/jobs/freshness.ts`, ['connections', L, O, LD, OF, DC, LL, EV, PU, DL, VW, LM, PS, SG], 'listing freshness, and the call decision that reads it'),
+  row(`${SRC}/jobs/freshness.ts`, [BM, 'buyer-priority', 'connections', L, O, LD, OF, DC, LL, EV, PU, DL, VW, LM, PS, SG], 'listing freshness, and the call decision that reads it'),
   row(`${SRC}/logic-functions/listing-freshness.logic-function.ts`, [L, O, DC, LL, LD, OF], 'listing freshness'),
   row(`${SRC}/jobs/market.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP, PS, 'connections'], 'area medians, read by matching, the match decision and the market note'),
   row(`${SRC}/logic-functions/area-price-rollup.logic-function.ts`, [L, DL, VW], 'the area price roll-up'),
+  row(`${SRC}/front-components/{office-activity.ts,office-evidence.front-component.tsx}`, [BR], 'office post evidence and authors'),
+  row(`${SRC}/logic-functions/office-evidence.logic-function.ts`, [BR], 'office evidence and recount'),
+  row(`${SRC}/jobs/office-evidence.ts`, [BR, DC, GP], 'office count and contributing sources'),
   row(`${SRC}/jobs/{broker,broker-run,office,office-run}.ts`, [BR, DC, GP], 'broker and office jobs; group-sort makes a broker post\'s office through office.ts'),
   row(`${SRC}/logic-functions/{broker-nightly,broker-recent,office-nightly}.logic-function.ts`, [BR, DC], 'broker and office jobs'),
   row(`${SRC}/jobs/deal-money.ts`, [DL, VR, RP, NU, RF], 'deal money, and the deal object takes its collection options'),
   row(`${SRC}/logic-functions/deal-money.logic-function.ts`, [DL, RP], 'deal money'),
-  row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF, NU], 'the reminder chain, its decisions and event lines; nurture reads its lastContact'),
-  row(`${SRC}/jobs/nurture.ts`, [NU], 'the nurture list'),
+  row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF, NU], 'the reminder chain, its decisions and event lines'),
+  row(`${SRC}/jobs/{nurture,nurture-run,contact-permission}.ts`, monthlyFollowUp, 'monthly follow-up dates on People and Today'),
+  row(`${SRC}/decisions/nurture.ts`, monthlyFollowUp, 'monthly follow-up actions and permissions'),
+  row(`${SRC}/front-components/nurture.tsx`, monthlyFollowUp, 'monthly follow-up controls on People and Today'),
   row(`${SRC}/logic-functions/nurture.logic-function.ts`, [NU], 'the nurture list'),
   row(`${SRC}/logic-functions/lead-lifecycle.logic-function.ts`, [LL, DC, EV, PU, L, O], 'the reminder chain'),
   row(`${SRC}/jobs/{match,match-run,proposals}.ts`, [L, O, LD, OF, EV, PU, DC, DL, VW, LL, BM, BW, GP, PS, 'connections'], 'matching, and the decision and event lines it feeds'),
@@ -153,6 +167,8 @@ export const RULES = [
   row(`${SRC}/logic-functions/crm-viewing-{created,status}.logic-function.ts`, [EV, PU, DC, OF, DL], 'dated viewing status events'),
   row(`${SRC}/logic-functions/buyer-priority.logic-function.ts`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'daily choices and saved buyer comparisons'),
   row(`${SRC}/decisions/buyer-priority.ts`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'buyer ranking and viewing attendance'),
+  row(`${SRC}/front-components/contact-permission.tsx`, [OF, BM, O, LD, DC, PS, PU, 'connections', 'buyer-priority'], 'WhatsApp permission in buyer context'),
+  row(`${SRC}/decisions/contact-permission.ts`, monthlyFollowUp, 'purpose and evidence in the permission panel'),
   row(`${SRC}/front-components/buyer-priority.tsx`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'buyer priority in the customer tab'),
   row(`${SRC}/logic-functions/buyer-context.logic-function.ts`, [OF, BM, O, LD, DC, PS, PU, 'connections'], 'buyer requests, offer history and sale follow-up'),
   row(`${SRC}/logic-functions/buyers-waiting.logic-function.ts`, [BW], 'the مستنيين ده route'),
@@ -205,22 +221,24 @@ export const RULES = [
   row(`${SRC}/posts/**`, [PS, LM, DC], 'the post helper'),
   row(`${SRC}/pulse/**`, ['connections', O, LD, OF, BM, DC, PS, PU, RN, HL], 'النبض and جديد; شغال دلوقتي and صحة الأقسام import the live feed and the user lookup'),
   // Every tracked job imports the tracker.
-  row(`${SRC}/running/track.ts`, [ALL], 'every job imports it'),
+  row(`${SRC}/running/{track,now}.ts`, [ALL], 'every job imports it'),
   row(`${SRC}/running/**`, ['connections', O, LD, OF, DC, PS, PU, RN, HL, GP, 'group-replies'], 'شغال دلوقتي; صحة الأقسام reads its run rules, and so does the group replies\' pause through health/io.ts'),
   row(`${SRC}/health/**`, ['connections', O, LD, OF, DC, PS, PU, RN, HL, GP, 'group-replies'], 'صحة الأقسام, and the switch the group replies\' checkpoint pause turns off (groups/agent-run.ts)'),
   row(`${SRC}/command-center/jobs.ts`, [ALL], 'the job and switch lookup every tracked job imports'),
   row(`${SRC}/command-center/processes.ts`, [RN], 'the jobs check'),
-  row(`${SRC}/vivia/{checklist,readiness,media,answer}.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, PU], 'the checklist shared by Today and listing pages'),
-  row(`${SRC}/vivia/{limited-replies,context,sayable}.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, PU], 'the reviewed public facts'),
+  row(`${SRC}/vivia/answer.ts`, ['buyer-priority', BM, 'connections', LM, DC, PS, SG, O, LD, OF, PU], 'applicable questions on the listing and buyer record'),
+  row(`${SRC}/vivia/{checklist,readiness,media}.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, PU], 'the checklist shared by Today and listing pages'),
+  row(`${SRC}/vivia/{limited-replies,context,sayable,type-questions}.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, PU], 'the reviewed public facts'),
   row(`${SRC}/vivia/update-guards.ts`, ['connections', LM, DC, PS, SG, O, LD, OF, BM, PU, RN, HL], 'guards the reply claim and question approvals'),
   row(`${SRC}/vivia/question-visibility.ts`, [LM, DC, PS, SG, OF, BM, O, LD, PU, 'connections'], 'visibility shared by the listing question board and buyer context'),
   row(`${SRC}/vivia/**`, [LM, DC, PS, SG], 'what Vivia answers from'),
-  row(`${SRC}/front-components/app-route.ts`, [BM, L, LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
+  row(`${SRC}/front-components/app-route.ts`, [BR, NU, BM, L, LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
   row(`${SRC}/front-components/serialized-value.ts`, [OC, 'connections', LM, O, LD, OF, DC, PS, PU, BM], "reads an input's value from the sandbox's events"),
-  row(`${SRC}/fields/property-types.ts`, [BM, L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC, O, PU, 'connections'], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
+  row(`${SRC}/fields/{property-types,type-facts}.ts`, ['buyer-priority', SG, BM, L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC, O, PU, 'connections'], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
+  row(`${SRC}/{front-components/family-intake.tsx,family-intake/contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections'], 'the private offer inside the decisions widget'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
   row(`${SRC}/front-components/listing-gallery.front-component.tsx`, [LM], 'the listing gallery'),
-  row(`${SRC}/front-components/listing-{repair,questions}.tsx`, ['connections', LM, O, LD, OF, DC, PS, PU], 'the shared listing checklist'),
+  row(`${SRC}/front-components/{listing-repair,listing-questions,type-questions}.tsx`, ['connections', LM, O, LD, OF, DC, PS, PU], 'the shared listing checklist'),
   row(`${SRC}/front-components/{new-listings,seen-by}.front-component.tsx`, [PU], 'the جديد strip'),
   row(`${SRC}/front-components/running-now.front-component.tsx`, [RN], 'شغال دلوقتي'),
   row(`${SRC}/front-components/health.front-component.tsx`, [HL], 'صحة الأقسام'),
@@ -293,10 +311,10 @@ export const RULES = [
   row(`${SRC}/page-layouts/market.page-layout.ts`, [VW, L], 'السوق'),
   row(`${SRC}/page-layouts/money.page-layout.ts`, [RP, RTL], 'الفلوس'),
   row(`${SRC}/page-layouts/funnel.page-layout.ts`, [RP], 'القمع'),
-  row(`${SRC}/jobs/funnel-rates.ts`, [RP, PS, 'realtor-line', OF, BM, 'connections', DC, LD, O, PU], 'the close rate and rate per step on القمع (monthly-target imports it)'),
+  row(`${SRC}/jobs/funnel-rates.ts`, [NU, RN, HL, RP, PS, 'realtor-line', OF, BM, 'connections', DC, LD, O, PU], 'the close rate and rate per step on القمع (monthly-target imports it)'),
   row(`${SRC}/logic-functions/funnel-rates.logic-function.ts`, [RP], 'the النسب route'),
   row(`${SRC}/front-components/funnel-rates.front-component.tsx`, [RP], 'the النسب widget'),
-  row(`${SRC}/jobs/monthly-target.ts`, [RP, PS, 'realtor-line', OF, BM, DC, LD, O, PU, 'connections'], 'the monthly target math on الفلوس, the Cairo month the market note is named by, and the realtor line nudges'),
+  row(`${SRC}/jobs/monthly-target.ts`, [NU, RN, HL, RP, PS, 'realtor-line', OF, BM, DC, LD, O, PU, 'connections'], 'the monthly target math on الفلوس, the Cairo month the market note is named by, and the realtor line nudges'),
   row(`${SRC}/logic-functions/monthly-target.logic-function.ts`, [RP], 'the الهدف الشهري and حصة النهارده route'),
   row(`${SRC}/front-components/monthly-target.front-component.tsx`, [RP], 'the الهدف الشهري widget'),
   row(`${SRC}/front-components/today-quota.front-component.tsx`, [RP], 'the حصة النهارده widget on اليوم'),

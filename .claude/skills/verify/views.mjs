@@ -7,9 +7,9 @@ import { openTab, recordTabs } from './tabs.mjs';
 import { agentWork, openToday } from './today.mjs';
 
 const SAMPLE = { flat: 'a1a00000-0000-4000-8000-000002000001' };
-const STATUSES = ['متاح', 'محتاج تأكيد', 'محجوز', 'اتباع', 'اتسحب'];
-const PROPERTY_TABS = ['العقار', 'الورق', 'السعر', 'الصور', 'سجل الأسعار', 'كمان', 'النشاط', 'المهام', 'الملاحظات', 'الملفات'];
-const MARKET_WIDGETS = ['عروض متاحة', 'عروض محتاجة تأكيد', 'كل الظهورات', 'وسيط سعر المتر بالمنطقة (بيع)', 'ظهورات جديدة كل أسبوع', 'الظهورات حسب المصدر', 'العروض حسب الحالة'];
+const STATUSES = ['Available', 'Needs confirmation', 'Reserved', 'Sold', 'Withdrawn'];
+const PROPERTY_TABS = ['Property', 'Documents', 'Price', 'Photos', 'Price history', 'More', 'Activity', 'Tasks', 'Notes', 'Files'];
+const MARKET_WIDGETS = ['Available listings', 'Listings to confirm', 'All sightings', 'Median sale price per m² by area', 'New sightings per week', 'Sightings by source', 'Listings by status'];
 
 export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
@@ -74,12 +74,12 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           ],
         });
         ids.listings = made.createListings.map((l) => l.id);
-        await openView(page, 'listings', 'لوحة الحالة');
+        await openView(page, 'listings', 'Status board');
         for (const status of STATUSES) await expectText(page, status, `the board has a ${status} column`);
         const centre = async (locator) => { const box = await locator.boundingBox(); return box.x + box.width / 2; };
         const headers = [];
         for (const status of STATUSES) headers.push([status, await centre(page.getByText(status, { exact: true }).first())]);
-        for (const [name, status] of [[probe.available, 'متاح'], [probe.unconfirmed, 'محتاج تأكيد']]) {
+        for (const [name, status] of [[probe.available, 'Available'], [probe.unconfirmed, 'Needs confirmation']]) {
           const card = page.getByText(name, { exact: true }).first();
           try { await card.waitFor({ state: 'visible', timeout: 15000 }); }
           catch { throw new Error(`expected: the card ${name} on the board`); }
@@ -93,7 +93,7 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'listings-to-reconfirm',
       async run({ page }) {
-        await openView(page, 'listings', 'عروض محتاجة تأكيد');
+        await openView(page, 'listings', 'Listings to confirm');
         await expectText(page, probe.unconfirmed, 'the unconfirmed probe listing in عروض محتاجة تأكيد');
         await expectAbsent(page, probe.available, 'the available probe listing left out of عروض محتاجة تأكيد');
         await shot(page, 'listings-to-reconfirm');
@@ -110,7 +110,7 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           })),
         });
         ids.people = made.createPeople.map((p) => p.id);
-        await openView(page, 'people', 'مشترين سخنين');
+        await openView(page, 'people', 'Hot buyers');
         await expectText(page, personName(probe.hot), 'the hot qualified buyer in مشترين سخنين');
         await expectAbsent(page, personName(probe.lost), 'the hot lost buyer left out of مشترين سخنين');
         await expectAbsent(page, personName(probe.warm), 'the warm buyer left out of مشترين سخنين');
@@ -133,9 +133,9 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           catch { throw new Error(`the pinned العقار panel does not show the ${name} field`); }
         }
         const want = {
-          الورق: { shown: ['licenceStatus', 'papersSeen'], hidden: ['marketEstimate', 'hasGasMeter'] },
-          السعر: { shown: ['marketEstimate', 'ourEstimate'], hidden: ['licenceStatus', 'hasGasMeter'] },
-          كمان: { shown: ['hasGasMeter', 'purpose'], hidden: ['licenceStatus', 'marketEstimate'] },
+          Documents: { shown: ['licenceStatus', 'papersSeen'], hidden: ['marketEstimate', 'hasGasMeter'] },
+          Price: { shown: ['marketEstimate', 'ourEstimate'], hidden: ['licenceStatus', 'hasGasMeter'] },
+          More: { shown: ['hasGasMeter', 'purpose'], hidden: ['licenceStatus', 'marketEstimate'] },
         };
         for (const [tab, { shown, hidden }] of Object.entries(want)) {
           await openTab(page, tab);
@@ -146,10 +146,10 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           for (const name of hidden) if (await field(page, name).isVisible()) throw new Error(`the ${tab} tab shows ${name}, which belongs to another tab`);
           await shot(page, `property-tabs-${tab}`);
         }
-        await openTab(page, 'السعر');
-        await expectText(page, 'عروضنا', 'the السعر tab shows the عروضنا card');
-        await openTab(page, 'الصور');
-        await expectText(page, 'الصور والفيديو', 'the الصور tab shows its media table');
+        await openTab(page, 'Price');
+        await expectText(page, 'Our listings', 'the Price tab shows the Our listings card');
+        await openTab(page, 'Photos');
+        await expectText(page, 'Photos and video', 'the Photos tab shows its media table');
         await shot(page, 'property-tabs-media');
       },
     },
@@ -158,13 +158,13 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       name: 'market-page',
       async run({ page }) {
         await page.goto(`${FRONT}/objects/listings`);
-        await page.getByText('السوق', { exact: true }).first().click();
+        await page.getByText('Market', { exact: true }).first().click();
         await page.waitForURL(/\/page\//);
         await page.reload();
         for (const title of MARKET_WIDGETS) await expectText(page, title, `the السوق page shows the ${title} widget`);
         const { listings } = await gql(`{ listings(filter: { status: { eq: AVAILABLE } }) { totalCount } }`);
         const widget = (title) => page.locator('.widget[data-widget-id]').filter({ hasText: title });
-        const tile = widget('عروض متاحة');
+        const tile = widget('Available listings');
         try { await tile.getByText(String(listings.totalCount), { exact: true }).first().waitFor({ timeout: 15000 }); }
         catch { throw new Error(`the عروض متاحة tile shows "${(await tile.innerText()).replace(/\s+/g, ' ')}", expected ${listings.totalCount}`); }
         // The four charts each draw an svg; a widget that failed to load shows only its title and a message.
@@ -206,10 +206,10 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const notInWidget = async (title, text, what) => {
           if (await widget(title).getByText(text, { exact: true }).count()) throw new Error(`expected: ${what}`);
         };
-        await inWidget('مكالمات النهارده', callName('due'), 'the overdue follow-up in مكالمات النهارده');
-        for (const key of ['lost', 'sellerLost', 'spam', 'later']) await notInWidget('مكالمات النهارده', callName(key), `the ${key} probe left out of مكالمات النهارده`);
-        await inWidget('عروض ناقصها حاجة لفيفيا', probe.available, 'the available, not-ready probe listing in عروض ناقصها حاجة لفيفيا');
-        await notInWidget('عروض ناقصها حاجة لفيفيا', probe.unconfirmed, 'the unconfirmed probe listing left out of عروض ناقصها حاجة لفيفيا');
+        await inWidget('Today’s calls', callName('due'), 'the overdue follow-up in Today’s calls');
+        for (const key of ['lost', 'sellerLost', 'spam', 'later']) await notInWidget('Today’s calls', callName(key), `the ${key} probe left out of Today’s calls`);
+        await inWidget('Listings missing Vivia requirements', probe.available, 'the available, not-ready probe listing in Listings missing Vivia requirements');
+        await notInWidget('Listings missing Vivia requirements', probe.unconfirmed, 'the unconfirmed probe listing left out of Listings missing Vivia requirements');
         await shot(page, 'today-side-widgets');
       },
     },
@@ -240,15 +240,15 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const widget = (title) => page.locator('.widget[data-widget-id]').filter({ hasText: title });
         const shows = async (title) => (await widget(title).innerText()).replace(/\s+/g, ' ').slice(0, 300);
         for (const key of ['due', 'confirmed']) {
-          try { await widget('المعاينات الجاية').getByText(viewingName(key), { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
-          catch { throw new Error(`expected the ${key} viewing in المعاينات الجاية; the widget shows "${await shows('المعاينات الجاية')}"`); }
+          try { await widget('Upcoming viewings').getByText(viewingName(key), { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
+          catch { throw new Error(`expected the ${key} viewing in Upcoming viewings; the widget shows "${await shows('Upcoming viewings')}"`); }
         }
         for (const key of ['done', 'cancelled', 'yesterday']) {
-          if (await widget('المعاينات الجاية').getByText(viewingName(key), { exact: true }).count()) throw new Error(`expected the ${key} viewing left out of المعاينات الجاية`);
+          if (await widget('Upcoming viewings').getByText(viewingName(key), { exact: true }).count()) throw new Error(`expected the ${key} viewing left out of Upcoming viewings`);
         }
-        const rows = await widget('المعاينات الجاية').getByText(new RegExp(`^معاينة (due|confirmed) تجربة ${run}$`)).allInnerTexts();
+        const rows = await widget('Upcoming viewings').getByText(new RegExp(`^معاينة (due|confirmed) تجربة ${run}$`)).allInnerTexts();
         if (rows[0] !== viewingName('due')) throw new Error(`expected the soonest viewing first in المعاينات الجاية, got ${JSON.stringify(rows)}`);
-        const appointment = widget('المعاينات الجاية').locator('[data-testid^="row-id-"]', { hasText: viewingName('confirmed') });
+        const appointment = widget('Upcoming viewings').locator('[data-testid^="row-id-"]', { hasText: viewingName('confirmed') });
         await expectText(appointment, `${name.firstName} ${name.lastName}`, 'the buyer on the confirmed viewing');
         // The verify account uses the browser time zone. Twenty supports both 12- and 24-hour clocks.
         const times = await page.evaluate((iso) => ['en-GB', 'en-US'].map((locale) =>
@@ -256,8 +256,8 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const text = (await appointment.innerText()).replace(/\s/g, ' ');
         if (!times.some((time) => text.includes(time))) throw new Error(`expected ${times.join(' or ')} on the confirmed viewing, got "${text}"`);
 
-        const queue = widget('القرارات');
-        const anchor = queue.locator('[data-testid^="decision-"]').or(queue.getByText('مفيش قرارات دلوقتي', { exact: true })).first();
+        const queue = widget('Decisions');
+        const anchor = queue.locator('[data-testid^="decision-"]').or(queue.getByText('No decisions right now', { exact: true })).first();
         const key = await anchor.getAttribute('data-testid');
         const offset = async () => (await anchor.boundingBox()).y - (await queue.boundingBox()).y;
         const before = await offset();
@@ -271,8 +271,8 @@ export const viewsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           throw new Error('closing the viewing did not return to the same position in القرارات');
 
         await agentWork(page);
-        try { await widget('الصفقات الشغالة').locator('svg, canvas').first().waitFor({ timeout: 15000 }); }
-        catch { throw new Error(`the الصفقات الشغالة chart drew nothing: "${await shows('الصفقات الشغالة')}"`); }
+        try { await widget('Active deals').locator('svg, canvas').first().waitFor({ timeout: 15000 }); }
+        catch { throw new Error(`the Active deals chart drew nothing: "${await shows('Active deals')}"`); }
         await shot(page, 'today-viewings-deals');
       },
     },

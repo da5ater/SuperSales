@@ -1,3 +1,6 @@
+import { elapsed } from 'src/front-components/job-language';
+import { reportText } from 'src/front-components/report-language';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
@@ -5,7 +8,7 @@ import { enqueueSnackbar } from 'twenty-sdk/front-component';
 import { accessToken, apiUrl, callRoute, refreshAccessToken } from 'src/front-components/app-route';
 import { RUNNING_NOW_FRONT_COMPONENT } from 'src/ids';
 import { listenToObject } from 'src/pulse/live';
-import { ageText, canStop, cardState, type CardState, heartbeatAgeSeconds, isListed, type RunCard } from 'src/running/now';
+import { canStop, cardState, type CardState, heartbeatAgeSeconds, isListed, type RunCard } from 'src/running/now';
 
 // شغال دلوقتي on اليوم: every background job run going on now, with its step, progress and last heartbeat, and a
 // stop button for a job that stops between its units. Live, with no polling: it hears Twenty's event stream for
@@ -25,8 +28,8 @@ const COLORS: Record<CardState, { border: string; background: string }> = {
 };
 
 const styles = {
-  root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', gap: 10, overflowX: 'auto', boxSizing: 'border-box', width: '100%', alignItems: 'stretch' },
-  card: { display: 'flex', flexDirection: 'column', gap: 4, flex: '0 0 220px', padding: 8, borderRadius: 8, borderWidth: 1, borderStyle: 'solid', textAlign: 'right' },
+  root: { fontFamily: 'inherit', padding: 12, display: 'flex', gap: 10, overflowX: 'auto', boxSizing: 'border-box', width: '100%', alignItems: 'stretch' },
+  card: { display: 'flex', flexDirection: 'column', gap: 4, flex: '0 0 220px', padding: 8, borderRadius: 8, borderWidth: 1, borderStyle: 'solid', textAlign: 'start' },
   title: { fontWeight: 600, fontSize: 14 },
   bar: { height: 6, borderRadius: 3, background: '#e5e7eb', overflow: 'hidden' },
   muted: { fontSize: 12, color: '#6b7280' },
@@ -34,9 +37,10 @@ const styles = {
   button: { alignSelf: 'flex-start', font: 'inherit', fontSize: 12, padding: '2px 10px', borderRadius: 6, border: '1px solid #dc2626', background: '#fff', color: '#dc2626', cursor: 'pointer' },
 } as const;
 
-const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) : '');
-
 const RunningNow = () => {
+  const { dir, t, en, locale } = useOfficeLanguage();
+  const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : '');
+
   const [runs, setRuns] = useState<RunCard[] | null>(null);
   // The server's clock minus ours, so an age is measured against the clock that wrote the beats.
   const [skew, setSkew] = useState(0);
@@ -68,9 +72,9 @@ const RunningNow = () => {
     } catch (error) {
       if (failing.current) return;
       failing.current = true;
-      enqueueSnackbar({ message: `مقدرتش أحمل اللي شغال: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
+      enqueueSnackbar({ message: `${t('مقدرتش أحمل اللي شغال', 'Could not load running jobs')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
     }
-  }, []);
+  }, [t]);
   reload.current = () => void load();
 
   useEffect(() => {
@@ -115,11 +119,11 @@ const RunningNow = () => {
     try {
       const answer = await callRoute<{ ok: boolean; reason?: string }>('/running/stop', { id: run.id, runId: run.runId });
       if (!answer.ok) {
-        enqueueSnackbar({ message: answer.reason ?? 'مقدرتش أوقفها', variant: 'warning' });
+        enqueueSnackbar({ message: answer.reason ? reportText(answer.reason, en) : t('مقدرتش أوقفها', 'Could not stop the job'), variant: 'warning' });
         reload.current();
       }
     } catch (error) {
-      enqueueSnackbar({ message: `مقدرتش أوقفها: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
+      enqueueSnackbar({ message: `${t('مقدرتش أوقفها', 'Could not stop the job')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
       reload.current();
     }
   };
@@ -128,36 +132,38 @@ const RunningNow = () => {
   const shown = runs?.filter((run) => isListed(run, at)) ?? null;
 
   return (
-    <div style={styles.root} dir="rtl" data-testid={live ? 'running-now-live' : 'running-now'}>
-      {shown === null ? <span style={styles.muted}>بحمّل...</span> : null}
-      {shown?.length === 0 ? <span style={styles.muted} data-testid="running-now-empty">مفيش حاجة شغالة دلوقتي</span> : null}
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid={live ? 'running-now-live' : 'running-now'}>
+      {shown === null ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
+      {shown?.length === 0 ? <span style={styles.muted} data-testid="running-now-empty">{t('مفيش حاجة شغالة دلوقتي', 'No jobs running right now')}</span> : null}
       {shown?.map((run) => {
         // The newer of the beat the route read and the last event heard on this run.
         const beat = Math.max(Date.parse(run.heartbeatAt ?? '') || 0, (heard.get(run.id) ?? 0) + skew);
         const card = { ...run, heartbeatAt: beat ? new Date(beat).toISOString() : null };
         const state = cardState(card, at);
+        const stoppedBy = run.stopRequestedBy?.startsWith('مفتاح: ') ? reportText(run.stopRequestedBy, en) : run.stopRequestedBy;
+        const age = elapsed(heartbeatAgeSeconds(card, at), en);
         return (
           <div key={run.id} style={{ ...styles.card, borderColor: COLORS[state].border, background: COLORS[state].background }} data-testid={`running-${run.id}-${state}`}>
-            <span style={styles.title}>{run.label}</span>
-            {run.step ? <span style={styles.muted}><bdi>{run.step}</bdi></span> : null}
+            <span style={styles.title}>{reportText(run.label, en)}</span>
+            {run.step ? <span style={styles.muted}><bdi>{reportText(run.step, en)}</bdi></span> : null}
             {run.progress !== null && run.status === 'RUNNING' ? (
               <div style={styles.bar}>
                 <div style={{ width: `${run.progress}%`, height: '100%', background: '#2563eb' }} />
               </div>
             ) : null}
-            {state === 'dead' ? <span style={styles.alert}>مش بيرد</span> : null}
-            {state === 'failed' ? <span style={styles.alert}>وقع{run.error ? <>: <bdi>{run.error}</bdi></> : null}</span> : null}
-            {state === 'stopped' ? <span style={styles.muted}>اتوقف{run.stopRequestedBy ? <> بطلب <bdi>{run.stopRequestedBy}</bdi></> : null}</span> : null}
-            {run.status === 'RUNNING' ? <span style={styles.muted}>آخر نبضة من {ageText(heartbeatAgeSeconds(card, at))}</span> : null}
-            <span style={styles.muted}>بدأ {clock(run.startedAt)}</span>
+            {state === 'dead' ? <span style={styles.alert}>{t('مش بيرد', 'Unresponsive')}</span> : null}
+            {state === 'failed' ? <span style={styles.alert}>{t('وقع', 'Failed')}{run.error ? <>: <bdi>{reportText(run.error, en)}</bdi></> : null}</span> : null}
+            {state === 'stopped' ? <span style={styles.muted}>{t('اتوقف', 'Stopped')}{stoppedBy ? <> {t('بطلب', 'at the request of')} <bdi>{stoppedBy}</bdi></> : null}</span> : null}
+            {run.status === 'RUNNING' ? <span style={styles.muted}>{t('آخر نبضة من ' + age, 'Last heartbeat ' + age + ' ago')}</span> : null}
+            <span style={styles.muted}>{t('بدأ', 'Started')} <bdi>{clock(run.startedAt)}</bdi></span>
             {state === 'stopping' ? (
               <span style={styles.muted} data-testid={`running-stopping-${run.id}`}>
-                بيوقف…{run.stopRequestedBy ? <> (طلبه <bdi>{run.stopRequestedBy}</bdi>)</> : null}
+                {t('بيوقف…', 'Stopping…')}{stoppedBy ? <> {t('(طلبه', '(requested by')} <bdi>{stoppedBy}</bdi>)</> : null}
               </span>
             ) : null}
             {canStop(card, at) ? (
               <button type="button" style={styles.button} data-testid={`running-stop-${run.id}`} onClick={() => void askStop(run)}>
-                أوقف
+                {t('أوقف', 'Stop')}
               </button>
             ) : null}
           </div>

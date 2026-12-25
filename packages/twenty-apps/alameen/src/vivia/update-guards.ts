@@ -8,6 +8,6 @@ export const sameUpdate = (timestamp: string) => {
 
 // TEXT is NULL and eq "" also expand to two references. Test SQL NULL and
 // empty text separately, even when a competing revision landed in the same ms.
-export const textRevision = (field: 'authorName' | 'limitedReplies' | 'reviewState' | 'replyState' | 'version', prior: string | null) =>
+export const textRevision = (field: 'authorName' | 'limitedReplies' | 'reviewState' | 'replyState' | 'version' | 'frontage' | 'permittedUse' | 'irrigation' | 'roadAccess', prior: string | null) =>
   prior ? `${field}: { eq: ${JSON.stringify(prior)} }`
     : `or: [{ not: { ${field}: { is: NOT_NULL } } }, { ${field}: { in: [""] } }]`;

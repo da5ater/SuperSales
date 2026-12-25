@@ -111,7 +111,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const openViviaTab = async (page, listingId) => {
     await page.goto(`${FRONT}/object/listing/${listingId}`);
     await page.reload();
-    await page.getByRole('tab', { name: 'فيفيا' }).or(page.getByText('فيفيا', { exact: true })).filter({ visible: true }).first().click();
+    await page.getByRole('tab', { name: 'Vivia' }).or(page.getByText('Vivia', { exact: true })).filter({ visible: true }).first().click();
   };
   const visible = async (page, text, what) => {
     try { await page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }); }
@@ -183,14 +183,15 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (!(await image.getAttribute('src')).includes('/file/')) throw new Error(`gallery tile ${index + 1} is not a stored file`);
         }
         const [first, second] = [await tiles.nth(0).boundingBox(), await tiles.nth(1).boundingBox()];
-        if (!(first.x > second.x)) throw new Error(`the first tile is not right of the second (x ${first.x} vs ${second.x}); the gallery is not right to left`);
+        if (!(first.x < second.x)) throw new Error(`English gallery should start on the left (x ${first.x} vs ${second.x})`);
         await shot(page, 'listing-gallery-grid');
 
         const thumbnailSource = await tiles.nth(0).locator('img').getAttribute('src');
         if (pathOf(thumbnailSource) !== pathOf(firstPhoto.thumbnail[0].url)) throw new Error(`the first tile shows ${pathOf(thumbnailSource)}, not the thumbnail ${pathOf(firstPhoto.thumbnail[0].url)}`);
         await tiles.nth(0).click();
         const full = page.locator('[data-testid="gallery-full"]');
-        await page.locator('[data-testid="gallery-viewer"]').waitFor({ state: 'visible', timeout: 15000 });
+        const viewer = page.getByTestId('gallery-viewer');
+        await viewer.waitFor({ state: 'visible', timeout: 15000 });
         await full.waitFor({ state: 'visible', timeout: 15000 });
         await full.evaluate((element) => element.decode().catch(() => {}));
         const width = await full.evaluate((element) => element.naturalWidth);
@@ -199,8 +200,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (fullPath !== pathOf(firstPhoto.file[0].url)) throw new Error(`the viewer shows ${fullPath}, not the media's file ${pathOf(firstPhoto.file[0].url)}`);
         if (fullPath === pathOf(thumbnailSource)) throw new Error('the viewer shows the thumbnail, not the full photo');
         await shot(page, 'listing-gallery-viewer');
-        await page.getByRole('button', { name: 'التالية' }).click();
-        const viewer = page.locator('[data-testid="gallery-viewer"]');
+        await viewer.getByRole('button', { name: 'Next', exact: true }).click();
         try {
           await page.waitForFunction(([name]) => document.querySelector('[data-testid="gallery-full"]')?.alt === name, [PHOTOS[1]], { timeout: 15000 });
           await viewer.getByText(`2 / ${PHOTOS.length}`, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
@@ -211,7 +211,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (natural !== 1600) throw new Error(`the full ${PHOTOS[1]} is ${natural}px wide, expected 1600`);
         if (shown < 400) throw new Error(`the viewer shows ${PHOTOS[1]} ${Math.round(shown)}px wide, expected it large (at least 400)`);
         await shot(page, 'listing-gallery-viewer-large');
-        await page.getByRole('button', { name: 'رجوع للصور' }).click();
+        await viewer.getByRole('button', { name: 'Back to photos', exact: true }).click();
         await tiles.first().waitFor({ state: 'visible', timeout: 15000 });
         if (await tiles.count() !== PHOTOS.length) throw new Error(`رجوع للصور did not bring back the ${PHOTOS.length} photos`);
       },
@@ -261,13 +261,13 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const permission = async () => (await graphql(OURS, `{ listing(filter: { id: { eq: "${listing.id}" } }) {
           limitedReplies viviaReady viviaProgress viviaMissing } }`)).listing;
         const toggle = async (enable) => {
-          await panel.getByRole('button', { name: enable ? 'كمّل بردود محدودة' : 'إلغاء الردود المحدودة', exact: true }).click();
-          await panel.getByText(enable ? '✓ الردود المحدودة مفعّلة' : 'الردود المحدودة مقفولة', { exact: true }).waitFor({ state: 'visible' });
+          await panel.getByRole('button', { name: enable ? 'Continue with limited replies' : 'Disable limited replies', exact: true }).click();
+          await panel.getByText(enable ? '✓ Limited replies enabled' : 'Limited replies disabled', { exact: true }).waitFor({ state: 'visible' });
           const row = await permission();
           if (!row.limitedReplies?.startsWith(enable ? 'on:' : 'off:') || row.viviaReady || row.viviaProgress !== 13 / 16 ||
               !missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO'])(row)) throw new Error('permission changed checklist or failed to persist');
-          await panel.getByRole('button', { name: /عاين الرد من غير إرسال/ }).click();
-          const answer = enable ? 'المساحة 110 متر مربع. الدور لسه مش متأكد عندي.' : 'مفيش رد متاح دلوقتي.';
+          await panel.getByRole('button', { name: /Preview without sending/ }).click();
+          const answer = enable ? 'المساحة 110 متر مربع. الدور لسه مش متأكد عندي.' : 'No reply available.';
           await panel.getByText(answer).waitFor({ state: 'visible' });
           await shot(page, enable ? 'listing-limited-enabled' : 'listing-limited-revoked');
         };
@@ -281,35 +281,35 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const action = (name) => panel.getByRole('button', { name, exact: true }).click();
         const questions = async () => (await graphql(OURS, `{ listingQuestions(filter: { listingId: { eq: "${listing.id}" } }) {
           edges { node { id question answer answerApproval reviewState } } } }`)).listingQuestions.edges.map(({ node }) => node);
-        await action('راجع الأسئلة');
+        await action('Review questions');
         for (let i = 0; i < 2; i++) {
-          await action('اسأل فيفيا');
-          await action('آه، اتأكد لي');
-          await panel.getByText(/متابعة مفتوحة/).waitFor();
+          await action('Ask Vivia');
+          await action('Yes, check for me');
+          await panel.getByText(/Open follow-up/).waitFor();
         }
         const pending = await questions();
         const waiters = JSON.parse(pending[0].reviewState).waiters;
         if (pending.length !== 1 || waiters.length !== 1 || !waiters[0].owner || waiters[0].resolvedAt) throw new Error('duplicate or unowned follow-up');
         await shot(page, 'listing-question-followup');
-        await action('ينفع تقسيط على ٥ سنين؟');
-        await action('اسأل فيفيا');
-        await action('راجع الدليل');
-        await panel.getByLabel('مرجع الدليل').fill('مستند تجريبي غير حقيقي');
-        await action('اعتمد للعميل ٧ أيام · ينفع التقسيط على ٥ سنين.');
-        await panel.getByText(/معتمد للعميل/).waitFor();
-        await action('اسأل فيفيا');
+        await action('Can I pay in installments over 5 years?');
+        await action('Ask Vivia');
+        await action('Review evidence');
+        await panel.getByLabel('Evidence reference').fill('مستند تجريبي غير حقيقي');
+        await action('Approve for customers for 7 days · Installments over 5 years are available.');
+        await panel.getByText(/Approved for customers/).waitFor();
+        await action('Ask Vivia');
         await panel.getByRole('status').getByText('ينفع التقسيط على ٥ سنين.', { exact: true }).or(
           panel.getByRole('status').filter({ hasText: 'ينفع التقسيط على ٥ سنين.' })).first().waitFor();
         await shot(page, 'listing-public-answer');
-        await action('اسحب الإجابة');
-        await panel.getByText(/مسحوب/).waitFor();
-        await action('اسأل فيفيا');
+        await action('Withdraw answer');
+        await panel.getByText(/Withdrawn/).waitFor();
+        await action('Ask Vivia');
         await panel.getByText(/لسه معنديش إجابة مؤكدة/).waitFor();
         if ((await questions()).some((q) => q.answerApproval) || (await permission()).viviaProgress !== 13 / 16) throw new Error('withdrawal or score failed');
         const confirm = (days) => graphql(OURS, `mutation { updateListing(id: "${listing.id}", data: { lastConfirmedAt: "${daysAgo(days)}" }) { id } }`);
         await confirm(31);
-        await panel.getByRole('button', { name: /عاين الرد من غير إرسال/ }).click();
-        await panel.getByText('مفيش رد متاح دلوقتي.').waitFor({ state: 'visible' });
+        await panel.getByRole('button', { name: /Preview without sending/ }).click();
+        await panel.getByText('No reply available.').waitFor({ state: 'visible' });
         await shot(page, 'listing-limited-stale');
         await until('stale confirmation gap', () => readinessOf(listing.id), missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO', 'CONFIRMED']));
         await confirm(1);
@@ -319,14 +319,14 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         for (const [field, input, expected] of [['floor', '٠', '14/16'], ['rooms', '٣', '15/16']]) {
           await panel.getByTestId(`repair-${field}`).fill(input);
-          await panel.getByRole('button', { name: 'حفظ', exact: true }).click();
+          await action('Save');
           await panel.getByText(expected).waitFor({ state: 'visible' });
         }
         const saved = await graphql(OURS, `{ property(filter: { id: { eq: "${property.id}" } }) { floor rooms } }`);
         if (saved.property.floor !== 0 || saved.property.rooms !== 3) throw new Error('repairs missing on linked property');
         await until('the probe to lack only the edited video', () => readinessOf(listing.id), missing(['EDITED_VIDEO']));
         await openViviaTab(page, listing.id);
-        await visible(page, 'ناقص فيديو متعدل', 'the فيفيا tab shows ناقص فيديو متعدل');
+        await visible(page, 'Edited video missing', 'the Vivia tab shows Edited video missing');
         await shot(page, 'listing-checklist-missing-video');
 
         await until('video fingerprint', () => mediaRow(video), (row) => !!row?.checksum);
@@ -342,22 +342,22 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         if ((await mediaAction('outsider', 'options')).reason !== 'access') throw new Error('outsider saw media options');
         if ((await mediaAction('verify', 'options')).options?.canUpload !== true) throw new Error('admin cannot upload');
-        await panel.getByRole('button', { name: /ناقص فيديو متعدل/ }).click();
-        await panel.getByRole('button', { name: 'خلي الملف عام لفيفيا' }).click();
+        await panel.getByRole('button', { name: /Missing edited video/ }).click();
+        await panel.getByRole('button', { name: 'Make file public for Vivia' }).click();
         await until('the probe to be ready', () => readinessOf(listing.id), (r) => r.viviaReady === true && missing([])(r));
         await openViviaTab(page, listing.id);
         // The record's name and the الناقص card first: both come from the record the chip would come from, so
         // once they show, an absent chip is absent, not unrendered yet.
         await visible(page, probe.listing, 'the probe listing\'s name');
-        await visible(page, 'الناقص', 'the الناقص card');
-        if (await page.getByText('ناقص فيديو متعدل', { exact: true }).count()) throw new Error('the page still shows ناقص فيديو متعدل on a ready listing');
+        await visible(page, 'Missing items', 'the Missing items card');
+        if (await page.getByText('Edited video missing', { exact: true }).count()) throw new Error('the page still shows Edited video missing on a ready listing');
         await shot(page, 'listing-checklist-ready');
         await panel.getByTestId('repair-floor').fill('');
-        await action('مسح القيمة');
+        await action('Clear value');
         await panel.getByText('15/16', { exact: true }).waitFor();
         await until('floor gap returns', () => readinessOf(listing.id), missing(['FLOOR']));
         await panel.getByTestId('repair-floor').fill('٠');
-        await action('حفظ');
+        await action('Save');
         await panel.getByText('16/16', { exact: true }).waitFor();
 
         await graphql(OURS, `mutation { updateMedia(id: "${video}", data: { visibility: INTERNAL }) { id } }`);

@@ -122,17 +122,16 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const openPostTab = async (page) => {
     await page.goto(`${FRONT}/object/listing/${made.listing}`);
     await page.reload();
-    await page.getByRole('tab', { name: 'البوست' }).or(page.getByText('البوست', { exact: true })).filter({ visible: true }).first().click();
+    await page.getByRole('tab', { name: 'Post' }).or(page.getByText('Post', { exact: true })).filter({ visible: true }).first().click();
   };
   const dropFiles = async (page, paths) => {
     await openPostTab(page);
-    // The tab's upload box (a one-field fields widget) shows the field's placeholder; empty, as after every run,
-    // a click there opens the file picker itself. The box is the last of the placeholders on the page (the
-    // record's own fields card on the side comes first).
-    const value = page.getByText('ارفع ملفات البوست', { exact: true }).filter({ visible: true }).last();
-    await value.waitFor({ state: 'visible', timeout: 15000 });
-    const chooser = page.waitForEvent('filechooser', { timeout: 15000 });
-    await value.click();
+    const value = page.locator('[id^="fields-"][id$="-postUpload"]').filter({ visible: true })
+      .getByText('Upload post files', { exact: true });
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', { timeout: 15000 }),
+      value.click({ timeout: 15000 }),
+    ]);
     // Twenty sends each picked file in its own multipart request; pressing Escape before they are out drops them.
     let uploaded = 0;
     const allUploaded = new Promise((resolve) => {
@@ -147,7 +146,7 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     // The files go in as name and bytes, not paths: with a newer Chromium than the one Playwright pins (the cloud
     // sandbox's) a path with Arabic letters arrives as no file, and a picker given paths fires cancel, which
     // Twenty takes as the user closing it.
-    await (await chooser).setFiles(paths.map((path) => ({ name: basename(path), mimeType: lookupType(path), buffer: readFileSync(path) })));
+    await chooser.setFiles(paths.map((path) => ({ name: basename(path), mimeType: lookupType(path), buffer: readFileSync(path) })));
     await Promise.race([allUploaded, new Promise((_, reject) => setTimeout(() => reject(new Error(`${uploaded} of ${paths.length} picked files were uploaded within 60 s`)), 60_000))]);
     await page.keyboard.press('Escape');
   };
@@ -244,13 +243,13 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const id of Object.values(made.posts)) {
           await expectDecision(page, postKey(id), `the draft ${id} in القرارات`);
           const row = decisionRow(page, postKey(id));
-          if (!(await row.getByText('بوست جاهز', { exact: true }).count())) throw new Error(`${id} has no بوست جاهز chip`);
-          await row.getByRole('button', { name: 'انشر على الصفحة', exact: true }).waitFor({ state: 'visible' });
+          if (!(await row.getByText('Post ready', { exact: true }).count())) throw new Error(`${id} has no Post ready chip`);
+          await row.getByRole('button', { name: 'Publish to page', exact: true }).waitFor({ state: 'visible' });
         }
-        if (!(await decisionRow(page, postKey(made.posts.VIDEO)).getByText(/مش طولي 9:16/).count())) throw new Error('the plain video row does not show its problem');
+        if (!(await decisionRow(page, postKey(made.posts.VIDEO)).getByText(/outside the 9:16 aspect ratio/).count())) throw new Error('the plain video row does not show its problem');
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(FRONT).origin });
         await page.locator(`[data-testid="decision-copy-${postKey(made.posts.CAROUSEL)}"]`).click();
-        await page.getByText('الكلام اتنسخ').first().waitFor({ state: 'visible', timeout: 10000 });
+        await page.getByText('Text copied').first().waitFor({ state: 'visible', timeout: 10000 });
         const copied = await page.evaluate(() => navigator.clipboard.readText());
         if (copied !== (await postById(made.posts.CAROUSEL)).caption) throw new Error(`the clipboard holds ${JSON.stringify(copied)}, not the caption`);
         await shot(page, 'post-ready-on-today');
@@ -282,7 +281,7 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (const type of ['CAROUSEL', 'REEL']) {
           const key = postKey(made.posts[type]);
           await expectDecision(page, key, `the ${type} draft in القرارات`);
-          await decisionRow(page, key).getByRole('button', { name: 'انشر على الصفحة', exact: true }).click();
+          await decisionRow(page, key).getByRole('button', { name: 'Publish to page', exact: true }).click();
           await decisionRow(page, key).waitFor({ state: 'detached', timeout: 15000 });
         }
         const published = await until('both posts to be published', async () => [await postById(made.posts.CAROUSEL), await postById(made.posts.REEL)],
@@ -328,7 +327,7 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const key = postKey(made.posts.VIDEO);
         await openToday(page);
         await expectDecision(page, key, 'the plain video draft in القرارات');
-        await decisionRow(page, key).getByRole('button', { name: 'انشر على الصفحة', exact: true }).click();
+        await decisionRow(page, key).getByRole('button', { name: 'Publish to page', exact: true }).click();
         const post = await until('the refused post to be a draft again', () => postById(made.posts.VIDEO), (p) => p.status === 'DRAFT' && p.publishError);
         if (post.publishError !== 'فيسبوك: Verify: the page token expired') throw new Error(`the reason reads ${post.publishError}`);
         if ((await mediaOf()).find((m) => m.postId === made.posts.VIDEO).stage !== 'EDITED') throw new Error('a refused post flipped its file');
@@ -386,10 +385,10 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectDecision(page, key, 'the market note in القرارات');
         const row = decisionRow(page, key);
         const text = await row.innerText();
-        if (!text.includes(title) || !text.includes('كلام بس') || text.includes('مفيش ملفات')) throw new Error(`the note's row reads ${JSON.stringify(text)}`);
+        if (!text.includes(title) || !text.includes('Text only') || text.includes('No files')) throw new Error(`the note's row reads ${JSON.stringify(text)}`);
         await shot(page, 'post-market-note');
         const before = made.graph.calls.length;
-        await row.getByRole('button', { name: 'انشر على الصفحة', exact: true }).click();
+        await row.getByRole('button', { name: 'Publish to page', exact: true }).click();
         await row.waitFor({ state: 'detached', timeout: 15000 });
         const published = await until('the note to be published', async () =>
           (await gql(`{ post(filter: { id: { eq: "${first.postId}" } }) { status externalPostId publishError } }`)).post, (p) => p.status === 'PUBLISHED' || p.publishError);

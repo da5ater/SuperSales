@@ -41,13 +41,16 @@ export const groupOf = (postUrl: string | null): string | null =>
 export const likelihood = (properties: number): BrokerLikelihood | null =>
   properties >= 3 ? 'HIGH' : properties === 2 ? 'MEDIUM' : properties === 1 ? 'LOW' : null;
 
+export const countsAsPost = (post: Pick<Post, 'source' | 'seenAt'>, from: number) =>
+  !NOT_COUNTED.has(post.source) && Date.parse(post.seenAt) >= from;
+
 // The counts of every poster with at least one counted post.
 export const countPosts = (posts: readonly Post[], now: Date): Map<string, BrokerCounts> => {
   const from = now.getTime() - BROKER_WINDOW_DAYS * 86_400_000;
   const byPoster = new Map<string, { posts: number; properties: Set<string>; groups: Set<string> }>();
 
   for (const post of posts) {
-    if (NOT_COUNTED.has(post.source) || Date.parse(post.seenAt) < from) continue;
+    if (!countsAsPost(post, from)) continue;
     const seen = byPoster.get(post.posterId) ?? { posts: 0, properties: new Set(), groups: new Set() };
     seen.posts++;
     if (post.propertyId) seen.properties.add(post.propertyId);

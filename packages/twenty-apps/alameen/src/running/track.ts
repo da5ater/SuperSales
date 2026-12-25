@@ -4,11 +4,12 @@ import { type Api, type ModuleContract } from 'src/command-center/contract';
 import { type SwitchRef, switchesCovering } from 'src/command-center/jobs';
 import { uid } from 'src/ids';
 import { createApi } from 'src/jobs/api';
+import { type RunRow } from 'src/running/now';
 
 // The tracker behind شغال دلوقتي: a logic function built with trackedFunction() keeps one jobRun row current while it runs
 // (start, a beat every heartbeatSeconds, its step lines, how it ended) and learns from each write whether someone
 // asked it to stop. A job stops only where it looks: between its units of work it reads `run.stopRequested` or
-// calls `run.throwIfStopped()`. The tracker never fails the job: a write that fails is logged and the job goes on.
+// calls `run.throwIfStopped()`. Scheduled jobs keep running when a tracking write fails.
 
 // What a job sees of its own run.
 export type Run = {
@@ -77,6 +78,34 @@ export const endStatus = (ended: { error: unknown } | 'returned', stopSeen: bool
 type TrackApi = Pick<Api, 'gql' | 'createMany'>;
 const DUPLICATE = 'A duplicate entry was detected';
 
+type PreviousRun = Pick<RunRow, 'runId' | 'status' | 'finishedAt' | 'lastSuccessAt'>;
+export class JobRunConflict extends Error {}
+
+const replaceRun = async (api: TrackApi, row: ReturnType<typeof startRow>, jobRun: PreviousRun) => {
+  const { id, ...data } = row;
+  // Upgraded rows can still have only finishedAt. Copy it in the same guarded
+  // write that replaces the old run, never in a later migration over a newer run.
+  const carry = jobRun.status === 'DONE' && jobRun.finishedAt && !jobRun.lastSuccessAt;
+  const guard = jobRun.runId ? 'runId: { eq: $previous }' : 'runId: { is: NULL }';
+  const result = await api.gql<{ updateJobRuns: { id: string }[] }>(
+    `mutation($id: UUID!, $data: JobRunUpdateInput!${jobRun.runId ? ', $previous: UUID!' : ''}) {
+      updateJobRuns(filter: { id: { eq: $id }, ${guard} ${carry ? ', status: { eq: DONE }, lastSuccessAt: { is: NULL }' : ''} }, data: $data) { id } }`,
+    { id, previous: jobRun.runId, data: carry ? { ...data, lastSuccessAt: jobRun.finishedAt } : data },
+  );
+  if (!result.updateJobRuns.length) throw new JobRunConflict(`jobRun ${id} was not there to overwrite`);
+};
+
+const claimRetry = async (api: TrackApi, row: ReturnType<typeof startRow>, previous: PreviousRun | null) => {
+  if (previous) return replaceRun(api, row, previous);
+  try {
+    const created = await api.createMany('JobRun', 'JobRuns', [row]);
+    if (created !== 1) throw new JobRunConflict();
+  } catch (error) {
+    if (String(error).includes(DUPLICATE)) throw new JobRunConflict();
+    throw error;
+  }
+};
+
 // Writes the start row under its fixed id. A row already there (the last run) is restored from the trash, in case
 // someone deleted it, then overwritten; an overwrite that touches no row fails.
 const upsert = async (api: TrackApi, row: ReturnType<typeof startRow>) => {
@@ -84,23 +113,14 @@ const upsert = async (api: TrackApi, row: ReturnType<typeof startRow>) => {
     await api.createMany('JobRun', 'JobRuns', [row]);
   } catch (error) {
     if (!String(error).includes(DUPLICATE)) throw error;
-    const { id, ...data } = row;
+    const { id } = row;
     await api.gql('mutation($id: UUID!) { restoreJobRuns(filter: { id: { eq: $id } }) { id } }', { id });
-    // Upgraded rows can still have only finishedAt. Copy it in the same guarded
-    // write that replaces the old run, never in a later migration over a newer run.
     const { jobRun } = await api.gql<{ jobRun: { runId: string | null; status: RunStatus; startedAt: string | null; finishedAt: string | null; lastSuccessAt: string | null } | null }>(
       'query($id: UUID!) { jobRun(filter: { id: { eq: $id } }) { runId status startedAt finishedAt lastSuccessAt } }', { id },
     );
     if (!jobRun) throw new Error(`jobRun ${id} was not there to read`);
     if (jobRun.startedAt && Date.parse(jobRun.startedAt) > Date.parse(row.startedAt)) return;
-    const carry = jobRun.status === 'DONE' && jobRun.finishedAt && !jobRun.lastSuccessAt;
-    const guard = jobRun.runId ? 'runId: { eq: $previous }' : 'runId: { is: NULL }';
-    const result = await api.gql<{ updateJobRuns: { id: string }[] }>(
-      `mutation($id: UUID!, $data: JobRunUpdateInput!${jobRun.runId ? ', $previous: UUID!' : ''}) {
-        updateJobRuns(filter: { id: { eq: $id }, ${guard} ${carry ? ', status: { eq: DONE }, lastSuccessAt: { is: NULL }' : ''} }, data: $data) { id } }`,
-      { id, previous: jobRun.runId, data: carry ? { ...data, lastSuccessAt: jobRun.finishedAt } : data },
-    );
-    if (!result.updateJobRuns.length) throw new Error(`jobRun ${id} was not there to overwrite`);
+    await replaceRun(api, row, jobRun);
   }
 };
 
@@ -111,6 +131,7 @@ export const runTracked = async <R>(
   scope: string | null,
   work: (run: Run) => Promise<R>,
   clock: () => Date = () => new Date(),
+  retryAfter?: PreviousRun | null,
 ): Promise<R | { stopped: true }> => {
   const row = startRow(job, scope, clock());
   let writes: Promise<void> = Promise.resolve();
@@ -176,7 +197,8 @@ export const runTracked = async <R>(
     },
   };
 
-  void queue('start', () => upsert(api, row));
+  if (retryAfter === undefined) void queue('start', () => upsert(api, row));
+  else await claimRetry(api, row, retryAfter);
   beatLater();
   let ended: { error: unknown } | 'returned' = 'returned';
   let result: R | { stopped: true } = { stopped: true };
@@ -235,7 +257,8 @@ export const trackedFunction = <M extends ModuleContract, P, R>(
     scope,
     only,
     onPaused,
-  }: { scope?: (payload: P) => string | null | undefined; only?: (payload: P) => boolean; onPaused?: (payload: P) => Promise<void> } = {},
+    retryAfter,
+  }: { retryAfter?: PreviousRun | null; scope?: (payload: P) => string | null | undefined; only?: (payload: P) => boolean; onPaused?: (payload: P) => Promise<void> } = {},
 ) => {
   const spec = module.jobs[key];
   const job: TrackedJob = { ref: `${module.id}.${key}`, module: module.id, label: spec.label, heartbeatSeconds: spec.heartbeatSeconds };
@@ -250,7 +273,7 @@ export const trackedFunction = <M extends ModuleContract, P, R>(
       return { paused: off.ref };
     }
     if (spec.lane === 'hidden' || (only && !only(payload))) return handler(payload, NO_RUN);
-    return runTracked(api, job, scope?.(payload) ?? null, (run) => handler(payload, run));
+    return runTracked(api, job, scope?.(payload) ?? null, (run) => handler(payload, run), undefined, retryAfter);
   };
   TRACKED_HANDLERS.set(wrapped, job.ref);
   return { universalIdentifier: spec.runs.function, handler: wrapped };

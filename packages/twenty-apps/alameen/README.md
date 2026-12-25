@@ -1,7 +1,7 @@
 # alameen
 
 The Al-Amin Twenty app: the Desouk real-estate objects (Property, Sighting, Listing, Area) and the leads
-(Wish, WishArea, Match, buyer and seller stages on Person) with Arabic labels, built with `twenty-sdk` so Twenty's core stays untouched. A standalone yarn project, not part of
+(Wish, WishArea, Match, buyer and seller stages on Person) with Arabic source labels and English presentation metadata, built with `twenty-sdk`. A standalone yarn project, not part of
 the root workspaces.
 
 - Ship a change: run `alameen/dev/app.sh` from the repo root. It builds, publishes when the app changed,
@@ -587,3 +587,23 @@ commission of a live deal), booked calls (at bookings per deal so far) and decid
 month is the calendar month in Cairo time (`src/jobs/monthly-target.ts`).
 
 Not here yet: per-ad results and who handled a lead. See `.claude/skills/verify/features/reports.md`.
+
+## Arabic and English
+
+Keep Arabic labels and help in the app definition. Add the English text to
+`packages/twenty-server/src/engine/core-modules/i18n/alameen.json` in the same change.
+Use the entity’s universal identifier as the outer key and its exact Arabic text as
+the inner key. Put select labels under the field identifier. Keep option values and
+identifiers stable. Run the app tests from a full checkout so the packaged manifest
+is checked against the catalog.
+
+In front components, call `const { t, locale, dir, en } = useOfficeLanguage()`.
+Use `t('بيع', 'Sale')` for interface copy, `style={{ ...styles.root, direction: dir }}` on the container and `locale`
+for formatting. Keep names, areas, notes, and other record text in `<bdi>`.
+Translate a label before combining it with a value. For server messages and
+Decisions, keep the original values isolated and add the matching English copy in
+the widget’s message map. Verify that a name identical to a label survives.
+
+The verification login starts in English. Match the English interface exactly
+and keep Arabic sample names unchanged. Use the Arabic session for RTL checks.
+The language step restores English after testing the same records in both languages.

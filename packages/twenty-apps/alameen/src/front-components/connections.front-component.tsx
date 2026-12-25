@@ -1,3 +1,5 @@
+import { reportText } from 'src/front-components/report-language';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
@@ -18,12 +20,6 @@ type AiForm = { baseUrl: string; apiKey: string; model: string };
 const EMPTY_FORM: AiForm = { baseUrl: '', apiKey: '', model: '' };
 const SAVED_STANDS_MS = 15_000;
 
-const TITLE: Record<AccountKey, { title: string; what: string }> = {
-  meta: { title: 'النشر على فيسبوك', what: 'حالة النشر على الصفحة' },
-  vivia: { title: 'بروفايل فيفيا', what: 'الحساب الشخصي اللي بيتابع الجروبات' },
-  ai: { title: 'الذكاء الاصطناعي', what: 'بيفرز بوستات الجروبات' },
-};
-
 const CHIP: Record<ConnectionState, { color: string; background: string }> = {
   connected: { color: '#166534', background: '#dcfce7' },
   expiring: { color: '#92400e', background: '#fef3c7' },
@@ -32,19 +28,10 @@ const CHIP: Record<ConnectionState, { color: string; background: string }> = {
   later: { color: '#6b7280', background: '#f3f4f6' },
 };
 
-const chipText = (connection: Connection) =>
-  ({
-    connected: 'متوصل',
-    expiring: `بيخلص بعد ${connection.daysLeft} يوم`,
-    reconnect: 'محتاج توصيل تاني',
-    missing: 'مش متوصل',
-    later: 'لسه',
-  })[connection.state];
-
 const styles = {
-  root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxSizing: 'border-box', width: '100%' },
+  root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxSizing: 'border-box', width: '100%' },
   cards: { display: 'flex', gap: 10, flexWrap: 'wrap' },
-  card: { display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 260px', minWidth: 0, maxWidth: 420, overflowWrap: 'anywhere', padding: 10, borderRadius: 8, border: '1px solid #e5e5e5', background: '#fff', textAlign: 'right' },
+  card: { display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 260px', minWidth: 0, maxWidth: 420, overflowWrap: 'anywhere', padding: 10, borderRadius: 8, border: '1px solid #e5e5e5', background: '#fff', textAlign: 'start' },
   head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   title: { fontWeight: 600, fontSize: 14 },
   chip: { fontSize: 12, padding: '1px 8px', borderRadius: 10, fontWeight: 600 },
@@ -59,13 +46,31 @@ const styles = {
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const Connections = () => {
+  const { dir, t, en } = useOfficeLanguage();
+  const titles: Record<AccountKey, { title: string; what: string }> = {
+    meta: { title: t('النشر على فيسبوك', 'Facebook publishing'), what: t('حالة النشر على الصفحة', 'Page publishing status') },
+    vivia: { title: t('بروفايل فيفيا', 'Vivia profile'), what: t('الحساب الشخصي اللي بيتابع الجروبات', 'The personal account that follows groups') },
+    ai: { title: t('الذكاء الاصطناعي', 'AI'), what: t('بيفرز بوستات الجروبات', 'Sorts posts from groups') },
+  };
+
   const [status, setStatus] = useState<Status | null>(null);
+  const chipText = (connection: Connection) =>
+    ({
+      connected: t('متوصل', 'Connected'),
+      expiring: t(`بيخلص بعد ${connection.daysLeft} يوم`, `Expires in ${connection.daysLeft} ${connection.daysLeft === 1 ? 'day' : 'days'}`),
+      reconnect: t('محتاج توصيل تاني', 'Reconnect required'),
+      missing: t('مش متوصل', 'Disconnected'),
+      later: t('لسه', 'Pending'),
+    })[connection.state];
+
   const [feed, setFeed] = useState<PageFeed | null>(null);
   const [setup, setSetup] = useState<FacebookSetup | null>(null);
   const [checking, setChecking] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [form, setForm] = useState<AiForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const translate = useRef(t);
+  translate.current = t;
   const latestLoad = useRef(0);
   const latestFeed = useRef(0);
   const subscribing = useRef(false);
@@ -76,7 +81,7 @@ const Connections = () => {
   const checkFeed = useCallback(async (body: Record<string, unknown>, loadId: number, refreshTrial = false) => {
     const request = ++latestFeed.current;
     const result = await callRoute<PageFeed>('/connections/page-feed', body)
-      .catch((): PageFeed => ({ state: 'reconnect', retryOnly: true, detail: 'مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني' }));
+      .catch((): PageFeed => ({ state: 'reconnect', retryOnly: true, detail: translate.current('مقدرتش أتأكد من اشتراك التعليقات، اتأكد تاني', 'Could not verify the comment subscription. Check again.') }));
     if (loadId !== latestLoad.current || request !== latestFeed.current) return;
     if (refreshTrial) {
       const page = await callRoute<{ health?: Health[] }>('/connections/page-feed', { action: 'health' })
@@ -86,7 +91,7 @@ const Connections = () => {
       setStatus((current) => current && {
         ...current,
         trial: current.trial?.map((item) => item.account === 'page' ? page ?? {
-          account: 'page', managed: true, lastAlive: null, warning: 'تعذّر الفحص، اتأكد تاني من الاتصالات',
+          account: 'page', managed: true, lastAlive: null, warning: translate.current('تعذّر الفحص، اتأكد تاني من الاتصالات', 'Could not check. Try again in Connections.'),
         } : item),
       });
     }
@@ -106,7 +111,7 @@ const Connections = () => {
       if (answer.canConnect) {
         const [nextSetup] = await Promise.all([
           callRoute<FacebookSetup>('/connections/page-feed', { action: 'facebook-setup' })
-            .catch(() => ({ mode: 'missing' as const, message: 'مقدرتش أراجع إعدادات فيسبوك. اضغط «اتأكد تاني».' })),
+            .catch(() => ({ mode: 'missing' as const, message: translate.current('مقدرتش أراجع إعدادات فيسبوك. اضغط «اتأكد تاني».', 'Could not check Facebook settings. Select “Check again”.') })),
           checkFeed({}, loadId),
         ]);
         if (loadId === latestLoad.current) setSetup(nextSetup.mode ? nextSetup : null);
@@ -116,7 +121,7 @@ const Connections = () => {
       setStatus(fresh ? { ...answer, accounts: answer.accounts.map((account) => (account.account === fresh.account ? fresh : account)) } : answer);
     } catch (error) {
       if (loadId !== latestLoad.current) return;
-      enqueueSnackbar({ message: `مقدرتش أتأكد من الاتصالات: ${errorText(error)}`, variant: 'error' });
+      enqueueSnackbar({ message: `${translate.current('مقدرتش أتأكد من الاتصالات', 'Could not check connections')}: ${errorText(error)}`, variant: 'error' });
     } finally {
       if (loadId === latestLoad.current) setChecking(false);
     }
@@ -136,7 +141,7 @@ const Connections = () => {
     try {
       const answer = await callRoute<{ ok: true; account: Connection } | { ok: false; reason: string }>('/connections/ai', form);
       if (!answer.ok) {
-        enqueueSnackbar({ message: answer.reason, variant: 'warning' });
+        enqueueSnackbar({ message: reportText(answer.reason, en), variant: 'warning' });
         return;
       }
       saved.current = { at: Date.now(), account: answer.account };
@@ -144,9 +149,9 @@ const Connections = () => {
       setForm(EMPTY_FORM);
       setAiOpen(false);
       setStatus((current) => current && { ...current, accounts: current.accounts.map((account) => (account.account === 'ai' ? answer.account : account)) });
-      enqueueSnackbar({ message: 'الذكاء الاصطناعي اتوصل', variant: 'success' });
+      enqueueSnackbar({ message: t('الذكاء الاصطناعي اتوصل', 'AI connected'), variant: 'success' });
     } catch (error) {
-      enqueueSnackbar({ message: `مقدرتش أوصّل: ${errorText(error)}`, variant: 'error' });
+      enqueueSnackbar({ message: `${t('مقدرتش أوصّل', 'Could not connect')}: ${errorText(error)}`, variant: 'error' });
     } finally {
       setSaving(false);
     }
@@ -156,7 +161,7 @@ const Connections = () => {
     <label style={styles.field}>
       <span>{label}</span>
       <input
-        style={styles.input}
+        style={{ ...styles.input, direction: 'ltr' }}
         data-testid={`connections-ai-${field}`}
         type={secret ? 'password' : 'text'}
         dir="ltr"
@@ -173,20 +178,20 @@ const Connections = () => {
     if (connection.account === 'meta' && status?.canConnect && setup) {
       return (
         <div data-testid="connection-feed" style={{ ...styles.field, borderTop: '1px solid #e5e5e5', paddingTop: 8, gap: 6 }}>
-          <strong>تعليقات الصفحة</strong>
+          <strong>{t('تعليقات الصفحة', 'Page comments')}</strong>
           <FacebookConnect setup={setup} refresh={refreshFeed} key={setup.mode === 'missing' ? 'missing' : setup.mode + setup.pageId}>
             {!feed ? null : 'detail' in feed ? (
               <>
-                <bdi style={{ overflowWrap: 'anywhere' }}>{feed.detail}</bdi>
+                <bdi style={{ overflowWrap: 'anywhere' }}>{reportText(feed.detail, en)}</bdi>
                 {!feed.retryOnly && (
                   <span style={styles.muted}>
-                    لو الصلاحيات اتغيّرت، وصّل الصفحة تاني ووافق على قراءة التعليقات، واضغط «اتأكد تاني».
+                    {t('لو الصلاحيات اتغيّرت، وصّل الصفحة تاني ووافق على قراءة التعليقات، واضغط «اتأكد تاني».', 'If permissions changed, reconnect the page, allow access to comments and select “Check again”.')}
                   </span>
                 )}
               </>
             ) : (
               <>
-                <span>الصفحة <bdi>{feed.pageId}</bdi> · التطبيق <bdi>{feed.appId}</bdi></span>
+                <span>{t('الصفحة', 'Page')} <bdi>{feed.pageId}</bdi> {t('· التطبيق', '· App')} <bdi>{feed.appId}</bdi></span>
                 {feed.state === 'available' ? (
                   <button
                     type="button"
@@ -203,19 +208,19 @@ const Connections = () => {
                       if (loadId === latestLoad.current) setChecking(false);
                     }}
                   >
-                    اشترك في تحديثات الصفحة
+                    {t('اشترك في تحديثات الصفحة', 'Subscribe to page updates')}
                   </button>
                 ) : (
-                  <strong data-testid="connections-feed-confirmed">فيسبوك أكّد الاشتراك</strong>
+                  <strong data-testid="connections-feed-confirmed">{t('فيسبوك أكّد الاشتراك', 'Facebook confirmed the subscription')}</strong>
                 )}
-                {setup.mode === 'local' ? <span>التجربة محلية فقط. مفيش ردود بتتبعت لفيسبوك.</span> :
-                <span>لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.</span>}
+                {setup.mode === 'local' ? <span>{t('التجربة محلية فقط. مفيش ردود بتتبعت لفيسبوك.', 'Local test only. No replies go to Facebook.')}</span> :
+                <span>{t('لسه ما اتأكدناش من وصول تعليق من حد برّه فريق التطبيق. مفيش ردود بتتبعت.', 'We have yet to receive a verified comment from outside the app team. No replies are being sent.')}</span>}
                 {feed.replyMissing.length > 0 && (
                   <span style={{ overflowWrap: 'anywhere' }}>
-                    ناقص للرد العلني: <bdi>{feed.replyMissing.join('، ')}</bdi>.
-                    {setup.mode === 'local' ? ' جرّب توصيل الصفحة تاني واختار «موافق مع الرد المحلي».' : <>
-                    {feed.replyMissing.includes('MODERATE') && ' اطلب من مسؤول الصفحة صلاحية الإشراف على التعليقات.'}
-                    {feed.replyMissing.includes('pages_manage_engagement') && ' فعّل صلاحية الرد للتطبيق في فيسبوك.'}
+                    {t('ناقص للرد العلني:', 'Required for public replies:')} <bdi>{feed.replyMissing.join(t('، ', ', '))}</bdi>.
+                    {setup.mode === 'local' ? t(' جرّب توصيل الصفحة تاني واختار «موافق مع الرد المحلي».', ' Reconnect the page and select “Allow local replies”.') : <>
+                    {feed.replyMissing.includes('MODERATE') && t(' اطلب من مسؤول الصفحة صلاحية الإشراف على التعليقات.', ' Ask the page admin for permission to moderate comments.')}
+                    {feed.replyMissing.includes('pages_manage_engagement') && t(' فعّل صلاحية الرد للتطبيق في فيسبوك.', ' Allow the app to reply on Facebook.')}
                     </>}
                   </span>
                 )}
@@ -226,24 +231,24 @@ const Connections = () => {
       );
     }
     if (connection.account !== 'ai') return null;
-    if (!status?.canConnect) return <span style={styles.muted}>التوصيل لصاحب الحساب بس</span>;
+    if (!status?.canConnect) return <span style={styles.muted}>{t('التوصيل لصاحب الحساب بس', 'Only the account owner can connect accounts')}</span>;
     if (!aiOpen) {
       return (
         <div style={styles.row}>
           <button type="button" style={styles.primary} data-testid="connections-ai-open" onClick={() => setAiOpen(true)}>
-            {connection.state === 'missing' ? 'وصّل' : 'وصّل تاني'}
+            {connection.state === 'missing' ? t('وصّل', 'Connect') : t('وصّل تاني', 'Reconnect')}
           </button>
         </div>
       );
     }
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {input('baseUrl', 'العنوان', 'https://api.openai.com/v1')}
-        {input('apiKey', 'المفتاح', 'sk-…', true)}
-        {input('model', 'الموديل', 'gpt-4o-mini')}
+        {input('baseUrl', t('العنوان', 'Base URL'), 'https://api.openai.com/v1')}
+        {input('apiKey', t('المفتاح', 'API key'), 'sk-…', true)}
+        {input('model', t('الموديل', 'Model'), 'gpt-4o-mini')}
         <div style={styles.row}>
           <button type="button" style={styles.primary} data-testid="connections-ai-save" disabled={saving} onClick={() => void connectAi()}>
-            {saving ? 'بجرّب…' : 'جرّب واحفظ'}
+            {saving ? t('بجرّب…', 'Testing…') : t('جرّب واحفظ', 'Test and save')}
           </button>
           <button
             type="button"
@@ -253,41 +258,41 @@ const Connections = () => {
               setForm(EMPTY_FORM);
             }}
           >
-            إلغاء
+            {t('إلغاء', 'Cancel')}
           </button>
         </div>
-        <span style={styles.muted}>المفتاح بيتجرب الأول، ومبيتحفظش إلا لو اشتغل. بيتحفظ متشفر.</span>
+        <span style={styles.muted}>{t('المفتاح بيتجرب الأول، ومبيتحفظش إلا لو اشتغل. بيتحفظ متشفر.', 'We test the key first and store it encrypted only if it works.')}</span>
       </div>
     );
   };
 
   return (
-    <div style={styles.root} data-testid="connections">
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="connections">
       <div style={styles.row}>
-        <span style={styles.muted}>{checking ? 'بتأكد…' : 'كل حساب بيتوصل مرة واحدة، والسيستم بيستخدمه من بعدها.'}</span>
+        <span style={styles.muted}>{checking ? t('بتأكد…', 'Checking…') : t('كل حساب بيتوصل مرة واحدة، والسيستم بيستخدمه من بعدها.', 'Connect each account once to keep using it here.')}</span>
         <button type="button" style={styles.button} data-testid="connections-recheck" disabled={checking} onClick={() => void load()}>
-          اتأكد تاني
+          {t('اتأكد تاني', 'Check again')}
         </button>
       </div>
       <div style={styles.cards}>
         {(status?.accounts ?? []).map((connection) => (
           <div key={connection.account} style={styles.card} data-testid={`connection-${connection.account}`}>
             <div style={styles.head}>
-              <span style={styles.title}>{TITLE[connection.account].title}</span>
+              <span style={styles.title}>{titles[connection.account].title}</span>
               <span style={{ ...styles.chip, ...CHIP[connection.state] }} data-testid={`connection-state-${connection.account}`}>
                 {chipText(connection)}
               </span>
             </div>
-            <span style={styles.muted}>{TITLE[connection.account].what}</span>
+            <span style={styles.muted}>{titles[connection.account].what}</span>
             {connection.detail ? (
               <span style={{ fontSize: 12 }} data-testid={`connection-detail-${connection.account}`}>
-                <bdi>{connection.detail}</bdi>
+                <bdi>{reportText(connection.detail, en)}</bdi>
               </span>
             ) : null}
             {action(connection)}
             {status?.canConnect && status.trial?.filter(({ account }) => connection.account === (account === 'page' ? 'meta' : 'vivia')).map((item) =>
               <div key={item.account} style={{ ...styles.field, borderTop: '1px dashed #9ca3af', paddingTop: 8 }}>
-                <strong>تجربة محلية فقط</strong>
+                <strong>{t('تجربة محلية فقط', 'Local test only')}</strong>
                 <TrialSession account={item.account} health={item} />
               </div>)}
           </div>

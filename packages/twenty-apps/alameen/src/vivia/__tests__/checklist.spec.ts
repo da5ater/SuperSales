@@ -8,8 +8,18 @@ describe('listing checklist display', () => {
     expect(progressText(null, ['FLOOR'], false)).toBe('لسه متراجعش');
     expect(progressText(1, [], false)).toBe('محتاج مراجعة');
     expect(progressText(0.75, ['FLOOR'], false)).toBe('محتاج مراجعة');
-    expect(progressText(13 / 16, ['FLOOR', 'ROOMS', 'EDITED_VIDEO'], false)).toBe('13/16');
-    expect(progressText(1, [], true)).toBe('16/16');
+    expect(progressText(13 / 16, ['FLOOR', 'ROOMS', 'EDITED_VIDEO'], false, 'APARTMENT')).toBe('13/16');
+    expect(progressText(1, [], true, 'APARTMENT')).toBe('16/16');
+    expect(progressText(9 / 11, ['IRRIGATION', 'ROAD_ACCESS'], false, 'AGRICULTURAL_LAND')).toBe('9/11');
+    expect(progressText(9 / 11, ['FLOOR', 'ROOMS'], false, 'AGRICULTURAL_LAND')).toBe('محتاج مراجعة');
+  });
+  it('preserves entered text, distinguishes zero from no answer and requires a known type', () => {
+    expect(parseFact('irrigation', '  ري بالتنقيط  ')).toBe('ري بالتنقيط');
+    expect(parseFact('frontage', '0')).toBe('0');
+    expect(parseFact('roadAccess', ' ')).toBeNull();
+    expect(parseFact('permittedUse', 'x'.repeat(251))).toBeUndefined();
+    expect(parseFact('propertyType', '')).toBeUndefined();
+    expect(parseFact('propertyType', 'SHOP')).toBe('SHOP');
   });
   it('keeps Arabic zero distinct from clearing, and rejects invalid counts', () => {
     expect(parseFact('floor', ' ٠ ')).toBe(0);

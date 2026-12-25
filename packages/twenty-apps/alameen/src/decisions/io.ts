@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { currentDue } from 'src/decisions/nurture';
 import { correction, isReminder, reasons, receipt, type Receipt } from 'src/decisions/reminders';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type Api, type DecisionSpec, type ModuleContract } from 'src/command-center/contract';
@@ -123,10 +124,50 @@ const NOT_SAVED: Outcome = { ok: false, reason: 'مقدرتش أحفظ الإج�
 
 const UNKNOWN_KEY: Outcome = { ok: false, reason: 'القرار ده مش معروف' };
 
+// A repeat snooze keeps the source version. Match the deadline too, including
+// on Twenty's second read of the updated row for the event.
+const deadline = (until: string | null) => until
+  ? `and: [{ until: { gte: "${new Date(until).toISOString()}" } }, { until: { lt: "${new Date(Date.parse(until) + 1).toISOString()}" } }]`
+  : 'until: { is: NULL }';
+
 // Answers one item: re-reads it first, so a key that no longer names an open item (settled by someone else, or
 // never there) answers ok:false rather than failing. An item `viewer` may not see answers as an unknown key, so
 // the answer says nothing of what is behind it; approve also needs update on what it writes.
 export const act = async (api: Api, modules: readonly ModuleContract[], viewer: ViewerAccess, key: string, answer: Answer, now: Date): Promise<Outcome> => {
+  if (key.startsWith('crm.nurture.')) {
+    if (answer.action !== 'snooze' || !(Date.parse(answer.until) > now.getTime())) return UNKNOWN_KEY;
+    if (!viewer.canRead(DECISION_MARK.object) || !viewer.canUpdate(DECISION_MARK.object)) return UNKNOWN_KEY;
+    const id = uid(`decisionMark.${key}`);
+    const canRestore = viewer.canSoftDelete?.(DECISION_MARK.object);
+    // Take the revision before checking eligibility so a concurrent snooze cannot become our baseline.
+    const [old] = await api.readWhereIn<StoredMark>('decisionMarks', MARK_FIELDS + ' deletedAt', 'id', [id], canRestore ? WITH_DELETED : '');
+    const current = await currentDue(api, viewer, now, key.slice('crm.nurture.'.length), answer.version);
+    if (!current || current.row.key !== key) return UNKNOWN_KEY;
+    const mark = { action: 'SNOOZED', until: new Date(answer.until).toISOString(), version: answer.version } as const;
+    if (!old) {
+      try {
+        await api.createMany('DecisionMark', 'DecisionMarks', [{ id, name: key, ...mark }]);
+        return { ok: true };
+      } catch (error) {
+        if (String(error).includes(DUPLICATE)) return NOT_SAVED;
+        throw error;
+      }
+    }
+    let revision = old.updatedAt;
+    if (old.deletedAt) {
+      if (!canRestore) return NOT_SAVED;
+      const { restoreDecisionMarks } = await api.gql<{ restoreDecisionMarks: { updatedAt: string }[] }>(
+        'mutation($id: UUID!) { restoreDecisionMarks(filter: { id: { eq: $id } }) { updatedAt } }', { id },
+      );
+      if (!restoreDecisionMarks.length) return NOT_SAVED;
+      revision = restoreDecisionMarks[0].updatedAt;
+    }
+    const before = `and: [{ ${sameUpdate(revision)} }, { ${textRevision('version', old.version)} }, { ${deadline(old.until)} }]`;
+    const after = `${textRevision('version', mark.version)} ${deadline(mark.until)}`;
+    const guard = `or: [{ ${before} }, { ${after} }]`;
+    const written = await api.updateByValueIds('DecisionMark', 'DecisionMarks', [{ id, value: mark }], (value) => value, guard);
+    return written.length ? { ok: true } : NOT_SAVED;
+  }
   const found = parseKey(modules, key);
   if (!found || !maySeeType(viewer, found.spec)) return UNKNOWN_KEY;
   const item = (await readVisible(api, found.spec, now)).find((candidate) => candidate.recordId === found.recordId);

@@ -78,15 +78,18 @@ async function setup(t, path) {
   };
   let floor = null;
   window.require = () => ({
+    useFrontComponentExecutionContext: (select) => select({ locale: 'ar-SA' }),
     listenToObject: () => () => {}, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     callRoute: async (route, body) => {
+      if (route === '/family-intake') return { ok: true, items: [] };
+      if (route === '/type-questions') return { propertyId: 'flat', questions: [] };
       if (route === '/health') return { modules: [] };
       requests.push([route, body.action]);
       if (route === '/decisions') return { total: 1, items: [{ key: 'one', recordId: 'one', module: 'vivia',
         type: 'listing.notReady', line: 'flat', money: {}, open: { subject: 'listing', id: 'one' } }] };
       if (body.action === 'save') floor = body.value;
-      return { ok: true, saved: body.action === 'save', checklist: { property: { id: 'flat', floor, rooms: null }, editable: ['floor', 'rooms'] } };
+      return { ok: true, saved: body.action === 'save', checklist: { property: { id: 'flat', propertyType: 'APARTMENT', floor, rooms: null }, editable: ['floor', 'rooms'] } };
     },
   });
   window.eval(script);
@@ -108,6 +111,26 @@ async function setup(t, path) {
   };
   return { window, act, document, find, click, press, wait, go, traverse, requests, router, history };
 }
+
+test('a listing keeps identical names linked to the right roles and never guesses an original author', async t => {
+  const { window, go, find, click } = await setup(t, '/prior');
+  const data = window.card.data;
+  const contact = id => ({ id, name: { firstName: 'سعيد', lastName: 'علي' } });
+  Object.assign(data.listing, { sourcedBy: contact('introducer'), owner: contact('owner'), createdBy: { name: 'سعيد علي' } });
+  data.home = { id: 'flat', name: 'شقة' };
+  data.quotes = [{ id: 'seen', source: 'FACEBOOK_GROUP', poster: contact('poster'), createdBy: { name: 'محرر' },
+    seenAt: '2026-10-10', recordedAt: '2026-10-11', price: null, priceUnit: 'TOTAL' }];
+  data.originals = [{ id: 'post', sightingId: 'seen', postedAt: '2026-10-09', authorLink: null }];
+  await go(listing);
+  const roles = find('listing-attribution');
+  assert.match(roles.textContent, /مين جاب العرض للمكتب؟ سعيد علي.*مالك العقار · سعيد علي.*سجّل العرض · سعيد علي/);
+  assert.deepEqual([...roles.querySelectorAll('a')].map(link => link.pathname), ['/object/person/introducer', '/object/person/owner']);
+  await click('price-toggle');
+  const seen = find('sighting-attribution-seen');
+  assert.equal(seen.querySelector('a').pathname, '/object/person/poster');
+  assert.match(seen.textContent, /صاحب المنشور حسب الرصد · سعيد علي.*سجّل الرصد · محرر/);
+  assert.match(find('price-history').textContent, /ناشر البوست الأصلي · مش معروف/);
+});
 
 test('browser Back and Forward follow the rendered price layers on the same URL', { timeout: 5000 }, async t => {
   const { document, find, click, traverse, history, window, router } = await setup(t, listing);

@@ -12,7 +12,7 @@ const egp = (amount) => `{ amountMicros: ${amount * 1e6}, currencyCode: "EGP" }`
 // The sample of alameen/dev/seed.mjs: id(3, 1) the flat listing, id(13, 1) the closed land deal.
 const SAMPLE_LISTING = 'a1a00000-0000-4000-8000-000003000001';
 const SAMPLE_DEAL = 'a1a00000-0000-4000-8000-000013000001';
-const BOTTOM_PRICE = 'أقل سعر';
+const BOTTOM_PRICE = 'Minimum price';
 // A bottom price no other step writes, set on the sample listing for these steps and put back by the cleanup: a
 // restricted field shows as an empty locked row, so the check is that this value never reaches the agent.
 const PROBE_BOTTOM_PRICE = 7_654_321;
@@ -29,9 +29,6 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const made = { people: [], sightings: [], matches: [], attachments: [], bottomPrice: undefined };
   const contexts = {};
 
-  // A second signed-in user in a browser context of its own. Signed in means the password field is gone and the
-  // menu shows اليوم, which renders only in the signed-in shell (the app's own label, the same in both languages:
-  // Dad's Twenty is Arabic).
   const pageOf = async (page, account) => {
     if (contexts[account]) return contexts[account].page;
     const context = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
@@ -49,10 +46,10 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await other.getByRole('button', { name: 'Sign in' }).click();
     try { await other.getByPlaceholder('Password').waitFor({ state: 'hidden', timeout: 15000 }); }
     catch { throw new Error(`${accounts[account].email} did not sign in (is the account seeded? alameen/dev/seed.mjs)`); }
-    await signedIn(other);
+    await signedIn(other, account);
     return other;
   };
-  const signedIn = (other) => other.getByText('اليوم', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
+  const signedIn = (other, account) => other.getByText(accounts[account].locale === 'en' ? 'Today' : 'اليوم', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
   const closeContexts = async () => {
     for (const account of Object.keys(contexts)) {
       await contexts[account].context.close().catch(() => {});
@@ -137,12 +134,12 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         const agent = await pageOf(page, 'agent');
         await agent.reload();
-        await signedIn(agent);
-        for (const label of ['العروض', 'الناس', 'المعاينات', 'المكالمات']) {
+        await signedIn(agent, 'agent');
+        for (const label of ['Listings', 'People', 'Viewings', 'Calls']) {
           try { await menuItem(agent, label).first().waitFor({ state: 'visible', timeout: 15000 }); }
           catch { throw new Error(`the agent's menu does not show ${label}`); }
         }
-        for (const label of ['الصفقات', 'الظهورات']) {
+        for (const label of ['Deals', 'Sightings']) {
           if (await menuItem(agent, label).filter({ visible: true }).count()) throw new Error(`the agent's menu shows ${label} after a reload`);
         }
         await shot(agent, 'roles-agent-menu');
@@ -156,12 +153,12 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await agent.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await agent.reload();
         await agent.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
-        await agent.getByText('السعر المطلوب').first().waitFor({ state: 'visible' });
+        await agent.getByText('Asking price').first().waitFor({ state: 'visible' });
         const text = await agent.locator('body').innerText();
         const leaked = PROBE_TEXTS.find((probe) => text.includes(probe));
         if (leaked) throw new Error(`the listing page shows the bottom price (${leaked}) to the agent`);
         await shot(agent, 'roles-agent-listing');
-        await menuItem(agent, 'العروض').first().click();
+        await menuItem(agent, 'Listings').first().click();
         await agent.waitForURL(/\/objects\/listings/);
         await agent.reload();
         await agent.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
@@ -339,7 +336,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const agent = await pageOf(page, 'agent');
         // Twenty sends him away from some settings pages and renders others with the settings menu only: either way
         // he never sees the data model or the roles. What each page lists for an Admin must be absent.
-        for (const [path, adminOnly] of [['/settings/objects', 'العروض'], ['/settings/roles', 'شريك']]) {
+        for (const [path, adminOnly] of [['/settings/objects', 'Listings'], ['/settings/roles', 'Partner']]) {
           await agent.goto(`${FRONT}${path}`);
           await agent.reload();
           await agent.getByText('Profile', { exact: true }).first().waitFor({ state: 'visible' });
@@ -359,24 +356,24 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const owner = await sampleOwner();
         const outsider = await pageOf(page, 'outsider');
         await outsider.reload();
-        await signedIn(outsider);
-        try { await menuItem(outsider, 'العروض').first().waitFor({ state: 'visible', timeout: 15000 }); }
+        await signedIn(outsider, 'outsider');
+        try { await menuItem(outsider, 'Listings').first().waitFor({ state: 'visible', timeout: 15000 }); }
         catch { throw new Error('the outsider\'s menu does not show العروض'); }
-        for (const label of ['الناس', 'الصفقات', 'المكالمات', 'المعاينات', 'الظهورات']) {
+        for (const label of ['People', 'Deals', 'Calls', 'Viewings', 'Sightings']) {
           if (await menuItem(outsider, label).filter({ visible: true }).count()) throw new Error(`the outsider's menu shows ${label} after a reload`);
         }
         await shot(outsider, 'roles-outsider-menu');
         await outsider.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await outsider.reload();
         await outsider.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
-        await outsider.getByText('السعر المطلوب').first().waitFor({ state: 'visible' });
+        await outsider.getByText('Asking price').first().waitFor({ state: 'visible' });
         const text = await outsider.locator('body').innerText();
         const leaked = PROBE_TEXTS.find((probe) => text.includes(probe));
         if (leaked) throw new Error(`the listing page shows the bottom price (${leaked}) to the outsider`);
         if (compact(text).includes(owner.phone)) throw new Error('the listing page shows the owner\'s phone to the outsider');
         if (text.includes(owner.name)) throw new Error(`the listing page shows the owner (${owner.name}) to the outsider`);
         await shot(outsider, 'roles-outsider-listing');
-        await menuItem(outsider, 'العروض').first().click();
+        await menuItem(outsider, 'Listings').first().click();
         await outsider.waitForURL(/\/objects\/listings/);
         await outsider.reload();
         await outsider.getByText('بيع شقة وسط البلد (عينة)').first().waitFor({ state: 'visible' });
@@ -468,7 +465,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         const dad = await pageOf(page, 'dad');
         await dad.reload();
-        await signedIn(dad);
+        await signedIn(dad, 'dad');
         try { await menuItem(dad, 'الصفقات').first().waitFor({ state: 'visible', timeout: 15000 }); }
         catch { throw new Error('Dad\'s menu does not show الصفقات'); }
         await dad.goto(`${FRONT}/object/deal/${SAMPLE_DEAL}`);
@@ -480,7 +477,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(dad, 'roles-partner-deal');
         await dad.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await dad.reload();
-        await dad.getByText(BOTTOM_PRICE, { exact: true }).first().waitFor({ state: 'visible' });
+        await dad.getByText('أقل سعر', { exact: true }).first().waitFor({ state: 'visible' });
         const floor = await asMember('dad', `{ listings(filter: { id: { eq: "${SAMPLE_LISTING}" } }) { edges { node { bottomPrice { amountMicros } } } } }`);
         if (made.bottomPrice !== undefined && Number(floor.data?.listings?.edges?.[0]?.node.bottomPrice?.amountMicros) !== PROBE_BOTTOM_PRICE * 1e6) {
           throw new Error(`Dad cannot read the bottom price: ${JSON.stringify(floor).slice(0, 300)}`);

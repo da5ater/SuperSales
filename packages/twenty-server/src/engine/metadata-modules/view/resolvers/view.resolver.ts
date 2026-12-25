@@ -69,22 +69,14 @@ export class ViewResolver {
       if (isDefined(objectMetadata)) {
         const i18n = this.i18nService.getI18nInstance(context.req.locale);
         const translatedObjectLabel = resolveObjectMetadataStandardOverride(
-          {
-            labelPlural: objectMetadata.labelPlural,
-            labelSingular: objectMetadata.labelSingular,
-            description: objectMetadata.description ?? undefined,
-            icon: objectMetadata.icon ?? undefined,
-            isCustom: objectMetadata.isCustom,
-            standardOverrides: objectMetadata.standardOverrides ?? undefined,
-          },
+          objectMetadata,
           'labelPlural',
           context.req.locale,
           i18n,
         );
 
         return this.viewService.processViewNameWithTemplate(
-          view.name,
-          view.isCustom,
+          view,
           translatedObjectLabel,
           context.req.locale,
         );
@@ -92,8 +84,7 @@ export class ViewResolver {
     }
 
     return this.viewService.processViewNameWithTemplate(
-      view.name,
-      view.isCustom,
+      view,
       undefined,
       context.req.locale,
     );

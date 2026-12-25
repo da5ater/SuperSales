@@ -64,6 +64,10 @@ export const PROPERTY = objectIds('property', [
   'rooms',
   'receptionLayout',
   'floor',
+  'frontage',
+  'permittedUse',
+  'irrigation',
+  'roadAccess',
   'isTopFloor',
   'landShareM2',
   'views',
@@ -300,6 +304,7 @@ export const LOGIC_FUNCTION = {
   newListings: uid('logicFunction.newListings'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
   buyerPriority: uid('logicFunction.buyerPriority'),
+  contactPermission: uid('logicFunction.contactPermission'),
   crmViewingCreated: uid('logicFunction.crmViewingCreated'),
   crmViewingStatus: uid('logicFunction.crmViewingStatus'),
   buyerContext: uid('logicFunction.buyerContext'),
@@ -313,6 +318,7 @@ export const LOGIC_FUNCTION = {
 // The القرارات front component on اليوم.
 export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
 
+export const OFFICE_EVIDENCE_FRONT_COMPONENT = uid('frontComponent.officeEvidence');
 export const PRICE_SOURCES_FRONT_COMPONENT = uid('frontComponent.priceSources');
 
 // The photo gallery on a Listing's فيفيا tab.
@@ -463,6 +469,8 @@ export const POST_STAT = objectIds('postStat', [
   'shares',
   'dms',
 ]);
+
+export const TYPE_QUESTION = objectIds('typeQuestion', [...DEFAULT, 'questionScope', 'reviewState']);
 
 export const LISTING_QUESTION = objectIds('listingQuestion', [
   ...DEFAULT,
@@ -634,6 +642,8 @@ export const PERSON_B60 = {
 export const PERSON_B63 = {
   whatsappConsentAt: uid('person.whatsappConsentAt'),
   whatsappConsentHow: uid('person.whatsappConsentHow'),
+  whatsappConsentScope: uid('person.whatsappConsentScope'),
+  whatsappWithdrawnAt: uid('person.whatsappWithdrawnAt'),
   inLeadsGroup: uid('person.inLeadsGroup'),
   onBroadcastList: uid('person.onBroadcastList'),
 };
@@ -835,6 +845,7 @@ export const APP_OBJECTS = {
   facebookConsent: FACEBOOK_CONSENT,
   postStat: POST_STAT,
   listingQuestion: LISTING_QUESTION,
+  typeQuestion: TYPE_QUESTION,
   mediaSend: MEDIA_SEND,
   proposal: PROPOSAL,
   variable: VARIABLE,

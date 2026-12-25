@@ -29,13 +29,13 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.goto(`${FRONT}/object/person/${id}`);
     await page.reload(); // every value is read back from the server
     await expectText(page, fullName(name), 'the person page after a reload');
-    await page.locator('a[data-testid^="tab-"]', { hasText: 'العميل' }).first().click();
-    await expectText(page, 'بيانات العميل', 'the العميل tab');
+    await page.locator('a[data-testid^="tab-"]', { hasText: 'Client' }).first().click();
+    await expectText(page, 'Client details', 'the Client tab');
   };
   const openDeal = async (page, id) => {
     await page.goto(`${FRONT}/object/deal/${id}`);
     await page.reload();
-    await expectText(page, 'الترشيح', 'the deal page with its الترشيح section after a reload');
+    await expectText(page, 'Proposal', 'the deal page with its Proposal section after a reload');
   };
   const field = (page, name) => page.locator(`[id^="fields-"][id$="-${name}"]`).first();
   const expectField = async (page, name, value) => {
@@ -101,11 +101,11 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await openDeal(page, ids.deal);
         await expectText(page, fullName(probe.referrer), 'the deal\'s جت عن طريق card names the referrer');
         await expectField(page, 'referralReward', '7k');
-        await expectField(page, 'referralRewardStatus', 'لسه ما اتدفعتش');
+        await expectField(page, 'referralRewardStatus', 'Not yet paid');
 
         await openOwedView(page);
         await expectText(page, probe.deal, 'the owed view lists the probe deal after a reload');
-        const footer = page.getByText(/^Sum of مكافأة الترشيح/).filter({ visible: true }).first();
+        const footer = page.getByText(/^Sum of Referral reward/).filter({ visible: true }).first();
         try { await footer.waitFor({ timeout: 15000 }); }
         catch { throw new Error('the owed view has no Sum footer under مكافأة الترشيح'); }
         await shot(page, 'referrals-owed');
@@ -118,12 +118,12 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.mouse.move(box.x + 40, box.y + box.height / 2);
         await page.waitForTimeout(300);
         await page.mouse.click(box.x + 40, box.y + box.height / 2);
-        await page.getByRole('listbox').getByText('اتدفعت', { exact: true }).click();
+        await page.getByRole('listbox').getByText('Paid', { exact: true }).click();
         await page.getByRole('listbox').waitFor({ state: 'hidden' });
         await untilSaved('deals', ids.deal, 'referralRewardStatus', { referralRewardStatus: 'PAID' });
 
         await openDeal(page, ids.deal);
-        await expectField(page, 'referralRewardStatus', 'اتدفعت');
+        await expectField(page, 'referralRewardStatus', 'Paid');
         await openOwedView(page);
         await expectText(page, probe.stillOwed, 'the owed view still lists the deal not paid yet');
         if (await page.getByText(probe.deal, { exact: true }).count()) throw new Error('the owed view still lists the deal after its reward was paid');

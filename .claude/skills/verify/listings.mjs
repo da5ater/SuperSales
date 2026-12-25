@@ -1,6 +1,7 @@
-// Steps for the Desouk market objects of the alameen app (features/listings.md): Listings in Arabic, a
+// Steps for the Desouk market objects of the alameen app (features/listings.md): Listings, a
 // Property with its four proofs, two Sightings as its price history, a Listing, the four-proofs view, the
 // area price roll-up and listing freshness jobs, the workspace boundary, and cleanup. Every name is unique per run; the last step soft-deletes the probes.
+import { sampleId } from '../../../alameen/dev/sample-id.mjs';
 import { OURS, TEST, workspaceApi } from './api.mjs';
 import { newRecord } from './new-record.mjs';
 import { openTab } from './tabs.mjs';
@@ -94,7 +95,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const createFromIndex = async (page, labelSingular, name) => {
     await newRecord(page, () => page.getByRole('button', { name: `Create new ${labelSingular}` }).click());
-    await page.getByPlaceholder(/الاسم|وصف/).waitFor();
+    await page.getByPlaceholder(/Name|Description/).waitFor();
     await page.keyboard.type(name);
     await page.keyboard.press('Enter');
   };
@@ -128,20 +129,20 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const checkComparisonFilters = async (page, panel) => {
     const expectSelection = async (selected) => {
-      for (const label of ['الكل', 'عقارات مشابهة', 'سجلات مستبعدة']) {
-        const name = label === selected ? `${label}، الاختيار الحالي` : label;
+      for (const label of ['All', 'Similar properties', 'Excluded records']) {
+        const name = label === selected ? `${label}, currently selected` : label;
         await panel.getByRole('button', { name, exact: true }).waitFor();
       }
     };
-    await expectSelection('الكل');
-    const similar = panel.getByText('عقارات مشابهة', { exact: true });
+    await expectSelection('All');
+    const similar = panel.getByText('Similar properties', { exact: true });
     await similar.dblclick();
-    await expectSelection('عقارات مشابهة');
+    await expectSelection('Similar properties');
     const list = panel.getByTestId('comparison-list');
-    await list.getByText('مفيش سجلات في الاختيار ده.', { exact: true }).waitFor();
+    await list.getByText('No records for this filter.', { exact: true }).waitFor();
     await similar.press('Tab');
     await page.keyboard.press('Space');
-    await expectSelection('سجلات مستبعدة');
+    await expectSelection('Excluded records');
     const subject = list.getByRole('button', { name: /شقة ١٢٠ متر - وسط البلد/ });
     await subject.press('Enter');
     const link = list.locator('a[href$="/object/sighting/a1a00000-0000-4000-8000-000004000001"]');
@@ -153,23 +154,23 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await record.close();
     }
     await page.bringToFront();
-    await expectSelection('سجلات مستبعدة');
+    await expectSelection('Excluded records');
     if (await subject.getAttribute('aria-expanded') !== 'true' || !(await link.evaluate((el) => el === document.activeElement))) {
       throw new Error('lost the expanded comparison or keyboard focus after returning from its source');
     }
     await subject.press('Enter');
-    await panel.getByText('الكل', { exact: true }).press('Enter');
-    await expectSelection('الكل');
+    await panel.getByText('All', { exact: true }).press('Enter');
+    await expectSelection('All');
   };
   let propertyUrl;
   let propertyId;
   const openFourProofsView = async (page) => {
-    await openMenu(page, 'العقارات', 'properties');
-    await page.getByText('كل العقارات').first().click();
-    await page.getByText('الضمانات الأربعة', { exact: true }).last().click();
+    await openMenu(page, 'Properties', 'properties');
+    await page.getByText('All properties').first().click();
+    await page.getByText('Four guarantees', { exact: true }).last().click();
     await page.waitForURL(/viewId=/);
     await page.reload();
-    await expectText(page, 'الضمانات الأربعة', 'the four-proofs view is open after a reload');
+    await expectText(page, 'Four guarantees', 'the four-proofs view is open after a reload');
   };
   // Soft-deletes the probes and their events through the API (Twenty's own delete); safe to run twice or with
   // nothing created. One read and one delete per object, so the run stays inside the dev key's 100 requests a minute.
@@ -202,10 +203,10 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'open-listings',
       async run({ page }) {
-        for (const item of ['العروض', 'العقارات', 'الظهورات', 'المناطق']) await expectText(page, item, `side menu shows ${item}`);
-        await openMenu(page, 'العروض', 'listings');
-        await page.reload(); // the Arabic labels come from the server's metadata, not the client cache
-        for (const header of ['الحالة', 'السعر المطلوب', 'آخر تأكيد', 'معروض من']) await expectText(page, header, `Listings table header ${header}`);
+        for (const item of ['Listings', 'Properties', 'Sightings', 'Areas']) await expectText(page, item, `side menu shows ${item}`);
+        await openMenu(page, 'Listings', 'listings');
+        await page.reload();
+        for (const header of ['Status', 'Asking price', 'Last confirmed', 'Listed since']) await expectText(page, header, `Listings table header ${header}`);
         await shot(page, 'open-listings');
 
         // Read the seeded flat without opening a price editor. Reload to exclude a stale widget.
@@ -213,15 +214,15 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload();
         const summary = page.getByTestId('price-sources');
         const toggle = summary.getByTestId('price-toggle');
-        await toggle.getByText('1,800,000 جنيه', { exact: true }).waitFor();
-        if (!(await toggle.innerText()).includes('السعر المطلوب في العرض')) throw new Error('missing listing ask label');
+        await toggle.getByText('1,800,000 EGP', { exact: true }).waitFor();
+        if (!(await toggle.innerText()).includes('Listing asking price')) throw new Error('missing listing ask label');
         await toggle.press('Enter');
         const history = summary.getByTestId('price-history');
         await history.waitFor();
         const comparisons = summary.getByTestId('price-comparisons');
         await comparisons.waitFor();
         const counts = await comparisons.innerText();
-        for (const fact of ['سجلات العقار ده 3', 'عقارات تانية مشابهة 0', 'البيانات مش كفاية']) {
+        for (const fact of ['Records for this property 3', 'Other similar properties 0', 'Insufficient data']) {
           if (!counts.includes(fact)) throw new Error(`unexpected subject evidence: ${counts}`);
         }
         await page.locator('[id^="fields-"][id$="-askingPrice"]').first().waitFor();
@@ -233,17 +234,19 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const office = quoteById('a1a00000-0000-4000-8000-000004000002');
         const facebook = quoteById('a1a00000-0000-4000-8000-000004000001');
         for (const [quoteRow, facts] of [
-          [office, ['مكتب تاني', '15,000 جنيه للمتر', '15,000 × 120 = 1,800,000', 'جنيه إجمالي']],
-          [facebook, ['جروب فيسبوك', 'مفيش رابط متاح', '1,750,000 جنيه إجمالي', '1,750,000 ÷ 120 ≈ 14,583', 'جنيه للمتر', 'مفيش بوست أصلي مربوط بالسعر']],
+          [office, ['Another office', '15,000 EGP per m²', '15,000 × 120 = 1,800,000', 'EGP total']],
+          [facebook, ['Facebook group', 'No link available', '1,750,000 EGP total', '1,750,000 ÷ 120 ≈ 14,583', 'EGP/m²', 'Price extracted from the group post']],
         ]) {
           const text = await quoteRow.innerText();
           for (const fact of facts) {
             if (!text.includes(fact)) throw new Error(`missing quote detail: ${fact}`);
           }
         }
+        const original = sampleId('flat-handoff', 'original');
+        await facebook.locator(`a[href$="/object/groupPost/${original}"]`).waitFor();
         const evidence = await history.innerText();
-        for (const fact of ['اتكتب العقد',
-          'اتباع بكام · 1,750,000 جنيه', 'السعر المطلوب وقت الصفقة · مش مسجّل', 'ريل شقة وسط البلد (عينة)']) {
+        for (const fact of ['Contract signed',
+          'Sale price · 1,750,000 EGP', 'Asking price at the time of the deal · Not recorded', 'ريل شقة وسط البلد (عينة)']) {
           if (!evidence.includes(fact)) throw new Error(`missing price source: ${fact}`);
         }
         await shot(page, 'flat-price-sources');
@@ -271,31 +274,31 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await history.waitFor();
         await toggle.click();
         await history.waitFor({ state: 'hidden' });
-        await toggle.getByText('1,800,000 جنيه', { exact: true }).waitFor();
+        await toggle.getByText('1,800,000 EGP', { exact: true }).waitFor();
       },
     },
     {
       // Areas are not prefilled (Mohamed, 2026-12-06): create one, then a Property in it with the four proofs.
       name: 'create-property',
       async run({ page }) {
-        await openMenu(page, 'المناطق', 'areas');
-        await createFromIndex(page, 'منطقة', probe.area);
+        await openMenu(page, 'Areas', 'areas');
+        await createFromIndex(page, 'Area', probe.area);
         await expectText(page, probe.area, 'the new area in its side panel');
         const { id: areaId } = await untilSaved('areas', byName(probe.area), 'id', {});
-        await openMenu(page, 'العقارات', 'properties');
-        await createFromIndex(page, 'عقار', probe.property);
+        await openMenu(page, 'Properties', 'properties');
+        await createFromIndex(page, 'Property', probe.property);
         await expectText(page, probe.property, 'the new property in its side panel');
         await pickRelation(page, 'area', probe.area);
         const setFlag = async (flag) => {
           await clickField(page, flag);
           await sidePanelField(page, flag).getByText('True').first().waitFor();
         };
-        await choose(page, 'finishing', 'لوكس');
-        await choose(page, 'lift', 'شغال');
+        await choose(page, 'finishing', 'Luxury');
+        await choose(page, 'lift', 'Working');
         await setFlag('readyToMoveIn');
-        await openTab(page, 'الورق', { shows: sidePanelField(page, 'licenceStatus') });
-        await choose(page, 'licenceStatus', 'خالصة التصالح');
-        await openTab(page, 'كمان', { shows: sidePanelField(page, 'hasGasMeter') });
+        await openTab(page, 'Documents', { shows: sidePanelField(page, 'licenceStatus') });
+        await choose(page, 'licenceStatus', 'Reconciliation complete');
+        await openTab(page, 'More', { shows: sidePanelField(page, 'hasGasMeter') });
         for (const flag of ['hasElectricityMeter', 'hasWaterMeter', 'hasGasMeter']) await setFlag(flag);
         await page.getByRole('button', { name: /^Open/ }).click();
         await page.waitForURL(/\/object\/property\/[0-9a-f-]{36}/);
@@ -309,12 +312,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload(); // every value below is read back from the server
         await expectText(page, probe.area, 'the property page shows its area after a reload');
         const wanted = {
-          العقار: { finishing: 'لوكس', lift: 'شغال', readyToMoveIn: 'True' },
-          الورق: { licenceStatus: 'خالصة التصالح' },
-          كمان: { hasElectricityMeter: 'True', hasWaterMeter: 'True', hasGasMeter: 'True' },
+          Property: { finishing: 'Luxury', lift: 'Working', readyToMoveIn: 'True' },
+          Documents: { licenceStatus: 'Reconciliation complete' },
+          More: { hasElectricityMeter: 'True', hasWaterMeter: 'True', hasGasMeter: 'True' },
         };
         for (const [tab, fields] of Object.entries(wanted)) {
-          if (tab !== 'العقار') await openTab(page, tab);
+          if (tab !== 'Property') await openTab(page, tab);
           for (const [field, value] of Object.entries(fields)) await expectField(page, field, value);
         }
         await shot(page, 'create-property');
@@ -324,27 +327,30 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // From the Property's سجل الأسعار tab: each Add New makes a Sighting of this Property.
       name: 'add-sightings',
       async run({ page }) {
-        await openTab(page, 'سجل الأسعار');
+        await openTab(page, 'Price history');
         for (const sighting of probe.sightings) {
           const add = page.getByText('Add New', { exact: true }).last();
           await add.waitFor({ state: 'visible' });
           const box = await add.boundingBox();
           await page.mouse.click(box.x + 10, box.y + box.height / 2);
-          await page.getByPlaceholder('وصف').waitFor();
+          await page.getByPlaceholder('Description').waitFor();
           await page.keyboard.type(sighting.name);
           await page.keyboard.press('Enter');
           await expectText(page, sighting.name, `side panel of ${sighting.name}`);
+          if (sighting === probe.sightings[0]) await choose(page, 'source', 'Facebook group');
           await clickField(page, 'price');
           await page.getByPlaceholder('Currency').waitFor();
           await page.keyboard.type(sighting.price);
           await page.keyboard.press('Enter');
           await sidePanelField(page, 'price').getByText(sighting.shown).first().waitFor();
-          await page.getByRole('button', { name: 'Close side panel' }).click();
+          const close = page.getByRole('button', { name: 'Close side panel' });
+          await close.click();
+          await close.waitFor({ state: 'hidden' });
           await untilSaved('sightings', byName(sighting.name), 'propertyId price { amountMicros }', { propertyId, price: { amountMicros: Number(sighting.price) * 1e6 } });
         }
         await page.goto(propertyUrl);
         await page.reload();
-        await openTab(page, 'سجل الأسعار');
+        await openTab(page, 'Price history');
         for (const sighting of probe.sightings) {
           const row = page.locator('[data-testid^="row-id-"]', { hasText: sighting.name });
           try { await row.getByText(sighting.shown, { exact: true }).waitFor({ timeout: 15000 }); }
@@ -356,8 +362,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'create-listing',
       async run({ page }) {
-        await openMenu(page, 'العروض', 'listings');
-        await createFromIndex(page, 'عرض', probe.listing);
+        await openMenu(page, 'Listings', 'listings');
+        await createFromIndex(page, 'Listing', probe.listing);
         await expectText(page, probe.listing, 'the new listing in its side panel');
         await pickRelation(page, 'property', probe.property);
         await page.getByRole('button', { name: /^Open/ }).click();
@@ -366,7 +372,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload();
         await expectText(page, probe.property, 'the listing page shows its property after a reload');
         const status = await recordFieldText(page, 'status');
-        if (!status.includes('متاح')) throw new Error(`a new listing should be متاح, shows "${status}"`);
+        if (!status.includes('Available')) throw new Error(`a new listing should be Available, shows "${status}"`);
+        await page.getByTestId('price-toggle').press('Enter');
+        const history = page.getByTestId('price-history');
+        const unlinked = history.locator(':scope > div').filter({ hasText: probe.sightings[0].name });
+        await unlinked.getByText('No original post linked to this price', { exact: true }).waitFor();
+        await page.getByTestId('price-toggle').press('Enter');
         await shot(page, 'create-listing');
       },
     },
@@ -374,22 +385,22 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // Rent changes what the listing's prices mean; papers checked records who saw which papers, and when.
       name: 'listing-rent-and-papers',
       async run({ page }) {
-        await openMenu(page, 'العروض', 'listings');
-        await openInSidePanel(page, probe.listing, 'الرئيسية', 'dealType');
+        await openMenu(page, 'Listings', 'listings');
+        await openInSidePanel(page, probe.listing, 'Overview', 'dealType');
         // The listing's price card expands above the fields once its record arrives.
         await page.getByTestId('price-sources').filter({ hasText: probe.listing }).getByTestId('price-toggle').waitFor();
-        await choose(page, 'dealType', 'إيجار');
+        await choose(page, 'dealType', 'Rent');
         await page.getByRole('button', { name: 'Close side panel' }).click();
         await untilSaved('listings', byName(probe.listing), 'dealType', { dealType: 'RENT' });
 
-        await openMenu(page, 'العقارات', 'properties');
-        await openInSidePanel(page, probe.property, 'الورق', 'papersCheckedAt');
+        await openMenu(page, 'Properties', 'properties');
+        await openInSidePanel(page, probe.property, 'Documents', 'papersCheckedAt');
         await clickField(page, 'papersCheckedAt');
         // Picking a day saves and closes the picker; an Escape now would close the side panel.
         await page.locator('.react-datepicker__day--today').first().click();
         await page.locator('.react-datepicker').waitFor({ state: 'hidden' });
         await clickField(page, 'papersSeen');
-        for (const paper of ['عقد مسجل', 'رخصة']) await page.getByRole('listbox').getByText(paper, { exact: true }).click();
+        for (const paper of ['Registered contract', 'Licensed']) await page.getByRole('listbox').getByText(paper, { exact: true }).click();
         await page.keyboard.press('Escape');
         await page.getByRole('listbox').waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Close side panel' }).click();
@@ -399,7 +410,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // Read back from the server: the record pages after a reload, then the API.
         await page.goto(propertyUrl);
         await page.reload();
-        await openTab(page, 'الورق');
+        await openTab(page, 'Documents');
         // The field's box renders before its values, so a read right after the reload can find only the label
         // (#208): wait until both chips are shown, then check.
         await page
@@ -408,12 +419,12 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
               const text = document.querySelector('[id^="fields-"][id$="-papersSeen"]')?.textContent ?? '';
               return papers.every((paper) => text.includes(paper));
             },
-            ['عقد مسجل', 'رخصة'],
+            ['Registered contract', 'Licensed'],
             { timeout: 15000 },
           )
           .catch(() => {});
         const papers = await recordFieldText(page, 'papersSeen');
-        for (const paper of ['عقد مسجل', 'رخصة']) if (!papers.includes(paper)) throw new Error(`after reload papersSeen shows "${papers}", missing ${paper}`);
+        for (const paper of ['Registered contract', 'Licensed']) if (!papers.includes(paper)) throw new Error(`after reload papersSeen shows "${papers}", missing ${paper}`);
         const checkedAt = await recordFieldText(page, 'papersCheckedAt');
         if (!/\d/.test(checkedAt)) throw new Error(`after reload papersCheckedAt shows "${checkedAt}", expected a date`);
         await shot(page, 'listing-rent-and-papers-property');
@@ -423,7 +434,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload();
         await expectText(page, probe.property, 'the listing page after a reload');
         const dealType = await recordFieldText(page, 'dealType');
-        if (!dealType.includes('إيجار')) throw new Error(`after reload dealType shows "${dealType}", expected إيجار`);
+        if (!dealType.includes('Rent')) throw new Error(`after reload dealType shows "${dealType}", expected Rent`);
         await shot(page, 'listing-rent-and-papers-listing');
 
         const today = new Date().toISOString().slice(0, 10);
@@ -449,7 +460,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await expectText(page, probe.property, 'the four-proofs view lists the probe property');
         await shot(page, 'four-proofs-view');
         await rowName(page, probe.property).click();
-        await choose(page, 'lift', 'عطلان');
+        await choose(page, 'lift', 'Out of order');
         await page.getByRole('button', { name: 'Close side panel' }).click();
         await untilSaved('properties', propertyId, 'lift', { lift: 'NOT_WORKING' });
         await openView();
@@ -505,7 +516,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (JSON.stringify(first) !== JSON.stringify(want)) throw new Error(`the API has ${JSON.stringify(first)}, expected ${JSON.stringify(want)}`);
 
         // What a user sees, each page reloaded from the server, in Twenty's short number format.
-        for (const [object, id, field, shown, tab] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m', 'السعر']]) {
+        for (const [object, id, field, shown, tab] of [['area', area.id, 'medianPricePerM2', '20k'], ['property', property.id, 'marketEstimate', '2m', 'Price']]) {
           await page.goto(`${FRONT}/object/${object}/${id}`);
           await page.reload();
           if (tab) await openTab(page, tab);
@@ -519,15 +530,15 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.getByTestId('price-toggle').press('Enter');
           const panel = page.getByTestId('price-comparisons');
           await panel.waitFor();
-          if (!(await panel.innerText()).includes('عقارات تانية مشابهة 0')
+          if (!(await panel.innerText()).includes('Other similar properties 0')
             || await page.locator('[id^="fields-"][id$="-askingGapPercent"]:visible').count()) {
             throw new Error('a one-property area must not show a market judgment on the listing');
           }
           await shot(page, `area-price-rollup-listing-${id}`);
         }
-        await openMenu(page, 'العروض', 'listings');
-        await page.getByText('كل العروض').first().click();
-        await page.getByText('أعلى من السوق', { exact: true }).last().click();
+        await openMenu(page, 'Listings', 'listings');
+        await page.getByText('All listings').first().click();
+        await page.getByText('Above market', { exact: true }).last().click();
         await page.waitForURL(/viewId=/);
         await page.reload();
         await expectText(page, m.listing, 'the أعلى من السوق view lists the probe listing at +30% after a reload');
@@ -591,8 +602,8 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(`${FRONT}/object/listing/${id}`);
         await page.reload();
         await expectText(page, probe.fresh.unconfirm.name, 'the stale listing page after a reload');
-        await expectField(page, 'status', 'محتاج تأكيد');
-        await page.getByText('المهام', { exact: true }).filter({ visible: true }).first().click();
+        await expectField(page, 'status', 'Needs confirmation');
+        await page.getByText('Tasks', { exact: true }).filter({ visible: true }).first().click();
         await expectText(page, `اتصل بالمالك وأكد العرض: ${probe.fresh.unconfirm.name}`, 'the call task on the listing tasks tab');
         await shot(page, 'listing-freshness');
 
@@ -620,7 +631,7 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await removeProbes();
         const leftTasks = await probeTasks();
         if (leftTasks.length) throw new Error(`the freshness probes still have ${leftTasks.length} live tasks after cleanup`);
-        for (const [label, urlPart, name] of [['العروض', 'listings', probe.listing], ['العروض', 'listings', probe.fresh.unconfirm.name], ['العقارات', 'properties', probe.property], ['الظهورات', 'sightings', probe.sightings[0].name], ['المناطق', 'areas', probe.area], ['المناطق', 'areas', probe.market.area]]) {
+        for (const [label, urlPart, name] of [['Listings', 'listings', probe.listing], ['Listings', 'listings', probe.fresh.unconfirm.name], ['Properties', 'properties', probe.property], ['Sightings', 'sightings', probe.sightings[0].name], ['Areas', 'areas', probe.area], ['Areas', 'areas', probe.market.area]]) {
           await page.goto(`${FRONT}/objects/${urlPart}`);
           await page.reload();
           await expectText(page, label, `${label} page after reload`);

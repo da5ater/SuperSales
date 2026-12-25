@@ -25,6 +25,7 @@ type ProcessOneDimensionalResultsParams = {
   primaryAxisGroupByField: FlatFieldMetadata;
   dateGranularity?: ObjectRecordGroupByDateGranularity | null;
   subFieldName?: string | null;
+  locale?: string;
   userTimezone: string;
   firstDayOfTheWeek: FirstDayOfTheWeek;
 };
@@ -34,6 +35,7 @@ export const processOneDimensionalResults = ({
   primaryAxisGroupByField,
   dateGranularity,
   subFieldName,
+  locale,
   userTimezone,
   firstDayOfTheWeek,
 }: ProcessOneDimensionalResultsParams): ProcessOneDimensionalResultsOutput => {
@@ -54,6 +56,7 @@ export const processOneDimensionalResults = ({
       fieldMetadata: primaryAxisGroupByField,
       dateGranularity: dateGranularity ?? undefined,
       subFieldName: subFieldName ?? undefined,
+      locale,
       userTimezone,
       firstDayOfTheWeek,
     });

@@ -23,7 +23,7 @@ export const vivia = defineModule({
     },
     propertyReadiness: {
       function: LOGIC_FUNCTION_B9.propertyReadiness,
-      trigger: { eventName: 'property.*', updatedFields: ['area', 'sizeM2', 'rooms', 'floor', 'finishing', 'licenceStatus'] },
+      trigger: { eventName: 'property.*', updatedFields: ['area', 'sizeM2', 'rooms', 'floor', 'finishing', 'licenceStatus', 'propertyType', 'frontage', 'permittedUse', 'irrigation', 'roadAccess'] },
       follows: {
         'property.*': 'the realtor line creates one property per confirmed draft (one تمام), whose listing checklist is then worked out once',
       },
@@ -66,6 +66,7 @@ export const vivia = defineModule({
     'listing.viviaProgress',
     'listing.viviaCheckedAt',
     'listingQuestion.*',
+    'typeQuestion.*',
     'media.checksum', // media-file
     'media.thumbnail',
     'media.widthPx',

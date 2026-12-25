@@ -172,6 +172,15 @@ describe('planMerges', () => {
     expect(kept.plans[0].conflicts).toEqual([{ field: 'brokerStatus', keeperValue: 'BROKER', fromId: 'd', value: 'OUR_REALTOR' }]);
   });
 
+  it('carries a withdrawal without assembling permission from different records', () => {
+    const { plans } = planMerges([
+      person('k', '2026-01-01T00:00:00Z', { fields: { whatsappConsentAt: '2026-01-01' } }),
+      person('d', '2026-02-01T00:00:00Z', { fields: { whatsappConsentHow: 'CALL', whatsappConsentScope: 'SIMILAR_LISTINGS', whatsappWithdrawnAt: '2026-02-02' } }),
+    ]);
+    expect(plans[0].patch).toEqual({ whatsappWithdrawnAt: '2026-02-02' });
+    expect(plans[0].notCopied).toEqual([{ fromId: 'd', field: 'whatsappConsentHow' }, { fromId: 'd', field: 'whatsappConsentScope' }]);
+  });
+
   it('ORs booleans: false is empty, true wins, never a conflict', () => {
     const kinds = { inLeadsGroup: 'BOOLEAN', onBroadcastList: 'BOOLEAN' } as const;
     const { plans } = planMerges(

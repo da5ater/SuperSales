@@ -11,7 +11,7 @@ type Listing = ReadinessListing & { propertyId: string | null; viviaReady: boole
 type Property = ReadinessProperty & { id: string };
 
 const LISTING_FIELDS = 'id askingPrice { amountMicros } lastConfirmedAt propertyId viviaReady viviaMissing viviaProgress viviaCheckedAt';
-const PROPERTY_FIELDS = 'id area { id } sizeM2 rooms floor finishing licenceStatus';
+const PROPERTY_FIELDS = 'id propertyType area { id } sizeM2 rooms floor finishing licenceStatus frontage permittedUse irrigation roadAccess';
 const MEDIA_FIELDS = 'id listingId visibility kind stage shot checksum deletedAt file { fileId }';
 
 const idIn = (field: string, ids: readonly string[]) => `{ ${field}: { in: ${JSON.stringify(ids)} } }`;

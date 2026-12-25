@@ -131,7 +131,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
   const standIn = async () => (made.standIn ??= await startStandIn());
 
   const openConnections = async (page) => {
-    await page.getByText('الاتصالات', { exact: true }).first().click();
+    await page.getByText('Connections', { exact: true }).first().click();
     await page.waitForURL(/\/page\/[0-9a-f-]{36}/);
     await page.reload();
     await page.getByTestId('connection-ai').waitFor({ state: 'visible', timeout: 30000 });
@@ -149,10 +149,10 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
     const suffix = postKey.split('_')[1];
     const name = 'عرض المراجعة ' + suffix;
     const card = page.getByTestId('page-review-' + id).first();
-    const review = card.getByText('راجع الرد المقترح', { exact: true });
-    const manual = card.getByText('هرد بنفسي', { exact: true });
+    const review = card.getByText('Review suggested reply', { exact: true });
+    const manual = card.getByText('Reply myself', { exact: true });
     const noSend = async () => {
-      assert.equal(await card.getByText(/اعتمد المسودة|جرّب الرد محليًا|رقم الرد/).count(), 0);
+      assert.equal(await card.getByText(/Approve draft|Test the reply locally|Reply ID/).count(), 0);
       assert.equal(stand.trial.access.posts, 0);
     };
     const state = async () => (await gql(`{ pageComments(filter: { id: { eq: "${id}" } }) { edges { node { replyState } } } }`)).pageComments.edges[0].node.replyState;
@@ -171,16 +171,16 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
       const act = (action, reviewKey, account) => route('/connections/page-feed', { action, id, mapping, reviewKey }, account);
       for (const action of ['page-preview', 'page-takeover', 'deliver']) assert.equal((await act(action, undefined, 'agent')).detail, NOT_ALLOWED);
       await review.press('Enter');
-      await card.getByText(/السعر المطلوب مطابق للسعر المعلن/).waitFor();
+      await card.getByText(/The asking price matches the advertised price/).waitFor();
       const visible = await card.innerText();
-      for (const part of [commentKey, '١٬٥٠٠٬٠٠٠', 'مفيش إرسال لفيسبوك']) assert.ok(visible.includes(part));
+      for (const part of [commentKey, '١٬٥٠٠٬٠٠٠', 'Nothing will be sent to Facebook']) assert.ok(visible.includes(part));
       await noSend();
       const preview = await act('page-preview');
       assert.ok(preview.reviewKey && !preview.revision && !preview.receipt);
       assert.ok(!(await act('deliver', preview.reviewKey)).receipt);
       stand.access.revoked = true;
       await review.press('Enter');
-      await card.getByText(/جدّد توصيل الصفحة/).waitFor();
+      await card.getByText(/Reconnect the page/).waitFor();
       assert.equal(await manual.count(), 0);
       await act('page-takeover', preview.reviewKey);
       assert.ok(!await state());
@@ -190,13 +190,13 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
       assert.ok(!await state());
       await page.reload();
       await review.press('Space');
-      await card.getByText(/السعر مش معلن أو مختلف/).waitFor();
+      await card.getByText(/The price is missing or different/).waitFor();
       await noSend();
       await manual.press('Enter');
       await untilServer('manual review without trial', state, (value) => value === 'manual');
       await page.reload();
       await review.press('Enter');
-      await card.getByText(/استلمت التعليق يدويًا/).waitFor();
+      await card.getByText(/You took over this comment/).waitFor();
       await noSend();
       await shot(page, 'connections-page-manual');
     } finally {
@@ -229,16 +229,16 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           await setVariables(Object.fromEntries(VARIABLES.map((key) => [key, ''])));
           await openConnections(page);
           for (const account of ['meta', 'vivia', 'ai']) await page.getByTestId(`connection-${account}`).waitFor({ state: 'visible', timeout: 10000 });
-          await chipReads(page, 'meta', 'مش متوصل');
+          await chipReads(page, 'meta', 'Disconnected');
           const setup = page.getByTestId('facebook-setup');
           await setup.filter({ hasText: 'FB_COMMENTS_REDIRECT_URI' }).waitFor();
           const detail = await setup.innerText();
           if (!['FB_COMMENTS_APP_ID', 'FB_COMMENTS_APP_SECRET', 'FB_PAGE_ID'].every((key) => detail.includes(key)) ||
               await page.getByTestId('facebook-start').count()) throw new Error('Missing Facebook setup guidance');
-          await chipReads(page, 'vivia', 'لسه');
-          await chipReads(page, 'ai', 'مش متوصل');
+          await chipReads(page, 'vivia', 'Pending');
+          await chipReads(page, 'ai', 'Disconnected');
           await page.getByTestId('connections-ai-open').waitFor({ state: 'visible', timeout: 5000 });
-          await page.getByTestId('connection-feed').getByText(/^ناقص لتوصيل التعليقات:.*FB_COMMENTS_APP_ID/).waitFor({ state: 'visible' });
+          await page.getByTestId('connection-feed').getByText(/^Required to connect comments:.*FB_COMMENTS_APP_ID/).waitFor({ state: 'visible' });
           await shot(page, 'connections-empty');
         },
       },
@@ -254,7 +254,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           if (JSON.stringify(answer).includes(PAGE_TOKEN)) throw new Error('/s/connections answered with the page token in it');
           if (!stand.calls.some((call) => call.path.endsWith('/debug_token') && call.query.get('input_token') === PAGE_TOKEN)) throw new Error('Meta was never asked about the token');
           await openConnections(page);
-          await chipReads(page, 'meta', `بيخلص بعد ${EXPIRES_IN_DAYS} يوم`);
+          await chipReads(page, 'meta', `Expires in ${EXPIRES_IN_DAYS} days`);
           await shot(page, 'connections-meta-expiring');
         },
       },
@@ -290,7 +290,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             await feed.getByText(/pages_read_user_content/).waitFor({ state: 'visible' });
             if (await confirmed.count() || await page.getByTestId('connections-feed-subscribe').count()) throw new Error('revoked Page still actionable');
             const detail = await feed.innerText();
-            if (!detail.includes(PAGE_ID) || !detail.includes('وصّل الصفحة تاني') || detail.includes('FB_COMMENTS_USER_TOKEN') || !detail.includes('اتأكد تاني')) throw new Error('missing Page recovery steps');
+            if (!detail.includes(PAGE_ID) || !detail.includes('reconnect the page') || detail.includes('FB_COMMENTS_USER_TOKEN') || !detail.includes('Check again')) throw new Error('missing Page recovery steps');
             if ([PAGE_TOKEN, USER_TOKEN].some((token) => detail.includes(token))) throw new Error('token visible during recovery');
             await shot(page, 'connections-page-revoked');
           } finally {
@@ -402,12 +402,12 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
               await window.getByText('تمت الموافقة').waitFor();
             } finally { await window.close(); }
             await page.getByTestId('trial-finish-' + account).click();
-            await page.getByTestId(account === 'page' ? 'connection-meta' : 'connection-vivia').getByText(/تم الدخول التجريبي/).waitFor();
+            await page.getByTestId(account === 'page' ? 'connection-meta' : 'connection-vivia').getByText(/Test sign-in complete/).waitFor();
           }
           await untilServer('both trial sessions survive reload', async () => (await status('verify')).trial, (rows) =>
             rows?.length === 2 && rows.every((item) => item.lastAlive && !item.warning));
           await page.reload();
-          await page.getByTestId('connection-vivia').getByText(/آخر اتصال/).waitFor();
+          await page.getByTestId('connection-vivia').getByText(/Last connection/).waitFor();
           if ((await page.locator('body').innerText()).includes('trial-')) throw new Error('Visible trial credential');
           await shot(page, 'connections-trial-alive');
         },
@@ -458,7 +458,7 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             const card = page.getByTestId('page-review-' + id).first();
             const row = page.getByTestId('decision-posts.page.question.' + id).first();
             await openToday(page);
-            await row.filter({ hasText: 'مفيش بوست مطابق' }).waitFor();
+            await row.filter({ hasText: 'No matching post' }).waitFor();
             const publish = async () => (await gql(`mutation { createPost(data: { name: "بوست تجربة ${suffix}", listingId: "${listing}", caption: "السعر المعلن: 1500000 جنيه", channel: FB_PAGE, status: PUBLISHED }) { id } }`)).createPost.id;
             const mapPost = (id) => gql(`mutation { updatePost(id: "${id}", data: { externalPostId: "${postKey}" }) { id } }`);
             post = await publish();
@@ -468,15 +468,18 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             await page.reload();
             await row.filter({ hasText: 'عرض تجربة ' + suffix }).waitFor();
             const context = await row.textContent();
-            const time = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' }).format(at * 1000);
+            const time = new Intl.DateTimeFormat('en-US', {
+              timeZone: 'Africa/Cairo', month: '2-digit', day: '2-digit', year: 'numeric',
+              hour: 'numeric', minute: '2-digit', second: '2-digit',
+            }).format(at * 1000);
             if (!['سارة', postKey, time, 'بكام؟'].every((text) => context.includes(text))) throw new Error('Incomplete question context');
             stand.trial.access.engagement = false;
-            await card.getByText('راجع الرد التجريبي').press('Enter');
-            await card.getByText(/مسودة بس/).waitFor();
-            if (await card.getByText('اعتمد المسودة').count()) throw new Error('Approval without reply permission');
+            await card.getByText('Review test reply').press('Enter');
+            await card.getByText(/Draft only/).waitFor();
+            if (await card.getByText('Approve draft').count()) throw new Error('Approval without reply permission');
             stand.trial.access.engagement = true;
-            await card.getByText('راجع الرد التجريبي').click();
-            await card.getByText(/السعر المطلوب مطابق/).waitFor();
+            await card.getByText('Review test reply').click();
+            await card.getByText(/The asking price matches/).waitFor();
             if (!(await card.innerText()).includes(parent)) throw new Error('Missing exact nested parent');
             const mapping = (await route('/decisions', { limit: 1000 })).items.find((item) => item.recordId === pending)?.trialReply;
             if (!mapping) throw new Error('Missing pending listing mapping');
@@ -487,21 +490,21 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             if (!paused.message?.includes('متوقف مؤقتًا') || paused.receipt || stand.trial.access.posts) throw new Error('Expected an explained pause without delivery');
             if (!preview.revision || !preview.text || JSON.stringify(preview).includes('999777')) throw new Error('Missing or unsafe preview');
             await shot(page, 'connections-review-price');
-            const approve = card.getByText('اعتمد المسودة');
-            const cancel = card.getByText('إلغاء الاعتماد');
-            if (!await card.evaluate((node) => getComputedStyle(node).direction === 'rtl' && node.scrollWidth <= node.clientWidth + 1)) throw new Error('Reply layout overflow');
+            const approve = card.getByText('Approve draft');
+            const cancel = card.getByText('Withdraw approval');
+            if (!await card.evaluate((node) => getComputedStyle(node).direction === 'ltr' && node.scrollWidth <= node.clientWidth + 1)) throw new Error('Reply layout overflow');
             await approve.press('Enter');
             await cancel.press('Escape');
             await approve.waitFor();
-            if (stand.trial.access.posts || await card.getByText('جرّب الرد محليًا').count()) throw new Error('Approval survived cancellation');
+            if (stand.trial.access.posts || await card.getByText('Test the reply locally').count()) throw new Error('Approval survived cancellation');
             await approve.press('Space');
             stand.trial.parents.get(parent).loseAck = true;
-            await card.getByText('جرّب الرد محليًا').press('Enter');
+            await card.getByText('Test the reply locally').press('Enter');
             await untilServer('uncertain reply locked', comments, (rows) => rows.find((q) => q.id === id)?.replyState?.startsWith('unknown:'));
             await notify();
             await page.reload();
-            await card.getByText('راجع الرد التجريبي').click();
-            await card.getByText(/رقم الرد/).waitFor();
+            await card.getByText('Review test reply').click();
+            await card.getByText(/Reply ID/).waitFor();
             const sent = stand.trial.delivered;
             if (sent.length !== 1 || sent[0].parent.id !== parent || sent[0].message !== preview.text || stand.trial.access.posts !== 1 ||
                 (await comments()).find((q) => q.id === id)?.replyState !== 'sent:' + sent[0].id) throw new Error('Expected one persisted nested receipt');
@@ -511,8 +514,8 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
             if (!stale.message?.includes('اتغيّرت') || stand.trial.access.posts !== 1) throw new Error('Changed terms did not invalidate preview');
             const take = page.getByTestId('page-review-' + pending).first();
             await page.reload();
-            await take.getByText('راجع الرد التجريبي').press('Enter');
-            await take.getByText('هرد بنفسي').press('Enter');
+            await take.getByText('Review test reply').press('Enter');
+            await take.getByText('Reply myself').press('Enter');
             await untilServer('manual takeover', comments, (rows) => rows.find((q) => q.id === pending)?.replyState === 'manual');
             for (const [verb, state] of [['edited', 'RECHECK'], ['remove', 'REMOVED']]) {
               await notify([{ ...value(second), verb }]);
@@ -544,14 +547,14 @@ export const connectionsSteps = ({ SERVER, DEV, shot }) => {
           await page.getByTestId('connections-ai-apiKey').fill(BAD_KEY);
           await page.getByTestId('connections-ai-model').fill(MODEL);
           await page.getByTestId('connections-ai-save').click();
-          await page.getByText('الخدمة رفضت المفتاح: Incorrect API key provided').first().waitFor({ state: 'visible', timeout: 20000 });
-          await chipReads(page, 'ai', 'مش متوصل', 2000);
+          await page.getByText('The provider rejected the key: Incorrect API key provided').first().waitFor({ state: 'visible', timeout: 20000 });
+          await chipReads(page, 'ai', 'Disconnected', 2000);
           if ((await variables()).AI_BASE_URL) throw new Error('a refused key still saved AI_BASE_URL');
           await page.getByTestId('connections-ai-apiKey').fill(GOOD_KEY);
           await page.getByTestId('connections-ai-save').click();
           try { await page.getByTestId('connections-ai-apiKey').waitFor({ state: 'detached', timeout: 20000 }); }
           catch { throw new Error('the key field is still on the page 20 s after the save'); }
-          await chipReads(page, 'ai', 'متوصل', 5000);
+          await chipReads(page, 'ai', 'Connected', 5000);
           if ((await page.getByTestId('connections').innerText()).includes(GOOD_KEY)) throw new Error('the page shows the key');
           await shot(page, 'connections-ai-connected');
           const saved = await variables();

@@ -43,6 +43,7 @@ type GetBarChartDataParams = {
   objectMetadataId: string;
   configuration: BarChartConfigurationDTO;
   authContext: WorkspaceAuthContext;
+  locale?: string;
 };
 
 @Injectable()
@@ -57,6 +58,7 @@ export class BarChartDataService {
     objectMetadataId,
     configuration,
     authContext,
+    locale,
   }: GetBarChartDataParams): Promise<BarChartDataDTO> {
     try {
       const { flatObjectMetadataMaps, flatFieldMetadataMaps } =
@@ -95,11 +97,13 @@ export class BarChartDataService {
       const primaryAxisGroupByField = getFieldMetadata(
         configuration.primaryAxisGroupByFieldMetadataId,
         flatFieldMetadataMaps,
+        locale,
       );
 
       const aggregateField = getFieldMetadata(
         configuration.aggregateFieldMetadataId,
         flatFieldMetadataMaps,
+        locale,
       );
 
       const isTwoDimensional = isDefined(
@@ -112,6 +116,7 @@ export class BarChartDataService {
         secondaryAxisGroupByField = getFieldMetadata(
           configuration.secondaryAxisGroupByFieldMetadataId!,
           flatFieldMetadataMaps,
+          locale,
         );
       }
 
@@ -174,6 +179,7 @@ export class BarChartDataService {
           secondaryAxisGroupByField,
           aggregateField,
           configuration,
+          locale,
           userTimezone,
           firstDayOfTheWeek,
         });
@@ -184,6 +190,7 @@ export class BarChartDataService {
         primaryAxisGroupByField,
         aggregateField,
         configuration,
+        locale,
         userTimezone,
         firstDayOfTheWeek,
       });
@@ -207,6 +214,7 @@ export class BarChartDataService {
     primaryAxisGroupByField,
     aggregateField,
     configuration,
+    locale,
     userTimezone,
     firstDayOfTheWeek,
   }: {
@@ -214,6 +222,7 @@ export class BarChartDataService {
     primaryAxisGroupByField: FlatFieldMetadata;
     aggregateField: FlatFieldMetadata;
     configuration: BarChartConfigurationDTO;
+    locale?: string;
     userTimezone: string;
     firstDayOfTheWeek: CalendarStartDay;
   }): BarChartDataDTO {
@@ -265,6 +274,7 @@ export class BarChartDataService {
         primaryAxisGroupByField,
         dateGranularity: configuration.primaryAxisDateGranularity,
         subFieldName: configuration.primaryAxisGroupBySubFieldName,
+        locale,
         userTimezone,
         firstDayOfTheWeek: convertedFirstDayOfTheWeek,
       });
@@ -333,6 +343,7 @@ export class BarChartDataService {
     secondaryAxisGroupByField,
     aggregateField,
     configuration,
+    locale,
     userTimezone,
     firstDayOfTheWeek,
   }: {
@@ -341,6 +352,7 @@ export class BarChartDataService {
     secondaryAxisGroupByField: FlatFieldMetadata;
     aggregateField: FlatFieldMetadata;
     configuration: BarChartConfigurationDTO;
+    locale?: string;
     userTimezone: string;
     firstDayOfTheWeek: CalendarStartDay;
   }): BarChartDataDTO {
@@ -399,6 +411,7 @@ export class BarChartDataService {
       secondaryDateGranularity:
         configuration.secondaryAxisGroupByDateGranularity,
       secondarySubFieldName: configuration.secondaryAxisGroupBySubFieldName,
+      locale,
       userTimezone,
       firstDayOfTheWeek: convertedFirstDayOfTheWeek,
     });

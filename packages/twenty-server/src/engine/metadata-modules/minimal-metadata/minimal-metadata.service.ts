@@ -78,6 +78,7 @@ export class MinimalMetadataService {
       .filter((flatObjectMetadata) => flatObjectMetadata.isActive === true)
       .map((flatObjectMetadata) => {
         const objectMetadataForOverride = {
+          universalIdentifier: flatObjectMetadata.universalIdentifier,
           labelPlural: flatObjectMetadata.labelPlural,
           labelSingular: flatObjectMetadata.labelSingular,
           description: flatObjectMetadata.description ?? undefined,

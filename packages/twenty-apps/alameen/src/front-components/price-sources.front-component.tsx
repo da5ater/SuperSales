@@ -3,147 +3,187 @@ import { defineFrontComponent } from 'twenty-sdk/define';
 import { useRecordId } from 'twenty-sdk/front-component';
 
 import { FINISHINGS } from 'src/fields/finishings';
-import { AreaReference, OwnerAnswer } from 'src/front-components/price-explanation';
-import { egpAmount } from 'src/jobs/api';
-import { type Reference } from 'src/pricing/reference';
 import { callRoute } from 'src/front-components/app-route';
+import { AreaReference, OwnerAnswer } from 'src/front-components/price-explanation';
+import { widgetLabel } from 'src/front-components/property-widget-labels';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { PRICE_SOURCES_FRONT_COMPONENT } from 'src/ids';
+import { egpAmount } from 'src/jobs/api';
 import { type Comparisons, type Group } from 'src/pricing/comparisons';
-import { calculation, exact, mapTarget, safeUrl, unitLabel } from 'src/pricing/display';
-import { type Sources } from 'src/pricing/read';
+import { calculation, exact as exactPrice, mapTarget, safeUrl, unitLabel } from 'src/pricing/display';
+import { type Contact, type Original, type Sources } from 'src/pricing/read';
+import { type Reference } from 'src/pricing/reference';
+
+const exact = (price: Parameters<typeof exactPrice>[0], en: boolean) => {
+  const value = exactPrice(price);
+  if (!en) return value;
+  if (value === 'مش مسجّل') return 'Not recorded';
+  return value.replace(/ جنيه$/, ' EGP').replace(/ \(العملة مش مسجّلة\)$/, ' (currency unknown)');
+};
 
 const finishes: Record<string, string> = Object.fromEntries(FINISHINGS.map(([key, label]) => [key, label]));
-const source: Record<string, string> = {
-  OWNER: 'المالك', OTHER_OFFICE: 'مكتب تاني', FACEBOOK_GROUP: 'جروب فيسبوك',
-  SIGN: 'يافطة', OUR_DEAL: 'صفقة لينا', REFERRAL: 'حد رشّح لنا العقار',
-};
-const stage: Record<string, string> = {
-  AGREED: 'اتفقنا', CONTRACT_SIGNED: 'اتكتب العقد', CLOSED: 'خلصت', FELL_THROUGH: 'اتفركشت',
-};
-const status: Record<string, string> = {
-  AVAILABLE: 'متاح', RESERVED: 'محجوز', SOLD: 'اتباع', WITHDRAWN: 'اتسحب', UNCONFIRMED: 'محتاج تأكيد',
-};
-const date = (value: string | null) => value
-  ? new Date(value).toLocaleDateString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' })
-  : 'التاريخ مش مسجّل';
 const row = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 const button = { cursor: 'pointer', border: '1px solid #99c2bd', background: '#edf8f7', color: '#124942', borderRadius: 6, padding: '6px 10px', fontSize: 14 };
 const section = { borderTop: '1px solid #94a3b866', paddingBlock: 8 };
-const restricted = 'مش متاح بصلاحياتك';
 
-const RecordLink = ({ kind, id, name }: { kind: string; id: string; name: string | null }) => (
-  <a href={`/object/${kind}/${id}`} target="_blank" rel="noopener noreferrer">
-    <bdi>{name || 'افتح السجل'}</bdi> ↗
-  </a>
-);
+const usePriceLabels = () => {
+  const { en, t, dir, locale } = useOfficeLanguage();
+  const date = (value: string | null) => value
+    ? new Date(value).toLocaleDateString(locale, { timeZone: 'Africa/Cairo' })
+    : t('التاريخ مش مسجّل', 'Date not recorded');
+  const source: Record<string, string> = {
+    OWNER: t('المالك', 'Owner'), OTHER_OFFICE: t('مكتب تاني', 'Another office'), FACEBOOK_GROUP: t('جروب فيسبوك', 'Facebook group'),
+    SIGN: t('يافطة', 'Sign'), OUR_DEAL: t('صفقة لينا', 'Our deal'), REFERRAL: t('حد رشّح لنا العقار', 'Property referral'),
+  };
+  const stage: Record<string, string> = {
+    AGREED: t('اتفقنا', 'Agreed'), CONTRACT_SIGNED: t('اتكتب العقد', 'Contract signed'), CLOSED: t('خلصت', 'Closed'), FELL_THROUGH: t('اتفركشت', 'Fell through'),
+  };
+  const restricted = t('مش متاح بصلاحياتك', 'unavailable with your permissions');
+  const unknown = t('مش معروف', 'Unknown');
+  const recorder = (actor: Sources['listing']['createdBy']) =>
+    actor === undefined ? restricted : actor?.name?.trim() || unknown;
+  return { en, t, dir, date, source, stage, restricted, unknown, recorder };
+};
+
+const RecordLink = ({ kind, id, name }: { kind: string; id: string; name: string | null }) => {
+  const { t } = useOfficeLanguage();
+  return (
+    <a href={`/object/${kind}/${id}`} target="_blank" rel="noopener noreferrer">
+      <bdi>{name || t('افتح السجل', 'Open record')}</bdi> ↗
+    </a>
+  );
+};
 const External = ({ link }: { link: string | null | undefined }) => {
+  const { t } = useOfficeLanguage();
   const url = safeUrl(link);
-  return url ? <a href={url} target="_blank" rel="noopener noreferrer">افتح البوست ↗</a> : <span>مفيش رابط متاح</span>;
+  return url ? <a href={url} target="_blank" rel="noopener noreferrer">{t('افتح البوست ↗', 'Open post ↗')}</a> : <span>{t('مفيش رابط متاح', 'No link available')}</span>;
+};
+
+const PersonLink = ({ person }: { person?: Contact | null }) => {
+  const { restricted, unknown } = usePriceLabels();
+  if (person === undefined) return <>{restricted}</>;
+  if (!person) return <>{unknown}</>;
+  const name = [person.name?.firstName, person.name?.lastName].join(' ').trim();
+  return <RecordLink kind="person" id={person.id} name={name || unknown} />;
+};
+
+const OriginalAuthor = ({ post }: { post: Original }) => {
+  const { t, restricted, unknown } = usePriceLabels();
+  const url = safeUrl(post.authorLink?.primaryLinkUrl);
+  if (post.authorLink === undefined) return <>{restricted}</>;
+  return url ? <a href={url} target="_blank" rel="noopener noreferrer">{t('صفحة الناشر ↗', 'Author profile ↗')}</a> : <>{unknown}</>;
 };
 
 const PriceHistory = ({ data }: { data: Sources }) => {
+  const { en, t, source, stage, date, restricted, recorder } = usePriceLabels();
   const { quotes, originals, deals, promotions, home, listing } = data;
   const sale = listing.dealType === 'SALE';
   return (
     <div data-testid="price-history" style={{ maxHeight: '45vh', overflowY: 'auto' }} tabIndex={0}>
-      <div>الظهور يعني سعر حد أعلنه أو قاله لنفس العقار، وده لوحده مش دليل إن العقد اتكتب. الأسعار هنا تخص {sale ? 'البيع' : 'الإيجار الشهري'} بس.</div>
-      {!home ? <div>محتاجين عقار مربوط بالعرض عشان نجيب تاريخه.</div> : quotes === null ?
-        <div>تاريخ الأسعار {restricted}</div> : !quotes.length ? <div>مفيش أسعار مربوطة بالعقار ده.</div> : null}
+      <div>{t('الظهور يعني سعر حد أعلنه أو قاله لنفس العقار، وده لوحده مش دليل إن العقد اتكتب. الأسعار هنا تخص', 'A sighting is an advertised or quoted price for the same property. It does not confirm a signed contract. Prices here cover')} {sale ? t('البيع', 'sales') : t('الإيجار الشهري', 'monthly rent')} {t('بس.', 'only.')}</div>
+      {!home ? <div>{t('محتاجين عقار مربوط بالعرض عشان نجيب تاريخه.', 'Link a property to see its price history.')}</div> : quotes === null ?
+        <div>{t('تاريخ الأسعار', 'Price history')} {restricted}</div> : !quotes.length ? <div>{t('مفيش أسعار مربوطة بالعقار ده.', 'No prices linked to this property.')}</div> : null}
       {quotes?.map((quote) => {
         const math = calculation(quote.price, quote.priceUnit, home?.sizeM2 ?? null);
         const posts = originals?.filter((post) => post.sightingId === quote.id);
         return (
           <div key={quote.id} style={section}>
             <div style={row}>
-              <strong>{source[quote.source] || 'مصدر مش معروف'}</strong>
-              <span>{date(quote.seenAt)}</span>
+              <strong>{source[quote.source] || t('مصدر مش معروف', 'Unknown source')}</strong>
+              <span>{t('تاريخ الرصد ·', 'Observed on ·')} {date(quote.seenAt)}</span>
               <RecordLink kind="sighting" {...quote} />
             </div>
             <div style={row}>
-              <strong>{exact(quote.price)} {math.label}</strong>
+              <strong>{exact(quote.price, en)} {widgetLabel(math.label, en)}</strong>
               {math.formula && <bdi dir="ltr">{math.formula}</bdi>}
-              {math.result}
+              {math.result && widgetLabel(math.result, en)}
             </div>
             {(quote.source === 'FACEBOOK_GROUP' || quote.postUrl?.primaryLinkUrl) && (
-              <External link={quote.postUrl?.primaryLinkUrl} />
+              <div data-testid={`sighting-attribution-${quote.id}`} style={{ overflowWrap: 'anywhere' }}>
+                <div>{t('صاحب المنشور حسب الرصد ·', 'Author according to the sighting ·')} <PersonLink person={quote.poster} /></div>
+                <div>{t('سجّل الرصد ·', 'Sighting recorded by ·')} <bdi>{recorder(quote.createdBy)}</bdi> · {t('تاريخ التسجيل ·', 'Recorded on ·')} {quote.recordedAt === undefined ? restricted : date(quote.recordedAt)}</div>
+                <External link={quote.postUrl?.primaryLinkUrl} />
+              </div>
             )}
             {quote.source === 'FACEBOOK_GROUP' && (
-              <div>{!posts ? `البوست الأصلي ${restricted}` : !posts.length ? 'مفيش بوست أصلي مربوط بالسعر' : 'السعر المستخرج من بوست الجروب'}</div>
+              <div>{!posts ? t(`البوست الأصلي ${restricted}`, `Original post ${restricted}`) : !posts.length ? t('مفيش بوست أصلي مربوط بالسعر', 'No original post linked to this price') : t('السعر المستخرج من بوست الجروب', 'Price extracted from the group post')}</div>
             )}
             {posts?.map((post) => (
               <div key={post.id}>
-                البوست الأصلي · {date(post.postedAt)} · <RecordLink kind="groupPost" {...post} />
-                <div><bdi>{post.text || 'النص مش متاح'}</bdi></div>
+                {t('البوست الأصلي · اتنشر', 'Original post · Published')} {date(post.postedAt)} · <RecordLink kind="groupPost" {...post} />
+                <div>{t('ناشر البوست الأصلي ·', 'Original post author ·')} <OriginalAuthor post={post} /></div>
+                <div><bdi>{post.text || t('النص مش متاح', 'Text unavailable')}</bdi></div>
               </div>
             ))}
           </div>
         );
       })}
       <div style={section}>
-        <strong>الصفقات المرتبطة بالعرض</strong> · شوف المرحلة عشان تعرف إذا كان العقد اتكتب
-        {!deals ? <div>تفاصيل الصفقات مش متاحة بصلاحياتك</div> : !deals.length ? <div>مفيش صفقات مربوطة</div> : null}
+        <strong>{t('الصفقات المرتبطة بالعرض', 'Deals linked to this listing')}</strong> {t('· شوف المرحلة عشان تعرف إذا كان العقد اتكتب', '· Check the stage to see if the contract was signed')}
+        {!deals ? <div>{t('تفاصيل الصفقات مش متاحة بصلاحياتك', 'You do not have access to deal details')}</div> : !deals.length ? <div>{t('مفيش صفقات مربوطة', 'No linked deals')}</div> : null}
         {deals?.map((deal) => (
           <div key={deal.id} style={{ marginBlock: 6 }}>
             <div style={row}>
-              <strong>{stage[deal.stage] || 'المرحلة مش معروفة'}</strong>
+              <strong>{stage[deal.stage] || t('المرحلة مش معروفة', 'Unknown stage')}</strong>
               {date(deal.agreedAt)}
               <RecordLink kind="deal" {...deal} />
             </div>
-            <div>{sale && ['CONTRACT_SIGNED', 'CLOSED'].includes(deal.stage) ? 'اتباع بكام' : sale ? 'قيمة الاتفاق' : 'الإيجار الشهري'} · <strong>{exact(deal.soldPrice)}</strong></div>
-            <div>السعر المطلوب وقت الصفقة · {exact(deal.askingPrice)}</div>
+            <div>{sale && ['CONTRACT_SIGNED', 'CLOSED'].includes(deal.stage) ? t('اتباع بكام', 'Sale price') : sale ? t('قيمة الاتفاق', 'Agreed value') : t('الإيجار الشهري', 'Monthly rent')} · <strong>{exact(deal.soldPrice, en)}</strong></div>
+            <div>{t('السعر المطلوب وقت الصفقة ·', 'Asking price at the time of the deal ·')} {exact(deal.askingPrice, en)}</div>
           </div>
         ))}
       </div>
       <div style={section}>
-        <strong>تسويقنا للعرض</strong> · مش سعر من مصدر تاني
-        {!promotions ? <div>التسويق {restricted}</div> : !promotions.length ? <div>مفيش بوستات مربوطة</div> : null}
+        <strong>{t('تسويقنا للعرض', 'Our listing promotions')}</strong> {t('· مش سعر من مصدر تاني', '· No external quote')}
+        {!promotions ? <div>{t('التسويق', 'Promotions')} {restricted}</div> : !promotions.length ? <div>{t('مفيش بوستات مربوطة', 'No linked posts')}</div> : null}
         {promotions?.map((post) => (
           <div key={post.id} style={row}>
             <RecordLink kind="post" {...post} /> {date(post.postedAt)} <External link={post.url?.primaryLinkUrl} />
           </div>
         ))}
       </div>
-      <div>الترشيحات عروض بنقترحها على مشتري، والمعاينات زيارات اتحددت أو تمت. ولا واحدة فيهم سعر بيع.</div>
-      <div>الروابط بتفتح في تبويب جديد. اقفله عشان ترجع لنفس المكان.</div>
+      <div>{t('الترشيحات عروض بنقترحها على مشتري، والمعاينات زيارات اتحددت أو تمت. ولا واحدة فيهم سعر بيع.', 'Offers are listings suggested to a buyer. Viewings are scheduled or completed visits. Neither establishes a sale price.')}</div>
+      <div>{t('الروابط بتفتح في تبويب جديد. اقفله عشان ترجع لنفس المكان.', 'Links open in a new tab. Close it to return here.')}</div>
     </div>
   );
 };
 
-const precision: Record<string, string> = {
-  PROPERTY: 'العقار نفسه', STREET: 'الشارع', AREA: 'المنطقة', RING: 'النطاق', UNKNOWN: 'مش معروف',
-};
-
 const EvidenceRow = ({ record }: { record: Group['rows'][number]['record'] }) => {
+  const { en, t, source, stage, date, restricted } = usePriceLabels();
+  const precision: Record<string, string> = {
+    PROPERTY: t('العقار نفسه', 'Exact property'), STREET: t('الشارع', 'Street'), AREA: t('المنطقة', 'Area'), RING: t('النطاق', 'Zone'), UNKNOWN: t('مش معروف', 'Unknown'),
+  };
   if (record.kind === 'deal') {
     const deal = record.item;
     return <div style={row}>
-      <strong>{stage[deal.stage] || 'مرحلة غير معروفة'}</strong>
-      {date(deal.agreedAt)} · قيمة الاتفاق {exact(deal.soldPrice)}
+      <strong>{stage[deal.stage] || t('مرحلة غير معروفة', 'Unknown stage')}</strong>
+      {date(deal.agreedAt)} {t('· قيمة الاتفاق', '· Agreed value')} {exact(deal.soldPrice, en)}
       <RecordLink kind="deal" {...deal} />
     </div>;
   }
   const q = record.item;
   return <>
     <div style={row}>
-      <strong>{source[q.source] || 'مصدر مش معروف'}</strong>
-      {date(q.seenAt)} · {q.source === 'OUR_DEAL' ? 'سعر منقول' : 'سعر مطلوب'} {exact(q.price)} {unitLabel(q.priceUnit)}
+      <strong>{source[q.source] || t('مصدر مش معروف', 'Unknown source')}</strong>
+      {date(q.seenAt)} · {q.source === 'OUR_DEAL' ? t('سعر منقول', 'Reported price') : t('سعر مطلوب', 'Asking price')} {exact(q.price, en)} {widgetLabel(unitLabel(q.priceUnit), en)}
       <RecordLink kind="sighting" {...q} />
     </div>
-    <div>دقة مكان الإعلان · {precision[q.locationPrecision ?? ''] || 'مش مسجّلة'} {q.sizeM2 && q.sizeM2 > 0 ? `· ${q.sizeM2} م²` : ''}</div>
+    <div>{t('دقة مكان الإعلان ·', 'Ad location precision ·')} {precision[q.locationPrecision ?? ''] || t('مش مسجّلة', 'Not recorded')} {q.sizeM2 && q.sizeM2 > 0 ? t(`· ${q.sizeM2} م²`, `· ${q.sizeM2} m²`) : ''}</div>
     {q.postUrl?.primaryLinkUrl && <External link={q.postUrl.primaryLinkUrl} />}
-    {record.posts?.map((post) => <div key={post.id}>البوست الأصلي · <RecordLink kind="groupPost" {...post} /></div>)}
-    {q.source === 'FACEBOOK_GROUP' && !record.posts?.length && <div>{record.posts ? 'مفيش بوست أصلي مربوط' : restricted}</div>}
+    {record.posts?.map((post) => <div key={post.id}>{t('البوست الأصلي ·', 'Original post ·')} <RecordLink kind="groupPost" {...post} /></div>)}
+    {q.source === 'FACEBOOK_GROUP' && !record.posts?.length && <div>{record.posts ? t('مفيش بوست أصلي مربوط', 'No original post linked') : restricted}</div>}
   </>;
 };
 
-const filters = { all: 'الكل', included: 'عقارات مشابهة', excluded: 'سجلات مستبعدة' };
-type Filter = keyof typeof filters;
+type Filter = 'all' | 'included' | 'excluded';
 const ComparisonPanel = ({ result, area, sale, filter, setFilter }: {
   result: Comparisons; area: string | null; sale: boolean; filter: Filter; setFilter: (filter: Filter) => void;
 }) => {
+  const { en, t, date, restricted } = usePriceLabels();
+  const filters: Record<Filter, string> = { all: t('الكل', 'All'), included: t('عقارات مشابهة', 'Similar properties'), excluded: t('سجلات مستبعدة', 'Excluded records') };
   const [selected, setSelected] = useState<string | null>(null);
   if (result.unavailable) {
-    return <div data-testid="price-comparisons">المقارنة {restricted}. راجع الأسعار مع حد عنده صلاحية.</div>;
+    return <div data-testid="price-comparisons">{t('المقارنة', 'Comparison')} {restricted}{t('. راجع الأسعار مع حد عنده صلاحية.', '. Check prices with someone who has access.')}</div>;
   }
   const { records, distinct, subject, comparable, groups } = result;
   const visible = groups.map((group) => ({
@@ -152,25 +192,25 @@ const ComparisonPanel = ({ result, area, sale, filter, setFilter }: {
     rows: group.rows.filter(({ exclusion }) => filter === 'all' || (filter === 'excluded') === Boolean(exclusion)),
   })).filter((group) => group.rows.length);
   return <div data-testid="price-comparisons" style={section}>
-    <strong>{sale ? 'بيع' : 'إيجار شهري'} · {area} · السجلات المتاحة ليك</strong>
-    {result.restricted && <div>بعض المصادر {restricted}. الأعداد دي جزئية.</div>}
-    <div>عدد السجلات {records} · عقارات محددة {distinct} · سجلات العقار ده {subject}</div>
-    {result.located && <strong>عقارات تانية مشابهة {comparable}</strong>}
-    <div>{result.valuation?.range ? null : !result.located ? 'محتاجين نحدد منطقة العقار عشان ندور على عقارات مشابهة.'
-      : result.restricted ? 'المقارنة ناقصة. راجع باقي المصادر مع حد عنده صلاحية قبل التقدير.'
+    <strong>{sale ? t('بيع', 'Sale') : t('إيجار شهري', 'Monthly rent')} · <bdi>{area}</bdi> {t('· السجلات المتاحة ليك', '· Records you can access')}</strong>
+    {result.restricted && <div>{t('بعض المصادر', 'Some sources are')} {restricted}{t('. الأعداد دي جزئية.', '. Counts are partial.')}</div>}
+    <div>{t('عدد السجلات', 'Records')} {records} {t('· عقارات محددة', '· Identified properties')} {distinct} {t('· سجلات العقار ده', '· Records for this property')} {subject}</div>
+    {result.located && <strong>{t('عقارات تانية مشابهة', 'Other similar properties')} {comparable}</strong>}
+    <div>{result.valuation?.range ? null : !result.located ? t('محتاجين نحدد منطقة العقار عشان ندور على عقارات مشابهة.', 'Set the property area to find similar properties.')
+      : result.restricted ? t('المقارنة ناقصة. راجع باقي المصادر مع حد عنده صلاحية قبل التقدير.', 'Incomplete comparison. Check the remaining sources with someone who has access before estimating.')
       : comparable < 3
-      ? 'البيانات مش كفاية لتقدير السوق. تكرار إعلان نفس العقار مش دليل على سعر المنطقة. دور على عقود لعقارات تانية مشابهة.'
-      : 'ده عدد العقارات المشابهة بس. المطلوب غير البيع اللي تمّ فعلًا.'}</div>
-    <div>بنعدّ كل عقار مرة واحدة لو النوع والتشطيب والمنطقة زي العرض وفرق المساحة في حدود ٢٥٪.</div>
+      ? t('البيانات مش كفاية لتقدير السوق. تكرار إعلان نفس العقار مش دليل على سعر المنطقة. دور على عقود لعقارات تانية مشابهة.', 'Insufficient data for a market estimate. Repeat ads for one property do not establish local prices. Look for contracts for other similar properties.')
+      : t('ده عدد العقارات المشابهة بس. المطلوب غير البيع اللي تمّ فعلًا.', 'This count covers similar properties only. Asking prices can differ from completed sale prices.')}</div>
+    <div>{t('بنعدّ كل عقار مرة واحدة لو النوع والتشطيب والمنطقة زي العرض وفرق المساحة في حدود ٢٥٪.', 'Each property counts once if its type, finish and area match and its size differs by no more than 25%.')}</div>
     <div style={row}>
       {(Object.keys(filters) as (keyof typeof filters)[]).map((key) => (
         <button key={key} type="button" style={{ ...button, fontWeight: filter === key ? 700 : 400 }}
-          aria-label={filter === key ? `${filters[key]}، الاختيار الحالي` : filters[key]}
+          aria-label={filter === key ? t(`${filters[key]}، الاختيار الحالي`, `${filters[key]}, currently selected`) : filters[key]}
           aria-pressed={filter === key} onClick={() => setFilter(key)}>{filters[key]}</button>
       ))}
     </div>
     <div style={{ maxHeight: '36vh', overflowY: 'auto' }} tabIndex={0} data-testid="comparison-list">
-      {!visible.length && <div>مفيش سجلات في الاختيار ده.</div>}
+      {!visible.length && <div>{t('مفيش سجلات في الاختيار ده.', 'No records for this filter.')}</div>}
       {visible.map(({ home, rows, key, included }) => {
         const local = home || rows.some(({ record }) => record.kind === 'sighting' && record.item.areaId);
         const map = mapTarget(home, local ? area : null);
@@ -179,34 +219,34 @@ const ComparisonPanel = ({ result, area, sale, filter, setFilter }: {
         return <div key={key} style={section}>
           <button type="button" aria-expanded={open} style={{ ...button, maxWidth: '100%', overflowWrap: 'anywhere' }}
             onClick={() => setSelected(open ? null : key)}>
-            {home ? home.name || 'عقار من غير اسم' : rows[0].record.item.name || 'سجل من غير عقار'} · {rows.length} سجل · {open ? 'إخفاء' : 'التفاصيل'}
+            <bdi>{home ? home.name || t('عقار من غير اسم', 'Unnamed property') : rows[0].record.item.name || t('سجل من غير عقار', 'Record without a property')}</bdi> · {rows.length} {t('سجل ·', rows.length === 1 ? 'record ·' : 'records ·')} {open ? t('إخفاء', 'Hide') : t('التفاصيل', 'Details')}
           </button>
-          <div>{included && filter !== 'excluded' ? 'محسوب مرة واحدة · موافق لشروط المقارنة' : rows[0].exclusion}</div>
-          {point && home && <div>{area} · {home.sizeM2} م² · {finishes[home.finishing ?? '']} · اتفاق {date(new Date(point.time).toISOString())}
-            {' · '}سعر المتر ≈ {point.rate.toLocaleString('en-US')} جنيه · الوزن {point.weight.toFixed(4)} ·
-            {open ? 'البيع المستخدم' : <RecordLink kind="deal" id={point.id} name="البيع المستخدم" />}
+          <div>{included && filter !== 'excluded' ? t('محسوب مرة واحدة · موافق لشروط المقارنة', 'Counted once · Meets comparison criteria') : widgetLabel(rows[0].exclusion ?? '', en)}</div>
+          {point && home && <div><bdi>{area}</bdi> · {home.sizeM2} {t('م² ·', 'm² ·')} {widgetLabel(finishes[home.finishing ?? ''] ?? '', en)} {t('· اتفاق', '· Agreed')} {date(new Date(point.time).toISOString())}
+            {' · '}{t('سعر المتر ≈', 'Price per m² ≈')} {point.rate.toLocaleString('en-US')} {t('جنيه · الوزن', 'EGP · Weight')} {point.weight.toFixed(4)} ·
+            {open ? t('البيع المستخدم', 'Sale used') : <RecordLink kind="deal" id={point.id} name={t('البيع المستخدم', 'Sale used')} />}
           </div>}
           {open && <>
             <div style={row}>
               {home && <RecordLink kind="property" {...home} />}
-              {home?.street} {home?.sizeM2 && home.sizeM2 > 0 ? `${home.sizeM2} م²` : ''}
-              {map && <a href={map.href} target="_blank" rel="noopener noreferrer">{map.label} ↗</a>}
+              <bdi>{home?.street}</bdi> {home?.sizeM2 && home.sizeM2 > 0 ? t(`${home.sizeM2} م²`, `${home.sizeM2} m²`) : ''}
+              {map && <a href={map.href} target="_blank" rel="noopener noreferrer">{widgetLabel(map.label, en)} ↗</a>}
             </div>
             {rows.map(({ record, exclusion }) => <div key={record.item.id} style={section}>
               <EvidenceRow record={record} />
               {!exclusion && result.valuation && record.kind === 'deal' && record.item.id !== point?.id &&
-                <div>خارج النطاق · {record.item.stage !== 'CLOSED' ? 'البيع لسه مخلصش' :
-                  point && record.item.agreedAt && Date.parse(record.item.agreedAt) <= point.time ? 'حسبنا أحدث بيع مؤهّل لنفس العقار' : 'تاريخ الاتفاق ناقص أو خارج آخر ١٨٠ يوم'}</div>}
-              {exclusion && <div>مستبعد · {exclusion}</div>}
+                <div>{t('خارج النطاق ·', 'Outside range ·')} {record.item.stage !== 'CLOSED' ? t('البيع لسه مخلصش', 'Sale incomplete') :
+                  point && record.item.agreedAt && Date.parse(record.item.agreedAt) <= point.time ? t('حسبنا أحدث بيع مؤهّل لنفس العقار', 'Latest eligible sale for this property already counted') : t('تاريخ الاتفاق ناقص أو خارج آخر ١٨٠ يوم', 'Agreement date missing or outside the past 180 days')}</div>}
+              {exclusion && <div>{t('مستبعد ·', 'Excluded ·')} {widgetLabel(exclusion, en)}</div>}
             </div>)}
           </>}
         </div>;
       })}
     </div>
     {result.canReviewDeals && <div>
-      صفقة في الدفتر من غير عقار؟ <a href="/objects/deals" target="_blank" rel="noopener noreferrer">راجع الصفقات واربطها ↗</a>
+      {t('صفقة في الدفتر من غير عقار؟', 'Deal missing a property link?')} <a href="/objects/deals" target="_blank" rel="noopener noreferrer">{t('راجع الصفقات واربطها ↗', 'Review and link deals ↗')}</a>
     </div>}
-    <div>لو الربط غلط، افتح السجل وعدّل «العقار» لو عندك صلاحية. اقفل التبويب وادوس «تحديث» هنا.</div>
+    <div>{t('لو الربط غلط، افتح السجل وعدّل «العقار» لو عندك صلاحية. اقفل التبويب وادوس «تحديث» هنا.', 'If the link is wrong, open the record and edit Property if you have permission. Close the tab and select Refresh here.')}</div>
   </div>;
 };
 
@@ -215,6 +255,10 @@ type Card = { sources: Sources; reference?: Reference | null; comparisons?: Comp
 export const Summary = ({ data, reload, comparisons, reference, loading, failed }: {
   data: Sources; reference?: Reference | null; reload: () => void; comparisons?: Comparisons | null; loading: boolean; failed: boolean;
 }) => {
+  const { en, t, dir, date, recorder } = usePriceLabels();
+  const status: Record<string, string> = {
+    AVAILABLE: t('متاح', 'Available'), RESERVED: t('محجوز', 'Reserved'), SOLD: t('اتباع', 'Sold'), WITHDRAWN: t('اتسحب', 'Withdrawn'), UNCONFIRMED: t('محتاج تأكيد', 'Needs confirmation'),
+  };
   const toggle = useRef<HTMLButtonElement>(null);
   const areaToggle = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -226,8 +270,8 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
   const valuation = comparisons && !comparisons.unavailable ? comparisons.valuation : null;
   return (
     <div
-      dir="rtl"
-      style={{ direction: 'rtl', padding: 12, overflowWrap: 'anywhere', lineHeight: 1.6 }}
+      dir={dir}
+      style={{ direction: dir, padding: 12, overflowWrap: 'anywhere', lineHeight: 1.6 }}
       data-testid="price-sources"
       onKeyDown={(event) => {
         if ((!expanded && !auditOpen) || event.key !== 'Escape' || event.repeat) return;
@@ -242,15 +286,20 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
         }
       }}
     >
-      <div>العرض (إعلاننا) · <strong><bdi>{listing.name || 'من غير اسم'}</bdi></strong> · {listing.dealType === 'SALE' ? 'بيع' : 'إيجار شهري'}</div>
+      <div>{t('العرض (إعلاننا) ·', 'Listing (our ad) ·')} <strong><bdi>{listing.name || t('من غير اسم', 'Unnamed')}</bdi></strong> · {listing.dealType === 'SALE' ? t('بيع', 'Sale') : t('إيجار شهري', 'Monthly rent')}</div>
+      <div data-testid="listing-attribution" style={{ overflowWrap: 'anywhere' }}>
+        <div>{t('مين جاب العرض للمكتب؟', 'Who brought the listing to the office?')} <PersonLink person={listing.sourcedBy} /></div>
+        <div>{t('مالك العقار ·', 'Property owner ·')} <PersonLink person={listing.owner} /></div>
+        <div>{t('سجّل العرض ·', 'Listing recorded by ·')} <bdi>{recorder(listing.createdBy)}</bdi></div>
+      </div>
       <div style={row}>
-        العقار (المكان على الطبيعة) · {home ? (
+        {t('العقار (المكان على الطبيعة) ·', 'Property (physical location) ·')} {home ? (
           <>
             <RecordLink kind="property" {...home} />
-            <bdi>{[area?.name, home.street].filter(Boolean).join('، ') || 'الموقع مش متاح'}</bdi>
-            <strong>{home.sizeM2 && home.sizeM2 > 0 ? `${home.sizeM2} م²` : 'المساحة مش مسجّلة'}</strong>
+            <bdi>{[area?.name, home.street].filter(Boolean).join(t('، ', ', ')) || t('الموقع مش متاح', 'Location unavailable')}</bdi>
+            <strong>{home.sizeM2 && home.sizeM2 > 0 ? t(`${home.sizeM2} م²`, `${home.sizeM2} m²`) : t('المساحة مش مسجّلة', 'Size not recorded')}</strong>
           </>
-        ) : listing.propertyId ? 'العقار مش متاح' : 'لسه مش مربوط بعقار'}
+        ) : listing.propertyId ? t('العقار مش متاح', 'Property unavailable') : t('لسه مش مربوط بعقار', 'No property linked yet')}
       </div>
       <div style={row}>
         <button ref={toggle} type="button" style={button} data-testid="price-toggle" aria-expanded={expanded}
@@ -259,28 +308,28 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
             setAuditOpen(false);
             setExpanded(!expanded);
           }}>
-          السعر المطلوب في العرض · <strong>{exact(listing.askingPrice)}</strong> · {expanded ? 'رجوع للعرض' : 'ليه السعر ده؟'}
+          {t('السعر المطلوب في العرض ·', 'Listing asking price ·')} <strong>{exact(listing.askingPrice, en)}</strong> · {expanded ? t('رجوع للعرض', 'Back to listing') : t('ليه السعر ده؟', 'Why this price?')}
         </button>
-        <button type="button" style={button} disabled={loading} onClick={() => { setAuditOpen(false); reload(); }}>تحديث</button>
+        <button type="button" style={button} disabled={loading} onClick={() => { setAuditOpen(false); reload(); }}>{t('تحديث', 'Refresh')}</button>
       </div>
-      <div>الأسعار والمصادر وقت آخر تحديث. لو عدّلت العرض، اضغط تحديث قبل ما تقول السعر للعميل.</div>
-      <div>التوفر · {status[listing.status] || 'مش معروف'} · آخر تأكيد {date(listing.lastConfirmedAt)}</div>
-      {failed && <div role="alert">التحديث ما تمّش. البيانات القديمة ممكن تكون اتغيّرت، جرّب تحديث تاني.</div>}
-      {loading && <div role="status">بنراجع السجلات…</div>}
+      <div>{t('الأسعار والمصادر وقت آخر تحديث. لو عدّلت العرض، اضغط تحديث قبل ما تقول السعر للعميل.', 'Prices and sources reflect the last refresh. Refresh after editing the listing before quoting a price to the customer.')}</div>
+      <div>{t('التوفر ·', 'Availability ·')} {status[listing.status] || t('مش معروف', 'Unknown')} {t('· آخر تأكيد', '· Last confirmed')} {date(listing.lastConfirmedAt)}</div>
+      {failed && <div role="alert">{t('التحديث ما تمّش. البيانات القديمة ممكن تكون اتغيّرت، جرّب تحديث تاني.', 'Refresh failed. Details may have changed. Try refreshing again.')}</div>}
+      {loading && <div role="status">{t('بنراجع السجلات…', 'Checking records…')}</div>}
       {!loading && !failed && valuation && <OwnerAnswer evidence={valuation} ask={egpAmount(listing.askingPrice)} size={home?.sizeM2 ?? null} expanded={expanded} />}
-      {!expanded && !valuation && <div>تقدير السوق · مفيش نطاق متاح. افتح السعر لمراجعة العقارات المشابهة.</div>}
+      {!expanded && !valuation && <div>{t('تقدير السوق · مفيش نطاق متاح. افتح السعر لمراجعة العقارات المشابهة.', 'Market estimate · No range available. Open the price to review similar properties.')}</div>}
       {!loading && !failed && delta !== null && <div data-testid="price-difference">
-        فرق المطلوب عن مرجع المساحة · <strong style={{ background: delta > 0 ? '#fff4df' : '#e5faf4', color: delta > 0 ? '#8a350a' : '#07564a' }}>
-          <bdi dir="ltr">{delta > 0 ? '+' : ''}{delta.toLocaleString('en-US')}</bdi> جنيه · {delta > 0 ? 'أعلى' : delta < 0 ? 'أقل' : 'مساوي'}
-        </strong> · مش سعر بيع مؤكد
+        {t('فرق المطلوب عن مرجع المساحة ·', 'Asking price vs. reference for this size ·')} <strong style={{ background: delta > 0 ? '#fff4df' : '#e5faf4', color: delta > 0 ? '#8a350a' : '#07564a' }}>
+          <bdi dir="ltr">{delta > 0 ? '+' : ''}{delta.toLocaleString('en-US')}</bdi> {t('جنيه ·', 'EGP ·')} {delta > 0 ? t('أعلى', 'higher') : delta < 0 ? t('أقل', 'lower') : t('مساوي', 'equal')}
+        </strong> {t('· مش سعر بيع مؤكد', '· Sale price unconfirmed')}
       </div>}
       {!loading && !failed && reference && <AreaReference reference={reference} size={home?.sizeM2 ?? null}
         open={auditOpen} onToggle={() => setAuditOpen(!auditOpen)} toggle={areaToggle} />}
       {expanded && (
         <>
           {comparisons && <ComparisonPanel filter={filter} setFilter={setFilter} result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}
-          {comparisons === null && <div>المقارنة مش متاحة. راجع ربط العرض بالعقار وصلاحية قراءة الأسعار.</div>}
-          <div>تاريخ العرض {date(listing.listedAt)}</div>
+          {comparisons === null && <div>{t('المقارنة مش متاحة. راجع ربط العرض بالعقار وصلاحية قراءة الأسعار.', 'Comparison unavailable. Check the property link and your permission to read prices.')}</div>}
+          <div>{t('تاريخ العرض', 'Listing date')} {date(listing.listedAt)}</div>
           <PriceHistory data={data} />
         </>
       )}
@@ -289,6 +338,7 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
 };
 
 export const Load = ({ id }: { id: string }) => {
+  const { t, dir } = useOfficeLanguage();
   const [data, setData] = useState<Card | null>();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -310,8 +360,8 @@ export const Load = ({ id }: { id: string }) => {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, attempt]);
-  if (data === undefined) return <div dir="rtl" style={{ direction: 'rtl' }}>بنحمّل الأسعار…</div>;
-  if (!data) return <div dir="rtl" style={{ direction: 'rtl' }}>الأسعار مش متاحة دلوقتي. <button type="button" onClick={reload}>جرّب تاني</button></div>;
+  if (data === undefined) return <div dir={dir} style={{ direction: dir }}>{t('بنحمّل الأسعار…', 'Loading prices…')}</div>;
+  if (!data) return <div dir={dir} style={{ direction: dir }}>{t('الأسعار مش متاحة دلوقتي.', 'Prices are currently unavailable.')} <button type="button" onClick={reload}>{t('جرّب تاني', 'Try again')}</button></div>;
   return <Summary data={data.sources} comparisons={data.comparisons} reference={data.reference} loading={loading} failed={failed} reload={reload} />;
 };
 

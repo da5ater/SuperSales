@@ -117,7 +117,7 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const match = one(await probeMatchesOf(listing), 'probe match of the offered listing');
         await openToday(page);
         await expectDecision(page, matchKey(match.id), 'the probe match in القرارات on اليوم');
-        await decisionRow(page, matchKey(match.id)).getByRole('button', { name: 'اتعرضت عليه', exact: true }).click();
+        await decisionRow(page, matchKey(match.id)).getByRole('button', { name: 'Shown to client', exact: true }).click();
         await decisionRow(page, matchKey(match.id)).waitFor({ state: 'detached', timeout: 15000 });
         const status = one(await probeMatchesOf(listing), 'match after اتعرضت عليه').status;
         if (status !== 'OFFERED') throw new Error(`the match is ${status} after اتعرضت عليه, expected OFFERED`);
@@ -175,8 +175,6 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // A match moved to مهتم on its own page, with no Proposal: the next run logs it as مهتم. The log shows on
-      // the listing's الترشيحات tab and on the buyer's العميل tab, in Arabic, after a reload.
       name: 'offered-from-match-page',
       async run({ page }) {
         const listing = await createListing(probe.page);
@@ -186,12 +184,12 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await runMatch();
         const logged = one(await proposalsOf(listing), 'proposal of a match moved to مهتم');
         if (logged.outcome !== 'INTERESTED') throw new Error(`a match moved to مهتم logged ${logged.outcome}`);
-        await openRecordTab(page, 'listing', listing, 'الترشيحات', probe.buyer);
+        await openRecordTab(page, 'listing', listing, 'Proposals', probe.buyer);
         await expectText(page, probe.buyer, "the buyer on the listing's الترشيحات tab");
-        await expectText(page, 'مهتم', "the answer مهتم on the listing's الترشيحات tab");
+        await expectText(page, 'Interested', "the Interested answer on the listing's Proposals tab");
         await shot(page, 'offered-listing-tab');
-        await openRecordTab(page, 'person', ids.buyer, 'العميل', 'اترشح له');
-        await expectText(page, 'اترشح له', "the اترشح له table on the buyer's العميل tab");
+        await openRecordTab(page, 'person', ids.buyer, 'Client', 'Proposed to');
+        await expectText(page, 'Proposed to', "the Proposed to table on the buyer's Client tab");
         for (const name of [probe.offered, probe.byHand, probe.page]) {
           const proposal = one(await proposalsOf(ids.listings[name]), name);
           await expectText(page.getByTestId(`row-id-${proposal.id}`), name, `${name} in the buyer's proposal table`);
@@ -200,7 +198,7 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await context.getByText(probe.wish, { exact: true }).waitFor({ state: 'visible' });
         await context.getByText(probe.wish2, { exact: true }).waitFor({ state: 'visible' });
         const comparison = (name) => context.getByTestId('buyer-comparison').filter({ hasText: name });
-        for (const [name, state] of [[probe.control, 'لسه مقترح'], [probe.offered, 'اتعرض ومستني رد'], [probe.page, 'مهتم']]) {
+        for (const [name, state] of [[probe.control, 'Suggested'], [probe.offered, 'Offered, awaiting reply'], [probe.page, 'Interested']]) {
           await comparison(name).getByText(state, { exact: true }).waitFor({ state: 'visible' });
         }
         const history = context.getByTestId('buyer-offers');
@@ -209,29 +207,29 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'offered-person-tab');
         const control = comparison(probe.control);
         const press = (where, name) => where.getByRole('button', { name, exact: true }).click();
-        await press(control, 'اتعرض عليها');
-        await press(control, 'إلغاء');
+        await press(control, 'Record offer');
+        await press(control, 'Cancel');
         if ((await proposalsOf(ids.listings[probe.control])).length) throw new Error('cancel recorded a proposal');
-        await press(control, 'اتعرض عليها');
-        await press(control, 'أيوه، سجّل العرض');
-        await control.getByText('اتعرض ومستني رد', { exact: true }).waitFor({ state: 'visible' });
+        await press(control, 'Record offer');
+        await press(control, 'Yes, record offer');
+        await control.getByText('Offered, awaiting reply', { exact: true }).waitFor({ state: 'visible' });
         const saved = one(await proposalsOf(ids.listings[probe.control]), 'buyer panel offer');
         if (saved.outcome !== 'WAITING') throw new Error('a new offer invented an answer');
         const repeat = comparison(probe.page);
-        await press(repeat, 'سجّل عرض تاني');
-        await repeat.getByText('مهتم', { exact: true }).waitFor({ state: 'visible' });
-        await press(repeat, 'أيوه، سجّل العرض');
-        await repeat.getByText('اتعرض ومستني رد', { exact: true }).waitFor({ state: 'visible' });
+        await press(repeat, 'Record another offer');
+        await repeat.getByText('Interested', { exact: true }).waitFor({ state: 'visible' });
+        await press(repeat, 'Yes, record offer');
+        await repeat.getByText('Offered, awaiting reply', { exact: true }).waitFor({ state: 'visible' });
         const repeated = await proposalsOf(listing);
         if (repeated.length !== 2 || !repeated.some((p) => p.id === logged.id && p.outcome === 'INTERESTED')
           || !repeated.some((p) => p.id !== logged.id && p.outcome === 'WAITING')) throw new Error('repeat lost the original response');
-        await press(context, 'العميل فين في اليوم؟');
+        await press(context, 'Show this customer in today’s schedule');
         const today = context.getByTestId('buyer-today');
-        await expectText(today, 'مفيش متابعة مستحقة', 'why this buyer has no due call');
-        await press(today, 'ارجع للعميل');
+        await expectText(today, 'No follow-up due', 'why this buyer has no due call');
+        await press(today, 'Back to customer');
         await today.waitFor({ state: 'detached' });
         await expectText(context, probe.wish, 'original request after returning');
-        await openRecordTab(page, 'person', ids.buyer, 'العميل', 'اترشح له');
+        await openRecordTab(page, 'person', ids.buyer, 'Client', 'Proposed to');
         await history.getByText(probe.page, { exact: true }).nth(1).waitFor({ state: 'visible' });
         await shot(page, 'offered-repeat-history');
         await openToday(page);

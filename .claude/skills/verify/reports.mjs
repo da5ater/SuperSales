@@ -16,14 +16,14 @@ const short = (n) => {
 const egp = (pounds) => `{ amountMicros: ${pounds * 1e6}, currencyCode: "EGP" }`;
 // The money sums on الفلوس: widget title and the Deal field it adds up.
 const SUMS = {
-  'العمولة الباقية': 'commissionUncollected',
-  'المتوقع من المشترين': 'buyerExpected',
-  'اتحصّل من المشترين': 'buyerCollected',
-  'العربون': 'depositAmount',
-  'نصيب المكاتب الشريكة': 'partnerShareAmount',
-  'المتوقع من البايعين': 'sellerExpected',
-  'اتحصّل من البايعين': 'sellerCollected',
-  'نصيب الوسطاء': 'realtorShareAmount',
+  'Outstanding commission': 'commissionUncollected',
+  'Expected from buyers': 'buyerExpected',
+  'Collected from buyers': 'buyerCollected',
+  'Deposit': 'depositAmount',
+  'Partner office shares': 'partnerShareAmount',
+  'Expected from sellers': 'sellerExpected',
+  'Collected from sellers': 'sellerCollected',
+  'Agent shares': 'realtorShareAmount',
 };
 // This month in Cairo time as UTC instants, the way src/jobs/monthly-target.ts cuts it.
 const cairoWall = (instant) => {
@@ -160,9 +160,9 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // الفلوس from the menu: every sum is what the API adds up over the deals that did not fall through.
       name: 'reports-money',
       async run({ page }) {
-        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await openReport(page, 'Money', 'Outstanding commission');
         await expectWidgets(page, await apiSums(), 'on opening الفلوس');
-        for (const title of ['العمولة الباقية حسب المرحلة', 'الصفقات حسب التحصيل', 'الفلوس اللي دخلت كل شهر']) {
+        for (const title of ['Outstanding commission by stage', 'Deals by payment status', 'Monthly receipts']) {
           await page.getByText(title, { exact: true }).first().waitFor();
         }
         await shot(page, 'reports-money');
@@ -183,20 +183,20 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await dealMoney();
         const priced = await apiSums();
         const plus = (title, by) => (before[title] ?? 0) + by;
-        if (priced['العمولة الباقية'] !== plus('العمولة الباقية', 20_000) || priced['العربون'] !== before['العربون']) {
-          throw new Error(`after the probe deals the API sums owed ${priced['العمولة الباقية']} and deposits ${priced['العربون']}; expected ${plus('العمولة الباقية', 20_000)} and ${before['العربون']}`);
+        if (priced['Outstanding commission'] !== plus('Outstanding commission', 20_000) || priced['Deposit'] !== before['Deposit']) {
+          throw new Error(`after the probe deals the API sums owed ${priced['Outstanding commission']} and deposits ${priced['Deposit']}; expected ${plus('Outstanding commission', 20_000)} and ${before['Deposit']}`);
         }
-        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await openReport(page, 'Money', 'Outstanding commission');
         await expectWidgets(page, priced, 'after a 1m deal and a fell-through deal with a deposit');
 
         await gql(`mutation { createDealPayment(data: { name: ${JSON.stringify(probe.payment)}, dealId: "${ids.deal}", purpose: BUYER_COMMISSION,
           amount: ${egp(4_000)}, paidAt: "${new Date().toISOString()}" }) { id } }`);
         await dealMoney();
         const paid = await apiSums();
-        if (paid['العمولة الباقية'] !== priced['العمولة الباقية'] - 4_000 || paid['اتحصّل من المشترين'] !== (priced['اتحصّل من المشترين'] ?? 0) + 4_000) {
-          throw new Error(`after a 4k payment the API sums owed ${paid['العمولة الباقية']} and collected ${paid['اتحصّل من المشترين']}`);
+        if (paid['Outstanding commission'] !== priced['Outstanding commission'] - 4_000 || paid['Collected from buyers'] !== (priced['Collected from buyers'] ?? 0) + 4_000) {
+          throw new Error(`after a 4k payment the API sums owed ${paid['Outstanding commission']} and collected ${paid['Collected from buyers']}`);
         }
-        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await openReport(page, 'Money', 'Outstanding commission');
         await expectWidgets(page, paid, 'after a 4k buyer payment and a run');
         await shot(page, 'reports-money-moves');
       },
@@ -205,9 +205,9 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       // القمع from the menu: all calls and viewings done are the API's counts; every chart is there.
       name: 'reports-funnel',
       async run({ page }) {
-        await openReport(page, 'القمع', 'كل المكالمات');
-        await expectWidgets(page, { 'كل المكالمات': await count('calls'), 'معاينات اتعملت': await count('viewings', '{ status: { eq: DONE } }') }, 'on opening القمع');
-        for (const title of ['المشترين حسب المرحلة', 'البايعين حسب المرحلة', 'المكالمات حسب النتيجة', 'المعاينات حسب الحالة', 'الطلب حسب المنطقة', 'العقارات حسب المنطقة']) {
+        await openReport(page, 'Funnel', 'All calls');
+        await expectWidgets(page, { 'All calls': await count('calls'), 'Completed viewings': await count('viewings', '{ status: { eq: DONE } }') }, 'on opening Funnel');
+        for (const title of ['Buyers by stage', 'Sellers by stage', 'Calls by outcome', 'Viewings by status', 'Demand by area', 'Properties by area']) {
           await page.getByText(title, { exact: true }).first().waitFor();
         }
         await shot(page, 'reports-funnel');
@@ -216,7 +216,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const { properties } = await gql('{ properties(filter: { areaId: { is: NOT_NULL } }, first: 1) { edges { node { area { name } } } } }');
         const area = properties.edges[0]?.node.area.name;
         if (!area) throw new Error('the seed has no property with an area');
-        await page.getByText('العقارات حسب المنطقة', { exact: true }).first().scrollIntoViewIfNeeded();
+        await page.getByText('Properties by area', { exact: true }).first().scrollIntoViewIfNeeded();
         let labels = [];
         for (let i = 0; i < 30 && !labels.some((l) => area.startsWith(l)); i += 1) {
           await page.waitForTimeout(500);
@@ -241,13 +241,13 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const lost = await count('calls', '{ outcome: { eq: NOT_INTERESTED } }');
         const percent = (advanced, total) => (total ? `${Math.round((advanced / total) * 100)}%` : '-');
 
-        await openReport(page, 'القمع', 'كل المكالمات');
+        await openReport(page, 'Funnel', 'All calls');
         await page.getByTestId('funnel-rates').waitFor();
-        const close = `نسبة القفل ${percent(won, won + lost)} (${won} من ${won + lost} مكالمات)`;
+        const close = `Close rate ${percent(won, won + lost)} (${won} of ${won + lost} calls)`;
         await page.getByTestId('funnel-rates-close').getByText(close).waitFor();
         // The row's three cells, compared whole: "1/10" must not pass on "21/100".
         const want = [`${reached(1)}/${reached(0)}`, percent(reached(1), reached(0))];
-        const cells = (await page.getByTestId('funnel-rate-buyer-STARTED').locator('span').allInnerTexts()).map((t) => t.trim());
+        const cells = (await page.getByTestId('funnel-rate-buyer-STARTED').locator(':scope > span, :scope > bdi').allInnerTexts()).map((t) => t.trim());
         if (cells[1] !== want[0] || cells[2] !== want[1]) {
           throw new Error(`the first buyer step reads ${JSON.stringify(cells)}; the API counts ${want.join(' ')}`);
         }
@@ -275,13 +275,13 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const deals = await count('deals', `{ ${range('agreedAt')}, stage: { neq: FELL_THROUGH } }`);
         if (collected < 12_345 || deals < 1) throw new Error(`the API misses the probe: ${collected} collected and ${deals} deals this month`);
 
-        await openReport(page, 'الفلوس', 'العمولة الباقية');
+        await openReport(page, 'Money', 'Outstanding commission');
         await page.getByTestId('monthly-target').scrollIntoViewIfNeeded();
-        const headline = `اتحصّل ${collected.toLocaleString('en-US')} ج من 1,000,000 ج (${Math.round((collected / 1_000_000) * 100)}%)`;
+        const headline = `Collected ${collected.toLocaleString('en-US')} EGP of 1,000,000 EGP (${Math.round((collected / 1_000_000) * 100)}%)`;
         await page.getByTestId('monthly-target-headline').getByText(headline).waitFor({ timeout: 15_000 }).catch(async () => {
           throw new Error(`the headline reads ${JSON.stringify(await page.getByTestId('monthly-target').innerText())}; the API gives ${headline}`);
         });
-        const cells = (await page.getByTestId('monthly-target-deals').locator('span').allInnerTexts()).map((t) => t.trim());
+        const cells = (await page.getByTestId('monthly-target-deals').locator(':scope > span, :scope > bdi').allInnerTexts()).map((t) => t.trim());
         if (cells[1] !== String(deals)) throw new Error(`صفقات اتفقنا عليها reads ${cells[1]}; the API counts ${deals} live deals agreed this month`);
         // شهر بشهر: this month's row is newest, and reads the same deals, their expected commission and collected.
         const { deals: sums } = await gql(`{ deals(filter: { ${range('agreedAt')}, stage: { neq: FELL_THROUGH } }) { sumBuyerExpectedAmountMicros sumSellerExpectedAmountMicros } }`);
@@ -289,7 +289,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const rows = page.getByTestId('monthly-target-months').locator('tbody tr');
         const first = (await rows.first().locator('td').allInnerTexts()).map((t) => t.trim());
         const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
-        const want = [thisMonth, String(deals), `${expected.toLocaleString('en-US')} ج`, `${collected.toLocaleString('en-US')} ج`];
+        const want = [thisMonth, String(deals), `${expected.toLocaleString('en-US')} EGP`, `${collected.toLocaleString('en-US')} EGP`];
         if (first.join('|') !== want.join('|')) {
           throw new Error(`شهر بشهر's first row reads ${JSON.stringify(first)}; the API gives ${JSON.stringify(want)}`);
         }
@@ -311,10 +311,10 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const collected = Math.round((dealPayments.sumAmountAmountMicros ?? 0) / 1e6);
         const bookedToday = await count('calls', `{ ${range(day, 'calledAt')}, outcome: { eq: BOOKED } }`);
         if (bookedToday < 1) throw new Error('the API misses the probe call booked now');
-        const headline = collected >= 1_000_000 ? 'وصلنا هدف الشهر' : `ناقص ${(1_000_000 - collected).toLocaleString('en-US')} ج على هدف الشهر`;
+        const headline = collected >= 1_000_000 ? 'Monthly target reached' : `${(1_000_000 - collected).toLocaleString('en-US')} EGP left to reach the monthly target`;
 
         await page.goto(FRONT);
-        await page.getByText('اليوم', { exact: true }).first().click();
+        await page.getByText('Today', { exact: true }).first().click();
         await page.waitForURL(/\/page\//);
         await page.reload();
         await page.getByTestId('today-quota-headline').getByText(headline).waitFor({ timeout: 20_000 }).catch(async () => {
@@ -322,7 +322,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         });
         // "<done>" or "<done> من <needed>", read whole so 1 can't pass on 11.
         const cells = (await page.getByTestId('today-quota-booked').locator('span').allInnerTexts()).map((t) => t.trim());
-        if (cells[1].split(' من ')[0] !== String(bookedToday)) {
+        if (cells[1].split(' of ')[0] !== String(bookedToday)) {
           throw new Error(`مواعيد تتحجز النهارده reads ${JSON.stringify(cells)}; the API counts ${bookedToday} booked calls today`);
         }
         await shot(page, 'reports-today-quota');
@@ -345,8 +345,8 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // The way a person links a lead: the جه من بوست card on the lead's العميل tab, picked by the post's name.
         await page.goto(`${FRONT}/object/person/${quiet}`);
         await page.reload();
-        await page.locator('a[data-testid^="tab-"]', { hasText: 'العميل' }).first().click();
-        await page.getByText('جه من بوست', { exact: true }).first().waitFor();
+        await page.locator('a[data-testid^="tab-"]', { hasText: 'Client' }).first().click();
+        await page.getByText('Source post', { exact: true }).first().waitFor();
         await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-sourcePost:"]').first().click();
         await page.keyboard.type(probe.post);
         await page.getByRole('listbox').getByText(probe.post, { exact: true }).click();
@@ -354,18 +354,18 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // The post's own page lists the person picked on it.
         await page.goto(`${FRONT}/object/post/${postId}`);
         await page.reload();
-        await page.getByText('العملاء اللي جم منه', { exact: true }).first().waitFor();
+        await page.getByText('Clients referred', { exact: true }).first().waitFor();
         await page.getByText(`${POST_LEADS[1]} ${run}`).first().waitFor({ timeout: 15_000 }).catch(() => {
           throw new Error('the post page\'s العملاء اللي جم منه card does not list the lead picked on it');
         });
 
-        await openReport(page, 'القمع', 'كل المكالمات');
+        await openReport(page, 'Funnel', 'All calls');
         const row = page.getByTestId(`post-report-${postId}`);
         await row.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(async () => {
           throw new Error(`no row for the probe post (more than 20 posts outranking it would hide it); the widget reads ${JSON.stringify(await page.getByTestId('post-report').innerText())}`);
         });
         const cells = (await row.locator(':scope > span').allInnerTexts()).map((t) => t.trim());
-        if (!cells[0].includes(probe.post) || !cells[0].includes('إعلان') || cells.slice(1).join(' ') !== '2 1 1 1') {
+        if (!cells[0].includes(probe.post) || !cells[0].includes('Ad') || cells.slice(1).join(' ') !== '2 1 1 1') {
           throw new Error(`the probe post's row reads ${JSON.stringify(cells)}; expected its name tagged إعلان and 2 1 1 1`);
         }
         await shot(page, 'reports-post-report');

@@ -1,3 +1,5 @@
+import { reportText } from 'src/front-components/report-language';
+import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
@@ -12,18 +14,19 @@ import { type Card, msUntilNextExpiry } from 'src/pulse/new-listings';
 // shows without a refresh. Opening a card marks the listing seen for this user and opens it.
 
 const styles = {
-  root: { direction: 'rtl', fontFamily: 'inherit', padding: 12, display: 'flex', gap: 10, overflowX: 'auto', boxSizing: 'border-box', width: '100%', alignItems: 'stretch' },
-  card: { display: 'flex', flexDirection: 'column', gap: 4, flex: '0 0 200px', padding: 8, border: '1px solid #e5e5e5', borderRadius: 8, background: '#fff', cursor: 'pointer', textAlign: 'right', font: 'inherit' },
+  root: { fontFamily: 'inherit', padding: 12, display: 'flex', gap: 10, overflowX: 'auto', boxSizing: 'border-box', width: '100%', alignItems: 'stretch' },
+  card: { display: 'flex', flexDirection: 'column', gap: 4, flex: '0 0 200px', padding: 8, border: '1px solid #e5e5e5', borderRadius: 8, background: '#fff', cursor: 'pointer', textAlign: 'start', font: 'inherit' },
   photo: { width: '100%', height: 90, objectFit: 'cover', borderRadius: 6, background: '#f3f4f6' },
   placeholder: { width: '100%', height: 90, borderRadius: 6, background: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9ca3af', fontSize: 12 },
   title: { fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   price: { fontSize: 13 },
   row: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' },
   chip: { fontSize: 11, padding: '1px 6px', borderRadius: 10, background: '#eef2ff', color: '#3730a3', whiteSpace: 'nowrap' },
-  muted: { fontSize: 12, color: '#6b7280' },
+  muted: { fontSize: 12, color: '#6b7280', overflowWrap: 'anywhere' },
 } as const;
 
 const NewListings = () => {
+  const { dir, t, en } = useOfficeLanguage();
   const [cards, setCards] = useState<Card[] | null>(null);
   // The stream is up and listening: verify waits for this instead of a sleep.
   const [live, setLive] = useState(false);
@@ -33,9 +36,9 @@ const NewListings = () => {
     try {
       setCards((await callRoute<{ cards: Card[] }>('/new-listings', {})).cards);
     } catch (error) {
-      enqueueSnackbar({ message: `مقدرتش أحمل العروض الجديدة: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
+      enqueueSnackbar({ message: `${t('مقدرتش أحمل العروض الجديدة', 'Could not load new listings')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
     }
-  }, []);
+  }, [t]);
   reload.current = () => void load();
 
   useEffect(() => {
@@ -79,28 +82,29 @@ const NewListings = () => {
     setCards((current) => current?.filter((item) => item.id !== card.id) ?? current);
     try {
       const marked = await callRoute<{ ok: boolean; reason?: string }>('/new-listings/seen', { listingId: card.id });
-      if (!marked.ok) throw new Error(marked.reason ?? 'ماتسجلش');
+      if (!marked.ok) throw new Error(marked.reason ? reportText(marked.reason, en) : t('ماتسجلش', 'Not saved'));
     } catch (error) {
-      enqueueSnackbar({ message: `مقدرتش أسجل إنك شفت العرض: ${error instanceof Error ? error.message : String(error)}`, variant: 'warning' });
+      enqueueSnackbar({ message: `${t('مقدرتش أسجل إنك شفت العرض', 'Could not mark the listing as seen')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'warning' });
     }
     void navigate(AppPath.RecordShowPage, { objectNameSingular: 'listing', objectRecordId: card.id });
   };
 
   return (
-    <div style={styles.root} dir="rtl" data-testid={live ? 'new-listings-live' : 'new-listings'}>
-      {cards === null ? <span style={styles.muted}>بحمّل...</span> : null}
-      {cards?.length === 0 ? <span style={styles.muted} data-testid="new-listings-empty">مفيش عروض جديدة</span> : null}
+    <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid={live ? 'new-listings-live' : 'new-listings'}>
+      {cards === null ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
+      {cards?.length === 0 ? <span style={styles.muted} data-testid="new-listings-empty">{t('مفيش عروض جديدة', 'No new listings')}</span> : null}
       {cards?.map((card) => (
         <button key={card.id} type="button" style={styles.card} data-testid={`new-listing-${card.id}`} onClick={() => void open(card)}>
-          {card.photoUrl ? <img src={card.photoUrl} alt="" style={styles.photo} /> : <div style={styles.placeholder}>من غير صورة</div>}
-          <span style={styles.title}><bdi>{card.name}</bdi></span>
+          {card.photoUrl ? <img src={card.photoUrl} alt="" style={styles.photo} /> : <div style={styles.placeholder}>{t('من غير صورة', 'No photo')}</div>}
+          <span style={styles.title}><bdi>{card.unnamed ? t('عرض من غير اسم', 'Unnamed listing') : card.name}</bdi></span>
           {card.area ? <span style={styles.muted}><bdi>{card.area}</bdi></span> : null}
-          {card.price ? <span style={styles.price}><bdi>{card.price}</bdi></span> : null}
+          {card.price ? <span style={styles.price}><bdi>{reportText(card.price, en)}</bdi></span> : null}
           <span style={styles.row}>
-            {card.deal ? <span style={styles.chip}>{card.deal}</span> : null}
-            {card.channel ? <span style={styles.chip}>{card.channel}</span> : null}
+            {card.deal ? <span style={styles.chip}>{reportText(card.deal, en)}</span> : null}
+            {card.channel ? <span style={styles.chip}>{reportText(card.channel, en)}</span> : null}
           </span>
-          {card.by ? <span style={styles.muted}>جابه <bdi>{card.by}</bdi></span> : null}
+          <span style={styles.muted}>{t('مين جاب العرض للمكتب؟', 'Who brought the listing to the office?')} <bdi>{card.sourcedBy || t('مش معروف', 'Unknown')}</bdi></span>
+          <span style={styles.muted}>{t('سجّل العرض ·', 'Listing recorded by ·')} <bdi>{card.recordedBy || t('مش معروف', 'Unknown')}</bdi></span>
         </button>
       ))}
     </div>

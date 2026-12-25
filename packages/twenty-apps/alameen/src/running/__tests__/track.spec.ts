@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clampProgress, endStatus, JobStopped, jobRunId, type Run, runTracked, type TrackedJob } from 'src/running/track';
+import { clampProgress, endStatus, JobRunConflict, JobStopped, jobRunId, type Run, runTracked, type TrackedJob } from 'src/running/track';
 
 const job: TrackedJob = { ref: 'crm.matchNightly', module: 'crm', label: 'مطابقة', heartbeatSeconds: 30 };
 
@@ -37,6 +37,28 @@ const fakeApi = ({ existing = false, failing = false } = {}) => {
 describe('tracked runs', () => {
   beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-13T10:00:00Z') }));
   afterEach(() => vi.useRealTimers());
+
+  it.each([true, false])('only one retry of the displayed run starts work (existing row: %s)', async (existing) => {
+    const { api, state } = fakeApi({ existing });
+    const previous = existing ? { runId: 'old', status: 'FAILED' as const, finishedAt: null } : null;
+    const work = vi.fn(async () => 'counted');
+    const retry = () => runTracked(api, job, null, work, undefined, previous);
+    const [first, second] = await Promise.allSettled([retry(), retry()]);
+    expect(first).toEqual({ status: 'fulfilled', value: 'counted' });
+    expect(second).toEqual({ status: 'rejected', reason: expect.any(JobRunConflict) });
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(state.restored).toBe(0);
+    expect(state.row).toMatchObject({ status: 'DONE' });
+  });
+
+  it.each([true, false])('refuses work when the retry claim is denied (existing row: %s)', async (existing) => {
+    const { api, state } = fakeApi({ existing, failing: true });
+    const previous = existing ? { runId: 'old', status: 'FAILED' as const, finishedAt: null } : null;
+    const work = vi.fn(async () => 'counted');
+    await expect(runTracked(api, job, null, work, undefined, previous)).rejects.toThrow('down');
+    expect(work).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([]);
+  });
 
   it('carries the prior release’s DONE timestamp through the first failed run', async () => {
     const { api, state } = fakeApi();

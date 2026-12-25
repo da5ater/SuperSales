@@ -2,21 +2,34 @@ import { randomUUID } from 'node:crypto';
 
 import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
+import { typeFacts } from 'src/fields/type-facts';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
+import { readinessItems } from 'src/vivia/readiness';
 import { repairGap } from 'src/vivia/gap-actions';
 import { previewReply, repliesEnabled } from 'src/vivia/limited-replies';
 import { runReadiness } from 'src/jobs/readiness-run';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 import { offSwitch } from 'src/running/track';
-import { type Checklist, type Fact, type Listing, type Property, type RepairResult, validFact } from 'src/vivia/checklist';
+import { type Checklist, type Fact, type Listing, type Property, type RepairResult, validEdit } from 'src/vivia/checklist';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue' | 'gql'>;
-export type RepairRequest = { listingId?: unknown; action?: unknown; propertyId?: unknown; field?: unknown; prior?: unknown; value?: unknown };
+export type RepairRequest = { listingId?: unknown; action?: unknown; propertyId?: unknown; propertyType?: unknown; field?: unknown; prior?: unknown; value?: unknown };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const facts: Fact[] = ['floor', 'rooms'];
+const facts: Fact[] = ['propertyType', 'floor', 'rooms', 'frontage', 'permittedUse', 'irrigation', 'roadAccess'];
+const isFact = (key: unknown): key is Fact => facts.some((field) => key === field);
+
+const factGuard = (property: Property, field: Fact) => {
+  const type = property.propertyType == null ? 'propertyType: { is: NULL }' : `propertyType: { eq: ${property.propertyType} }`;
+  if (field === 'propertyType') return type;
+  if (field === 'floor' || field === 'rooms') {
+    const prior = property[field];
+    return `${type} ${field}: { ${prior === null ? 'is: NULL' : `eq: ${prior}`} }`;
+  }
+  return `${type} ${textRevision(field, property[field])}`;
+};
 
 const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<Checklist | null> => {
   const canReadReplies = viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies);
@@ -24,11 +37,20 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
   const [listing] = await api.readAll<Listing>('listings', fields, `{ id: { eq: "${listingId}" } }`);
   if (!listing) return null;
   const [property] = listing.propertyId
-    ? await api.readAll<Property>('properties', 'id floor rooms', `{ id: { eq: "${listing.propertyId}" } }`)
+    ? await api.readAll<Property>('properties', 'id ' + facts.join(' '), `{ id: { eq: "${listing.propertyId}" } }`)
     : [];
-  const editable = facts.filter((field) => viewer.canUpdateField(PROPERTY.object, PROPERTY.field[field]));
+  const applicable = readinessItems(property?.propertyType, !!property);
+  const editable = facts.filter((field) => property && (field === 'propertyType' || typeFacts(property.propertyType).includes(field)) &&
+    viewer.canUpdateField(PROPERTY.object, PROPERTY.field[field]));
+  if (property) {
+    for (const field of facts) {
+      if (field !== 'propertyType' && property[field] === '') property[field] = null;
+    }
+  }
   return {
-    ...listing, property: property ?? null, editable,
+    ...listing,
+    viviaMissing: (listing.viviaMissing ?? []).filter((item) => applicable.includes(item)),
+    english: viewer.locale?.startsWith('en'), property: property ?? null, editable,
     limitedReplies: canReadReplies && listing.limitedReplies ? listing.limitedReplies : null,
     repliesEnabled: canReadReplies && repliesEnabled(listing),
     canManageReplies: canReadReplies && viewer.canUpdateField(LISTING.object, LISTING_B9.limitedReplies),
@@ -87,13 +109,15 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
     if (result !== 'saved') return result;
   }
   if (action === 'save') {
-    if ((field !== 'floor' && field !== 'rooms') || (value !== null && !validFact(field, value))) {
+    if (!isFact(field) || !validEdit(field, value)) {
       return { ok: false, reason: 'invalid' };
     }
-    if (!before.editable.includes(field)) return { ok: false, reason: 'access' };
     const property = before.property;
-    if (!property || property.id !== request.propertyId || prior !== property[field]) return { ok: false, reason: 'changed' };
-    const guard = `${field}: { ${prior === null ? 'is: NULL' : `eq: ${prior}`} }`;
+    if (!property || property.id !== request.propertyId || prior !== property[field] || property.propertyType !== request.propertyType) {
+      return { ok: false, reason: 'changed' };
+    }
+    if (!before.editable.includes(field)) return { ok: false, reason: 'access' };
+    const guard = factGuard(property, field);
     // Twenty omits one-to-many relations from PropertyFilterInput. Re-read the link as the last
     // operation before the guarded update, then report a concurrent relink separately from a rejected save.
     const [link] = await api.readAll<{ propertyId: string | null }>('listings', 'id propertyId', `{ id: { eq: "${listingId}" } }`);
@@ -107,7 +131,7 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
     const checklist = await read(api, listingId, viewer);
     if ((action === 'save' || (gap && field !== 'PROPERTY')) && checklist?.propertyId !== request.propertyId) return { ok: false, reason: 'savedRelinked' };
     if (!checklist) return { ok: false, reason: 'changed' };
-    if (action === 'save' && (field === 'floor' || field === 'rooms') && checklist.property?.[field] !== value) {
+    if (action === 'save' && isFact(field) && checklist.property?.[field] !== value) {
       return { ok: false, reason: 'savedUnchecked' };
     }
     return { ok: true, checklist, saved: action === 'save' || gap, checked: result.passes < 3 };
