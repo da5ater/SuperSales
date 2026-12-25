@@ -14,8 +14,10 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const visible = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
   const direction = async (element, locale) => {
-    await element.waitFor({ state: 'visible' });
-    const actual = await element.evaluate((node) => getComputedStyle(node).direction);
+    const actual = await untilServer('visible control direction', async () => {
+      await element.waitFor({ state: 'visible' });
+      return element.evaluate((node) => node.isConnected ? getComputedStyle(node).direction : '');
+    }, (value) => value !== '', { seconds: 5 });
     if (actual !== (locale === 'en' ? 'ltr' : 'rtl')) throw new Error(`Expected ${locale} control direction, got ${actual}`);
   };
   const checkLanguage = async (page, locale) => {
