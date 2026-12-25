@@ -1,6 +1,9 @@
+import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { type FlatObjectMetadataItem } from '@/metadata-store/types/FlatObjectMetadataItem';
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
+import { SummaryCard } from '@/object-record/record-show/components/SummaryCard';
+import { AlameenRecordTabs } from '@/page-layout/components/AlameenRecordTabs';
 import { PageLayoutLeftPanel } from '@/page-layout/components/PageLayoutLeftPanel';
 import { PageLayoutTabList } from '@/page-layout/components/PageLayoutTabList';
 import { PageLayoutTabListEffect } from '@/page-layout/components/PageLayoutTabListEffect';
@@ -12,6 +15,7 @@ import { useIsPageLayoutInEditMode } from '@/page-layout/hooks/useIsPageLayoutIn
 import { usePageLayoutAddTabStrategy } from '@/page-layout/hooks/usePageLayoutAddTabStrategy';
 import { useReorderRecordPageLayoutTabs } from '@/page-layout/hooks/useReorderRecordPageLayoutTabs';
 import { PageLayoutMainContent } from '@/page-layout/PageLayoutMainContent';
+import { getAlameenRecordTabPresentation } from '@/page-layout/utils/getAlameenRecordTabPresentation';
 import { getScrollWrapperInstanceIdFromPageLayoutId } from '@/page-layout/utils/getScrollWrapperInstanceIdFromPageLayoutId';
 import { getTabListInstanceIdFromPageLayoutAndRecord } from '@/page-layout/utils/getTabListInstanceIdFromPageLayoutAndRecord';
 import { getTabsByDisplayMode } from '@/page-layout/utils/getTabsByDisplayMode';
@@ -23,6 +27,7 @@ import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTab
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
 import { useMemo } from 'react';
 import { FieldMetadataType } from 'twenty-shared/types';
@@ -51,6 +56,7 @@ const StyledScrollWrapperContainer = styled.div`
 
 export const PageLayoutTabsRenderer = () => {
   const { currentPageLayout } = useCurrentPageLayoutOrThrow();
+  const currentWorkspace = useAtomStateValue(currentWorkspaceState);
 
   const { isInSidePanel, layoutType, targetRecordIdentifier } =
     useLayoutRenderingContext();
@@ -138,14 +144,14 @@ export const PageLayoutTabsRenderer = () => {
         )
       : tabsWithVisibleWidgets;
 
-  const { tabsToRenderInTabList, pinnedLeftTab } = getTabsByDisplayMode({
+  const { pinnedLeftTab: defaultPinnedTab } = getTabsByDisplayMode({
     tabs: tabsForCurrentObject,
     pageLayoutType: currentPageLayout.type,
     isMobile,
     isInSidePanel,
   });
 
-  const sortedTabs = sortTabsByPosition(tabsToRenderInTabList);
+  const sortedTabs = sortTabsByPosition(tabsForCurrentObject);
 
   const sortedActiveTabs = useMemo(
     () =>
@@ -163,9 +169,23 @@ export const PageLayoutTabsRenderer = () => {
     [sortedTabs, inactiveRelationFieldNames],
   );
 
-  const activeTabExistsInCurrentPageLayout = currentPageLayout.tabs.some(
-    (tab) => tab.id === activeTabId,
-  );
+  const presentation = getAlameenRecordTabPresentation({
+    pageLayout: currentPageLayout,
+    installedApplications: currentWorkspace?.installedApplications,
+    tabs: sortedActiveTabs,
+    isEditMode: isPageLayoutInEditMode,
+    defaultPinnedTab,
+  });
+  const pinnedLeftTab = presentation
+    ? presentation.pinnedLeftTab
+    : defaultPinnedTab;
+  const tabs =
+    presentation?.tabs ??
+    sortedActiveTabs.filter((tab) => tab.id !== pinnedLeftTab?.id);
+
+  const activeTabExistsInCurrentPageLayout = (
+    presentation?.tabs ?? currentPageLayout.tabs
+  ).some((tab) => tab.id === activeTabId);
 
   return (
     <StyledContainer hasPinnedTab={isDefined(pinnedLeftTab)}>
@@ -174,17 +194,36 @@ export const PageLayoutTabsRenderer = () => {
       )}
 
       <StyledTabsAndDashboardContainer>
+        {presentation &&
+          !isDefined(pinnedLeftTab) &&
+          !isMobile &&
+          !isInSidePanel &&
+          targetRecordIdentifier && (
+            <SummaryCard
+              objectNameSingular={
+                targetRecordIdentifier.targetObjectNameSingular
+              }
+              objectRecordId={targetRecordIdentifier.id}
+              isInSidePanel={isInSidePanel}
+            />
+          )}
         <PageLayoutTabListEffect
-          tabs={sortedActiveTabs}
+          tabs={tabs}
           componentInstanceId={tabListInstanceId}
           defaultTabToFocusOnMobileAndSidePanelId={
             currentPageLayout.defaultTabToFocusOnMobileAndSidePanelId ??
             undefined
           }
         />
-        {(sortedActiveTabs.length > 1 || isPageLayoutInEditMode) && (
+        {presentation ? (
+          <AlameenRecordTabs
+            tabs={tabs}
+            primaryCount={presentation.primaryCount}
+            isInSidePanel={isInSidePanel}
+          />
+        ) : tabs.length > 1 || isPageLayoutInEditMode ? (
           <PageLayoutTabList
-            tabs={sortedActiveTabs}
+            tabs={tabs}
             behaveAsLinks={!isInSidePanel && !isPageLayoutInEditMode}
             isInSidePanel={isInSidePanel}
             componentInstanceId={tabListInstanceId}
@@ -202,7 +241,7 @@ export const PageLayoutTabsRenderer = () => {
             }
             pageLayoutType={currentPageLayout.type}
           />
-        )}
+        ) : null}
 
         <StyledScrollWrapperContainer>
           <ScrollWrapper

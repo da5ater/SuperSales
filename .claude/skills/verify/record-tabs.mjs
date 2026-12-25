@@ -92,6 +92,8 @@ export const recordTabsSteps = ({ shot }) => [
 export const group = {
   name: 'record-tabs', order: 21, steps: recordTabsSteps,
   scope: [
+    { glob: 'packages/twenty-front/src/modules/page-layout/components/{AlameenRecordTabs,PageLayoutTabsRenderer}.tsx', why: 'record tab navigation' },
+    { glob: 'packages/twenty-front/src/modules/page-layout/utils/getAlameenRecordTabPresentation.ts', why: 'installed record tab selection' },
     { glob: '.claude/skills/verify/tabs.mjs', why: 'visible record tabs' },
     { glob: 'packages/twenty-apps/alameen/src/page-layouts/{person-market,person-wishes,office}-tab.page-layout-tab.ts', why: 'Client, Properties and Office tabs' },
   ],
