@@ -26,3 +26,4 @@
 2026-12-25T12:00:24Z	ap04-flat-handoff	verify	end	528ee0ed2e	cloud	codex		failed deployed layout retained canvas despite vertical list manifest head=528ee0ed2e162da3f0fc8929e4627cfe878aff0f
 2026-12-25T12:00:28Z	ap04-flat-handoff	fix	start	details	cloud	codex		New tab identity for vertical list
 2026-12-25T12:01:14Z	ap04-flat-handoff	fix	end	details	cloud	codex		Group the cards in a new vertical tab
+2026-12-25T12:01:17Z	ap04-flat-handoff	review	start	3ff8797	cloud	codex		
