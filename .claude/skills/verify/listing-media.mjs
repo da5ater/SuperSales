@@ -190,7 +190,8 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (pathOf(thumbnailSource) !== pathOf(firstPhoto.thumbnail[0].url)) throw new Error(`the first tile shows ${pathOf(thumbnailSource)}, not the thumbnail ${pathOf(firstPhoto.thumbnail[0].url)}`);
         await tiles.nth(0).click();
         const full = page.locator('[data-testid="gallery-full"]');
-        await page.locator('[data-testid="gallery-viewer"]').waitFor({ state: 'visible', timeout: 15000 });
+        const viewer = page.getByTestId('gallery-viewer');
+        await viewer.waitFor({ state: 'visible', timeout: 15000 });
         await full.waitFor({ state: 'visible', timeout: 15000 });
         await full.evaluate((element) => element.decode().catch(() => {}));
         const width = await full.evaluate((element) => element.naturalWidth);
@@ -199,8 +200,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (fullPath !== pathOf(firstPhoto.file[0].url)) throw new Error(`the viewer shows ${fullPath}, not the media's file ${pathOf(firstPhoto.file[0].url)}`);
         if (fullPath === pathOf(thumbnailSource)) throw new Error('the viewer shows the thumbnail, not the full photo');
         await shot(page, 'listing-gallery-viewer');
-        await page.getByRole('button', { name: 'Next' }).click();
-        const viewer = page.locator('[data-testid="gallery-viewer"]');
+        await viewer.getByRole('button', { name: 'Next', exact: true }).click();
         try {
           await page.waitForFunction(([name]) => document.querySelector('[data-testid="gallery-full"]')?.alt === name, [PHOTOS[1]], { timeout: 15000 });
           await viewer.getByText(`2 / ${PHOTOS.length}`, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
@@ -211,7 +211,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (natural !== 1600) throw new Error(`the full ${PHOTOS[1]} is ${natural}px wide, expected 1600`);
         if (shown < 400) throw new Error(`the viewer shows ${PHOTOS[1]} ${Math.round(shown)}px wide, expected it large (at least 400)`);
         await shot(page, 'listing-gallery-viewer-large');
-        await page.getByRole('button', { name: 'Back to photos' }).click();
+        await viewer.getByRole('button', { name: 'Back to photos', exact: true }).click();
         await tiles.first().waitFor({ state: 'visible', timeout: 15000 });
         if (await tiles.count() !== PHOTOS.length) throw new Error(`رجوع للصور did not bring back the ${PHOTOS.length} photos`);
       },
@@ -326,7 +326,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (saved.property.floor !== 0 || saved.property.rooms !== 3) throw new Error('repairs missing on linked property');
         await until('the probe to lack only the edited video', () => readinessOf(listing.id), missing(['EDITED_VIDEO']));
         await openViviaTab(page, listing.id);
-        await visible(page, 'Missing edited video', 'the Vivia tab shows Missing edited video');
+        await visible(page, 'Edited video missing', 'the Vivia tab shows Edited video missing');
         await shot(page, 'listing-checklist-missing-video');
 
         await until('video fingerprint', () => mediaRow(video), (row) => !!row?.checksum);
@@ -350,7 +350,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // once they show, an absent chip is absent, not unrendered yet.
         await visible(page, probe.listing, 'the probe listing\'s name');
         await visible(page, 'Missing items', 'the Missing items card');
-        if (await page.getByText('Missing edited video', { exact: true }).count()) throw new Error('the page still shows Missing edited video on a ready listing');
+        if (await page.getByText('Edited video missing', { exact: true }).count()) throw new Error('the page still shows Edited video missing on a ready listing');
         await shot(page, 'listing-checklist-ready');
         await panel.getByTestId('repair-floor').fill('');
         await action('Clear value');
