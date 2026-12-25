@@ -52,6 +52,7 @@ const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
       assert.ok(!restricted.rows && !restricted.person);
       await open(page);
       await preview(page, 'excluded');
+      await page.getByTestId('permission-result').getByText('Missing proof of permission').waitFor();
       const record = page.getByTestId('permission-record');
       assert.ok(await record.isDisabled());
       const scope = page.getByTestId('permission-scope');
@@ -109,6 +110,8 @@ const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await shot(dad, 'permission-withdrawn-ar');
       await open(page);
       await preview(page, 'excluded');
+      await page.getByTestId('permission-result').getByText('Permission withdrawn').waitFor();
+      assert.equal(await page.getByTestId('permission-record').count(), 0);
       await shot(page, 'permission-withdrawn-en');
     },
   }, { name: 'cleanup-contact-permission', run: cleanup }];

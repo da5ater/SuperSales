@@ -83,6 +83,9 @@ describe('permission on the buyer record', () => {
   it('checks fresh evidence for the exact purpose and denies missing, restricted or withdrawn proof', async () => {
     const api = createApi();
     expect(await checkContactPermission(api, 'buyer', 'HOME_VALUE')).toBe(false);
+    await request(record);
+    expect(await checkContactPermission(api, 'buyer', 'HOME_VALUE')).toBe(false);
+    expect(await checkContactPermission(api, 'buyer', 'SIMILAR_LISTINGS')).toBe(true);
     expect(await request({ ...record, scope: 'HOME_VALUE' })).toMatchObject({ person: { reason: 'differentScope' } });
     expect(await checkContactPermission(api, 'buyer', 'HOME_VALUE')).toBe(true);
     expect(await checkContactPermission(api, 'buyer', 'SIMILAR_LISTINGS')).toBe(false);
