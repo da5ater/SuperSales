@@ -7,7 +7,7 @@ import { openTab } from './tabs.mjs';
 
 const fields = 'whatsappConsentScope whatsappConsentAt whatsappConsentHow whatsappWithdrawnAt inLeadsGroup onBroadcastList';
 
-const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
+export const permissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, route, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const run = Date.now();
