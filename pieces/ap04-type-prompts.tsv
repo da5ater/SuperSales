@@ -27,3 +27,4 @@
 2026-12-25T12:03:25Z	ap04-type-prompts	fix	end	direction	cloud	codex		English and Arabic direction, mobile, keyboard and persistence passed
 2026-12-25T12:03:27Z	ap04-type-prompts	catchup	start		cloud	codex		
 2026-12-25T12:14:52Z	ap04-type-prompts	verify	end	scoped3	cloud	codex		pass head=b918429dd160739f070b363796b6d159496b822c
+2026-12-25T12:14:55Z	ap04-type-prompts	catchup	end		cloud	codex		Disposable records, both display modes, simulated note, approval and cleanup passed
