@@ -12,3 +12,4 @@
 2026-12-25T14:33:40Z	batch-04	fix	end	evidence	cloud	codex		pass
 2026-12-25T14:33:43Z	batch-04	review	start	second	cloud	codex		Review merged workflows and localization
 2026-12-25T14:34:39Z	batch-04	review	end	second	cloud	codex		pass Combined workflow review
+2026-12-25T14:41:52Z	batch-04	incident	point		cloud	codex		Metadata lookup failed after migration in one workspace. Reconciled one field and verified both installations.
