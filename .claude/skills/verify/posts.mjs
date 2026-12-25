@@ -126,13 +126,12 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const dropFiles = async (page, paths) => {
     await openPostTab(page);
-    // The tab's upload box (a one-field fields widget) shows the field's placeholder; empty, as after every run,
-    // a click there opens the file picker itself. The box is the last of the placeholders on the page (the
-    // record's own fields card on the side comes first).
-    const value = page.getByText('Upload post files', { exact: true }).filter({ visible: true }).last();
-    await value.waitFor({ state: 'visible', timeout: 15000 });
-    const chooser = page.waitForEvent('filechooser', { timeout: 15000 });
-    await value.click();
+    const value = page.locator('[id^="fields-"][id$="-postUpload"]').filter({ visible: true })
+      .getByText('Upload post files', { exact: true });
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', { timeout: 15000 }),
+      value.click({ timeout: 15000 }),
+    ]);
     // Twenty sends each picked file in its own multipart request; pressing Escape before they are out drops them.
     let uploaded = 0;
     const allUploaded = new Promise((resolve) => {
@@ -147,7 +146,7 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     // The files go in as name and bytes, not paths: with a newer Chromium than the one Playwright pins (the cloud
     // sandbox's) a path with Arabic letters arrives as no file, and a picker given paths fires cancel, which
     // Twenty takes as the user closing it.
-    await (await chooser).setFiles(paths.map((path) => ({ name: basename(path), mimeType: lookupType(path), buffer: readFileSync(path) })));
+    await chooser.setFiles(paths.map((path) => ({ name: basename(path), mimeType: lookupType(path), buffer: readFileSync(path) })));
     await Promise.race([allUploaded, new Promise((_, reject) => setTimeout(() => reject(new Error(`${uploaded} of ${paths.length} picked files were uploaded within 60 s`)), 60_000))]);
     await page.keyboard.press('Escape');
   };
