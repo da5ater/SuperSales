@@ -22,3 +22,4 @@
 2026-12-25T11:57:26Z	ap04-type-prompts	verify	end	scoped2	cloud	codex		failed English direction rendered right to left
 2026-12-25T11:57:28Z	ap04-type-prompts	fix	start	direction	cloud	codex		Use rendered CSS direction and wrap narrow controls
 2026-12-25T11:57:30Z	ap04-type-prompts	review	start	audit3	cloud	codex		
+2026-12-25T11:57:32Z	ap04-type-prompts	verify	start	scoped3	cloud	codex		
