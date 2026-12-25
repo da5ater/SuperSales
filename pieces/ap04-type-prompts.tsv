@@ -8,3 +8,4 @@
 2026-12-25T11:35:27Z	ap04-type-prompts	incident	point		cloud	codex		Yarn launcher missing during server build
 2026-12-25T11:36:09Z	ap04-type-prompts	decision	point		cloud	codex		Where should repeated questions appear?|Private per-type prompts after explicit approval|0
 2026-12-25T11:45:40Z	ap04-type-prompts	fix	start	schema	cloud	codex		Register new fields and protect private answers
+2026-12-25T11:47:25Z	ap04-type-prompts	fix	end	schema	cloud	codex		42 manifest tests passed; new identifiers only
