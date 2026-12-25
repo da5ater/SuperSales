@@ -63,6 +63,17 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (await visible(page, english ? opposite : label).count()) throw new Error(`${kind} has a stale option label`);
           await shot(page, `${kind}-${locale}`);
         }
+        await visible(page, english ? 'Vivia' : 'فيفيا').click();
+        const photos = page.locator('[data-testid^="gallery-photo-"]');
+        await direction(photos.first(), locale);
+        await direction(photos.nth(1), locale);
+        const [first, second] = await Promise.all([photos.first().boundingBox(), photos.nth(1).boundingBox()]);
+        if (!(english ? first.x < second.x : first.x > second.x)) throw new Error(`Wrong gallery order for ${locale} at ${first.x} and ${second.x}`);
+        await photos.first().press('Enter');
+        await direction(page.getByRole('button', { name: english ? 'Next' : 'التالية', exact: true }), locale);
+        await page.getByRole('button', { name: english ? 'Back to photos' : 'رجوع للصور', exact: true }).click();
+        await direction(photos.first(), locale);
+        await shot(page, `gallery-${locale}`);
         await visible(page, english ? 'Today' : 'اليوم').click();
         await page.waitForURL(/\/page\//);
         await visible(page, english ? 'Decisions' : 'القرارات').click();

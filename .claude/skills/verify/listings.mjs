@@ -339,7 +339,9 @@ export const listingsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.keyboard.type(sighting.price);
           await page.keyboard.press('Enter');
           await sidePanelField(page, 'price').getByText(sighting.shown).first().waitFor();
-          await page.getByRole('button', { name: 'Close side panel' }).click();
+          const close = page.getByRole('button', { name: 'Close side panel' });
+          await close.click();
+          await close.waitFor({ state: 'hidden' });
           await untilSaved('sightings', byName(sighting.name), 'propertyId price { amountMicros }', { propertyId, price: { amountMicros: Number(sighting.price) * 1e6 } });
         }
         await page.goto(propertyUrl);

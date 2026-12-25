@@ -183,7 +183,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
           if (!(await image.getAttribute('src')).includes('/file/')) throw new Error(`gallery tile ${index + 1} is not a stored file`);
         }
         const [first, second] = [await tiles.nth(0).boundingBox(), await tiles.nth(1).boundingBox()];
-        if (!(first.x > second.x)) throw new Error(`the first tile is not right of the second (x ${first.x} vs ${second.x}); the gallery is not right to left`);
+        if (!(first.x < second.x)) throw new Error(`English gallery should start on the left (x ${first.x} vs ${second.x})`);
         await shot(page, 'listing-gallery-grid');
 
         const thumbnailSource = await tiles.nth(0).locator('img').getAttribute('src');
