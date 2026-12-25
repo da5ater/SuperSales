@@ -102,6 +102,30 @@ describe('handleUpload', () => {
       expect.stringContaining(`listingId: { eq: "${LISTING}" } postId: { is: NULL } stage: { eq: EDITED } visibility: { eq: INTERNAL }`));
   });
 
+  it('retries the staged photos in a new draft when the open Page draft closes during extension', async () => {
+    const { api, staged, writes } = fakeApi();
+    vi.mocked(api.readAll).mockResolvedValueOnce([{ id: 'closing', postType: 'PHOTO' }]);
+    vi.mocked(api.updateByValue).mockResolvedValueOnce(0);
+
+    await expect(handleUpload(api, LISTING)).rejects.toThrow();
+    expect(staged.postUpload).toBe(FILES);
+    expect(writes).toEqual([]);
+
+    const retry = await handleUpload(api, LISTING);
+    expect(retry.drafts).toEqual({ created: 1, extended: 0 });
+    const ids = [mediaId('f1'), mediaId('f2')].sort();
+    expect(writes).toEqual(ids.map((id) => ({ id, value: draftPostId(ids[0]) })));
+    expect(staged.postUpload).toEqual([]);
+  });
+
+  it('keeps staging when only some of the photos could be assigned', async () => {
+    const { api, staged } = fakeApi();
+    vi.mocked(api.updateByValue).mockResolvedValueOnce(1);
+
+    await expect(handleUpload(api, LISTING)).rejects.toThrow();
+    expect(staged.postUpload).toBe(FILES);
+  });
+
   it('keeps staging through a failed draft write so the next run can retry', async () => {
     const { api, staged, writes } = fakeApi();
     vi.mocked(api.createMany).mockRejectedValueOnce(new Error('interrupted'));

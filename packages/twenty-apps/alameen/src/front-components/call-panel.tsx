@@ -64,6 +64,7 @@ export const BuyerQuestion = ({ question: q }: { question: Question }) => (
         <div>{labels.poster} · <bdi>{source.poster || labels.unknown}</bdi></div>
         <div>{labels.recordedBy} · <bdi>{source.recordedBy || labels.unknown}</bdi> · {labels.recordedAt} <bdi>{when(source.recordedAt)}</bdi></div>
         {source.url ? <Link href={source.url}>{labels.link}</Link> : <div>{labels.link} · {labels.unknown}</div>}
+        {!source.posts.length && <div>{labels.original} · {labels.unknown} · {labels.postedAt} · {labels.unknown}</div>}
         {source.posts.map((post) => <div key={post.id}>
           <Link href={'/object/groupPost/' + post.id}>{labels.original}</Link> · {labels.postedAt} <bdi>{when(post.postedAt)}</bdi> ·{' '}
           {post.author ? <Link href={post.author}>{labels.profile}</Link> : <>{labels.profile} · {labels.unknown}</>}

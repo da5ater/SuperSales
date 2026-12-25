@@ -223,6 +223,8 @@ describe('customer tab', () => {
     expect(partial.html).toContain('/object/sighting/group');
     expect(JSON.stringify(partial)).not.toMatch(/المالك حسام|المصدر هاني|المسجّل محمد|example.com\/author|2026-02-04/);
     expect(data.reads.filter((r) => /^(listingQuestions|sightings|groupPosts) /.test(r)).join(' ')).not.toMatch(/owner|sourcedBy|poster|createdBy|recordedAt|authorLink/);
+    data.hidden.add(GROUP_POST.object);
+    expect((await view()).html).toContain('البوست الأصلي · مش معروف · اتنشر · مش معروف');
     data.hidden.add(SIGHTING.object);
     data.reads = [];
     data.hidden.add(STANDARD.company.object);

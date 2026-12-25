@@ -120,23 +120,22 @@ const buildDrafts = async (api: Api, listingId: string, outcomes: readonly FileO
     });
   }
   const created = await createOnce(api, 'Post', 'Posts', rows);
-  const targets = created === rows.length ? rows : await api.readWhereIn<{ id: string }>('posts', 'id', 'id', rows.map((row) => row.id), pageDraft);
-  const extended = [];
+  const conflict = 'المسودة أو الملفات اتغيرت أثناء الرفع. جرّب تاني.';
+  if (created !== rows.length) {
+    const targets = await api.readWhereIn<{ id: string }>('posts', 'id', 'id', rows.map((row) => row.id), pageDraft);
+    if (targets.length !== rows.length) throw new Error(conflict);
+  }
   for (const draft of plan.extend) {
-    if (await api.updateByValue('Post', 'Posts', [{ id: draft.postId, value: draft.postType }], (postType) => ({ postType }), pageDraft)) {
-      extended.push(draft);
-    }
+    const updated = await api.updateByValue('Post', 'Posts', [{ id: draft.postId, value: draft.postType }], (postType) => ({ postType }), pageDraft);
+    if (updated !== 1) throw new Error(conflict);
   }
   const assignments = [
-    ...plan.create.flatMap((draft) => {
-      const postId = draftPostId(draft.firstMediaId);
-      return targets.some((post) => post.id === postId) ? draft.mediaIds.map((id) => ({ id, value: postId })) : [];
-    }),
-    ...extended.flatMap((draft) => draft.mediaIds.map((mediaId) => ({ id: mediaId, value: draft.postId }))),
+    ...plan.create.flatMap((draft) => draft.mediaIds.map((id) => ({ id, value: draftPostId(draft.firstMediaId) }))),
+    ...plan.extend.flatMap((draft) => draft.mediaIds.map((id) => ({ id, value: draft.postId }))),
   ];
-  // Only media still in no post: a rerun or a hand edit in between keeps what is there.
-  await api.updateByValue('Media', 'Medias', assignments, (postId) => ({ postId }), eligible);
-  return { created, extended: extended.length };
+  const assigned = await api.updateByValue('Media', 'Medias', assignments, (postId) => ({ postId }), eligible);
+  if (assigned !== assignments.length) throw new Error(conflict);
+  return { created, extended: plan.extend.length };
 };
 
 // Stops between files once someone pressed أوقف, and then writes nothing more: rewriting the field would be a
