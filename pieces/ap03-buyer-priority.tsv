@@ -37,3 +37,4 @@
 2026-12-25T00:56:55Z	ap03-buyer-priority	verify	start	full	cloud	codex		
 2026-12-25T01:54:11Z	ap03-buyer-priority	verify	end	full	cloud	codex		pass full head=4576a98835aa1c87627f15427582c4b26da2f241
 2026-12-25T01:56:51Z	ap03-buyer-priority	ready	point		laptop	codex		pr=347 head=4576a98835aa1c87627f15427582c4b26da2f241
+2026-12-25T02:00:19Z	ap03-buyer-priority	merge	point		laptop	codex		pr=347 head=4576a98835aa1c87627f15427582c4b26da2f241
