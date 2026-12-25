@@ -16,3 +16,4 @@
 2026-12-25T13:15:24Z	ap04-office-source	catchup	start	officewalk	cloud	codex		Review workspace walkthrough
 2026-12-25T13:16:31Z	ap04-office-source	review	end	review2	cloud	codex		pass head=1428fa684395c23a3da6ba041ac8bedd726b36f6
 2026-12-25T14:11:06Z	ap04-office-source	catchup	end	officewalk	cloud	codex		Verified office and listing paths head=1428fa684395c23a3da6ba041ac8bedd726b36f6
+2026-12-25T14:11:09Z	ap04-office-source	ci	skip	draft354	cloud	codex		Draft jobs skipped head=1428fa684395c23a3da6ba041ac8bedd726b36f6
