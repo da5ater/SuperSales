@@ -74,6 +74,8 @@ type Role = {
   permissionFlagUniversalIdentifiers?: string[];
 };
 type Tab = {
+  universalIdentifier: string;
+  layoutMode: string;
   title: string;
   widgets?: {
     universalIdentifier: string;
@@ -220,16 +222,17 @@ describe('alameen manifest', () => {
     const tabs = manifest.pageLayouts?.find((layout) => layout.objectUniversalIdentifier === LISTING.object)?.tabs;
     expect(tabs?.map((tab) => tab.title)).toEqual(['الرئيسية', 'البوست', 'فيفيا', 'الترشيحات', 'المشاركات', 'كل التفاصيل']);
     const details = tabs?.find((tab) => tab.title === 'كل التفاصيل');
+    expect(details?.universalIdentifier).toBe(uid('pageLayout.listing.tab.details'));
+    expect(details?.layoutMode).toBe('VERTICAL_LIST');
     expect(details?.widgets?.map((widget) => [widget.type, widget.gridPosition?.row])).toEqual([
       ['TIMELINE', 0],
       ['TASKS', 1],
       ['NOTES', 2],
       ['FILES', 3],
     ]);
-    expect(details?.widgets?.[0].universalIdentifier).toBe(uid('pageLayout.listing.widget.timeline'));
-    for (const name of ['tasks', 'notes', 'files']) {
+    for (const name of ['timeline', 'tasks', 'notes', 'files']) {
       const widget = details?.widgets?.find((item) => item.type === name.toUpperCase());
-      expect(widget?.universalIdentifier).toBe(uid(`pageLayout.listing.widget.details.${name}`));
+      expect(widget?.universalIdentifier).toBe(uid(`pageLayout.listing.widget.detailsList.${name}`));
       expect(widget?.universalIdentifier).not.toBe(uid(`pageLayout.listing.widget.${name}`));
     }
   });
