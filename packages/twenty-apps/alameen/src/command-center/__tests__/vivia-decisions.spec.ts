@@ -7,7 +7,7 @@ import { VIVIA_DECISIONS } from 'src/command-center/vivia/decisions';
 import { buildQueue } from 'src/decisions/queue';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
-const listing = (over: object) => ({ id: 'l1', name: 'شقة (عينة)', askingPrice: { amountMicros: 3_000_000 * 1_000_000, currencyCode: 'EGP' }, listedAt: null, viviaProgress: 14 / 16, viviaMissing: ['PRICE', 'ROOMS'], ...over });
+const listing = (over: object) => ({ id: 'l1', name: 'شقة (عينة)', property: { propertyType: 'APARTMENT' }, askingPrice: { amountMicros: 3_000_000 * 1_000_000, currencyCode: 'EGP' }, listedAt: null, viviaProgress: 14 / 16, viviaMissing: ['PRICE', 'ROOMS'], ...over });
 const apiOf = (rows: unknown[]) => ({ readAll: vi.fn(async () => rows) }) as unknown as Api;
 
 describe('listing.notReady', () => {
@@ -41,8 +41,17 @@ describe('two real modules in one queue', () => {
   });
 });
 
+it('suspends an old floor question on farmland and surfaces it again on an apartment', async () => {
+  const property = { propertyType: 'AGRICULTURAL_LAND' };
+  const row = { id: 'q', question: 'الدور كام؟', listing: { id: 'l', name: 'عرض', status: 'AVAILABLE', property } };
+  const spec = VIVIA_DECISIONS['listing.question'];
+  expect(await spec.read(apiOf([row]), NOW)).toEqual([]);
+  property.propertyType = 'APARTMENT';
+  expect(await spec.read(apiOf([row]), NOW)).toMatchObject([{ recordId: 'q' }]);
+});
+
 it('keeps two question records on one listing separate when one is answered', async () => {
-  const topic = { id: 'q1', question: 'الدور؟', listing: { id: 'l1', name: 'شقة', status: 'AVAILABLE' }, updatedAt: NOW.toISOString() };
+  const topic = { id: 'q1', question: 'الدور؟', listing: { id: 'l1', name: 'شقة', property: { propertyType: 'APARTMENT' }, status: 'AVAILABLE' }, updatedAt: NOW.toISOString() };
   const other = { ...topic, id: 'q2', question: 'عدد الأوض؟' };
   const spec = VIVIA_DECISIONS['listing.question'];
   expect((await spec.read(apiOf([topic, other]), NOW)).map((item) => item.recordId)).toEqual(['q1', 'q2']);
@@ -51,7 +60,7 @@ it('keeps two question records on one listing separate when one is answered', as
 
 it('keeps promises separate from answers and never projects private words or an inaccessible visit', async () => {
   const spec = VIVIA_DECISIONS['listing.question'];
-  const row = { id: 'q1', question: 'private words', listing: { id: 'l1', name: 'شقة', status: 'AVAILABLE' }, updatedAt: NOW.toISOString() };
+  const row = { id: 'q1', question: 'private words', listing: { id: 'l1', name: 'شقة', property: { propertyType: 'APARTMENT' }, status: 'AVAILABLE' }, updatedAt: NOW.toISOString() };
   const resolved = { resolvedAt: NOW.toISOString() };
   const review = (waiters: object[]) => JSON.stringify({ waiters });
   const data = [

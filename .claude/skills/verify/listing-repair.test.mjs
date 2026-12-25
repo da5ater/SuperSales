@@ -60,7 +60,7 @@ const queue = (detail) => ({
 });
 const checked = (floor = null, rooms = null) => ({
   ok: true, saved: floor !== null, checked: true,
-  checklist: { property: { id: 'flat', floor, rooms }, editable: ['floor', 'rooms'] },
+  checklist: { property: { id: 'flat', propertyType: 'APARTMENT', floor, rooms }, editable: ['floor', 'rooms'] },
 });
 
 async function openReview(t, replies, expand = true) {
@@ -83,6 +83,7 @@ async function openReview(t, replies, expand = true) {
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
+      if (path === '/type-questions') return { propertyId: 'flat', questions: [] };
       if (path === '/health') return { modules: [] };
       calls.push([path, body]);
       const reply = replies.shift();

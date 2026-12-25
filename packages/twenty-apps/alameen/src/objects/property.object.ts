@@ -24,6 +24,22 @@ export const LICENCE_STATUSES = [
 ] as const;
 export { FINISHINGS } from 'src/fields/finishings';
 
+const detail = (
+  name: 'frontage' | 'permittedUse' | 'irrigation' | 'roadAccess',
+  label: string,
+  icon: string,
+  description: string,
+): ObjectField => ({
+  universalIdentifier: F[name],
+  name,
+  type: FieldType.TEXT,
+  label,
+  description,
+  icon,
+  isNullable: true,
+  defaultValue: null,
+});
+
 const flag = (
   universalIdentifier: string,
   name: string,
@@ -166,6 +182,10 @@ export default defineObject({
       ]),
     },
     integer(F.floor, 'floor', 'الدور (٠ = أرضي)', 'IconStairs', 'رقم الدور (٠ = أرضي). مثال: ٣'),
+    detail('frontage', 'واجهة المحل', 'IconRuler', 'عرض الواجهة على الشارع. مثال: ٦ متر'),
+    detail('permittedUse', 'النشاط المسموح', 'IconBuildingStore', 'النشاط المسموح بيه للمحل. مثال: بقالة'),
+    detail('irrigation', 'الري', 'IconDroplet', 'طريقة ري الأرض الزراعية. مثال: ري بالتنقيط'),
+    detail('roadAccess', 'الوصول للأرض', 'IconRoad', 'الطريق اللي بيوصل للأرض الزراعية. مثال: طريق ممهد'),
     // The selling point is "not the top floor": store the fact, say the negation in copy.
     flag(F.isTopFloor, 'isTopFloor', 'الدور الأخير', 'IconStairsUp', 'الشقة في الدور الأخير ولا لأ. مثال: متعلّم لو آخر دور'),
     {

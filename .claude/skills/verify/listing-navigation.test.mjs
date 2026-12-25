@@ -81,12 +81,13 @@ async function setup(t, path) {
     listenToObject: () => () => {}, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
     callRoute: async (route, body) => {
+      if (route === '/type-questions') return { propertyId: 'flat', questions: [] };
       if (route === '/health') return { modules: [] };
       requests.push([route, body.action]);
       if (route === '/decisions') return { total: 1, items: [{ key: 'one', recordId: 'one', module: 'vivia',
         type: 'listing.notReady', line: 'flat', money: {}, open: { subject: 'listing', id: 'one' } }] };
       if (body.action === 'save') floor = body.value;
-      return { ok: true, saved: body.action === 'save', checklist: { property: { id: 'flat', floor, rooms: null }, editable: ['floor', 'rooms'] } };
+      return { ok: true, saved: body.action === 'save', checklist: { property: { id: 'flat', propertyType: 'APARTMENT', floor, rooms: null }, editable: ['floor', 'rooms'] } };
     },
   });
   window.eval(script);

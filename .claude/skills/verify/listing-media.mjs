@@ -319,7 +319,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
 
         for (const [field, input, expected] of [['floor', '٠', '14/16'], ['rooms', '٣', '15/16']]) {
           await panel.getByTestId(`repair-${field}`).fill(input);
-          await panel.getByRole('button', { name: 'حفظ', exact: true }).click();
+          await action('Save');
           await panel.getByText(expected).waitFor({ state: 'visible' });
         }
         const saved = await graphql(OURS, `{ property(filter: { id: { eq: "${property.id}" } }) { floor rooms } }`);
@@ -353,11 +353,11 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (await page.getByText('ناقص فيديو متعدل', { exact: true }).count()) throw new Error('the page still shows ناقص فيديو متعدل on a ready listing');
         await shot(page, 'listing-checklist-ready');
         await panel.getByTestId('repair-floor').fill('');
-        await action('مسح القيمة');
+        await action('Clear value');
         await panel.getByText('15/16', { exact: true }).waitFor();
         await until('floor gap returns', () => readinessOf(listing.id), missing(['FLOOR']));
         await panel.getByTestId('repair-floor').fill('٠');
-        await action('حفظ');
+        await action('Save');
         await panel.getByText('16/16', { exact: true }).waitFor();
 
         await graphql(OURS, `mutation { updateMedia(id: "${video}", data: { visibility: INTERNAL }) { id } }`);

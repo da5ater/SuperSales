@@ -1,15 +1,27 @@
-import { ListingQuestions } from 'src/front-components/listing-questions';
 import { useEffect, useRef, useState } from 'react';
 import { AppPath, navigate } from 'twenty-sdk/front-component';
 
+import { PROPERTY_TYPES } from 'src/fields/property-types';
+import { knownType, missingTypeFacts, typeFacts } from 'src/fields/type-facts';
+import { ListingQuestions } from 'src/front-components/listing-questions';
+import { TypeQuestions } from 'src/front-components/type-questions';
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { type Checklist, type Fact, type GapOption, parseFact, progressText, type RepairResult } from 'src/vivia/checklist';
 import { READINESS_ITEMS, type ReadinessItem } from 'src/vivia/readiness';
 
-const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
-const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
-const labels = { floor: 'الدور', rooms: 'عدد الأوض' };
+const row = { display: 'flex', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
+const button = { maxWidth: '100%', whiteSpace: 'normal' as const, overflowWrap: 'anywhere' as const, cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
+const labels = {
+  propertyType: ['نوع العقار', 'Property type'], floor: ['الدور', 'Floor'], rooms: ['عدد الأوض', 'Rooms'],
+  frontage: ['عرض الواجهة', 'Frontage'], permittedUse: ['النشاط المسموح', 'Permitted use'],
+  irrigation: ['طريقة الري', 'Irrigation'], roadAccess: ['الوصول للطريق', 'Road access'],
+};
+const typeNames = {
+  APARTMENT: 'Apartment', HOUSE: 'House', BUILDING_LAND: 'Building land', AGRICULTURAL_LAND: 'Farmland',
+  SHOP: 'Shop', BUILDING: 'Building', FACTORY: 'Factory',
+};
+const inlineGaps = new Set(['PROPERTY_TYPE', 'FLOOR', 'ROOMS', 'FRONTAGE', 'PERMITTED_USE', 'IRRIGATION', 'ROAD_ACCESS']);
 const errors = {
   access: 'معندكش صلاحية للمراجعة دي.',
   changed: 'البيانات اتغيرت. راجع العرض تاني قبل الحفظ.',
@@ -33,6 +45,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   onWarning?: (message: string) => void;
 }) => {
   const [data, setData] = useState<Checklist | null>(null);
+  const [progressive, setProgressive] = useState(false);
+  const english = data?.english === true;
   const [draft, renderDraft] = useState<Draft | null>(null);
   const currentDraft = useRef<Draft | null>(null);
   const [resetKey, setResetKey] = useState(0);
@@ -65,7 +79,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
     const value = edit && parseFact(edit.field, edit.text);
     if (edit && value === undefined) {
       setFailed(true);
-      setMessage(edit.field === 'floor' ? 'اكتب رقم دور صحيح من ٠ وطالع.' : 'اكتب عدد أوض صحيح من ١ وطالع.');
+      setMessage(edit.field === 'floor' ? 'اكتب رقم دور صحيح من ٠ وطالع.' : edit.field === 'rooms' ? 'اكتب عدد أوض صحيح من ١ وطالع.' :
+        english ? 'Enter up to 250 characters.' : 'اكتب لحد ٢٥٠ حرف.');
       return;
     }
     const permission = action === 'enableReplies' || action === 'revokeReplies';
@@ -81,7 +96,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         ...(field && { field, propertyId: data?.propertyId, prior: typeof choice === 'object' ? choice.version ?? gap?.version : gap?.version,
           value: typeof choice === 'object' ? choice.id : choice }),
         ...(permission && { prior: data?.limitedReplies, propertyId: data?.propertyId }),
-        ...(edit && { propertyId: data?.property?.id, field: edit.field, prior: data?.property?.[edit.field], value }),
+        ...(edit && { propertyId: data?.property?.id, propertyType: data?.property?.propertyType, field: edit.field, prior: data?.property?.[edit.field], value }),
       });
       if (!result.ok) {
         setFailed(true);
@@ -114,7 +129,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           setMessage('✓ القيمة موجودة على العقار.');
           refresh?.();
         } else {
-          const changed = current[draft.field] !== original[draft.field];
+          const changed = current.propertyType !== original.propertyType || current[draft.field] !== original[draft.field];
           setRecovery(changed ? 'conflict' : null);
           setFailed(true);
           setMessage(changed ? 'القيمة اتغيّرت. الغِ التعديل عشان تشوف القيمة الجديدة.' : 'التعديل لسه مش ظاهر. تقدر تحفظ تاني.');
@@ -171,6 +186,10 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   }, [listingId]);
 
   const property = data?.property;
+  const applicable = typeFacts(property?.propertyType);
+  const identified = knownType(property?.propertyType);
+  const unanswered = property ? missingTypeFacts(property.propertyType, property) : [];
+  const fields: Fact[] = ['propertyType', ...(progressive ? unanswered.slice(0, 1) : applicable)];
   const checkedAt = data?.viviaCheckedAt ? new Date(data.viviaCheckedAt) : null;
   const expired = data?.lastConfirmedAt && Date.now() - Date.parse(data.lastConfirmedAt) >= 30 * 86400000;
   const stale = data && ((expired && !data.viviaMissing?.includes('CONFIRMED')) || (data.viviaProgress != null && !checkedAt));
@@ -192,10 +211,10 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   };
 
   return (
-    <div dir="rtl" data-testid={`listing-repair-${listingId}`} style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
+    <div dir="rtl" data-testid={`listing-repair-${listingId}`} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
       <div style={row}>
         <strong>تقدم فيفيا</strong>
-        {data && <bdi dir="ltr">{progressText(data.viviaProgress, missing, data.viviaReady)}</bdi>}
+        {data && <bdi dir="ltr">{progressText(data.viviaProgress, missing, data.viviaReady, property?.propertyType)}</bdi>}
         {checkedAt && <span>آخر مراجعة · {checkedAt.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</span>}
         {stale && <strong>⚠ النتيجة قديمة، راجع تاني</strong>}
         <button type="button" style={button} disabled={busy || (editingValue && recovery !== 'verify')} onClick={() => void request(data && !recovery ? 'check' : 'read')}>راجع تاني</button>
@@ -211,12 +230,25 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           ) : (
             <button type="button" style={button} disabled={busy || editingValue || !property} onClick={() => void request('enableReplies')}>كمّل بردود محدودة</button>
           )}
-          <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>عاين الرد من غير إرسال: المساحة كام والدور كام؟</button>
+          <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>عاين الرد من غير إرسال: {applicable.includes('floor') ? 'المساحة كام والدور كام؟' : 'المساحة كام؟'}</button>
         </div>
       )}
-      {property && data && (['floor', 'rooms'] as const).map((field) => {
+      {property && (
+        <div style={{ ...row, direction: english ? 'ltr' : 'rtl' }}>
+          <strong>{english ? 'Property details' : 'تفاصيل العقار'}</strong>
+          <button type="button" style={button} data-testid="repair-progressive" aria-pressed={progressive}
+            disabled={busy || editingValue} onClick={() => setProgressive(!progressive)}>
+            {progressive ? (english ? 'Show all details' : 'كل التفاصيل') : (english ? 'One missing detail at a time' : 'الناقص سؤال بسؤال')}
+          </button>
+          <span role="status">{!identified ? (english ? 'Choose a property type' : 'اختار نوع العقار') : unanswered.length ? (english ? `${unanswered.length} missing` : `ناقص ${unanswered.length}`)
+            : (english ? 'Type details complete' : 'تفاصيل النوع كاملة')}</span>
+        </div>
+      )}
+      {property && data && fields.map((field) => {
+        const numeric = field === 'floor' || field === 'rooms';
         const editing = draft?.field === field;
         const text = editing ? draft.text : String(property[field] ?? '');
+        const disabled = editingAmount || !data.editable.includes(field) || (!!draft && !editing);
         const save = () => {
           const latest = currentDraft.current;
           if (latest?.field === field && !busy) void request('save', latest);
@@ -226,33 +258,43 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           if (!busy && !recovery && next !== undefined) setDraft({ field, text: next });
         };
         return (
-          <div key={field} style={row}>
+          <div key={field} style={{ ...row, direction: english ? 'ltr' : 'rtl' }}>
             <label style={row} data-testid={editing && (text !== String(property[field] ?? '') || recovery || busy) ? 'repair-draft' : undefined}>
-              {property[field] == null ? '○ ناقص ' : '✓ '}{labels[field]}
-              <input
-                dir="ltr" inputMode="numeric" data-testid={`repair-${field}`} value={text}
+              {property[field] == null ? (english ? '○ Missing ' : '○ ناقص ') : '✓ '}{labels[field][english ? 1 : 0]}
+              {field === 'propertyType' ? (
+                <select data-testid="repair-propertyType" value={text} disabled={disabled || busy || !!recovery}
+                  style={{ direction: 'inherit', color: '#1f2937', background: '#fff', padding: 5, font: 'inherit', maxWidth: '100%', minWidth: 0 }}
+                  onChange={change} onKeyDown={(event) => { if (event.key === 'Escape' && !busy) cancel('button'); }}>
+                  {!identified && <option value="" disabled>{english ? 'Choose a property type' : 'اختار نوع العقار'}</option>}
+                  {PROPERTY_TYPES.map(([key, label]) => <option key={key} value={key}>{english ? typeNames[key] : label}</option>)}
+                </select>
+              ) : <input
+                dir={numeric ? 'ltr' : 'auto'} inputMode={numeric ? 'numeric' : 'text'} data-testid={`repair-${field}`} value={text}
                 data-escape-value={String(property[field] ?? '')} data-reset-key={String(resetKey)}
-                style={{ background: '#fff', color: '#1f2937', width: 75, border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
-                readOnly={busy || !!recovery} disabled={editingAmount || !data.editable.includes(field) || (!!draft && !editing)}
+                style={{ direction: numeric ? 'ltr' : 'inherit', unicodeBidi: 'plaintext', minWidth: 0, background: '#fff', color: '#1f2937', width: numeric ? 75 : 180, maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #94a3b8', borderRadius: 4, padding: 5, font: 'inherit' }}
+                readOnly={busy || !!recovery} disabled={disabled}
                 onClick={change}
                 onInput={change} onChange={change}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape' && !busy) cancel('escape');
                   if (event.key === 'Enter') save();
                 }}
-              />
+              />}
             </label>
-            {!data.editable.includes(field) && <span>معندكش صلاحية تعديل الخانة دي.</span>}
-            {field === 'floor' && <span>٠ = أرضي</span>}
+            {!data.editable.includes(field) && <span>{english ? 'Read only' : 'معندكش صلاحية تعديل الخانة دي.'}</span>}
+            {field === 'floor' && <span>{english ? '0 = ground floor' : '٠ = أرضي'}</span>}
             {editing && <>
-              <button type="button" style={button} disabled={busy || !!recovery} onClick={save}>{text.trim() ? 'حفظ' : 'مسح القيمة'}</button>
-              <button type="button" style={button} disabled={busy} onClick={() => cancel('button')}>إلغاء</button>
+              {field === 'propertyType' && <span>{english ? 'Changing the linked property keeps its answers.' : 'تغيير نوع العقار المرتبط بيحافظ على الإجابات.'}</span>}
+              <button type="button" data-testid="repair-save" style={button} disabled={busy || !!recovery} onClick={save}>
+                {english ? (text.trim() ? 'Save' : 'Clear value') : (text.trim() ? 'حفظ' : 'مسح القيمة')}
+              </button>
+              <button type="button" data-testid="repair-cancel" style={button} disabled={busy} onClick={() => cancel('button')}>{english ? 'Cancel' : 'إلغاء'}</button>
             </>}
           </div>
         );
       })}
       {data && READINESS_ITEMS.map(([gapKey, label]) => {
-        if (!missing.includes(gapKey) || gapKey === 'FLOOR' || gapKey === 'ROOMS') return null;
+        if (!missing.includes(gapKey) || inlineGaps.has(gapKey)) return null;
         const active = gap?.field === gapKey;
         const media = isMedia(gapKey);
         const needsProperty = !property && ['AREA', 'SIZE', 'FINISHING', 'PAPERS'].includes(gapKey);
@@ -316,7 +358,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           </div>
         );
       })}
-      {data?.canManageReplies && <ListingQuestions key={listingId + data.limitedReplies + data.viviaCheckedAt} listingId={listingId} revision={data.limitedReplies} disabled={busy || editingValue} onSaving={onSaving} />}
+      {identified && property?.propertyType && <TypeQuestions key={listingId + property.id + property.propertyType} propertyId={property.id} listingId={listingId} propertyType={property.propertyType} english={english} />}
+      {data?.canManageReplies && <ListingQuestions propertyType={property?.propertyType} key={listingId + property?.id + property?.propertyType + data.limitedReplies + data.viviaCheckedAt} listingId={listingId} revision={data.limitedReplies} disabled={busy || editingValue} onSaving={onSaving} />}
     </div>
   );
 };

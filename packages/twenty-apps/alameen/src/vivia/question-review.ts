@@ -5,13 +5,13 @@ import { type createApi } from 'src/jobs/api';
 import { STANDARD } from 'src/make-it-ours/state';
 import { type ViewerAccess } from 'src/roles/viewer';
 import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/vivia/question-visibility';
-import { type Board, type Command, type Approval, approvalWindow, approved, answers, prompts, type Topic, topicOf } from 'src/vivia/answer';
+import { appliesToProperty, type Board, type Command, type Approval, approvalWindow, approved, answers, prompts, type Topic, topicOf } from 'src/vivia/answer';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'gql' | 'updateByValue' | 'createMany'>;
 type Buyer = { id: string; listingId: string; propertyId: string; buyerId: string; name: string; status: string };
-type Listing = { buyers: Buyer[]; id: string; propertyId: string; limitedReplies: string; ownerId?: string; sourcedById?: string;
+type Listing = { property?: { propertyType: string } | null; buyers: Buyer[]; id: string; propertyId: string; limitedReplies: string; ownerId?: string; sourcedById?: string;
   status: string; lastConfirmedAt: string; installmentYears: number | null };
 type Question = { id: string; listingId: string; question: string; answer: string; askedById?: string;
   updatedAt: string; reviewState: string; answerApproval: string };
@@ -27,7 +27,7 @@ const changed = { error: 'البيانات اتغيرت. حدّث الأسئلة
 const invalid = { error: 'راجع السؤال والمصدر وحاول تاني.' } as const;
 
 const fact = (topic: Topic, facts: NonNullable<Awaited<ReturnType<typeof limitedReplyFacts>>>) => {
-  if (topic === 'floor') return facts.floor == null ? null : facts.floor === 0 ? 'الشقة أرضي.' : `الدور ${facts.floor}.`;
+  if (topic === 'floor') return facts.floor == null ? null : facts.floor === 0 ? (facts.propertyType === 'SHOP' ? 'المحل أرضي.' : 'الشقة أرضي.') : `الدور ${facts.floor}.`;
   if (topic === 'rooms') return facts.rooms == null ? null : `عدد الأوض ${facts.rooms}.`;
   if (topic === 'size') return facts.sizeM2 == null ? null : `المساحة ${facts.sizeM2} متر مربع.`;
   const matches = facts.questions.filter((q) => q.question === prompts[topic]);
@@ -42,7 +42,10 @@ const board = (listing: Listing, rows: Question[], actor: string, now: Date, rep
   reply, pendingId, propertyId: listing.propertyId,
   to: listing.ownerId ? 'المالك' : listing.sourcedById ? 'مصدر العرض' : 'مسؤول المكتب',
   person: listing.ownerId || listing.sourcedById || null,
-  rows: rows.map((q) => {
+  rows: rows.filter((q) => {
+    const topic = topicOf(q.question);
+    return !topic || appliesToProperty(topic, listing.property?.propertyType);
+  }).map((q) => {
     const review = state(q);
     const waiters = review.waiters.filter((w) => visibleWaiter(listing, w));
     const publicAnswer = approved(q, listing, listing.propertyId, now);
@@ -70,7 +73,7 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
   if (!viewer.canRead(STANDARD.person.object)) return invalid;
   const links = ['owner', 'sourcedBy'] as const;
   const fields = links.filter((key) => viewer.canReadField(LISTING.object, LISTING.field[key])).map((key) => key + 'Id');
-  const [listing] = await api.readAll<Listing>('listings', 'id propertyId limitedReplies status lastConfirmedAt installmentYears ' + fields.join(' '), `{ id: { eq: "${id}" } }`);
+  const [listing] = await api.readAll<Listing>('listings', 'id propertyId property { propertyType } limitedReplies status lastConfirmedAt installmentYears ' + fields.join(' '), `{ id: { eq: "${id}" } }`);
   if (!listing || listing.id !== id) return changed;
   const read = async () => (await api.readAll<Question>('listingQuestions', 'id listingId question answer askedById updatedAt answerApproval reviewState',
     `{ listingId: { eq: "${id}" } }`)).filter((q) => q.listingId === id);
@@ -94,6 +97,7 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
   const row = matches[0];
   const topic = asked ?? (row && topicOf(row.question));
   if (!asking && !row) return invalid;
+  if (topic && (asking || cmd.op === 'accept' || cmd.op === 'approve') && !appliesToProperty(topic, listing.property?.propertyType)) return invalid;
   const review: Review = row ? state(row) : { revision: '', waiters: [] };
   const data: Record<string, unknown> = {};
   let reply = '';
@@ -125,7 +129,7 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
       Object.assign(waiter, { token: randomUUID(), resolvedAt: now.toISOString(), resolution: cmd.resolution.trim(), evidence: cmd.evidence.trim() });
     } else {
       const facts = await limitedReplyFacts(api, id, inbound?.policy ?? { viewer, revision: cmd.revision ?? null }, clock);
-      if (!facts) return unavailable;
+      if (!facts || (topic && !appliesToProperty(topic, facts.propertyType))) return unavailable;
       const known = topic ? fact(topic, facts) : null;
       if (known && asking) return board(listing, rows, actor, now, known);
       if (asking && words) {

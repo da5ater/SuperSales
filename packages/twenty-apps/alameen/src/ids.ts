@@ -64,6 +64,10 @@ export const PROPERTY = objectIds('property', [
   'rooms',
   'receptionLayout',
   'floor',
+  'frontage',
+  'permittedUse',
+  'irrigation',
+  'roadAccess',
   'isTopFloor',
   'landShareM2',
   'views',
@@ -465,6 +469,8 @@ export const POST_STAT = objectIds('postStat', [
   'dms',
 ]);
 
+export const TYPE_QUESTION = objectIds('typeQuestion', [...DEFAULT, 'questionScope', 'reviewState']);
+
 export const LISTING_QUESTION = objectIds('listingQuestion', [
   ...DEFAULT,
   'listing',
@@ -836,6 +842,7 @@ export const APP_OBJECTS = {
   facebookConsent: FACEBOOK_CONSENT,
   postStat: POST_STAT,
   listingQuestion: LISTING_QUESTION,
+  typeQuestion: TYPE_QUESTION,
   mediaSend: MEDIA_SEND,
   proposal: PROPOSAL,
   variable: VARIABLE,

@@ -15,6 +15,7 @@ import { logProposal, proposalId, proposalName, type Outcome } from 'src/jobs/pr
 import { STANDARD } from 'src/make-it-ours/state';
 import { safeUrl } from 'src/pricing/display';
 import { mayRead, readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
+import { appliesToProperty, topicOf } from 'src/vivia/answer';
 import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/vivia/question-visibility';
 
 type Person = {
@@ -48,7 +49,7 @@ type Contact = { name: Person['name'] | null } | null;
 const fullName = (contact?: Contact) => [contact?.name?.firstName, contact?.name?.lastName].join(' ').trim() || null;
 type Question = {
   id: string; askedById: string | null; question: string | null; answer: string | null; askedAt: string; reviewState?: string | null;
-  listing: { id: string; name?: string | null } | null;
+  listing: { id: string; name?: string | null; property?: { propertyType: string | null } | null } | null;
 };
 type QuestionListing = {
   id: string; propertyId?: string | null; property?: { name: string | null } | null;
@@ -82,6 +83,11 @@ const buyerQuestions = async (api: ReturnType<typeof createApi>, viewer: ViewerA
     const propertyId = property ? details?.propertyId ?? null : null;
     const linkedVisits = visits.filter((visit) => propertyId && visit.propertyId === propertyId &&
       visit.buyerId === buyerId && visit.listingId === listing.id);
+    const applicable = (text: string) => {
+      const topic = topicOf(text);
+      return !topic || appliesToProperty(topic, listing.property?.propertyType);
+    };
+    if (row.question && !applicable(row.question)) continue;
     const words = new Set<string>();
     let hasWaiter = false;
     if (allowReview && row.reviewState) {
@@ -93,7 +99,7 @@ const buyerQuestions = async (api: ReturnType<typeof createApi>, viewer: ViewerA
         hasWaiter = true;
         if (waiter.resolvedAt || !Array.isArray(waiter.words)) continue;
         if (waiter.viewingId && !linkedVisits.some((visit) => visit.id === waiter.viewingId && completedVisit(visit, { id: listing.id, propertyId }))) continue;
-        for (const word of waiter.words) if (typeof word === 'string' && word.trim()) words.add(word);
+        for (const word of waiter.words) if (typeof word === 'string' && word.trim() && applicable(word)) words.add(word);
       }
     }
     // A shared topic's creation date and wording can belong to a different buyer.
@@ -158,6 +164,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     (field) => viewer.canReadField(LISTING_QUESTION.object, field));
   const showViewings = viewer.canRead(VIEWING.object) && [VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status].every(
     (field) => viewer.canReadField(VIEWING.object, field));
+  const showType = viewer.canReadField(LISTING.object, LISTING.field.property) && viewer.canReadField(PROPERTY.object, PROPERTY.field.propertyType);
   const allowReview = showQuestions && canReviewQuestions(viewer);
   const allowVisits = allowReview && showViewings && canReadQuestionBuyers(viewer);
   const showCalls = [PERSON_B6C.bookedAt, PERSON.lostReason].every((field) => viewer.canReadField(STANDARD.person.object, field));
@@ -174,7 +181,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     api.readAll<Proposal & { listingId: string | null; name: string | null }>('proposals', 'id listingId name proposedAt outcome note listing { id name } createdBy { name }', byBuyer),
     api.readAll<Call>('calls', `name calledAt channel outcome ${viewer.canReadField(CALL.object, uid('call.callbackDueAt')) ? 'callbackDueAt' : ''} ${viewer.canReadField(CALL.object, uid('call.manualTakeover')) ? 'manualTakeover' : ''}`, `{ personId: { eq: "${id}" } }`),
     showQuestions ? api.readAll<Question>('listingQuestions',
-      `id question answer askedAt askedById ${allowReview ? 'reviewState' : ''} listing { id ${viewer.canReadField(LISTING.object, LISTING.field.name) ? 'name' : ''} }`,
+      `id question answer askedAt askedById ${allowReview ? 'reviewState' : ''} listing { id ${viewer.canReadField(LISTING.object, LISTING.field.name) ? 'name' : ''} ${showType ? 'property { propertyType }' : ''} }`,
       allowReview ? `{ or: [{ askedById: { eq: "${id}" } }, { reviewState: { like: "%${id}%" } }] }` : `{ askedById: { eq: "${id}" } }`) : [],
     showViewings ? api.readAll<Visit>('viewings', `id buyerId status startsAt ${allowVisits ? 'listingId propertyId' : ''}`,
       `{ buyerId: { eq: "${id}" } status: { in: [BOOKED, CONFIRMED${allowVisits ? ', DONE' : ''}] } }`) : [],

@@ -3,19 +3,19 @@ import { AppPath, navigate } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
-import { answers, type Board, type Command, prompts, topics } from 'src/vivia/answer';
+import { answers, appliesToProperty, type Board, type Command, prompts, topics } from 'src/vivia/answer';
 
 const button = { cursor: 'pointer', padding: '5px 10px', color: '#164e63', background: '#ecfeff', border: '1px solid #67c6d2', borderRadius: 6, font: 'inherit' };
 const row = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 } as const;
 const open = (objectNameSingular: string, objectRecordId: string) =>
   navigate(AppPath.RecordShowPage, { objectNameSingular, objectRecordId });
 
-export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
-  listingId: string; revision: string | null; disabled: boolean; onSaving?: (saving: boolean) => void;
+export const ListingQuestions = ({ listingId, propertyType, revision, disabled, onSaving }: {
+  listingId: string; propertyType?: string | null; revision: string | null; disabled: boolean; onSaving?: (saving: boolean) => void;
 }) => {
   const [board, setBoard] = useState<Board>();
   const [conversation, choose] = useState('أ');
-  const [words, setWords] = useState(prompts.floor);
+  const [words, setWords] = useState(appliesToProperty('floor', propertyType) ? prompts.floor : prompts.size);
   const [selected, select] = useState<Board['buyers'][number]>();
   const [note, setNote] = useState({ key: '', resolution: '', evidence: '' });
   const [review, setReview] = useState('');
@@ -65,7 +65,7 @@ export const ListingQuestions = ({ listingId, revision, disabled, onSaving }: {
           onClick={() => { choose(label); setBoard({ ...board, reply: '', pendingId: '' }); }}>{label === conversation ? '✓ ' : ''}محادثة {label}</button>)}
       </div>
       <div style={row}>
-        {topics.map((topic) => <button key={topic} type="button" style={button} disabled={locked} onClick={() => setWords(prompts[topic])}>{prompts[topic]}</button>)}
+        {topics.filter((topic) => appliesToProperty(topic, propertyType)).map((topic) => <button key={topic} type="button" style={button} disabled={locked} onClick={() => setWords(prompts[topic])}>{prompts[topic]}</button>)}
       </div>
       <div style={row}>
         <label>سؤال العميل <input style={{ maxWidth: '100%', boxSizing: 'border-box' }} value={words} readOnly={locked}

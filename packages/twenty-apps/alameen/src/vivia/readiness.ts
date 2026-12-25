@@ -1,3 +1,4 @@
+import { knownType, missingTypeFacts, needsFinishing, typeFacts } from 'src/fields/type-facts';
 import { staleBefore } from 'src/jobs/freshness';
 import { isViviaMedia, type MediaRow } from 'src/vivia/media';
 
@@ -22,6 +23,11 @@ export const READINESS_ITEMS = [
   ['SHOT_BUILDING', 'ناقص صورة العمارة'],
   ['EDITED_VIDEO', 'ناقص فيديو متعدل'],
   ['CONFIRMED', 'متأكدناش منه في آخر ٣٠ يوم'],
+  ['FRONTAGE', 'ناقص عرض واجهة المحل'],
+  ['PERMITTED_USE', 'ناقص النشاط المسموح'],
+  ['IRRIGATION', 'ناقص طريقة الري'],
+  ['ROAD_ACCESS', 'ناقص وصف الطريق للأرض'],
+  ['PROPERTY_TYPE', 'ناقص نوع العقار'],
 ] as const;
 
 export type ReadinessItem = (typeof READINESS_ITEMS)[number][0];
@@ -34,12 +40,40 @@ export type ReadinessListing = {
   lastConfirmedAt: string;
 };
 export type ReadinessProperty = {
+  propertyType?: string | null;
+  frontage?: string | null;
+  permittedUse?: string | null;
+  irrigation?: string | null;
+  roadAccess?: string | null;
   area: object | null;
   sizeM2: number | null;
   rooms: number | null;
   floor: number | null;
   finishing: string | null;
   licenceStatus: string | null;
+};
+
+export const readinessItems = (type?: string | null, linked = type !== undefined) => {
+  const needsType = linked && !knownType(type);
+  const facts = typeFacts(type);
+  return READINESS_ITEMS.map(([item]) => item).filter((item) => {
+    switch (item) {
+      case 'PROPERTY': return !needsType;
+      case 'PROPERTY_TYPE': return needsType;
+      case 'FLOOR': return facts.includes('floor');
+      case 'ROOMS':
+      case 'SHOT_LIVING_ROOM':
+      case 'SHOT_KITCHEN':
+      case 'SHOT_BATH': return facts.includes('rooms');
+      case 'FRONTAGE': return facts.includes('frontage');
+      case 'PERMITTED_USE': return facts.includes('permittedUse');
+      case 'IRRIGATION': return facts.includes('irrigation');
+      case 'ROAD_ACCESS': return facts.includes('roadAccess');
+      case 'FINISHING': return needsFinishing(type);
+      case 'SHOT_BUILDING': return knownType(type) && type !== 'AGRICULTURAL_LAND' && type !== 'BUILDING_LAND';
+      default: return true;
+    }
+  });
 };
 
 const REQUIRED_SHOTS = ['LIVING_ROOM', 'KITCHEN', 'BATH', 'VIEW', 'BUILDING'] as const;
@@ -59,14 +93,20 @@ export const readiness = (
   const photos = usable.filter((m) => m.kind === 'PHOTO');
   const price = listing.askingPrice?.amountMicros;
 
+  const applicable = readinessItems(property?.propertyType, property !== null);
+  const unresolved = missingTypeFacts(property?.propertyType, property ?? {});
   const has: Record<ReadinessItem, boolean> = {
     PROPERTY: property !== null,
+    PROPERTY_TYPE: knownType(property?.propertyType),
     AREA: property?.area != null,
     PRICE: price !== null && price !== undefined && Number(price) > 0,
     SIZE: property?.sizeM2 != null,
-    ROOMS: property?.rooms != null,
-    // 0 is the ground floor.
-    FLOOR: property?.floor != null,
+    ROOMS: !unresolved.includes('rooms'),
+    FLOOR: !unresolved.includes('floor'),
+    FRONTAGE: !unresolved.includes('frontage'),
+    PERMITTED_USE: !unresolved.includes('permittedUse'),
+    IRRIGATION: !unresolved.includes('irrigation'),
+    ROAD_ACCESS: !unresolved.includes('roadAccess'),
     FINISHING: property?.finishing != null,
     PAPERS: property?.licenceStatus != null,
     FIVE_PHOTOS: photos.length >= MIN_PHOTOS,
@@ -78,7 +118,7 @@ export const readiness = (
     // The freshness job's line: at 30 days a listing needs confirming.
     CONFIRMED: new Date(listing.lastConfirmedAt) > staleBefore(now),
   };
-  const missing = READINESS_ITEMS.map(([item]) => item).filter((item) => !has[item]);
+  const missing = applicable.filter((item) => !has[item]);
 
-  return { ready: missing.length === 0, missing, progress: (READINESS_ITEMS.length - missing.length) / READINESS_ITEMS.length };
+  return { ready: missing.length === 0, missing, progress: (applicable.length - missing.length) / applicable.length };
 };

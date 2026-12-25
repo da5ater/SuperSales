@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { type MediaRow } from 'src/vivia/media';
-import { readiness, READINESS_ITEMS, type ReadinessListing, type ReadinessProperty } from 'src/vivia/readiness';
+import { readiness, type ReadinessListing, type ReadinessProperty } from 'src/vivia/readiness';
 
 const NOW = new Date('2026-12-09T09:00:00Z');
 const DAY = 86_400_000;
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
 
 const listing: ReadinessListing = { id: 'L', askingPrice: { amountMicros: 1_800_000_000_000 }, lastConfirmedAt: daysAgo(3) };
-const property: ReadinessProperty = { area: { id: 'A' }, sizeM2: 120, rooms: 3, floor: 2, finishing: 'LUX', licenceStatus: 'LICENSED' };
+const property: ReadinessProperty = { propertyType: 'APARTMENT', area: { id: 'A' }, sizeM2: 120, rooms: 3, floor: 2, finishing: 'LUX', licenceStatus: 'LICENSED' };
 
 let next = 0;
 const media = (overrides: Partial<MediaRow>): MediaRow => ({
@@ -49,8 +49,33 @@ describe('readiness', () => {
     expect(missing(listing, { ...property, floor: 0 })).toEqual([]);
   });
 
-  it('misses the property and everything on it when the listing has none', () => {
-    expect(missing(listing, null)).toEqual(['PROPERTY', 'AREA', 'SIZE', 'ROOMS', 'FLOOR', 'FINISHING', 'PAPERS']);
+  it('requires shop details without residential rooms or interior photos', () => {
+    const shop = { ...property, propertyType: 'SHOP', floor: 0, rooms: null, frontage: '  ', permittedUse: null };
+    const photos = complete.map((m) => ['LIVING_ROOM', 'KITCHEN', 'BATH'].includes(m.shot ?? '') ? { ...m, shot: 'STREET' } : m);
+    expect(readiness(listing, shop, photos, NOW)).toEqual({
+      ready: false, missing: ['FRONTAGE', 'PERMITTED_USE'], progress: 12 / 14,
+    });
+    expect(missing(listing, { ...shop, frontage: '٦ متر', permittedUse: 'بقالة' }, photos)).toEqual([]);
+  });
+
+  it('requires irrigation and road access on farmland, without a floor, finishing or a building', () => {
+    const plot = { ...property, propertyType: 'AGRICULTURAL_LAND', floor: null, rooms: null, finishing: null };
+    const photos = complete.map((m) => m.kind === 'PHOTO' ? { ...m, shot: 'VIEW' } : m);
+    expect(readiness(listing, plot, photos, NOW)).toEqual({
+      ready: false, missing: ['IRRIGATION', 'ROAD_ACCESS'], progress: 9 / 11,
+    });
+    expect(missing(listing, { ...plot, irrigation: 'تنقيط', roadAccess: 'طريق ممهد' }, photos)).toEqual([]);
+    expect(missing(listing, { ...plot, propertyType: 'APARTMENT' })).toEqual(['ROOMS', 'FLOOR', 'FINISHING']);
+  });
+
+  it.each([undefined, null, '', 'UNKNOWN', 'constructor'])('waits for a type without asking apartment questions for %s', (propertyType) => {
+    const untyped = { ...property, propertyType, rooms: null, floor: null, finishing: null };
+    const outside = complete.map((m) => m.kind === 'PHOTO' ? { ...m, shot: 'VIEW' } : m);
+    expect(readiness(listing, untyped, outside, NOW)).toEqual({ ready: false, missing: ['PROPERTY_TYPE'], progress: 8 / 9 });
+  });
+
+  it('asks only for common details when the listing has no property', () => {
+    expect(missing(listing, null)).toEqual(['PROPERTY', 'AREA', 'SIZE', 'PAPERS']);
   });
 
   it('misses the price when it is empty or zero', () => {
@@ -90,7 +115,10 @@ describe('readiness', () => {
   });
 
   it('lists what is missing in checklist order', () => {
-    const order = READINESS_ITEMS.map(([item]) => item);
+    const order = [
+      'PROPERTY', 'AREA', 'PRICE', 'SIZE', 'PAPERS',
+      'FIVE_PHOTOS', 'SHOT_VIEW', 'EDITED_VIDEO', 'CONFIRMED',
+    ];
     const all = readiness({ ...listing, askingPrice: null, lastConfirmedAt: daysAgo(40) }, null, [], NOW).missing;
     expect(all).toEqual(order);
   });
@@ -99,8 +127,8 @@ describe('readiness', () => {
     const all = readiness({ ...listing, askingPrice: null, lastConfirmedAt: daysAgo(40) }, null, [], NOW);
     expect(all.progress).toBe(0);
 
-    const half = readiness({ ...listing, askingPrice: null }, null, complete, NOW);
-    expect(half.missing).toEqual(['PROPERTY', 'AREA', 'PRICE', 'SIZE', 'ROOMS', 'FLOOR', 'FINISHING', 'PAPERS']);
+    const half = readiness({ ...listing, askingPrice: null }, property, [], NOW);
+    expect(half.missing).toEqual(['PRICE', 'FIVE_PHOTOS', 'SHOT_LIVING_ROOM', 'SHOT_KITCHEN', 'SHOT_BATH', 'SHOT_VIEW', 'SHOT_BUILDING', 'EDITED_VIDEO']);
     expect(half.progress).toBe(0.5);
 
     expect(readiness(listing, property, complete, NOW).progress).toBe(1);
