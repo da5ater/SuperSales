@@ -11,3 +11,4 @@
 2026-12-25T11:43:23Z	ap04-contact-permission	build	end	app	cloud	codex		metadata identities reviewed
 2026-12-25T11:43:25Z	ap04-contact-permission	verify	start	installed1	cloud	codex		scoped upgrade
 2026-12-25T11:45:24Z	ap04-contact-permission	review	start	installed-head	cloud	codex		6d93f93a81
+2026-12-25T11:45:27Z	ap04-contact-permission	review	end	installed-head	cloud	codex		independent pass, home value caller belongs to 275
