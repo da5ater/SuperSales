@@ -42,7 +42,10 @@ const board = (listing: Listing, rows: Question[], actor: string, now: Date, rep
   reply, pendingId, propertyId: listing.propertyId,
   to: listing.ownerId ? 'المالك' : listing.sourcedById ? 'مصدر العرض' : 'مسؤول المكتب',
   person: listing.ownerId || listing.sourcedById || null,
-  rows: rows.map((q) => {
+  rows: rows.filter((q) => {
+    const topic = topicOf(q.question);
+    return !topic || appliesToProperty(topic, listing.property?.propertyType);
+  }).map((q) => {
     const review = state(q);
     const waiters = review.waiters.filter((w) => visibleWaiter(listing, w));
     const publicAnswer = approved(q, listing, listing.propertyId, now);

@@ -1,6 +1,6 @@
 // The facts of a flat a realtor texts to the line (B18 slice 2, #90), read by phrase rules over Egyptian Arabic.
 // Pure. Each fact is set only when the text says it; a message that says nothing new gives {}.
-import { needsFinishing, typeFacts } from 'src/fields/type-facts';
+import { knownType, needsFinishing, typeFacts } from 'src/fields/type-facts';
 import { areasIn, budget, normalize, propertyTypes, size } from 'src/groups/rules';
 import { type PropertyType } from 'src/groups/sort';
 import { asciiDigits, phoneKey } from 'src/jobs/phone';
@@ -155,7 +155,7 @@ export const missingFacts = (facts: DraftFacts): Fact[] => {
     'papers',
     'ownerPhone',
   ];
-  return needed.filter((fact) => facts[fact] === undefined);
+  return needed.filter((fact) => fact === 'propertyType' ? !knownType(facts.propertyType) : facts[fact] === undefined);
 };
 
 // A lone value answering the question the line just asked ("كام أوضة؟" → "٣", "الدور الكام؟" → "الرابع"): it fills

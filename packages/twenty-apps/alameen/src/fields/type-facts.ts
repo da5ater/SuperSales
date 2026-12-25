@@ -14,8 +14,11 @@ const facts = {
 
 export type TypeFact = (typeof facts)[PropertyType][number];
 
+export const knownType = (type?: string | null): type is PropertyType =>
+  typeof type === 'string' && Object.prototype.hasOwnProperty.call(facts, type);
+
 export const typeFacts = (type?: string | null): readonly TypeFact[] =>
-  type && Object.prototype.hasOwnProperty.call(facts, type) ? facts[type as PropertyType] : facts.APARTMENT;
+  knownType(type) ? facts[type] : [];
 
 export const missingTypeFacts = (type: string | null | undefined, values: Partial<Record<TypeFact, unknown>>) =>
   typeFacts(type).filter((field) => {
@@ -24,4 +27,4 @@ export const missingTypeFacts = (type: string | null | undefined, values: Partia
   });
 
 export const needsFinishing = (type?: string | null) =>
-  !type || !['BUILDING_LAND', 'AGRICULTURAL_LAND', 'FACTORY'].includes(type);
+  knownType(type) && ['APARTMENT', 'HOUSE', 'SHOP', 'BUILDING'].includes(type);

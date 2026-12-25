@@ -8,8 +8,8 @@ describe('listing checklist display', () => {
     expect(progressText(null, ['FLOOR'], false)).toBe('لسه متراجعش');
     expect(progressText(1, [], false)).toBe('محتاج مراجعة');
     expect(progressText(0.75, ['FLOOR'], false)).toBe('محتاج مراجعة');
-    expect(progressText(13 / 16, ['FLOOR', 'ROOMS', 'EDITED_VIDEO'], false)).toBe('13/16');
-    expect(progressText(1, [], true)).toBe('16/16');
+    expect(progressText(13 / 16, ['FLOOR', 'ROOMS', 'EDITED_VIDEO'], false, 'APARTMENT')).toBe('13/16');
+    expect(progressText(1, [], true, 'APARTMENT')).toBe('16/16');
     expect(progressText(9 / 11, ['IRRIGATION', 'ROAD_ACCESS'], false, 'AGRICULTURAL_LAND')).toBe('9/11');
     expect(progressText(9 / 11, ['FLOOR', 'ROOMS'], false, 'AGRICULTURAL_LAND')).toBe('محتاج مراجعة');
   });

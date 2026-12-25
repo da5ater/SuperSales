@@ -129,7 +129,7 @@ const input = {
     }),
     id: LISTING_ID,
   },
-  property: sentinelRow('property', PROPERTY_SAYABILITY),
+  property: sentinelRow('property', PROPERTY_SAYABILITY, { propertyType: 'APARTMENT' }),
   media,
   posts: [
     { ...sentinelRow('post', POST_SAYABILITY, { status: 'PUBLISHED' }), id: 'post-1' },
@@ -180,12 +180,13 @@ describe('buildViviaContext', () => {
   it('holds every sayable field of every object', () => {
     const expected = [
       ...sayable('listing', LISTING_SAYABILITY),
-      ...sayable('property', PROPERTY_SAYABILITY),
+      ...sayable('property', PROPERTY_SAYABILITY, ['propertyType']),
       ...sayable('media', MEDIA_SAYABILITY, Object.keys(GATES)),
       ...sayable('post', POST_SAYABILITY),
       ...sayable('question', LISTING_QUESTION_SAYABILITY),
     ].sort();
 
+    expect(buildViviaContext(input, NOW).property?.propertyType).toBe('APARTMENT');
     expect(found(/«SAY:[^»]*»/g)).toEqual(expected);
     expect(json).not.toContain('question-answered');
     expect(json).toContain('post-1');

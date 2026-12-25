@@ -57,7 +57,7 @@ describe('runReadiness', () => {
   it('writes 450 listings in updates of at most 200 ids, then nothing on a rerun', async () => {
     const tables = {
       listings: listings(450),
-      properties: [{ id: 'P', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
+      properties: [{ id: 'P', propertyType: 'APARTMENT', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
       medias: [],
     };
     const { api, writes } = fakeApi(tables);
@@ -81,7 +81,7 @@ describe('runReadiness', () => {
   it('fills viviaProgress on a listing whose ready and missing already agree, once', async () => {
     const tables = {
       listings: listings(1),
-      properties: [{ id: 'P', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
+      properties: [{ id: 'P', propertyType: 'APARTMENT', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
       medias: [],
     };
     const { api } = fakeApi(tables);
@@ -102,7 +102,7 @@ describe('runReadiness', () => {
     });
     const tables = {
       listings: listings(3),
-      properties: [{ id: 'P', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
+      properties: [{ id: 'P', propertyType: 'APARTMENT', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
       medias: [photo('k0', 'L0', 'KITCHEN'), photo('k2', 'L2', 'KITCHEN'), photo('b2', 'L2', 'BATH')],
     };
     const { api } = fakeApi(tables);
@@ -119,7 +119,7 @@ describe('runReadiness', () => {
     });
     const tables = {
       listings: listings(2),
-      properties: [{ id: 'P', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
+      properties: [{ id: 'P', propertyType: 'APARTMENT', area: { id: 'A' }, sizeM2: 100, rooms: 2, floor: 1, finishing: 'LUX', licenceStatus: 'LICENSED' }],
       medias: [photo('k', 'KITCHEN')],
     };
     const { api } = fakeApi(tables);

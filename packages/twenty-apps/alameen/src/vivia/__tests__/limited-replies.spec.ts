@@ -8,7 +8,7 @@ const now = new Date('2026-12-23T00:00:00Z');
 const policy: InboundPolicy = { direction: 'inbound', audience: 'direct', channelAllowed: true, consent: true, optedOut: false, humanTakeover: false, paused: false };
 
 function fixture() {
-  const property = { deletedAt: null, id: 'flat', floor: 0, rooms: 3, sizeM2: 90, area: { name: 'وسط البلد' }, titleHolder: 'private' };
+  const property = { propertyType: 'APARTMENT', deletedAt: null, id: 'flat', floor: 0, rooms: 3, sizeM2: 90, area: { name: 'وسط البلد' }, titleHolder: 'private' };
   const listing = {
     id: 'one', propertyId: property.id, property, limitedReplies: 'on:one:flat:11111111-1111-4111-8111-111111111111',
     lastConfirmedAt: now.toISOString(), status: 'AVAILABLE', bottomPrice: 123, owner: 'private',
@@ -50,7 +50,7 @@ describe('limited inbound facts', () => {
   it('projects only live public facts and drops each missing value independently', async () => {
     const { facts, property, listing, media } = fixture();
     const expected = {
-      available: true, questions: [], area: 'وسط البلد', floor: 0, rooms: 3, sizeM2: 90, finishing: null, licenceStatus: null,
+      available: true, propertyType: 'APARTMENT', questions: [], area: 'وسط البلد', floor: 0, rooms: 3, sizeM2: 90, finishing: null, licenceStatus: null,
       askingPrice: { amountMicros: 5000000, currencyCode: 'EGP' }, videoIds: ['edited'],
     };
     expect(await facts()).toEqual(expected);

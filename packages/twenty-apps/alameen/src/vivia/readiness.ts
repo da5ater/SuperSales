@@ -1,4 +1,4 @@
-import { missingTypeFacts, needsFinishing, typeFacts } from 'src/fields/type-facts';
+import { knownType, missingTypeFacts, needsFinishing, typeFacts } from 'src/fields/type-facts';
 import { staleBefore } from 'src/jobs/freshness';
 import { isViviaMedia, type MediaRow } from 'src/vivia/media';
 
@@ -27,6 +27,7 @@ export const READINESS_ITEMS = [
   ['PERMITTED_USE', 'ناقص النشاط المسموح'],
   ['IRRIGATION', 'ناقص طريقة الري'],
   ['ROAD_ACCESS', 'ناقص وصف الطريق للأرض'],
+  ['PROPERTY_TYPE', 'ناقص نوع العقار'],
 ] as const;
 
 export type ReadinessItem = (typeof READINESS_ITEMS)[number][0];
@@ -52,10 +53,13 @@ export type ReadinessProperty = {
   licenceStatus: string | null;
 };
 
-export const readinessItems = (type?: string | null) => {
+export const readinessItems = (type?: string | null, linked = type !== undefined) => {
+  const needsType = linked && !knownType(type);
   const facts = typeFacts(type);
   return READINESS_ITEMS.map(([item]) => item).filter((item) => {
     switch (item) {
+      case 'PROPERTY': return !needsType;
+      case 'PROPERTY_TYPE': return needsType;
       case 'FLOOR': return facts.includes('floor');
       case 'ROOMS':
       case 'SHOT_LIVING_ROOM':
@@ -66,7 +70,7 @@ export const readinessItems = (type?: string | null) => {
       case 'IRRIGATION': return facts.includes('irrigation');
       case 'ROAD_ACCESS': return facts.includes('roadAccess');
       case 'FINISHING': return needsFinishing(type);
-      case 'SHOT_BUILDING': return type !== 'AGRICULTURAL_LAND' && type !== 'BUILDING_LAND';
+      case 'SHOT_BUILDING': return knownType(type) && type !== 'AGRICULTURAL_LAND' && type !== 'BUILDING_LAND';
       default: return true;
     }
   });
@@ -89,10 +93,11 @@ export const readiness = (
   const photos = usable.filter((m) => m.kind === 'PHOTO');
   const price = listing.askingPrice?.amountMicros;
 
-  const applicable = readinessItems(property?.propertyType);
+  const applicable = readinessItems(property?.propertyType, property !== null);
   const unresolved = missingTypeFacts(property?.propertyType, property ?? {});
   const has: Record<ReadinessItem, boolean> = {
     PROPERTY: property !== null,
+    PROPERTY_TYPE: knownType(property?.propertyType),
     AREA: property?.area != null,
     PRICE: price !== null && price !== undefined && Number(price) > 0,
     SIZE: property?.sizeM2 != null,
