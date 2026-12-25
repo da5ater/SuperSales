@@ -25,3 +25,4 @@
 2026-12-25T12:08:40Z	ap04-personal-language	verify	start	third	cloud	codex		chart languages and signed-in switch
 2026-12-25T12:10:10Z	ap04-personal-language	review	end	third	cloud	codex		pass cbfdeae4
 2026-12-25T12:18:32Z	ap04-personal-language	verify	end	third	cloud	codex		failed before language switch, Today listing on second tab
+2026-12-25T12:18:36Z	ap04-personal-language	fix	start	tabs	cloud	codex		open assistant activity before checking new listing
