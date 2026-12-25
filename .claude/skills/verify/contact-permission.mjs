@@ -125,6 +125,10 @@ export const group = {
   order: 212,
   steps: permissionSteps,
   scope: [
+    { glob: '.claude/skills/verify/tabs.mjs', why: 'opens the customer tab' },
+    { glob: src + '/front-components/{app-route,serialized-value}.ts', why: 'permission requests and select events' },
+    { glob: src + '/jobs/{monthly-target,funnel-rates}.ts', why: 'Cairo dates' },
+    { glob: src + '/pulse/new-listings.ts', why: 'signed-in member identity' },
     { glob: src + '/front-components/contact-permission.tsx', why: 'buyer permission controls' },
     { glob: src + '/logic-functions/contact-permission.logic-function.ts', why: 'permission reads and changes' },
     { glob: src + '/jobs/contact-permission.ts', why: 'server permission check' },
