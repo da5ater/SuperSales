@@ -36,6 +36,14 @@ describe('parseOwnerCalled', () => {
     expect(input).toMatchObject({ sizeM2: 120, floor: 3, askingPrice: 1_500_000 });
   });
 
+  it('ignores hidden floor values on land and keeps an optional floor on houses and shops', () => {
+    for (const floor of ['4', '0', 'invalid']) {
+      expect(parsed({ ...valid, propertyType: 'AGRICULTURAL_LAND', floor }).floor).toBeNull();
+    }
+    expect(parsed({ ...valid, propertyType: 'HOUSE', floor: '4' }).floor).toBe(4);
+    expect(parsed({ ...valid, propertyType: 'SHOP', floor: '٠' }).floor).toBe(0);
+  });
+
   it('keeps floor 0 (ground) and refuses a negative floor, a zero size and a zero price', () => {
     expect(parsed({ ...valid, floor: '0' }).floor).toBe(0);
     expect(parseOwnerCalled({ ...valid, floor: '-1' }).ok).toBe(false);

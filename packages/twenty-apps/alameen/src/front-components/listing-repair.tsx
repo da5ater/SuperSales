@@ -286,7 +286,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
             {editing && <>
               {field === 'propertyType' && <span>{english ? 'Changing the linked property keeps its answers.' : 'تغيير نوع العقار المرتبط بيحافظ على الإجابات.'}</span>}
               <button type="button" data-testid="repair-save" style={button} disabled={busy || !!recovery} onClick={save}>
-                {english && !numeric ? (text.trim() ? 'Save' : 'Clear value') : (text.trim() ? 'حفظ' : 'مسح القيمة')}
+                {english ? (text.trim() ? 'Save' : 'Clear value') : (text.trim() ? 'حفظ' : 'مسح القيمة')}
               </button>
               <button type="button" data-testid="repair-cancel" style={button} disabled={busy} onClick={() => cancel('button')}>{english ? 'Cancel' : 'إلغاء'}</button>
             </>}

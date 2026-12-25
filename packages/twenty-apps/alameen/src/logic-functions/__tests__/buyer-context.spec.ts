@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import panel, { beginPanelRequest, ContextView } from 'src/front-components/buyer-context.front-component';
-import { LISTING_QUESTION, PERSON_B60, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
+import { LISTING_QUESTION, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
 
@@ -168,6 +168,28 @@ describe('customer tab', () => {
     data.reads = [];
     expect((await view()).openQuestions).toEqual([]);
     expect(data.reads.join(' ')).not.toContain('reviewState');
+  });
+
+  it('shows only applicable open questions and restores the original words when the type switches back', async () => {
+    const listing = { id: 'offer', propertyId: 'home', property: { propertyType: 'APARTMENT' } };
+    const waiters = [{ person: buyer, viewingId: 'visit', words: ['عدد الأوض كام؟', 'المساحة كام؟'] }];
+    data.rows.viewings = [{ id: 'visit', buyerId: buyer, propertyId: 'home', listingId: 'offer', status: 'DONE' }];
+    data.rows.listingQuestions = [
+      { id: 'direct', listing, askedById: buyer, question: 'الدور كام؟' },
+      { id: 'visit', listing, question: 'تفاصيل', reviewState: JSON.stringify({ waiters }) },
+    ];
+    const words = async () => (await view()).openQuestions.map((q) => q.question);
+    const original = ['الدور كام؟', 'عدد الأوض كام؟ · المساحة كام؟'];
+    expect(await words()).toEqual(original);
+    expect(data.reads.find((r) => r.startsWith('listingQuestions'))).toContain('property { propertyType }');
+    listing.property.propertyType = 'AGRICULTURAL_LAND';
+    expect(await words()).toEqual(['المساحة كام؟']);
+    listing.property.propertyType = 'APARTMENT';
+    expect(await words()).toEqual(original);
+    data.hidden.add(PROPERTY.field.propertyType);
+    data.reads = [];
+    await view();
+    expect(data.reads.find((r) => r.startsWith('listingQuestions'))).not.toContain('propertyType');
   });
 
   it('keeps older, undated and completed visits off the upcoming calendar', async () => {

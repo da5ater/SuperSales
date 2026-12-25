@@ -6,6 +6,7 @@ import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { PROPERTY_TYPES } from 'src/fields/property-types';
 import { OWNER_CALLED_FRONT_COMPONENT } from 'src/ids';
+import { offersFloor } from 'src/quick-add/owner-called';
 
 // مالك كلمنا: one form from the command menu (Ctrl K) that makes the owner, the property and the listing.
 
@@ -111,7 +112,7 @@ const OwnerCalled = () => {
       {text('street', 'الشارع')}
       <div style={styles.row}>
         {text('sizeM2', 'المساحة (م²)', { inputMode: 'numeric' })}
-        {text('floor', 'الدور', { inputMode: 'numeric' })}
+        {offersFloor(form.propertyType) && text('floor', 'الدور', { inputMode: 'numeric' })}
       </div>
       <div style={styles.row}>
         {select('dealType', 'البيع ولا الإيجار', [['SALE', 'بيع'], ['RENT', 'إيجار']])}
