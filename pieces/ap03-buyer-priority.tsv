@@ -28,3 +28,4 @@
 2026-12-24T23:57:47Z	ap03-buyer-priority	verify	end	baseline	cloud	codex		pass head=655acb43c07917849f0d1984db2f04c2e4cc5b46
 2026-12-24T23:57:50Z	ap03-buyer-priority	verify	start	gate	cloud	codex		
 2026-12-25T00:03:44Z	ap03-buyer-priority	verify	end	gate	cloud	codex		pass head=1965c101e80cddd38577a90c3f475902149de6ca
+2026-12-25T00:03:47Z	ap03-buyer-priority	review	start	installed	cloud	codex		
