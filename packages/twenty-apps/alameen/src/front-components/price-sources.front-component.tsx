@@ -10,7 +10,7 @@ import { callRoute } from 'src/front-components/app-route';
 import { PRICE_SOURCES_FRONT_COMPONENT } from 'src/ids';
 import { type Comparisons, type Group } from 'src/pricing/comparisons';
 import { calculation, exact, mapTarget, safeUrl, unitLabel } from 'src/pricing/display';
-import { type Sources } from 'src/pricing/read';
+import { type Contact, type Original, type Sources } from 'src/pricing/read';
 
 const finishes: Record<string, string> = Object.fromEntries(FINISHINGS.map(([key, label]) => [key, label]));
 const source: Record<string, string> = {
@@ -41,6 +41,22 @@ const External = ({ link }: { link: string | null | undefined }) => {
   return url ? <a href={url} target="_blank" rel="noopener noreferrer">افتح البوست ↗</a> : <span>مفيش رابط متاح</span>;
 };
 
+const PersonLink = ({ person }: { person?: Contact | null }) => {
+  if (person === undefined) return <>{restricted}</>;
+  if (!person) return <>مش معروف</>;
+  const name = [person.name?.firstName, person.name?.lastName].join(' ').trim();
+  return <RecordLink kind="person" id={person.id} name={name || 'مش معروف'} />;
+};
+
+const recorder = (actor: Sources['listing']['createdBy']) =>
+  actor === undefined ? restricted : actor?.name?.trim() || 'مش معروف';
+
+const OriginalAuthor = ({ post }: { post: Original }) => {
+  const url = safeUrl(post.authorLink?.primaryLinkUrl);
+  if (post.authorLink === undefined) return <>{restricted}</>;
+  return url ? <a href={url} target="_blank" rel="noopener noreferrer">صفحة الناشر ↗</a> : <>مش معروف</>;
+};
+
 const PriceHistory = ({ data }: { data: Sources }) => {
   const { quotes, originals, deals, promotions, home, listing } = data;
   const sale = listing.dealType === 'SALE';
@@ -56,7 +72,7 @@ const PriceHistory = ({ data }: { data: Sources }) => {
           <div key={quote.id} style={section}>
             <div style={row}>
               <strong>{source[quote.source] || 'مصدر مش معروف'}</strong>
-              <span>{date(quote.seenAt)}</span>
+              <span>تاريخ الرصد · {date(quote.seenAt)}</span>
               <RecordLink kind="sighting" {...quote} />
             </div>
             <div style={row}>
@@ -65,14 +81,19 @@ const PriceHistory = ({ data }: { data: Sources }) => {
               {math.result}
             </div>
             {(quote.source === 'FACEBOOK_GROUP' || quote.postUrl?.primaryLinkUrl) && (
-              <External link={quote.postUrl?.primaryLinkUrl} />
+              <div data-testid={`sighting-attribution-${quote.id}`} style={{ overflowWrap: 'anywhere' }}>
+                <div>صاحب المنشور حسب الرصد · <PersonLink person={quote.poster} /></div>
+                <div>سجّل الرصد · <bdi>{recorder(quote.createdBy)}</bdi> · تاريخ التسجيل · {quote.recordedAt === undefined ? restricted : date(quote.recordedAt)}</div>
+                <External link={quote.postUrl?.primaryLinkUrl} />
+              </div>
             )}
             {quote.source === 'FACEBOOK_GROUP' && (
               <div>{!posts ? `البوست الأصلي ${restricted}` : !posts.length ? 'مفيش بوست أصلي مربوط بالسعر' : 'السعر المستخرج من بوست الجروب'}</div>
             )}
             {posts?.map((post) => (
               <div key={post.id}>
-                البوست الأصلي · {date(post.postedAt)} · <RecordLink kind="groupPost" {...post} />
+                البوست الأصلي · اتنشر {date(post.postedAt)} · <RecordLink kind="groupPost" {...post} />
+                <div>ناشر البوست الأصلي · <OriginalAuthor post={post} /></div>
                 <div><bdi>{post.text || 'النص مش متاح'}</bdi></div>
               </div>
             ))}
@@ -243,6 +264,11 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
       }}
     >
       <div>العرض (إعلاننا) · <strong><bdi>{listing.name || 'من غير اسم'}</bdi></strong> · {listing.dealType === 'SALE' ? 'بيع' : 'إيجار شهري'}</div>
+      <div data-testid="listing-attribution" style={{ overflowWrap: 'anywhere' }}>
+        <div>مين جاب العرض للمكتب؟ <PersonLink person={listing.sourcedBy} /></div>
+        <div>مالك العقار · <PersonLink person={listing.owner} /></div>
+        <div>سجّل العرض · <bdi>{recorder(listing.createdBy)}</bdi></div>
+      </div>
       <div style={row}>
         العقار (المكان على الطبيعة) · {home ? (
           <>

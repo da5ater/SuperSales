@@ -1,11 +1,16 @@
 import { AREA, DEAL, GROUP_POST, LISTING, POST, PROPERTY, SIGHTING } from 'src/ids';
 import { type createApi, type Money, isPermissionDenied } from 'src/jobs/api';
 import { type DealType, type PriceUnit } from 'src/jobs/market';
+import { STANDARD } from 'src/make-it-ours/state';
 import { type ViewerAccess } from 'src/roles/viewer';
 
 type Named = { id: string; name: string | null };
 type Link = { primaryLinkUrl: string | null } | null;
-type Listing = Named & {
+export type Contact = { id: string; name: { firstName: string | null; lastName: string | null } | null };
+type Recorded = { createdBy?: { name: string | null } | null };
+type Listing = Named & Recorded & {
+  sourcedBy?: Contact | null;
+  owner?: Contact | null;
   propertyId: string | null;
   status: string;
   listedAt: string | null;
@@ -22,7 +27,9 @@ export type Home = Named & {
   latitude: number | null;
   longitude: number | null;
 };
-export type Quote = Named & {
+export type Quote = Named & Recorded & {
+  poster?: Contact | null;
+  recordedAt?: string | null;
   propertyId: string | null;
   areaId: string | null;
   propertyType: string | null;
@@ -42,7 +49,7 @@ export type Contract = Named & {
   soldPrice: Money;
   askingPrice: Money;
 };
-export type Original = Named & { sightingId: string; postedAt: string | null; text: string | null };
+export type Original = Named & { authorLink?: Link; sightingId: string; postedAt: string | null; text: string | null };
 type Promotion = Named & { postedAt: string | null; url: Link };
 
 export type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn'>;
@@ -65,8 +72,15 @@ export const allowed = async <T>(viewer: ViewerAccess, object: string, read: () 
 
 export const readSources = async (api: Api, viewer: ViewerAccess, id: unknown) => {
   if (typeof id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return null;
+  const names = viewer.canReadField(STANDARD.person.object, STANDARD.person.fields.name);
+  const listingField = (field: string) => viewer.canReadField(LISTING.object, field);
+  const sightingField = (field: string) => viewer.canReadField(SIGHTING.object, field);
+  const contact = '{ id name { firstName lastName } }';
   const listing = (await allowed(viewer, LISTING.object, () =>
-    api.readWhereIn<Listing>('listings', `id name propertyId status listedAt lastConfirmedAt dealType askingPrice ${money}`, 'id', [id])))?.[0];
+    api.readWhereIn<Listing>('listings', `id name propertyId status listedAt lastConfirmedAt dealType askingPrice ${money}
+      ${names && listingField(LISTING.field.sourcedBy) ? 'sourcedBy ' + contact : ''}
+      ${names && listingField(LISTING.field.owner) ? 'owner ' + contact : ''}
+      ${listingField(LISTING.field.createdBy) ? 'createdBy { name }' : ''}`, 'id', [id])))?.[0];
   if (!listing) return null;
   const home = listing.propertyId ? (await allowed(viewer, PROPERTY.object, () =>
     api.readWhereIn<Home>('properties', homeFields, 'id', [listing.propertyId!])))?.[0] : null;
@@ -75,13 +89,18 @@ export const readSources = async (api: Api, viewer: ViewerAccess, id: unknown) =
   const [areas, quotes, deals, promotions] = await Promise.all([
     home?.areaId ? allowed(viewer, AREA.object, () => api.readWhereIn<Named>('areas', 'id name', 'id', [home.areaId!])) : [],
     home ? allowed(viewer, SIGHTING.object, () => api.readWhereIn<Quote>(
-      'sightings', quoteFields, 'propertyId', [home.id], kind)) : [],
+      'sightings', `${quoteFields}
+        ${names && sightingField(SIGHTING.field.poster) ? 'poster ' + contact : ''}
+        ${sightingField(SIGHTING.field.recordedAt) ? 'recordedAt' : ''}
+        ${sightingField(SIGHTING.field.createdBy) ? 'createdBy { name }' : ''}`, 'propertyId', [home.id], kind)) : [],
     allowed(viewer, DEAL.object, () => api.readWhereIn<Contract>(
       'deals', contractFields, 'listingId', [listing.id], kind)),
     allowed(viewer, POST.object, () => api.readWhereIn<Promotion>('posts', 'id name postedAt url { primaryLinkUrl }', 'listingId', [listing.id])),
   ]);
   const originals = quotes?.length ? await allowed(viewer, GROUP_POST.object, () => api.readWhereIn<Original>(
-    'groupPosts', originalFields, 'sightingId', quotes.map((quote) => quote.id))) : [];
+    'groupPosts', `${originalFields}
+      ${viewer.canReadField(GROUP_POST.object, GROUP_POST.field.authorLink) ? 'authorLink { primaryLinkUrl }' : ''}`,
+    'sightingId', quotes.map((quote) => quote.id))) : [];
   return {
     listing, home: home ?? null, area: areas?.[0] ?? null,
     quotes: quotes?.sort((a, b) => b.seenAt.localeCompare(a.seenAt)) ?? null,

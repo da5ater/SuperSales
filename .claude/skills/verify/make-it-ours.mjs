@@ -12,7 +12,7 @@ import { callKey, expectDecision, expectNoDecision, openToday } from './today.mj
 const MENU = ['اليوم', 'الأحداث', 'العقارات', 'العروض', 'الطلبات', 'الناس', 'المكالمات', 'المكاتب', 'الترشيحات', 'المعاينات', 'الصفقات', 'المتغيرات', 'المهام', 'بوستات الجروبات', 'المناطق', 'الظهورات', 'السوق', 'الفلوس', 'القمع', 'Dashboards'];
 const MENU_GONE = ['Opportunities', 'Companies', 'People', 'Tasks', 'Notes', 'Workflows'];
 // The offices table: our columns, and none of Twenty's sales fields.
-const OFFICE_COLUMNS = ['الاسم', 'النوع', 'المنطقة', 'العلاقة', 'التليفونات', 'صفحة الفيسبوك', 'ظهورات شفناها', 'السماسرة'];
+const OFFICE_COLUMNS = ['الاسم', 'النوع', 'المنطقة', 'العلاقة', 'التليفونات', 'صفحة الفيسبوك', 'منشورات رصدناها للمكتب', 'أشخاص مرتبطون بالمكتب'];
 const OFFICE_GONE = ['Employees', 'Domain', 'ARR', 'Opportunities', 'Account Owner'];
 // Two of the workspace's members (alameen/dev/accounts.json): call tasks go to Dad, as in the dev workspace.
 const { ours: ACCOUNTS } = JSON.parse(readFileSync(new URL('../../../alameen/dev/accounts.json', import.meta.url), 'utf8'));

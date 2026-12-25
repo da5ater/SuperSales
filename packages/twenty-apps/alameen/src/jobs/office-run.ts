@@ -1,40 +1,24 @@
 // The office job's reads and writes around the pure rules in src/jobs/office.ts. Like the broker jobs, every
 // value comes from the Sightings as they are now, so a rerun or a run killed midway ends in the same counts.
 import type { createApi } from 'src/jobs/api';
-import { BROKER_WINDOW_DAYS, type Post, type SightingSource } from 'src/jobs/broker';
-import { countOffices, type OfficePost, planOfficeWrites } from 'src/jobs/office';
+import { type Post } from 'src/jobs/broker';
+import { countOffices, type OfficePost, officeWindowStart, planOfficeWrites } from 'src/jobs/office';
 
 type Api = ReturnType<typeof createApi>;
 
-type Sighting = {
-  posterId: string;
-  propertyId: string | null;
-  source: SightingSource;
-  seenAt: string;
-  postUrl: { primaryLinkUrl: string | null } | null;
-};
+type Sighting = Pick<Post, 'posterId' | 'source' | 'seenAt'>;
 type Office = { id: string; listingsSeen: number | null };
-
-const SIGHTING_FIELDS = 'posterId propertyId source seenAt postUrl { primaryLinkUrl }';
-
-const post = (sighting: Sighting): Post => ({
-  posterId: sighting.posterId,
-  propertyId: sighting.propertyId,
-  source: sighting.source,
-  seenAt: sighting.seenAt,
-  postUrl: sighting.postUrl?.primaryLinkUrl ?? null,
-});
 
 export const runOffices = async (api: Api, { now }: { now: Date }) => {
   const started = Date.now();
-  const inWindow = `seenAt: { gte: "${new Date(now.getTime() - BROKER_WINDOW_DAYS * 86_400_000).toISOString()}" }`;
+  const from = new Date(officeWindowStart(now)).toISOString();
 
-  const sightings = await api.readAll<Sighting>('sightings', SIGHTING_FIELDS, `{ posterId: { is: NOT_NULL }, ${inWindow} }`);
+  const sightings = await api.readAll<Sighting>('sightings', 'posterId source seenAt', `{ posterId: { is: NOT_NULL }, seenAt: { gte: "${from}" } }`);
   // An office's own posts in the groups (group-sort links them); postedAt is the post's own time.
   const groupPosts = await api.readAll<OfficePost>(
     'groupPosts',
     'officeId postedAt',
-    `{ officeId: { is: NOT_NULL }, postedAt: { gte: "${new Date(now.getTime() - BROKER_WINDOW_DAYS * 86_400_000).toISOString()}" } }`,
+    `{ officeId: { is: NOT_NULL }, postedAt: { gte: "${from}" } }`,
   );
   const posterIds = [...new Set(sightings.map((sighting) => sighting.posterId))];
   const people = await api.readWhereIn<{ id: string; companyId: string | null }>('people', 'id companyId', 'id', posterIds);
@@ -51,7 +35,7 @@ export const runOffices = async (api: Api, { now }: { now: Date }) => {
   ];
   const companies = [...stored, ...(await api.readWhereIn<Office>('companies', 'id listingsSeen', 'id', posterCompanyIds))];
 
-  const writes = planOfficeWrites(companies, countOffices(sightings.map(post), companyOf, now, groupPosts));
+  const writes = planOfficeWrites(companies, countOffices(sightings, companyOf, now, groupPosts));
   const written = await api.updateByValue('Company', 'Companies', writes, (value) => ({ listingsSeen: value }));
   return {
     read: { sightings: sightings.length, groupPosts: groupPosts.length, people: people.length, companies: companies.length },

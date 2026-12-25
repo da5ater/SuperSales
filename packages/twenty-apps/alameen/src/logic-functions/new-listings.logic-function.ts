@@ -9,7 +9,12 @@ import { STANDARD } from 'src/make-it-ours/state';
 
 // What a card shows (#82): the listing and its asking price, its area, who brought it in and its cover photo.
 const CARD_OBJECTS = [LISTING.object, LISTING_SEEN.object, PROPERTY.object, AREA.object, MEDIA.object, STANDARD.person.object];
-const CARD_FIELDS = [{ object: LISTING.object, field: LISTING.field.askingPrice }];
+const CARD_FIELDS = [
+  { object: LISTING.object, field: LISTING.field.askingPrice },
+  { object: LISTING.object, field: LISTING.field.sourcedBy },
+  { object: LISTING.object, field: LISTING.field.createdBy },
+  { object: STANDARD.person.object, field: STANDARD.person.fields.name },
+];
 
 // POST /s/new-listings: the جديد strip's cards for the signed-in user, `{ cards }`. The user is the one in the
 // route's own access token (the server put the caller there), never one the body names, so nobody reads
