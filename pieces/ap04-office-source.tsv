@@ -4,3 +4,4 @@
 2026-12-25T12:40:07Z	ap04-office-source	design	start	source04	cloud	codex		Attribution and access
 2026-12-25T12:41:40Z	ap04-office-source	design	end	source04	cloud	codex		Shared qualifying rows and distinct role identities
 2026-12-25T12:41:42Z	ap04-office-source	build	start	base04	cloud	codex		Clean fixture and staged comparison
+2026-12-25T13:05:59Z	ap04-office-source	build	end	base04	cloud	codex		Draft 354 head=49ada5d862bb604820199aa26323076d516b3649
