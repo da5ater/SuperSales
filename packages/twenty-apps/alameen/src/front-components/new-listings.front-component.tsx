@@ -20,7 +20,7 @@ const styles = {
   price: { fontSize: 13 },
   row: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' },
   chip: { fontSize: 11, padding: '1px 6px', borderRadius: 10, background: '#eef2ff', color: '#3730a3', whiteSpace: 'nowrap' },
-  muted: { fontSize: 12, color: '#6b7280' },
+  muted: { fontSize: 12, color: '#6b7280', overflowWrap: 'anywhere' },
 } as const;
 
 const NewListings = () => {
@@ -100,7 +100,8 @@ const NewListings = () => {
             {card.deal ? <span style={styles.chip}>{card.deal}</span> : null}
             {card.channel ? <span style={styles.chip}>{card.channel}</span> : null}
           </span>
-          {card.by ? <span style={styles.muted}>جابه <bdi>{card.by}</bdi></span> : null}
+          <span style={styles.muted}>مين جاب العرض للمكتب؟ <bdi>{card.sourcedBy || 'مش معروف'}</bdi></span>
+          <span style={styles.muted}>سجّل العرض · <bdi>{card.recordedBy || 'مش معروف'}</bdi></span>
         </button>
       ))}
     </div>

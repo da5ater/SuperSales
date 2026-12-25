@@ -313,6 +313,7 @@ export const LOGIC_FUNCTION = {
 // The القرارات front component on اليوم.
 export const DECISIONS_FRONT_COMPONENT = uid('frontComponent.decisions');
 
+export const OFFICE_EVIDENCE_FRONT_COMPONENT = uid('frontComponent.officeEvidence');
 export const PRICE_SOURCES_FRONT_COMPONENT = uid('frontComponent.priceSources');
 
 // The photo gallery on a Listing's فيفيا tab.

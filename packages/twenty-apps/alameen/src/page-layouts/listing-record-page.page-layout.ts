@@ -56,7 +56,7 @@ export default definePageLayout(listingPage(
     [
       [LISTING.field.property, 'العقار'],
       [LISTING.field.owner, 'المالك'],
-      [LISTING.field.sourcedBy, 'جابه'],
+      [LISTING.field.sourcedBy, 'مين جاب العرض للمكتب؟'],
     ],
     {
       fieldsViewId: LISTING_FIELDS_VIEW,

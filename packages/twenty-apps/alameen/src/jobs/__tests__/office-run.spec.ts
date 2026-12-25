@@ -7,7 +7,7 @@ const NOW = new Date('2026-12-10T12:00:00Z');
 const DAY = 86_400_000;
 const at = (daysAgo: number) => new Date(NOW.getTime() - daysAgo * DAY).toISOString();
 
-type Sighting = { posterId: string | null; propertyId: string | null; source: string; seenAt: string; deletedAt: string | null; postUrl: { primaryLinkUrl: string | null } };
+type Sighting = { id: string; posterId: string | null; propertyId: string | null; source: string; seenAt: string; deletedAt: string | null; postUrl: { primaryLinkUrl: string | null } };
 type Person = { id: string; companyId: string | null; deletedAt: string | null };
 type Company = { id: string; listingsSeen: number | null; deletedAt: string | null };
 
@@ -61,7 +61,7 @@ const company = (id: string, listingsSeen: number | null = null) => companies.se
 const person = (id: string, companyId: string | null) => people.set(id, { id, companyId, deletedAt: null });
 const posts = (posterId: string, count: number, over: Partial<Sighting> = {}) => {
   for (let i = 0; i < count; i++) {
-    sightings.push({ posterId, propertyId: null, source: 'FACEBOOK_GROUP', seenAt: at(1), deletedAt: null, postUrl: { primaryLinkUrl: null }, ...over });
+    sightings.push({ id: `sighting-${sightings.length}`, posterId, propertyId: null, source: 'FACEBOOK_GROUP', seenAt: at(1), deletedAt: null, postUrl: { primaryLinkUrl: null }, ...over });
   }
 };
 const nightly = () => runOffices(createApi(), { now: NOW });

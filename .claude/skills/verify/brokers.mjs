@@ -6,7 +6,7 @@
 import { OURS, workspaceApi } from './api.mjs';
 
 const SAMPLE = { flat: 'a1a00000-0000-4000-8000-000002000001' };
-const PLURAL = { Person: 'People', Property: 'Properties', Sighting: 'Sightings', Call: 'Calls', Listing: 'Listings', Company: 'Companies' };
+const PLURAL = { Person: 'People', Property: 'Properties', Sighting: 'Sightings', Call: 'Calls', Listing: 'Listings', Company: 'Companies', GroupPost: 'GroupPosts' };
 const COUNTS = 'id brokerStatus brokerLikelihood postsSeen propertiesSeen groupsSeen';
 
 export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
@@ -120,6 +120,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await remove('sightings', 'Sighting', `{ name: { like: ${tag} } }`);
     await remove('properties', 'Property', `{ name: { like: ${tag} } }`);
     await remove('people', 'Person', `{ name: { lastName: { like: ${tag} } } }`);
+    await remove('groupPosts', 'GroupPost', `{ name: { eq: ${JSON.stringify(office)} } }`);
     await remove('companies', 'Company', `{ name: { like: ${tag} } }`);
   };
 
@@ -246,6 +247,10 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         // The field box renders with its label first and its value a moment later.
         try { await recordField(page, 'listingsSeen').filter({ hasText: /\b4\b/ }).waitFor({ timeout: 15000 }); }
         catch { await expectRecordField(page, 'listingsSeen', '4'); }
+        const count = page.getByTestId('office-count');
+        await count.press('Enter');
+        await page.getByTestId(`office-item-linked-${sightingsOf.A[1]}`).getByText(fullName('A'), { exact: true }).first().waitFor();
+        if (await page.locator('[data-testid^="office-item-linked-"]').count() !== 4) throw new Error('expected four linked observations');
         await shot(page, 'office-listings-seen');
 
         const second = await nightly();
@@ -254,6 +259,41 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await setOffice('C', null);
         await nightly();
         if ((await listingsSeen()) !== 2) throw new Error(`the office holds ${await listingsSeen()} after C left, expected 2`);
+        const expired = new Date(Date.now() - 366 * 86_400_000).toISOString();
+        const expire = (id) => gql(`mutation { updateSighting(id: "${id}", data: { seenAt: "${expired}" }) { id } }`);
+        await expire(sightingsOf.A[2]);
+        await nightly();
+        if ((await listingsSeen()) !== 1) throw new Error('expected one unexpired observation');
+
+        const addPost = async (sightingId) => {
+          const { createGroupPost } = await gql(`mutation($data: GroupPostCreateInput!) { createGroupPost(data: $data) { id } }`, {
+            data: { name: office, officeId: ids.office, postedAt: new Date().toISOString(), label: 'LISTING', sightingId },
+          });
+          return createGroupPost.id;
+        };
+        const original = await addPost(sightingsOf.A[1]);
+        await nightly();
+        if ((await listingsSeen()) !== 1) throw new Error('the original and its observation counted twice');
+        const direct = await addPost(null);
+        await page.reload();
+        await page.getByTestId('office-retry').click();
+        await untilSaved('companies', ids.office, 'listingsSeen', { listingsSeen: 2 });
+        await page.reload();
+        await page.getByTestId('office-count').click();
+        const linked = page.getByTestId(`office-item-linked-${sightingsOf.A[1]}`);
+        await linked.getByTestId(`office-source-${original}`).waitFor();
+        await linked.getByText(fullName('A'), { exact: true }).first().waitFor();
+        const post = page.getByTestId(`office-item-direct-${direct}`);
+        await post.getByText('من المكتب مباشرة', { exact: false }).waitFor();
+        await post.getByText('غير معروف', { exact: false }).first().waitFor();
+        if (await page.locator('[data-testid^="office-item-"]').count() !== 2) throw new Error('expected one paired and one standalone post');
+        if ((await nightly()).written.companies !== 0) throw new Error('repeat recount changed the result');
+        await expire(sightingsOf.A[1]);
+        for (const id of [original, direct]) {
+          await gql(`mutation { updateGroupPost(id: "${id}", data: { postedAt: "${expired}" }) { id } }`);
+        }
+        await nightly();
+        if ((await listingsSeen()) !== null) throw new Error('expired observations or direct posts still count');
       },
     },
     {
@@ -337,6 +377,7 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
       async run({ page }) {
         const id = (await gql(`mutation { createListing(data: { name: ${JSON.stringify(listing)}, propertyId: "${SAMPLE.flat}", dealType: SALE, status: AVAILABLE }) { id } }`)).createListing.id;
         await page.goto(`${FRONT}/object/listing/${id}`);
+        await expectText(page, 'مين جاب العرض للمكتب؟', 'the listing introducer question');
         await page.locator('[aria-controls^="record-field-card-relation-picker:"][aria-controls*="-sourcedBy:"]').first().click();
         await page.keyboard.type(fullName('E'));
         await page.getByRole('listbox').getByText(fullName('E'), { exact: true }).click();
@@ -354,6 +395,8 @@ export const brokersSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.reload();
         await removeProbes();
         const left = await gql(`{ people(filter: { name: { lastName: { like: ${JSON.stringify(`%${run}`)} } } }) { totalCount } calls(filter: { name: { eq: ${JSON.stringify(call)} } }) { totalCount } companies(filter: { name: { eq: ${JSON.stringify(office)} } }) { totalCount } }`);
+        const { groupPosts } = await gql(`{ groupPosts(filter: { name: { eq: ${JSON.stringify(office)} } }) { totalCount } }`);
+        if (groupPosts.totalCount) throw new Error('direct office post still live');
         if (left.people.totalCount || left.calls.totalCount || left.companies.totalCount) throw new Error(`probes still live after cleanup: ${JSON.stringify(left)}`);
         await openBrokers(page);
         for (const key of ['A', 'B']) await expectListed(page, key, false);

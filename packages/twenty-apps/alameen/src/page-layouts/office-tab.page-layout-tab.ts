@@ -1,7 +1,7 @@
 import { definePageLayoutTab, PageLayoutTabLayoutMode, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { OFFICE, OFFICE_B15, OFFICE_B73, uid } from 'src/ids';
-import { relationCard, relationTable } from 'src/page-layouts/record-page';
+import { OFFICE, OFFICE_B15, OFFICE_B73, OFFICE_EVIDENCE_FRONT_COMPONENT, uid } from 'src/ids';
+import { frontComponent, relationCard, relationTable } from 'src/page-layouts/record-page';
 import { GROUP_POSTS_OF_OFFICE_VIEW } from 'src/views/group-posts-of-office.view';
 import { SHARES_OF_OFFICE_VIEW } from 'src/views/listing-shares-of-office.view';
 import { OFFICE_FIELDS_VIEW } from 'src/views/office-fields.view';
@@ -23,19 +23,20 @@ export default definePageLayoutTab({
   position: 5,
   layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
   widgets: [
+    frontComponent(KEY, 'officeEvidence', OFFICE_EVIDENCE_FRONT_COMPONENT, 'نشاط المكتب', 0),
+    relationCard(KEY, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.fields.people.universalIdentifier, 'أشخاص مرتبطون بالمكتب', 1),
     {
       universalIdentifier: uid(`${KEY}.widget.fields`),
       title: 'البيانات',
       type: 'FIELDS',
+      gridPosition: { row: 2, column: 0, rowSpan: 1, columnSpan: 12 },
       // A FIELDS configuration names its view by viewUniversalIdentifier (see recordPage()).
       configuration: { configurationType: 'FIELDS', viewUniversalIdentifier: OFFICE_FIELDS_VIEW } as never,
     },
-    relationCard(KEY, OFFICE.area, 'المنطقة', 1),
-    relationCard(KEY, STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.fields.people.universalIdentifier, 'السماسرة', 2),
+    relationCard(KEY, OFFICE.area, 'المنطقة', 3),
     // The listings we shared with this office and the split agreed (#73). A table, not a card: a card for a
     // one-to-many to an object made in the same install fails the whole install on Twenty 2.9.
-    relationTable(KEY, 'listingShares', OFFICE_B73.listingShares, SHARES_OF_OFFICE_VIEW, 'عروض اتشاركت معاه', 3),
-    // Its posts in the Facebook groups (B15 slice 5), which office-nightly counts into ظهورات شفناها.
-    relationTable(KEY, 'groupPosts', OFFICE_B15.groupPosts, GROUP_POSTS_OF_OFFICE_VIEW, 'بوستاته في الجروبات', 4),
+    relationTable(KEY, 'listingShares', OFFICE_B73.listingShares, SHARES_OF_OFFICE_VIEW, 'عروض اتشاركت معاه', 4),
+    relationTable(KEY, 'groupPosts', OFFICE_B15.groupPosts, GROUP_POSTS_OF_OFFICE_VIEW, 'بوستاته في الجروبات', 5),
   ],
 });

@@ -81,7 +81,7 @@ export const FIELDS: FieldState[] = [
   { field: C.opportunities, isActive: false },
   { field: STANDARD.person.fields.pointOfContactForOpportunities, isActive: false },
   { field: C.name, label: 'الاسم' },
-  { field: C.people, label: 'السماسرة' },
+  { field: C.people, label: 'أشخاص مرتبطون بالمكتب' },
   { field: STANDARD.person.fields.company, label: 'المكتب' },
   // The columns of the Tasks views.
   { field: STANDARD.task.fields.title, label: 'المهمة' },

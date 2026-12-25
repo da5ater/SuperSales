@@ -29,8 +29,8 @@ export type Card = {
   area: string | null;
   price: string | null;
   deal: string | null;
-  // Who sourced it, or who made the record; null when neither has a name.
-  by: string | null;
+  sourcedBy: string | null;
+  recordedBy: string | null;
   // Arabic channel (يدوي, API, ...); null for a source with no label.
   channel: string | null;
   photoUrl: string | null;
@@ -95,7 +95,8 @@ export const toCard = (row: ListingRow, photoUrl: string | null, now: Date): Car
       ? null
       : moneyText({ amount: Number(row.askingPrice.amountMicros) / 1_000_000, currency: row.askingPrice.currencyCode }),
   deal: DEAL[row.dealType ?? ''] ?? null,
-  by: personName(row.sourcedBy?.name) ?? (row.createdBy?.name?.trim() || null),
+  sourcedBy: personName(row.sourcedBy?.name),
+  recordedBy: row.createdBy?.name?.trim() || null,
   channel: CHANNEL[row.createdBy?.source ?? ''] ?? null,
   photoUrl,
   at: new Date(newestAt(row, now)!).toISOString(),

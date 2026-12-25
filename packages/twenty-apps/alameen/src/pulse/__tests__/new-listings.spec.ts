@@ -77,21 +77,22 @@ describe('toCard', () => {
       area: 'الحي الأول',
       price: '1,200,000 ج',
       deal: 'بيع',
-      by: 'أحمد',
+      sourcedBy: null,
+      recordedBy: 'أحمد',
       channel: 'API',
       photoUrl: 'http://x/p.webp',
     });
   });
 
-  it('names the person who sourced it before the record\'s creator', () => {
+  it('keeps the introducer and the person entering the listing separate', () => {
     const card = toCard(row('a', { sourcedBy: { name: { firstName: 'سمير', lastName: 'علي' } } }), null, NOW);
-    expect(card.by).toBe('سمير علي');
+    expect(card).toMatchObject({ sourcedBy: 'سمير علي', recordedBy: 'أحمد' });
     expect(card.photoUrl).toBeNull();
   });
 
   it('leaves out what the record does not say', () => {
     const card = toCard(row('a', { name: ' ', askingPrice: null, property: null, dealType: null, createdBy: { name: '', source: 'EMAIL' } }), null, NOW);
-    expect(card).toMatchObject({ name: 'عرض من غير اسم', area: null, price: null, deal: null, by: null, channel: null });
+    expect(card).toMatchObject({ name: 'عرض من غير اسم', area: null, price: null, deal: null, sourcedBy: null, recordedBy: null, channel: null });
   });
 
   it('maps every channel Twenty names in Arabic', () => {
