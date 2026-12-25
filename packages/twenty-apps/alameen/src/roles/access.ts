@@ -37,6 +37,7 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   area: both('edit', 'read'),
   media: both('edit'),
   listingQuestion: both('edit'),
+  typeQuestion: both('none'),
   proposal: both('edit'),
   // Every file sent to a person, Vivia's and the outreach side's log: no record page either seat uses needs it.
   mediaSend: both('none'),
