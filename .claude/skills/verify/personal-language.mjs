@@ -65,8 +65,11 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         await visible(page, english ? 'Today' : 'اليوم').click();
         await page.waitForURL(/\/page\//);
-        await visible(page, english ? 'Decisions' : 'القرارات').waitFor();
+        await visible(page, english ? 'Decisions' : 'القرارات').click();
         await page.getByText(english ? /^(No decisions right now|Skip)$/ : /^(مفيش قرارات دلوقتي|تخطي)$/).first().waitFor();
+        await shot(page, `decisions-${locale}`);
+        await visible(page, english ? 'Assistant activity' : 'شغل المساعد').click();
+        await visible(page, english ? 'Today’s calls' : 'مكالمات النهارده').waitFor();
         const listing = page.getByTestId('new-listing-' + created.get('Listings'));
         await listing.scrollIntoViewIfNeeded();
         await direction(listing, locale);
