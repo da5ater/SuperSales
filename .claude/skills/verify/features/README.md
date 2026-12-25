@@ -3,6 +3,7 @@
 Maintained source of what to verify. One file per user-facing feature; each says how a user reaches it and what end state proves it.
 
 - [people.md](people.md) - sign in, People table, create, open and delete a person. Driven by `verify.mjs` today.
+- [record-tabs.md](record-tabs.md) - Client, Properties and Office tabs, keyboard access to More and narrow screens. Driven by `record-tabs.mjs`.
 - [stack.md](stack.md) - the local stack itself: up, down, data survives a restart.
 - [make-it-ours.md](make-it-ours.md) - the workspace as Al-Amin's own: menu order, Opportunity off, Companies as المكاتب, the اليوم page with its owner calls due in القرارات, call tasks assigned per CALL_ASSIGNEE_EMAIL, sample records trashed on a new workspace. Driven by `make-it-ours.mjs`.
 - [listings.md](listings.md) - the Desouk market objects of the alameen app: Property, Sighting (price history), Listing, Area, the four-proofs view, the workspace boundary. Driven by `listings.mjs`.
