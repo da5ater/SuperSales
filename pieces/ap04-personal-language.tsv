@@ -56,3 +56,4 @@
 2026-12-25T13:20:20Z	ap04-personal-language	review	end	eighth	cloud	codex		pass b716988a, strict control direction and unchanged production confirmed
 2026-12-25T13:24:31Z	ap04-personal-language	verify	end	eighth	cloud	codex		Switch, listings and trust passed, gallery Next matches record navigation
 2026-12-25T13:24:34Z	ap04-personal-language	fix	start	viewer	cloud	codex		Scope viewer controls and check exact translated checklist chip
+2026-12-25T13:24:41Z	ap04-personal-language	fix	end	viewer	cloud	codex		head=7740d110daf604e8df2a6bc48b5187626e8c1157
