@@ -1,0 +1,6 @@
+2026-12-25T11:33:10Z	ap04-contact-permission	intake	start	source	cloud	codex		
+2026-12-25T11:33:10Z	ap04-contact-permission	handoff	skip		cloud	codex		declined
+2026-12-25T11:33:10Z	ap04-contact-permission	intake	end	source	cloud	codex		276 verified
+2026-12-25T11:33:10Z	ap04-contact-permission	design	start	permission	cloud	codex		
+2026-12-25T11:33:36Z	ap04-contact-permission	design	end	permission	cloud	codex		keep membership, atomic grant, withdrawal precedence
+2026-12-25T11:33:36Z	ap04-contact-permission	build	start	app	cloud	codex		
