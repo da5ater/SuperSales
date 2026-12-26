@@ -30,3 +30,4 @@
 2026-12-26T21:15:29Z	ap11-restore-navigation	incident	point	fixture	cloud	codex		Local verifier dependency missing; resume block 13
 2026-12-26T21:25:13Z	ap11-restore-navigation	verify	end	v4	cloud	codex		pass full head=1d6c534bba6f9a1c3cd2d8d8821043098830f502
 2026-12-26T21:29:42Z	ap11-restore-navigation	ready	point		laptop	codex		pr=360 head=1d6c534bba6f9a1c3cd2d8d8821043098830f502
+2026-12-26T21:36:42Z	ap11-restore-navigation	merge	point		laptop	codex		pr=360 head=1d6c534bba6f9a1c3cd2d8d8821043098830f502
