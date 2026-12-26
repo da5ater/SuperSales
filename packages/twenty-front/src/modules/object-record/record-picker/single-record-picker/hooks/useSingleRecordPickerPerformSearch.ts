@@ -17,15 +17,18 @@ export const useSingleRecordPickerPerformSearch = ({
   excludedRecordIds = [],
   objectNameSingulars,
   searchFilter,
+  showErrorSnackBar,
 }: {
   selectedIds: string[];
   limit?: number;
   excludedRecordIds?: string[];
   objectNameSingulars: string[];
   searchFilter?: string;
+  showErrorSnackBar?: boolean;
 }): {
   pickableMorphItems: RecordPickerPickableMorphItem[];
   loading: boolean;
+  retry?: () => void;
 } => {
   const store = useStore();
   const singleRecordPickerInstanceId = useAvailableComponentInstanceIdOrThrow(
@@ -39,18 +42,16 @@ export const useSingleRecordPickerPerformSearch = ({
     ? { id: { in: selectedIds } }
     : undefined;
 
-  const { loading: selectedRecordsLoading, searchRecords: selectedRecords } =
-    useObjectRecordSearchRecords({
-      objectNameSingulars,
-      filter: selectedIdsFilter,
-      skip: !hasSelectedIds,
-      searchInput: '',
-    });
+  const selected = useObjectRecordSearchRecords({
+    showErrorSnackBar,
+    objectNameSingulars,
+    filter: selectedIdsFilter,
+    skip: !hasSelectedIds,
+    searchInput: '',
+  });
 
-  const {
-    loading: filteredSelectedRecordsLoading,
-    searchRecords: filteredSelectedRecords,
-  } = useObjectRecordSearchRecords({
+  const selectedMatches = useObjectRecordSearchRecords({
+    showErrorSnackBar,
     objectNameSingulars,
     filter: selectedIdsFilter,
     skip: !hasSelectedIds,
@@ -61,14 +62,18 @@ export const useSingleRecordPickerPerformSearch = ({
   const notFilter = notFilterIds.length
     ? { not: { id: { in: notFilterIds } } }
     : undefined;
-  const { loading: recordsToSelectLoading, searchRecords: recordsToSelect } =
-    useObjectRecordSearchRecords({
-      objectNameSingulars,
-      filter: notFilter,
-      limit: limit ?? DEFAULT_SEARCH_REQUEST_LIMIT,
-      searchInput: searchFilter,
-      fetchPolicy: 'cache-and-network',
-    });
+  const available = useObjectRecordSearchRecords({
+    showErrorSnackBar,
+    objectNameSingulars,
+    filter: notFilter,
+    limit: limit ?? DEFAULT_SEARCH_REQUEST_LIMIT,
+    searchInput: searchFilter,
+    fetchPolicy: 'cache-and-network',
+  });
+
+  const selectedRecords = selected.searchRecords;
+  const filteredSelectedRecords = selectedMatches.searchRecords;
+  const recordsToSelect = available.searchRecords;
 
   const allSearchRecords = useMemo(
     () => [...selectedRecords, ...filteredSelectedRecords, ...recordsToSelect],
@@ -137,11 +142,20 @@ export const useSingleRecordPickerPerformSearch = ({
       };
     });
 
+  const searches = hasSelectedIds
+    ? [selected, selectedMatches, available]
+    : [available];
+  const failedSearches = searches.filter((search) => search.error);
+
   return {
     pickableMorphItems,
-    loading:
-      recordsToSelectLoading ||
-      filteredSelectedRecordsLoading ||
-      selectedRecordsLoading,
+    loading: searches.some((search) => search.loading),
+    retry: failedSearches.length
+      ? () => {
+          void Promise.allSettled(
+            failedSearches.map((search) => search.refetch()),
+          );
+        }
+      : undefined,
   };
 };
