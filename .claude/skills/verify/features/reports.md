@@ -23,10 +23,10 @@ Steps live in `reports.mjs`.
 - `funnel` القمع: people per buyer stage and per seller stage (a bar each, in the select's order, empty
   stages left out), calls by outcome, all calls, viewings by status, viewings done, wishes per area and
   properties per area (bars biggest first, labelled by the area's name).
-- `funnel-rates` النسب on القمع (a front component over `POST /s/funnel-rates`): the close rate (booked calls over
-  booked plus not interested, "لسه قليل" under 30 decided calls) and, for buyers and sellers, the share of people
-  who moved on from each step. Without stage history a person counts as having reached every step up to their
-  current stage; lost people count only toward the first step.
+- `funnel-rates` النسب on القمع shows the visible reporting window and evidence coverage. Choose a buyer
+  to follow dated records. Each buyer counts once per ordered stage pair, even after reopening. An undated
+  stage cannot establish progression. Only dated buyer calls with a booking or refusal enter the call rate.
+  The seller estimate still uses current stages.
 
 - `post-report` الإعلانات والبوستات at the bottom of القمع (a front component over `POST /s/post-report`): per
   post or ad picked as a lead's جه من بوست (Person.sourcePost), how many leads came, how many we replied to (أول رد
@@ -49,8 +49,8 @@ Steps live in `reports.mjs`.
 - **Money moves.** also: a fell-through deal with a 50k deposit leaves العربون where it was.
 - **Funnel.** `reports-funnel`: open القمع; كل المكالمات and معاينات اتعملت show the API's counts, every chart is
   there, and the per-area bars are labelled by the area's name (cut short by Twenty to a few letters), never its id.
-- **Funnel rates.** `reports-funnel-rates`: open القمع; the النسب widget's close-rate line and the first buyer step
-  row (advanced/reached and the whole percent) are what the API's counts give by the same rules.
+- **Funnel rates.** `reports-funnel-rates` records stage changes through the client tab, loses and reopens
+  the buyer, adds a declined call, then checks the dated source links, stage counts and call rate after reload.
 - **Monthly target.** `reports-monthly-target`: sets MONTHLY_TARGET to 1,000,000, opens الفلوس; the headline is
   this month's commission payments from the API over the same Cairo month and the deals row its live deals; the
   first row of شهر بشهر reads the same deals, their expected commission (after a deal-money run) and collected.

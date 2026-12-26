@@ -1,0 +1,143 @@
+import { expect, it } from 'vitest';
+
+import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, VIEWING } from 'src/ids';
+import { egpMoney } from 'src/jobs/api';
+import { paymentObservations, readFunnel } from 'src/jobs/buyer-observations';
+import { STANDARD } from 'src/make-it-ours/state';
+import { NO_ACCESS } from 'src/roles/viewer';
+
+const now = new Date('2026-12-10T12:00:00Z');
+const first = '2026-12-01T10:00:00.000Z';
+const second = '2026-12-02T10:00:00.000Z';
+const future = '2026-12-11T10:00:00.000Z';
+const buyer = { id: 'hala', name: { firstName: 'Hala' }, buyerStage: 'QUALIFIED', sellerStage: 'LISTED' };
+
+const report = (records: Record<string, object[]>, blocked: string[] = [], reads: string[] = []) => {
+  const read = async <T>(plural: string): Promise<T[]> => {
+    reads.push(plural);
+    return (records[plural] ?? []) as T[];
+  };
+  return readFunnel({ readAll: read, readWhereIn: read }, {
+    ...NO_ACCESS, canRead: (id) => !blocked.includes(id), canReadField: (_, id) => !blocked.includes(id),
+  }, now);
+};
+
+it('uses buyer changes once across a merge, while sellers still use the live snapshot', async () => {
+  const stage = {
+    id: 'qualified', eventType: 'crm.lead.stage_changed', subjectId: 'old', occurredAt: first,
+    payload: { v: 1, side: 'buyer', from: 'STARTED', to: 'QUALIFIED' },
+  };
+  const { rates, history } = await report({
+    people: [buyer],
+    opsEvents: [
+      stage, stage, { ...stage, id: 'seller', payload: { ...stage.payload, side: 'seller' } },
+      { id: 'merge', eventType: 'crm.person.merged', subjectId: 'hala', occurredAt: second, payload: { v: 1, duplicateId: 'old' } },
+    ],
+  });
+  expect(history?.buyers).toMatchObject([{ id: 'hala', observations: [
+    { evidenceId: 'qualified', entityId: 'hala', occurredAt: first, status: 'QUALIFIED', provenance: 'recorded' },
+  ] }]);
+  expect(history?.coverage.transitions).toBe(1);
+  expect(rates?.buyer[0]).toMatchObject({ reached: 0, rate: null });
+  expect(rates?.sellerTotal).toMatchObject({ reached: 1, advanced: 1 });
+  expect(rates?.close).toMatchObject({ decided: 0, rate: null });
+});
+
+it('keeps historical attendance separate from a future booking, close and dated cash', async () => {
+  const flat = { id: 'flat', buyerId: 'flat-buyer', status: 'DONE', startsAt: first };
+  const { history } = await report({
+    people: [{ id: 'flat-buyer' }, { id: 'land-buyer' }],
+    viewings: [flat, { id: 'land', buyerId: 'land-buyer', status: 'BOOKED', startsAt: future }],
+    opsEvents: [{
+      id: 'held', eventType: 'crm.viewing.status', subjectId: 'flat-buyer', occurredAt: second,
+      payload: { v: 1, viewingId: 'flat', status: 'DONE', statusChanged: true, startsAt: first },
+    }],
+    deals: [{ id: 'sale', buyerId: 'land-buyer', stage: 'CLOSED', agreedAt: first, buyerExpected: egpMoney(40000) }],
+    dealPayments: [
+      { id: 'fee', dealId: 'sale', paidAt: second, purpose: 'BUYER_COMMISSION', amount: egpMoney(40000) },
+      { id: 'deposit', dealId: 'sale', paidAt: second, purpose: 'DEPOSIT', amount: egpMoney(100000) },
+    ],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind: 'attendance', entityId: 'flat', evidenceId: 'held', occurredAt: second, scheduledAt: first },
+  ]);
+  const land = history?.buyers[1].observations ?? [];
+  expect(land.map((row) => row.kind).sort()).toEqual(['booking', 'close', 'deal', 'deposit', 'obligation', 'receipt']);
+  expect(land.find((row) => row.kind === 'booking')).toMatchObject({ scheduledAt: future, occurredAt: null });
+  expect(land.find((row) => row.kind === 'close')).toMatchObject({ status: 'CLOSED', occurredAt: null, provenance: 'unknown' });
+  expect(land.find((row) => row.kind === 'receipt')).toMatchObject({ entityId: 'fee', amountMicros: 40000000000, currency: 'EGP' });
+  expect(land.find((row) => row.kind === 'deposit')).toMatchObject({ entityId: 'deposit', amountMicros: 100000000000 });
+});
+
+it('uses the scheduled date only for a derived past visit and never upgrades a premature completion', async () => {
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [
+      { buyerId: 'one', id: 'past', status: 'DONE', startsAt: first },
+      { buyerId: 'one', id: 'early', status: 'DONE', startsAt: second },
+      { buyerId: 'one', id: 'later', status: 'DONE', startsAt: future },
+    ],
+    opsEvents: [{
+      id: 'premature', eventType: 'crm.viewing.created', subjectId: 'one', occurredAt: first,
+      payload: { v: 1, viewingId: 'early', status: 'DONE', startsAt: second },
+    }],
+  });
+  expect(history?.buyers[0].observations.filter((row) => row.kind === 'attendance')).toMatchObject([
+    { entityId: 'past', occurredAt: first, provenance: 'derived' },
+  ]);
+});
+
+it('omits unreadable sources while preserving visible dated decisions and the unknown stage snapshot', async () => {
+  const reads: string[] = [];
+  const { rates, history } = await report({
+    people: [buyer],
+    calls: [
+      { id: 'a', personId: 'hala', outcome: 'BOOKED', calledAt: null },
+      { id: 'b', personId: 'hala', outcome: 'NOT_INTERESTED', calledAt: first },
+    ],
+  }, [OPS_EVENT.object, VIEWING.field.startsAt, DEAL.object], reads);
+  expect(reads.sort()).toEqual(['calls', 'people']);
+  expect(rates?.close).toMatchObject({ decided: 1, won: 0, rate: 0 });
+  expect(history?.buyers[0].observations.find((row) => row.kind === 'stage')).toMatchObject({
+    status: 'QUALIFIED', occurredAt: null, provenance: 'unknown',
+  });
+  expect(history?.coverage.transitions).toBe(0);
+});
+
+it('checks source permissions before requesting any restricted object or field', async () => {
+  for (const denied of [STANDARD.person.fields.name, PERSON.buyerStage, PERSON.sellerStage, CALL.field.calledAt, CALL.field.person, CALL.field.outcome]) {
+    const reads: string[] = [];
+    expect(await report({}, [denied], reads)).toEqual({ history: null, rates: null });
+    expect(reads).toEqual([]);
+  }
+  for (const denied of [DEAL.field.buyer, DEAL_PAYMENT.object, DEAL_PAYMENT.field.amount, DEAL_PAYMENT.field.purpose, DEAL_PAYMENT.field.paidAt]) {
+    const reads: string[] = [];
+    await report({}, [denied, OPS_EVENT.field.payload], reads);
+    expect(reads).not.toContain('dealPayments');
+    expect(reads).not.toContain('opsEvents');
+  }
+});
+
+it('keeps a reversed receipt at its original amount and dates the correction separately', () => {
+  expect(paymentObservations('buyer', {
+    id: 'fee', dealId: 'sale', purpose: 'BUYER_COMMISSION', amount: egpMoney(0), paidAt: first,
+    receiptHistory: [{ id: 'reversed', occurredAt: second, before: egpMoney(40000), after: egpMoney(0) }],
+  })).toMatchObject([
+    { kind: 'receipt', evidenceId: 'fee', occurredAt: first, amountMicros: 40000000000 },
+    { kind: 'correction', evidenceId: 'reversed', occurredAt: second, amountMicros: 0, correctionOf: 'fee' },
+  ]);
+});
+
+it('does not transfer a completed visit when the buyer or appointment changes', async () => {
+  const payload = { v: 1, viewingId: 'stop', status: 'DONE', startsAt: first };
+  const { history } = await report({
+    people: [{ id: 'new' }, { id: 'previous' }],
+    viewings: [{ id: 'stop', buyerId: 'new', status: 'DONE', startsAt: second }],
+    opsEvents: [
+      { id: 'held', eventType: 'crm.viewing.created', subjectId: 'previous', occurredAt: first, payload },
+      { id: 'edit', eventType: 'crm.viewing.status', subjectId: 'new', occurredAt: second,
+        payload: { ...payload, startsAt: second, statusChanged: false } },
+    ],
+  });
+  expect(history?.buyers).toMatchObject([{ id: 'new', observations: [{ kind: 'viewing', provenance: 'unknown', occurredAt: null }] }]);
+});

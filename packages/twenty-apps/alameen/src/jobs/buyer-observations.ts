@@ -1,0 +1,172 @@
+import { type Api, type PayloadOf } from 'src/command-center/contract';
+import { type crm } from 'src/command-center/modules/crm.module';
+import { SELLER_STAGES } from 'src/fields/person-stages';
+import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, PERSON_B64, VIEWING } from 'src/ids';
+import { type Money, WITH_DELETED } from 'src/jobs/api';
+import { buyerHistory, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
+import { type Purpose, type Stage } from 'src/jobs/deal-money';
+import { endToEndRate, type FunnelRates, stepRates } from 'src/jobs/funnel-rates';
+import { STANDARD } from 'src/make-it-ours/state';
+import { type ViewerAccess } from 'src/roles/viewer';
+
+type Person = HistoryPerson & { sellerStage: string | null };
+type Call = { id: string; personId: string | null; calledAt: string | null; outcome: string | null };
+type Viewing = { id: string; buyerId: string | null; status: string; startsAt: string | null };
+type Deal = { id: string; buyerId: string | null; stage: Stage; agreedAt: string | null; buyerExpected?: Money; sellerExpected?: Money };
+type Payment = {
+  id: string;
+  dealId: string | null;
+  purpose: Purpose | null;
+  amount: Money;
+  paidAt: string | null;
+  receiptHistory?: { id: string; occurredAt: string | null; before: Money; after: Money }[];
+};
+const types = ['person.merged', 'lead.stage_changed', 'viewing.created', 'viewing.status'] as const;
+type EventType = typeof types[number];
+type EventRow = {
+  [K in EventType]: { id: string; eventType: `crm.${K}`; subjectId: string; personId: string | null; occurredAt: string | null; payload: PayloadOf<typeof crm, K> };
+}[EventType];
+
+const money = (amount: Money) => ({
+  currency: amount?.currencyCode ?? null,
+  amountMicros: amount?.amountMicros == null ? null : Number(amount.amountMicros),
+});
+
+export const paymentObservations = (buyerId: string, payment: Payment): BuyerObservation[] => {
+  const { id, purpose, amount, paidAt, receiptHistory = [] } = payment;
+  const source = { buyerId, entity: 'dealPayment', entityId: id, status: purpose ?? 'UNKNOWN' } as const;
+  const commission = purpose === 'BUYER_COMMISSION' || purpose === 'SELLER_COMMISSION';
+  const rows: BuyerObservation[] = [{
+    ...source, evidenceId: id, occurredAt: paidAt, provenance: paidAt ? 'recorded' : 'unknown',
+    kind: commission ? 'receipt' : purpose === 'DEPOSIT' ? 'deposit' : 'payment',
+    ...money(receiptHistory.length ? receiptHistory[0].before : amount),
+  }];
+  for (const change of receiptHistory) {
+    rows.push({
+      ...source, evidenceId: change.id, occurredAt: change.occurredAt, provenance: change.occurredAt ? 'recorded' : 'unknown',
+      kind: 'correction', correctionOf: id, ...money(change.after),
+    });
+  }
+  return rows;
+};
+
+type ViewingEvent = Extract<EventRow, { eventType: 'crm.viewing.created' | 'crm.viewing.status' }>;
+
+const viewingObservation = (viewing: Viewing, buyerId: string, through: number | null, event?: ViewingEvent): BuyerObservation => {
+  const { status, startsAt } = event?.payload ?? viewing;
+  const visit = Date.parse(startsAt ?? '');
+  const held = status === 'DONE' && through !== null && visit <= through;
+  const booking = status === 'BOOKED' || status === 'CONFIRMED';
+  return {
+    buyerId, entity: 'viewing', entityId: viewing.id, evidenceId: event?.id ?? viewing.id,
+    status, scheduledAt: startsAt, kind: held ? 'attendance' : booking ? 'booking' : 'viewing',
+    occurredAt: event ? event.occurredAt : held ? startsAt : null,
+    provenance: event ? 'recorded' : held ? 'derived' : 'unknown',
+  };
+};
+
+const personDeletedAt = '20202020-e01d-4144-9d44-789abcdefabc';
+const amountFields = '{ amountMicros currencyCode }';
+
+export const readFunnel = async (
+  api: Pick<Api, 'readAll' | 'readWhereIn'>, viewer: ViewerAccess, now: Date,
+): Promise<{ rates: FunnelRates | null; history: BuyerHistory | null }> => {
+  const readable = (object: string, ...fields: string[]) =>
+    viewer.canRead(object) && fields.every((id) => viewer.canReadField(object, id));
+  if (!readable(STANDARD.person.object, STANDARD.person.fields.name, PERSON.buyerStage, PERSON.sellerStage, PERSON_B64.mergedInto, personDeletedAt)
+    || !readable(CALL.object, CALL.field.person, CALL.field.calledAt, CALL.field.outcome)) return { rates: null, history: null };
+
+  const visits = readable(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status);
+  const journal = readable(OPS_EVENT.object, OPS_EVENT.field.eventType, OPS_EVENT.field.subjectId, OPS_EVENT.field.person, OPS_EVENT.field.occurredAt, OPS_EVENT.field.payload);
+  const dealAccess = readable(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.agreedAt);
+  const terms = dealAccess && readable(DEAL.object, DEAL.field.buyerExpected, DEAL.field.sellerExpected);
+  const paymentAccess = dealAccess && readable(DEAL_PAYMENT.object, DEAL_PAYMENT.field.deal, DEAL_PAYMENT.field.purpose,
+    DEAL_PAYMENT.field.paidAt, DEAL_PAYMENT.field.amount);
+  const eventTypes = types.filter((type) => visits || !type.startsWith('viewing.')).map((type) => `crm.${type}`);
+  const expected = terms ? `buyerExpected ${amountFields} sellerExpected ${amountFields}` : '';
+  const [people, calls, events, viewings, deals, payments] = await Promise.all([
+    api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
+    api.readAll<Call>('calls', 'id personId calledAt outcome'),
+    journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId personId occurredAt payload', 'eventType', eventTypes) : [],
+    visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt') : [],
+    dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}`) : [],
+    paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields}`) : [],
+  ]);
+
+  const observations: BuyerObservation[] = [];
+  const merges = new Map<string, string>();
+  const current = new Map(viewings.map((row) => [row.id, row]));
+  const observed = new Set<string>();
+  const edited = new Set<string>();
+  for (const event of events) {
+    const { subjectId: buyerId, occurredAt, id } = event;
+    if (event.payload?.v !== 1 || !buyerId || !id) continue;
+    if (event.eventType === 'crm.person.merged') {
+      if (Date.parse(occurredAt ?? '') <= now.getTime()) merges.set(event.payload.duplicateId, buyerId);
+    } else if (event.eventType === 'crm.lead.stage_changed') {
+      const { side, from, to } = event.payload;
+      if (side !== 'buyer' || from === to) continue;
+      observations.push({
+        buyerId, entity: 'person', entityId: buyerId, evidenceId: id, occurredAt, kind: 'stage',
+        from, status: to ?? 'CLEARED', provenance: 'recorded',
+      });
+    } else {
+      const { viewingId, status, statusChanged } = event.payload;
+      const viewing = current.get(viewingId);
+      const time = Date.parse(occurredAt ?? '');
+      if (!viewing?.buyerId || time > now.getTime()) continue;
+      edited.add(viewingId);
+      if (event.payload.buyerId === null || (event.personId ?? buyerId) !== viewing.buyerId) continue;
+      if (event.eventType !== 'crm.viewing.created' && !statusChanged) continue;
+      observations.push(viewingObservation(viewing, viewing.buyerId, time, event));
+      if (status === viewing.status) observed.add(viewingId);
+    }
+  }
+  for (const viewing of viewings) {
+    if (!viewing.buyerId || observed.has(viewing.id)) continue;
+    const through = edited.has(viewing.id) ? null : now.getTime();
+    observations.push(viewingObservation(viewing, viewing.buyerId, through));
+  }
+  for (const { id, personId, outcome, calledAt } of calls) {
+    observations.push({
+      buyerId: personId ?? '', entity: 'call', entityId: id, evidenceId: id, occurredAt: calledAt,
+      kind: 'call', status: outcome ?? 'UNKNOWN', provenance: outcome ? 'recorded' : 'unknown',
+    });
+  }
+
+  const dealBuyers = new Map<string, string>();
+  for (const { id, buyerId, stage, agreedAt, buyerExpected, sellerExpected } of deals) {
+    if (!buyerId) continue;
+    dealBuyers.set(id, buyerId);
+    const source = { buyerId, entity: 'deal', entityId: id, evidenceId: id } as const;
+    observations.push({ ...source, occurredAt: agreedAt, kind: 'deal', status: 'AGREED', provenance: 'recorded' });
+    if (stage !== 'AGREED') {
+      observations.push({
+        ...source, evidenceId: `${id}.stage`, occurredAt: null, kind: stage === 'CLOSED' ? 'close' : 'deal', status: stage, provenance: 'unknown',
+      });
+    }
+    for (const [status, amount] of [['BUYER_COMMISSION', buyerExpected], ['SELLER_COMMISSION', sellerExpected]] as const) {
+      if (!amount || Number(amount.amountMicros) <= 0) continue;
+      observations.push({
+        ...source, evidenceId: `${id}.${status}`, occurredAt: agreedAt, kind: 'obligation', status, provenance: 'derived', ...money(amount),
+      });
+    }
+  }
+  for (const payment of payments) {
+    const buyerId = payment.dealId && dealBuyers.get(payment.dealId);
+    if (buyerId) observations.push(...paymentObservations(buyerId, payment));
+  }
+
+  const history = buyerHistory(people, observations, merges, now);
+  const sellers: Record<string, number> = {};
+  for (const { sellerStage, deletedAt } of people) {
+    if (sellerStage && !deletedAt) sellers[sellerStage] = (sellers[sellerStage] ?? 0) + 1;
+  }
+  return {
+    history,
+    rates: {
+      buyer: history.steps, buyerTotal: history.total, close: history.close,
+      seller: stepRates(SELLER_STAGES, sellers), sellerTotal: endToEndRate(SELLER_STAGES, sellers),
+    },
+  };
+};

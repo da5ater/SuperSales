@@ -311,6 +311,8 @@ export const RULES = [
   row(`${SRC}/page-layouts/market.page-layout.ts`, [VW, L], 'السوق'),
   row(`${SRC}/page-layouts/money.page-layout.ts`, [RP, RTL], 'الفلوس'),
   row(`${SRC}/page-layouts/funnel.page-layout.ts`, [RP], 'القمع'),
+  row(`${SRC}/jobs/{buyer-history,buyer-observations}.ts`, [RP], 'dated buyer evidence on the funnel'),
+  row(`${SRC}/front-components/buyer-history.tsx`, [RP], 'buyer timeline on the funnel'),
   row(`${SRC}/jobs/funnel-rates.ts`, [NU, RN, HL, RP, PS, 'realtor-line', OF, BM, 'connections', DC, LD, O, PU], 'the close rate and rate per step on القمع (monthly-target imports it)'),
   row(`${SRC}/logic-functions/funnel-rates.logic-function.ts`, [RP], 'the النسب route'),
   row(`${SRC}/front-components/funnel-rates.front-component.tsx`, [RP], 'the النسب widget'),

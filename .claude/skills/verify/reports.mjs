@@ -1,8 +1,9 @@
+import assert from 'node:assert/strict';
 // Steps for الفلوس and القمع (features/reports.md): two standalone pages of Twenty chart widgets. Each number on
 // the page is compared with a GraphQL aggregate over the same filter, after a reload; a payment made through the
 // API moves the money widgets after a deal-money run, and a fell-through deal's deposit stays out. Every probe
 // name is unique per run and cleanup-reports soft-deletes them.
-import { OURS, workspaceApi } from './api.mjs';
+import { OURS, untilServer, workspaceApi } from './api.mjs';
 
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 const LIVE = '{ stage: { neq: FELL_THROUGH } }';
@@ -58,6 +59,8 @@ const sumField = (field) => `sum${field[0].toUpperCase()}${field.slice(1)}Amount
 export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
   const probe = {
+    history: `مسار تجربة ${run}`,
+    historyCall: `مكالمة مسار تجربة ${run}`,
     deal: `صفقة تقارير تجربة ${run}`,
     payment: `دفعة تقارير تجربة ${run}`,
     fellThrough: `صفقة تقارير وقعت تجربة ${run}`,
@@ -142,12 +145,12 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       ...(await remove('dealPayments', 'DealPayments', [probe.payment, probe.deposit, probe.targetPayment])),
       ...(await remove('deals', 'Deals', [probe.deal, probe.fellThrough, probe.targetDeal, probe.postDeal])),
       ...(await remove('viewings', 'Viewings', [probe.postViewing])),
-      ...(await remove('calls', 'Calls', [probe.quotaCall])),
+      ...(await remove('calls', 'Calls', [probe.quotaCall, probe.historyCall])),
     ];
     // The probe post's leads by their fixed first names, from any run, so a step that died halfway (before or after
     // the post was picked) leaves none behind.
     const posts = await remove('posts', 'Posts', [probe.post]);
-    const { people } = await gql(`{ people(filter: { name: { firstName: { in: ${JSON.stringify(POST_LEADS)} } }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
+    const { people } = await gql(`{ people(filter: { name: { firstName: { in: ${JSON.stringify([...POST_LEADS, probe.history])} } }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
     const liveLeads = people.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
     if (liveLeads.length) await gql(`mutation { deletePeople(filter: { id: { in: ${JSON.stringify(liveLeads)} } }) { id } }`);
     touched.push(...posts, ...people.edges.map((e) => e.node.id));
@@ -228,28 +231,65 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
-      // النسب on القمع: the close rate line and a buyer step row are the API's counts put through the same rules
-      // (reached = people at that stage or later, lost people only in the first step; close = booked over booked
-      // plus not interested).
       name: 'reports-funnel-rates',
       async run({ page }) {
-        const stages = ['STARTED', 'QUALIFIED', 'CALL_BOOKED', 'CALL', 'FEE_AGREED', 'VIEWING', 'DEAL'];
-        const at = {};
-        for (const stage of [...stages, 'LOST']) at[stage] = await count('people', `{ buyerStage: { eq: ${stage} } }`);
-        const reached = (index) => stages.slice(index).reduce((sum, stage) => sum + at[stage], 0) + (index === 0 ? at.LOST : 0);
-        const won = await count('calls', '{ outcome: { eq: BOOKED } }');
-        const lost = await count('calls', '{ outcome: { eq: NOT_INTERESTED } }');
-        const percent = (advanced, total) => (total ? `${Math.round((advanced / total) * 100)}%` : '-');
-
+        const row = page.getByTestId('funnel-rate-buyer-STARTED');
+        const readStep = async () => {
+          const [advanced, reached] = (await row.locator(':scope > bdi').innerText()).split('/').map(Number);
+          const percent = await row.locator(':scope > span').last().innerText();
+          assert.equal(percent, reached ? Math.round(100 * advanced / reached) + '%' : '–');
+          return { advanced, reached };
+        };
         await openReport(page, 'Funnel', 'All calls');
-        await page.getByTestId('funnel-rates').waitFor();
-        const close = `Close rate ${percent(won, won + lost)} (${won} of ${won + lost} calls)`;
-        await page.getByTestId('funnel-rates-close').getByText(close).waitFor();
-        // The row's three cells, compared whole: "1/10" must not pass on "21/100".
-        const want = [`${reached(1)}/${reached(0)}`, percent(reached(1), reached(0))];
-        const cells = (await page.getByTestId('funnel-rate-buyer-STARTED').locator(':scope > span, :scope > bdi').allInnerTexts()).map((t) => t.trim());
-        if (cells[1] !== want[0] || cells[2] !== want[1]) {
-          throw new Error(`the first buyer step reads ${JSON.stringify(cells)}; the API counts ${want.join(' ')}`);
+        await page.getByTestId('buyer-history-coverage').waitFor();
+        const before = await readStep();
+        const calls = page.getByTestId('funnel-rates-close').getByRole('heading');
+        const callText = await calls.innerText();
+        const initial = callText.match(/(\d+)% · (\d+) booked out of (\d+) decided calls/);
+        if (!initial) assert.equal(callText, 'Call booking rate · No decided calls. Rate unavailable.');
+        const won = Number(initial?.[2] ?? 0);
+        const decided = Number(initial?.[3] ?? 0);
+        if (decided) assert.equal(Number(initial[1]), Math.round(100 * won / decided));
+
+        const { createPerson: buyer } = await gql(`mutation { createPerson(data: {
+          name: { firstName: "${probe.history}", lastName: "تجربة" }, leadSource: SIGN }) { id } }`);
+        const events = [];
+        await page.goto(`${FRONT}/object/person/${buyer.id}`);
+        await page.getByText('Client', { exact: true }).filter({ visible: true }).first().click();
+        const field = page.locator('[id^="fields-"][id$="-buyerStage"]').first();
+        const changes = [['Contacted', 'STARTED'], ['Qualified', 'QUALIFIED'], ['Lost', 'LOST'], ['Qualified', 'QUALIFIED']];
+        for (const [label, stage] of changes) {
+          await field.hover();
+          await field.click({ position: { x: 40, y: 14 } });
+          await page.getByRole('listbox').getByText(label, { exact: true }).click();
+          await page.getByRole('listbox').waitFor({ state: 'hidden' });
+          await untilSaved('people', buyer.id, 'buyerStage', { buyerStage: stage });
+          const rows = await untilServer('one dated stage change per save', async () => {
+            const { opsEvents } = await gql(`{ opsEvents(filter: { subjectId: { eq: "${buyer.id}" },
+              eventType: { eq: "crm.lead.stage_changed" } }, orderBy: [{ occurredAt: AscNullsLast }]) {
+              edges { node { id occurredAt payload } } } }`);
+            return opsEvents.edges.map(({ node }) => node);
+          }, (rows) => rows.length === events.length + 1);
+          const event = rows.at(-1);
+          assert.equal(event.payload.to, stage);
+          assert.equal(event.payload.from, events.at(-1)?.payload.to ?? null);
+          assert.ok(Number.isFinite(Date.parse(event.occurredAt)));
+          events.push(event);
+        }
+        await gql(`mutation { createCall(data: { name: "${probe.historyCall}", personId: "${buyer.id}",
+          calledAt: "${new Date().toISOString()}", outcome: NOT_INTERESTED, channel: PHONE }) { id } }`);
+        await openReport(page, 'Funnel', 'All calls');
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt) await page.reload();
+          assert.deepEqual(await readStep(), { advanced: before.advanced + 1, reached: before.reached + 1 });
+          assert.equal(await calls.innerText(), `Call booking rate · ${Math.round(100 * won / (decided + 1))}% · ${won} booked out of ${decided + 1} decided calls`);
+          await page.getByTestId('buyer-history-select').selectOption(buyer.id);
+          const panel = page.getByTestId('buyer-history-' + buyer.id);
+          await panel.waitFor();
+          const links = panel.locator('[data-testid^="buyer-history-stage-"]');
+          assert.deepEqual(await links.evaluateAll((nodes) => nodes.map((node) => node.dataset.testid)),
+            events.map(({ id }) => 'buyer-history-stage-' + id));
+          assert.equal(await links.last().getAttribute('href'), '/object/person/' + buyer.id);
         }
         await shot(page, 'reports-funnel-rates');
       },
