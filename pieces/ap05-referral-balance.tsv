@@ -4,3 +4,4 @@
 2026-12-26T21:20:07Z	ap05-referral-balance	design	start	shape1	laptop	codex		
 2026-12-26T21:20:08Z	ap05-referral-balance	decision	point		laptop	codex		Where should settlement live?|Use the existing deal reward fields with guarded transitions|0
 2026-12-26T21:20:11Z	ap05-referral-balance	design	end	shape1	laptop	codex		Separate referral subtotal and payment date
+2026-12-26T21:20:13Z	ap05-referral-balance	build	start	implementation1	laptop	codex		
