@@ -21,3 +21,4 @@
 2026-12-26T20:25:06Z	ap11-restore-navigation	review	start	r3	cloud	codex		
 2026-12-26T20:25:08Z	ap11-restore-navigation	verify	start	v3	cloud	codex		
 2026-12-26T20:27:12Z	ap11-restore-navigation	review	end	r3	cloud	codex		failed head=a8d8f374e04ae135cbeeb24f16396905fca16487
+2026-12-26T20:27:14Z	ap11-restore-navigation	verify	end	v3	cloud	codex		failed review head=a8d8f374e04ae135cbeeb24f16396905fca16487
