@@ -114,7 +114,17 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
   const { worksheet: plan, target, quota } = report;
   const { assumptions, sources, raw, measured, historyAvailable } = plan;
   const cash = plan.mode === 'cash';
-  const units = (value: number) => cash ? egp(value, currency) : t(`${value} صفقات`, `${value} deals`);
+  const units = (value: number) => cash
+    ? egp(value, currency)
+    : t(
+        value === 1 ? 'صفقة واحدة' : value === 2 ? 'صفقتين' : `${value} ${value % 100 >= 3 && value % 100 <= 10 ? 'صفقات' : 'صفقة'}`,
+        value === 1 ? '1 deal' : `${value} deals`,
+      );
+  const days = quota.daysLeft;
+  const remaining = t(
+    days === 1 ? 'النهارده آخر يوم' : days === 2 ? 'فاضل يومين بالنهارده' : `فاضل ${days} ${days <= 10 ? 'أيام' : 'يوم'} بالنهارده`,
+    days === 1 ? '1 day left including today' : `${days} days left including today`,
+  );
   const origin = plan.custom ? t('إدخال المكتب', 'Office entry') : t('افتراضي', 'Default');
   const agreed = t('صفقات اتفقنا عليها', 'Deals agreed');
   const receipts = t('دفعات العمولة', 'Commission receipts');
@@ -140,7 +150,7 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
               {cash ? t('اتحصّل', 'Collected') : t('خلصنا', 'Closed')} {units(plan.actual)} {t('من', 'of')} {units(target)} ({Math.round(plan.actual / target * 100)}%)
             </span>
             {cash && report.pace !== null && <div>{t('المفروض نكون وصلنا', 'Expected by today')} {egp(report.pace, currency)}</div>}
-            <div>{quota.gap === 0 ? t('وصلنا هدف الشهر', 'Monthly target reached') : t(`فاضل ${quota.daysLeft} يوم بالنهارده`, `${quota.daysLeft} days left including today`)}</div>
+            <div>{quota.gap === 0 ? t('وصلنا هدف الشهر', 'Monthly target reached') : remaining}</div>
           </>
         )}
       </div>

@@ -20,7 +20,15 @@ const Quota = ({ report }: { report: MonthlyTarget }) => {
   const { actual, daily, done, raw } = worksheet;
   const units = (value: number) => worksheet.mode === 'cash'
     ? `${value.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${t('ج', 'EGP')}`
-    : t(`${value} صفقات`, `${value} deals`);
+    : t(
+        value === 1 ? 'صفقة واحدة' : value === 2 ? 'صفقتين' : `${value} ${value % 100 >= 3 && value % 100 <= 10 ? 'صفقات' : 'صفقة'}`,
+        value === 1 ? '1 deal' : `${value} deals`,
+      );
+  const days = quota.daysLeft;
+  const remaining = t(
+    days === 1 ? 'النهارده آخر يوم' : days === 2 ? 'فاضل يومين بالنهارده' : `فاضل ${days} ${days <= 10 ? 'أيام' : 'يوم'} بالنهارده`,
+    days === 1 ? '1 day left including today' : `${days} days left including today`,
+  );
   const [open, setOpen] = useState(false);
   if (quota.gap === null || target === null || !raw) return (
     <div data-testid="today-quota-headline">
@@ -39,7 +47,7 @@ const Quota = ({ report }: { report: MonthlyTarget }) => {
         <div>
           {worksheet.mode === 'cash' ? t('إجمالي العمولة المحصّلة', 'Gross commission collected') : t('صفقات خلصت', 'Closed deals')}
           {' '}<bdi>{units(actual)}</bdi> {t('من', 'of')} <bdi>{units(target)}</bdi>
-          {' · '}{t(`فاضل ${quota.daysLeft} يوم بالنهارده بتوقيت القاهرة`, `${quota.daysLeft} days left including today in Cairo`)}
+          {' · '}{remaining} {t('بتوقيت القاهرة', 'in Cairo')}
         </div>
       </div>
       <div style={{ ...styles.row, flexWrap: 'wrap', alignItems: 'center' }}>
