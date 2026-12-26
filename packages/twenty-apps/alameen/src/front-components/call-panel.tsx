@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react';
 
-import { blankIntent, cheaper, results, suitable, type Command, type Intent, type Option } from 'src/decisions/call-session';
+import { blankIntent, cheaper, results, suitable, type Command, type Intent, type LogCall, type Option } from 'src/decisions/call-session';
 import { callRoute } from 'src/front-components/app-route';
 import { Load as Price } from 'src/front-components/price-sources.front-component';
 import { widgetLabel } from 'src/front-components/property-widget-labels';
@@ -101,6 +101,10 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const [side, setSide] = useState(false);
   const [price, setPrice] = useState(false);
   const [manual, setManual] = useState(false);
+  const [script, setScript] = useState<LogCall['script']>();
+  const [simulate, setSimulate] = useState(false);
+  const selected = context.scripts?.options.find((option) => option.versionId === script?.versionId);
+  const missingDeal = script?.dealId && !context.scripts?.deals.some((deal) => deal.id === script.dealId);
   const [outcome, setOutcome] = useState<keyof typeof results>();
   const [log, setLog] = useState({ objection: '', next: '', callback: '' });
   const [tours, setTours] = useState<Record<string, typeof blankTour>>({});
@@ -156,6 +160,17 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       <input type={time ? 'datetime-local' : 'text'} dir={time ? 'ltr' : 'auto'} style={{ ...button, direction: time ? 'ltr' : dir, width: '100%', boxSizing: 'border-box', cursor: 'text' }}
         maxLength={3000} data-testid={id} value={key === 'note' ? intent.note : form[key]} onInput={change} onChange={change}
         disabled={busy || (saved && ['note', 'objection', 'next', 'callback'].includes(key))} />
+    </label>;
+  };
+  const words = (key: 'words' | 'whatsapp', label: string) => {
+    if (!script) return null;
+    const change = (event: unknown) => {
+      const value = readSerializedValue(event) ?? '';
+      setScript((before) => before && { ...before, [key]: value });
+    };
+    return <label style={{ display: 'block', marginBlock: 6 }}>{label}
+      <input type="text" dir="auto" style={{ ...button, width: '100%', boxSizing: 'border-box', cursor: 'text' }}
+        data-testid={'script-' + key} value={script[key]} maxLength={3000} onInput={change} onChange={change} disabled={busy || saved} />
     </label>;
   };
   const agents = (key: 'realtorId' | 'partnerId', test: string) => <div style={row}>
@@ -251,14 +266,53 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       </div>
     </div>}
     {context.canLog && <div style={box}>
+      {context.scripts && <div data-testid="script-options">
+        <strong>{t('سكريبت معتمد · اختياري', 'Approved script · Optional')}</strong>
+        {!context.scripts.options.length && <div>{t('مفيش اقتراحات متاحة', 'No suggestions available')}</div>}
+        <div style={row}>{context.scripts.options.map((option) =>
+          <button key={option.versionId} type="button" data-testid={'script-option-' + option.variableId}
+            style={selected === option ? primary : button} aria-pressed={selected === option} disabled={busy || saved || !!script}
+            onClick={() => setScript({ versionId: option.versionId, words: '', whatsapp: '', dealId: '' })}>
+            <bdi>{option.script}</bdi>
+          </button>)}</div>
+      </div>}
+      {script && <div style={box}>
+        {selected && <>
+          <div>{t('النسخة المعتمدة', 'Approved version')} · <bdi>{script.versionId}</bdi></div>
+          <div>{t('لمين', 'Eligibility')} · <bdi>{selected.eligibility}</bdi></div>
+          <div>{t('الضوابط', 'Guardrails')} · <bdi>{selected.guardrails}</bdi></div>
+        </>}
+        {(!selected || missingDeal) && <div role="alert">{t('النسخة أو الصفقة مبقتش متاحة. شيل الاختيار قبل الحفظ.', 'Version or deal unavailable. Remove the selection before saving.')}</div>}
+        {words('words', t('اللي قلته', 'What you said'))}
+        {!script.words.trim() && <div>{t('من غير كلام مسجّل هنحسب الاختيار بس.', 'Without recorded words, only the assignment counts for the call.')}</div>}
+        <button type="button" style={simulate ? primary : button} data-testid="script-simulate" aria-pressed={simulate} disabled={saved || busy}
+          onClick={() => { setSimulate(!simulate); setScript({ ...script, whatsapp: '' }); }}>
+          {simulate ? t('الغِ المحاكاة وامسح النص', 'Discard simulation and text') : t('جرّب واتساب من غير إرسال', 'Simulate WhatsApp without sending')}
+        </button>
+        {simulate && words('whatsapp', t('نص المحاكاة فقط · مش هيتبعت', 'Simulation only · Nothing will be sent'))}
+        {outcome === 'NO_ANSWER' && (script.words.trim() || simulate) && <div role="alert">{t('مردش. امسح الكلام والغي المحاكاة أو راجع النتيجة.', 'No answer. Clear the words and simulation or check the outcome.')}</div>}
+        {!!context.scripts?.deals.length && <div style={row}>
+          {t('اربط النسخة بصفقة العميل · اختياري', 'Link version to buyer deal · Optional')}
+          {context.scripts.deals.map((deal) => <button key={deal.id} type="button" data-testid={'script-deal-' + deal.id}
+            style={script.dealId === deal.id ? primary : button} aria-pressed={script.dealId === deal.id} disabled={busy || saved}
+            onClick={() => setScript({ ...script, dealId: script.dealId === deal.id ? '' : deal.id })}>
+            <bdi>{deal.name || deal.id}</bdi>
+          </button>)}
+        </div>}
+        <button type="button" style={button} disabled={busy || saved} onClick={() => { setScript(undefined); setSimulate(false); }}>
+          {t('شيل الاختيار وامسح الكلام', 'Remove script and discard words')}
+        </button>
+      </div>}
       <strong>{t('نتيجة المكالمة', 'Call outcome')}</strong>
       <div style={row}>{(['SPOKE', 'NO_ANSWER', 'CALL_BACK'] as const).map((key) =>
         <button type="button" key={key} data-testid={'call-outcome-' + key} style={key === outcome ? primary : button}
           disabled={busy || saved || (key === 'CALL_BACK' && !context.canSetFollowUp)} aria-pressed={outcome === key} onClick={() => setOutcome(key)}>{outcome === key && '✓ '}{widgetLabel(results[key], en)}</button>)}</div>
       {outcome === 'CALL_BACK' && input('call-callback', t('ميعاد الاتصال بتوقيت القاهرة · هيبقى المتابعة الجاية بدل الميعاد القديم', 'Callback time in Cairo · Replaces the previous follow-up time'), 'callback', true)}
       {input('call-objection', t('اعتراض لو فيه', 'Objection, if any'), 'objection')}
-      <button type="button" style={primary} data-testid="call-save" disabled={saved || busy || invalid.length > 0 || !outcome || (outcome === 'CALL_BACK' && !form.callback)}
-        onClick={() => outcome && void submit({ command: { action: 'log', token: initial.token, calledAt: started, outcome, intents: Object.values(drafts),
+      <button type="button" style={primary} data-testid="call-save" disabled={saved || busy || invalid.length > 0 || !outcome
+        || (!!script && (!selected || !!missingDeal || (simulate && !script.whatsapp.trim()) || (outcome === 'NO_ANSWER' && (!!script.words.trim() || simulate))))
+        || (outcome === 'CALL_BACK' && !form.callback)}
+        onClick={() => outcome && void submit({ command: { action: 'log', token: initial.token, calledAt: started, outcome, script, intents: Object.values(drafts),
           objection: form.objection, next: form.next, callback: form.callback, priorFollowUp: initial.person.followUpAt, manualTakeover: manual } })}>{saved ? t('اتسجلت المكالمة', 'Call recorded') : t('سجّل المكالمة', 'Log call')}</button>
     </div>}
     {team && <div style={box}>

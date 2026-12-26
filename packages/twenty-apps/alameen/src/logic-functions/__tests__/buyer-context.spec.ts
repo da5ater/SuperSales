@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import panel, { beginPanelRequest, ContextView } from 'src/front-components/buyer-context.front-component';
 import { CallPanel } from 'src/front-components/call-panel';
-import { GROUP_POST, LISTING, LISTING_QUESTION, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
+import { uid, GROUP_POST, LISTING, LISTING_QUESTION, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import { STANDARD } from 'src/make-it-ours/state';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
@@ -38,8 +38,8 @@ vi.mock('src/jobs/api', async (original) => ({
   createApi: () => ({
     gql: data.gql,
     createMany: async (kind: string, plural: string, [row]: { id: string }[]) => {
-      if (kind === 'Call' || kind === 'Viewing') {
-        const rows = data.rows[kind === 'Call' ? 'calls' : 'viewings'] as { id: string }[];
+      if (kind === 'Call' || kind === 'Viewing' || kind === 'DealVariable') {
+        const rows = data.rows[plural[0].toLowerCase() + plural.slice(1)] as { id: string }[];
         if (rows.some((saved) => saved.id === row.id)) throw new Error('A duplicate entry was detected');
         rows.push(row);
         return 1;
@@ -96,7 +96,7 @@ describe('customer tab', () => {
     const match = { wishId: 'flat', status: 'NEW' };
     const listing = { id: 'office', name: 'شقة المكتب', updatedAt: now, property, dealType: 'SALE', askingPrice: egpMoney(1800000), ownerId: null, status: 'AVAILABLE' };
     data.rows = {
-      listingQuestions: [], viewings: [], groupPosts: [],
+      variables: [], deals: [], dealVariables: [], listingQuestions: [], viewings: [], groupPosts: [],
       people: [{ name, sellFirstLeadId: null, buyerStage: 'QUALIFIED', sellerStage: 'STARTED', moneyReadiness: 'MUST_SELL_FIRST' }],
       calls: [{ calledAt: now, channel: 'PHONE', outcome: 'CALL_BACK' }],
       wishes: [wish, { ...wish, id: 'shop', propertyTypes: ['SHOP'] }],
@@ -581,6 +581,49 @@ describe('customer tab', () => {
     action: 'log', token: randomUUID(), calledAt: new Date().toISOString(), outcome: 'SPOKE', manualTakeover: true,
     intents: [{ wishId: 'flat', listingId: 'office', note: 'المصعد', stops: [] }, { wishId: 'shop', listingId: '', note: 'الواجهة', stops: [] }],
     objection: 'بعيد', next: 'راجع الشارع', callback: '', priorFollowUp: null,
+  });
+
+  it('saves the approved script once with the exact words and a same-buyer deal link', async () => {
+    const key = 'sample';
+    const variableId = uid('script.source.' + key);
+    const versionId = randomUUID();
+    const revision = randomUUID();
+    const fields = {
+      owner: 'Sample', sourceChannel: 'office', hypothesis: 'More visits', eligibility: 'Invited', guardrails: 'No payment',
+      startsOn: '2020-01-01', endsOn: '2099-12-31', check_after: '2099-12-31', keep_rule: 'More', drop_rule: 'Less', script: 'Would you like to visit?',
+    };
+    const draft = { key, variableId, revision, fields, selected: { area: 'Test' }, conflicts: [], history: [], paused: false,
+      approved: { versionId, fields, approvedAt: '2020-01-01T00:00:00.000Z' } };
+    const publish = () => { data.rows.variables = [{ id: variableId, scriptDraft: JSON.stringify(draft), scriptRevision: revision }]; };
+    publish();
+    const dealId = randomUUID();
+    const other = randomUUID();
+    data.rows.deals = [{ id: dealId, name: 'Sample', buyerId: buyer }, { id: other, name: 'Elsewhere', buyerId: randomUUID() }];
+    const script = { versionId, words: 'Can we meet?', whatsapp: 'Sample directions', dealId };
+    const write = { ...log(), script };
+    expect(await command({ ...write, script: { ...script, dealId: other } })).toMatchObject({ ok: false });
+    expect(await command({ ...write, calledAt: new Date(0).toISOString() })).toMatchObject({ ok: false });
+    expect(await command({ ...write, outcome: 'NO_ANSWER' })).toMatchObject({ ok: false });
+    data.hidden.add(uid('call.scriptEvidence'));
+    expect((await view()).scripts).toBeNull();
+    expect(await command(write)).toMatchObject({ ok: false });
+    data.hidden.clear();
+    expect(data.rows.dealVariables).toHaveLength(0);
+    expect(await command(write)).toMatchObject({ ok: true });
+    expect(await command(write)).toMatchObject({ ok: true });
+    expect(await command({ ...write, script: { ...script, words: 'Edited' } })).toMatchObject({ ok: false });
+    const id = uid('manual-call.' + write.token);
+    expect(data.rows.dealVariables).toEqual([expect.objectContaining({ dealId, variableId, name: expect.stringContaining(versionId) })]);
+    draft.paused = true;
+    fields.script = 'A new suggestion';
+    publish();
+    expect((await view()).scripts?.options).toEqual([]);
+    expect(await command({ ...log(), script })).toMatchObject({ ok: false });
+    const saved = data.rows.calls.filter((row) => (row as { id: string }).id === id);
+    expect(saved).toHaveLength(1);
+    expect(JSON.parse((saved[0] as { scriptEvidence: string }).scriptEvidence)).toEqual({
+      assignmentId: id, buyerId: buyer, variableId, calledAt: write.calledAt, script: 'Would you like to visit?', ...script,
+    });
   });
 
   it('distinguishes an explicit Vivia exchange from a later message, missed attempt and manual takeover', async () => {

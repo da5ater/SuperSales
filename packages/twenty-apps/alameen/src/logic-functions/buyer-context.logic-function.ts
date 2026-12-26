@@ -16,6 +16,7 @@ import { afterNurtureCall } from 'src/decisions/nurture';
 import { STANDARD } from 'src/make-it-ours/state';
 import { safeUrl } from 'src/pricing/display';
 import { mayRead, readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
+import { callScripts } from 'src/scripts/call-evidence';
 import { appliesToProperty, topicOf } from 'src/vivia/answer';
 import { canReadQuestionBuyers, canReviewQuestions, completedVisit } from 'src/vivia/question-visibility';
 
@@ -212,6 +213,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     person,
     ...actions,
     canLog: canLog(viewer),
+    scripts: canLog(viewer) ? await callScripts(api, viewer, id) : null,
     canSetFollowUp: viewer.canUpdateField(STANDARD.person.object, PERSON.followUpAt),
     token: randomUUID(),
     team: await readTours(api, viewer, id),

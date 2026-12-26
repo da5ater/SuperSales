@@ -1,5 +1,6 @@
 import { BUYER_STAGES } from 'src/fields/person-stages';
 import { closeRate, type CloseRate, LOST, LOST_OUTCOME, type StepRate, WON_OUTCOME } from 'src/jobs/funnel-rates';
+import { type ScriptEvidence } from 'src/scripts/exposure';
 
 export type BuyerObservation = {
   buyerId: string;
@@ -15,6 +16,12 @@ export type BuyerObservation = {
   currency?: string | null;
   correctionOf?: string | null;
   scheduledAt?: string | null;
+  assignmentId?: string;
+  versionId?: string;
+  variableId?: string;
+  channel?: 'PHONE' | 'WHATSAPP';
+  simulated?: boolean;
+  evidence?: ScriptEvidence;
 };
 
 export type HistoryPerson = {

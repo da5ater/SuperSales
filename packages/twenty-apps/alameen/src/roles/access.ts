@@ -1,6 +1,6 @@
 import { type STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { APP_OBJECTS, AREA, LISTING, LISTING_B9, LISTING_B99, PERSON, PERSON_B60, PERSON_B73, PROPERTY, VARIABLE, VIEWING, WISH } from 'src/ids';
+import { APP_OBJECTS, AREA, CALL, LISTING, LISTING_B9, LISTING_B99, PERSON, PERSON_B60, PERSON_B73, PROPERTY, uid, VARIABLE, VIEWING, WISH } from 'src/ids';
 import { STANDARD } from 'src/make-it-ours/state';
 
 // #82: what each seat may do, one row per object. Mohamed keeps Twenty's built-in Admin role, so he has no seat
@@ -106,7 +106,11 @@ export const TRUST_FIELDS: readonly FieldRef[] = (['visitPhoto', 'visitedAt', 'v
 
 // Fields a seat can neither read nor write, on objects it can read. Twenty applies these everywhere it reads a
 // record for that role: select, filter, sort, group by and aggregate.
-const privateScript = [VARIABLE.field.scriptDraft, VARIABLE.field.scriptRevision].map((field) => ({ object: VARIABLE.object, field }));
+const privateScript = [
+  { object: VARIABLE.object, field: VARIABLE.field.scriptDraft },
+  { object: VARIABLE.object, field: VARIABLE.field.scriptRevision },
+  { object: CALL.object, field: uid('call.scriptEvidence') },
+];
 
 export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
   // The owner's side of the money and our fee. A field restriction holds on every listing (a role cannot see only

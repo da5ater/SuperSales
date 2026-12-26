@@ -1,16 +1,17 @@
 import { type Api, type PayloadOf } from 'src/command-center/contract';
 import { type crm } from 'src/command-center/modules/crm.module';
 import { SELLER_STAGES } from 'src/fields/person-stages';
-import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, PERSON_B64, VIEWING } from 'src/ids';
+import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, PERSON_B64, uid, VARIABLE, VIEWING } from 'src/ids';
 import { type Money, WITH_DELETED } from 'src/jobs/api';
 import { buyerHistory, resolveBuyer, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
 import { endToEndRate, type FunnelRates, stepRates } from 'src/jobs/funnel-rates';
 import { STANDARD } from 'src/make-it-ours/state';
 import { type ViewerAccess } from 'src/roles/viewer';
+import { readEvidence } from 'src/scripts/exposure';
 
 type Person = HistoryPerson & { sellerStage: string | null };
-type Call = { id: string; personId: string | null; calledAt: string | null; outcome: string | null };
+type Call = { scriptEvidence?: string | null; id: string; personId: string | null; calledAt: string | null; outcome: string | null };
 type Viewing = { id: string; updatedAt: string | null; buyerId: string | null; status: string; startsAt: string | null };
 type Deal = { id: string; buyerId: string | null; stage: Stage; agreedAt: string | null; buyerExpected?: Money; sellerExpected?: Money };
 type Payment = {
@@ -77,6 +78,7 @@ export const readFunnel = async (
   if (!readable(STANDARD.person.object, STANDARD.person.fields.name, PERSON.buyerStage, PERSON.sellerStage, PERSON_B64.mergedInto, personDeletedAt)
     || !readable(CALL.object, CALL.field.person, CALL.field.calledAt, CALL.field.outcome)) return { rates: null, history: null };
 
+  const scripts = readable(CALL.object, uid('call.scriptEvidence')) && readable(VARIABLE.object, uid('variable.scriptDraft'), uid('variable.scriptRevision'));
   const visits = readable(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status, viewingUpdatedAt);
   const journal = readable(OPS_EVENT.object, OPS_EVENT.field.eventType, OPS_EVENT.field.subjectId, OPS_EVENT.field.actorId, OPS_EVENT.field.person, OPS_EVENT.field.occurredAt, OPS_EVENT.field.payload);
   const dealAccess = readable(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.agreedAt);
@@ -87,7 +89,7 @@ export const readFunnel = async (
   const expected = terms ? `buyerExpected ${amountFields} sellerExpected ${amountFields}` : '';
   const [people, calls, events, viewings, deals, payments] = await Promise.all([
     api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
-    api.readAll<Call>('calls', 'id personId calledAt outcome'),
+    api.readAll<Call>('calls', 'id personId calledAt outcome' + (scripts ? ' scriptEvidence' : '')),
     journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId actorId personId occurredAt payload', 'eventType', eventTypes) : [],
     visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
     dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}`) : [],
@@ -193,10 +195,26 @@ export const readFunnel = async (
     if (snapshot.kind === 'booking' && booked) snapshot.kind = 'viewing';
     observations.push(snapshot);
   }
-  for (const { id, personId, outcome, calledAt } of calls) {
+  for (const { id, personId, outcome, calledAt, scriptEvidence } of calls) {
     observations.push({
       buyerId: personId ?? '', entity: 'call', entityId: id, evidenceId: id, occurredAt: calledAt,
       kind: 'call', status: outcome ?? 'UNKNOWN', provenance: outcome ? 'recorded' : 'unknown',
+    });
+    if (!scripts || !scriptEvidence || !personId) continue;
+    const evidence = readEvidence(scriptEvidence, id);
+    if (!evidence || keeper(evidence.buyerId)?.id !== keeper(personId)?.id) continue;
+    const { variableId, versionId, assignmentId, words, whatsapp } = evidence;
+    const source = {
+      buyerId: personId, entity: 'call', entityId: id, occurredAt: evidence.calledAt,
+      provenance: 'recorded', variableId, versionId, assignmentId,
+    } as const;
+    if (evidence.dealId && !deals.some((deal) => deal.id === evidence.dealId && deal.buyerId === personId)) evidence.dealId = '';
+    observations.push({ ...source, kind: 'assignment', evidenceId: id, status: 'ASSIGNED', evidence });
+    if (words) observations.push({
+      ...source, kind: 'exposure', evidenceId: id + '.phone', status: 'PHONE', channel: 'PHONE', simulated: false,
+    });
+    if (whatsapp) observations.push({
+      ...source, kind: 'exposure', evidenceId: id + '.whatsapp', status: 'SIMULATED_WHATSAPP', channel: 'WHATSAPP', simulated: true,
     });
   }
 
