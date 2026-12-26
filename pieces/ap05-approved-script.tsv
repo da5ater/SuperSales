@@ -16,3 +16,4 @@
 2026-12-26T21:55:24Z	ap05-approved-script	fix	start	gated-fix	laptop	codex		Handle missing request payload and register the script verifier for both buyer entry points
 2026-12-26T22:05:56Z	ap05-approved-script	fix	end	gated-fix	laptop	codex		Manifest 44 passed with registered fields and module writes
 2026-12-26T22:05:59Z	ap05-approved-script	review	start	installed-head-review	laptop	codex		Review latest #364 contracts and regression fixes
+2026-12-26T22:08:59Z	ap05-approved-script	review	end	installed-head-review	laptop	codex		Change requested at fa146cf5: avoid post-start approvals
