@@ -23,7 +23,7 @@ export const useMouseDownNavigation = ({
   const navigate = useNavigate();
 
   const handleClick = (event: MouseEvent<HTMLElement>) => {
-    if (disabled) return;
+    if (disabled || event.defaultPrevented) return;
 
     // For modifier keys, let the default browser behavior handle it
     if (isNavigationModifierPressed(event)) {
@@ -35,7 +35,7 @@ export const useMouseDownNavigation = ({
       return;
     }
 
-    if (triggerEvent === 'CLICK') {
+    if (triggerEvent === 'CLICK' || event.detail === 0) {
       onBeforeNavigation?.();
       if (isDefined(onClick)) {
         onClick(event);
