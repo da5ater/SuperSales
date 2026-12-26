@@ -144,6 +144,9 @@ const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle }: {
       {deal.buyerChanged && (
         <strong>{t('اتغيّر المشتري في الصفقة. المعروض هنا المشتري وقت اعتماد المكافأة.', 'The deal buyer changed. This reward shows the buyer at approval.')}</strong>
       )}
+      {deal.recipientChanged && deal.status === 'OWED' && (
+        <strong>{t('مستلم المكافأة اتغيّر. راجع الاتفاق قبل الدفع.', 'The recipient changed. Confirm the agreement before paying.')}</strong>
+      )}
       {deal.terms && (
         <div>{t('الشروط المتفق عليها', 'Agreed terms')} · <bdi style={{ whiteSpace: 'pre-wrap' }}>{deal.terms}</bdi></div>
       )}

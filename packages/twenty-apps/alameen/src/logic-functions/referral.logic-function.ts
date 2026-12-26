@@ -72,8 +72,8 @@ const personCard = ({ id, name }: Pick<Person, 'id' | 'name'>): ReferralPerson =
 });
 
 const agreedPeople = (deal: Deal) => {
-  const [buyerId, introducerId] = deal.referralAgreementRevision?.split(':') ?? [];
-  return isUuid(buyerId) && isUuid(introducerId) ? { buyerId, introducerId } : undefined;
+  const [buyerId, introducerId, recipientId] = deal.referralAgreementRevision?.split(':') ?? [];
+  return isUuid(buyerId) && isUuid(introducerId) && isUuid(recipientId) ? { buyerId, introducerId, recipientId } : undefined;
 };
 
 const dealPeople = async (api: Api, deals: Deal[], additionalIds: string[] = []) => {
@@ -105,10 +105,10 @@ const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): Re
   const amount = egpAmount(deal.referralReward);
   const terms = deal.referralRewardTerms;
   const revision = deal.referralAgreementRevision;
-  const eligible = deal.dealType === 'SALE' && REFERRAL_SALE_STAGES.includes(deal.stage) &&
-    !!buyer && !!introducer && buyer.id !== introducer.id;
-  const agreed = eligible && !!recipient && validAmount(amount) && !!terms &&
-    revision?.endsWith(`:${agreementTerms(buyer.id, introducer.id, recipient.id, amount, terms)}`);
+  const sale = deal.dealType === 'SALE' && REFERRAL_SALE_STAGES.includes(deal.stage);
+  const eligible = sale && !!buyer && !!introducer && buyer.id !== introducer.id;
+  const agreed = sale && agreedWith && deal.referrerId && validAmount(amount) && !!terms &&
+    revision?.endsWith(`:${agreementTerms(agreedWith.buyerId, agreedWith.introducerId, agreedWith.recipientId, amount, terms)}`);
   const status = paid(deal) ? 'PAID' : agreed && deal.referralRewardStatus === 'OWED' ? 'OWED' : 'UNAPPROVED';
   const version = revision && status !== 'UNAPPROVED' ? uid(revision) : uid(JSON.stringify([
     deal.id, deal.buyerId, introducer?.id, deal.stage, deal.dealType, deal.referrerId,
@@ -123,12 +123,13 @@ const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): Re
     buyerChanged: !!agreedWith && agreedWith.buyerId !== deal.buyerId,
     introducer: introducer ? personCard(introducer) : null,
     recipient: recipient ? personCard(recipient) : null,
+    recipientChanged: !!agreedWith && agreedWith.recipientId !== deal.referrerId,
     amount,
     terms,
     status,
     paidAt: deal.referralRewardPaidAt,
-    canApprove: eligible && status !== 'PAID' && mayChange(viewer, 'approve'),
-    canSettle: status === 'OWED' && mayChange(viewer, 'settle'),
+    canApprove: (eligible || status === 'OWED') && status !== 'PAID' && mayChange(viewer, 'approve'),
+    canSettle: status === 'OWED' && !!recipient && agreedWith?.recipientId === recipient.id && mayChange(viewer, 'settle'),
   };
 };
 
@@ -207,7 +208,7 @@ const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
 
   const people = await dealPeople(api, [deal], change.action === 'approve' ? [change.recipientId] : []);
   const row = card(deal, people, viewer);
-  if (change.action === 'approve' && row.status === 'OWED' && row.recipient?.id === change.recipientId &&
+  if (change.action === 'approve' && agreedPeople(deal)?.recipientId === change.recipientId && row.status === 'OWED' && row.recipient?.id === change.recipientId &&
       row.amount === change.amount && row.terms === change.terms.trim()) return true;
   if (row.version !== change.version) return false;
   if (change.action === 'settle') {
@@ -216,15 +217,18 @@ const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
     return settledVersion(await readDeal(), change.version);
   }
 
-  if (!row.canApprove || !row.buyer || !row.introducer || !people.has(change.recipientId)) return false;
+  const original = agreedPeople(deal);
+  const buyerId = original?.buyerId ?? row.buyer?.id;
+  const introducerId = original?.introducerId ?? row.introducer?.id;
+  if (!row.canApprove || !buyerId || !introducerId || !people.has(change.recipientId)) return false;
   const terms = change.terms.trim();
-  const fingerprint = agreementTerms(row.buyer.id, row.introducer.id, change.recipientId, change.amount, terms);
+  const fingerprint = agreementTerms(buyerId, introducerId, change.recipientId, change.amount, terms);
   return write(api, deal, {
     referrerId: change.recipientId,
     referralReward: egpMoney(change.amount),
     referralRewardStatus: 'OWED',
     referralRewardTerms: terms,
-    referralAgreementRevision: `${row.buyer.id}:${row.introducer.id}:${randomUUID()}:${fingerprint}`,
+    referralAgreementRevision: `${buyerId}:${introducerId}:${change.recipientId}:${randomUUID()}:${fingerprint}`,
   });
 };
 

@@ -187,6 +187,20 @@ describe('referral agreements and settlements', () => {
     expect(await readCard()).toMatchObject({ ...parties, status: 'PAID', amount: 6000 });
   });
 
+  it('keeps the amount owed after a buyer merge and refuses an unconfirmed recipient change', async () => {
+    await post(approve((await readCard()).version));
+    const keeper = person(uid('buyer.keeper'), 'Keeper');
+    state.people.push(keeper);
+    Object.assign(state.people[0], { mergedIntoId: keeper.id, deletedAt: new Date().toISOString() });
+    state.deals[0].buyerId = keeper.id;
+    expect(await post()).toMatchObject({ subtotal: 5000, deals: [{ status: 'OWED', canSettle: true }] });
+    state.deals[0].referrerId = keeper.id;
+    expect(await post()).toMatchObject({ subtotal: 5000, deals: [{ status: 'OWED', canSettle: false }] });
+    expect(await post(settle((await readCard()).version))).toMatchObject({ error: 'conflict' });
+    await post({ ...approve((await readCard()).version), recipientId: keeper.id });
+    expect(await post(settle((await readCard()).version))).toMatchObject({ subtotal: 0, deals: [{ status: 'PAID' }] });
+  });
+
   it('honors object and field restrictions before reading or writing money', async () => {
     state.deniedObject = DEAL.object;
     expect(await post()).toMatchObject({ error: 'forbidden' });
