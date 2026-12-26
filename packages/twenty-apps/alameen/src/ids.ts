@@ -333,6 +333,7 @@ export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
 
 // The الهدف الشهري widget on الفلوس: this month against the commission target.
 export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
+export const COMMISSION_FRONT_COMPONENT = uid('frontComponent.commission');
 
 // حصة النهارده on اليوم (#74): today's share of the month's plan, and the gap to the target.
 export const TODAY_QUOTA_FRONT_COMPONENT = uid('frontComponent.todayQuota');

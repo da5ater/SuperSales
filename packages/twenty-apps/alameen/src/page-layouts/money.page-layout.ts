@@ -1,6 +1,6 @@
 import { definePageLayout, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { DEAL, DEAL_PAYMENT, MONTHLY_TARGET_FRONT_COMPONENT, REPORTS, uid } from 'src/ids';
+import { COMMISSION_FRONT_COMPONENT, DEAL, DEAL_PAYMENT, MONTHLY_TARGET_FRONT_COMPONENT, REPORTS, uid } from 'src/ids';
 import { chart, countPie, selectFilter } from 'src/page-layouts/charts';
 
 const KEY = 'pageLayout.money';
@@ -34,7 +34,7 @@ export default definePageLayout({
           title: 'تحصيل العمولة',
           type: 'FRONT_COMPONENT',
           gridPosition: { row: 0, column: 0, rowSpan: 16, columnSpan: 12 },
-          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: uid('frontComponent.commission') } as never,
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: COMMISSION_FRONT_COMPONENT } as never,
         },
         total('uncollected', 'العمولة الباقية', DEAL.field.commissionUncollected, 0, 16),
         total('buyerExpected', 'المتوقع من المشترين', DEAL.field.buyerExpected, 3, 16),

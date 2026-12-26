@@ -21,6 +21,11 @@ export const deals = defineModule({
     variableRows: job('متغيرات الصفقات والمكالمات', { function: LOGIC_FUNCTION_B12.variableRows }),
   },
   writes: [
+    'dealPayment.*',
+    'deal.buyerPercent',
+    'deal.sellerPercent',
+    'deal.buyerAgreedAmount',
+    'deal.sellerAgreedAmount',
     'deal.buyerExpected',
     'deal.buyerCollected',
     'deal.buyerUncollected',

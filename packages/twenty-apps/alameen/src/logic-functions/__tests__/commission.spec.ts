@@ -72,8 +72,8 @@ describe('commission board and linked deal', () => {
   it('reconciles two sides on reload and leaves receipts alone when recording a deposit', async () => {
     await post(buyer);
     await post(buyer);
-    await post({ ...buyer, id: uid('sample.seller'), purpose: 'SELLER_COMMISSION', amount: 30_000 });
-    await post({ ...buyer, id: uid('sample.deposit'), purpose: 'DEPOSIT', amount: 100_000 });
+    await post({ ...buyer, id: uid('sample.seller'), purpose: 'SELLER_COMMISSION' as const, amount: 30_000 });
+    await post({ ...buyer, id: uid('sample.deposit'), purpose: 'DEPOSIT' as const, amount: 100_000 });
     expect(state.payments).toHaveLength(3);
     expect(state.deal).toMatchObject({
       buyerCollected: egpMoney(10_000), sellerCollected: egpMoney(30_000),
@@ -139,7 +139,7 @@ describe('commission board and linked deal', () => {
   it('rejects invalid amounts, malformed dates and adjustments to deposits', async () => {
     expect(await post({ ...buyer, amount: -1 })).toMatchObject({ error: 'invalid' });
     expect(await post({ ...buyer, paidAt: '2026-02-31T12:00:00.000Z' })).toMatchObject({ error: 'invalid' });
-    await post({ ...buyer, purpose: 'DEPOSIT' });
+    await post({ ...buyer, purpose: 'DEPOSIT' as const });
     expect(await post(correct)).toMatchObject({ error: 'conflict' });
     expect(state.payments[0].amount).toEqual(egpMoney(10_000));
   });

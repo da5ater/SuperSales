@@ -100,7 +100,7 @@ const card = (deal: Deal, payments: Payment[]): CommissionDeal => {
       const value = egpAmount(amount);
       if (!validPayment(purpose) || value === null) return [];
       const changes = receiptChanges(receiptHistory);
-      const history = changes?.length && changes.at(-1)?.after !== value ? null : changes;
+      const history = changes?.length && changes[changes.length - 1].after !== value ? null : changes;
       return [{ id, purpose, amount: value, paidAt, updatedAt, history }];
     }).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt)),
   };
@@ -130,9 +130,10 @@ const receiptName = {
 const record = async (api: Api, deal: Deal, change: Exclude<Change, { action: 'terms' }>) => {
   if (change.action === 'add') {
     const { id, amount, paidAt, purpose } = change;
-    await createOnce(api, 'DealPayment', 'DealPayments', [{
+    const payment = {
       id, dealId: deal.id, purpose, paidAt, amount: egpMoney(amount), name: `${receiptName[purpose]} ← ${deal.name || deal.id}`,
-    }]);
+    };
+    await createOnce(api, 'DealPayment', 'DealPayments', [payment]);
     return true;
   }
 
@@ -180,6 +181,7 @@ const handler = async ({ body }: RoutePayload<CommissionRequest>): Promise<Commi
   const viewer = await readViewerAccess(api);
   if (!maySee(viewer)) return { deals: null, error: 'forbidden' };
   if (body && body.action !== undefined && body.action !== 'read') {
+    if (!('dealId' in body)) return { deals: null, error: 'invalid' };
     if (!valid(body)) return { deals: null, error: 'invalid' };
     if (!mayChange(viewer, body)) return { deals: null, error: 'forbidden' };
     const saved = await save(api, body);
