@@ -22,6 +22,12 @@ export const deals = defineModule({
   },
   writes: [
     'dealPayment.*',
+    'deal.referrer',
+    'deal.referralReward',
+    'deal.referralRewardTerms',
+    'deal.referralAgreementRevision',
+    'deal.referralRewardStatus',
+    'deal.referralRewardPaidAt',
     'deal.buyerPercent',
     'deal.sellerPercent',
     'deal.buyerAgreedAmount',

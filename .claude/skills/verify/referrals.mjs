@@ -117,7 +117,6 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         catch { throw new Error('the owed view has no Sum footer under مكافأة الترشيح'); }
         await shot(page, 'referrals-owed');
 
-        // Twenty mounts a field's editor on hover, so a click lands only after the pointer has rested on it.
         await openDeal(page, ids.deal);
         const status = field(page, 'referralRewardStatus');
         await status.scrollIntoViewIfNeeded();
@@ -160,6 +159,11 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await control('amount').fill('4500');
         await control('save').click();
         await row('unpaid').waitFor();
+        assert.equal((await board()).subtotal, before.subtotal + 4500);
+        await control('correct-' + id).click();
+        await control('amount').fill('6000');
+        await control('amount').press('Escape');
+        await control('editor').waitFor({ state: 'hidden' });
         assert.equal((await board()).subtotal, before.subtotal + 4500);
         await control('correct-' + id).click();
         await control('amount').fill('5000');

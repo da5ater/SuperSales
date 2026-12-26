@@ -243,7 +243,9 @@ export const ReferralRewards = () => {
   ];
   return (
     <section aria-label={title} style={{ ...stack, direction: dir, borderTop: border, paddingBlockStart: 12, gap: 12 }}
-      data-testid="referral-rewards">
+      data-testid="referral-rewards" onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.repeat && edit && !locked) toggle(edit);
+      }}>
       <div style={heading}>
         <h2 style={{ margin: 0, fontSize: 16 }}>{title}</h2>
         <button type="button" style={button} disabled={busy || Boolean(edit && !locked)} data-testid="referral-refresh" onClick={read}>
