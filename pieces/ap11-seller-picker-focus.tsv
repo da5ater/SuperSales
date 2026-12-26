@@ -1,0 +1,19 @@
+2026-12-26T22:06:48Z	ap11-seller-picker-focus	intake	start	base	cloud	codex		
+2026-12-26T22:06:48Z	ap11-seller-picker-focus	handoff	skip		cloud	codex		declined
+2026-12-26T22:08:45Z	ap11-seller-picker-focus	intake	end	base	cloud	codex		pinned after 360
+2026-12-26T22:08:45Z	ap11-seller-picker-focus	design	start	picker	cloud	codex		
+2026-12-26T22:08:45Z	ap11-seller-picker-focus	decision	point		cloud	codex		Lifecycle storage|private only after selftest|0
+2026-12-26T22:27:58Z	ap11-seller-picker-focus	design	end	picker	cloud	codex		Exact native opener per row and seller-only dropdown close
+2026-12-26T22:27:58Z	ap11-seller-picker-focus	build	start	focus	cloud	codex		
+2026-12-26T22:28:14Z	ap11-seller-picker-focus	build	end	focus	cloud	codex		three picker tests passed
+2026-12-26T22:28:14Z	ap11-seller-picker-focus	review	start	first	cloud	codex		
+2026-12-26T22:30:30Z	ap11-seller-picker-focus	review	end	first	cloud	codex		static pass 45aebed lint failed union ref
+2026-12-26T22:30:30Z	ap11-seller-picker-focus	fix	start	domref	cloud	codex		lint
+2026-12-26T22:30:43Z	ap11-seller-picker-focus	fix	end	domref	cloud	codex		writable DOM ref without nullable union
+2026-12-26T22:30:43Z	ap11-seller-picker-focus	review	start	second	cloud	codex		
+2026-12-26T22:32:23Z	ap11-seller-picker-focus	review	end	second	cloud	codex		pass independent 2037770 24 tests type lint format
+2026-12-26T22:32:23Z	ap11-seller-picker-focus	verify	start	installed	cloud	codex		
+2026-12-26T23:11:59Z	ap11-seller-picker-focus	incident	point		cloud	codex		block 7 local fetch failed after synchronous test; 41 cleanup handlers complete, service health ok, unchanged checkpoint retry
+2026-12-26T23:41:03Z	ap11-seller-picker-focus	verify	end	installed	cloud	codex		pass full head=2037770d31b9f0482eb7f01d052c566657436d06 249 steps 39 cleanup
+2026-12-26T23:41:03Z	ap11-seller-picker-focus	ci	skip		cloud	codex		draft 52018453267 skipped
+2026-12-26T23:44:12Z	ap11-seller-picker-focus	fix	start	recovery	cloud	codex		Seller picker contrast and search recovery
