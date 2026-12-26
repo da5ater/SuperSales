@@ -1,6 +1,6 @@
 import { type STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-sdk/define';
 
-import { APP_OBJECTS, AREA, LISTING, LISTING_B9, LISTING_B99, PERSON, PERSON_B60, PERSON_B73, PROPERTY, VIEWING, WISH } from 'src/ids';
+import { APP_OBJECTS, AREA, LISTING, LISTING_B9, LISTING_B99, PERSON, PERSON_B60, PERSON_B73, PROPERTY, VARIABLE, VIEWING, WISH } from 'src/ids';
 import { STANDARD } from 'src/make-it-ours/state';
 
 // #82: what each seat may do, one row per object. Mohamed keeps Twenty's built-in Admin role, so he has no seat
@@ -106,10 +106,13 @@ export const TRUST_FIELDS: readonly FieldRef[] = (['visitPhoto', 'visitedAt', 'v
 
 // Fields a seat can neither read nor write, on objects it can read. Twenty applies these everywhere it reads a
 // record for that role: select, filter, sort, group by and aggregate.
+const privateScript = [VARIABLE.field.scriptDraft, VARIABLE.field.scriptRevision].map((field) => ({ object: VARIABLE.object, field }));
+
 export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
   // The owner's side of the money and our fee. A field restriction holds on every listing (a role cannot see only
   // the listings he brought in), so he never sees the bottom price.
   salesperson: [
+    ...privateScript,
     { object: LISTING.object, field: LISTING.field.bottomPrice },
     { object: LISTING.object, field: LISTING.field.netPriceToSeller },
     { object: LISTING.object, field: LISTING.field.priceDropPlan },
@@ -123,7 +126,7 @@ export const RESTRICTED_FIELDS: Record<Seat, readonly FieldRef[]> = {
     { object: PERSON_OBJECT, field: PERSON.priceWanted },
     { object: PERSON_OBJECT, field: PERSON_B73.realtorSharePercent },
   ],
-  partner: [{ object: AREA.object, field: AREA.field.priceAudit }],
+  partner: [...privateScript, { object: AREA.object, field: AREA.field.priceAudit }],
   // The owner's side of the money and our fee, as for the salesperson, plus a property's owners by name, its notes
   // (they carry owners' phones) and which other offices list it. He reads no people at all, but a relation's id
   // column (ownerId) answers a select, filter and group by unless the relation itself is hidden: grouping listings

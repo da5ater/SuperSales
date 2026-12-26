@@ -5,6 +5,7 @@ import { enqueueSnackbar } from 'twenty-sdk/front-component';
 import { callRoute } from 'src/front-components/app-route';
 import { BuyerCoverage, BuyerTimeline } from 'src/front-components/buyer-history';
 import { reportText } from 'src/front-components/report-language';
+import { ScriptPanel } from 'src/front-components/script-panel';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { FUNNEL_RATES_FRONT_COMPONENT } from 'src/ids';
 import { type BuyerHistory } from 'src/jobs/buyer-history';
@@ -91,6 +92,7 @@ const FunnelRatesWidget = () => {
         <BuyerCoverage coverage={history.coverage} />
         <CallRate close={rates.close} />
         <BuyerTimeline buyers={history.buyers} />
+        <ScriptPanel />
         <div style={styles.tables}>
           <Table side="buyer" steps={rates.buyer} total={rates.buyerTotal} />
           <Table side="seller" steps={rates.seller} total={rates.sellerTotal} />
