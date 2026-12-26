@@ -21,3 +21,4 @@
 2026-12-26T22:09:04Z	ap05-approved-script	fix	end	active-call	laptop	codex		Applied ee5b2414 before app build and added regression case
 2026-12-26T22:09:07Z	ap05-approved-script	review	start	approval-timing	laptop	codex		Recheck latest #364 against the staged dependency
 2026-12-26T22:11:23Z	ap05-approved-script	review	end	approval-timing	laptop	codex		Independent review3 passed ee5b241474950a3fe855d961534528f57278697e
+2026-12-26T22:11:25Z	ap05-approved-script	build	end	approved-build	laptop	codex		Feature, retry controls, localized metadata, scoped verifier and registry in #364
