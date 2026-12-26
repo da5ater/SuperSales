@@ -275,6 +275,18 @@ it.each(['other', null])('does not give a new owner a prior booking from %s', as
   expect(history?.buyers[0].observations).toMatchObject([{ kind: 'viewing', evidenceId: 'change', occurredAt: second }]);
 });
 
+it('never promotes a premature DONE to attendance as time passes after a merge', async () => {
+  const { history } = await report({
+    people: [{ id: 'keeper' }, { id: 'old', mergedIntoId: 'keeper', deletedAt: first }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: second }],
+    opsEvents: [{
+      id: 'early', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: first,
+      payload: { v: 1, viewingId: 'stop', buyerId: 'keeper', previousBuyerId: 'old', status: 'DONE', startsAt: second, statusChanged: false },
+    }],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([{ kind: 'viewing', occurredAt: null, provenance: 'unknown' }]);
+});
+
 it('keeps derived attendance when a merge chain repoints a completed visit that predates the journal', async () => {
   const { history } = await report({
     people: [{ id: 'keeper' }, { id: 'middle', mergedIntoId: 'keeper', deletedAt: second }],

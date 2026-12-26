@@ -154,7 +154,9 @@ export const readFunnel = async (
         booked = true;
       }
       if (edit) {
-        if (!repointed || payload.startsAt !== startsAt || payload.status !== status) through = null;
+        through = repointed && through !== null && payload.startsAt === startsAt && payload.status === status
+          ? Math.min(through, Date.parse(event.occurredAt ?? ''))
+          : null;
         if (!latest && row.kind !== 'booking') continue;
         if (repointed && row.kind === 'booking') {
           latest = payload;
