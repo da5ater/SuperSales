@@ -7,3 +7,4 @@
 2026-12-26T23:41:10Z	ap05-inventory-gap	build	start	gap1	laptop	codex		Buyer and stock comparison
 2026-12-26T23:44:11Z	ap05-inventory-gap	build	end	gap1	laptop	codex		Draft 367
 2026-12-26T23:44:13Z	ap05-inventory-gap	review	start	gap1	laptop	codex		Draft 367 inventory evidence
+2026-12-26T23:44:15Z	ap05-inventory-gap	review	end	gap1	laptop	codex		Filtered reason mismatch
