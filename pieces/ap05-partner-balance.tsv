@@ -9,3 +9,4 @@
 2026-12-26T21:26:55Z	ap05-partner-balance	verify	start	base	cloud	codex		upgrade baseline
 2026-12-26T21:26:57Z	ap05-partner-balance	decision	point		cloud	codex		Which date limits original agreement selection?|Latest unambiguous sharing date on or before sale agreement|0
 2026-12-26T21:27:14Z	ap05-partner-balance	review	end	review1	cloud	codex		changes requested 77b4c8b421805931f0e991073ff25270d4bd83d9
+2026-12-26T21:27:16Z	ap05-partner-balance	fix	start	fix1	cloud	codex		guard settlement confirmation, reconcile evidence and dates
