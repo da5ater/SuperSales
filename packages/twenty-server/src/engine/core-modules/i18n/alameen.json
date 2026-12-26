@@ -2280,6 +2280,10 @@
   "659be5d1-5128-5f82-a3b5-d747c653b12b": {
     "المهام": "Tasks"
   },
+  "659f21c1-58cf-543e-80df-0b6f1d52e12c": {
+    "نسخة اتفاق المكافأة": "Reward agreement revision",
+    "مرجع الاتفاق المؤكد على مكافأة الترشيح. مثال: نسخة التأكيد قبل تسجيل الدفع": "Reference for the confirmed referral agreement, such as the revision approved before payment"
+  },
   "65a85532-d8dc-568e-8ce6-552dbe88bf58": {
     "الوصف": "Description",
     "الوصف اللي فيفيا تقوله مع الملف. مثال: مطبخ واسع بخزائن جديدة": "Description for Vivia to include with the file"
@@ -4665,6 +4669,10 @@
   "d0570b26-d411-5a75-82bb-0b0aa502ebcc": {
     "اسم المطابقة (المشتري ← العرض). مثال: أحمد ← عرض شقة شارع الجيش ١٢٠ م": "Buyer and matching listing",
     "المطابقة": "Match"
+  },
+  "d069f600-4bb8-5d5f-ac80-a2b3cb07e16d": {
+    "شروط المكافأة": "Reward terms",
+    "الاتفاق على مكافأة الترشيح. مثال: ٥٬٠٠٠ جنيه بعد توقيع العقد": "Agreed referral reward terms, such as EGP 5,000 after signing the contract"
   },
   "d0bcd7ea-9d55-538d-bf7e-82a0f068c671": {
     "الطلبات tied to the Wish": "Related requests"

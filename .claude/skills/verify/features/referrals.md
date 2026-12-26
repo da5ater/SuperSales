@@ -1,24 +1,17 @@
 # Referral tracking (B6, #67)
 
-Who sent a lead to us, and the reward we owe whoever brought a deal. On a Person, جه عن طريق links the person who
-referred them; that person's رشّح لنا lists everyone they sent. On a Deal, جت عن طريق names who the reward is owed
-to (picked by hand, usually the buyer's or the seller's جه عن طريق), مكافأة الترشيح is the amount, المكافأة is
-لسه ما اتدفعتش or اتدفعت (empty means no reward), and المكافأة اتدفعت يوم the day it was paid. No job writes
-these fields. Steps live in `referrals.mjs`.
+The buyer’s **Referred by** relation identifies the introducer. The deal’s **جت عن طريق** relation
+identifies the reward recipient. They can be different people.
 
-## Sub-features
+## How to get to it
 
-- `person` two cards on the العميل tab: جه عن طريق (pick one person) and رشّح لنا (everyone this person sent).
-- `deal` a جت عن طريق card on the Deal page and a الترشيح section in its fields (reward, status, paid on).
-- `deal` the view مكافآت ترشيح لسه ما اتدفعتش on الصفقات: deals whose reward is owed, the reward summed in the
-  footer.
-
-## How to get to it (user POV)
-
-- Open a lead, tab العميل, card جه عن طريق, pick the person who sent them. Open that person: their رشّح لنا card
-  lists the lead.
-- Open a deal: pick جت عن طريق, type مكافأة الترشيح, set المكافأة to لسه ما اتدفعتش. Open الصفقات, view
-  مكافآت ترشيح لسه ما اتدفعتش: the deal is there. Set المكافأة to اتدفعت: it leaves the view.
+1. Open the introducer’s Client tab (العميل) and find the buyer in رشّح لنا. Follow the buyer to the sale.
+2. On Money, open Referral rewards (مكافآت الترشيح). Review the sale, choose the recipient and enter
+   the agreed terms and amount. Confirming the agreement adds that amount to the unpaid subtotal.
+   A referral alone does not count. Review older records without confirmed terms before paying them.
+3. Use Record simulated payment and confirm. Reload Money and check the paid date and the unpaid
+   subtotal. The sale also leaves the unpaid referral view in Deals. No funds move.
+4. To change the display language, open Settings → Experience → Language.
 
 ## Driving it with verify.mjs
 
@@ -34,4 +27,4 @@ these fields. Steps live in `referrals.mjs`.
   twice and reload. Check the single original date, the linked recipient and the remaining unpaid deals.
 - **Cleanup.** `cleanup-referrals`: soft-deletes the probe deal and people and their events.
 
-Sample data: هالة (عينة) جه عن طريق أحمد (عينة), and the closed land sale owes أحمد a 5,000 reward.
+Sample data: هالة (عينة) جه عن طريق أحمد (عينة), and the original land sale records EGP 5,000 for أحمد without confirmed terms.
