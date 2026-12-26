@@ -8,7 +8,7 @@ import type { PartnerRequest, PartnerResponse, PartnerRow } from 'src/jobs/partn
 import { asciiDigits } from 'src/jobs/phone';
 
 const border = '1px solid #94a3b877';
-const stack = { display: 'flex', flexDirection: 'column', minWidth: 0, gap: 8 } as const;
+const stack = { overflowWrap: 'anywhere', display: 'flex', flexDirection: 'column', minWidth: 0, gap: 8 } as const;
 const row = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 } as const;
 const line = { ...row, justifyContent: 'space-between' } as const;
 const field = {
@@ -44,7 +44,7 @@ const Override = ({ deal, disabled, send, cancel }: Actions & { cancel: () => vo
   const [percent, setPercent] = useState(String(deal.percent ?? ''));
   const [reason, setReason] = useState('');
   const change = input((value) => setPercent(asciiDigits(value).replace('٫', '.')));
-  const valid = /^\d+(\.\d{1,2})?$/.test(percent) && Number(percent) <= 100 && Number(percent) !== deal.percent && !!reason.trim();
+  const valid = /^\d+(\.\d)?$/.test(percent) && Number(percent) <= 100 && Number(percent) !== deal.percent && !!reason.trim();
   return (
     <div style={stack}>
       <label style={stack}>
@@ -161,6 +161,12 @@ const Detail = ({ deal, disabled, send, editing, edit, back }: Actions & {
         {agreement('copied', t('الاتفاق المنسوخ للصفقة', 'Copied deal terms'))}
         {!deal.copied && agreement('eligible', t('الاتفاق وقت الصفقة', 'Eligible at deal date'))}
       </div>
+      {deal.issue && <span role="alert">
+        {deal.issue === 'ambiguous'
+          ? t('في أكتر من اتفاق في نفس الوقت. راجع تاريخ المشاركة.', 'Multiple agreements share the same time. Check the sharing date.')
+          : t('راجع المكتب وتاريخ المشاركة والنسبة قبل التسوية.', 'Check the office, sharing date and rate before settling.')}
+      </span>}
+      {deal.pending && <span role="status">{t('مستنيين حفظ الاتفاق. حدّث بعد حساب الصفقة.', 'Waiting for the agreement to be saved. Refresh after the deal recalculates.')}</span>}
       <div style={line}>
         <strong>{t('النسبة المطبقة', 'Applied rate')} · <bdi data-testid="partner-percent">{rate(deal.percent)}</bdi></strong>
         {deal.canEdit && !editing && <button type="button" style={button} disabled={disabled} data-testid="partner-edit" onClick={() => edit(true)}>

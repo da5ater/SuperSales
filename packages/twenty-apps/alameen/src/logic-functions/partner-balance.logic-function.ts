@@ -6,13 +6,13 @@ import { DEAL, DEAL_B73, DEAL_PAYMENT, LISTING, LISTING_SHARE, OPS_EVENT, uid } 
 import { amount, createApi, createOnce, egpAmount, egpMoney, guardOn, type Money } from 'src/jobs/api';
 import { commissionMoney, commissionTotals } from 'src/jobs/commission';
 import { partnerMoney, type Purpose, type Stage } from 'src/jobs/deal-money';
-import { settlementEvidence, type PartnerRequest, type PartnerResponse, type PartnerRow } from 'src/jobs/partner-balance';
-import { type Agreement, overridePartner, partnerTerms } from 'src/jobs/partner-terms';
+import { cairoDay, settlementEvidence, type PartnerRequest, type PartnerResponse, type PartnerRow } from 'src/jobs/partner-balance';
+import { type Agreement, type PartnerDeal, type Share, overridePartner, partnerTerms } from 'src/jobs/partner-terms';
 import { STANDARD } from 'src/make-it-ours/state';
 import { readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
 
 type Api = ReturnType<typeof createApi>;
-type Deal = Parameters<typeof partnerTerms>[0] & {
+type Deal = PartnerDeal & {
   id: string;
   name: string | null;
   stage: Stage;
@@ -64,7 +64,7 @@ const conversation = (deal: Deal) => uid(`partner.question.${deal.id}.${deal.par
 const payoutId = (deal: Deal) => uid('partner.payout.' + conversation(deal));
 const eventType = 'family.partner-settlement';
 
-const project = (deal: Deal, shares: Parameters<typeof partnerTerms>[1], payments: Payment[], messages: Message[], editable: boolean) => {
+const project = (deal: Deal, shares: readonly Share[], payments: Payment[], messages: Message[], editable: boolean) => {
   const terms = partnerTerms(deal, shares);
   const { history, percent } = terms;
   const entries = payments.map((p) => ({ ...p, amount: amount(p.amount) }));
@@ -85,28 +85,31 @@ const project = (deal: Deal, shares: Parameters<typeof partnerTerms>[1], payment
   const replies = thread.flatMap((m) => m.payload?.source === 'dad' && typeof m.payload.text === 'string'
     ? [{ id: m.id, at: m.occurredAt, text: m.payload.text }] : []).sort((a, b) => a.at.localeCompare(b.at));
   const { candidate, conflict } = settlementEvidence(replies, deal.agreedAt, new Date().toISOString());
+  const pending = !!history && !deal.partnerTermsHistory;
+  const unknown = payouts.some((p) => p.amount === null);
   const alreadyPaid = payouts.some((p) => p.id === payoutId(deal) ||
-    (p.amount === candidate?.amount && p.paidAt.slice(0, 10) === candidate.paidAt.slice(0, 10)));
+    (candidate && p.amount === candidate.amount && cairoDay(p.paidAt) === cairoDay(candidate.paidAt)));
   const row: PartnerRow = {
     dealId: deal.id, name: deal.name || deal.id, agreedAt: deal.agreedAt, updatedAt: deal.updatedAt,
     listingName: deal.listing?.name || '', officeName: deal.partnerOffice?.name || '',
-    prospective: agreement(terms.prospective), eligible: agreement(terms.eligible), copied: agreement(history?.copied),
+    prospective: agreement(terms.prospective), eligible: agreement(terms.eligible), copied: pending ? null : agreement(history?.copied),
     overrides: history?.overrides.map(({ at, percent: to, reason }, index, all) =>
       ({ from: all[index - 1]?.percent ?? history.original, to, at, reason })) ?? [],
     percent, expected: totals.expected, received: totals.collected, internal: result.realtorShare,
-    share: result.partnerShare, paid: payouts.some((p) => p.amount === null) ? null : result.partnerPaid ?? 0,
-    owed: result.partnerOwed, payouts, drafted, replies, conflict,
-    candidate: drafted && !alreadyPaid && candidate && candidate.amount <= (result.partnerOwed ?? 0) ? candidate : null,
-    canEdit: editable && !!history && deal.stage !== 'FELL_THROUGH',
+    share: result.partnerShare, paid: unknown ? null : result.partnerPaid ?? 0,
+    owed: result.partnerOwed, payouts, issue: terms.issue, pending, drafted, replies, conflict,
+    candidate: drafted && !unknown && !alreadyPaid && candidate && candidate.amount <= (result.partnerOwed ?? 0) ? candidate : null,
+    canEdit: editable && !pending && !!history && deal.stage !== 'FELL_THROUGH',
   };
-  return { deal, terms, row, compute, result };
+  return { deal, terms, row, compute, result, payments };
 };
 
-const load = async (api: Api, editable: boolean) => {
-  const deals = (await api.readAll<Deal>('deals', fields)).filter((deal) => deal.partnerOfficeId);
+const load = async (api: Api, editable: boolean, dealId?: string) => {
+  const records = dealId ? await api.readWhereIn<Deal>('deals', fields, 'id', [dealId]) : await api.readAll<Deal>('deals', fields);
+  const deals = records.filter((deal) => deal.partnerOfficeId);
   const ids = deals.map((deal) => deal.id);
   const [shares, payments, messages] = await Promise.all([
-    api.readWhereIn<Parameters<typeof partnerTerms>[1][number]>('listingShares', 'id listingId officeId sharedAt sharePercent',
+    api.readWhereIn<Share>('listingShares', 'id listingId officeId sharedAt sharePercent',
       'listingId', [...new Set(deals.flatMap((d) => d.listingId ? [d.listingId] : []))]),
     api.readWhereIn<Payment>('dealPayments', `id dealId paidAt purpose amount ${money}`, 'dealId', ids),
     api.readWhereIn<Message>('opsEvents', 'id subjectId occurredAt eventType payload', 'subjectId', ids, `eventType: { eq: "${eventType}" }`),
@@ -133,34 +136,42 @@ const save = async (api: Api, view: ReturnType<typeof project>, request: Change)
     return true;
   }
 
-  let history = terms.history;
-  let percent = terms.percent;
-  let balances = view.result;
-  if (request.action === 'override') {
-    if (request.percent === percent) return false;
-    const change = { id: uid(deal.id + '.' + deal.updatedAt), at, percent: request.percent, reason: request.reason.trim() };
-    const next = overridePartner(history, change);
-    if (!next) return false;
-    history = next;
-    percent = request.percent;
-    balances = compute(percent);
-  } else {
+  const history = terms.history;
+  if (request.action === 'confirm') {
     const evidence = row.candidate;
     if (!evidence || evidence.replyId !== request.replyId) return false;
     const id = payoutId(deal);
+    const confirmation = { id, at, replyId: evidence.replyId, amount: evidence.amount, paidAt: evidence.paidAt };
+    const value = { partnerTermsHistory: JSON.stringify({ ...history, confirmation }) };
+    const reserved = await api.updateByValue('Deal', 'Deals', [{ id: deal.id, value }], (patch) => patch, guardOn(deal.updatedAt));
+    if (!reserved) return false;
+    const checked = (await load(api, true, deal.id))[0];
+    if (checked?.deal.partnerTermsHistory !== value.partnerTermsHistory || checked.row.candidate?.replyId !== evidence.replyId ||
+      checked.row.candidate.amount !== evidence.amount || checked.row.candidate.paidAt !== evidence.paidAt) return false;
     const payment = {
       id, dealId: deal.id, purpose: 'PARTNER_PAYOUT', paidAt: evidence.paidAt, amount: egpMoney(evidence.amount),
       name: 'دفعنا للشريك ← ' + row.name, notes: 'إثبات تجريبي · ' + evidence.replyId,
     };
     await createOnce(api, 'DealPayment', 'DealPayments', [payment]);
-    const [stored] = await api.readWhereIn<Payment>('dealPayments', `id dealId purpose amount ${money} paidAt`, 'id', [id]);
-    if (!stored || stored.dealId !== deal.id || stored.purpose !== payment.purpose ||
+    const after = (await load(api, true, deal.id))[0];
+    const stored = after?.payments.find((item) => item.id === id);
+    if (!after || !stored || stored.purpose !== payment.purpose ||
       egpAmount(stored.amount) !== evidence.amount || Date.parse(stored.paidAt) !== Date.parse(evidence.paidAt)) return false;
-    const paid = (row.paid ?? 0) + evidence.amount;
-    balances = { ...balances, partnerPaid: paid, partnerOwed: (row.owed ?? 0) - evidence.amount };
+    const amounts = {
+      partnerPaidAmount: egpMoney(after.result.partnerPaid), partnerOwedAmount: egpMoney(after.result.partnerOwed),
+      partnerShareAmount: egpMoney(after.result.partnerShare), realtorShareAmount: egpMoney(after.result.realtorShare),
+    };
+    await api.updateByValue('Deal', 'Deals', [{ id: deal.id, value: amounts }], (patch) => patch, guardOn(after.deal.updatedAt));
+    return true;
   }
+
+  if (request.percent === terms.percent) return false;
+  const change = { id: uid(deal.id + '.' + deal.updatedAt), at, percent: request.percent, reason: request.reason.trim() };
+  const next = overridePartner(history, change);
+  if (!next) return false;
+  const balances = compute(request.percent);
   const value = {
-    partnerTermsHistory: JSON.stringify(history), partnerSharePercent: percent,
+    partnerTermsHistory: JSON.stringify(next), partnerSharePercent: request.percent,
     partnerShareAmount: egpMoney(balances.partnerShare), partnerPaidAmount: egpMoney(balances.partnerPaid),
     partnerOwedAmount: egpMoney(balances.partnerOwed), realtorShareAmount: egpMoney(balances.realtorShare),
   };
@@ -187,7 +198,7 @@ const handler = async ({ body }: RoutePayload<PartnerRequest>): Promise<PartnerR
   if (!readable.every(([object, ids]) => viewer.canRead(object) && ids.every((id) => viewer.canReadField(object, id))) ||
     (body?.action !== 'read' && !editable)) return { rows: null, error: 'forbidden' };
   if (!body || (body.action !== 'read' && !valid(body))) return { rows: null, error: 'invalid' };
-  let views = await load(api, editable);
+  let views = await load(api, editable, body.action === 'read' ? undefined : body.dealId);
   if (body.action !== 'read') {
     const current = views.find(({ deal }) => deal.id === body.dealId);
     if (!current || !await save(api, current, body)) return { rows: null, error: 'conflict' };

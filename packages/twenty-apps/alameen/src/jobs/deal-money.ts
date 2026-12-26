@@ -90,14 +90,14 @@ export const partnerMoney = (
   const remainder = total === null || (hasPartnerOffice && partnerShare === null) ? null : total - (partnerShare ?? 0);
   const realtorShare = remainder !== null && realtorPercent !== null ? pounds((remainder * realtorPercent) / 100) : null;
   let paid = 0;
-  let foreign = false;
+  let unknown = false;
   for (const payment of payments) {
     if (payment.purpose !== 'PARTNER_PAYOUT') continue;
-    if (payment.amount === FOREIGN) foreign = true;
+    if (payment.amount === FOREIGN || payment.amount === null) unknown = true;
     if (typeof payment.amount === 'number' && payment.amount > 0) paid += payment.amount;
   }
   const partnerPaid = paid > 0 ? pounds(paid) : null;
-  const partnerOwed = partnerShare === null || foreign ? null : Math.max(partnerShare - (partnerPaid ?? 0), 0);
+  const partnerOwed = partnerShare === null || unknown ? null : Math.max(partnerShare - (partnerPaid ?? 0), 0);
   return { partnerShare, partnerPaid, partnerOwed, realtorShare };
 };
 

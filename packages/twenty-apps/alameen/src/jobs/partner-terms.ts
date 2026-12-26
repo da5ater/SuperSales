@@ -1,4 +1,4 @@
-type PartnerDeal = {
+export type PartnerDeal = {
   listingId: string | null;
   partnerOfficeId: string | null;
   agreedAt: string;
@@ -7,7 +7,7 @@ type PartnerDeal = {
   partnerTermsHistory: string | null;
 };
 
-type Share = {
+export type Share = {
   id: string;
   listingId: string | null;
   officeId: string | null;

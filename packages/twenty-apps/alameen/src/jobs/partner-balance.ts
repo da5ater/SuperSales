@@ -22,6 +22,8 @@ export type PartnerRow = {
   owed: number | null;
   internal: number | null;
   payouts: { id: string; amount: number | null; paidAt: string }[];
+  issue: 'missing' | 'ambiguous' | 'invalid' | null;
+  pending: boolean;
   drafted: boolean;
   replies: Reply[];
   candidate: Candidate | null;
@@ -37,7 +39,7 @@ export type PartnerRequest = { action: 'read' } | ({ dealId: string; updatedAt: 
   | { action: 'confirm'; replyId: string }
 ));
 
-const cairoDay = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+export const cairoDay = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 
 export const settlementEvidence = (replies: Reply[], agreedAt: string, today: string) => {
   const answers = new Map<string, Candidate>();
