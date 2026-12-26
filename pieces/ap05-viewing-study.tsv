@@ -12,3 +12,4 @@
 2026-12-26T23:15:44Z	ap05-viewing-study	fix	start	pending05	laptop	codex		Complete pending offers without reassignment
 2026-12-26T23:17:05Z	ap05-viewing-study	fix	end	pending05	laptop	codex		4163d98 pending offer follow-up and regression test
 2026-12-26T23:17:08Z	ap05-viewing-study	review	start	review052	laptop	codex		4163d98 current head review
+2026-12-26T23:18:48Z	ap05-viewing-study	review	end	review052	laptop	codex		pass 4163d98 pending booking and decline paths
