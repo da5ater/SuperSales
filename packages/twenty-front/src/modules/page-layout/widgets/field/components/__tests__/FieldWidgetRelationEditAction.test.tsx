@@ -1,15 +1,19 @@
+import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { ThemeProvider } from 'twenty-ui/theme-constants';
 
 import { RecordFieldsScopeContextProvider } from '@/object-record/record-field-list/contexts/RecordFieldsScopeContext';
-import { searchRecordStoreFamilyState } from '@/object-record/record-picker/multiple-record-picker/states/searchRecordStoreComponentFamilyState';
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { FieldWidgetRelationEditAction } from '@/page-layout/widgets/field/components/FieldWidgetRelationEditAction';
 import { FieldMetadataType, RelationType } from '~/generated-metadata/graphql';
+
+import { mockedWorkspaceMemberData } from '~/testing/mock-data/users';
 
 const person = {
   id: 'person',
@@ -20,6 +24,37 @@ const person = {
   ],
 };
 const persistField = jest.fn();
+let client: ApolloClient;
+
+const results = (...names: string[]) => ({
+  data: {
+    search: {
+      pageInfo: { hasNextPage: false, endCursor: null },
+      edges: names.map((label) => ({
+        cursor: label,
+        node: {
+          recordId: label.toLowerCase(),
+          label,
+          objectNameSingular: 'person',
+          objectLabelSingular: 'Person',
+          imageUrl: null,
+          tsRank: 1,
+          tsRankCD: 1,
+        },
+      })),
+    },
+  },
+});
+
+jest.mock('@/object-metadata/hooks/useApolloCoreClient', () => ({
+  useApolloCoreClient: () => client,
+}));
+jest.mock('@/object-metadata/hooks/useDoObjectMetadataItemsExist', () => ({
+  useDoObjectMetadataItemsExist: () => true,
+}));
+jest.mock('@/apollo/hooks/useSnackBarOnQueryError', () => ({
+  useSnackBarOnQueryError: jest.fn(),
+}));
 
 jest.mock('@/object-metadata/hooks/useObjectMetadataItems', () => ({
   useObjectMetadataItems: () => ({ objectMetadataItems: [person] }),
@@ -28,7 +63,11 @@ jest.mock('@/object-metadata/hooks/useObjectMetadataItem', () => ({
   useObjectMetadataItem: () => ({ objectMetadataItem: person }),
 }));
 jest.mock('@/object-record/hooks/useObjectPermissions', () => ({
-  useObjectPermissions: () => ({ objectPermissionsByObjectMetadataId: {} }),
+  useObjectPermissions: () => ({
+    objectPermissionsByObjectMetadataId: {
+      person: { canUpdateObjectRecords: true },
+    },
+  }),
 }));
 jest.mock('@/object-record/read-only/hooks/useIsRecordReadOnly', () => ({
   useIsRecordReadOnly: () => false,
@@ -39,28 +78,6 @@ jest.mock('@/object-record/record-field/ui/hooks/usePersistField', () => ({
 jest.mock(
   '@/object-record/record-field/ui/meta-types/input/hooks/useAddNewRecordAndOpenSidePanel',
   () => ({ useAddNewRecordAndOpenSidePanel: () => ({}) }),
-);
-jest.mock(
-  '@/object-record/record-picker/single-record-picker/hooks/useSingleRecordPickerOpen',
-  () => ({
-    useSingleRecordPickerOpen: () => ({ openSingleRecordPicker: jest.fn() }),
-  }),
-);
-jest.mock(
-  '@/object-record/record-picker/single-record-picker/hooks/useSingleRecordPickerRecords',
-  () => ({
-    useSingleRecordPickerRecords: () => ({
-      pickableMorphItems: [
-        {
-          recordId: 'ali',
-          objectMetadataId: 'person',
-          isSelected: false,
-          isMatchingSearchFilter: true,
-        },
-      ],
-      loading: false,
-    }),
-  }),
 );
 jest.mock(
   '@/object-record/record-field-list/record-detail-section/relation/components/RecordDetailMorphRelationSectionDropdown',
@@ -87,7 +104,19 @@ const sellerField = {
   },
 };
 
-const renderSellerPickers = () => {
+const renderSellerPickers = (
+  search: (
+    query: string,
+    selected: boolean,
+  ) => Observable<ApolloLink.Result> = (_, selected) =>
+    of(selected ? results() : results('Ali')),
+) => {
+  client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(({ variables }) =>
+      search(variables.searchInput, Boolean(variables.filter.id)),
+    ),
+  });
   persistField.mockClear();
   const user = userEvent.setup();
   const store = createStore();
@@ -97,14 +126,7 @@ const renderSellerPickers = () => {
     id: 'first',
     sellFirstLead: { id: 'old-seller' },
   });
-  store.set(searchRecordStoreFamilyState.atomFamily('ali'), {
-    recordId: 'ali',
-    label: 'Ali',
-    objectNameSingular: 'person',
-    objectLabelSingular: 'Person',
-    tsRank: 1,
-    tsRankCD: 1,
-  });
+  store.set(currentWorkspaceMemberState.atom, mockedWorkspaceMemberData);
 
   render(
     <Provider store={store}>
@@ -157,7 +179,7 @@ describe('seller picker', () => {
     const opener = screen.getByText('Change seller').closest('button');
 
     await user.click(screen.getByText('Change seller'));
-    await user.click(screen.getByText('Ali'));
+    await user.click(await screen.findByText('Ali'));
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(persistField).toHaveBeenCalledTimes(1);
@@ -179,5 +201,90 @@ describe('seller picker', () => {
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(next).toHaveFocus();
+  });
+
+  it('keeps the query and keyboard focus through failed retries and recovery', async () => {
+    const attempts = [0, 1, 2].map(() => new Subject<ApolloLink.Result>());
+    const [first, retry, success] = attempts;
+    const user = renderSellerPickers((query) =>
+      query === 'Ali' ? attempts.shift()! : of(results('Old')),
+    );
+
+    await user.click(screen.getByText('Choose seller'));
+    const input = screen.getByRole('textbox');
+    await screen.findByText('Old');
+    fireEvent.change(input, { target: { value: 'Ali' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Searching');
+    expect(screen.queryByText('Old')).not.toBeInTheDocument();
+    expect(screen.queryByText('Add New')).not.toBeInTheDocument();
+
+    for (const request of [first, retry]) {
+      await act(async () => request.error(new Error('Offline')));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not load sellers',
+      );
+      expect(screen.queryByText('No records found')).not.toBeInTheDocument();
+      expect(screen.queryByText('Add New')).not.toBeInTheDocument();
+      await user.keyboard('{Enter}');
+      expect(persistField).not.toHaveBeenCalled();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('Ali');
+      expect(screen.getByRole('status')).toHaveTextContent('Searching');
+    }
+
+    await act(async () => {
+      success.next(results('Ali'));
+      success.complete();
+    });
+    expect(await screen.findByText('Ali')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('Ali');
+    expect(screen.getByText('Add New')).toBeVisible();
+  });
+
+  it('ignores an older search completing after a genuine empty result', async () => {
+    const old = new Subject<ApolloLink.Result>();
+    const user = renderSellerPickers((query) =>
+      query === 'A' ? old : of(results()),
+    );
+    await user.click(screen.getByText('Choose seller'));
+    const input = screen.getByRole('textbox');
+
+    fireEvent.change(input, { target: { value: 'A' } });
+    fireEvent.change(input, { target: { value: 'Ab' } });
+    await screen.findByText('No records found');
+    await act(async () => {
+      old.next(results('Ali'));
+      old.complete();
+    });
+    expect(input).toHaveValue('Ab');
+    expect(screen.getByText('No records found')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ali')).not.toBeInTheDocument();
+  });
+
+  it('retries a failed selected seller match without exposing partial results', async () => {
+    let failed = false;
+    const user = renderSellerPickers((query, selected) => {
+      if (selected && query === 'A' && !failed) {
+        failed = true;
+        return throwError(() => new Error('Offline'));
+      }
+      return of(selected ? results('Amir') : results('Ali'));
+    });
+    await user.click(screen.getByText('Change seller'));
+    await screen.findByText('Amir');
+    await user.keyboard('A');
+    await screen.findByRole('alert');
+    expect(screen.queryByText('Ali')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Amir')).toBeVisible();
+    expect(screen.getByText('Ali')).toBeVisible();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(persistField).not.toHaveBeenCalled();
   });
 });
