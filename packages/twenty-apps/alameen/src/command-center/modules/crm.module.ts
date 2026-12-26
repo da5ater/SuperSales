@@ -280,6 +280,8 @@ export const crm = defineModule({
     'proposal.name', // match-recent, match-nightly, only while empty
     'task.*', // listing-freshness, lead-lifecycle: create, kind, status, assignee; decisions: DONE
     'taskTarget.*', // listing-freshness, lead-lifecycle
+    'variable.*',
+    'dealVariable.*',
     'call.*', // decisions: كلمته and اتابعت log the contact as a Call
     'viewing.*', // manual calls: book, move or cancel a shared tour
     'person.firstReplyAt', // lead-lifecycle, only while empty

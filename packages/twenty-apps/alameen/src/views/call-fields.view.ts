@@ -25,6 +25,7 @@ export default defineView(
     F.scriptVersion,
     F.offerVersion,
     F.funnelVersion,
+    uid('call.scriptEvidence'),
     CALL_B59.recordingConsent,
     F.recording,
     F.createdAt,

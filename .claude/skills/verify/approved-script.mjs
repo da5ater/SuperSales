@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
 import { openTab } from './tabs.mjs';
 
-const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
+export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, untilSaved, removeEventsAbout, route, signIn } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   const key = 'pilot-' + randomUUID();

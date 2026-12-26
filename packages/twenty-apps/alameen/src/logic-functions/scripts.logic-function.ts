@@ -9,7 +9,7 @@ import { type Action } from 'src/scripts/draft';
 
 const handler = async (event: RoutePayload<Action>) => {
   const api = createApi();
-  return manageScripts(api, await readViewerAccess(api), event.body);
+  return manageScripts(api, await readViewerAccess(api), event.body ?? undefined);
 };
 
 export default defineLogicFunction({
