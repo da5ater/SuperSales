@@ -32,3 +32,4 @@
 2026-12-26T22:31:10Z	ap05-partner-balance	verify	end	checks3	cloud	codex		scoped 42 pass, failed manifest setup and missing field identifiers head=9d2061f269cc32c91b1a47fd27b8a42088d07abd
 2026-12-26T22:31:13Z	ap05-partner-balance	fix	start	fix5	cloud	codex		align deal history field, job contract and permission snapshot
 2026-12-26T22:34:44Z	ap05-partner-balance	fix	end	fix5	cloud	codex		head=0c72180531e03e046f417524a5dac4643f23e343
+2026-12-26T22:34:46Z	ap05-partner-balance	review	start	review5	cloud	codex		head=0c72180531e03e046f417524a5dac4643f23e343
