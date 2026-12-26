@@ -51,6 +51,7 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
     recorded: t('مسجّل', 'Recorded'), derived: t('مستنتج', 'Derived'), unknown: t('غير معروف', 'Unknown'),
   };
   const statuses: Record<string, string> = {
+    COLLECTION_DUE: t('تحصيل العمولة', 'Commission collection'),
     CLEARED: t('اتشالت المرحلة', 'Stage cleared'), BOOKED: t('محجوز', 'Booked'), CONFIRMED: t('متأكدة', 'Confirmed'), DONE: t('اتعملت', 'Completed'),
     CANCELLED: t('اتلغت', 'Cancelled'), NO_SHOW: t('ماجاش', 'No-show'), NO_ANSWER: t('مردش', 'No answer'),
     CALL_BACK: t('نكلمه تاني', 'Call back'), INTERESTED: t('مهتم', 'Interested'),
@@ -62,6 +63,10 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
     PARTNER_PAYOUT: t('دفعة للشريك', 'Partner payout'), DEPOSIT: kinds.deposit, UNKNOWN: provenance.unknown,
   };
   const label = (code: string) => reportText(stages.get(code) ?? statuses[code] ?? code, en);
+  const timestamp = (row: BuyerObservation) => {
+    if (!row.occurredAt) return t('التاريخ مش معروف', 'Date unknown');
+    return row.kind === 'due' ? row.occurredAt.slice(0, 10) : date(row.occurredAt, locale);
+  };
   const title = (row: BuyerObservation) => {
     const kind = row.kind === 'stage' && row.evidenceId.startsWith('snapshot:')
       ? t('المرحلة الحالية بس', 'Current stage only') : kinds[row.kind];
@@ -90,7 +95,7 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
           {buyer.observations.map((row) => (
             <li key={`${row.kind}:${row.entity}:${row.evidenceId}`} style={{ borderTop: '1px solid #94a3b866', paddingBlock: 4 }}>
               <div>
-                <bdi>{row.occurredAt ? date(row.occurredAt, locale) : t('التاريخ مش معروف', 'Date unknown')}</bdi>
+                <bdi>{timestamp(row)}</bdi>
                 {' · '}{provenance[row.provenance]}
               </div>
               <a style={link} data-testid={`buyer-history-${row.kind}-${row.evidenceId}`}

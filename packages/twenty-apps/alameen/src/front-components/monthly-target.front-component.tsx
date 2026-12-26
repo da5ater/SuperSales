@@ -3,10 +3,12 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
+import { CollectionGap } from 'src/front-components/collection-gap';
 import { callRoute } from 'src/front-components/app-route';
 import { MONTHLY_TARGET_FRONT_COMPONENT } from 'src/ids';
 import { type Source, type Rate } from 'src/jobs/monthly-plan';
-import { type MonthlyTarget, type MonthRow } from 'src/jobs/monthly-target';
+import { type CollectionReport } from 'src/jobs/collection-gap';
+import { type MonthRow } from 'src/jobs/monthly-target';
 
 const styles = {
   root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 14, lineHeight: 1.5, overflowWrap: 'anywhere', boxSizing: 'border-box', width: '100%' },
@@ -108,7 +110,7 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
   );
 };
 
-const Report = ({ report }: { report: MonthlyTarget }) => {
+const Report = ({ report, refresh }: { report: CollectionReport; refresh: () => void }) => {
   const { t } = useOfficeLanguage();
   const currency = t('ج', 'EGP');
   const { worksheet: plan, target, quota } = report;
@@ -169,6 +171,9 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
           <div style={styles.row} data-testid="monthly-target-deals"><span>{agreed}</span><bdi>{report.deals}</bdi></div>
           <div style={styles.row} data-testid="monthly-target-booked"><span>{t('مكالمات اتحجز فيها معاد', 'Calls with a booking')}</span><bdi>{report.booked}</bdi></div>
           <div style={styles.row} data-testid="monthly-target-decided"><span>{t('مكالمات اتحسمت', 'Decided calls')}</span><bdi>{report.decided}</bdi></div>
+          {report.collections && <Step id="collections" label={t('باقي العمولة على صفقات الشهر', 'Outstanding on this month’s deals')} value={egp(report.collections[0].outstanding, currency)}>
+            <CollectionGap periods={report.collections} refresh={refresh} />
+          </Step>}
           <Step id="agreed" label={t('العمولة المتفق عليها', 'Agreed commission')} value={egp(report.agreedExpected, currency)}>
             {t('مجموع عمولة المشتري والبائع المتوقعة على الصفقات السارية.', 'Sum of expected buyer and seller commissions on active deals.')}
             <Records rows={sources.agreed} label={agreed} />
@@ -240,16 +245,19 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
 
 const MonthlyTargetWidget = () => {
   const { dir, t } = useOfficeLanguage();
-  const [report, setReport] = useState<MonthlyTarget | null | undefined | 'failed'>(undefined);
+  const [report, setReport] = useState<CollectionReport | null | undefined | 'failed'>(undefined);
 
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    callRoute<{ report: MonthlyTarget | null }>('/monthly-target', {})
-      .then((answer) => setReport(answer.report))
+    let current = true;
+    callRoute<{ report: CollectionReport | null }>('/monthly-target', {})
+      .then((answer) => { if (current) setReport(answer.report); })
       .catch((error: unknown) => {
+        if (!current) return;
         setReport('failed');
         enqueueSnackbar({ message: `${t('مقدرتش أحمل الهدف الشهري', 'Could not load the monthly target')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
       });
+    return () => { current = false; };
   }, [t, revision]);
 
   return (
@@ -262,7 +270,7 @@ const MonthlyTargetWidget = () => {
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('الهدف الشهري مش متاح ليك', 'You do not have access to the monthly target')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل الهدف الشهري، جرب تعمل refresh', 'Could not load the monthly target. Refresh the page.')}</span> : null}
-      {typeof report === 'object' && report !== null ? <Report report={report} /> : null}
+      {typeof report === 'object' && report !== null ? <Report report={report} refresh={() => setRevision((value) => value + 1)} /> : null}
     </div>
   );
 };

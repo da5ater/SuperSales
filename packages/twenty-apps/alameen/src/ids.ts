@@ -240,6 +240,8 @@ export const DEAL = objectIds('deal', [
   'askingPrice',
   'soldPrice',
   'agreedAt',
+  'collectionDueDate',
+  'collectionFollowUpDate',
   'buyerFoundVia',
   'propertyFoundVia',
   'buyerPercent',

@@ -66,3 +66,9 @@ Steps live in `reports.mjs`.
 
 The market note is built (slice 5, checked in features/posts.md as `post-market-note`). Left: who handled
 this lead (#111's Now list), money by month as expected against collected side by side.
+
+### Outstanding on this month’s deals
+
+In Money, expand **Outstanding on this month’s deals** (باقي العمولة على صفقات الشهر). Compare months by the agreement date in Cairo. A closed deal has no separate closing timestamp. Each month's balance uses commission receipts linked to its agreements through today, even when the receipt falls in another month. The monthly cash headline uses payment dates instead.
+
+Use two undated agreements, one paid after its due date, one due next month and one partially paid past its due date. Open the deal and receipt links. Check that a seller overpayment leaves the buyer's balance outstanding. Correct one missing date, reload and find it in buyer history. Only the corrected amount should move between categories. For an overdue balance, save a follow-up draft and reload. No message is sent. A late receipt is evidence of timing alone.

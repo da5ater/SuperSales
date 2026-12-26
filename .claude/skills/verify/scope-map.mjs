@@ -317,6 +317,8 @@ export const RULES = [
   row(`${SRC}/jobs/funnel-rates.ts`, [NU, RN, HL, RP, PS, 'realtor-line', OF, BM, 'connections', DC, LD, O, PU], 'the close rate and rate per step on القمع (monthly-target imports it)'),
   row(`${SRC}/logic-functions/funnel-rates.logic-function.ts`, [RP], 'the النسب route'),
   row(`${SRC}/front-components/funnel-rates.front-component.tsx`, [RP], 'the النسب widget'),
+  row(`${SRC}/jobs/{collection-gap,save-collection-date}.ts`, ['commission', RP], 'commission due dates and internal follow-ups'),
+  row(`${SRC}/front-components/collection-gap.tsx`, ['commission', RP], 'collection evidence on Money'),
   row(`${SRC}/jobs/{monthly-target,monthly-plan}.ts`, ['commission', 'buyer-priority', NU, RN, HL, RP, PS, 'realtor-line', OF, BM, DC, LD, O, PU, 'connections'], 'the monthly target math on الفلوس, the Cairo month the market note is named by, and the realtor line nudges'),
   row(`${SRC}/logic-functions/monthly-target.logic-function.ts`, [RP], 'the الهدف الشهري and حصة النهارده route'),
   row(`${SRC}/front-components/monthly-target.front-component.tsx`, [RP], 'the الهدف الشهري widget'),

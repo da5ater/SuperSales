@@ -342,6 +342,25 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (first.join('|') !== want.join('|')) {
           throw new Error(`شهر بشهر's first row reads ${JSON.stringify(first)}; the API gives ${JSON.stringify(want)}`);
         }
+        const openCollections = async () => {
+          await page.getByTestId('monthly-target-collections').click();
+          const row = page.getByTestId('collection-deal-' + dealId);
+          await row.getByText(probe.targetDeal, { exact: true }).waitFor();
+          return row;
+        };
+        const row = await openCollections();
+        assert.match(await row.innerText(), /Due date unknown.*10,000 EGP/);
+        assert.match(await row.locator('a[href*="/object/dealPayment/"]').innerText(), /12,345 EGP/);
+        const due = new Date(Date.now() + 35 * 86400000).toISOString().slice(0, 10);
+        const edit = 'collection-due-' + dealId;
+        await page.getByTestId(edit).click();
+        await page.getByTestId(edit + '-input').fill(due);
+        await page.getByTestId(edit + '-save').click();
+        await row.getByText(due, { exact: true }).waitFor();
+        await page.reload();
+        const restored = await openCollections();
+        assert.match(await restored.innerText(), /Upcoming.*10,000 EGP/);
+        assert.ok((await restored.innerText()).includes(due));
         await shot(page, 'reports-monthly-target');
       },
     },

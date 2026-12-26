@@ -918,6 +918,10 @@
   "28147821-79dd-5b35-b71a-8ab051c26624": {
     "Deal صفقة": "Deal"
   },
+  "285ae41e-6ffc-5505-88be-00785517471b": {
+    "مسودة متابعة التحصيل": "Collection follow-up draft",
+    "ميعاد مقترح لمتابعة التحصيل جوه المكتب من غير إرسال رسالة. مثال: ١٧ ديسمبر": "Proposed internal follow-up date. No message is sent. Example: 17 December"
+  },
   "2882291a-fef5-5fcb-91c4-4f9f154c1a7a": {
     "البوستات": "Posts"
   },
@@ -2354,6 +2358,10 @@
   },
   "68cdb489-8b1e-5b0a-9d79-6374d65e3714": {
     "صور العقار": "Property photos"
+  },
+  "68f4fd3d-277c-556e-abcd-0d49bbb3c494": {
+    "ميعاد تحصيل العمولة": "Commission due date",
+    "اليوم المتفق عليه لتحصيل العمولة. سيبه فاضي لو مش معروف. مثال: ١٥ ديسمبر": "Agreed commission due date. Leave blank if unknown. Example: 15 December"
   },
   "6902a207-521c-553c-a887-124fcd7522c0": {
     "اتفرز إمتى": "Classified at",

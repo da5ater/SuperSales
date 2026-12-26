@@ -63,6 +63,13 @@ const monthsBack = (month: Month, count: number) => {
     return { year: Math.floor(index / 12), month: (index % 12) + 1 };
   });
 };
+export const cairoDayKey = (instant: string | null) => {
+  const time = Date.parse(instant ?? '');
+  if (!Number.isFinite(time)) return null;
+  const date = wallClock(time);
+  return `${keyOf(date)}-${String(date.day).padStart(2, '0')}`;
+};
+
 const keyOf = ({ year, month }: { year: number; month: number }) => `${year}-${String(month).padStart(2, '0')}`;
 
 export type TargetInput = Partial<PlanSettings> & {
@@ -81,7 +88,6 @@ export type TargetInput = Partial<PlanSettings> & {
 export type MonthRow = { month: string; deals: number; expected: number; collected: number };
 export const HISTORY_MONTHS = 12;
 
-// Midnight Cairo time on the 1st of the oldest month شهر بشهر shows: nothing paid before it is read.
 export const historyStart = (month: Month) => {
   const oldest = monthsBack(month, HISTORY_MONTHS)[HISTORY_MONTHS - 1];
   return new Date(cairoMonthStart(oldest.year, oldest.month)).toISOString();
