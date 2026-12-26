@@ -9,3 +9,4 @@
 2026-12-26T23:15:21Z	ap05-viewing-study	review	start	review05	laptop	codex		Independent review #366 b4831d0
 2026-12-26T23:15:24Z	ap05-viewing-study	verify	start	check05	laptop	codex		Guarded upgrade and scoped checks #366
 2026-12-26T23:15:41Z	ap05-viewing-study	review	end	review05	laptop	codex		hold b4831d0 pending offers cannot be completed
+2026-12-26T23:15:44Z	ap05-viewing-study	fix	start	pending05	laptop	codex		Complete pending offers without reassignment
