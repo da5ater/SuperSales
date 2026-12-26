@@ -108,10 +108,11 @@ export const buyerHistory = (
     });
   }
 
+  const tieKey = (row: BuyerObservation) => row.entity === 'dealPayment' ? `payment:${row.entityId}` : evidenceKey(row);
   timeline.sort((a, b) =>
     Number(!a.occurredAt) - Number(!b.occurredAt)
     || (a.occurredAt ?? '').localeCompare(b.occurredAt ?? '')
-    || evidenceKey(a).localeCompare(evidenceKey(b)));
+    || tieKey(a).localeCompare(tieKey(b)));
   const decisions = new Map<string, string>();
   let datedCalls = 0;
   for (const row of timeline) {
