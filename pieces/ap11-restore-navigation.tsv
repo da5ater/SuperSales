@@ -28,3 +28,4 @@
 2026-12-26T20:29:44Z	ap11-restore-navigation	verify	start	v4	cloud	codex		
 2026-12-26T20:30:54Z	ap11-restore-navigation	review	end	r4	cloud	codex		pass head=1d6c534bba6f9a1c3cd2d8d8821043098830f502
 2026-12-26T21:15:29Z	ap11-restore-navigation	incident	point	fixture	cloud	codex		Local verifier dependency missing; resume block 13
+2026-12-26T21:25:13Z	ap11-restore-navigation	verify	end	v4	cloud	codex		pass full head=1d6c534bba6f9a1c3cd2d8d8821043098830f502
