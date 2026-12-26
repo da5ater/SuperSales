@@ -7,3 +7,4 @@
 2026-12-25T19:39:40Z	orchestrate-cloud-04	catchup	start	04-ledger-check	laptop	codex		Read back the four saved workflows and gate the enrolled PRs
 2026-12-25T19:39:47Z	orchestrate-cloud-04	catchup	end	04-ledger-check	laptop	codex		Ten PRs covered across four cases. Office examples and upstream upgrade still open.
 2026-12-26T17:30:27Z	orchestrate-cloud-04	intake	start	resume04-26	laptop	codex		Reconcile existing development work and recheck unresolved qualifications
+2026-12-26T17:30:29Z	orchestrate-cloud-04	handoff	skip	resume04-none	laptop	codex		Cloud continuation. Declined by user.
