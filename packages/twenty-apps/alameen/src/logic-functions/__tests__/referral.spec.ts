@@ -174,6 +174,17 @@ describe('referral agreements and settlements', () => {
     expect(await post(settle(version))).toMatchObject({ deals: [{ status: 'PAID', introducer: { id: introducerId } }] });
   });
 
+  it('keeps the parties to the agreement when the sale buyer is corrected', async () => {
+    await post(approve((await readCard()).version));
+    state.deals[0].buyerId = recipientId;
+    const parties = { buyer: { id: buyerId }, introducer: { id: introducerId }, buyerChanged: true };
+    expect(await post()).toMatchObject({ subtotal: 5000, deals: [{ ...parties, status: 'OWED' }] });
+    await post(approve((await readCard()).version, 6000));
+    await post(settle((await readCard()).version));
+    state.deals[0].buyerId = null;
+    expect(await readCard()).toMatchObject({ ...parties, status: 'PAID', amount: 6000 });
+  });
+
   it('honors object and field restrictions before reading or writing money', async () => {
     state.deniedObject = DEAL.object;
     expect(await post()).toMatchObject({ error: 'forbidden' });

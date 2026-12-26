@@ -10,6 +10,7 @@ export type ReferralDeal = {
   name: string;
   version: string;
   buyer: ReferralPerson | null;
+  buyerChanged: boolean;
   introducer: ReferralPerson | null;
   recipient: ReferralPerson | null;
   amount: number | null;
