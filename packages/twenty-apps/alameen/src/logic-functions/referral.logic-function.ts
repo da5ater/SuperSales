@@ -4,7 +4,7 @@ import { type RoutePayload } from 'twenty-sdk/logic-function';
 import { validate as isUuid } from 'uuid';
 
 import { DEAL, DEAL_B67, PERSON_B64, PERSON_B67, uid } from 'src/ids';
-import { createApi, egpAmount, egpMoney, isPermissionDenied, type Money } from 'src/jobs/api';
+import { createApi, WITH_DELETED, egpAmount, egpMoney, isPermissionDenied, type Money } from 'src/jobs/api';
 import { type DealType, type Stage } from 'src/jobs/deal-money';
 import {
   MAX_REFERRAL_QUERY,
@@ -88,7 +88,34 @@ const dealPeople = async (api: Api, deals: Deal[], additionalIds: string[] = [])
     agreedPeople(deal)?.introducerId ?? (deal.buyerId ? people.get(deal.buyerId)?.referredById : null))
     .filter((id): id is string => !!id && !people.has(id)))];
   for (const person of await fetchPeople(introducerIds)) people.set(person.id, person);
-  return people;
+  const missing = deals.flatMap((deal) => {
+    const agreed = agreedPeople(deal);
+    return agreed ? [agreed.buyerId, agreed.introducerId].filter((id) => !people.has(id)) : [];
+  });
+  const successors = new Map<string, string>();
+  let pending = [...new Set(missing)];
+  while (pending.length) {
+    const merged = await api.readWhereIn<{ id: string; mergedIntoId: string | null }>(
+      'people', 'id mergedIntoId', 'id', pending, WITH_DELETED,
+    );
+    const targets = new Set<string>();
+    for (const { id, mergedIntoId } of merged) {
+      if (!mergedIntoId) continue;
+      successors.set(id, mergedIntoId);
+      if (!people.has(mergedIntoId) && !successors.has(mergedIntoId)) targets.add(mergedIntoId);
+    }
+    for (const person of await fetchPeople([...targets])) people.set(person.id, person);
+    pending = [...targets].filter((id) => !people.has(id));
+  }
+  const atApproval = (id: string) => {
+    const seen = new Set<string>();
+    while (successors.has(id) && !seen.has(id)) {
+      seen.add(id);
+      id = successors.get(id)!;
+    }
+    return people.get(id);
+  };
+  return { people, atApproval };
 };
 
 const agreementTerms = (buyerId: string | null, introducerId: string | null, recipientId: string | null, amount: number | null, terms: string | null) =>
@@ -96,12 +123,12 @@ const agreementTerms = (buyerId: string | null, introducerId: string | null, rec
 
 const paid = (deal: Deal) => deal.referralRewardStatus === 'PAID' || deal.referralRewardPaidAt !== null;
 
-const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): ReferralDeal => {
+const card = (deal: Deal, { people, atApproval }: Awaited<ReturnType<typeof dealPeople>>, viewer: ViewerAccess): ReferralDeal => {
   const agreedWith = agreedPeople(deal);
   const buyerId = agreedWith?.buyerId ?? deal.buyerId;
-  const buyer = buyerId ? people.get(buyerId) : undefined;
+  const buyer = buyerId ? atApproval(buyerId) : undefined;
   const introducerId = agreedWith?.introducerId ?? buyer?.referredById;
-  const introducer = introducerId ? people.get(introducerId) : undefined;
+  const introducer = introducerId ? atApproval(introducerId) : undefined;
   const recipient = deal.referrerId ? people.get(deal.referrerId) : undefined;
   const amount = egpAmount(deal.referralReward);
   const terms = deal.referralRewardTerms;
@@ -121,7 +148,7 @@ const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): Re
     name: deal.name || deal.id,
     version,
     buyer: buyer ? personCard(buyer) : null,
-    buyerChanged: !!agreedWith && agreedWith.buyerId !== deal.buyerId,
+    buyerChanged: !!agreedWith && buyer?.id !== deal.buyerId,
     introducer: introducer ? personCard(introducer) : null,
     recipient: recipient ? personCard(recipient) : null,
     recipientChanged: !!agreedWith && agreedWith.recipientId !== deal.referrerId,
@@ -136,11 +163,11 @@ const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): Re
 
 const board = async (api: Api, viewer: ViewerAccess): Promise<ReferralResponse> => {
   const deals = await api.readAll<Deal>('deals', DEAL_FIELDS);
-  const people = await dealPeople(api, deals);
+  const parties = await dealPeople(api, deals);
   const cards: ReferralDeal[] = [];
   const obligations: ReferralObligation[] = [];
   for (const deal of deals) {
-    const row = card(deal, people, viewer);
+    const row = card(deal, parties, viewer);
     const hasReward = row.status !== 'UNAPPROVED' || deal.referrerId || deal.referralReward?.amountMicros != null ||
       deal.referralRewardStatus || deal.referralRewardTerms || deal.referralAgreementRevision;
     const introducedSale = row.introducer && row.buyer?.id !== row.introducer.id &&
@@ -211,8 +238,8 @@ const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
   if (!deal) return false;
   if (change.action === 'settle' && settledVersion(deal, change.version)) return true;
 
-  const people = await dealPeople(api, [deal], change.action === 'approve' ? [change.recipientId] : []);
-  const row = card(deal, people, viewer);
+  const parties = await dealPeople(api, [deal], change.action === 'approve' ? [change.recipientId] : []);
+  const row = card(deal, parties, viewer);
   if (change.action === 'approve' && agreedPeople(deal)?.recipientId === change.recipientId && row.status === 'OWED' && row.recipient?.id === change.recipientId &&
       row.amount === change.amount && row.terms === change.terms.trim()) return true;
   if (row.version !== change.version) return false;
@@ -225,7 +252,7 @@ const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
   const original = agreedPeople(deal);
   const buyerId = original?.buyerId ?? row.buyer?.id;
   const introducerId = original?.introducerId ?? row.introducer?.id;
-  if (!row.canApprove || !buyerId || !introducerId || !people.has(change.recipientId)) return false;
+  if (!row.canApprove || !buyerId || !introducerId || !parties.people.has(change.recipientId)) return false;
   const terms = change.terms.trim();
   const fingerprint = agreementTerms(buyerId, introducerId, change.recipientId, change.amount, terms);
   return write(api, deal, {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEAL, DEAL_B67, PERSON_B67, uid } from 'src/ids';
-import { egpMoney } from 'src/jobs/api';
+import { egpMoney, WITH_DELETED } from 'src/jobs/api';
 import { type ReferralRequest, type ReferralResponse } from 'src/jobs/referral';
 import route from 'src/logic-functions/referral.logic-function';
 
@@ -46,10 +46,10 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
       state.reads++;
       return structuredClone(state.deals);
     },
-    readWhereIn: async (table: string, _fields: string, field: string, values: string[]) => {
+    readWhereIn: async (table: string, _fields: string, field: string, values: string[], extra = '') => {
       state.reads++;
       const rows = table === 'deals' ? state.deals : state.people;
-      return structuredClone(rows.filter((row) => values.includes(String(row[field])) && row.deletedAt === null && row.mergedIntoId == null));
+      return structuredClone(rows.filter((row) => values.includes(String(row[field])) && (extra === WITH_DELETED || (row.deletedAt === null && row.mergedIntoId == null))));
     },
     gql: async (query: string, { filter, data }: { filter: Filter; data: Row }) => {
       if (!query.includes('updateDeals')) throw new Error('Unexpected operation');
@@ -197,12 +197,27 @@ describe('referral agreements and settlements', () => {
     expect(await readCard()).toMatchObject({ ...parties, status: 'PAID', amount: 6000 });
   });
 
+  it('follows merged introducers through the surviving person before and after settlement', async () => {
+    await post(approve((await readCard()).version));
+    const second = person(uid('intro.second'), 'Second');
+    const keeper = person(uid('intro.keeper'), 'Keeper');
+    state.people.push(second, keeper);
+    state.people[0].referredById = keeper.id;
+    Object.assign(state.people[1], { mergedIntoId: second.id, deletedAt: new Date().toISOString() });
+    Object.assign(second, { mergedIntoId: keeper.id, deletedAt: new Date().toISOString() });
+    const parties = { introducer: { id: keeper.id }, recipient: { id: recipientId } };
+    expect(await readCard()).toMatchObject({ ...parties, status: 'OWED' });
+    await post(settle((await readCard()).version));
+    expect(await readCard()).toMatchObject({ ...parties, status: 'PAID' });
+  });
+
   it('keeps the amount owed after a buyer merge and refuses an unconfirmed recipient change', async () => {
     await post(approve((await readCard()).version));
     const keeper = person(uid('buyer.keeper'), 'Keeper');
     state.people.push(keeper);
     Object.assign(state.people[0], { mergedIntoId: keeper.id, deletedAt: new Date().toISOString() });
     state.deals[0].buyerId = keeper.id;
+    expect(await readCard()).toMatchObject({ buyer: { id: keeper.id }, buyerChanged: false });
     expect(await post()).toMatchObject({ subtotal: 5000, deals: [{ status: 'OWED', canSettle: true }] });
     state.deals[0].referrerId = keeper.id;
     expect(await post()).toMatchObject({ subtotal: 5000, deals: [{ status: 'OWED', canSettle: false }] });
