@@ -151,11 +151,9 @@ export default defineApplication({
       isSecret: false,
       value: '',
     },
-    // Read by الهدف الشهري on الفلوس (#50): the commission we aim to collect each month, in EGP. Empty: no target,
-    // and the widget shows this month's numbers alone.
     MONTHLY_TARGET: {
       universalIdentifier: uid('applicationVariable.monthlyTarget'),
-      description: 'العمولة اللي عايزين نحصّلها كل شهر بالجنيه، مثلا 200000. فاضي: من غير هدف',
+      description: 'هدف الشهر بالجنيه أو بالصفقات. Monthly EGP or deals: 60000 / deals:2. مثال بالافتراضات / With assumptions: 60000;30000;10;30;20;20 (EGP/deal, close %, held %, qualified %, buffer %)',
       isSecret: false,
       value: '',
     },
