@@ -125,6 +125,7 @@ export const readFunnel = async (
     const rows = visitEvents.get(id) ?? [];
     rows.sort((a, b) => Date.parse(a.occurredAt ?? '') - Date.parse(b.occurredAt ?? ''));
     let latest: ViewingEvent['payload'] | undefined;
+    let booked = false;
     let through: number | null = now.getTime();
     for (const event of rows) {
       const payload = event.payload;
@@ -132,21 +133,26 @@ export const readFunnel = async (
         through = null;
         continue;
       }
+      const row = viewingObservation(viewing, buyerId, Date.parse(event.occurredAt ?? ''), event);
       if (event.eventType === 'crm.viewing.status' && !payload.statusChanged) {
         const { previousBuyerId } = event.payload;
         const repointed = previousBuyerId && previousBuyerId !== currentBuyer.id && keeper(previousBuyerId) === currentBuyer;
         if (!repointed || payload.startsAt !== startsAt || payload.status !== status) through = null;
-        if (latest?.status !== payload.status || latest.startsAt === payload.startsAt) continue;
-        observations.push({ ...viewingObservation(viewing, buyerId, null, event), kind: 'viewing' });
+        if (!latest && (repointed || row.kind !== 'booking')) continue;
+        if (latest && (latest.status !== payload.status || latest.startsAt === payload.startsAt)) continue;
+        row.kind = 'viewing';
       } else {
         through = null;
-        observations.push(viewingObservation(viewing, buyerId, Date.parse(event.occurredAt ?? ''), event));
+        if (event.eventType === 'crm.viewing.status' && payload.status === 'CONFIRMED') row.kind = 'viewing';
       }
+      if (row.kind === 'booking') booked = true;
+      observations.push(row);
       latest = payload;
     }
-    if (latest?.status === status && latest.startsAt === startsAt) continue;
     const snapshot = viewingObservation(viewing, buyerId, through);
-    observations.push(latest?.status === status ? { ...snapshot, kind: 'viewing' } : snapshot);
+    if (snapshot.kind === 'booking' && booked) snapshot.kind = 'viewing';
+    if (snapshot.kind !== 'booking' && latest?.status === status && latest.startsAt === startsAt) continue;
+    observations.push(snapshot);
   }
   for (const { id, personId, outcome, calledAt } of calls) {
     observations.push({

@@ -145,6 +145,42 @@ it('keeps the original booking and dates a reschedule without counting a second 
   ]);
 });
 
+it('dates the first recorded reschedule and keeps the legacy booking undated on replay', async () => {
+  const moved = {
+    id: 'moved', eventType: 'crm.viewing.status', subjectId: 'one', occurredAt: second,
+    payload: { v: 1, viewingId: 'stop', buyerId: 'one', status: 'BOOKED', startsAt: future, statusChanged: false },
+  };
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [{ id: 'stop', buyerId: 'one', status: 'BOOKED', startsAt: future }],
+    opsEvents: [moved, moved],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind: 'viewing', evidenceId: 'moved', scheduledAt: future, occurredAt: second, provenance: 'recorded' },
+    { kind: 'booking', evidenceId: 'stop', scheduledAt: future, occurredAt: null, provenance: 'unknown' },
+  ]);
+});
+
+it('records a confirmation once without turning it into another booking', async () => {
+  const booked = {
+    id: 'booked', eventType: 'crm.viewing.created', subjectId: 'one', occurredAt: first,
+    payload: { v: 1, viewingId: 'stop', buyerId: 'one', status: 'BOOKED', startsAt: future, statusChanged: true },
+  };
+  const confirmed = {
+    id: 'confirmed', eventType: 'crm.viewing.status', subjectId: 'one', occurredAt: second,
+    payload: { ...booked.payload, status: 'CONFIRMED' },
+  };
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [{ id: 'stop', buyerId: 'one', status: 'CONFIRMED', startsAt: future }],
+    opsEvents: [confirmed, booked, booked, confirmed],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind: 'booking', evidenceId: 'booked', occurredAt: first, status: 'BOOKED' },
+    { kind: 'viewing', evidenceId: 'confirmed', occurredAt: second, status: 'CONFIRMED' },
+  ]);
+});
+
 it('keeps derived attendance when a merge chain repoints a completed visit that predates the journal', async () => {
   const { history } = await report({
     people: [{ id: 'keeper' }, { id: 'middle', mergedIntoId: 'keeper', deletedAt: second }],
