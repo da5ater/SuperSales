@@ -25,3 +25,4 @@
 2026-12-26T21:07:44Z	ap05-receipts	catchup	start	private	laptop	codex		
 2026-12-26T21:07:44Z	ap05-receipts	catchup	end	private	laptop	codex		Owner evidence only, ledger deferred to lead
 2026-12-26T21:09:06Z	ap05-receipts	verify	end	final	laptop	codex		pass head=0a6c0a92374cabe02649beadbdade0502ed7e797 steps=43
+2026-12-26T21:12:04Z	ap05-receipts	ready	point		laptop	codex		pr=359 head=0a6c0a92374cabe02649beadbdade0502ed7e797
