@@ -24,3 +24,4 @@
 2026-12-26T22:11:25Z	ap05-approved-script	build	end	approved-build	laptop	codex		Feature, retry controls, localized metadata, scoped verifier and registry in #364
 2026-12-26T22:17:28Z	ap05-approved-script	verify	start	installed-risk	laptop	codex		Signed-in approval, linked exposures, pause and cleanup #364
 2026-12-26T22:22:19Z	ap05-approved-script	verify	end	installed-risk	laptop	codex		failed: approval disabled-state assertion ran before remote render; cleanup completed
+2026-12-26T22:22:22Z	ap05-approved-script	fix	start	render-check	laptop	codex		Wait for explicit rendered approval states
