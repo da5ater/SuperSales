@@ -60,6 +60,10 @@ Steps live in `reports.mjs`.
 - **Per post.** `reports-post-report`: a probe post with two leads on it (one from an ad, replied to, a viewing
   done and a live deal; one untouched, its post picked on the جه من بوست card of its العميل tab) reads 2 1 1 1
   tagged إعلان on القمع.
+- **Inventory.** `reports-inventory-gap` compares demand first and inventory first for two qualified buyers
+  with three requests, a reposted flat above both budgets and an unconfirmed flat. Filter by area and sale,
+  follow the single sourcing recommendation to Today, then change a reserved flat to Available and reload.
+  Both buyers have a match and the area drops out of Today’s sourcing recommendation.
 - `cleanup-reports` trashes the probes and puts MONTHLY_TARGET back.
 
 ## Next slice
