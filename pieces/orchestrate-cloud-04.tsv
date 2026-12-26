@@ -13,3 +13,4 @@
 2026-12-26T17:36:05Z	orchestrate-cloud-04	verify	start	04-upstream	laptop	codex		Assess the private two-parent upgrade experiment and retention evidence
 2026-12-26T17:36:07Z	orchestrate-cloud-04	catchup	start	04-resume	laptop	codex		Recheck four existing journeys and the two outstanding qualifications
 2026-12-26T17:40:53Z	orchestrate-cloud-04	verify	end	04-office-patterns	laptop	codex		pass head=f1d69c377ee82a4dcd9b13b098002398b7514a23 scoped synthetic edits sign-in prompts cleanup three independent controls. Office comparison pending.
+2026-12-26T18:10:17Z	orchestrate-cloud-04	verify	end	04-upstream	laptop	codex		partial. Candidate c235b801b2 v2.9.4 original sign-in, RTL and language checks passed. Main f5b9b753 cannot install with 113 unresolved paths.
