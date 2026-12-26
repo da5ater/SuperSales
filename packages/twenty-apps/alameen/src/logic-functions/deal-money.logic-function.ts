@@ -2,6 +2,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { deals } from 'src/command-center/modules/deals.module';
 import { amount, createApi, egpMoney, type Money } from 'src/jobs/api';
+import { commissionFields } from 'src/jobs/commission';
 import {
   agreedSplits,
   type Collection,
@@ -68,18 +69,7 @@ type ShareRecord = {
 // The Deal fields a run writes: only the derived ones. A fill of an empty percent is its own guarded write
 // (fillPercents), so a person's edit of the terms is never touched.
 const toFields = (m: DealMoney) => ({
-  buyerExpected: egpMoney(m.buyer.expected),
-  buyerCollected: egpMoney(m.buyer.collected),
-  buyerUncollected: egpMoney(m.buyer.uncollected),
-  buyerCollection: m.buyer.status,
-  sellerExpected: egpMoney(m.seller.expected),
-  sellerCollected: egpMoney(m.seller.collected),
-  sellerUncollected: egpMoney(m.seller.uncollected),
-  sellerCollection: m.seller.status,
-  commissionUncollected: egpMoney(m.uncollected),
-  commissionCollection: m.status,
-  depositAmount: egpMoney(m.depositAmount),
-  depositAt: m.depositAt,
+  ...commissionFields(m),
   pricePerM2: egpMoney(m.pricePerM2),
   monthsToSell: m.monthsToSell,
   partnerShareAmount: egpMoney(m.partnerShare),

@@ -505,14 +505,25 @@ Money paid is a DealPayment (دفعة) on the deal, added from the deal's الد
 counts for: عمولة من المشتري, عمولة من البايع or عربون. It has no default, so a payment nobody labelled
 counts nowhere and shows in الدفعات الناقصة until someone does. Proof goes on the Files tab.
 
-Everything in the Deal page's محسوب group, and expected, collected and still owed per side, is written only
-by `deal-money` (`src/jobs/deal-money.ts`, tested in `deal-money.spec.ts`), a cron job every 5 minutes. It
-reads every live deal and every live payment and writes only the deals whose values changed, so a second run
-writes nothing. A full pass rather than a window: deals are tens a year, and a full pass cannot miss a payment
-trashed, restored, moved to another deal or switched to the other side. A payment shows on its deal up to 5
-minutes after it is saved. An edit of a derived field by hand is put back on the next run. All derived money
-is EGP; a side priced or paid in another currency reads بعملة تانية and its expected stays empty. A fallen
-through deal expects nothing, so money already taken on it shows as دفع زيادة.
+The commission board and the five-minute `deal-money` job use `commissionMoney` in
+`src/jobs/commission.ts`. The board writes the deal's commission and deposit fields after a save.
+The job also updates shares and price indicators. It reads all live deals and payments and writes only
+changed values. Allow up to five minutes for edits made directly on records, including moving a payment,
+changing its side or restoring it from the trash.
+
+Use `commissionTotals` for expected, collected and outstanding EGP. Outstanding adds the unpaid balance
+on each side. A buyer's overpayment cannot settle the seller's debt. A side priced or paid in another
+currency shows بعملة تانية and leaves expected empty. A fallen-through deal expects zero, so any receipts
+appear as دفع زيادة.
+
+`grossReceipt` counts positive EGP buyer and seller commission payments linked to a deal. Deposits,
+partner payouts and shares never change gross receipts. A deal's expected commission is an obligation.
+For dated receipts use the original DealPayment ID, deal, purpose, `paidAt` and current `amount`.
+A board correction updates that amount in place. A reversal sets it to zero. The board appends each
+change ID, timestamp and amounts before and after the change to `receiptHistory`. A retry reuses the
+same change ID. The monthly report uses `datedReceipt` to restate the original Cairo payment month,
+even if the correction happens later. History entries never count as payments. Direct edits in the
+record editor bypass the board's history.
 
 عمولة لسه ما اتحصلتش lists the deals that still owe commission, with the total in the footer. A closed sale
 also counts in its area's median price per m² (nightly roll-up); the صفقة لينا sighting of the same property

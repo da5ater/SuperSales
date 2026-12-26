@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { commissionFields, commissionMoney, commissionTotals, datedReceipt, grossReceipt, receiptChanges } from 'src/jobs/commission';
 import {
   agreedSplits,
   type DealInput,
@@ -13,6 +14,7 @@ import {
   type StoredMoney,
 } from 'src/jobs/deal-money';
 import { FOREIGN } from 'src/jobs/match';
+import { cairoMonth, monthByMonth } from 'src/jobs/monthly-target';
 
 const deal = (over: Partial<DealInput> = {}): DealInput => ({
   id: 'd',
@@ -61,6 +63,58 @@ const twoRuns = (input: DealInput, payments: PaymentRow[], before: StoredMoney =
   const second = planDealMoney([{ ...input, stored: after as StoredMoney }], payments);
   return { first, second, after };
 };
+
+describe('commission receipts', () => {
+  const sale = deal({ soldPrice: 3_000_000 });
+  const buyer = pay('BUYER_COMMISSION', 10_000);
+  const seller = pay('SELLER_COMMISSION', 30_000);
+
+  it('uses the same gross receipts on the board and the deal, independent of deposits and payouts', () => {
+    const payments = [buyer, seller, pay('DEPOSIT', 100_000), pay('PARTNER_PAYOUT', 15_000)];
+    const totals = { expected: 60_000, collected: 40_000, outstanding: 20_000 };
+    const projection = commissionMoney(sale, payments);
+    expect(commissionTotals(commissionMoney(sale, [buyer, seller]))).toEqual(totals);
+    expect(commissionTotals(projection)).toEqual(totals);
+    expect(projection.buyer.uncollected).toBe(20_000);
+    expect(projection.seller.uncollected).toBe(0);
+    expect(commissionFields(projection)).toEqual(commissionFields(dealMoney(sale, payments)));
+    expect(payments.map(grossReceipt)).toEqual([10_000, 30_000, 0, 0]);
+  });
+
+  it('recalculates the edited side only and honors an explicit zero', () => {
+    const withRate = { ...sale, terms: { ...sale.terms, buyer: { percent: 2, agreed: null } } };
+    const override = { ...sale, terms: { ...sale.terms, buyer: { percent: 2, agreed: 0 } } };
+    expect(commissionTotals(commissionMoney(withRate, [buyer, seller]))).toEqual({ expected: 90_000, collected: 40_000, outstanding: 50_000 });
+    expect(commissionTotals(commissionMoney(override, [buyer]))).toEqual({ expected: 30_000, collected: 10_000, outstanding: 30_000 });
+  });
+
+  it('restates the receipt month once when corrected or reversed in the next Cairo month', () => {
+    const paidAt = '2026-11-30T21:59:00Z';
+    const correction = { id: 'c', at: '2026-11-30T22:01:00Z', before: 10_000, after: 8_000 };
+    const reversal = { id: 'r', at: '2026-12-01T07:00:00Z', before: 8_000, after: 0 };
+    const month = cairoMonth(new Date(correction.at));
+    const months = (row: PaymentRow) => monthByMonth(month, { deals: [{ agreedAt: paidAt, expected: 60_000 }], payments: [datedReceipt(row)] });
+    const corrected = { ...buyer, id: 'original', paidAt, receiptHistory: JSON.stringify([correction]), amount: 8_000 };
+    const reversed = { ...corrected, receiptHistory: JSON.stringify([correction, reversal]), amount: 0 };
+    expect(receiptChanges(corrected.receiptHistory)).toEqual([correction]);
+    expect(receiptChanges(reversed.receiptHistory)).toEqual([correction, reversal]);
+    const replay = twoRuns(sale, [corrected, seller]);
+    expect(replay.after.buyer.collected).toBe(8_000);
+    expect(replay.second.changes).toEqual([]);
+    expect(months(corrected)).toMatchObject([{ month: '2026-12', collected: 0 }, { month: '2026-11', collected: 8_000 }]);
+    expect(months(reversed)).toMatchObject([{ month: '2026-12', collected: 0 }, { month: '2026-11', collected: 0 }]);
+    expect(commissionTotals(dealMoney(sale, [reversed, seller]))).toEqual({ expected: 60_000, collected: 30_000, outstanding: 30_000 });
+  });
+
+  it('rejects damaged history and excludes nonreceipts from gross', () => {
+    const change = { id: 'c', at: buyer.paidAt, before: 10_000, after: 8_000 };
+    expect(receiptChanges(null)).toEqual([]);
+    expect(receiptChanges('broken')).toBeNull();
+    expect(receiptChanges(JSON.stringify([change, { ...change, before: 8_000 }]))).toBeNull();
+    expect(receiptChanges(JSON.stringify([change, { ...change, id: 'd' }]))).toBeNull();
+    expect([pay(null, 123), { ...buyer, dealId: null }, pay('SELLER_COMMISSION', FOREIGN), pay('BUYER_COMMISSION', -1)].map(grossReceipt)).toEqual([0, 0, 0, 0]);
+  });
+});
 
 describe('dealMoney per side', () => {
   it('expects the percent of the sold price from each side, collects commission rows by purpose', () => {
