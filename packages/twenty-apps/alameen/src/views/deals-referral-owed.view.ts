@@ -24,7 +24,7 @@ export default defineView({
   icon: 'IconGift',
   position: 3,
   fields: withSum(
-    columns(KEY, [F.name, R.referrer, R.referralReward, R.referralRewardStatus, F.stage, F.agreedAt, R.referralRewardTerms, F.buyer]),
+    columns(KEY, [F.name, R.referrer, R.referralReward, R.referralRewardStatus, F.stage, F.agreedAt, R.referralRewardTerms]),
     [R.referralReward],
   ),
   filters: [
@@ -33,7 +33,6 @@ export default defineView({
     filter(R.referralRewardTerms, ViewFilterOperand.IS_NOT_EMPTY, ''),
     filter(R.referralRewardPaidAt, ViewFilterOperand.IS_EMPTY, ''),
     filter(R.referrer, ViewFilterOperand.IS_NOT_EMPTY, ''),
-    filter(F.buyer, ViewFilterOperand.IS_NOT_EMPTY, ''),
     filter(R.referralReward, ViewFilterOperand.GREATER_THAN_OR_EQUAL, '1'),
     filter(R.referralReward, ViewFilterOperand.IS, ['EGP'], 'currencyCode'),
     filter(F.dealType, ViewFilterOperand.IS, ['SALE']),

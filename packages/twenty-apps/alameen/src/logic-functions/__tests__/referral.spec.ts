@@ -179,9 +179,11 @@ describe('referral agreements and settlements', () => {
     state.deals[0].buyerId = recipientId;
     const parties = { buyer: { id: buyerId }, introducer: { id: introducerId }, buyerChanged: true };
     expect(await post()).toMatchObject({ subtotal: 5000, deals: [{ ...parties, status: 'OWED' }] });
+    state.deals[0].buyerId = null;
+    expect(await post()).toMatchObject({ subtotal: 5000, deals: [{ ...parties, status: 'OWED', canSettle: true }] });
     await post(approve((await readCard()).version, 6000));
     await post(settle((await readCard()).version));
-    state.deals[0].buyerId = null;
+    state.deals[0].buyerId = recipientId;
     expect(await readCard()).toMatchObject({ ...parties, status: 'PAID', amount: 6000 });
   });
 

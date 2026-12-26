@@ -106,7 +106,7 @@ const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): Re
   const terms = deal.referralRewardTerms;
   const revision = deal.referralAgreementRevision;
   const eligible = deal.dealType === 'SALE' && REFERRAL_SALE_STAGES.includes(deal.stage) &&
-    !!deal.buyerId && !!buyer && !!introducer && buyer.id !== introducer.id;
+    !!buyer && !!introducer && buyer.id !== introducer.id;
   const agreed = eligible && !!recipient && validAmount(amount) && !!terms &&
     revision?.endsWith(`:${agreementTerms(buyer.id, introducer.id, recipient.id, amount, terms)}`);
   const status = paid(deal) ? 'PAID' : agreed && deal.referralRewardStatus === 'OWED' ? 'OWED' : 'UNAPPROVED';
