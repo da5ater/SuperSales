@@ -90,7 +90,7 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     },
     {
       // Two deals the referrer brought, their rewards owed: one shows on the deal page and both in the owed view,
-      // whose footer sums them. Marked paid on the deal page, that one leaves the view and the other stays.
+      // whose footer sums them. Settled on Money, that one leaves the view and the other stays.
       name: 'referrals-reward',
       async run({ page }) {
         const owedDeal = async (name) => {
@@ -118,15 +118,15 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'referrals-owed');
 
         await openDeal(page, ids.deal);
-        const status = field(page, 'referralRewardStatus');
-        await status.scrollIntoViewIfNeeded();
-        const box = await status.boundingBox();
-        await page.mouse.move(box.x + 40, box.y + box.height / 2);
-        await page.waitForTimeout(300);
-        await page.mouse.click(box.x + 40, box.y + box.height / 2);
-        await page.getByRole('listbox').getByText('Paid', { exact: true }).click();
-        await page.getByRole('listbox').waitFor({ state: 'hidden' });
-        await untilSaved('deals', ids.deal, 'referralRewardStatus', { referralRewardStatus: 'PAID' });
+        await field(page, 'referralRewardStatus').click();
+        assert.equal(await page.getByRole('listbox').count(), 0);
+        await page.goto(FRONT);
+        await page.getByText('Money', { exact: true }).first().click();
+        await page.getByTestId('referral-settle-' + ids.deal).click();
+        await page.getByTestId('referral-confirm-settlement').click();
+        await page.getByTestId('referral-paid-date-' + ids.deal).waitFor();
+        await untilSaved('deals', ids.deal, 'referralRewardStatus referralRewardPaidAt',
+          (deal) => deal?.referralRewardStatus === 'PAID' && Number.isFinite(Date.parse(deal.referralRewardPaidAt)));
 
         await openDeal(page, ids.deal);
         await expectField(page, 'referralRewardStatus', 'Paid');
@@ -143,6 +143,9 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           name: { firstName: "${probe.recipient}", lastName: "تجربة" }, phones: { primaryPhoneNumber: "" } }) { id } }`);
         const { createDeal: { id } } = await gql(`mutation { createDeal(data: { name: "${probe.land}",
           stage: CLOSED, dealType: SALE, buyerId: "${ids.lead}" }) { id } }`);
+        await openPerson(page, ids.lead, probe.lead);
+        const sale = page.getByTestId('row-id-' + id);
+        await sale.getByText(probe.land, { exact: true }).waitFor();
         const board = () => route('/referral');
         const before = await board();
         assert.ok(!before.obligations.some((row) => row.dealId === id));
@@ -224,6 +227,8 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 // Registers this module's steps with verify.mjs (groups.mjs).
 export const group = { name: 'referrals', order: 200, steps: referralsSteps,
   scope: [
+    { glob: 'packages/twenty-apps/alameen/src/{front-components/app-route.ts,front-components/serialized-value.ts,jobs/phone.ts}', why: 'Referral requests, form events and Arabic digits' },
+    { glob: 'packages/twenty-apps/alameen/src/{page-layouts/person-wishes-tab.page-layout-tab.ts,views/deals-of-buyer.view.ts}', why: 'Follow the buyer to the sale' },
     { glob: 'packages/twenty-apps/alameen/src/{jobs/referral.ts,logic-functions/referral.logic-function.ts,front-components/referral*.tsx,front-components/commission-board.tsx,fields/referral*.field.ts}', why: 'Referral agreements and simulated settlements on Money' },
   ],
 };

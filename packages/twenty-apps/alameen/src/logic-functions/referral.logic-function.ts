@@ -71,6 +71,11 @@ const personCard = ({ id, name }: Pick<Person, 'id' | 'name'>): ReferralPerson =
   id, name: [name?.firstName, name?.lastName].filter(Boolean).join(' ').trim() || id,
 });
 
+const introducerOf = (deal: Deal, buyer?: Person) => {
+  const [approvedBuyer, introducer] = deal.referralAgreementRevision?.split(':') ?? [];
+  return approvedBuyer === deal.buyerId && isUuid(introducer) ? introducer : buyer?.referredById;
+};
+
 const dealPeople = async (api: Api, deals: Deal[], additionalIds: string[] = []) => {
   const fetchPeople = (ids: string[]) => api.readWhereIn<Person>(
     'people', PERSON_FIELDS, 'id', ids, 'deletedAt: { is: NULL }, mergedIntoId: { is: NULL }',
@@ -78,7 +83,7 @@ const dealPeople = async (api: Api, deals: Deal[], additionalIds: string[] = [])
   const initialIds = [...new Set([...additionalIds, ...deals.flatMap(({ buyerId, referrerId }) => [buyerId, referrerId])]
     .filter((id): id is string => id !== null))];
   const people = new Map((await fetchPeople(initialIds)).map((person) => [person.id, person]));
-  const introducerIds = [...new Set(deals.map(({ buyerId }) => buyerId ? people.get(buyerId)?.referredById : null)
+  const introducerIds = [...new Set(deals.map((deal) => deal.buyerId ? introducerOf(deal, people.get(deal.buyerId)) : null)
     .filter((id): id is string => !!id && !people.has(id)))];
   for (const person of await fetchPeople(introducerIds)) people.set(person.id, person);
   return people;
@@ -91,7 +96,8 @@ const paid = (deal: Deal) => deal.referralRewardStatus === 'PAID' || deal.referr
 
 const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): ReferralDeal => {
   const buyer = deal.buyerId ? people.get(deal.buyerId) : undefined;
-  const introducer = buyer?.referredById ? people.get(buyer.referredById) : undefined;
+  const introducerId = introducerOf(deal, buyer);
+  const introducer = introducerId ? people.get(introducerId) : undefined;
   const recipient = deal.referrerId ? people.get(deal.referrerId) : undefined;
   const amount = egpAmount(deal.referralReward);
   const terms = deal.referralRewardTerms;
@@ -197,6 +203,8 @@ const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
 
   const people = await dealPeople(api, [deal], change.action === 'approve' ? [change.recipientId] : []);
   const row = card(deal, people, viewer);
+  if (change.action === 'approve' && row.status === 'OWED' && row.recipient?.id === change.recipientId &&
+      row.amount === change.amount && row.terms === change.terms.trim()) return true;
   if (row.version !== change.version) return false;
   if (change.action === 'settle') {
     if (!row.canSettle) return false;
@@ -206,14 +214,13 @@ const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
 
   if (!row.canApprove || !row.introducer || !people.has(change.recipientId)) return false;
   const terms = change.terms.trim();
-  if (row.status === 'OWED' && row.recipient?.id === change.recipientId && row.amount === change.amount && row.terms === terms) return true;
   const fingerprint = agreementTerms(deal.buyerId, row.introducer.id, change.recipientId, change.amount, terms);
   return write(api, deal, {
     referrerId: change.recipientId,
     referralReward: egpMoney(change.amount),
     referralRewardStatus: 'OWED',
     referralRewardTerms: terms,
-    referralAgreementRevision: `${randomUUID()}:${fingerprint}`,
+    referralAgreementRevision: `${deal.buyerId}:${row.introducer.id}:${randomUUID()}:${fingerprint}`,
   });
 };
 

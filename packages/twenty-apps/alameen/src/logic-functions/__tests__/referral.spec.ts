@@ -110,6 +110,13 @@ describe('referral agreements and settlements', () => {
     });
   });
 
+  it('replays an identical approval without replacing its revision', async () => {
+    const request = approve((await readCard()).version);
+    const first = await post(request);
+    expect(await post(request)).toEqual(first);
+    expect(state.writes).toBe(1);
+  });
+
   it('records one server-dated settlement across concurrent requests and a later retry', async () => {
     await post(approve((await readCard()).version));
     const { version } = await readCard();
@@ -156,7 +163,7 @@ describe('referral agreements and settlements', () => {
     expect(state.writes).toBe(0);
   });
 
-  it('requires review after a raw amount or buyer introduction changes', async () => {
+  it('rejects a raw amount edit and preserves the introduction recorded at approval', async () => {
     await post(approve((await readCard()).version));
     const { version } = await readCard();
     state.deals[0].referralReward = egpMoney(7_000);
@@ -164,7 +171,7 @@ describe('referral agreements and settlements', () => {
     expect(await post()).toMatchObject({ deals: [{ status: 'UNAPPROVED' }], obligations: [], subtotal: 0 });
     state.deals[0].referralReward = egpMoney(5_000);
     state.people[0].referredById = recipientId;
-    expect(await post(settle(version))).toMatchObject({ error: 'conflict' });
+    expect(await post(settle(version))).toMatchObject({ deals: [{ status: 'PAID', introducer: { id: introducerId } }] });
   });
 
   it('honors object and field restrictions before reading or writing money', async () => {
