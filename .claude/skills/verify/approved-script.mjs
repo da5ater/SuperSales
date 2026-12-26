@@ -5,9 +5,11 @@ import { join } from 'node:path';
 
 import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
 import { openTab } from './tabs.mjs';
+import { compareViewingOffers, readStudy } from './viewing-study.mjs';
 
 export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
-  const { graphql, untilSaved, removeEventsAbout, route, signIn } = workspaceApi({ SERVER, DEV });
+  const api = workspaceApi({ SERVER, DEV });
+  const { graphql, untilSaved, removeEventsAbout, route, signIn } = api;
   const gql = (query) => graphql(OURS, query);
   const key = 'pilot-' + randomUUID();
   const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
@@ -18,6 +20,7 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
   };
   const words = 'Would you like a video tour tomorrow?';
   const whatsapp = 'A video tour is available tomorrow.';
+  const buyers = [];
   let buyer;
   let deal;
   let variable;
@@ -36,18 +39,20 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
     const ids = [];
     const remove = async (plural, field, value) => {
       if (!value) return;
-      const filter = `{ ${field}: { eq: "${value}" } }`;
+      const filter = `{ ${field}: { in: ${JSON.stringify([value].flat())} } }`;
       const mutation = 'delete' + plural[0].toUpperCase() + plural.slice(1);
       const removed = await gql(`mutation { ${mutation}(filter: ${filter}) { id } }`);
       ids.push(...removed[mutation].map(({ id }) => id));
       assert.equal((await gql(`{ ${plural}(filter: ${filter}) { totalCount } }`))[plural].totalCount, 0);
     };
     await remove('dealVariables', 'dealId', deal);
-    await remove('calls', 'personId', buyer);
+    await remove('dealPayments', 'dealId', deal);
     await remove('deals', 'id', deal);
-    await remove('people', 'id', buyer);
+    await remove('viewings', 'buyerId', buyers);
+    await remove('calls', 'personId', buyers);
+    await remove('people', 'id', buyers);
     for (const draft of await drafts()) await remove('variables', 'id', draft.variableId);
-    await removeEventsAbout([...ids, buyer, deal, variable]);
+    await removeEventsAbout([...ids, ...buyers, deal, variable]);
     assert.deepEqual(await drafts(), []);
     buyer = null;
   };
@@ -81,6 +86,7 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await other.getByRole('button', { name: 'Continue', exact: true }).click();
       await other.getByPlaceholder('Password').fill(account.password);
       await other.getByRole('button', { name: 'Sign in' }).click();
+      await other.getByPlaceholder('Password').waitFor({ state: 'hidden' });
       await other.getByText(account.locale === 'en' ? 'Today' : 'اليوم', { exact: true }).first().waitFor();
       try {
         await visit(other);
@@ -93,15 +99,21 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
     }
   };
 
-  const openBuyer = async (page) => {
-    await page.goto(FRONT + '/object/person/' + buyer);
+  const createBuyer = async (first) => {
+    const { createPerson } = await gql(`mutation { createPerson(data: { name: { firstName: "${first}", lastName: "تجربة ${key}" }, buyerStage: QUALIFIED }) { id } }`);
+    buyers.push(createPerson.id);
+    return createPerson.id;
+  };
+
+  const openBuyer = async (page, id = buyer) => {
+    await page.goto(FRONT + '/object/person/' + id);
     const start = page.getByTestId('call-start');
     await openTab(page, 'Client', { shows: start });
     await start.waitFor();
   };
 
-  const startCall = async (page) => {
-    await openBuyer(page);
+  const startCall = async (page, id) => {
+    await openBuyer(page, id);
     await page.getByTestId('call-start').click();
     await page.getByTestId('call-outcome-SPOKE').waitFor();
   };
@@ -109,7 +121,7 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const steps = [{
     name: 'approved-script',
     async run({ page }) {
-      buyer = (await gql(`mutation { createPerson(data: { name: { firstName: "سلمى", lastName: "تجربة ${key}" }, buyerStage: QUALIFIED }) { id } }`)).createPerson.id;
+      buyer = await createBuyer('سلمى');
       deal = (await gql(`mutation { createDeal(data: { name: "Pilot ${key}", buyerId: "${buyer}" }) { id } }`)).createDeal.id;
       await page.goto(FRONT);
       await page.getByText('Funnel', { exact: true }).first().click();
@@ -196,6 +208,10 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await openTab(page, 'Variables', { shows: page.getByText(link.name, { exact: true }).first() });
       await shot(page, 'approved-script-deal');
 
+      await compareViewingOffers({
+        page, shot, funnel, api, key, details, evidence, createBuyer, startCall, drafts,
+      });
+
       await page.goto(funnel);
       await control('open').click();
       await control('load-' + variable).click();
@@ -257,6 +273,8 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const box = await version.boundingBox();
         assert.ok(box && box.x >= -1 && box.x + box.width <= 391);
         await shot(ar, 'approved-script-rtl');
+        await readStudy(ar, true);
+        await shot(ar, 'viewing-study-rtl');
       });
     },
   }, { name: 'cleanup-approved-script', run: cleanup }];
@@ -270,12 +288,13 @@ export const group = {
   order: 141,
   steps: approvedScriptSteps,
   scope: [
+    { glob: '.claude/skills/verify/viewing-study.mjs', why: 'comparison after the approved call' },
     { glob: '.claude/skills/verify/tabs.mjs', why: 'opens buyer and deal tabs' },
-    { glob: `${src}/scripts/{approved,call-evidence,draft,exposure}.ts`, why: 'approved drafts, assignments and exposure' },
+    { glob: `${src}/scripts/{approved,call-evidence,draft,exposure,study,comparison}.ts`, why: 'approved drafts, assignments and exposure' },
     { glob: `${src}/logic-functions/{scripts,buyer-context,funnel-rates}.logic-function.ts`, why: 'approval, call and history routes' },
-    { glob: `${src}/objects/{call,deal,deal-variable,variable}.object.ts`, why: 'records used to store and read script versions' },
+    { glob: `${src}/objects/{call,deal,deal-payment,deal-variable,variable,viewing}.object.ts`, why: 'records used to store and read script versions' },
     { glob: `${src}/page-layouts/{funnel,deal-record-page}.page-layout.ts`, why: 'reports and the linked deal' },
-    { glob: `${src}/front-components/{script-panel,buyer-context.front-component,buyer-history,buyer-priority,call-panel,contact-permission,funnel-rates.front-component,nurture,price-explanation,price-sources.front-component}.tsx`, why: 'buyer and report controls' },
+    { glob: `${src}/front-components/{script-panel,viewing-study,buyer-context.front-component,buyer-history,buyer-priority,call-panel,contact-permission,funnel-rates.front-component,nurture,price-explanation,price-sources.front-component}.tsx`, why: 'buyer and report controls' },
     { glob: `${src}/front-components/{app-route,serialized-value}.ts`, why: 'input and submission' },
     { glob: `${src}/decisions/{buyer-priority,buyer-today,call-actions,call-session,contact-permission,gate,io,nurture,queue,rank,reminders}.ts`, why: 'buyer context and manual calls' },
     { glob: `${src}/fields/{finishings,person-stages,property-types,type-facts}.ts`, why: 'buyer stages and requests' },
