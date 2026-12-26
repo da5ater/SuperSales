@@ -10,3 +10,4 @@
 2026-12-26T23:44:15Z	ap05-inventory-gap	review	end	gap1	laptop	codex		Filtered reason mismatch
 2026-12-26T23:44:18Z	ap05-inventory-gap	fix	start	gap1	laptop	codex		Scope unmet evidence by area and deal
 2026-12-26T23:45:38Z	ap05-inventory-gap	fix	end	gap1	laptop	codex		Scoped rejection example and regression test
+2026-12-26T23:45:41Z	ap05-inventory-gap	review	start	gap2	laptop	codex		Filtered evidence
