@@ -8,3 +8,4 @@
 2026-12-26T21:32:52Z	ap05-approved-script	review	start	first-review	laptop	codex		Check assignment, revision retention and roles for #364
 2026-12-26T21:33:24Z	ap05-approved-script	review	end	first-review	laptop	codex		Changes requested on 5037ee85: preview invalidation and retry after interrupted linking
 2026-12-26T21:33:26Z	ap05-approved-script	fix	start	first-fix	laptop	codex		Guard unsaved edits and repair interrupted links
+2026-12-26T21:35:15Z	ap05-approved-script	fix	end	first-fix	laptop	codex		Preview and retry fixes committed, regression checks pending
