@@ -15,3 +15,4 @@
 2026-12-26T20:22:23Z	ap11-restore-navigation	review	start	r2	cloud	codex		
 2026-12-26T20:22:26Z	ap11-restore-navigation	verify	start	v2	cloud	codex		
 2026-12-26T20:23:54Z	ap11-restore-navigation	review	end	r2	cloud	codex		failed head=6ad898484283523e4b1cfce07fca318d3fd758b8
+2026-12-26T20:23:57Z	ap11-restore-navigation	verify	end	v2	cloud	codex		failed review head=6ad898484283523e4b1cfce07fca318d3fd758b8
