@@ -29,3 +29,4 @@
 2026-12-26T22:43:37Z	ap05-referral-balance	verify	end	verifyf6	laptop	codex		pass head=f6a8501b8a06a5fc4eca73a31d9696b8647a7ab7
 2026-12-26T22:46:24Z	ap05-referral-balance	verify	start	focusf6	laptop	codex		Escape Cancel keyboard re-entry head=f6a8501b8a06a5fc4eca73a31d9696b8647a7ab7
 2026-12-26T22:53:33Z	ap05-referral-balance	incident	point		laptop	codex		Keyboard focus restoration failed after Escape and Cancel in 34 of 34 dismissals. Current renderer has no focus bridge. Keyboard reentry verified separately.
+2026-12-26T22:53:35Z	ap05-referral-balance	decision	point		laptop	codex		How to restore focus to the exact launcher across the remote renderer?|Keep the draft unchanged pending host focus support. Verified reverse keyboard paths without timers or substitute controls.|0
