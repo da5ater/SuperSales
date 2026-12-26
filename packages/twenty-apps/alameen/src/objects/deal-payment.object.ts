@@ -105,6 +105,16 @@ export default defineObject({
       isNullable: true,
       defaultValue: null,
     },
+    {
+      universalIdentifier: F.receiptHistory,
+      name: 'receiptHistory',
+      type: FieldType.TEXT,
+      label: 'سجل تصحيح الدفعة',
+      description: 'سجل آلي للتصحيح والإلغاء. مثال: تصحيح مبلغ الدفعة من ١٠٬٠٠٠ إلى ٨٬٠٠٠ جنيه',
+      icon: 'IconHistory',
+      isNullable: true,
+      defaultValue: null,
+    },
     ...arabicDefaultFields(F),
   ],
 });

@@ -1,5 +1,13 @@
 import { type Amount, FOREIGN } from 'src/jobs/match';
 
+export { type Amount, FOREIGN };
+
+// The updatedAt guard of one record: the millisecond it was read at (it may be stored finer).
+export const guardOn = (updatedAt: string) => {
+  const read = new Date(updatedAt);
+  return `and: [{ updatedAt: { gte: "${read.toISOString()}" } }, { updatedAt: { lt: "${new Date(read.getTime() + 1).toISOString()}" } }]`;
+};
+
 // The jobs' only I/O: GraphQL on the workspace the function runs in. Twenty hands each run a token
 // scoped to that workspace (TWENTY_APP_ACCESS_TOKEN), so no query can reach another workspace.
 
