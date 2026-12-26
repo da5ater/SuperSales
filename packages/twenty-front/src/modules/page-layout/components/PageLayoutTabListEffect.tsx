@@ -6,7 +6,7 @@ import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTab
 import { type TabListProps } from '@/ui/layout/tab-list/types/TabListProps';
 import { useIsMobile } from '@/ui/utilities/responsive/hooks/useIsMobile';
 import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { PageLayoutType } from '~/generated-metadata/graphql';
 
@@ -34,10 +34,21 @@ export const PageLayoutTabListEffect = ({
   const isInEditMode = useIsPageLayoutInEditMode();
   const { hash } = useLocation();
   const navigationType = useNavigationType();
-  const shouldUseDefaultTab =
+  const [previousHashedRecord, setPreviousHashedRecord] = useState<
+    string | null
+  >(null);
+  const isRecordPage =
     layoutType === PageLayoutType.RECORD_PAGE &&
     !isInSidePanel &&
-    !isInEditMode &&
+    !isInEditMode;
+
+  useEffect(() => {
+    setPreviousHashedRecord(isRecordPage && hash ? componentInstanceId : null);
+  }, [componentInstanceId, hash, isRecordPage]);
+
+  const shouldUseDefaultTab =
+    isRecordPage &&
+    previousHashedRecord === componentInstanceId &&
     navigationType === 'POP' &&
     hash === '';
 
