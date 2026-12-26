@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { inventoryProbe } from './report-inventory.mjs';
 // Steps for الفلوس and القمع (features/reports.md): two standalone pages of Twenty chart widgets. Each number on
 // the page is compared with a GraphQL aggregate over the same filter, after a reload; a payment made through the
 // API moves the money widgets after a deal-money run, and a fell-through deal's deposit stays out. Every probe
@@ -73,7 +74,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     postDeal: `صفقة بوست تجربة ${run}`,
   };
   const ids = { deal: null };
-  const { graphql, metadata, runJob, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, runJob, untilSaved, removeEventsAbout, route } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
   // The eight sums over deals that did not fall through, in pounds (null when no deal has the field).
@@ -130,11 +131,13 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     throw new Error(`${after}: ${wrong.join('; ')}`);
   };
 
+  const inventory = inventoryProbe({ FRONT, gql, route, untilSaved, removeEventsAbout, egp, openReport, setTarget, shot });
   const removeProbes = async () => {
     if (target.saved !== undefined) {
       await setTarget(target.saved);
       target.saved = undefined;
     }
+    await inventory.cleanup();
     const remove = async (plural, Plural, names) => {
       const { [plural]: found } = await gql(`{ ${plural}(filter: { name: { in: ${JSON.stringify(names)} }, ${ANY_STATE} }) { edges { node { id deletedAt } } } }`);
       const live = found.edges.filter((e) => !e.node.deletedAt).map((e) => e.node.id);
@@ -420,6 +423,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'reports-post-report');
       },
     },
+    inventory.step,
     {
       name: 'cleanup-reports',
       async run() {
