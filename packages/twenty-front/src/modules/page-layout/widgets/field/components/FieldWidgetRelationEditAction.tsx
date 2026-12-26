@@ -17,9 +17,11 @@ import {
 } from '@/object-record/record-field/ui/types/FieldMetadata';
 import { isFieldMorphRelation } from '@/object-record/record-field/ui/types/guards/isFieldMorphRelation';
 import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
+import { DropdownOnToggleEffect } from '@/ui/layout/dropdown/components/DropdownOnToggleEffect';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { useLingui } from '@lingui/react/macro';
 import { styled } from '@linaria/react';
+import { useRef } from 'react';
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { CustomError, isDefined } from 'twenty-shared/utils';
 import { IconPencil, IconPlus } from 'twenty-ui/display';
@@ -42,6 +44,7 @@ export const FieldWidgetRelationEditAction = ({
   fieldDefinition,
   recordId,
 }: FieldWidgetRelationEditActionProps) => {
+  const sellerButtonRef = useRef<HTMLButtonElement | null>(null);
   const { i18n } = useLingui();
   const { objectMetadataItems } = useObjectMetadataItems();
   const objectMetadataItem = objectMetadataItems.find(
@@ -96,21 +99,41 @@ export const FieldWidgetRelationEditAction = ({
     objectMetadataItem.nameSingular === CoreObjectNameSingular.Person &&
     fieldDefinition.metadata.fieldName === 'sellFirstLead';
 
+  const restoreSellerButtonFocus = () => {
+    const button = sellerButtonRef.current;
+    sellerButtonRef.current = null;
+
+    if (
+      button?.isConnected &&
+      !button.disabled &&
+      button.ownerDocument.activeElement === button.ownerDocument.body
+    ) {
+      button.focus({ preventScroll: true });
+    }
+  };
+
   const dropdownTriggerClickableComponent = isSellerLink ? (
-    <Button
-      type="button"
-      title={
-        i18n.locale === 'en'
-          ? hasAtLeastOneRelationRecord
-            ? 'Change seller'
-            : 'Choose seller'
-          : hasAtLeastOneRelationRecord
-            ? 'غيّر البائع'
-            : 'اختار البائع'
-      }
-      accent="blue"
-      variant="secondary"
-    />
+    <>
+      <Button
+        key={recordId}
+        onClick={(event) => {
+          sellerButtonRef.current = event.currentTarget;
+        }}
+        type="button"
+        title={
+          i18n.locale === 'en'
+            ? hasAtLeastOneRelationRecord
+              ? 'Change seller'
+              : 'Choose seller'
+            : hasAtLeastOneRelationRecord
+              ? 'غيّر البائع'
+              : 'اختار البائع'
+        }
+        accent="blue"
+        variant="secondary"
+      />
+      <DropdownOnToggleEffect onDropdownClose={restoreSellerButtonFocus} />
+    </>
   ) : (
     <StyledEditButtonWrapper>
       <LightIconButton Icon={triggerIcon} accent="secondary" />
