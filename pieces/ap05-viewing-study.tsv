@@ -21,3 +21,4 @@
 2026-12-26T23:34:47Z	ap05-viewing-study	review	start	review053	laptop	codex		0ba0c76 independent recheck
 2026-12-26T23:34:50Z	ap05-viewing-study	review	end	review053	laptop	codex		pass 0ba0c76 unchanged product, both financial checks retained
 2026-12-26T23:34:52Z	ap05-viewing-study	verify	start	check053	laptop	codex		0ba0c76 installed replay and regressions
+2026-12-26T23:40:10Z	ap05-viewing-study	catchup	end	walk05	laptop	codex		pass signed-in fictional viewing comparison and cleanup
