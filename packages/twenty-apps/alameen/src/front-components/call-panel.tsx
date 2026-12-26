@@ -115,7 +115,9 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const [booked, setBooked] = useState(false);
   const [discard, setDiscard] = useState<'board' | 'customer'>();
   const close = (target: 'board' | 'customer') => target === 'board' ? onBoard?.() : onClose();
-  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState<LogCall>();
+  const [sending, setSending] = useState(false);
+  const busy = sending || !!retry;
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const lock = useRef(false);
@@ -130,7 +132,7 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const submit = async (request: { command?: Command; offer?: OfferAction }) => {
     if (lock.current) return;
     lock.current = true;
-    setBusy(true);
+    setSending(true);
     setError('');
     setMessage('');
     try {
@@ -138,15 +140,22 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       if (!answer.ok) return setError(answer.reason);
       setContext(answer.context);
       const action = request.command?.action;
-      if (action === 'log') setSaved(true);
+      if (action === 'log') {
+        setSaved(true);
+        setRetry(undefined);
+      }
       if (action === 'book') setBooked(true);
       setMessage(action ? { log: t('اتسجلت المكالمة', 'Call recorded'), book: t('اتحجزت الجولة في المعاينات', 'Tour booked in Viewings'), move: t('اتغيّر ميعاد الجولة', 'Tour rescheduled'), cancel: t('اتلغت الجولة', 'Tour canceled') }[action]
         : request.offer ? t('العرض موجود في السجل. مفيش رسالة اتبعتت.', 'Offer recorded. No message sent.') : t('اتحدّثت البيانات', 'Details updated'));
     } catch {
+      if (request.command?.action === 'log' && request.command.script) {
+        setRetry(request.command);
+        return;
+      }
       setError(t('مقدرتش أتأكد من النتيجة. حدّث وراجع السجل قبل ما تعيد المحاولة.', 'Could not confirm the result. Refresh and check the history before retrying.'));
     } finally {
       lock.current = false;
-      setBusy(false);
+      setSending(false);
     }
   };
   const input = (id: string, label: string, key: keyof typeof form | 'note', time = false) => {
@@ -237,13 +246,24 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       {input('call-next', t('الخطوة الجاية', 'Next step'), 'next')}
     </div>
     <div style={row}>
-      <button type="button" style={button} disabled={busy} onClick={() => void submit({})}>{t('تحديث', 'Refresh')}</button>
+      <button type="button" style={button} disabled={sending} onClick={() => void submit({})}>{t('تحديث', 'Refresh')}</button>
       <button type="button" style={button} disabled={busy} onClick={() => saved ? onClose() : setDiscard('customer')}>{t('رجوع للعميل', 'Back to customer')}</button>
       {onBoard && <button type="button" style={button} disabled={busy} onClick={() => saved ? onBoard() : setDiscard('board')}>{t('رجوع للوحة', 'Back to board')}</button>}
       {discard && <><button type="button" style={button} disabled={busy} onClick={() => close(discard)}>{t('خروج من غير حفظ الملاحظات', 'Leave without saving notes')}</button>
         <button type="button" style={button} onClick={() => setDiscard(undefined)}>{t('كمّل المكالمة', 'Continue call')}</button></>}
     </div>
-    {busy && <div role="status">{t('براجع السجل…', 'Checking history…')}</div>}
+    {sending && <div role="status">{t('براجع السجل…', 'Checking history…')}</div>}
+    {retry && <div role="alert" style={box}>
+      {t('مقدرتش أتأكد إن المكالمة اتحفظت. راجع السجل أو جرّب تحفظ نفس المكالمة تاني.', 'Could not confirm the save. Check the history or retry the same call.')}
+      <div style={row}>
+        <button type="button" data-testid="call-retry" style={primary} disabled={sending} onClick={() => void submit({ command: retry })}>
+          {t('جرّب تحفظ نفس المكالمة', 'Retry original call')}
+        </button>
+        <button type="button" style={button} disabled={sending} onClick={() => setRetry(undefined)}>
+          {t('ارجع للتعديل', 'Return to editing')}
+        </button>
+      </div>
+    </div>}
     {error && <div role="alert">{widgetLabel(error, en)}</div>}
     {message && <div role="status">{message}</div>}
     <div style={row}>{wish?.matches.map((m) => m.listingId && <button key={m.id} type="button" data-testid={'call-listing-' + m.listingId}
@@ -282,7 +302,7 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
           <div>{t('لمين', 'Eligibility')} · <bdi>{selected.eligibility}</bdi></div>
           <div>{t('الضوابط', 'Guardrails')} · <bdi>{selected.guardrails}</bdi></div>
         </>}
-        {(!selected || missingDeal) && <div role="alert">{t('النسخة أو الصفقة مبقتش متاحة. شيل الاختيار قبل الحفظ.', 'Version or deal unavailable. Remove the selection before saving.')}</div>}
+        {!saved && !retry && (!selected || missingDeal) && <div role="alert">{t('النسخة أو الصفقة مبقتش متاحة. شيل الاختيار قبل الحفظ.', 'Version or deal unavailable. Remove the selection before saving.')}</div>}
         {words('words', t('اللي قلته', 'What you said'))}
         {!script.words.trim() && <div>{t('من غير كلام مسجّل هنحسب الاختيار بس.', 'Without recorded words, only the assignment counts for the call.')}</div>}
         <button type="button" style={simulate ? primary : button} data-testid="script-simulate" aria-pressed={simulate} disabled={saved || busy}

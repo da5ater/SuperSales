@@ -187,7 +187,7 @@ export const ContextView = ({ context, onSchedule, onChangeSale, onOffer, onToda
   );
 };
 
-type PanelRequest = { inspectToday?: boolean; offer?: OfferAction; scheduleSaleFollowUp?: boolean; saleChange?: SaleChange };
+type PanelRequest = { startCall?: true; inspectToday?: boolean; offer?: OfferAction; scheduleSaleFollowUp?: boolean; saleChange?: SaleChange };
 
 type PanelState = { request: PanelRequest; answer: ContextAnswer | null };
 
@@ -197,15 +197,15 @@ export const beginPanelRequest = (current: PanelState, displayed: PanelState, ne
 
 export const Customer = ({ recordId, onBoard }: { recordId: string; onBoard?: () => void }) => {
   const { en, t, dir } = useOfficeLanguage();
-  const [active, setActive] = useState(false);
   const [panel, setPanel] = useState<PanelState>({ request: {}, answer: null });
   const { request, answer } = panel;
+  const active = request.startCall && answer?.ok;
   const pending = request.offer ? t('بسجّل العرض...', 'Recording offer…') : request.saleChange ? t('بفصل البيعة...', 'Unlinking sale…') : request.scheduleSaleFollowUp ? t('بسجّل المتابعة...', 'Saving follow-up…') : t('بحمّل...', 'Loading…');
   useEffect(() => {
     const reason = request.offer ? t('مقدرتش أتأكد من تسجيل العرض. اضغط تحديث وراجع السجل.', 'Could not confirm the offer was recorded. Refresh and check the history.') : request.saleChange ? t('مقدرتش أتأكد من فصل البيعة. اضغط تحديث.', 'Could not confirm the sale was unlinked. Refresh to check.')
       : request.scheduleSaleFollowUp ? t('مقدرتش أتأكد من حفظ المتابعة. اضغط تحديث.', 'Could not confirm the follow-up was saved. Refresh to check.') : t('مقدرتش أحمّل بيانات العميل والمطابقات', 'Could not load customer details and matches');
     let cancelled = false;
-    void callRoute<ContextAnswer>('/buyer-context', { recordId, ...request }).then(
+    void callRoute<ContextAnswer>('/buyer-context', request.startCall ? { recordId } : { recordId, ...request }).then(
       (result) => { if (!cancelled) setPanel({ request, answer: result }); },
       () => { if (!cancelled) setPanel({ request, answer: { ok: false, reason } }); },
     );
@@ -219,9 +219,9 @@ export const Customer = ({ recordId, onBoard }: { recordId: string; onBoard?: ()
     <div dir={dir} style={{ direction: dir, padding: 12, fontSize: 14, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
       {!active && onBoard && <button type="button" style={button} onClick={onBoard}>{t('رجوع للوحة', 'Back to board')}</button>}
       {answer?.ok && (active ? <CallPanel initial={answer.context} recordId={recordId}
-        onBoard={onBoard} onClose={() => { setActive(false); load({}); }}
+        onBoard={onBoard} onClose={() => load({})}
         compare={(match, onOffer) => <Comparison key={JSON.stringify([match.id, match.previous])} match={match} onOffer={onOffer} inCall />} />
-        : <button style={button} type="button" data-testid="call-start" onClick={() => setActive(true)}>{t('ابدأ مكالمة ·', 'Start call ·')} <bdi>{answer.context.person.name.firstName} {answer.context.person.name.lastName}</bdi></button>)}
+        : <button style={button} type="button" data-testid="call-start" onClick={() => load({ startCall: true })}>{t('ابدأ مكالمة ·', 'Start call ·')} <bdi>{answer.context.person.name.firstName} {answer.context.person.name.lastName}</bdi></button>)}
       {!active && <>
       {answer?.ok && <Nurture personId={recordId} />}
       {!onBoard && <ContactPermission key={recordId} recordId={recordId} />}

@@ -675,7 +675,7 @@ test('a board call keeps both notes, selected flat and takeover across refresh, 
     requests: [{ id: 'cash', name: 'كاش', areas: [], propertyTypes: [], matches: [flat, { ...flat, id: 'other', listingId: 'other', propertyId: 'second', total: 1700000 }] },
       { id: 'land', name: 'أرض', areas: [], propertyTypes: [], matches: [] }] };
   const answer = { ok: true, context };
-  const { calls, act, button, document, window } = await openReview(t, [{ items: [item], total: 1 }, Error('offline'), answer, answer, Error('reply lost'), answer], false);
+  const { calls, act, button, document, window } = await openReview(t, [{ items: [item], total: 1 }, Error('offline'), answer, answer, answer, Error('reply lost'), answer], false);
   const find = (key) => document.querySelector('[data-testid="' + key + '"]');
   const press = (key) => act(async () => find(key).click());
   const type = (key, value) => act(() => {
@@ -719,6 +719,36 @@ test('a board call keeps both notes, selected flat and takeover across refresh, 
   assert.equal(find('call-save').disabled, true);
 });
 
+test('a call checks suggestions on entry and retries its original command after a lost reply and pause', async (t) => {
+  const item = { ...queue('').items[0], key: 'buyer', open: { subject: 'person', id: 'buyer' }, line: 'هالة', type: 'followUp.due' };
+  const answer = (token, options) => ({ ok: true, context: {
+    token, person: { name: { firstName: 'هالة' } }, openQuestions: [], history: [], requests: [], canLog: true, scripts: { options, deals: [] },
+  } });
+  const option = { variableId: 'offer', versionId: 'v1', script: 'معاينة؟' };
+  const { calls, act, document, button, window } = await openReview(t, [
+    { items: [item], total: 1 }, answer('before', []), answer('start', [option]), Error('lost'), answer('refresh', []), answer('saved', []),
+  ], false);
+  const find = (key) => document.querySelector('[data-testid="' + key + '"]');
+  const press = (key) => act(async () => find(key).click());
+  for (const key of ['decision-call-buyer', 'call-start', 'script-option-offer', 'call-outcome-SPOKE']) await press(key);
+  await act(() => {
+    find('script-words').value = 'تحبي تعايني؟';
+    find('script-words').dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await press('call-save');
+  await act(async () => button('تحديث').click());
+  assert.equal(find('script-option-offer'), null);
+  assert.equal(find('call-save').disabled, true);
+  await press('call-retry');
+  const writes = calls.filter(([, body]) => body.command);
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[0], writes[1]);
+  assert.equal(writes[1][1].command.token, 'start');
+  assert.equal(writes[1][1].command.script.words, 'تحبي تعايني؟');
+  assert.equal(find('call-retry'), null);
+  assert.match(find('call-save').textContent, /اتسجلت المكالمة/);
+});
+
 test('an offer needs fresh confirmation, fees stay with the wish and a closed request releases its note', async (t) => {
   const item = { ...queue('').items[0], key: 'buyer', open: { subject: 'person', id: 'buyer' }, line: 'هالة', type: 'followUp.due' };
   const flat = { id: 'f', name: 'الشقة', live: true, kind: 'listing', status: 'NEW', fit: 'EXACT', propertyId: 'home', listingId: 'flat', total: 1900000, date: '2026-01-01' };
@@ -728,6 +758,7 @@ test('an offer needs fresh confirmation, fees stay with the wish and a closed re
     team: { tours: [], agents: [], editable: true }, requests: [wish, land] };
   const offered = { ...flat, previous: { id: 'offer', proposedAt: '2026-01-01', outcome: 'WAITING' } };
   const { act, button, calls, document, window } = await openReview(t, [{ items: [item], total: 1 }, { ok: true, context },
+    { ok: true, context },
     { ok: true, context: { ...context, requests: [{ ...wish, matches: [offered] }, land] } },
     { ok: true, context: { ...context, requests: [land] } }], false);
   const find = (key) => document.querySelector('[data-testid="' + key + '"]');

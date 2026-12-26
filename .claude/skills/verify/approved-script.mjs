@@ -88,11 +88,16 @@ const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
     }
   };
 
-  const startCall = async (page) => {
+  const openBuyer = async (page) => {
     await page.goto(FRONT + '/object/person/' + buyer);
     const start = page.getByTestId('call-start');
     await openTab(page, 'Client', { shows: start });
-    await start.click();
+    await start.waitFor();
+  };
+
+  const startCall = async (page) => {
+    await openBuyer(page);
+    await page.getByTestId('call-start').click();
     await page.getByTestId('call-outcome-SPOKE').waitFor();
   };
 
@@ -196,11 +201,18 @@ const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await control('edit-script').fill(replacement);
       await control('save').click();
       await untilServer('edited script', drafts, ([draft]) => draft.fields.script === replacement);
-      await control('pause').click();
-      await control('paused').waitFor();
-      await startCall(page);
-      await control('options').waitFor();
-      assert.equal(await option.count(), 0);
+      const client = await page.context().newPage();
+      try {
+        await openBuyer(client);
+        await control('pause').click();
+        await control('paused').waitFor();
+        await client.getByTestId('call-start').click();
+        await client.getByTestId('script-options').waitFor();
+        assert.equal(await client.getByTestId('script-option-' + variable).count(), 0);
+        await shot(client, 'approved-script-paused');
+      } finally {
+        await client.close();
+      }
       await page.goto(funnel);
       await page.reload();
       await page.getByTestId('buyer-history-select').selectOption(buyer);
