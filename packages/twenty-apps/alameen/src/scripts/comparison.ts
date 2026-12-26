@@ -36,6 +36,7 @@ export type Totals = ReturnType<typeof totals>;
 type Candidate = Pick<Enrollment, 'callId' | 'buyerId' | 'calledAt'> & { exposed: boolean; visits: Visit[] };
 export type Comparison = {
   calls: Candidate[];
+  pending: (Candidate & { enrollment: Enrollment })[];
   records: (Enrollment & { status: string; dealId: string })[];
   totals: Record<Arm, Totals>;
   gaps: { missing: number; mismatched: number; duplicate: number; outside: number; pending: number };
@@ -71,7 +72,7 @@ export const compare = (draft: Draft, approval: Approval, sources: Sources, now:
     return day >= fields.startsOn && day <= fields.endsOn;
   };
   const gaps = { missing: 0, mismatched: 0, duplicate: 0, outside: 0, pending: 0 };
-  const result: Comparison = { calls: [], records: [], totals: { free: totals(), paid: totals() }, gaps };
+  const result: Comparison = { calls: [], pending: [], records: [], totals: { free: totals(), paid: totals() }, gaps };
   const entries = (draft.study ?? []).filter((row) => row?.versionId === versionId);
   const duplicateBuyers = duplicates(entries.map((row) => row.buyerId));
   const duplicateCalls = duplicates(calls.map((call) => call.id));
@@ -145,7 +146,10 @@ export const compare = (draft: Draft, approval: Approval, sources: Sources, now:
           if (!finished && visit.status !== 'CANCELLED') gaps.pending++;
         }
       }
-    } else if (row.offered && !row.declined) gaps.pending++;
+    } else if (row.offered && !row.declined) {
+      gaps.pending++;
+      result.pending.push({ callId: call.id, buyerId, calledAt, exposed, visits: options, enrollment: row });
+    }
     if (!dealId) continue;
     const dealRows = deals.filter((deal) => deal.id === dealId);
     const [deal] = dealRows;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
@@ -78,8 +78,12 @@ export const ViewingStudy = ({ draft, approved, onRevision, setBusy }: Props) =>
   const [version, setVersion] = useState(approved);
   const [selected, select] = useState('');
   const [form, edit] = useState(initial);
-  const call = report?.calls.find((item) => item.callId === selected);
+  const inFlight = useRef(false);
+  const pending = report?.pending.find((item) => item.callId === selected);
+  const call = pending ?? report?.calls.find((item) => item.callId === selected);
   const request = async (choice: typeof approved, enrollment?: Enrollment) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setFailed(false);
     try {
@@ -95,6 +99,7 @@ export const ViewingStudy = ({ draft, approved, onRevision, setBusy }: Props) =>
     } catch {
       setFailed(true);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
@@ -117,7 +122,7 @@ export const ViewingStudy = ({ draft, approved, onRevision, setBusy }: Props) =>
     </label>;
   };
   const validCost = (value: string) => /^\d{1,7}$/.test(value) && Number(value) <= 1_000_000;
-  return <div dir={dir} style={{ marginBlock: 12 }} onKeyDown={(event) => {
+  return <div dir={dir} style={{ marginBlock: 12, overflowWrap: 'anywhere', minWidth: 0 }} onKeyDown={(event) => {
     if (event.key === 'Escape') { select(''); edit(initial); }
   }}>
     <button data-testid="study-open" aria-expanded={!!report} onClick={() => {
@@ -146,20 +151,30 @@ export const ViewingStudy = ({ draft, approved, onRevision, setBusy }: Props) =>
       <div>{t('مكالمات متاحة بدون توزيع', 'Unallocated calls')} · {report.calls.length}</div>
       <div style={row}>
         {report.calls.map((item) => <button key={item.callId} data-testid={'study-call-' + item.callId} aria-pressed={selected === item.callId}
+          style={{ maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }}
           onClick={() => { select(item.callId); edit(initial); }}>
           <bdi>{item.buyerId.slice(0, 8)}</bdi> · <bdi>{item.calledAt}</bdi> · {item.exposed ? t('سمع النص', 'Heard script') : t('تخصيص فقط', 'Assigned only')}
         </button>)}
       </div>
+      <div style={row}>
+        {report.pending.map(({ callId, enrollment }) => <button key={callId} data-testid={'study-complete-' + callId}
+          aria-pressed={selected === callId} onClick={() => {
+            select(callId);
+            edit({ ...enrollment, travel: String(enrollment.travel), time: String(enrollment.time) });
+          }}>
+          {t('كمّل العرض المعلّق', 'Complete pending offer')} · <bdi>{callId.slice(0, 8)}</bdi> · {t(...armLabels[enrollment.arm])}
+        </button>)}
+      </div>
       {call && <div>
         <div>{t('مكالمة', 'Call')} <bdi>{call.callId}</bdi> · {t('مشتري', 'Buyer')} <bdi>{call.buyerId}</bdi></div>
-        <div style={row}>
+        {!pending && <div style={row}>
           {toggle('eligible', t('مشتري خيالي مؤهل للتجربة', 'Fictional eligible buyer'))}
           {arms.map((arm) => <button key={arm} data-testid={'study-' + arm} aria-pressed={form.arm === arm}
             onClick={() => edit({ ...form, arm, collected: false })}>{form.arm === arm ? '✓ ' : ''}{t(...armLabels[arm])}</button>)}
-        </div>
+        </div>}
         {call.exposed && <div style={row}>
-          {toggle('qualified', t('محادثة مؤهلة', 'Qualified conversation'))}
-          {toggle('offered', t('عرضت المعاينة', 'Offered viewing'))}
+          {!pending && toggle('qualified', t('محادثة مؤهلة', 'Qualified conversation'))}
+          {!pending && toggle('offered', t('عرضت المعاينة', 'Offered viewing'))}
           {form.offered && toggle('declined', t('رفض قبل الحجز', 'Declined before booking'))}
         </div>}
         {form.offered && !form.declined && <div>
@@ -173,7 +188,7 @@ export const ViewingStudy = ({ draft, approved, onRevision, setBusy }: Props) =>
         <div style={row}>{cost('travel')}{cost('time')}</div>
         <p>{t('اكتب المبالغ بجنيهات صحيحة، وصفر لو مفيش تكلفة. تقدر تسجّل كل مشتري مرة واحدة للنسخة.',
           'Enter whole pounds, including zero for no cost. Save each buyer once per version.')}</p>
-        <button data-testid="study-save" disabled={!form.eligible || !form.arm || !validCost(form.travel) || !validCost(form.time)}
+        <button data-testid="study-save" disabled={(!!pending && !form.declined && !form.viewingId) || !form.eligible || !form.arm || !validCost(form.travel) || !validCost(form.time)}
           onClick={() => form.arm && request(version, {
             ...form, eligible: true, arm: form.arm, callId: call.callId, buyerId: call.buyerId, calledAt: call.calledAt,
             versionId: version.versionId, travel: Number(form.travel), time: Number(form.time),

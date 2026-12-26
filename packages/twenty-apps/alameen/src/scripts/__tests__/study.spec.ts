@@ -103,6 +103,42 @@ describe('simulated viewing comparison', () => {
     }
   });
 
+  it.each(['booking', 'decline'])('completes a pending offer exactly once with a later %s', async (outcome) => {
+    const { call, row } = assignment();
+    const pending = { ...row, offered: true };
+    const booking = visit(row.buyerId);
+    const foreign = visit(randomUUID());
+    const early = { ...visit(row.buyerId), createdAt: '2026-04-30T12:00:00Z' };
+    const viewer = { ...NO_ACCESS, canRead: () => true, canReadField: () => true, canUpdateField: () => true };
+    let saved = { ...draft, study: [pending] };
+    const updateByValueIds = vi.fn(async (_one, _many, rows) => {
+      saved = JSON.parse(rows[0].value.scriptDraft);
+      return [variableId];
+    });
+    const api = {
+      readAll: async (name: string) => name === 'variables'
+        ? [{ id: variableId, scriptRevision: saved.revision, scriptDraft: JSON.stringify(saved) }] : [call],
+      readWhereIn: async (name: string) => name === 'viewings' ? [booking, foreign, early] : [],
+      updateByValueIds,
+    } as unknown as ReturnType<typeof createApi>;
+    const request = { action: 'study', key, versionId, revision: draft.revision } as const;
+    const finish = (patch: Partial<Enrollment>) => study(api, viewer, { ...request, enrollment: { ...pending, ...patch } });
+    expect(await study(api, viewer, request)).toMatchObject({ ok: true, study: { calls: [], pending: [{ enrollment: pending }] } });
+    for (const patch of [{}, { arm: 'paid' as const, declined: true }, { qualified: true, declined: true },
+      { viewingId: foreign.id }, { viewingId: early.id }, { buyerId: randomUUID(), declined: true }]) {
+      expect(await finish(patch)).toEqual({ ok: false });
+    }
+    const booked = outcome === 'booking';
+    const resolution = { declined: !booked, viewingId: booked ? booking.id : '', travel: booked ? 10 : 0 };
+    expect(await finish(resolution)).toMatchObject({
+      ok: true, study: { pending: [], totals: { free: { eligible: 1, offered: 1, booked: Number(booked), declined: Number(!booked) } } },
+    });
+    expect(saved.study).toEqual([{ ...pending, ...resolution }]);
+    expect(await finish(resolution)).toEqual({ ok: false });
+    expect(await study(api, viewer, { ...request, revision: saved.revision, enrollment: saved.study[0] })).toEqual({ ok: false });
+    expect(updateByValueIds).toHaveBeenCalledTimes(1);
+  });
+
   it('saves under the current private revision, reloads and denies unauthorized reads', async () => {
     const { call, row } = assignment();
     const viewer = { ...NO_ACCESS, canRead: () => true, canReadField: () => true, canUpdateField: () => true };

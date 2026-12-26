@@ -48,11 +48,19 @@ export const study = async (api: ReturnType<typeof createApi>, viewer: ViewerAcc
   const report = compare(draft, approval, sources, now);
   if (enrollment === undefined) return { ok: true, study: report, revision };
   if (!validEnrollment(enrollment) || enrollment.versionId !== versionId) return { ok: false };
-  const call = report.calls.find((row) => row.callId === enrollment.callId);
+  const pending = report.pending.find((row) => row.callId === enrollment.callId);
+  const prior = pending?.enrollment;
+  if (prior && (prior.arm !== enrollment.arm || prior.qualified !== enrollment.qualified || !enrollment.offered
+    || (!enrollment.declined && !enrollment.viewingId))) return { ok: false };
+  const call = pending ?? report.calls.find((row) => row.callId === enrollment.callId);
   if (!call || call.buyerId !== enrollment.buyerId || call.calledAt !== enrollment.calledAt
     || (!call.exposed && (enrollment.offered || enrollment.qualified))
     || (enrollment.viewingId && call.visits.filter((row) => row.id === enrollment.viewingId).length !== 1)) return { ok: false };
-  const next = { ...draft, revision: randomUUID(), study: [...(draft.study ?? []), enrollment] };
+  const rows = draft.study ?? [];
+  const next = {
+    ...draft, revision: randomUUID(),
+    study: prior ? rows.map((row) => row === prior ? enrollment : row) : [...rows, enrollment],
+  };
   const updated = compare(next, approval, sources, now);
   if (!updated.records.some((row) => row.callId === enrollment.callId) || !await replaceDraft(api, draft, next)) return { ok: false };
   return { ok: true, study: updated, revision: next.revision };

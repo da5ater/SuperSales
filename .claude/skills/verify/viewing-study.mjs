@@ -118,13 +118,33 @@ export const compareViewingOffers = async ({
       await study('qualified').click();
       await study('offered').click();
     }
+    if (row.collected) {
+      await study('travel').fill('0');
+      await study('time').fill('0');
+      await page.locator('[data-testid="study-save"]:enabled').press('Enter');
+      await study('complete-' + id).waitFor();
+      await page.reload();
+      await load();
+      await study('open').press('Enter');
+      await study('complete-' + id).press('Enter');
+      assert.equal(await study('paid-eligible').innerText(), '1');
+      assert.equal(await study('paid-booked').innerText(), '0');
+      assert.equal(await study('free').count(), 0);
+      assert.equal(await study('save').isDisabled(), true);
+    }
     if (row.declined) await study('declined').click();
     if (viewing) await study('viewing-' + viewing).click();
     if (row.collected) await study('collected').click();
     await study('travel').fill(String(travel));
     await study('time').fill(String(time));
     await page.locator('[data-testid="study-save"]:enabled').press('Enter');
+    await study('save').waitFor({ state: 'hidden' });
     await study('record-' + id).waitFor();
+    if (row.collected) {
+      assert.equal(await study('complete-' + id).count(), 0);
+      assert.equal(await study('paid-eligible').innerText(), '1');
+      assert.equal(await study('paid-booked').innerText(), '1');
+    }
   }
   const [saved] = await untilServer('four recorded viewing assignments', drafts, ([draft]) => draft.study?.length === rows.length);
   for (const { id, arm, viewing } of rows) {

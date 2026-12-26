@@ -72,7 +72,7 @@ export const ScriptPanel = () => {
   const current = draft?.approved && !draft.paused && draft.approved.sourceRevision === draft.sourceRevision
     && JSON.stringify(draft.approved.fields) === JSON.stringify(details);
   return <div data-testid="script-panel" style={{ overflowWrap: 'anywhere' }}>
-    <button data-testid="script-open" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button data-testid="script-open" disabled={busy} aria-expanded={open} onClick={() => setOpen(!open)}>
       {t('نصوص المكالمات الخاصة', 'Private call scripts')}
     </button>
     {open && <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
