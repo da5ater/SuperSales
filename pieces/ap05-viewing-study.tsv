@@ -18,3 +18,4 @@
 2026-12-26T23:34:04Z	ap05-viewing-study	verify	end	check05	laptop	codex		failed head=4163d98f98d1aadf858acee8dd71218df400a6e5 Duplicate payment root in installed check
 2026-12-26T23:34:08Z	ap05-viewing-study	fix	start	query05	laptop	codex		Split gross and linked receipt checks
 2026-12-26T23:34:44Z	ap05-viewing-study	fix	end	query05	laptop	codex		0ba0c76 separate verifier queries
+2026-12-26T23:34:47Z	ap05-viewing-study	review	start	review053	laptop	codex		0ba0c76 independent recheck
