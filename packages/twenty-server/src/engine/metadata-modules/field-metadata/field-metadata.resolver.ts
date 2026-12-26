@@ -23,6 +23,7 @@ import { RelationDTO } from 'src/engine/metadata-modules/field-metadata/dtos/rel
 import { UpdateOneFieldMetadataInput } from 'src/engine/metadata-modules/field-metadata/dtos/update-field.input';
 import { FieldMetadataService } from 'src/engine/metadata-modules/field-metadata/services/field-metadata.service';
 import { fieldMetadataGraphqlApiExceptionHandler } from 'src/engine/metadata-modules/field-metadata/utils/field-metadata-graphql-api-exception-handler.util';
+import { isAlameenRewardField } from 'src/engine/metadata-modules/field-metadata/utils/is-alameen-reward-field.util';
 import { resolveFieldMetadataOptions } from 'src/engine/metadata-modules/field-metadata/utils/resolve-field-metadata-options.util';
 import { resolveFieldMetadataStandardOverride } from 'src/engine/metadata-modules/field-metadata/utils/resolve-field-metadata-standard-override.util';
 import { fromFlatFieldMetadataToFieldMetadataDto } from 'src/engine/metadata-modules/flat-field-metadata/utils/from-flat-field-metadata-to-field-metadata-dto.util';
@@ -30,16 +31,6 @@ import { PermissionsGraphqlApiExceptionFilter } from 'src/engine/metadata-module
 
 // Keep @Parent() structurally typed so ResolverValidationPipe does not validate
 // FieldMetadataDTO date decorators on already-loaded parent records.
-const REFERRAL_AGREEMENT_FIELDS = new Set([
-  '79523234-64da-54a0-8318-88f3f086bc4d',
-  '661e5e32-72e6-5268-bad4-158839175f80',
-  '383c470d-ec68-59ce-a4bc-dd2cdf4a000e',
-  '856816d6-fc10-5b7b-ab4c-7578a05e85d2',
-  '8149e82e-1a10-54bc-bf7d-662302b6efc2',
-  'd069f600-4bb8-5d5f-ac80-a2b3cb07e16d',
-  '659f21c1-58cf-543e-80df-0b6f1d52e12c',
-]);
-
 type FieldMetadataStandardOverrideParent = Parameters<
   typeof resolveFieldMetadataStandardOverride
 >[0];
@@ -59,9 +50,12 @@ export class FieldMetadataResolver {
 
   @ResolveField(() => Boolean, { nullable: true })
   isUIReadOnly(
-    @Parent() field: Pick<FieldMetadataDTO, 'universalIdentifier' | 'isUIReadOnly'>,
+    @Parent() field: Pick<
+      FieldMetadataDTO,
+      'universalIdentifier' | 'isUIReadOnly'
+    >,
   ) {
-    return REFERRAL_AGREEMENT_FIELDS.has(field.universalIdentifier)
+    return isAlameenRewardField(field.universalIdentifier)
       ? true
       : field.isUIReadOnly;
   }
