@@ -19,3 +19,4 @@
 2026-12-26T21:50:01Z	ap05-referral-balance	fix	end	parties1	laptop	codex		agreement snapshot and approval guard head=3fdda8a3a0e314fc57dc4486e4fe162d9d2ba91d
 2026-12-26T21:50:03Z	ap05-referral-balance	review	start	review3f	laptop	codex		head=3fdda8a3a0e314fc57dc4486e4fe162d9d2ba91d
 2026-12-26T21:50:05Z	ap05-referral-balance	verify	start	verify3f	laptop	codex		head=3fdda8a3a0e314fc57dc4486e4fe162d9d2ba91d
+2026-12-26T21:52:02Z	ap05-referral-balance	review	end	review3f	laptop	codex		failed merged attribution head=3fdda8a3a0e314fc57dc4486e4fe162d9d2ba91d
