@@ -25,6 +25,9 @@ export const BuyerCoverage = ({ coverage }: { coverage: BuyerHistory['coverage']
       <div>
         {t('تغييرات المرحلة بالتكرار', 'Stage changes including repeats')} {coverage.transitions} · {t('أدلة مجهولة', 'Unknown observations')} {coverage.unknown} · {t('مستبعدة', 'Excluded')} {coverage.excluded}
       </div>
+      {(coverage.unknown > 0 || coverage.undatedBuyers > 0) && (
+        <strong>{t('السجل ناقص. النسب مبنية على الأدلة المؤرخة بس.', 'Incomplete history. Rates use dated evidence only.')}</strong>
+      )}
     </div>
   );
 };

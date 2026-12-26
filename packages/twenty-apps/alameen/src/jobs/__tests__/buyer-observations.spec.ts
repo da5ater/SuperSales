@@ -128,6 +128,83 @@ it('keeps a reversed receipt at its original amount and dates the correction sep
   ]);
 });
 
+it('keeps the original booking and dates a reschedule without counting a second booking', async () => {
+  const payload = { v: 1, viewingId: 'stop', buyerId: 'one', status: 'BOOKED', startsAt: second };
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [{ id: 'stop', buyerId: 'one', status: 'BOOKED', startsAt: future }],
+    opsEvents: [
+      { id: 'moved', eventType: 'crm.viewing.status', subjectId: 'one', occurredAt: second,
+        payload: { ...payload, startsAt: future, statusChanged: false } },
+      { id: 'booked', eventType: 'crm.viewing.created', subjectId: 'one', occurredAt: first, payload },
+    ],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind: 'booking', evidenceId: 'booked', scheduledAt: second, occurredAt: first, provenance: 'recorded' },
+    { kind: 'viewing', evidenceId: 'moved', scheduledAt: future, occurredAt: second, provenance: 'recorded' },
+  ]);
+});
+
+it('keeps derived attendance when a merge chain repoints a completed visit that predates the journal', async () => {
+  const { history } = await report({
+    people: [{ id: 'keeper' }, { id: 'middle', mergedIntoId: 'keeper', deletedAt: second }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+    opsEvents: [
+      { id: 'repoint', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: second,
+        payload: { v: 1, viewingId: 'stop', buyerId: 'keeper', previousBuyerId: 'old', status: 'DONE', startsAt: first, statusChanged: false } },
+      { id: 'merge', eventType: 'crm.person.merged', subjectId: 'middle', occurredAt: second, payload: { v: 1, duplicateId: 'old' } },
+    ],
+  });
+  expect(history?.buyers).toMatchObject([{ id: 'keeper', observations: [
+    { kind: 'attendance', entityId: 'stop', scheduledAt: first, occurredAt: first, provenance: 'derived' },
+  ] }]);
+});
+
+it.each([{}, { previousBuyerId: 'unrelated' }, { previousBuyerId: null }])(
+  'keeps attendance unknown when a keeper receives a visit with no matching merge evidence %j', async (change) => {
+    const { history } = await report({
+      people: [{ id: 'keeper' }],
+      viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+      opsEvents: [
+        { id: 'reassign', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: second,
+          payload: { v: 1, viewingId: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first, statusChanged: false, ...change } },
+        { id: 'merge', eventType: 'crm.person.merged', subjectId: 'keeper', occurredAt: second, payload: { v: 1, duplicateId: 'old' } },
+      ],
+    });
+    expect(history?.buyers[0].observations).toMatchObject([{ kind: 'viewing', provenance: 'unknown', occurredAt: null }]);
+  },
+);
+
+it('retains recorded attendance when the journal person link still points to the merged buyer', async () => {
+  const { history } = await report({
+    people: [{ id: 'keeper' }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+    opsEvents: [
+      { id: 'held', eventType: 'crm.viewing.created', subjectId: 'old', personId: 'old', occurredAt: first,
+        payload: { v: 1, viewingId: 'stop', buyerId: 'old', status: 'DONE', startsAt: first } },
+      { id: 'merge', eventType: 'crm.person.merged', subjectId: 'keeper', occurredAt: second, payload: { v: 1, duplicateId: 'old' } },
+    ],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind: 'attendance', evidenceId: 'held', buyerId: 'keeper', occurredAt: first, provenance: 'recorded' },
+  ]);
+});
+
+it('does not give a keeper attendance for an unrelated buyer reassignment at the same time', async () => {
+  const payload = { v: 1, viewingId: 'stop', status: 'DONE', startsAt: first };
+  const { history } = await report({
+    people: [{ id: 'keeper' }, { id: 'unrelated' }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+    opsEvents: [
+      { id: 'held', eventType: 'crm.viewing.created', subjectId: 'unrelated', occurredAt: first, payload },
+      { id: 'reassign', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: second,
+        payload: { ...payload, buyerId: 'keeper', statusChanged: false } },
+      { id: 'merge', eventType: 'crm.person.merged', subjectId: 'keeper', occurredAt: second, payload: { v: 1, duplicateId: 'old' } },
+    ],
+  });
+  expect(history?.buyers).toMatchObject([{ id: 'keeper', observations: [{ kind: 'viewing', provenance: 'unknown', occurredAt: null }] }]);
+});
+
 it('does not transfer a completed visit when the buyer or appointment changes', async () => {
   const payload = { v: 1, viewingId: 'stop', status: 'DONE', startsAt: first };
   const { history } = await report({

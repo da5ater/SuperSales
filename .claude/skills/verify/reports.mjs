@@ -233,11 +233,17 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     {
       name: 'reports-funnel-rates',
       async run({ page }) {
+        const percentOf = (n, total) => {
+          if (!total) return '–';
+          if (n > 0 && 100 * n < total) return '<1%';
+          if (n < total && 100 * n > 99 * total) return '>99%';
+          return Math.round(100 * n / total) + '%';
+        };
         const row = page.getByTestId('funnel-rate-buyer-STARTED');
         const readStep = async () => {
           const [advanced, reached] = (await row.locator(':scope > bdi').innerText()).split('/').map(Number);
           const percent = await row.locator(':scope > span').last().innerText();
-          assert.equal(percent, reached ? Math.round(100 * advanced / reached) + '%' : '–');
+          assert.equal(percent, percentOf(advanced, reached));
           return { advanced, reached };
         };
         await openReport(page, 'Funnel', 'All calls');
@@ -245,11 +251,11 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const before = await readStep();
         const calls = page.getByTestId('funnel-rates-close').getByRole('heading');
         const callText = await calls.innerText();
-        const initial = callText.match(/(\d+)% · (\d+) booked out of (\d+) decided calls/);
+        const initial = callText.match(/([<>]?\d+%) · (\d+) booked out of (\d+) decided calls/);
         if (!initial) assert.equal(callText, 'Call booking rate · No decided calls. Rate unavailable.');
         const won = Number(initial?.[2] ?? 0);
         const decided = Number(initial?.[3] ?? 0);
-        if (decided) assert.equal(Number(initial[1]), Math.round(100 * won / decided));
+        if (decided) assert.equal(initial[1], percentOf(won, decided));
 
         const { createPerson: buyer } = await gql(`mutation { createPerson(data: {
           name: { firstName: "${probe.history}", lastName: "تجربة" }, leadSource: SIGN }) { id } }`);
@@ -259,8 +265,11 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const field = page.locator('[id^="fields-"][id$="-buyerStage"]').first();
         const changes = [['Contacted', 'STARTED'], ['Qualified', 'QUALIFIED'], ['Lost', 'LOST'], ['Qualified', 'QUALIFIED']];
         for (const [label, stage] of changes) {
-          await field.hover();
-          await field.click({ position: { x: 40, y: 14 } });
+          await field.scrollIntoViewIfNeeded();
+          const box = await field.boundingBox();
+          await page.mouse.move(box.x + 40, box.y + box.height / 2);
+          await page.waitForTimeout(300);
+          await page.mouse.click(box.x + 40, box.y + box.height / 2);
           await page.getByRole('listbox').getByText(label, { exact: true }).click();
           await page.getByRole('listbox').waitFor({ state: 'hidden' });
           await untilSaved('people', buyer.id, 'buyerStage', { buyerStage: stage });
@@ -282,7 +291,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         for (let attempt = 0; attempt < 2; attempt++) {
           if (attempt) await page.reload();
           assert.deepEqual(await readStep(), { advanced: before.advanced + 1, reached: before.reached + 1 });
-          assert.equal(await calls.innerText(), `Call booking rate · ${Math.round(100 * won / (decided + 1))}% · ${won} booked out of ${decided + 1} decided calls`);
+          assert.equal(await calls.innerText(), `Call booking rate · ${percentOf(won, decided + 1)} · ${won} booked out of ${decided + 1} decided calls`);
           await page.getByTestId('buyer-history-select').selectOption(buyer.id);
           const panel = page.getByTestId('buyer-history-' + buyer.id);
           await panel.waitFor();

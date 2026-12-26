@@ -51,14 +51,8 @@ const emptyRate = ([from, fromLabel]: Stage, [to, toLabel]: Stage): StepRate =>
 
 const evidenceKey = (row: BuyerObservation) => `${row.kind}:${row.entity}:${row.evidenceId}`;
 
-export const buyerHistory = (
-  people: HistoryPerson[],
-  observations: BuyerObservation[],
-  merges: Map<string, string>,
-  now: Date,
-): BuyerHistory => {
-  const byId = new Map(people.map((person) => [person.id, person]));
-  const keeper = (id: string) => {
+export const resolveBuyer = (byId: Map<string, HistoryPerson>, merges: Map<string, string>) =>
+  (id: string): HistoryPerson | null => {
     const seen = new Set<string>();
     while (!seen.has(id)) {
       seen.add(id);
@@ -69,6 +63,15 @@ export const buyerHistory = (
     }
     return null;
   };
+
+export const buyerHistory = (
+  people: HistoryPerson[],
+  observations: BuyerObservation[],
+  merges: Map<string, string>,
+  now: Date,
+): BuyerHistory => {
+  const byId = new Map(people.map((person) => [person.id, person]));
+  const keeper = resolveBuyer(byId, merges);
 
   const cohort = new Map<string, Buyer>();
   const include = ({ id, name }: HistoryPerson) => {

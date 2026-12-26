@@ -35,7 +35,7 @@ export const crm = defineModule({
       source: { trigger: { eventName: 'viewing.created', follows: { 'viewing.*': 'A new tour stop records its initial status once.' } } },
       line: (p) => about('اتسجلت حالة', p.name),
     }),
-    'viewing.status': event<{ v: 1; name: string; viewingId: string; buyerId?: string | null; status: string; statusChanged: boolean; startsAt: string | null }>({
+    'viewing.status': event<{ v: 1; name: string; viewingId: string; buyerId?: string | null; previousBuyerId?: string | null; status: string; statusChanged: boolean; startsAt: string | null }>({
       version: 1,
       subject: 'person',
       source: { trigger: {

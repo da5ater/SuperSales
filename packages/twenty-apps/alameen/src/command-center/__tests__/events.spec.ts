@@ -11,6 +11,8 @@ import {
   type PersonRecord,
   type RecordEvent,
   saleChanged,
+  type ViewingRecord,
+  viewingStatus,
   wishCreated,
 } from 'src/command-center/crm/events';
 import { emit, type OpsEventRow } from 'src/command-center/emit';
@@ -153,6 +155,19 @@ describe('the module contract', () => {
 });
 
 describe('CRM events from triggers', () => {
+  it('records the previous buyer only when the viewing changes hands, including an empty buyer', () => {
+    const before = { buyerId: 'old', status: 'DONE', startsAt: '2026-12-01', createdAt: '2026-12-01', updatedAt: '2026-12-01' };
+    const after = { ...before, buyerId: 'new', updatedAt: '2026-12-02' };
+    const empty = { ...before, buyerId: null };
+    const payload = (properties: RecordEvent<ViewingRecord>['properties']) =>
+      viewingStatus({ recordId: 'visit', properties })[0].payload;
+    expect(payload({ before, after })).toMatchObject({ previousBuyerId: 'old', buyerId: 'new', statusChanged: false });
+    expect(payload({ before: empty, after })).toMatchObject({ previousBuyerId: null, buyerId: 'new' });
+    expect(payload({ before, after: empty })).toMatchObject({ previousBuyerId: 'old', buyerId: null });
+    expect(payload({ after })).not.toHaveProperty('previousBuyerId');
+    expect(payload({ before, after: { ...before, startsAt: null } })).not.toHaveProperty('previousBuyerId');
+  });
+
   it('listens for the native relation diff and records a combined sale and stage edit through the existing trigger', async () => {
     expect(leadChanges.config.databaseEventTriggerSettings).toEqual({
       eventName: 'person.updated', updatedFields: ['buyerStage', 'sellerStage', 'sellFirstLead', 'moneyReadiness'],

@@ -3,7 +3,7 @@ import { type crm } from 'src/command-center/modules/crm.module';
 import { SELLER_STAGES } from 'src/fields/person-stages';
 import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, PERSON_B64, VIEWING } from 'src/ids';
 import { type Money, WITH_DELETED } from 'src/jobs/api';
-import { buyerHistory, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
+import { buyerHistory, resolveBuyer, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
 import { endToEndRate, type FunnelRates, stepRates } from 'src/jobs/funnel-rates';
 import { STANDARD } from 'src/make-it-ours/state';
@@ -95,9 +95,7 @@ export const readFunnel = async (
 
   const observations: BuyerObservation[] = [];
   const merges = new Map<string, string>();
-  const current = new Map(viewings.map((row) => [row.id, row]));
-  const observed = new Set<string>();
-  const edited = new Set<string>();
+  const visitEvents = new Map<string, ViewingEvent[]>();
   for (const event of events) {
     const { subjectId: buyerId, occurredAt, id } = event;
     if (event.payload?.v !== 1 || !buyerId || !id) continue;
@@ -111,21 +109,44 @@ export const readFunnel = async (
         from, status: to ?? 'CLEARED', provenance: 'recorded',
       });
     } else {
-      const { viewingId, status, statusChanged } = event.payload;
-      const viewing = current.get(viewingId);
-      const time = Date.parse(occurredAt ?? '');
-      if (!viewing?.buyerId || time > now.getTime()) continue;
-      edited.add(viewingId);
-      if (event.payload.buyerId === null || (event.personId ?? buyerId) !== viewing.buyerId) continue;
-      if (event.eventType !== 'crm.viewing.created' && !statusChanged) continue;
-      observations.push(viewingObservation(viewing, viewing.buyerId, time, event));
-      if (status === viewing.status) observed.add(viewingId);
+      if (Date.parse(occurredAt ?? '') > now.getTime()) continue;
+      const { viewingId } = event.payload;
+      const rows = visitEvents.get(viewingId) ?? [];
+      rows.push(event);
+      visitEvents.set(viewingId, rows);
     }
   }
+  const keeper = resolveBuyer(new Map(people.map((person) => [person.id, person])), merges);
   for (const viewing of viewings) {
-    if (!viewing.buyerId || observed.has(viewing.id)) continue;
-    const through = edited.has(viewing.id) ? null : now.getTime();
-    observations.push(viewingObservation(viewing, viewing.buyerId, through));
+    const { buyerId, id, status, startsAt } = viewing;
+    if (!buyerId) continue;
+    const currentBuyer = keeper(buyerId);
+    if (!currentBuyer) continue;
+    const rows = visitEvents.get(id) ?? [];
+    rows.sort((a, b) => Date.parse(a.occurredAt ?? '') - Date.parse(b.occurredAt ?? ''));
+    let latest: ViewingEvent['payload'] | undefined;
+    let through: number | null = now.getTime();
+    for (const event of rows) {
+      const payload = event.payload;
+      if (payload.buyerId === null || keeper(event.personId ?? event.subjectId) !== currentBuyer) {
+        through = null;
+        continue;
+      }
+      if (event.eventType === 'crm.viewing.status' && !payload.statusChanged) {
+        const { previousBuyerId } = event.payload;
+        const repointed = previousBuyerId && previousBuyerId !== currentBuyer.id && keeper(previousBuyerId) === currentBuyer;
+        if (!repointed || payload.startsAt !== startsAt || payload.status !== status) through = null;
+        if (latest?.status !== payload.status || latest.startsAt === payload.startsAt) continue;
+        observations.push({ ...viewingObservation(viewing, buyerId, null, event), kind: 'viewing' });
+      } else {
+        through = null;
+        observations.push(viewingObservation(viewing, buyerId, Date.parse(event.occurredAt ?? ''), event));
+      }
+      latest = payload;
+    }
+    if (latest?.status === status && latest.startsAt === startsAt) continue;
+    const snapshot = viewingObservation(viewing, buyerId, through);
+    observations.push(latest?.status === status ? { ...snapshot, kind: 'viewing' } : snapshot);
   }
   for (const { id, personId, outcome, calledAt } of calls) {
     observations.push({

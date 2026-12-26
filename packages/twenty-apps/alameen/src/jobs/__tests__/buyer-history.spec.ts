@@ -99,6 +99,19 @@ describe('buyerHistory', () => {
     expect(history.steps[1].rate).toBeNull();
   });
 
+  it('counts actual exposure separately from assignment and never dates it from a nearby call', () => {
+    const source = call('first', 'BOOKED', day(3));
+    const assignment: BuyerObservation = { ...source, kind: 'assignment', evidenceId: 'trial', status: 'ASSIGNED' };
+    const exposure: BuyerObservation = { ...assignment, kind: 'exposure', status: 'SHOWN', occurredAt: null };
+    const assigned = buyerHistory([hala], [source, assignment], new Map(), now);
+    expect(assigned.buyers[0].observations.some((row) => row.kind === 'exposure')).toBe(false);
+    const replay = buyerHistory([hala], [source, assignment, exposure, exposure], new Map(), now);
+    expect(replay.buyers[0].observations.filter((row) => row.kind === 'exposure')).toEqual([
+      { ...exposure, provenance: 'unknown' },
+    ]);
+    expect(replay.close).toEqual(assigned.close);
+  });
+
   it('excludes missing, deleted and cyclic identities without exposing their observations', () => {
     const history = buyerHistory([{ ...hala, deletedAt: day(2) }], [
       stage(1, 'STARTED'), stage(2, 'QUALIFIED', null, 'missing'), stage(3, 'LOST', null, 'a'),

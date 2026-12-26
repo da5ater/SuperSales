@@ -233,7 +233,7 @@ export const RULES = [
   row(`${SRC}/vivia/question-visibility.ts`, [LM, DC, PS, SG, OF, BM, O, LD, PU, 'connections'], 'visibility shared by the listing question board and buyer context'),
   row(`${SRC}/vivia/**`, [LM, DC, PS, SG], 'what Vivia answers from'),
   row(`${SRC}/front-components/app-route.ts`, [BR, NU, BM, L, LM, PU, DC, LD, OF, O, PS, BW, RN, RP, HL, OC, 'connections'], 'every front component imports it'),
-  row(`${SRC}/front-components/serialized-value.ts`, [OC, 'connections', LM, O, LD, OF, DC, PS, PU, BM], "reads an input's value from the sandbox's events"),
+  row(`${SRC}/front-components/serialized-value.ts`, [OC, 'connections', LM, O, LD, OF, DC, PS, PU, BM, RP], "reads an input's value from the sandbox's events"),
   row(`${SRC}/fields/{property-types,type-facts}.ts`, ['buyer-priority', SG, BM, L, LD, BR, DL, RP, LM, PS, VW, DC, BW, GP, OF, EV, 'realtor-line', OC, O, PU, 'connections'], 'property types, read by the property and wish objects, captions, group posts, the realtor line and the quick-add'),
   row(`${SRC}/{front-components/family-intake.tsx,family-intake/contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections'], 'the private offer inside the decisions widget'),
   row(`${SRC}/front-components/decisions.front-component.tsx`, [O, LD, OF, DC, PS, PU], 'the queue on اليوم'),
