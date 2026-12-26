@@ -12,14 +12,14 @@ const second = '2026-12-02T10:00:00.000Z';
 const future = '2026-12-11T10:00:00.000Z';
 const buyer = { id: 'hala', name: { firstName: 'Hala' }, buyerStage: 'QUALIFIED', sellerStage: 'LISTED' };
 
-const report = (records: Record<string, object[]>, blocked: string[] = [], reads: string[] = []) => {
+const report = (records: Record<string, object[]>, blocked: string[] = [], reads: string[] = [], asOf = now) => {
   const read = async <T>(plural: string): Promise<T[]> => {
     reads.push(plural);
     return (records[plural] ?? []) as T[];
   };
   return readFunnel({ readAll: read, readWhereIn: read }, {
     ...NO_ACCESS, canRead: (id) => !blocked.includes(id), canReadField: (_, id) => !blocked.includes(id),
-  }, now);
+  }, asOf);
 };
 
 it('uses buyer changes once across a merge, while sellers still use the live snapshot', async () => {
@@ -181,9 +181,13 @@ it.each([false, true])('requests and exposes the trail only with exact field acc
   expect(payments?.map((row) => row.amountMicros)).toEqual(allowed ? [40000000000, 30000000000] : [30000000000]);
 });
 
-it('keeps the actual correction time even when the payment date picker stores noon', () => {
+it.each([second, now.toISOString()])('keeps a noon picker receipt before its morning correction as of %s', async (at) => {
   const noon = '2026-12-02T12:00:00.000Z';
-  expect(paymentObservations('buyer', { ...fee, paidAt: noon })).toMatchObject([
+  const { history } = await report({
+    people: [buyer], deals: [{ id: 'sale', buyerId: buyer.id, stage: 'AGREED', agreedAt: first }],
+    dealPayments: [{ ...fee, paidAt: noon }, { ...fee, id: 'later', paidAt: '2026-12-11T12:00:00Z', receiptHistory: null }],
+  }, [], [], new Date(at));
+  expect(history?.buyers[0].observations.filter((row) => row.entity === 'dealPayment')).toMatchObject([
     { kind: 'receipt', occurredAt: noon, amountMicros: 40000000000 },
     { kind: 'correction', occurredAt: second, amountMicros: 30000000000 },
   ]);

@@ -174,6 +174,15 @@ describe('monthly worksheet', () => {
       ...booked, kind: 'attendance', evidenceId: 'done', status: 'DONE', occurredAt: '2026-12-16T10:00:00Z',
     };
     const sheet = (...rows: BuyerObservation[]) => plan('60000', { history: buyerHistory([buyer], rows, new Map(), now) });
+    const agreement: BuyerObservation = {
+      ...call, entity: 'deal', entityId: 'sale', evidenceId: 'sale', kind: 'deal', status: 'AGREED',
+    };
+    for (const status of ['CONTRACT_SIGNED', 'FELL_THROUGH']) {
+      const stage: BuyerObservation = { ...agreement, evidenceId: 'sale.stage', status, occurredAt: null, provenance: 'unknown' };
+      expect(sheet(held, agreement, stage).measured.close).toEqual({ reached: 1, advanced: 0 });
+    }
+    const history = buyerHistory([buyer], [held, { ...agreement, occurredAt: null }], new Map(), now);
+    expect(plan('deals:2', { history, deals: [{ id: 'sale', stage: 'CLOSED', agreedAt: null, expected: 100 }] }).measured.close).toBeNull();
     expect(sheet(call, booked, { ...qualified, occurredAt: null }).measured).toEqual({ close: null, held: null, qualified: null });
     expect(sheet(call, qualified, booked).measured.held).toEqual({ reached: 1, advanced: 0 });
     const result = sheet(call, { ...call, entityId: 'again', evidenceId: 'again' }, booked, qualified, held, { ...held, evidenceId: 'retry' });

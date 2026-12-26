@@ -76,15 +76,14 @@ const evidence = ({ month, deals, payments, history }: TargetInput) => {
   for (const buyer of history?.buyers ?? []) {
     const visits = new Set<string>();
     for (const row of buyer.observations) {
+      if (row.kind === 'deal' || row.kind === 'close') owners.set(row.entityId, buyer.id);
       if (!row.occurredAt || row.provenance === 'unknown') {
         if (row.kind === 'stage' && row.status === 'QUALIFIED') missing.qualified.add(buyer.id);
         if (row.entity === 'viewing' && row.status === 'DONE') missing.attendance.add(buyer.id);
-        if (row.kind === 'deal') missing.closed.add(buyer.id);
         continue;
       }
       if (!inMonth(row.occurredAt)) continue;
       const source = { entity: row.entity, id: row.entityId, at: row.occurredAt, buyerId: buyer.id };
-      if (row.kind === 'deal') owners.set(row.entityId, buyer.id);
       if (row.kind === 'call') sources.attempts.push(source);
       if (row.kind === 'stage' && row.status === 'QUALIFIED') sources.qualified.push(source);
       if (row.kind === 'booking') sources.bookings.push(source);
@@ -95,8 +94,11 @@ const evidence = ({ month, deals, payments, history }: TargetInput) => {
     }
   }
   for (const { id, agreedAt, expected, stage } of deals) {
-    if (!id || !inMonth(agreedAt)) continue;
-    const source: Source = { entity: 'deal', id, at: agreedAt, amount: expected, buyerId: owners.get(id) };
+    if (!id) continue;
+    const buyerId = owners.get(id);
+    if (stage === 'CLOSED' && buyerId && !Number.isFinite(Date.parse(agreedAt ?? ''))) missing.closed.add(buyerId);
+    if (!inMonth(agreedAt)) continue;
+    const source: Source = { entity: 'deal', id, at: agreedAt, amount: expected, buyerId };
     sources.agreed.push(source);
     if (stage === 'CLOSED') sources.closed.push(source);
   }
