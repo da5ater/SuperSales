@@ -9,7 +9,7 @@ import { type MonthlyTarget, type MonthRow } from 'src/jobs/monthly-target';
 
 // الهدف الشهري on الفلوس: this month's commission against the target and the pace it needs by today, then the target
 // worked back into deals, booked calls and decided calls, then شهر بشهر: the commission expected from each month's
-// deals against what came in that month. Loads once; the numbers are as fresh as the page.
+// deals against what came in that month.
 
 const styles = {
   root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box', width: '100%' },
@@ -126,6 +126,7 @@ const MonthlyTargetWidget = () => {
   // undefined while loading; null when the caller's role may not read what is counted; 'failed' when the load broke
   const [report, setReport] = useState<MonthlyTarget | null | undefined | 'failed'>(undefined);
 
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     callRoute<{ report: MonthlyTarget | null }>('/monthly-target', {})
       .then((answer) => setReport(answer.report))
@@ -133,10 +134,15 @@ const MonthlyTargetWidget = () => {
         setReport('failed');
         enqueueSnackbar({ message: `${t('مقدرتش أحمل الهدف الشهري', 'Could not load the monthly target')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
       });
-  }, [t]);
+  }, [t, revision]);
 
   return (
     <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="monthly-target">
+      {report !== null && report !== undefined && (
+        <button type="button" data-testid="monthly-target-refresh" onClick={() => { setReport(undefined); setRevision((value) => value + 1); }}>
+          {t('تحديث الهدف الشهري', 'Refresh monthly target')}
+        </button>
+      )}
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('الهدف الشهري مش متاح ليك', 'You do not have access to the monthly target')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل الهدف الشهري، جرب تعمل refresh', 'Could not load the monthly target. Refresh the page.')}</span> : null}

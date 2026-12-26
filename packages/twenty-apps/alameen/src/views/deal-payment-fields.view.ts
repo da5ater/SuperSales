@@ -13,6 +13,7 @@ export default defineView(
     F.paidAt,
     F.method,
     F.notes,
+    F.receiptHistory,
     F.createdAt,
     F.createdBy,
     F.updatedAt,

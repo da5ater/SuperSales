@@ -1182,6 +1182,9 @@
     "شريك": "Partner",
     "كل شغل العروض والمشترين، والصفقات ونصيبه منها، من غير الإعدادات": "Can manage listings, buyers and deals and view their share, without settings access."
   },
+  "3511d50a-efdc-5ac7-9a7d-85d03bef3835": {
+    "تحصيل العمولة": "Commission collection"
+  },
   "355bfc77-c5b6-5ad4-8671-bebd0dc4fdc7": {
     "سبب فشل الفرز": "Classification failure",
     "سبب فشل الفرز لو حصل. مثال: الموديل مردش في الوقت": "Reason classification failed"
@@ -2561,6 +2564,10 @@
   },
   "722c8a5f-43b1-588a-86e0-dad97a353cf0": {
     "آخر من عدّل": "Updated by"
+  },
+  "72330ed6-4a33-5863-adfc-6d1971142685": {
+    "سجل تصحيح الدفعة": "Payment history",
+    "سجل آلي للتصحيح والإلغاء. مثال: تصحيح مبلغ الدفعة من ١٠٬٠٠٠ إلى ٨٬٠٠٠ جنيه": "Automatic history of corrections and reversals, such as correcting EGP 10,000 to EGP 8,000"
   },
   "723f1765-8d4f-4f03-b568-12cbc34d2d2c": {
     "سوق عقارات دسوق: العقارات والظهورات والعروض والمناطق": "Desouk real estate market, properties, sightings, listings and areas",
@@ -5700,6 +5707,9 @@
   },
   "fdecc825-ceec-5627-9abf-6b9433c25e56": {
     "آخر تعديل": "Updated at"
+  },
+  "fdfcf874-eab4-5314-a6f7-c8634f1e6c77": {
+    "تحصيل العمولة": "Commission collection"
   },
   "fdff2821-5472-5bc0-bcdb-ec11cc073a8e": {
     "الملفات": "Files"

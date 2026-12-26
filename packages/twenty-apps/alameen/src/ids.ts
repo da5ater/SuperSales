@@ -269,7 +269,7 @@ export const DEAL = objectIds('deal', [
 ]);
 
 // Money paid on a Deal (دفعة): one row per payment, never edited by a job.
-export const DEAL_PAYMENT = objectIds('dealPayment', [...DEFAULT, 'deal', 'purpose', 'amount', 'paidAt', 'method', 'notes']);
+export const DEAL_PAYMENT = objectIds('dealPayment', [...DEFAULT, 'deal', 'purpose', 'amount', 'paidAt', 'method', 'notes', 'receiptHistory']);
 
 // The reverse sides of B8's relations on Twenty's own Person and Company. Their own constant, not inside
 // PERSON or OFFICE: only the uid keys must stay stable.
@@ -333,6 +333,7 @@ export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
 
 // The الهدف الشهري widget on الفلوس: this month against the commission target.
 export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
+export const COMMISSION_FRONT_COMPONENT = uid('frontComponent.commission');
 
 // حصة النهارده on اليوم (#74): today's share of the month's plan, and the gap to the target.
 export const TODAY_QUOTA_FRONT_COMPONENT = uid('frontComponent.todayQuota');
