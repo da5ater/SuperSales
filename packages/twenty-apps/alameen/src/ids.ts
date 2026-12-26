@@ -623,6 +623,8 @@ export const DEAL_B67 = {
   referralReward: uid('deal.referralReward'),
   referralRewardStatus: uid('deal.referralRewardStatus'),
   referralRewardPaidAt: uid('deal.referralRewardPaidAt'),
+  referralRewardTerms: uid('deal.referralRewardTerms'),
+  referralAgreementRevision: uid('deal.referralAgreementRevision'),
 };
 
 // B6 buyer money (#60): whether the buyer's money is ready or tied to a sale, the seller lead that sale is,

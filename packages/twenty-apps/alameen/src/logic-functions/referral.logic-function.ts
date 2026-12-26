@@ -1,0 +1,256 @@
+import { randomUUID } from 'node:crypto';
+import { defineLogicFunction } from 'twenty-sdk/define';
+import { type RoutePayload } from 'twenty-sdk/logic-function';
+import { validate as isUuid } from 'uuid';
+
+import { DEAL, DEAL_B67, PERSON_B64, PERSON_B67, uid } from 'src/ids';
+import { createApi, egpAmount, egpMoney, isPermissionDenied, type Money } from 'src/jobs/api';
+import { type DealType, type Stage } from 'src/jobs/deal-money';
+import {
+  MAX_REFERRAL_QUERY,
+  MAX_REFERRAL_TERMS,
+  REFERRAL_SALE_STAGES,
+  type ReferralDeal,
+  type ReferralObligation,
+  type ReferralPerson,
+  type ReferralRequest,
+  type ReferralResponse,
+} from 'src/jobs/referral';
+import { STANDARD } from 'src/make-it-ours/state';
+import { mayRead, readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
+
+type Api = ReturnType<typeof createApi>;
+type Change = Extract<ReferralRequest, { action: 'approve' | 'settle' }>;
+type Person = {
+  id: string;
+  name: { firstName: string | null; lastName: string | null } | null;
+  referredById: string | null;
+};
+type Deal = {
+  id: string;
+  name: string | null;
+  buyerId: string | null;
+  stage: Stage;
+  dealType: DealType;
+  referrerId: string | null;
+  referralReward: Money;
+  referralRewardTerms: string | null;
+  referralRewardStatus: 'OWED' | 'PAID' | null;
+  referralRewardPaidAt: string | null;
+  referralAgreementRevision: string | null;
+};
+
+const DEAL_FIELDS = `id name buyerId stage dealType referrerId referralReward { amountMicros currencyCode }
+  referralRewardTerms referralRewardStatus referralRewardPaidAt referralAgreementRevision`;
+const PERSON_NAME_FIELDS = 'id name { firstName lastName }';
+const PERSON_FIELDS = `${PERSON_NAME_FIELDS} referredById`;
+const LIVE_PERSON = { deletedAt: { is: 'NULL' }, mergedIntoId: { is: 'NULL' } };
+const D = DEAL.field;
+const R = DEAL_B67;
+const P = STANDARD.person;
+
+const maySee = (viewer: ViewerAccess) => mayRead(viewer, [DEAL.object, P.object], [
+  ...[D.name, D.buyer, D.stage, D.dealType, D.deletedAt, ...Object.values(R)].map((field) => ({ object: DEAL.object, field })),
+  ...[P.fields.name, PERSON_B64.mergedInto, PERSON_B67.referredBy].map((field) => ({ object: P.object, field })),
+]);
+const mayChange = (viewer: ViewerAccess, action: Change['action']) => {
+  const fields = action === 'approve'
+    ? [R.referrer, R.referralReward, R.referralRewardTerms, R.referralRewardStatus, R.referralAgreementRevision]
+    : [R.referralRewardStatus, R.referralRewardPaidAt];
+  return viewer.canUpdate(DEAL.object) && fields.every((field) => viewer.canUpdateField(DEAL.object, field));
+};
+
+const validAmount = (value: number | null): value is number =>
+  value !== null && value > 0 && Number.isSafeInteger(value) && Number.isSafeInteger(value * 1_000_000);
+const validChange = (change: Change) =>
+  isUuid(change.dealId) && isUuid(change.version) &&
+  (change.action === 'settle' || (isUuid(change.recipientId) && validAmount(change.amount) &&
+    typeof change.terms === 'string' && change.terms.trim().length > 0 && change.terms.trim().length <= MAX_REFERRAL_TERMS));
+
+const personCard = ({ id, name }: Pick<Person, 'id' | 'name'>): ReferralPerson => ({
+  id, name: [name?.firstName, name?.lastName].filter(Boolean).join(' ').trim() || id,
+});
+
+const dealPeople = async (api: Api, deals: Deal[], additionalIds: string[] = []) => {
+  const fetchPeople = (ids: string[]) => api.readWhereIn<Person>(
+    'people', PERSON_FIELDS, 'id', ids, 'deletedAt: { is: NULL }, mergedIntoId: { is: NULL }',
+  );
+  const initialIds = [...new Set([...additionalIds, ...deals.flatMap(({ buyerId, referrerId }) => [buyerId, referrerId])]
+    .filter((id): id is string => id !== null))];
+  const people = new Map((await fetchPeople(initialIds)).map((person) => [person.id, person]));
+  const introducerIds = [...new Set(deals.map(({ buyerId }) => buyerId ? people.get(buyerId)?.referredById : null)
+    .filter((id): id is string => !!id && !people.has(id)))];
+  for (const person of await fetchPeople(introducerIds)) people.set(person.id, person);
+  return people;
+};
+
+const agreementTerms = (buyerId: string | null, introducerId: string | null, recipientId: string | null, amount: number | null, terms: string | null) =>
+  uid(JSON.stringify([buyerId, introducerId, recipientId, amount, terms]));
+
+const paid = (deal: Deal) => deal.referralRewardStatus === 'PAID' || deal.referralRewardPaidAt !== null;
+
+const card = (deal: Deal, people: Map<string, Person>, viewer: ViewerAccess): ReferralDeal => {
+  const buyer = deal.buyerId ? people.get(deal.buyerId) : undefined;
+  const introducer = buyer?.referredById ? people.get(buyer.referredById) : undefined;
+  const recipient = deal.referrerId ? people.get(deal.referrerId) : undefined;
+  const amount = egpAmount(deal.referralReward);
+  const terms = deal.referralRewardTerms;
+  const revision = deal.referralAgreementRevision;
+  const eligible = deal.dealType === 'SALE' && REFERRAL_SALE_STAGES.includes(deal.stage) &&
+    !!buyer && !!introducer && buyer.id !== introducer.id;
+  const agreed = eligible && !!recipient && validAmount(amount) && !!terms &&
+    revision?.endsWith(`:${agreementTerms(buyer.id, introducer.id, recipient.id, amount, terms)}`);
+  const status = paid(deal) ? 'PAID' : agreed && deal.referralRewardStatus === 'OWED' ? 'OWED' : 'UNAPPROVED';
+  const version = revision && status !== 'UNAPPROVED' ? uid(revision) : uid(JSON.stringify([
+    deal.id, deal.buyerId, introducer?.id, deal.stage, deal.dealType, deal.referrerId,
+    deal.referralReward?.amountMicros, deal.referralReward?.currencyCode, terms, deal.referralRewardStatus, revision,
+  ]));
+
+  return {
+    id: deal.id,
+    name: deal.name || deal.id,
+    version,
+    buyer: buyer ? personCard(buyer) : null,
+    introducer: introducer ? personCard(introducer) : null,
+    recipient: recipient ? personCard(recipient) : null,
+    amount,
+    terms,
+    status,
+    paidAt: deal.referralRewardPaidAt,
+    canApprove: eligible && status !== 'PAID' && mayChange(viewer, 'approve'),
+    canSettle: status === 'OWED' && mayChange(viewer, 'settle'),
+  };
+};
+
+const board = async (api: Api, viewer: ViewerAccess): Promise<ReferralResponse> => {
+  const deals = await api.readAll<Deal>('deals', DEAL_FIELDS);
+  const people = await dealPeople(api, deals);
+  const cards: ReferralDeal[] = [];
+  const obligations: ReferralObligation[] = [];
+  for (const deal of deals) {
+    const row = card(deal, people, viewer);
+    const hasReward = row.status !== 'UNAPPROVED' || deal.referrerId || deal.referralReward?.amountMicros != null ||
+      deal.referralRewardStatus || deal.referralRewardTerms || deal.referralAgreementRevision;
+    const introducedSale = row.introducer && row.buyer?.id !== row.introducer.id &&
+      deal.dealType === 'SALE' && REFERRAL_SALE_STAGES.includes(deal.stage);
+    if (!hasReward && !introducedSale) continue;
+    cards.push(row);
+    if (row.status === 'OWED' && row.amount !== null) {
+      obligations.push({ id: `referral:${row.id}`, kind: 'referral', dealId: row.id, amount: row.amount });
+    }
+  }
+  return { deals: cards, obligations, subtotal: obligations.reduce((sum, row) => sum + row.amount, 0) };
+};
+
+const search = async (api: Api, query: string) => {
+  const terms = query.split(/\s+/).filter(Boolean);
+  const filter = {
+    ...LIVE_PERSON,
+    ...(terms.length ? { and: terms.map((term) => {
+      const ilike = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+      return { or: [{ name: { firstName: { ilike } } }, { name: { lastName: { ilike } } }] };
+    }) } : {}),
+  };
+  const response = await api.gql<{ people: { edges: { node: Pick<Person, 'id' | 'name'> }[] } }>(
+    `query($filter: PersonFilterInput!) { people(first: 20, filter: $filter) { edges { node { ${PERSON_NAME_FIELDS} } } } }`,
+    { filter },
+  );
+  return response.people.edges.map(({ node }) => personCard(node));
+};
+
+const exact = (value: string | number | null | undefined) =>
+  value === null || value === undefined ? { is: 'NULL' } : { eq: value };
+
+const write = async (api: Api, deal: Deal, data: Record<string, unknown>) => {
+  const filter = {
+    id: exact(deal.id),
+    deletedAt: { is: 'NULL' },
+    buyerId: exact(deal.buyerId),
+    stage: exact(deal.stage),
+    dealType: exact(deal.dealType),
+    referrerId: exact(deal.referrerId),
+    referralAgreementRevision: exact(deal.referralAgreementRevision),
+    referralRewardTerms: exact(deal.referralRewardTerms),
+    referralRewardStatus: exact(deal.referralRewardStatus),
+    referralRewardPaidAt: { is: 'NULL' },
+    referralReward: {
+      amountMicros: exact(deal.referralReward?.amountMicros == null ? null : Number(deal.referralReward.amountMicros)),
+      currencyCode: exact(deal.referralReward?.currencyCode),
+    },
+  };
+  const result = await api.gql<{ updateDeals: { id: string }[] }>(
+    'mutation($filter: DealFilterInput!, $data: DealUpdateInput!) { updateDeals(filter: $filter, data: $data) { id } }',
+    { filter, data },
+  );
+  return result.updateDeals.length === 1;
+};
+
+const settledVersion = (deal: Deal | undefined, version: string) =>
+  deal?.referralRewardStatus === 'PAID' && !!deal.referralRewardPaidAt &&
+  !!deal.referralAgreementRevision && uid(deal.referralAgreementRevision) === version;
+
+const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
+  const readDeal = async () => (await api.readWhereIn<Deal>('deals', DEAL_FIELDS, 'id', [change.dealId]))[0];
+  const deal = await readDeal();
+  if (!deal) return false;
+  if (change.action === 'settle' && settledVersion(deal, change.version)) return true;
+
+  const people = await dealPeople(api, [deal], change.action === 'approve' ? [change.recipientId] : []);
+  const row = card(deal, people, viewer);
+  if (row.version !== change.version) return false;
+  if (change.action === 'settle') {
+    if (!row.canSettle) return false;
+    if (await write(api, deal, { referralRewardStatus: 'PAID', referralRewardPaidAt: new Date().toISOString() })) return true;
+    return settledVersion(await readDeal(), change.version);
+  }
+
+  if (!row.canApprove || !row.introducer || !people.has(change.recipientId)) return false;
+  const terms = change.terms.trim();
+  if (row.status === 'OWED' && row.recipient?.id === change.recipientId && row.amount === change.amount && row.terms === terms) return true;
+  const fingerprint = agreementTerms(deal.buyerId, row.introducer.id, change.recipientId, change.amount, terms);
+  return write(api, deal, {
+    referrerId: change.recipientId,
+    referralReward: egpMoney(change.amount),
+    referralRewardStatus: 'OWED',
+    referralRewardTerms: terms,
+    referralAgreementRevision: `${randomUUID()}:${fingerprint}`,
+  });
+};
+
+const errorResponse = (error: NonNullable<ReferralResponse['error']>): ReferralResponse =>
+  ({ deals: null, obligations: [], subtotal: 0, error });
+
+const handler = async ({ body }: RoutePayload<ReferralRequest>): Promise<ReferralResponse> => {
+  const api = createApi();
+  const viewer = await readViewerAccess(api);
+  if (!maySee(viewer)) return errorResponse('forbidden');
+  try {
+    switch (body?.action) {
+      case undefined:
+      case 'read':
+        return await board(api, viewer);
+      case 'search':
+        if (typeof body.query !== 'string' || body.query.length > MAX_REFERRAL_QUERY) return errorResponse('invalid');
+        return { deals: null, obligations: [], subtotal: 0, people: await search(api, body.query.trim()) };
+      case 'approve':
+      case 'settle':
+        if (!validChange(body)) return errorResponse('invalid');
+        if (!mayChange(viewer, body.action)) return errorResponse('forbidden');
+        return await save(api, viewer, body) ? await board(api, viewer) : errorResponse('conflict');
+      default:
+        return errorResponse('invalid');
+    }
+  } catch (error) {
+    if (isPermissionDenied(error)) return errorResponse('forbidden');
+    throw error;
+  }
+};
+
+export default defineLogicFunction({
+  universalIdentifier: uid('logicFunction.referral'),
+  name: 'referral',
+  description: 'Approve and record a single simulated settlement for a referral reward',
+  timeoutSeconds: 30,
+  handler,
+  httpRouteTriggerSettings: { path: '/referral', httpMethod: 'POST', isAuthRequired: true },
+});
