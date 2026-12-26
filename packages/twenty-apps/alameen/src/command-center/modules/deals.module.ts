@@ -45,6 +45,7 @@ export const deals = defineModule({
     'deal.partnerPaidAmount',
     'deal.partnerOwedAmount',
     'deal.partnerSharePercent',
+    'deal.partnerTermsHistory',
     'deal.realtorSharePercent',
     'listingShare.name',
     'dealVariable.shown',

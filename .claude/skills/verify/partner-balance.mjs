@@ -194,7 +194,7 @@ export const group = {
   name: 'partner-balance', order: 142, steps: partnerBalanceSteps,
   scope: [
     { glob: `${SRC}/{jobs/partner-*.ts,logic-functions/partner-balance.logic-function.ts,front-components/partner-board.tsx,fields/partner-terms*.field.ts}`, why: 'Partner terms and settlement evidence' },
-    { glob: `${SRC}/{jobs/deal-money.ts,jobs/commission.ts,logic-functions/deal-money.logic-function.ts,objects/deal.object.ts,objects/deal-payment.object.ts,objects/listing-share.object.ts}`, why: 'The agreement, payout and internal share use the deal ledger' },
+    { glob: `${SRC}/{jobs/deal-money.ts,jobs/commission.ts,logic-functions/deal-money.logic-function.ts,objects/deal.object.ts,objects/deal-payment.object.ts,objects/listing-share.object.ts,views/deal-fields.view.ts,command-center/modules/deals.module.ts}`, why: 'The agreement, payout and internal share use the deal ledger' },
     { glob: `${SRC}/{jobs/phone.ts,front-components/commission*.tsx,front-components/app-route.ts,front-components/serialized-value.ts,page-layouts/money.page-layout.ts}`, why: 'The partner section shares the commission board and input controls' },
   ],
 };
