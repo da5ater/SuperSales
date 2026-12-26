@@ -2699,6 +2699,10 @@
     "المنطقة": "Area",
     "المنطقة اللي المشتري عايزها. مثال: الحي الشرقي": "Area the buyer wants"
   },
+  "78b71a83-e469-50dd-9cd0-13e7bd91d3f2": {
+    "الاتفاق المنسوخ وأي تعديل عليه. مثال: اتغير نصيب الشريك من ٥٠٪ إلى ٤٠٪": "Copied agreement and changes, such as reducing the partner share from 50% to 40%",
+    "سجل نصيب الشريك": "Partner share history"
+  },
   "78c72af4-0c86-5768-b844-73958b4fc35b": {
     "اسم منطقة الطلب، بيتكتب لوحده. مثال: طلب أحمد ← الحي الشرقي": "Generated requested area name",
     "الاسم": "Name"

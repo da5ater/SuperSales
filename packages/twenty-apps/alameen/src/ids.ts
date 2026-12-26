@@ -247,6 +247,7 @@ export const DEAL = objectIds('deal', [
   'sellerPercent',
   'sellerAgreedAmount',
   'partnerSharePercent',
+  'partnerTermsHistory',
   'realtorSharePercent',
   'notes',
   'buyerExpected',
