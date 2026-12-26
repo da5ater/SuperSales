@@ -269,7 +269,7 @@ export const DEAL = objectIds('deal', [
 ]);
 
 // Money paid on a Deal (دفعة): one row per payment, never edited by a job.
-export const DEAL_PAYMENT = objectIds('dealPayment', [...DEFAULT, 'deal', 'purpose', 'amount', 'paidAt', 'method', 'notes']);
+export const DEAL_PAYMENT = objectIds('dealPayment', [...DEFAULT, 'deal', 'purpose', 'amount', 'paidAt', 'method', 'notes', 'receiptHistory']);
 
 // The reverse sides of B8's relations on Twenty's own Person and Company. Their own constant, not inside
 // PERSON or OFFICE: only the uid keys must stay stable.

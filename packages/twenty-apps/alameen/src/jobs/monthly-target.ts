@@ -79,8 +79,6 @@ const monthsBack = (month: Month, count: number) => {
 };
 const keyOf = ({ year, month }: { year: number; month: number }) => `${year}-${String(month).padStart(2, '0')}`;
 
-export const COMMISSION_PURPOSES = ['BUYER_COMMISSION', 'SELLER_COMMISSION'] as const;
-
 // What the route reads. Deals are the live ones (not fell through), all time; payments are this month's commission
 // payments; outcomes count every call ever made, and monthOutcomes this month's calls.
 export type TargetInput = {

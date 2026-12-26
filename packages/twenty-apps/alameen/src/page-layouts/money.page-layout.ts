@@ -17,10 +17,6 @@ const total = (name: string, title: string, field: string, column: number, row: 
     filter: LIVE_DEALS,
   });
 
-// الفلوس (B11, #50): the commission we expect against what came in, per side, and what is still owed. Only
-// Twenty's chart widgets, on a standalone page in the menu, so it ships with the app and needs no setup; the
-// الهدف الشهري widget at the bottom divides, so it is a front component over /s/monthly-target; its شهر بشهر table
-// sets each month's expected commission against what came in, which no chart can (two sums from two objects).
 export default definePageLayout({
   universalIdentifier: REPORTS.money.page,
   name: 'الفلوس',
@@ -33,15 +29,22 @@ export default definePageLayout({
       position: 0,
       layoutMode: PageLayoutTabLayoutMode.GRID,
       widgets: [
-        total('uncollected', 'العمولة الباقية', DEAL.field.commissionUncollected, 0, 0),
-        total('buyerExpected', 'المتوقع من المشترين', DEAL.field.buyerExpected, 3, 0),
-        total('buyerCollected', 'اتحصّل من المشترين', DEAL.field.buyerCollected, 6, 0),
-        total('deposit', 'العربون', DEAL.field.depositAmount, 9, 0),
-        total('partnerShare', 'نصيب المكاتب الشريكة', DEAL.field.partnerShareAmount, 0, 2),
-        total('sellerExpected', 'المتوقع من البايعين', DEAL.field.sellerExpected, 3, 2),
-        total('sellerCollected', 'اتحصّل من البايعين', DEAL.field.sellerCollected, 6, 2),
-        total('realtorShare', 'نصيب الوسطاء', DEAL.field.realtorShareAmount, 9, 2),
-        chart(KEY, 'uncollectedByStage', 'العمولة الباقية حسب المرحلة', DEAL.object, { row: 4, column: 0, rowSpan: 6, columnSpan: 6 }, {
+        {
+          universalIdentifier: uid(`${KEY}.widget.commission`),
+          title: 'تحصيل العمولة',
+          type: 'FRONT_COMPONENT',
+          gridPosition: { row: 0, column: 0, rowSpan: 16, columnSpan: 12 },
+          configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: uid('frontComponent.commission') } as never,
+        },
+        total('uncollected', 'العمولة الباقية', DEAL.field.commissionUncollected, 0, 16),
+        total('buyerExpected', 'المتوقع من المشترين', DEAL.field.buyerExpected, 3, 16),
+        total('buyerCollected', 'اتحصّل من المشترين', DEAL.field.buyerCollected, 6, 16),
+        total('deposit', 'العربون', DEAL.field.depositAmount, 9, 16),
+        total('partnerShare', 'نصيب المكاتب الشريكة', DEAL.field.partnerShareAmount, 0, 18),
+        total('sellerExpected', 'المتوقع من البايعين', DEAL.field.sellerExpected, 3, 18),
+        total('sellerCollected', 'اتحصّل من البايعين', DEAL.field.sellerCollected, 6, 18),
+        total('realtorShare', 'نصيب الوسطاء', DEAL.field.realtorShareAmount, 9, 18),
+        chart(KEY, 'uncollectedByStage', 'العمولة الباقية حسب المرحلة', DEAL.object, { row: 20, column: 0, rowSpan: 6, columnSpan: 6 }, {
           configurationType: 'BAR_CHART',
           aggregateFieldMetadataUniversalIdentifier: DEAL.field.commissionUncollected,
           aggregateOperation: 'SUM',
@@ -53,8 +56,8 @@ export default definePageLayout({
           color: 'orange',
           filter: LIVE_DEALS,
         }),
-        countPie(KEY, 'dealsByCollection', 'الصفقات حسب التحصيل', DEAL.object, DEAL.field.commissionCollection, { row: 4, column: 6, rowSpan: 6, columnSpan: 6 }, LIVE_DEALS),
-        chart(KEY, 'paidPerMonth', 'الفلوس اللي دخلت كل شهر', DEAL_PAYMENT.object, { row: 10, column: 0, rowSpan: 6, columnSpan: 12 }, {
+        countPie(KEY, 'dealsByCollection', 'الصفقات حسب التحصيل', DEAL.object, DEAL.field.commissionCollection, { row: 20, column: 6, rowSpan: 6, columnSpan: 6 }, LIVE_DEALS),
+        chart(KEY, 'paidPerMonth', 'الفلوس اللي دخلت كل شهر', DEAL_PAYMENT.object, { row: 26, column: 0, rowSpan: 6, columnSpan: 12 }, {
           configurationType: 'LINE_CHART',
           aggregateFieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.amount,
           aggregateOperation: 'SUM',
@@ -64,13 +67,20 @@ export default definePageLayout({
           // A month with no payment shows as 0 rather than being skipped.
           omitNullValues: false,
           color: 'green',
-          filter: selectFilter(DEAL_PAYMENT.field.purpose, 'IS', ['BUYER_COMMISSION', 'SELLER_COMMISSION']),
+          filter: {
+            recordFilters: [
+              ...selectFilter(DEAL_PAYMENT.field.purpose, 'IS', ['BUYER_COMMISSION', 'SELLER_COMMISSION']).recordFilters,
+              { fieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.deal, type: 'RELATION', operand: 'IS_NOT_EMPTY', value: '' },
+              { fieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.amount, type: 'CURRENCY', operand: 'IS', subFieldName: 'currencyCode', value: '["EGP"]' },
+              { fieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.amount, type: 'CURRENCY', operand: 'GREATER_THAN_OR_EQUAL', subFieldName: 'amountMicros', value: '0.000001' },
+            ],
+          },
         }),
         {
           universalIdentifier: uid(`${KEY}.widget.monthlyTarget`),
           title: 'الهدف الشهري',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 16, column: 0, rowSpan: 16, columnSpan: 12 },
+          gridPosition: { row: 32, column: 0, rowSpan: 16, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: MONTHLY_TARGET_FRONT_COMPONENT } as never,
         },
       ],
