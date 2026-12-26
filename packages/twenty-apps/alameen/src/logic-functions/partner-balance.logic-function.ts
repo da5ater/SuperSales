@@ -129,10 +129,11 @@ const save = async (api: Api, view: ReturnType<typeof project>, request: Change)
     const text = draft ? `بابا، دفعنا كام للشريك وإمتى؟ ${row.name} · ${deal.id} · ${deal.agreedAt}` : request.text.trim();
     const id = draft ? conversationId : uid(conversationId + '.' + text);
     const payload = { simulated: true, conversationId, source: draft ? 'office' : 'dad', text, messageId: id, kind: 'text' };
-    await createOnce(api, 'OpsEvent', 'OpsEvents', [{
+    const event = {
       id, name: 'تجربة خاصة لتسوية الشريك', eventType, module: 'family', version: 1,
       subjectObject: 'deal', subjectId: deal.id, occurredAt: at, payload,
-    }]);
+    };
+    await createOnce(api, 'OpsEvent', 'OpsEvents', [event]);
     return true;
   }
 
