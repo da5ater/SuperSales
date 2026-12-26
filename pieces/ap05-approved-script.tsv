@@ -5,3 +5,4 @@
 2026-12-26T21:29:34Z	ap05-approved-script	decision	point		laptop	codex		Where to manage script versions?|Beside buyer history in Reports, with restricted fields|0
 2026-12-26T21:29:36Z	ap05-approved-script	design	end	approved-design	laptop	codex		Explicit selected fields and approved versions separated from actual words.
 2026-12-26T21:29:38Z	ap05-approved-script	build	start	approved-build	laptop	codex		Implement approved version, assignment, history and installed checks
+2026-12-26T21:32:52Z	ap05-approved-script	review	start	first-review	laptop	codex		Check assignment, revision retention and roles for #364
