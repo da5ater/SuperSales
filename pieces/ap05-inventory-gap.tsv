@@ -3,3 +3,4 @@
 2026-12-26T23:39:30Z	ap05-inventory-gap	handoff	skip		laptop	codex		declined
 2026-12-26T23:39:32Z	ap05-inventory-gap	design	start	gap1	laptop	codex		Compare buyer and property evidence
 2026-12-26T23:41:06Z	ap05-inventory-gap	design	end	gap1	laptop	codex		Shared monthly calculation with optional stock evidence
+2026-12-26T23:41:08Z	ap05-inventory-gap	decision	point		laptop	codex		Which stock counts?|Fresh exact affordable matches only|0
