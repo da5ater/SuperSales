@@ -153,8 +153,9 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
       assert.equal(await control('preview').isDisabled(), true);
       for (const [field, value] of Object.entries(details)) await control('edit-' + field).fill(value);
       await control('save').click();
-      await control('approve').waitFor();
+      await page.locator('[data-testid="script-approve"]:enabled').waitFor();
       await control('input-area').fill('Unsaved change');
+      await page.locator('[data-testid="script-approve"]:disabled').waitFor();
       assert.equal(await control('approve').isDisabled(), true);
       await control('input-area').fill(extended.area);
       await control('approve').click();
@@ -228,6 +229,7 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
       for (const expected of [versionId, words, whatsapp, details.script]) assert.ok(text.includes(expected), 'Missing original evidence: ' + expected);
       assert.ok(!text.includes(replacement));
       await shot(page, 'approved-script-history');
+      console.log('     Synthetic script trace', JSON.stringify({ route: new URL(funnel).pathname, buyer, deal, variable, call: call.id, versionId, calledAt: evidence.calledAt }));
 
       await checkRead('variables', variable, 'scriptDraft', key);
       await checkRead('calls', call.id, 'scriptEvidence', words);
