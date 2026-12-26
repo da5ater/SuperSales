@@ -17,3 +17,4 @@
 2026-12-26T21:31:09Z	ap05-partner-balance	fix	end	fix2	cloud	codex		head=b57cb46cfcb39f94841f5765ccb425b73731218a
 2026-12-26T21:42:38Z	ap05-partner-balance	verify	end	base	cloud	codex		base installation recorded on two isolated workspaces head=f1d69c377ee82a4dcd9b13b098002398b7514a23
 2026-12-26T21:42:40Z	ap05-partner-balance	verify	start	checks1	cloud	codex		head=b57cb46cfcb39f94841f5765ccb425b73731218a
+2026-12-26T21:45:41Z	ap05-partner-balance	verify	end	checks1	cloud	codex		failed TS2353 and manifest setup timeout head=b57cb46cfcb39f94841f5765ccb425b73731218a
