@@ -2,3 +2,4 @@
 2026-12-26T21:28:29Z	ap05-approved-script	intake	end	approved-intake	laptop	codex		Staged #358 verified. Manual version labels lack approval or exposure evidence.
 2026-12-26T21:28:31Z	ap05-approved-script	handoff	skip		laptop	codex		Operator declined handoff
 2026-12-26T21:28:33Z	ap05-approved-script	design	start	approved-design	laptop	codex		Keep selected revisions private and capture separate assignment and channel evidence
+2026-12-26T21:29:34Z	ap05-approved-script	decision	point		laptop	codex		Where to manage script versions?|Beside buyer history in Reports, with restricted fields|0
