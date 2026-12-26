@@ -6,15 +6,26 @@ import {
 import { getTabListInstanceIdFromPageLayoutId } from '@/page-layout/utils/getTabListInstanceIdFromPageLayoutId';
 import { TabListFromUrlOptionalEffect } from '@/ui/layout/tab-list/components/TabListFromUrlOptionalEffect';
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
-import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { PageLayoutType } from '~/generated-metadata/graphql';
 
 const RecordTabs = ({ ids }: { ids: string[] }) => {
-  const activeTabId = useAtomComponentStateValue(activeTabIdComponentState);
+  const [activeTabId, setActiveTabId] = useAtomComponentState(
+    activeTabIdComponentState,
+  );
   const { pathname, hash } = useLocation();
   const navigate = useNavigate();
+
+  if (pathname === '/people') {
+    return (
+      <>
+        <button onClick={() => setActiveTabId('notes')}>Select notes</button>
+        <Link to="/people/1">Open</Link>
+      </>
+    );
+  }
 
   function goBack() {
     navigate(-1);
@@ -80,6 +91,13 @@ describe('record tab history', () => {
     expect(status).toHaveTextContent('/people/1#notes notes');
     fireEvent.click(screen.getByText('Back'));
     expect(status).toHaveTextContent('/people/1 overview');
+  });
+
+  it('preserves the side panel selection when opening a record without a hash', () => {
+    render(record('/people'));
+    fireEvent.click(screen.getByText('Select notes'));
+    fireEvent.click(screen.getByText('Open'));
+    expect(screen.getByRole('status')).toHaveTextContent('/people/1 notes');
   });
 
   it('honors an explicit initial hash when tabs arrive late', () => {
