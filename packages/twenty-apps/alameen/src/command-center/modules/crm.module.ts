@@ -158,7 +158,6 @@ export const crm = defineModule({
       name: string;
       duplicateId: string;
       duplicateName: string;
-      copiedBuyerStageEventId?: string;
       conflicts: { field: string; keeperValue: unknown; value: unknown }[];
     }>({
       version: 1,

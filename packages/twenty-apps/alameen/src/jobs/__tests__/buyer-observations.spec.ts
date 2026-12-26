@@ -43,25 +43,26 @@ it('uses buyer changes once across a merge, while sellers still use the live sna
   expect(rates?.close).toMatchObject({ decided: 0, rate: null });
 });
 
-it('excludes only the stage event linked by the merge and counts a later identical transition', async () => {
+it.each([first, second])('keeps the edit but excludes an unattributed initial stage after a merge or retry at %s', async (at) => {
   const copy = {
-    id: 'copy', eventType: 'crm.lead.stage_changed', subjectId: buyer.id, occurredAt: second,
+    id: 'copy', eventType: 'crm.lead.stage_changed', subjectId: buyer.id, occurredAt: first, actorId: null,
     payload: { v: 1, side: 'buyer', from: null, to: 'QUALIFIED' },
   };
   const merge = {
-    id: 'merge', eventType: 'crm.person.merged', subjectId: buyer.id, occurredAt: first,
-    payload: { v: 1, duplicateId: 'old', copiedBuyerStageEventId: copy.id },
+    id: 'merge', eventType: 'crm.person.merged', subjectId: buyer.id, occurredAt: at,
+    payload: { v: 1, duplicateId: 'old' },
   };
   const copied = await report({ people: [buyer], opsEvents: [copy, merge] });
-  expect(copied.history?.coverage).toMatchObject({ transitions: 0, start: null, undatedBuyers: 1 });
+  expect(copied.history?.coverage).toMatchObject({ transitions: 0, unknown: 1 });
   expect(copied.history?.buyers[0].observations).toMatchObject([
-    { status: 'QUALIFIED', occurredAt: null, provenance: 'unknown' },
+    { evidenceId: copy.id, status: 'QUALIFIED', occurredAt: first, provenance: 'unknown' },
   ]);
-  const later = { ...copy, id: 'later', occurredAt: '2026-12-02T10:00:00.001Z' };
-  const changed = await report({ people: [buyer], opsEvents: [merge, later, copy, copy] });
-  expect(changed.history?.coverage).toMatchObject({ transitions: 1, start: later.occurredAt });
+  const member = { ...copy, id: 'member', actorId: 'agent', occurredAt: second };
+  const changed = await report({ people: [buyer], opsEvents: [merge, member, copy, copy] });
+  expect(changed.history?.coverage).toMatchObject({ transitions: 1, unknown: 1 });
   expect(changed.history?.buyers[0].observations).toMatchObject([
-    { evidenceId: later.id, status: 'QUALIFIED', occurredAt: later.occurredAt, provenance: 'recorded' },
+    { evidenceId: copy.id, provenance: 'unknown' },
+    { evidenceId: member.id, provenance: 'recorded' },
   ]);
 });
 

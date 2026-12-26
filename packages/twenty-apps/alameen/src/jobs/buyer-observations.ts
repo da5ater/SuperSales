@@ -24,7 +24,7 @@ type Payment = {
 const types = ['person.merged', 'lead.stage_changed', 'viewing.created', 'viewing.status'] as const;
 type EventType = typeof types[number];
 type EventRow = {
-  [K in EventType]: { id: string; eventType: `crm.${K}`; subjectId: string; personId: string | null; occurredAt: string | null; payload: PayloadOf<typeof crm, K> };
+  [K in EventType]: { id: string; eventType: `crm.${K}`; subjectId: string; actorId: string | null; personId: string | null; occurredAt: string | null; payload: PayloadOf<typeof crm, K> };
 }[EventType];
 
 const money = (amount: Money) => ({
@@ -78,7 +78,7 @@ export const readFunnel = async (
     || !readable(CALL.object, CALL.field.person, CALL.field.calledAt, CALL.field.outcome)) return { rates: null, history: null };
 
   const visits = readable(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status, viewingUpdatedAt);
-  const journal = readable(OPS_EVENT.object, OPS_EVENT.field.eventType, OPS_EVENT.field.subjectId, OPS_EVENT.field.person, OPS_EVENT.field.occurredAt, OPS_EVENT.field.payload);
+  const journal = readable(OPS_EVENT.object, OPS_EVENT.field.eventType, OPS_EVENT.field.subjectId, OPS_EVENT.field.actorId, OPS_EVENT.field.person, OPS_EVENT.field.occurredAt, OPS_EVENT.field.payload);
   const dealAccess = readable(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.agreedAt);
   const terms = dealAccess && readable(DEAL.object, DEAL.field.buyerExpected, DEAL.field.sellerExpected);
   const paymentAccess = dealAccess && readable(DEAL_PAYMENT.object, DEAL_PAYMENT.field.deal, DEAL_PAYMENT.field.purpose,
@@ -88,7 +88,7 @@ export const readFunnel = async (
   const [people, calls, events, viewings, deals, payments] = await Promise.all([
     api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
     api.readAll<Call>('calls', 'id personId calledAt outcome'),
-    journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId personId occurredAt payload', 'eventType', eventTypes) : [],
+    journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId actorId personId occurredAt payload', 'eventType', eventTypes) : [],
     visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
     dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}`) : [],
     paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields}`) : [],
@@ -101,11 +101,11 @@ export const readFunnel = async (
   for (const event of distinctEvents.values()) {
     if (event.eventType !== 'crm.person.merged' || event.payload?.v !== 1 || !event.subjectId || !event.id) continue;
     if (!(Date.parse(event.occurredAt ?? '') <= now.getTime())) continue;
-    const { duplicateId, copiedBuyerStageEventId } = event.payload;
-    merges.set(duplicateId, event.subjectId);
-    if (!copiedBuyerStageEventId) continue;
-    const copy = distinctEvents.get(copiedBuyerStageEventId);
-    if (copy?.eventType === 'crm.lead.stage_changed' && copy.subjectId === event.subjectId) distinctEvents.delete(copy.id);
+    merges.set(event.payload.duplicateId, event.subjectId);
+  }
+  const keepers = new Set(merges.values());
+  for (const person of people) {
+    if (person.mergedIntoId) keepers.add(person.mergedIntoId);
   }
   for (const event of distinctEvents.values()) {
     const { subjectId: buyerId, occurredAt, id } = event;
@@ -113,9 +113,11 @@ export const readFunnel = async (
     if (event.eventType === 'crm.lead.stage_changed') {
       const { side, from, to } = event.payload;
       if (side !== 'buyer' || from === to) continue;
+      // Merges fill an empty keeper stage without a member. A retry can finish the merge long after that edit.
+      const possibleCopy = !from && !event.actorId && keepers.has(buyerId);
       observations.push({
         buyerId, entity: 'person', entityId: buyerId, evidenceId: id, occurredAt, kind: 'stage',
-        from, status: to ?? 'CLEARED', provenance: 'recorded',
+        from, status: to ?? 'CLEARED', provenance: possibleCopy ? 'unknown' : 'recorded',
       });
     } else {
       if (Date.parse(occurredAt ?? '') > now.getTime()) continue;
