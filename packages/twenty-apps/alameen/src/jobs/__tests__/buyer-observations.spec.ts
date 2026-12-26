@@ -73,7 +73,7 @@ it('uses the scheduled date only for a derived past visit and never upgrades a p
   const { history } = await report({
     people: [{ id: 'one' }],
     viewings: [
-      { buyerId: 'one', id: 'past', status: 'DONE', startsAt: first },
+      { buyerId: 'one', id: 'past', status: 'DONE', startsAt: first, updatedAt: second },
       { buyerId: 'one', id: 'early', status: 'DONE', startsAt: second },
       { buyerId: 'one', id: 'later', status: 'DONE', startsAt: future },
     ],
@@ -275,10 +275,25 @@ it.each(['other', null])('does not give a new owner a prior booking from %s', as
   expect(history?.buyers[0].observations).toMatchObject([{ kind: 'viewing', evidenceId: 'change', occurredAt: second }]);
 });
 
+it('bounds attendance by the last edit when the seat cannot read the event journal', async () => {
+  const view = { buyerId: 'one', status: 'DONE', startsAt: second };
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [
+      { ...view, id: 'early', updatedAt: first },
+      { ...view, id: 'unknown', updatedAt: null },
+      { ...view, id: 'held', updatedAt: second },
+    ],
+  }, [OPS_EVENT.object]);
+  expect(history?.buyers[0].observations.filter((row) => row.kind === 'attendance')).toMatchObject([
+    { entityId: 'held', occurredAt: second, provenance: 'derived' },
+  ]);
+});
+
 it('never promotes a premature DONE to attendance as time passes after a merge', async () => {
   const { history } = await report({
     people: [{ id: 'keeper' }, { id: 'old', mergedIntoId: 'keeper', deletedAt: first }],
-    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: second }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: second, updatedAt: second }],
     opsEvents: [{
       id: 'early', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: first,
       payload: { v: 1, viewingId: 'stop', buyerId: 'keeper', previousBuyerId: 'old', status: 'DONE', startsAt: second, statusChanged: false },
@@ -290,7 +305,7 @@ it('never promotes a premature DONE to attendance as time passes after a merge',
 it('keeps derived attendance when a merge chain repoints a completed visit that predates the journal', async () => {
   const { history } = await report({
     people: [{ id: 'keeper' }, { id: 'middle', mergedIntoId: 'keeper', deletedAt: second }],
-    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first, updatedAt: second }],
     opsEvents: [
       { id: 'repoint', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: second,
         payload: { v: 1, viewingId: 'stop', buyerId: 'keeper', previousBuyerId: 'old', status: 'DONE', startsAt: first, statusChanged: false } },
@@ -306,7 +321,7 @@ it.each([{}, { previousBuyerId: 'unrelated' }, { previousBuyerId: null }])(
   'keeps attendance unknown when a keeper receives a visit with no matching merge evidence %j', async (change) => {
     const { history } = await report({
       people: [{ id: 'keeper' }],
-      viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+      viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first, updatedAt: second }],
       opsEvents: [
         { id: 'reassign', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: second,
           payload: { v: 1, viewingId: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first, statusChanged: false, ...change } },
@@ -320,7 +335,7 @@ it.each([{}, { previousBuyerId: 'unrelated' }, { previousBuyerId: null }])(
 it('retains recorded attendance when the journal person link still points to the merged buyer', async () => {
   const { history } = await report({
     people: [{ id: 'keeper' }],
-    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first, updatedAt: second }],
     opsEvents: [
       { id: 'held', eventType: 'crm.viewing.created', subjectId: 'old', personId: 'old', occurredAt: first,
         payload: { v: 1, viewingId: 'stop', buyerId: 'old', status: 'DONE', startsAt: first } },
@@ -336,7 +351,7 @@ it('does not give a keeper attendance for an unrelated buyer reassignment at the
   const payload = { v: 1, viewingId: 'stop', status: 'DONE', startsAt: first };
   const { history } = await report({
     people: [{ id: 'keeper' }, { id: 'unrelated' }],
-    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first }],
+    viewings: [{ id: 'stop', buyerId: 'keeper', status: 'DONE', startsAt: first, updatedAt: second }],
     opsEvents: [
       { id: 'held', eventType: 'crm.viewing.created', subjectId: 'unrelated', occurredAt: first, payload },
       { id: 'reassign', eventType: 'crm.viewing.status', subjectId: 'keeper', occurredAt: second,

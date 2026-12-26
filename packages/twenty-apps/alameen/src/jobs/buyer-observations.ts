@@ -11,7 +11,7 @@ import { type ViewerAccess } from 'src/roles/viewer';
 
 type Person = HistoryPerson & { sellerStage: string | null };
 type Call = { id: string; personId: string | null; calledAt: string | null; outcome: string | null };
-type Viewing = { id: string; buyerId: string | null; status: string; startsAt: string | null };
+type Viewing = { id: string; updatedAt: string | null; buyerId: string | null; status: string; startsAt: string | null };
 type Deal = { id: string; buyerId: string | null; stage: Stage; agreedAt: string | null; buyerExpected?: Money; sellerExpected?: Money };
 type Payment = {
   id: string;
@@ -65,6 +65,7 @@ const viewingObservation = (viewing: Viewing, buyerId: string, through: number |
   };
 };
 
+const viewingUpdatedAt = 'e24b072a-d2f6-541e-b88e-7da046521e46';
 const personDeletedAt = '20202020-e01d-4144-9d44-789abcdefabc';
 const amountFields = '{ amountMicros currencyCode }';
 
@@ -76,7 +77,7 @@ export const readFunnel = async (
   if (!readable(STANDARD.person.object, STANDARD.person.fields.name, PERSON.buyerStage, PERSON.sellerStage, PERSON_B64.mergedInto, personDeletedAt)
     || !readable(CALL.object, CALL.field.person, CALL.field.calledAt, CALL.field.outcome)) return { rates: null, history: null };
 
-  const visits = readable(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status);
+  const visits = readable(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status, viewingUpdatedAt);
   const journal = readable(OPS_EVENT.object, OPS_EVENT.field.eventType, OPS_EVENT.field.subjectId, OPS_EVENT.field.person, OPS_EVENT.field.occurredAt, OPS_EVENT.field.payload);
   const dealAccess = readable(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.agreedAt);
   const terms = dealAccess && readable(DEAL.object, DEAL.field.buyerExpected, DEAL.field.sellerExpected);
@@ -88,7 +89,7 @@ export const readFunnel = async (
     api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
     api.readAll<Call>('calls', 'id personId calledAt outcome'),
     journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId personId occurredAt payload', 'eventType', eventTypes) : [],
-    visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt') : [],
+    visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
     dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}`) : [],
     paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields}`) : [],
   ]);
@@ -131,7 +132,8 @@ export const readFunnel = async (
     rows.sort((a, b) => eventTime(a) - eventTime(b) || a.id.localeCompare(b.id));
     let latest: ViewingEvent['payload'] | undefined;
     let booked = false;
-    let through: number | null = now.getTime();
+    const lastEdit = Date.parse(viewing.updatedAt ?? '');
+    let through: number | null = Number.isFinite(lastEdit) ? Math.min(lastEdit, now.getTime()) : null;
     for (const event of rows) {
       const payload = event.payload;
       if (payload.buyerId === null || keeper(event.personId ?? event.subjectId) !== currentBuyer) {
