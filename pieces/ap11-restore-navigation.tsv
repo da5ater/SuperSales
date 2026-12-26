@@ -5,3 +5,4 @@
 2026-12-26T20:04:06Z	ap11-restore-navigation	decision	point		cloud	codex		Which tabs follow empty hashes?|Only read-mode record links with existing defaults|0
 2026-12-26T20:04:06Z	ap11-restore-navigation	design	end	nav	cloud	codex		accepted
 2026-12-26T20:15:18Z	ap11-restore-navigation	build	start	nav	cloud	codex		
+2026-12-26T20:16:59Z	ap11-restore-navigation	build	end	nav	cloud	codex		pass head=248f15eafc8248d49c3484a6d67153925768fb4b
