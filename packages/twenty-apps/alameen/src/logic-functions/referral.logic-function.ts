@@ -29,6 +29,7 @@ type Person = {
 type Deal = {
   id: string;
   name: string | null;
+  updatedAt: string;
   buyerId: string | null;
   stage: Stage;
   dealType: DealType;
@@ -40,7 +41,7 @@ type Deal = {
   referralAgreementRevision: string | null;
 };
 
-const DEAL_FIELDS = `id name buyerId stage dealType referrerId referralReward { amountMicros currencyCode }
+const DEAL_FIELDS = `id name updatedAt buyerId stage dealType referrerId referralReward { amountMicros currencyCode }
   referralRewardTerms referralRewardStatus referralRewardPaidAt referralAgreementRevision`;
 const PERSON_NAME_FIELDS = 'id name { firstName lastName }';
 const PERSON_FIELDS = `${PERSON_NAME_FIELDS} referredById`;
@@ -50,7 +51,7 @@ const R = DEAL_B67;
 const P = STANDARD.person;
 
 const maySee = (viewer: ViewerAccess) => mayRead(viewer, [DEAL.object, P.object], [
-  ...[D.name, D.buyer, D.stage, D.dealType, D.deletedAt, ...Object.values(R)].map((field) => ({ object: DEAL.object, field })),
+  ...[D.name, D.updatedAt, D.buyer, D.stage, D.dealType, D.deletedAt, ...Object.values(R)].map((field) => ({ object: DEAL.object, field })),
   ...[P.fields.name, PERSON_B64.mergedInto, PERSON_B67.referredBy].map((field) => ({ object: P.object, field })),
 ]);
 const mayChange = (viewer: ViewerAccess, action: Change['action']) => {
@@ -180,8 +181,12 @@ const write = async (api: Api, deal: Deal, data: Record<string, unknown>) => {
     stage: exact(deal.stage),
     dealType: exact(deal.dealType),
     referrerId: exact(deal.referrerId),
-    referralAgreementRevision: exact(deal.referralAgreementRevision),
-    referralRewardTerms: exact(deal.referralRewardTerms),
+    ...(deal.referralAgreementRevision && deal.referralRewardTerms
+      ? { referralAgreementRevision: exact(deal.referralAgreementRevision), referralRewardTerms: exact(deal.referralRewardTerms) }
+      : { and: [
+          { updatedAt: { gte: deal.updatedAt } },
+          { updatedAt: { lt: new Date(Date.parse(deal.updatedAt) + 1).toISOString() } },
+        ] }),
     referralRewardStatus: exact(deal.referralRewardStatus),
     referralRewardPaidAt: { is: 'NULL' },
     referralReward: {

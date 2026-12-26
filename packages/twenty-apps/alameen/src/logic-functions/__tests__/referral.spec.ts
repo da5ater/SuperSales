@@ -30,6 +30,10 @@ vi.mock('src/roles/viewer', async (importOriginal) => ({
 }));
 
 const matches = (record: unknown, filter: Filter): boolean => {
+  if (Array.isArray(filter.and)) return filter.and.every((part: Filter) => matches(record, part)) &&
+    matches(record, Object.fromEntries(Object.entries(filter).filter(([field]) => field !== 'and')));
+  if ('gte' in filter) return String(record) >= String(filter.gte);
+  if ('lt' in filter) return String(record) < String(filter.lt);
   if ('eq' in filter) return record === filter.eq;
   if ('is' in filter) return record == null && filter.is === 'NULL';
   return Object.entries(filter).every(([field, condition]) => matches((record as Row | null)?.[field], condition as Filter));
@@ -78,7 +82,7 @@ const readCard = async () => (await post()).deals![0];
 describe('referral agreements and settlements', () => {
   beforeEach(() => {
     state.deals = [{
-      id: dealId, name: 'Sample land sale', buyerId, dealType: 'SALE', stage: 'CLOSED', referrerId: null,
+      id: dealId, name: 'Sample land sale', updatedAt: '2026-12-19T12:00:00.000Z', buyerId, dealType: 'SALE', stage: 'CLOSED', referrerId: null,
       referralReward: egpMoney(null), referralRewardStatus: null, referralRewardTerms: null,
       referralAgreementRevision: null, referralRewardPaidAt: null, deletedAt: null,
       buyerCollected: egpMoney(10_000), sellerCollected: egpMoney(20_000), partnerOwedAmount: egpMoney(7_000),
@@ -108,6 +112,12 @@ describe('referral agreements and settlements', () => {
     expect(state.deals[0]).toMatchObject({
       referrerId: recipientId, buyerCollected: egpMoney(10_000), sellerCollected: egpMoney(20_000), partnerOwedAmount: egpMoney(7_000),
     });
+  });
+
+  it('rejects a changed sale during initial approval without filtering on empty text', async () => {
+    state.beforeWrite = async () => { state.deals[0].updatedAt = '2026-12-19T12:00:01.000Z'; };
+    expect(await post(approve((await readCard()).version))).toMatchObject({ error: 'conflict' });
+    expect(state.writes).toBe(0);
   });
 
   it('replays an identical approval without replacing its revision', async () => {
