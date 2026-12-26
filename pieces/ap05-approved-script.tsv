@@ -27,3 +27,4 @@
 2026-12-26T22:22:22Z	ap05-approved-script	fix	start	render-check	laptop	codex		Wait for explicit rendered approval states
 2026-12-26T22:22:27Z	ap05-approved-script	fix	end	render-check	laptop	codex		Preserved disabled assertion and added rendered-state checks
 2026-12-26T22:22:29Z	ap05-approved-script	verify	start	installed-risk2	laptop	codex		Recheck approval after rendering, then call, deal and pause
+2026-12-26T22:26:23Z	ap05-approved-script	verify	end	installed-risk2	laptop	codex		failed: Arabic version control unavailable after layout change. History and access checks passed, cleanup complete
