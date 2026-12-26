@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { commissionFields, commissionMoney, commissionTotals, datedReceipt, grossReceipt, receiptChanges } from 'src/jobs/commission';
 import {
-  agreedSplits,
   type DealInput,
   type DealMoney,
   dealMoney,
@@ -10,11 +9,11 @@ import {
   planDealMoney,
   type ShareRow,
   shareNames,
-  splitKey,
   type StoredMoney,
 } from 'src/jobs/deal-money';
 import { FOREIGN } from 'src/jobs/match';
 import { cairoMonth, monthByMonth } from 'src/jobs/monthly-target';
+import { overridePartner, partnerTerms } from 'src/jobs/partner-terms';
 
 const deal = (over: Partial<DealInput> = {}): DealInput => ({
   id: 'd',
@@ -22,10 +21,8 @@ const deal = (over: Partial<DealInput> = {}): DealInput => ({
   dealType: 'SALE',
   soldPrice: 2_000_000,
   terms: { buyer: { percent: 1, agreed: null }, seller: { percent: 1, agreed: null } },
-  partnerSharePercent: null,
-  hasPartnerOffice: false,
+  partner: null,
   realtorSharePercent: null,
-  agreedPartnerPercent: null,
   realtorDefaultPercent: null,
   agreedAt: '2026-12-01T00:00:00.000Z',
   listedAt: null,
@@ -197,9 +194,9 @@ describe('dealMoney, the rest of the deal', () => {
   });
 
   it('gives the partner its share of both sides only with a partner office, and the realtor a share of the rest', () => {
-    const shares = { partnerSharePercent: 50, realtorSharePercent: 10 };
+    const shares = { realtorSharePercent: 10 };
 
-    expect(dealMoney(deal({ ...shares, hasPartnerOffice: true }), [])).toMatchObject({ partnerShare: 20_000, realtorShare: 2_000 });
+    expect(dealMoney(deal({ ...shares, partner: { percent: 50, fill: {} } }), [])).toMatchObject({ partnerShare: 20_000, realtorShare: 2_000 });
     expect(dealMoney(deal(shares), [])).toMatchObject({ partnerShare: null, realtorShare: 4_000 });
   });
 });
@@ -293,41 +290,54 @@ describe('splits (#73, #71)', () => {
     ...over,
   });
 
-  it("fills an empty partner percent from the split agreed when the listing was shared, and pays the partner's share from it", () => {
-    const money = dealMoney(deal({ hasPartnerOffice: true, agreedPartnerPercent: 40 }), []);
+  const sale = {
+    listingId: 'l',
+    partnerOfficeId: 'o',
+    agreedAt: deal().agreedAt,
+    updatedAt: '2026-12-02T00:00:00.000Z',
+    partnerSharePercent: null,
+    partnerTermsHistory: null,
+  };
 
-    expect(money.fill).toEqual({ partnerSharePercent: 40 });
+  it("fills an empty partner percent from the split agreed when the listing was shared, and pays the partner's share from it", () => {
+    const money = dealMoney(deal({ partner: partnerTerms(sale, [share()]) }), []);
+
+    expect(money.fill).toMatchObject({ partnerSharePercent: 40, partnerTermsHistory: expect.any(String) });
     expect(money.partnerShare).toBe(16_000);
     expect(money.partnerOwed).toBe(16_000);
   });
 
   it("keeps the deal's own percents over the agreed split and the realtor's usual share", () => {
     const money = dealMoney(
-      deal({ hasPartnerOffice: true, partnerSharePercent: 25, agreedPartnerPercent: 40, realtorSharePercent: 10, realtorDefaultPercent: 30 }),
+      deal({ partner: partnerTerms({ ...sale, partnerSharePercent: 25 }, [share()]), realtorSharePercent: 10, realtorDefaultPercent: 30 }),
       [],
     );
 
-    expect(money.fill).toEqual({});
+    expect(JSON.parse(money.fill.partnerTermsHistory!)).toMatchObject({ copied: null, original: 25 });
+    expect(money.fill.partnerSharePercent).toBeUndefined();
+    expect(money.fill.realtorSharePercent).toBeUndefined();
     expect(money.partnerShare).toBe(10_000);
     expect(money.realtorShare).toBe(3_000);
   });
 
   it("fills an empty realtor percent from the realtor's usual share, of what stays after the partner", () => {
-    const money = dealMoney(deal({ hasPartnerOffice: true, partnerSharePercent: 50, realtorDefaultPercent: 30 }), []);
+    const money = dealMoney(deal({ partner: { percent: 50, fill: {} }, realtorDefaultPercent: 30 }), []);
 
     expect(money.fill).toEqual({ realtorSharePercent: 30 });
     expect(money.realtorShare).toBe(6_000);
   });
 
   it('ignores an agreed split when the deal has no partner office', () => {
-    const money = dealMoney(deal({ agreedPartnerPercent: 40 }), []);
+    const terms = partnerTerms({ ...sale, partnerOfficeId: null }, [share()]);
+    expect(terms.eligible).toBeNull();
+    const money = dealMoney(deal(), []);
 
     expect(money.fill).toEqual({});
     expect(money.partnerShare).toBeNull();
   });
 
   it('counts partner payouts against the partner share, never as commission collected', () => {
-    const money = dealMoney(deal({ hasPartnerOffice: true, partnerSharePercent: 50 }), [
+    const money = dealMoney(deal({ partner: { percent: 50, fill: {} } }), [
       pay('PARTNER_PAYOUT', 5_000),
       pay('PARTNER_PAYOUT', 25_000),
       pay('PARTNER_PAYOUT', 0),
@@ -340,35 +350,84 @@ describe('splits (#73, #71)', () => {
   });
 
   it('leaves what we owe the partner unknown when a payout is in another currency', () => {
-    const money = dealMoney(deal({ hasPartnerOffice: true, partnerSharePercent: 50 }), [pay('PARTNER_PAYOUT', 5_000), pay('PARTNER_PAYOUT', FOREIGN)]);
+    const money = dealMoney(deal({ partner: { percent: 50, fill: {} } }), [pay('PARTNER_PAYOUT', 5_000), pay('PARTNER_PAYOUT', FOREIGN)]);
 
     expect(money.partnerPaid).toBe(5_000);
     expect(money.partnerOwed).toBeNull();
   });
 
   it('writes a fill once: the run after it, with the percent stored, writes nothing', () => {
-    const input = deal({ hasPartnerOffice: true, agreedPartnerPercent: 40, realtorDefaultPercent: 30 });
+    const input = deal({ partner: partnerTerms(sale, [share()]), realtorDefaultPercent: 30 });
     const first = planDealMoney([{ ...input, stored: EMPTY }], []);
-    expect(first.changes[0]!.value.fill).toEqual({ partnerSharePercent: 40, realtorSharePercent: 30 });
+    expect(first.changes[0]!.value.fill).toMatchObject({ partnerSharePercent: 40, realtorSharePercent: 30 });
 
-    const filled = { ...input, partnerSharePercent: 40, realtorSharePercent: 30 };
+    const filled = { ...input, partner: partnerTerms({ ...sale, ...first.changes[0]!.value.fill }, []), realtorSharePercent: 30 };
     const second = planDealMoney([{ ...filled, stored: stored(first.changes[0]!.value) }], []);
     expect(second.changes).toEqual([]);
   });
 
-  it('takes the newest split per listing and office', () => {
-    const splits = agreedSplits([
+  it('takes the newest split per listing and office as of the deal date', () => {
+    const shares = [
       share({ id: 'a', sharePercent: 50, sharedAt: '2026-10-01T00:00:00.000Z' }),
       share({ id: 'b', sharePercent: 30, sharedAt: '2026-11-15T00:00:00.000Z' }),
       share({ id: 'c', officeId: 'other', sharePercent: 20 }),
       share({ id: 'd', listingId: null }),
       share({ id: 'e', listingId: 'unset', sharePercent: 30, sharedAt: '2026-10-01T00:00:00.000Z' }),
       share({ id: 'f', listingId: 'unset', sharePercent: null, sharedAt: '2026-11-01T00:00:00.000Z' }),
-    ]);
+      share({ id: 'g', sharePercent: 70, sharedAt: '2026-12-04T00:00:00.000Z' }),
+    ];
 
-    expect(splits.get(splitKey('l', 'o'))).toBe(30);
-    expect(splits.get(splitKey('l', 'other'))).toBe(20);
-    expect(splits.size).toBe(2);
+    expect(partnerTerms(sale, shares)).toMatchObject({ percent: 30, eligible: { id: 'b' }, prospective: { id: 'g' } });
+    expect(partnerTerms({ ...sale, partnerOfficeId: 'other' }, shares).percent).toBe(20);
+    expect(partnerTerms({ ...sale, listingId: 'unset' }, shares)).toMatchObject({ percent: null, issue: 'missing', fill: {} });
+  });
+
+  it('settles only the saved share and keeps payouts separate from partial receipts and internal shares', () => {
+    const original = share({ sharePercent: 50, sharedAt: sale.agreedAt });
+    const copied = partnerTerms(sale, [original]);
+    const newer = share({ id: 'later', sharePercent: 60, sharedAt: sale.updatedAt });
+    const saved = { ...sale, ...copied.fill };
+    const terms = partnerTerms(saved, [newer]);
+    expect(terms.history?.copied).toEqual({ id: 's', sharedAt: sale.agreedAt, sharePercent: 50 });
+    expect(terms.prospective?.sharePercent).toBe(60);
+    const input = deal({ soldPrice: 1_750_000, partner: terms, realtorSharePercent: 10 });
+    const payments = [pay('BUYER_COMMISSION', 12_000), pay('PARTNER_PAYOUT', 10_000)];
+    const result = dealMoney(input, payments);
+    expect(commissionTotals(result)).toEqual({ expected: 35_000, collected: 12_000, outstanding: 23_000 });
+    expect(result).toMatchObject({ partnerShare: 17_500, partnerPaid: 10_000, partnerOwed: 7_500, realtorShare: 1_750 });
+
+    const change = { id: 'override', at: sale.updatedAt, percent: 40, reason: 'Corrected agreement' };
+    const amended = overridePartner(terms.history!, change)!;
+    expect(overridePartner(amended, { ...change, at: '2026-12-03' })).toEqual(amended);
+    expect(overridePartner(amended, { ...change, percent: 31 })).toBeNull();
+    expect(overridePartner(amended, { ...change, id: 'bad', reason: ' ' })).toBeNull();
+    const changed = { ...saved, partnerSharePercent: 40, partnerTermsHistory: JSON.stringify(amended) };
+    const partner = partnerTerms(changed, [newer]);
+    expect(partner).toMatchObject({ history: { copied: terms.history?.copied, overrides: [change] }, percent: 40, fill: {} });
+    expect(dealMoney({ ...input, partner }, payments)).toMatchObject({ partnerShare: 14_000, partnerOwed: 4_000, realtorShare: 2_100 });
+  });
+
+  it('retains direct deal edits and restores the saved percentage if cleared, even after the source changes', () => {
+    const saved = { ...sale, ...partnerTerms(sale, [share()]).fill, partnerSharePercent: 25 };
+    const edit = partnerTerms(saved, []);
+    expect(edit.history?.overrides).toEqual([{ id: 'field-' + sale.updatedAt, at: sale.updatedAt, percent: 25, reason: 'deal-field' }]);
+    const cleared = { ...saved, ...edit.fill, partnerSharePercent: null };
+    expect(partnerTerms(cleared, [share({ sharePercent: 70 })]).fill).toEqual({ partnerSharePercent: 25 });
+    expect(partnerTerms({ ...saved, partnerOfficeId: 'other' }, [share()])).toMatchObject({ issue: 'invalid', percent: null, fill: {} });
+  });
+
+  it('withholds both shares for tied, invalid or missing agreements, and distinguishes a real zero', () => {
+    const tied = [share(), share({ id: 'other', sharePercent: 20 })];
+    for (const rows of [tied, [...tied].reverse()]) {
+      const partner = partnerTerms(sale, rows);
+      expect(partner).toMatchObject({ issue: 'ambiguous', percent: null, fill: {} });
+      expect(dealMoney(deal({ partner, realtorSharePercent: 10 }), [])).toMatchObject({ partnerShare: null, partnerOwed: null, realtorShare: null });
+    }
+    expect(partnerTerms(sale, [share({ sharedAt: sale.updatedAt })]).issue).toBe('missing');
+    expect(partnerTerms(sale, [share({ sharePercent: 101 })]).issue).toBe('invalid');
+    expect(partnerTerms({ ...sale, partnerTermsHistory: '{' }, [share()])).toMatchObject({ issue: 'invalid', fill: {} });
+    const zero = partnerTerms(sale, [share({ sharePercent: 0 })]);
+    expect(dealMoney(deal({ partner: zero, realtorSharePercent: 10 }), [])).toMatchObject({ partnerShare: 0, partnerOwed: 0, realtorShare: 4_000 });
   });
 
   it('names a share once its office and listing are set, and keeps a typed name', () => {

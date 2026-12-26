@@ -1,5 +1,6 @@
 import { commissionMoney, commissionTotals } from 'src/jobs/commission';
 import { type Amount, FOREIGN } from 'src/jobs/match';
+import { type PartnerTerms } from 'src/jobs/partner-terms';
 
 // A Deal's money as pure functions. The deal-money job reads every live deal and live payment, calls
 // planDealMoney and writes only the deals whose stored values differ, so a second run writes nothing.
@@ -31,12 +32,8 @@ export type DealInput = {
   dealType: DealType;
   soldPrice: Amount;
   terms: Record<Side, Terms>;
-  partnerSharePercent: number | null;
-  hasPartnerOffice: boolean;
+  partner: Pick<PartnerTerms, 'percent' | 'fill'> | null;
   realtorSharePercent: number | null;
-  // Used only when the deal's own percent is empty (#73, #71): the newest split agreed when its listing was
-  // shared with its partner office, and its realtor's usual share. The job then fills the deal's percent.
-  agreedPartnerPercent: number | null;
   realtorDefaultPercent: number | null;
   agreedAt: string;
   listedAt: string | null;
@@ -57,9 +54,7 @@ export type DealMoney = {
   partnerPaid: number | null;
   partnerOwed: number | null;
   realtorShare: number | null;
-  // An empty percent filled from the listing's agreed split or the realtor's usual share; written once, so a
-  // person's later edit of the percent is never overwritten.
-  fill: { partnerSharePercent?: number; realtorSharePercent?: number };
+  fill: PartnerTerms['fill'] & { realtorSharePercent?: number };
 };
 // What a deal holds now. Money read with amount(), so a derived field someone set in another currency
 // reads FOREIGN and differs from anything the job computes: the next run puts it back in EGP.
@@ -84,25 +79,34 @@ const tenths = (value: number) => Math.round(value * 10) / 10;
 const iso = (value: string | null) => (value === null ? null : new Date(value).toISOString());
 const MONTH_MS = 30.44 * 86_400_000;
 
+export const partnerMoney = (
+  total: number | null,
+  hasPartnerOffice: boolean,
+  partnerPercent: number | null,
+  realtorPercent: number | null,
+  payments: readonly Pick<PaymentRow, 'purpose' | 'amount'>[],
+) => {
+  const partnerShare = total !== null && hasPartnerOffice && partnerPercent !== null ? pounds((total * partnerPercent) / 100) : null;
+  const remainder = total === null || (hasPartnerOffice && partnerShare === null) ? null : total - (partnerShare ?? 0);
+  const realtorShare = remainder !== null && realtorPercent !== null ? pounds((remainder * realtorPercent) / 100) : null;
+  let paid = 0;
+  let foreign = false;
+  for (const payment of payments) {
+    if (payment.purpose !== 'PARTNER_PAYOUT') continue;
+    if (payment.amount === FOREIGN) foreign = true;
+    if (typeof payment.amount === 'number' && payment.amount > 0) paid += payment.amount;
+  }
+  const partnerPaid = paid > 0 ? pounds(paid) : null;
+  const partnerOwed = partnerShare === null || foreign ? null : Math.max(partnerShare - (partnerPaid ?? 0), 0);
+  return { partnerShare, partnerPaid, partnerOwed, realtorShare };
+};
+
 export const dealMoney = (deal: DealInput, payments: readonly PaymentRow[]): DealMoney => {
   const commission = commissionMoney(deal, payments);
-  const fill: DealMoney['fill'] = {};
-  if (deal.partnerSharePercent === null && deal.hasPartnerOffice && deal.agreedPartnerPercent !== null) fill.partnerSharePercent = deal.agreedPartnerPercent;
+  const fill: DealMoney['fill'] = { ...deal.partner?.fill };
   if (deal.realtorSharePercent === null && deal.realtorDefaultPercent !== null) fill.realtorSharePercent = deal.realtorDefaultPercent;
-  const partnerPercent = deal.partnerSharePercent ?? fill.partnerSharePercent ?? null;
-  const realtorPercent = deal.realtorSharePercent ?? fill.realtorSharePercent ?? null;
-
+  const realtorPercent = deal.realtorSharePercent ?? deal.realtorDefaultPercent;
   const { expected: total } = commissionTotals(commission);
-  // A partner share without a partner office is ignored. The realtor's share is of what stays with us
-  // after the partner's (a decision for Mohamed, README "Deals and viewings").
-  const partnerShare = total !== null && deal.hasPartnerOffice && partnerPercent ? pounds((total * partnerPercent) / 100) : null;
-  const realtorShare = total !== null && realtorPercent ? pounds(((total - (partnerShare ?? 0)) * realtorPercent) / 100) : null;
-  const payouts = payments.filter((p) => p.purpose === 'PARTNER_PAYOUT' && typeof p.amount === 'number' && p.amount > 0);
-  const partnerPaid = payouts.length ? pounds(payouts.reduce((sum, p) => sum + (p.amount as number), 0)) : null;
-  // A payout in another currency can't be set against an EGP share: what we still owe is unknown, not the whole.
-  const foreignPayout = payments.some((p) => p.purpose === 'PARTNER_PAYOUT' && p.amount === FOREIGN);
-  const partnerOwed = partnerShare === null || foreignPayout ? null : Math.max(partnerShare - (partnerPaid ?? 0), 0);
-
   const months = deal.listedAt === null ? null : (Date.parse(deal.agreedAt) - Date.parse(deal.listedAt)) / MONTH_MS;
 
   return {
@@ -112,10 +116,7 @@ export const dealMoney = (deal: DealInput, payments: readonly PaymentRow[]): Dea
         ? pounds(deal.soldPrice / deal.sizeM2)
         : null,
     monthsToSell: months === null || months < 0 ? null : tenths(months),
-    partnerShare,
-    partnerPaid,
-    partnerOwed,
-    realtorShare,
+    ...partnerMoney(total, deal.partner !== null, deal.partner?.percent ?? null, realtorPercent, payments),
     fill,
   };
 };
@@ -177,20 +178,6 @@ export type ShareRow = {
   listingName: string | null;
   officeName: string | null;
 };
-
-// The split agreed per listing and office: the newest row by sharedAt wins, so a split agreed again replaces
-// the old one for deals whose percent is still empty. A newest row with no percent yet means nothing is agreed.
-export const agreedSplits = (shares: readonly ShareRow[]): Map<string, number> => {
-  const newest = new Map<string, ShareRow>();
-  for (const share of shares) {
-    if (share.listingId === null || share.officeId === null) continue;
-    const key = splitKey(share.listingId, share.officeId);
-    const seen = newest.get(key);
-    if (!seen || Date.parse(share.sharedAt) > Date.parse(seen.sharedAt)) newest.set(key, share);
-  }
-  return new Map([...newest].flatMap(([key, share]) => (share.sharePercent === null ? [] : [[key, share.sharePercent] as const])));
-};
-export const splitKey = (listingId: string, officeId: string) => `${listingId}:${officeId}`;
 
 // A share made with New is saved empty and linked afterwards (a trap in the project notes), so it is named on a
 // later run, once both its office and listing have names. A name someone typed is kept.
