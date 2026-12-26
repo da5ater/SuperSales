@@ -8,3 +8,4 @@
 2026-12-26T20:16:59Z	ap11-restore-navigation	build	end	nav	cloud	codex		pass head=248f15eafc8248d49c3484a6d67153925768fb4b
 2026-12-26T20:17:02Z	ap11-restore-navigation	review	start	r1	cloud	codex		
 2026-12-26T20:17:04Z	ap11-restore-navigation	verify	start	v1	cloud	codex		
+2026-12-26T20:17:36Z	ap11-restore-navigation	review	end	r1	cloud	codex		pass head=248f15eafc8248d49c3484a6d67153925768fb4b
