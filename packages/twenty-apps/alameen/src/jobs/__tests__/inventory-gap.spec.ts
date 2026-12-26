@@ -20,6 +20,26 @@ const compare = (wishes: RequestRow[], listings: StockRow[], gap: number | null 
   inventoryGap({ areas, wishes, listings, sales }, now, gap);
 
 describe('qualified unmet demand', () => {
+  it('keeps rejection evidence local to the area and deal while a match covers the whole buyer', () => {
+    const request = wish('one');
+    request.wishAreas.edges.push({ node: { areaId: 'b' } });
+    const south = { ...listing('south', 75), property: { ...property, areaId: 'b' } };
+    const sources = {
+      areas: [...areas, { id: 'b', name: 'South' }], sales: [],
+      wishes: [request, { ...request, id: 'rent', dealType: 'RENT' as const }],
+      listings: [listing('north', 110), { ...south, status: 'UNCONFIRMED' },
+        { ...listing('lease', 100), dealType: 'RENT' as const, askingPrice: null }],
+    };
+    const buyer = inventoryGap(sources, now, 1).buyers[0];
+    expect(buyer.rejections).toEqual([
+      { areaId: 'a', dealType: 'SALE', listingId: 'north', reason: 'budget' },
+      { areaId: 'a', dealType: 'RENT', listingId: 'lease', reason: 'missing' },
+      { areaId: 'b', dealType: 'SALE', listingId: 'south', reason: 'stale' },
+    ]);
+    sources.listings[1] = south;
+    expect(inventoryGap(sources, now, 1).buyers).toMatchObject([{ reason: 'matched', matchIds: ['south'], rejections: [] }]);
+  });
+
   it('counts distinct buyers, keeps the latest ask per home and recomputes one sourcing action', () => {
     const requests = [wish('first'), wish('copy', 'first'), wish('second', 'second', 95)];
     const stock = [{ ...listing('old', 85), lastConfirmedAt: '2026-12-09T12:00:00Z' }, listing('new', 101, 'old')];

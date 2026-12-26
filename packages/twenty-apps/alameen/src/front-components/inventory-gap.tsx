@@ -26,7 +26,7 @@ const useDisplay = (gap: InventoryGap) => {
     min ? t('من ', 'From ') + money(min) : '',
     t('لحد ', 'Up to ') + money(max),
   ].filter(Boolean).join(' ');
-  const date = (at: string | null) => at
+  const date = (at: string | null) => at && Number.isFinite(Date.parse(at))
     ? new Date(at).toLocaleString(locale, { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' })
     : t('التاريخ مش مسجل', 'Date unknown');
   return { t, area, kind, deal, money, range, date };
@@ -56,6 +56,7 @@ export const InventoryPanel = ({ gap, held }: { gap: InventoryGap; held: number 
     (!areaId || item.areaId === areaId) && (!dealType || item.dealType === dealType);
   const buyers = gap.buyers.map((buyer) => ({
     ...buyer,
+    example: buyer.rejections.find(inScope),
     wishes: buyer.wishes.filter((wish) =>
       (!areaId || wish.areaIds.includes(areaId)) && (!dealType || wish.dealType === dealType)),
   })).filter((buyer) => buyer.wishes.length);
@@ -83,7 +84,11 @@ export const InventoryPanel = ({ gap, held }: { gap: InventoryGap; held: number 
       {buyers.map((buyer) => (
         <div style={line} key={buyer.id} data-testid={`inventory-gap-buyer-${buyer.id}`}>
           <a {...link} href={`/object/person/${buyer.id}`}><bdi>{buyer.name || t('المشتري', 'Buyer')}</bdi></a>
-          {' · '}<strong>{reasons[buyer.reason]}</strong>
+          {' · '}<strong>{reasons[buyer.matchIds.length ? 'matched' : buyer.example?.reason ?? 'none']}</strong>
+          {buyer.example && <a {...link} href={`/object/listing/${buyer.example.listingId}`}>
+            {' · '}{t('مثال', 'Example')} · <bdi>{area(buyer.example.areaId)}</bdi> · {deal(buyer.example.dealType)}
+            {' · '}<bdi>{listingNames.get(buyer.example.listingId)}</bdi>
+          </a>}
           {buyer.wishes.map((wish) => (
             <div key={wish.id}>
               <a {...link} href={`/object/wish/${wish.id}`}>{deal(wish.dealType)} · {wish.propertyTypes.map(kind).join(' / ') || kind(null)}</a>
@@ -169,6 +174,10 @@ export const InventoryPanel = ({ gap, held }: { gap: InventoryGap; held: number 
             ))}
           </div>
           {action.paymentMode === 'INSTALLMENTS' && <div>{t('راجع المقدّم وعدد السنين لكل طلب.', 'Check the deposit and term for each request.')}</div>}
+        </div>
+      ) : action ? (
+        <div>{t('اقتراح البحث للمكتب برّه الفلاتر دي. اعرض كل المناطق وأنواع الصفقات.', 'The office sourcing action is outside these filters. Show all areas and deal types.')}
+          {' · '}<bdi>{area(action.areaId)}</bdi> · {deal(action.dealType)}
         </div>
       ) : <div>{t('مفيش اقتراح بحث للهدف هنا', 'No sourcing recommendation for the target here')}</div>}
       {stockFirst ? stock : demand}

@@ -21,9 +21,12 @@ type Need = {
   id: string; areaIds: string[]; propertyTypes: string[]; dealType: DealType;
   budget: number; min: number | null; moveInBy: string | null;
 };
+const priority = ['budget', 'below', 'terms', 'missing', 'stale'] as const;
+type Rejection = { areaId: string; dealType: DealType; listingId: string; reason: typeof priority[number] };
 type Buyer = {
   id: string; name: string; wishes: Need[]; matchIds: string[];
-  reason: 'matched' | 'budget' | 'below' | 'terms' | 'missing' | 'stale' | 'none';
+  reason: 'matched' | Rejection['reason'] | 'none';
+  rejections: Rejection[];
 };
 type Recommendation = {
   areaId: string; propertyType: string | null; dealType: DealType;
@@ -136,24 +139,32 @@ export const inventoryGap = ({ wishes, listings, sales, areas }: Sources, now: D
   for (const [id, own] of requests) {
     const rows = [...own.values()];
     const matches = new Set<string>();
-    const reasons = new Set<Buyer['reason']>();
+    const examples = new Map<string, Rejection>();
     for (const { wish, need } of rows) {
       for (const { offer, stale } of offers) {
         if (offer.dealType !== wish.dealType || !wish.areaIds.includes(offer.areaId!)
           || (wish.propertyTypes.length && !wish.propertyTypes.includes(offer.propertyType!))) continue;
-        if (stale) reasons.add('stale');
-        else if (typeof offer.total !== 'number' || !Number.isFinite(offer.total)) reasons.add('missing');
-        else if (compareOffer(wish, offer).fit === 'EXACT') matches.add(offer.id);
-        else if (offer.total > need.budget) reasons.add('budget');
-        else if (offer.total < (need.min ?? 0)) reasons.add('below');
-        else reasons.add('terms');
+        let reason: Rejection['reason'];
+        if (stale) reason = 'stale';
+        else if (typeof offer.total !== 'number' || !Number.isFinite(offer.total)) reason = 'missing';
+        else if (compareOffer(wish, offer).fit === 'EXACT') {
+          matches.add(offer.id);
+          continue;
+        } else if (offer.total > need.budget) reason = 'budget';
+        else if (offer.total < (need.min ?? 0)) reason = 'below';
+        else reason = 'terms';
+        const key = offer.dealType + offer.areaId;
+        const prior = examples.get(key);
+        if (!prior || priority.indexOf(reason) < priority.indexOf(prior.reason)) {
+          examples.set(key, { areaId: offer.areaId!, dealType: offer.dealType, listingId: offer.id, reason });
+        }
       }
     }
     if (!matches.size) unmet.push(...rows);
-    const priority = ['budget', 'below', 'terms', 'missing', 'stale'] as const;
+    const rejections = matches.size ? [] : [...examples.values()].sort((a, b) => priority.indexOf(a.reason) - priority.indexOf(b.reason));
     buyers.push({
       id, name: rows[0].wish.buyerName, wishes: rows.map(({ need }) => need), matchIds: [...matches],
-      reason: matches.size ? 'matched' : priority.find((reason) => reasons.has(reason)) ?? 'none',
+      rejections, reason: matches.size ? 'matched' : rejections[0]?.reason ?? 'none',
     });
   }
   const contracts = new Map<string, SaleRow>();
