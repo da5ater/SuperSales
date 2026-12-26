@@ -75,11 +75,16 @@ export const compareViewingOffers = async ({
     await gql(`mutation { createDealPayment(data: { name: "Trial ${key}", dealId: "${deal}", purpose: ${purpose},
       amount: { amountMicros: ${egp * 1e6}, currencyCode: "EGP" }, paidAt: "${new Date().toISOString()}" }) { id } }`);
   }
-  const money = async () => Promise.all([OURS, TEST].map((workspace) => graphql(workspace, `{
-    dealPayments(filter: { purpose: { in: [BUYER_COMMISSION, SELLER_COMMISSION] } }) { totalCount sumAmountAmountMicros }
-    receipts: dealPayments(filter: { dealId: { eq: "${deal}" } }) { edges { node { id purpose amount { amountMicros currencyCode } } } }
-    viewings(filter: { id: { in: ["${attended}", "${missed}"] } }) { edges { node { id status feePercent feeAgreedAt feeCallId viewingFee { amountMicros currencyCode } } } }
-  }`)));
+  const money = async () => Promise.all([OURS, TEST].map(async (workspace) => {
+    const { dealPayments } = await graphql(workspace, `{
+      dealPayments(filter: { purpose: { in: [BUYER_COMMISSION, SELLER_COMMISSION] } }) { totalCount sumAmountAmountMicros }
+    }`);
+    const { dealPayments: receipts, viewings } = await graphql(workspace, `{
+      dealPayments(filter: { dealId: { eq: "${deal}" } }) { edges { node { id purpose amount { amountMicros currencyCode } } } }
+      viewings(filter: { id: { in: ["${attended}", "${missed}"] } }) { edges { node { id status feePercent feeAgreedAt feeCallId viewingFee { amountMicros currencyCode } } } }
+    }`);
+    return { dealPayments, receipts, viewings };
+  }));
   const before = await money();
   assert.equal(before[0].receipts.edges.length, 2);
   assert.equal(before[0].viewings.edges.length, 2);
