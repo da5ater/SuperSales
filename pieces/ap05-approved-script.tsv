@@ -10,3 +10,4 @@
 2026-12-26T21:33:26Z	ap05-approved-script	fix	start	first-fix	laptop	codex		Guard unsaved edits and repair interrupted links
 2026-12-26T21:35:15Z	ap05-approved-script	fix	end	first-fix	laptop	codex		Preview and retry fixes committed, regression checks pending
 2026-12-26T21:35:44Z	ap05-approved-script	review	start	corrected-review	laptop	codex		Review #364 linked records and manual edits on 4e38a21
+2026-12-26T21:37:08Z	ap05-approved-script	review	end	corrected-review	laptop	codex		Changes requested at 4e38a21: stale suggestions and ambiguous response handling
