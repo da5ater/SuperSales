@@ -8,3 +8,4 @@
 2026-12-26T23:44:11Z	ap05-inventory-gap	build	end	gap1	laptop	codex		Draft 367
 2026-12-26T23:44:13Z	ap05-inventory-gap	review	start	gap1	laptop	codex		Draft 367 inventory evidence
 2026-12-26T23:44:15Z	ap05-inventory-gap	review	end	gap1	laptop	codex		Filtered reason mismatch
+2026-12-26T23:44:18Z	ap05-inventory-gap	fix	start	gap1	laptop	codex		Scope unmet evidence by area and deal
