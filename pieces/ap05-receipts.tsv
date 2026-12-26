@@ -1,0 +1,27 @@
+2026-12-26T19:41:31Z	ap05-receipts	intake	start		laptop	codex		
+2026-12-26T19:41:31Z	ap05-receipts	handoff	skip		laptop	codex		declined
+2026-12-26T19:41:49Z	ap05-receipts	intake	end		laptop	codex		
+2026-12-26T19:41:49Z	ap05-receipts	design	start		laptop	codex		
+2026-12-26T19:43:56Z	ap05-receipts	design	end		laptop	codex		
+2026-12-26T19:43:57Z	ap05-receipts	decision	point		laptop	codex		How to reconcile corrections|Keep one current amount and dated history on original receipt, restate by original paidAt|0
+2026-12-26T19:43:57Z	ap05-receipts	build	start		laptop	codex		
+2026-12-26T20:09:46Z	ap05-receipts	build	end		laptop	codex		
+2026-12-26T20:09:46Z	ap05-receipts	review	start	initial	laptop	codex		
+2026-12-26T20:09:46Z	ap05-receipts	review	end	initial	laptop	codex		pass head=f76c2c41b77eccb680685bcd15a422aff3f853d2
+2026-12-26T20:09:46Z	ap05-receipts	verify	start	initial	laptop	codex		
+2026-12-26T20:10:26Z	ap05-receipts	verify	end	initial	laptop	codex		failed typecheck head=f76c2c41b77eccb680685bcd15a422aff3f853d2
+2026-12-26T20:10:26Z	ap05-receipts	fix	start	types	laptop	codex		
+2026-12-26T20:17:05Z	ap05-receipts	fix	end	types	laptop	codex		pass
+2026-12-26T20:17:05Z	ap05-receipts	fix	start	registration	laptop	codex		
+2026-12-26T20:21:58Z	ap05-receipts	fix	end	registration	laptop	codex		pass
+2026-12-26T20:21:58Z	ap05-receipts	verify	start	installed	laptop	codex		
+2026-12-26T20:42:47Z	ap05-receipts	verify	end	installed	laptop	codex		failed caller-lookup-tests head=c68b5bfa2a446331dab3949796d652401787e059
+2026-12-26T20:42:47Z	ap05-receipts	fix	start	mock	laptop	codex		
+2026-12-26T20:42:55Z	ap05-receipts	fix	end	mock	laptop	codex		pass
+2026-12-26T20:42:56Z	ap05-receipts	verify	start	final	laptop	codex		
+2026-12-26T21:07:43Z	ap05-receipts	review	start	final	laptop	codex		Collate independent reviews
+2026-12-26T21:07:43Z	ap05-receipts	review	end	final	laptop	codex		pass head=0a6c0a92374cabe02649beadbdade0502ed7e797 reviewer=/root/finalreview
+2026-12-26T21:07:43Z	ap05-receipts	ci	skip		laptop	codex		GitHub skipped all four draft checks
+2026-12-26T21:07:44Z	ap05-receipts	catchup	start	private	laptop	codex		
+2026-12-26T21:07:44Z	ap05-receipts	catchup	end	private	laptop	codex		Owner evidence only, ledger deferred to lead
+2026-12-26T21:09:06Z	ap05-receipts	verify	end	final	laptop	codex		pass head=0a6c0a92374cabe02649beadbdade0502ed7e797 steps=43
