@@ -34,3 +34,4 @@
 2026-12-26T22:29:22Z	ap05-approved-script	verify	end	installed-risk3	laptop	codex		pass head=bb238c91b8619055e1a2755df9fd49fe292645fd
 2026-12-26T22:29:25Z	ap05-approved-script	verify	start	scoped-installed	laptop	codex		58 affected steps including role checks and cleanup. Shared identifiers select all 251.
 2026-12-26T22:52:30Z	ap05-approved-script	verify	end	scoped-installed	laptop	codex		pass head=bb238c91b8619055e1a2755df9fd49fe292645fd
+2026-12-26T22:57:40Z	ap05-approved-script	ready	point		laptop	codex		pr=364 head=bb238c91b8619055e1a2755df9fd49fe292645fd
