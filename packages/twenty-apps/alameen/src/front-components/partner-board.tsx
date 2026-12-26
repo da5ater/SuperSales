@@ -98,7 +98,7 @@ const Settlement = ({ deal, disabled, send }: Actions) => {
           {deal.canEdit && (
             <>
               <label style={stack}>
-                <span>{t('رد تجريبي من بابا بالصيغة دي', 'Simulate a reply from Dad in this format')} · <bdi>EGP 10000 2026-01-15</bdi></span>
+                <span>{t('رد تجريبي من بابا بالصيغة دي', 'Simulate a reply from Dad in this format')} · <bdi>EGP 10000 {new Date(deal.agreedAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })}</bdi></span>
                 <input style={field} data-testid="partner-reply" disabled={disabled} value={text} maxLength={200}
                   onInput={input(setText)} onChange={input(setText)} />
               </label>
@@ -107,7 +107,7 @@ const Settlement = ({ deal, disabled, send }: Actions) => {
                 {t('أضف الرد التجريبي', 'Add simulated reply')}
               </button>
               {deal.replies.length > 0 && !deal.conflict && !candidate && (
-                <span role="status">{t('مفيش رد واضح متاح لتسجيل دفعة جديدة.', 'No clear reply available for a new payout.')}</span>
+                <span role="status">{t('مفيش دفعة جديدة مؤكدة. راجع المبلغ وتاريخ الدفع من يوم الصفقة لحد النهارده.', 'No new payout to confirm. Check the amount and use a date from the deal date through today.')}</span>
               )}
               {candidate && !deal.conflict && (
                 <button type="button" style={primary} disabled={disabled || !!text.trim()} data-testid="partner-confirm"

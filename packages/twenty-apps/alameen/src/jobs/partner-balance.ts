@@ -48,17 +48,14 @@ export const settlementEvidence = (replies: Reply[], agreedAt: string, today: st
     const text = asciiDigits(reply.text.trim());
     const match = /^EGP ([1-9]\d{0,9}) (\d{4}-\d\d-\d\d)$/i.exec(text);
     if (!match) {
-      if (!/^(maybe|unsure|not sure|مش متأكد|يمكن|مش فاكر)[.؟?]?$/i.test(text)) disputed = true;
+      if (!/^EGP [1-9]\d* [\d/-]+$/i.test(text) && !/^(maybe|unsure|not sure|مش متأكد|يمكن|مش فاكر)[.؟?]?$/i.test(text)) disputed = true;
       continue;
     }
     const [, value, date] = match;
     const amount = Number(value);
     const paidAt = date + 'T12:00:00.000Z';
     if (!Number.isSafeInteger(amount * 1_000_000) || !Number.isFinite(Date.parse(paidAt)) ||
-      new Date(paidAt).toISOString() !== paidAt || date < cairoDay(agreedAt) || date > cairoDay(today)) {
-      disputed = true;
-      continue;
-    }
+      new Date(paidAt).toISOString() !== paidAt || date < cairoDay(agreedAt) || date > cairoDay(today)) continue;
     answers.set(amount + '/' + date, { replyId: reply.id, amount, paidAt });
   }
   const conflict = answers.size > 1 || (disputed && answers.size > 0);

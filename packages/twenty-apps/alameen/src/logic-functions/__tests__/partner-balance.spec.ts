@@ -165,6 +165,17 @@ describe('partner settlements', () => {
     },
   );
 
+  it('permits a corrected date but still blocks a denial of payment', async () => {
+    await post(draft);
+    await reply('EGP 10000 2026-01-09');
+    expect((await read()).candidate).toBeNull();
+    await reply(answer);
+    expect((await read()).candidate?.amount).toBe(10_000);
+    await reply('No payment was made');
+    expect(await read()).toMatchObject({ conflict: true, candidate: null });
+    expect(state.tables.dealPayments).toHaveLength(0);
+  });
+
   it('matches existing payouts by Cairo day across UTC midnight', async () => {
     state.tables.dealPayments.push({
       id: uid('previous'), dealId, purpose: 'PARTNER_PAYOUT', amount: egpMoney(5_000), paidAt: '2026-01-14T22:30:00Z',
