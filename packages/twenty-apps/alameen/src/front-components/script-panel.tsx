@@ -67,9 +67,10 @@ export const ScriptPanel = () => {
   };
 
   const dirty = details && JSON.stringify(details) !== JSON.stringify(draft?.fields);
+  const changedSource = !!draft && sourceFields.some((field) => selected[field] !== draft.selected[field]);
   const current = draft?.approved && !draft.paused && draft.approved.sourceRevision === draft.sourceRevision
     && JSON.stringify(draft.approved.fields) === JSON.stringify(details);
-  return <div data-testid="script-panel">
+  return <div data-testid="script-panel" style={{ overflowWrap: 'anywhere' }}>
     <button data-testid="script-open" aria-expanded={open} onClick={() => setOpen(!open)}>
       {t('نصوص المكالمات الخاصة', 'Private call scripts')}
     </button>
@@ -84,41 +85,54 @@ export const ScriptPanel = () => {
       {input('script-key', t('رمز المصدر المحلي', 'Local source code'), key, (value) => {
         if (value !== key) { load(); setKey(value); }
       })}
-      <div style={row}>
-        {sourceFields.map((field) => <button key={field} data-testid={'script-pick-' + field} aria-pressed={selected[field] !== undefined}
-          onClick={() => {
-            const next = { ...selected };
-            if (next[field] === undefined) next[field] = '';
-            else delete next[field];
-            setSelected(next);
-            setPreview(false);
-          }}>{selected[field] !== undefined ? '✓ ' : ''}{t(...labels[field])}</button>)}
-      </div>
-      <div style={row}>
-        {sourceFields.map((field) => selected[field] !== undefined && <div key={field} style={{ flex: '1 1 200px', minWidth: 0 }}>
-          {input('script-input-' + field, t(...labels[field]), selected[field], (value) => {
-            setSelected((values) => ({ ...values, [field]: value })); setPreview(false);
-          }, dayField(field))}
-        </div>)}
-      </div>
+      <fieldset disabled={dirty} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <div style={row}>
+          {sourceFields.map((field) => <button key={field} data-testid={'script-pick-' + field} aria-pressed={selected[field] !== undefined}
+            onClick={() => {
+              const next = { ...selected };
+              if (next[field] === undefined) next[field] = '';
+              else delete next[field];
+              setSelected(next);
+              setPreview(false);
+            }}>{selected[field] !== undefined ? '✓ ' : ''}{t(...labels[field])}</button>)}
+        </div>
+        <div style={row}>
+          {sourceFields.map((field) => selected[field] !== undefined && <div key={field} style={{ flex: '1 1 200px', minWidth: 0 }}>
+            {input('script-input-' + field, t(...labels[field]), selected[field], (value) => {
+              setSelected((values) => ({ ...values, [field]: value })); setPreview(false);
+            }, dayField(field))}
+          </div>)}
+        </div>
+      </fieldset>
       <button data-testid="script-preview" disabled={!validKey(key) || !validSelection(selected) || dirty} onClick={() => setPreview(true)}>
         {t('عاين الحقول المختارة', 'Preview selected fields')}
       </button>
       {preview && <div data-testid="script-preview-values">
         <strong><bdi>{key}</bdi></strong>
         {sourceFields.map((field) => selected[field] !== undefined && <div key={field}>{t(...labels[field])} · <bdi>{selected[field]}</bdi></div>)}
-        <button data-testid="script-confirm" onClick={() => submit({ action: 'import', key, selected, revision: draft?.revision ?? null })}>
+        <button data-testid="script-confirm" disabled={dirty} onClick={() => submit({ action: 'import', key, selected, revision: draft?.revision ?? null })}>
           {t('احفظ الحقول المختارة', 'Import selected fields')}
         </button>
       </div>}
-      {draft && details && <>
+      {changedSource && <p>{t('عاين واحفظ الحقول الجديدة قبل التعديل أو الاعتماد.', 'Preview and import the changed fields before editing or approving.')}</p>}
+      {draft && details && <fieldset disabled={changedSource} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <details>
+          <summary>{t('مراجعات المصدر', 'Source revisions')}</summary>
+          {draft.sources?.map((source) => <div key={source.sourceRevision}>
+            <bdi>{source.sourceRevision}</bdi>
+            {sourceFields.map((field) => source.selected[field] !== undefined && <div key={field}>{t(...labels[field])} · <bdi>{source.selected[field]}</bdi></div>)}
+          </div>)}
+        </details>
         <h4>{t('راجع النسخة قبل الاعتماد', 'Review before approval')}</h4>
         {draft.conflicts.length > 0 && <div role="alert" data-testid="script-conflict">
           {t('احتفظنا بتعديلاتك. راجع القيم الجديدة قبل الحفظ.', 'Kept your edits. Check the incoming values before saving.')}
           {draft.conflicts.map((field) => <div key={field}>{t(...labels[field])} · <bdi>{draft.selected[field]}</bdi></div>)}
         </div>}
         <div style={row}>{editFields.map((field) => <div key={field} style={{ flex: field === 'script' ? '1 1 100%' : '1 1 200px', minWidth: 0 }}>
-          {input('script-edit-' + field, t(...labels[field]), details[field], (value) => edit((values) => values && ({ ...values, [field]: value })), dayField(field))}
+          {input('script-edit-' + field, t(...labels[field]), details[field], (value) => {
+            setPreview(false);
+            edit((values) => values && ({ ...values, [field]: value }));
+          }, dayField(field))}
         </div>)}</div>
         {!validDetails(details) && <div>{t('كمّل كل الحقول. تاريخ النهاية والمراجعة لازم يكونوا من تاريخ البداية أو بعده.',
           'Complete all fields. End and review dates must be on or after the start date.')}</div>}
@@ -135,7 +149,7 @@ export const ScriptPanel = () => {
           {' · '}<bdi data-testid="script-version">{draft.approved.versionId}</bdi>
           <div><bdi>{draft.approved.fields.script}</bdi></div>
         </div>}
-      </>}
+      </fieldset>}
       {failed && error}
     </fieldset>}
   </div>;

@@ -28,11 +28,14 @@ describe('private script approval', () => {
     const first = preview(sparse);
     expect(preview(sparse, first)).toBe(first);
     const next = preview(extended, first);
+    expect(next.sources.map((row) => row.selected)).toEqual([sparse, extended]);
+    expect(preview(sparse, next).sources).toEqual(next.sources);
     expect(next.variableId).toBe(first.variableId);
     expect(next.sourceRevision).not.toBe(first.sourceRevision);
     expect(preview(Object.fromEntries(Object.entries(extended).reverse()), next)).toBe(next);
     expect(preview({ ...sparse, privateBody: 'not allowed' } as Source)).toBeNull();
     expect(preview({})).toBeNull();
+    expect(preview({ type: '---\ntype: script\n---\n## Private' })).toBeNull();
   });
 
   it('preserves manual criteria and requires confirmation of conflicts before approval', () => {

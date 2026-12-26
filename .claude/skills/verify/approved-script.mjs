@@ -141,8 +141,17 @@ const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
       assert.equal(updated.variableId, variable);
       assert.notEqual(updated.sourceRevision, initial.sourceRevision);
       assert.deepEqual(updated.selected, { type: 'script', ...extended });
+      await control('preview').click();
+      await control('confirm').waitFor();
+      await control('edit-owner').fill('Pending change');
+      await control('confirm').waitFor({ state: 'hidden' });
+      assert.equal(await control('preview').isDisabled(), true);
       for (const [field, value] of Object.entries(details)) await control('edit-' + field).fill(value);
       await control('save').click();
+      await control('approve').waitFor();
+      await control('input-area').fill('Unsaved change');
+      assert.equal(await control('approve').isDisabled(), true);
+      await control('input-area').fill(extended.area);
       await control('approve').click();
       await control('version').waitFor();
       const [approved] = await drafts();

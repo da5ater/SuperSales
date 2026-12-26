@@ -46,7 +46,9 @@ export const revise = (command: Exclude<Action, { action: 'list' }>, previous?: 
     const selected = command.selected;
     const sourceRevision = uid(JSON.stringify([command.key, sourceFields.map((key) => selected[key])]));
     if (previous?.sourceRevision === sourceRevision) return previous;
+    const sources = previous?.sources ?? [];
     return {
+      sources: sources.some((row) => row.sourceRevision === sourceRevision) ? sources : [...sources, { sourceRevision, selected }],
       key: command.key, variableId: uid('script.source.' + command.key), selected, sourceRevision, revision,
       ...mergeSelection(selected, previous), history: previous?.history ?? [], approved: previous?.approved ?? null, paused: previous?.paused ?? false,
     };

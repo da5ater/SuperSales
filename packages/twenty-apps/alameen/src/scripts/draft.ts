@@ -14,6 +14,7 @@ export type Draft = {
   approved: Approval | null;
   paused: boolean;
   history: Approval[];
+  sources: { sourceRevision: string; selected: Source }[];
 };
 export type Action =
   | { action: 'list' }
@@ -30,7 +31,7 @@ export const validDetails = (fields: Details) =>
   fields && Object.keys(fields).length === editFields.length && editFields.every((name) => validValue(fields[name]) && (!dayField(name) || validDay(fields[name])))
   && fields.startsOn <= fields.endsOn && fields.startsOn <= fields.check_after;
 export const validSelection = (values: Source) => values && Object.keys(values).length > 0 && Object.keys(values).every((key) =>
-  sourceFields.some((field) => field === key && validValue(values[field]) && (field !== 'check_after' || validDay(values[field]))));
+  sourceFields.some((field) => field === key && validValue(values[field]) && !/[\r\n]/.test(values[field]) && (field !== 'check_after' || validDay(values[field]))));
 
 export const mergeSelection = (selected: Source, previous?: Draft) => {
   const fields = previous ? { ...previous.fields } : {
