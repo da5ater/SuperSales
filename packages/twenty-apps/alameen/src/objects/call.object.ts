@@ -6,8 +6,8 @@ import {
   STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS,
 } from 'twenty-sdk/define';
 
-import { arabicDefaultFields, options } from 'src/fields';
-import { CALL, PERSON } from 'src/ids';
+import { arabicDefaultFields, nullable, options } from 'src/fields';
+import { CALL, PERSON, uid } from 'src/ids';
 
 const F = CALL.field;
 
@@ -115,6 +115,8 @@ export default defineObject({
         ['ANNOYED', 'متضايق', 'red'],
       ]),
     },
+    nullable(uid('call.scriptEvidence'), 'scriptEvidence', FieldType.TEXT, 'سجل النسخة المعتمدة', 'IconScript',
+      'النسخة والكلام اللي اتقال وقت المكالمة. مثال: عرض معاينة مجانية ومحاكاة واتساب'),
     // The versions are free text: a select would need an app release for every new script.
     {
       universalIdentifier: F.scriptVersion,
