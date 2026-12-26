@@ -93,7 +93,7 @@ export const partnerTerms = (deal: PartnerDeal, shares: readonly Share[]): Partn
 
   const fill: PartnerTerms['fill'] = {};
   let history: PartnerHistory | null;
-  if (raw !== null) {
+  if (raw !== null && raw !== '') {
     history = readHistory(raw, deal);
     if (!history) return invalid;
     const current = history.overrides[history.overrides.length - 1]?.percent ?? history.original;

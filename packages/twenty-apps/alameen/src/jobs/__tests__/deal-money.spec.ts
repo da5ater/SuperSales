@@ -366,6 +366,16 @@ describe('splits (#73, #71)', () => {
     expect(second.changes).toEqual([]);
   });
 
+  it('initializes blank text on both new and upgraded deals without inventing legacy provenance', () => {
+    const fresh = { ...sale, partnerTermsHistory: '' };
+    expect(partnerTerms(fresh, [share()])).toMatchObject({ percent: 40, history: { copied: { id: 's' } } });
+    const upgraded = { ...fresh, partnerSharePercent: 50 };
+    const terms = partnerTerms(upgraded, [share()]);
+    expect(terms).toMatchObject({ percent: 50, history: { copied: null }, prospective: { sharePercent: 40 } });
+    expect(partnerTerms({ ...upgraded, ...terms.fill }, []).fill).toEqual({});
+    expect(partnerTerms({ ...fresh, partnerTermsHistory: '{' }, [share()])).toMatchObject({ issue: 'invalid', fill: {} });
+  });
+
   it('takes the newest split per listing and office as of the deal date', () => {
     const shares = [
       share({ id: 'a', sharePercent: 50, sharedAt: '2026-10-01T00:00:00.000Z' }),
