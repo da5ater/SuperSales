@@ -23,3 +23,4 @@
 2026-12-26T23:34:52Z	ap05-viewing-study	verify	start	check053	laptop	codex		0ba0c76 installed replay and regressions
 2026-12-26T23:40:10Z	ap05-viewing-study	catchup	end	walk05	laptop	codex		pass signed-in fictional viewing comparison and cleanup
 2026-12-26T23:40:13Z	ap05-viewing-study	verify	end	check053	laptop	codex		pass head=0ba0c764e403893864eddd99245ad26fb726219a
+2026-12-26T23:42:49Z	ap05-viewing-study	ready	point		laptop	codex		pr=366 head=0ba0c764e403893864eddd99245ad26fb726219a
