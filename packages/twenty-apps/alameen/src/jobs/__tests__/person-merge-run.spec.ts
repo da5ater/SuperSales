@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { leadStageChanged } from 'src/command-center/crm/events';
 import callerLookup, { type CallerAnswer } from 'src/logic-functions/caller-lookup.logic-function';
 import { uid } from 'src/ids';
 import { createApi, MAX_ROWS } from 'src/jobs/api';
@@ -419,6 +420,34 @@ describe('runPersonMerge', () => {
     ]);
   });
 
+  it('links the copied stage to the trigger for the keeper patch, even if a later repoint updates the keeper', async () => {
+    sample();
+    tables.people.get(K)!.referredById = D;
+    let updatedAt = '';
+    hooks.push({
+      match: (q, v) => q.includes('updatePeople(') && (v.data as Record<string, unknown>).referredById === null,
+      before: () => { updatedAt = String(tables.people.get(K)!.updatedAt); },
+    });
+    expect(await nightly()).toMatchObject({ merged: 1 });
+    expect(updatedAt).not.toBe(tables.people.get(K)!.updatedAt);
+    const before = {
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', name: null,
+      buyerStage: null, sellerStage: null, sellFirstLeadId: null, moneyReadiness: null,
+    };
+    const after = { ...before, buyerStage: 'QUALIFIED', updatedAt };
+    const [copy] = leadStageChanged({ recordId: K, properties: { before, after } });
+    const merge = [...tables.opsEvents.values()].find((event) => event.eventType === 'crm.person.merged');
+    expect(merge?.payload).toMatchObject({ copiedBuyerStageEventId: copy.id });
+  });
+
+  it('does not link a stage already on the keeper when the merge fills other fields', async () => {
+    sample();
+    tables.people.get(K)!.buyerStage = 'QUALIFIED';
+    expect(await nightly()).toMatchObject({ merged: 1 });
+    const merge = [...tables.opsEvents.values()].find((event) => event.eventType === 'crm.person.merged');
+    expect(merge?.payload).not.toHaveProperty('copiedBuyerStageEventId');
+  });
+
   it('writes nothing on a second run', async () => {
     sample();
     await nightly();
@@ -678,11 +707,18 @@ describe('runPersonMerge', () => {
     ['setting mergedInto', (q, v) => q.includes('updatePeople(') && (v.data as Record<string, unknown> | undefined)?.mergedIntoId !== undefined],
     ['the trash', (q) => q.includes('deletePeople(')],
   ];
-  it.each(steps)('ends in the same state when killed after %s and run again', async (_, match) => {
+  it.each(steps)('ends in the same state when killed after %s and run again', async (step, match) => {
+    const start = clock;
     sample();
     await nightly();
     const clean = state();
+    // A restart between the keeper write and the merge event has no proof of which edit copied the stage.
+    if (['the keeper patch', 'moving calls', 'moving morph targets'].includes(step)) {
+      const merge: Row = clean.opsEvents.find((row: Row) => row.eventType === 'crm.person.merged')!;
+      delete (merge.payload as Record<string, unknown>).copiedBuyerStageEventId;
+    }
 
+    clock = start;
     tables = { people: new Map(), calls: new Map(), noteTargets: new Map(), timelineActivities: new Map(), opsEvents: new Map(), notes: new Map() };
     sample();
     hooks = [{ match, failAfter: true }];

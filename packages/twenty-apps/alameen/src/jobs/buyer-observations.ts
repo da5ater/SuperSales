@@ -99,11 +99,18 @@ export const readFunnel = async (
   const visitEvents = new Map<string, ViewingEvent[]>();
   const distinctEvents = new Map(events.map((event) => [event.id, event]));
   for (const event of distinctEvents.values()) {
+    if (event.eventType !== 'crm.person.merged' || event.payload?.v !== 1 || !event.subjectId || !event.id) continue;
+    if (!(Date.parse(event.occurredAt ?? '') <= now.getTime())) continue;
+    const { duplicateId, copiedBuyerStageEventId } = event.payload;
+    merges.set(duplicateId, event.subjectId);
+    if (!copiedBuyerStageEventId) continue;
+    const copy = distinctEvents.get(copiedBuyerStageEventId);
+    if (copy?.eventType === 'crm.lead.stage_changed' && copy.subjectId === event.subjectId) distinctEvents.delete(copy.id);
+  }
+  for (const event of distinctEvents.values()) {
     const { subjectId: buyerId, occurredAt, id } = event;
-    if (event.payload?.v !== 1 || !buyerId || !id) continue;
-    if (event.eventType === 'crm.person.merged') {
-      if (Date.parse(occurredAt ?? '') <= now.getTime()) merges.set(event.payload.duplicateId, buyerId);
-    } else if (event.eventType === 'crm.lead.stage_changed') {
+    if (event.payload?.v !== 1 || !buyerId || !id || event.eventType === 'crm.person.merged') continue;
+    if (event.eventType === 'crm.lead.stage_changed') {
       const { side, from, to } = event.payload;
       if (side !== 'buyer' || from === to) continue;
       observations.push({
@@ -133,7 +140,7 @@ export const readFunnel = async (
     let latest: ViewingEvent['payload'] | undefined;
     let booked = false;
     const lastEdit = Date.parse(viewing.updatedAt ?? '');
-    let through: number | null = Number.isFinite(lastEdit) ? Math.min(lastEdit, now.getTime()) : null;
+    let through: number | null = journal && Number.isFinite(lastEdit) ? Math.min(lastEdit, now.getTime()) : null;
     for (const event of rows) {
       const payload = event.payload;
       if (payload.buyerId === null || keeper(event.personId ?? event.subjectId) !== currentBuyer) {

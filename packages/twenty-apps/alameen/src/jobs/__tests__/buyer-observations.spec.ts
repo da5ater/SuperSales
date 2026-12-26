@@ -43,6 +43,28 @@ it('uses buyer changes once across a merge, while sellers still use the live sna
   expect(rates?.close).toMatchObject({ decided: 0, rate: null });
 });
 
+it('excludes only the stage event linked by the merge and counts a later identical transition', async () => {
+  const copy = {
+    id: 'copy', eventType: 'crm.lead.stage_changed', subjectId: buyer.id, occurredAt: second,
+    payload: { v: 1, side: 'buyer', from: null, to: 'QUALIFIED' },
+  };
+  const merge = {
+    id: 'merge', eventType: 'crm.person.merged', subjectId: buyer.id, occurredAt: first,
+    payload: { v: 1, duplicateId: 'old', copiedBuyerStageEventId: copy.id },
+  };
+  const copied = await report({ people: [buyer], opsEvents: [copy, merge] });
+  expect(copied.history?.coverage).toMatchObject({ transitions: 0, start: null, undatedBuyers: 1 });
+  expect(copied.history?.buyers[0].observations).toMatchObject([
+    { status: 'QUALIFIED', occurredAt: null, provenance: 'unknown' },
+  ]);
+  const later = { ...copy, id: 'later', occurredAt: '2026-12-02T10:00:00.001Z' };
+  const changed = await report({ people: [buyer], opsEvents: [merge, later, copy, copy] });
+  expect(changed.history?.coverage).toMatchObject({ transitions: 1, start: later.occurredAt });
+  expect(changed.history?.buyers[0].observations).toMatchObject([
+    { evidenceId: later.id, status: 'QUALIFIED', occurredAt: later.occurredAt, provenance: 'recorded' },
+  ]);
+});
+
 it('keeps historical attendance separate from a future booking, close and dated cash', async () => {
   const flat = { id: 'flat', buyerId: 'flat-buyer', status: 'DONE', startsAt: first };
   const { history } = await report({
@@ -275,7 +297,7 @@ it.each(['other', null])('does not give a new owner a prior booking from %s', as
   expect(history?.buyers[0].observations).toMatchObject([{ kind: 'viewing', evidenceId: 'change', occurredAt: second }]);
 });
 
-it('bounds attendance by the last edit when the seat cannot read the event journal', async () => {
+it.each([true, false])('requires journal access and a plausible last edit for derived attendance, journal=%s', async (journal) => {
   const view = { buyerId: 'one', status: 'DONE', startsAt: second };
   const { history } = await report({
     people: [{ id: 'one' }],
@@ -284,10 +306,10 @@ it('bounds attendance by the last edit when the seat cannot read the event journ
       { ...view, id: 'unknown', updatedAt: null },
       { ...view, id: 'held', updatedAt: second },
     ],
-  }, [OPS_EVENT.object]);
-  expect(history?.buyers[0].observations.filter((row) => row.kind === 'attendance')).toMatchObject([
+  }, journal ? [] : [OPS_EVENT.object]);
+  expect(history?.buyers[0].observations.filter((row) => row.kind === 'attendance')).toMatchObject(journal ? [
     { entityId: 'held', occurredAt: second, provenance: 'derived' },
-  ]);
+  ] : []);
 });
 
 it('never promotes a premature DONE to attendance as time passes after a merge', async () => {

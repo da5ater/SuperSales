@@ -414,12 +414,14 @@ const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<s
     ctx.counter.written += await createOnce(api, 'NoteTarget', 'NoteTargets', [noteTarget]);
   }
 
+  let copiedBuyerStageAt: string | undefined;
   if (Object.keys(plan.patch).length) {
     const result = await api.gql<{ updatePeople: { id: string; updatedAt: string }[] }>(
       `mutation($ids: [UUID!], $data: PersonUpdateInput!) { updatePeople(filter: { id: { in: $ids }, ${guardOn(ctx.ownWrites.get(keeper.id) ?? keeper.updatedAt)} }, data: $data) { id updatedAt } }`,
       { ids: [keeper.id], data: plan.patch },
     );
     if (!result.updatePeople.length) return false;
+    if ('buyerStage' in plan.patch) copiedBuyerStageAt = result.updatePeople[0].updatedAt;
     ctx.ownWrites.set(keeper.id, result.updatePeople[0].updatedAt);
     ctx.counter.written += result.updatePeople.length;
   }
@@ -439,7 +441,9 @@ const mergeCluster = async (ctx: Context, plan: MergePlan, people: ReadonlyMap<s
 
     // Before the trash, and a failed write stops the cluster: the next run finds the duplicate live and writes the
     // event again under the same id.
-    const { failed } = await emitFromJob(api, personMerged({ keeperId: keeper.id, keeperName, duplicateId, duplicateName, conflicts, at: ctx.now }));
+    const { failed } = await emitFromJob(api, personMerged({
+      keeperId: keeper.id, keeperName, duplicateId, duplicateName, conflicts, copiedBuyerStageAt, at: ctx.now,
+    }));
     if (failed) throw new Error(`could not write the merge event of ${duplicateId}`);
 
     // Guarded like the keeper: a duplicate someone edited since it was read (other than by this run's own moves) is
