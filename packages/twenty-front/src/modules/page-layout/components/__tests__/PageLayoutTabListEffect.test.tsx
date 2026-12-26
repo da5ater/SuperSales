@@ -23,6 +23,7 @@ const RecordTabs = ({ ids }: { ids: string[] }) => {
       <>
         <button onClick={() => setActiveTabId('notes')}>Select notes</button>
         <Link to="/people/1">Open</Link>
+        <button onClick={goForward}>Forward</button>
       </>
     );
   }
@@ -97,6 +98,10 @@ describe('record tab history', () => {
     render(record('/people'));
     fireEvent.click(screen.getByText('Select notes'));
     fireEvent.click(screen.getByText('Open'));
+    expect(screen.getByRole('status')).toHaveTextContent('/people/1 notes');
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByText('Open')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Forward'));
     expect(screen.getByRole('status')).toHaveTextContent('/people/1 notes');
   });
 
