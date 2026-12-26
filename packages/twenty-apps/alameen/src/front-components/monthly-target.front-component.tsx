@@ -187,7 +187,7 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
             <bdi dir="ltr">{units(target)} − {units(plan.actual)}</bdi>
             <Records rows={cash ? sources.receipts : sources.closed} label={cash ? receipts : closed} />
           </Step>
-          <Step id="deals-needed" label={closed} value={counts(plan.deals)}>
+          <Step id="deals-needed" label={t('صفقات مطلوبة', 'Closed deals needed')} value={counts(plan.deals)}>
             <div>{cash ? t('المتبقي ÷ عمولة الصفقة', 'Gap ÷ commission per deal') : t('عدد الصفقات المتبقية', 'Remaining deal count')} · <bdi dir="ltr">{units(quota.gap)}{cash && ` ÷ ${egp(assumptions.commission, currency)}`} = {format(raw.deals)}</bdi></div>
             <Records rows={cash ? sources.receipts : sources.closed} label={cash ? receipts : closed} />
           </Step>
