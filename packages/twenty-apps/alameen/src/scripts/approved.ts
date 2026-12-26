@@ -9,10 +9,10 @@ import { type Action, type Draft, mergeSelection, type Reply, sourceFields, vali
 type Api = ReturnType<typeof createApi>;
 type Row = { id: string; scriptDraft: string | null; scriptRevision: string | null };
 const fields = [VARIABLE.field.scriptDraft, VARIABLE.field.scriptRevision];
-const permitted = (viewer: ViewerAccess) => fields.every((field) =>
+export const permitted = (viewer: ViewerAccess) => fields.every((field) =>
   viewer.canReadField(VARIABLE.object, field) && viewer.canUpdateField(VARIABLE.object, field));
 
-const readDrafts = async (api: Api) => {
+export const readDrafts = async (api: Api) => {
   const rows = await api.readAll<Row>('variables', 'id scriptDraft scriptRevision', '{ scriptRevision: { is: NOT_NULL } }');
   return rows.flatMap((row): Draft[] => {
     if (!row.scriptDraft) return [];
@@ -48,6 +48,7 @@ export const revise = (command: Exclude<Action, { action: 'list' }>, previous?: 
     if (previous?.sourceRevision === sourceRevision) return previous;
     const sources = previous?.sources ?? [];
     return {
+      study: previous?.study,
       sources: sources.some((row) => row.sourceRevision === sourceRevision) ? sources : [...sources, { sourceRevision, selected }],
       key: command.key, variableId: uid('script.source.' + command.key), selected, sourceRevision, revision,
       ...mergeSelection(selected, previous), history: previous?.history ?? [], approved: previous?.approved ?? null, paused: previous?.paused ?? false,
@@ -66,23 +67,30 @@ export const revise = (command: Exclude<Action, { action: 'list' }>, previous?: 
   };
 };
 
+export const replaceDraft = async (api: Api, previous: Draft, next: Draft) => {
+  const id = next.variableId;
+  const value = { scriptDraft: JSON.stringify(next), scriptRevision: next.revision };
+  const written = await api.updateByValueIds('Variable', 'Variables', [{ id, value }], (data) => data,
+    'scriptRevision: { in: ' + JSON.stringify([previous.revision, next.revision]) + ' }');
+  return written.includes(id);
+};
+
+const withoutStudy = ({ study: _study, ...draft }: Draft) => draft;
+
 export const manageScripts = async (api: Api, viewer: ViewerAccess, command?: Action): Promise<Reply> => {
   if (!command || !permitted(viewer)) return { ok: false };
   const drafts = await readDrafts(api);
-  if (command.action === 'list') return { ok: true, drafts };
+  if (command.action === 'list') return { ok: true, drafts: drafts.map(withoutStudy) };
   const previous = drafts.find((draft) => draft.key === command.key);
   const next = revise(command, previous);
   if (!next) return { ok: false };
-  if (next === previous) return { ok: true, drafts };
-  const data = { scriptDraft: JSON.stringify(next), scriptRevision: next.revision };
+  if (next === previous) return { ok: true, drafts: drafts.map(withoutStudy) };
   const id = next.variableId;
   if (previous) {
-    const written = await api.updateByValueIds('Variable', 'Variables', [{ id, value: data }], (value) => value,
-      'scriptRevision: { in: ' + JSON.stringify([previous.revision, next.revision]) + ' }');
-    if (!written.includes(id)) return { ok: false };
+    if (!await replaceDraft(api, previous, next)) return { ok: false };
   } else {
     if (!viewer.canUpdateField(VARIABLE.object, VARIABLE.field.name)) return { ok: false };
-    await api.createMany('Variable', 'Variables', [{ id, name: 'Call script ' + id.slice(0, 8), ...data }]);
+    await api.createMany('Variable', 'Variables', [{ id, name: 'Call script ' + id.slice(0, 8), scriptDraft: JSON.stringify(next), scriptRevision: next.revision }]);
   }
-  return { ok: true, drafts: [next, ...drafts.filter((draft) => draft.variableId !== id)] };
+  return { ok: true, drafts: [next, ...drafts.filter((draft) => draft.variableId !== id)].map(withoutStudy) };
 };

@@ -1,3 +1,5 @@
+import { type Enrollment } from 'src/scripts/comparison';
+
 export const sourceFields = ['type', 'area', 'status', 'effort', 'idea_from', 'tested_on', 'result', 'keep_rule', 'drop_rule', 'check_after', 'evidence_channels', 'rules_status'] as const;
 export const editFields = ['owner', 'sourceChannel', 'hypothesis', 'eligibility', 'guardrails', 'startsOn', 'endsOn', 'check_after', 'keep_rule', 'drop_rule', 'script'] as const;
 export type Source = Partial<Record<typeof sourceFields[number], string>>;
@@ -5,6 +7,7 @@ export type Details = Record<typeof editFields[number], string>;
 type Approval = { versionId: string; approvedAt: string; sourceRevision: string; selected: Source; fields: Details };
 export type Draft = {
   variableId: string;
+  study?: Enrollment[];
   key: string;
   revision: string;
   selected: Source;

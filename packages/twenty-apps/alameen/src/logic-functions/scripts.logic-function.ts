@@ -5,11 +5,14 @@ import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { readViewerAccess } from 'src/roles/viewer';
 import { manageScripts } from 'src/scripts/approved';
+import { type StudyAction } from 'src/scripts/comparison';
 import { type Action } from 'src/scripts/draft';
+import { study } from 'src/scripts/study';
 
-const handler = async (event: RoutePayload<Action>) => {
+const handler = async (event: RoutePayload<Action | StudyAction>) => {
   const api = createApi();
-  return manageScripts(api, await readViewerAccess(api), event.body ?? undefined);
+  const viewer = await readViewerAccess(api);
+  return event.body?.action === 'study' ? study(api, viewer, event.body) : manageScripts(api, viewer, event.body ?? undefined);
 };
 
 export default defineLogicFunction({
