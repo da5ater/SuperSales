@@ -32,3 +32,4 @@
 2026-12-26T22:26:30Z	ap05-approved-script	fix	end	rtl-open	laptop	codex		Check initial mobile rendering and retain diagnostics
 2026-12-26T22:26:32Z	ap05-approved-script	verify	start	installed-risk3	laptop	codex		Approval to history and Arabic mobile reload
 2026-12-26T22:29:22Z	ap05-approved-script	verify	end	installed-risk3	laptop	codex		pass head=bb238c91b8619055e1a2755df9fd49fe292645fd
+2026-12-26T22:29:25Z	ap05-approved-script	verify	start	scoped-installed	laptop	codex		58 affected steps including role checks and cleanup. Shared identifiers select all 251.
