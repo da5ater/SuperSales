@@ -1,43 +1,80 @@
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { MONTHLY_TARGET_FRONT_COMPONENT } from 'src/ids';
+import { type Source, type Rate } from 'src/jobs/monthly-plan';
 import { type MonthlyTarget, type MonthRow } from 'src/jobs/monthly-target';
 
-// الهدف الشهري on الفلوس: this month's commission against the target and the pace it needs by today, then the target
-// worked back into deals, booked calls and decided calls, then شهر بشهر: the commission expected from each month's
-// deals against what came in that month.
-
 const styles = {
-  root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box', width: '100%' },
+  root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 14, lineHeight: 1.5, overflowWrap: 'anywhere', boxSizing: 'border-box', width: '100%' },
   headline: { fontSize: 16, fontWeight: 600 },
   muted: { fontSize: 12, color: '#6b7280' },
   columns: { display: 'flex', gap: 24, flexWrap: 'wrap' },
-  column: { display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 280px' },
+  column: { display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 280px', minWidth: 0 },
   heading: { fontWeight: 600, fontSize: 14 },
   row: { display: 'flex', gap: 12, justifyContent: 'space-between', fontSize: 13 },
   table: { borderCollapse: 'collapse', fontSize: 13, width: '100%' },
-  cell: { padding: '4px 8px', textAlign: 'start', borderBottom: '1px solid #e5e7eb' },
-  headCell: { padding: '4px 8px', textAlign: 'start', borderBottom: '1px solid #d1d5db', fontWeight: 600 },
+  cell: { padding: '4px', textAlign: 'start', borderBottom: '1px solid #e5e7eb' },
+  headCell: { padding: '4px', textAlign: 'start', borderBottom: '1px solid #d1d5db', fontWeight: 600 },
 } as const;
 
-const egp = (value: number | null, currency: string) => value === null ? '-' : `${Math.round(value).toLocaleString('en-US')} ${currency}`;
-const whole = (value: number | null) => (value === null ? '-' : String(value));
-const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value * 100)}%`);
-const ratio = (value: number | null) => (value === null ? '-' : String(Math.round(value * 10) / 10));
+const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 6 });
+const egp = (value: number, currency: string) => `${format(value)} ${currency}`;
+const button = {
+  display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, alignItems: 'center',
+  font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid #94a3b888',
+  borderRadius: 6, padding: '6px 10px', width: '100%', minHeight: 40, textAlign: 'start', cursor: 'pointer',
+} as const;
 
-const Row = ({ id, label, value }: { id: string; label: string; value: string }) => (
-  <div style={styles.row} data-testid={`monthly-target-${id}`}>
-    <span>{label}</span>
-    <bdi>{value}</bdi>
-  </div>
-);
+const Step = ({ id, label, value, children }: { id: string; label: string; value: string; children: ReactNode }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" style={button} aria-expanded={open} data-testid={`monthly-target-${id}`} onClick={() => setOpen(!open)}>
+        <span>{open ? '−' : '+'} {label}</span>
+        <bdi style={{ fontWeight: 600 }}>{value}</bdi>
+      </button>
+      {open && <div data-testid={`monthly-target-${id}-detail`} style={{ padding: 8, lineHeight: 1.6 }}>{children}</div>}
+    </div>
+  );
+};
 
-// Expected and collected sit side by side but are not one deal's before and after: commission comes in weeks
-// after the deal, so a month's collected is mostly earlier months' deals. The note under the table says so.
+const Records = ({ rows, label }: { rows: Source[]; label: string }) => {
+  const { t, locale } = useOfficeLanguage();
+  const currency = t('ج', 'EGP');
+  return (
+    <div>
+      <strong>{label} · {rows.length}</strong>
+      {!rows.length && <div>{t('مفيش سجلات مؤرخة', 'No dated records')}</div>}
+      {rows.map(({ entity, id, at, amount, dealId, buyerId }) => (
+        <div key={`${entity}-${id}-${at}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minHeight: 40 }}>
+          <a href={`/object/${entity}/${id}`} target="_blank" rel="noopener noreferrer">
+            {label} · <bdi>{new Date(at).toLocaleString(locale, { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' })}</bdi>
+            {amount !== undefined && <> · <bdi>{egp(amount, currency)}</bdi></>} ↗
+          </a>
+          {buyerId && entity !== 'person' && <a href={`/object/person/${buyerId}`} target="_blank" rel="noopener noreferrer">{t('المشتري', 'Buyer')} ↗</a>}
+          {dealId && <a href={`/object/deal/${dealId}`} target="_blank" rel="noopener noreferrer">{t('الصفقة', 'Deal')} ↗</a>}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const Measurement = ({ rate }: { rate: Rate | null }) => {
+  const { t } = useOfficeLanguage();
+  return (
+    <div>
+      {rate ? <>
+        {t('المقاس الشهر ده من المشترين اللي وصلوا للخطوة بالترتيب', 'Measured this month from distinct buyers progressing in order')}
+        {' · '}<bdi dir="ltr">{rate.advanced} / {rate.reached} = {format(rate.advanced / rate.reached * 100)}%</bdi>
+      </> : t('مفيش دليل كفاية لقياس النسبة', 'Insufficient evidence to measure this rate')}
+    </div>
+  );
+};
+
 const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
   const { t } = useOfficeLanguage();
   const currency = t('ج', 'EGP');
@@ -66,7 +103,7 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
           ))}
         </tbody>
       </table>
-      <span style={styles.muted}>{t('العمولة بتيجي بعد الصفقة بأسابيع، فاللي اتحصّل في شهر أغلبه من صفقات شهور قبله.', 'Commission arrives weeks after a deal. Most payments come from deals agreed in earlier months.')}</span>
+      <span style={styles.muted}>{t('ممكن التحصيل يكون من صفقات شهور فاتت.', 'Payments can come from deals agreed in earlier months.')}</span>
     </div>
   );
 };
@@ -74,47 +111,117 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
 const Report = ({ report }: { report: MonthlyTarget }) => {
   const { t } = useOfficeLanguage();
   const currency = t('ج', 'EGP');
-  const { plan, target } = report;
-  // equal to the pace counts as on time
-  const ahead = report.pace !== null && report.collected >= report.pace;
+  const { worksheet: plan, target, quota } = report;
+  const { assumptions, sources, raw, measured, historyAvailable } = plan;
+  const cash = plan.mode === 'cash';
+  const units = (value: number) => cash ? egp(value, currency) : t(`${value} صفقات`, `${value} deals`);
+  const origin = plan.custom ? t('إدخال المكتب', 'Office entry') : t('افتراضي', 'Default');
+  const agreed = t('صفقات اتفقنا عليها', 'Deals agreed');
+  const receipts = t('دفعات العمولة', 'Commission receipts');
+  const closed = t('صفقات خلصت', 'Closed deals');
+  const held = t('معاينات بحضور المشتري', 'Attended viewings');
+  const qualified = t('محادثات مؤهلة', 'Qualified conversations');
+  const attempts = t('محاولات تواصل', 'Outreach attempts');
+  const counts = (value: number | null) => value === null ? '—' : format(value);
+  const history = historyAvailable
+    ? <>{t('حجوزات', 'Bookings')} {sources.bookings.length} · {held} {sources.attendance.length}</>
+    : t('سجل المشتري مش متاح', 'Buyer history unavailable');
   return (
     <>
       <div data-testid="monthly-target-headline">
         {target === null ? (
           <>
             <span style={styles.headline}>{t('اتحصّل الشهر ده', 'Collected this month')} {egp(report.collected, currency)}</span>
-            <div style={styles.muted}>
-              {report.targetInvalid ? t('الهدف الشهري مكتوب غلط، اكتبه رقم بالجنيه', 'Enter the monthly target as a number in EGP') : t('مفيش هدف شهري', 'No monthly target')}{t('. حطه في إعدادات التطبيق: MONTHLY_TARGET', '. Set MONTHLY_TARGET in app settings.')}
-            </div>
+            <div>{report.targetInvalid ? t('راجع صيغة الهدف والافتراضات', 'Check the target and assumption format') : t('مفيش هدف شهري', 'No monthly target')}</div>
           </>
         ) : (
           <>
             <span style={styles.headline}>
-              {t('اتحصّل', 'Collected')} {egp(report.collected, currency)} {t('من', 'of')} {egp(target, currency)} ({percent(report.collected / target)})
+              {cash ? t('اتحصّل', 'Collected') : t('خلصنا', 'Closed')} {units(plan.actual)} {t('من', 'of')} {units(target)} ({Math.round(plan.actual / target * 100)}%)
             </span>
-            <div style={styles.muted}>
-              {t('يوم', 'Day')} {report.day} {t('من', 'of')} {report.days}{t(': المفروض نكون وصلنا', '. Expected by today')} {egp(report.pace, currency)}
-              {ahead ? t('، إحنا ماشيين صح', '. On track') : t('، إحنا ورا', '. Behind target')}
-            </div>
+            {cash && report.pace !== null && <div>{t('المفروض نكون وصلنا', 'Expected by today')} {egp(report.pace, currency)}</div>}
+            <div>{quota.gap === 0 ? t('وصلنا هدف الشهر', 'Monthly target reached') : t(`فاضل ${quota.daysLeft} يوم بالنهارده`, `${quota.daysLeft} days left including today`)}</div>
           </>
         )}
       </div>
+      <div>
+        <a href="/settings/applications#installed" data-testid="monthly-target-settings" target="_blank" rel="noopener noreferrer">
+          {t('عدّل الهدف والافتراضات ↗', 'Edit target and assumptions ↗')}
+        </a>{' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → عقارات الأمين → Settings →')} <bdi>MONTHLY_TARGET</bdi>
+        <div>{t('اكتب', 'Enter')} <bdi>60000</bdi> {t('للجنيه أو', 'for EGP or')} <bdi dir="ltr">deals:2</bdi> {t('لصفقتين. بعد الحفظ حدّث الهدف.', 'for two deals. Refresh the target after saving.')}</div>
+        <div>{t('لتعديل الافتراضات ضيف في الآخر', 'To change assumptions append')} <bdi dir="ltr">;30000;10;30;20;20</bdi>
+          {' · '}{t('عمولة الصفقة بالجنيه، نسبة الإغلاق، نسبة الحضور، نسبة التأهيل، هامش المحاولات (النسب بالمية).', 'EGP per deal, close %, attendance %, qualification %, extra attempts %.')}</div>
+      </div>
       <div style={styles.columns}>
         <div style={styles.column}>
-          <span style={styles.heading}>
-            {t('الشهر ده (', 'This month (')}<bdi>{report.month}</bdi>)
-          </span>
-          <Row id="deals" label={t('صفقات اتفقنا عليها', 'Deals agreed')} value={whole(report.deals)} />
-          <Row id="agreed-expected" label={t('عمولتها المتوقعة', 'Expected commission')} value={egp(report.agreedExpected, currency)} />
-          <Row id="booked" label={t('مكالمات اتحجز فيها معاد', 'Calls with a booking')} value={whole(report.booked)} />
-          <Row id="decided" label={t('مكالمات اتحسمت', 'Decided calls')} value={whole(report.decided)} />
+          <span style={styles.heading}>{t('الشهر ده بتوقيت القاهرة', 'This month in Cairo')} · <bdi>{report.month}</bdi></span>
+          <div>{t('من نص الليل أول يوم لحد قبل بداية الشهر الجاي. بنحسب تاريخ الاتفاق للصفقات وتاريخ الدفع للتحصيل.', 'From midnight on the first up to the next month. Deals use the agreement date. Receipts use the payment date.')}</div>
+          <div style={styles.row} data-testid="monthly-target-deals"><span>{agreed}</span><bdi>{report.deals}</bdi></div>
+          <div style={styles.row} data-testid="monthly-target-booked"><span>{t('مكالمات اتحجز فيها معاد', 'Calls with a booking')}</span><bdi>{report.booked}</bdi></div>
+          <div style={styles.row} data-testid="monthly-target-decided"><span>{t('مكالمات اتحسمت', 'Decided calls')}</span><bdi>{report.decided}</bdi></div>
+          <Step id="agreed" label={t('العمولة المتفق عليها', 'Agreed commission')} value={egp(report.agreedExpected, currency)}>
+            {t('مجموع عمولة المشتري والبائع المتوقعة على الصفقات السارية.', 'Sum of expected buyer and seller commissions on active deals.')}
+            <Records rows={sources.agreed} label={agreed} />
+          </Step>
+          <Step id="receipts" label={t('إجمالي عمولة المكتب المحصّلة', 'Gross commission collected')} value={egp(report.collected, currency)}>
+            {t('بنجمع دفعات العمولة بس، قبل تقسيمها. العربون ورسوم المعاينة ومدفوعات الشركاء بره الحساب.', 'Sum of commission receipts before shares. Deposits, viewing fees and partner payouts are excluded.')}
+            <Records rows={sources.receipts} label={receipts} />
+          </Step>
+          <Step id="closed" label={closed} value={format(sources.closed.length)}>
+            <Records rows={sources.closed} label={closed} />
+          </Step>
+          <Step id="attendance" label={t('الحجز والحضور', 'Booking and attendance')} value={historyAvailable ? `${sources.bookings.length} / ${sources.attendance.length}` : '—'}>
+            <div>{history}</div>
+            {t('الحجز لوحده مش حضور. بنحسب المعاينة مرة واحدة لما يتسجل إن المشتري حضر.', 'A booking alone does not count. Each viewing counts once when attendance is recorded.')}
+            {historyAvailable && <>
+              <Records rows={sources.bookings} label={t('حجوزات', 'Bookings')} />
+              <Records rows={sources.attendance} label={held} />
+            </>}
+          </Step>
         </div>
-        <div style={styles.column}>
-          <span style={styles.heading}>{t('الهدف محتاج كل شهر', 'Monthly requirements')}</span>
-          <Row id="deals-needed" label={plan.averageCommission === null ? t('صفقات', 'Deals') : t(`صفقات (متوسط العمولة ${egp(plan.averageCommission, currency)})`, `Deals (average commission ${egp(plan.averageCommission, currency)})`)} value={whole(plan.dealsNeeded)} />
-          <Row id="booked-needed" label={plan.bookingsPerDeal === null ? t('مواعيد', 'Appointments') : t(`مواعيد (حوالي ${ratio(plan.bookingsPerDeal)} معاد لكل صفقة لحد دلوقتي)`, `Appointments (about ${ratio(plan.bookingsPerDeal)} per deal so far)`)} value={whole(plan.bookedNeeded)} />
-          <Row id="decided-needed" label={plan.closeRate === null ? t('مكالمات تتحسم', 'Calls to decide') : t(`مكالمات تتحسم (نسبة القفل ${percent(plan.closeRate)})`, `Calls to decide (close rate ${percent(plan.closeRate)})`)} value={whole(plan.decidedNeeded)} />
-        </div>
+        {target !== null && quota.gap !== null && raw && <div style={styles.column}>
+          <span style={styles.heading}>{t('المطلوب عشان نوصل للهدف', 'What it takes to close the gap')}</span>
+          <div>{origin} · {t('بنكمل الحساب من غير تقريب وبنقرّب المطلوب لفوق في الآخر بس. النسب المقاسة للمقارنة.', 'We keep full precision and round each action up at the end. Measured rates are for comparison.')}</div>
+          <Step id="gap" label={t('المتبقي', 'Gap')} value={units(quota.gap)}>
+            <div>{t('الهدف ناقص الفعلي، وأقل قيمة صفر', 'Target minus actual, with a minimum of zero')}</div>
+            <bdi dir="ltr">{units(target)} − {units(plan.actual)}</bdi>
+            <Records rows={cash ? sources.receipts : sources.closed} label={cash ? receipts : closed} />
+          </Step>
+          <Step id="deals-needed" label={closed} value={counts(plan.deals)}>
+            <div>{cash ? t('المتبقي ÷ عمولة الصفقة', 'Gap ÷ commission per deal') : t('عدد الصفقات المتبقية', 'Remaining deal count')} · <bdi dir="ltr">{units(quota.gap)}{cash && ` ÷ ${egp(assumptions.commission, currency)}`} = {format(raw.deals)}</bdi></div>
+            <Records rows={cash ? sources.receipts : sources.closed} label={cash ? receipts : closed} />
+          </Step>
+          <Step id="held" label={held} value={counts(plan.held)}>
+            <div>{t('الصفقات ÷ نسبة الإغلاق من الحضور', 'Deals ÷ close rate after attendance')} · <bdi dir="ltr">{format(raw.deals)} ÷ {assumptions.close}% = {format(raw.held)}</bdi></div>
+            {historyAvailable && <>
+              <Measurement rate={measured.close} />
+              <Records rows={sources.closed} label={closed} />
+              <Records rows={sources.attendance} label={held} />
+            </>}
+            <div>{history}</div>
+          </Step>
+          <Step id="conversations" label={qualified} value={counts(plan.conversations)}>
+            <div>{t('الحضور ÷ نسبة الحضور من المحادثات', 'Attendance ÷ attendance rate after conversation')} · <bdi dir="ltr">{format(raw.held)} ÷ {assumptions.held}% ≈ {format(raw.conversations)}</bdi></div>
+            {historyAvailable ? <>
+              <Measurement rate={measured.held} />
+              <Records rows={sources.attendance} label={held} />
+              <Records rows={sources.qualified} label={qualified} />
+            </> : history}
+          </Step>
+          <Step id="attempts" label={attempts} value={counts(plan.attempts)}>
+            <div>{t('المحادثات ÷ نسبة التأهيل مع هامش إضافي', 'Conversations ÷ qualification rate with extra attempts')} · <bdi dir="ltr">{format(raw.conversations)} ÷ {assumptions.qualified}% × (1 + {assumptions.buffer}%) ≈ {format(raw.attempts)}</bdi></div>
+            {historyAvailable ? <>
+              <div>{t('بنحسب محاولات الاتصال المؤرخة بالمشتري والتأهيل لما يتسجل انتقاله لمرحلة مؤهّل.', 'Attempts use dated buyer calls. Qualification uses dated moves to the qualified stage.')}</div>
+              <Measurement rate={measured.qualified} />
+              <Records rows={sources.qualified} label={qualified} />
+              <Records rows={sources.attempts} label={attempts} />
+            </> : history}
+          </Step>
+          <Step id="daily" label={t('محاولات النهارده', 'Attempts today')} value={counts(plan.daily)}>
+            {t('المحاولات ÷ الأيام المتبقية بالنهارده', 'Attempts ÷ days left including today')} · <bdi dir="ltr">{format(raw.attempts)} ÷ {quota.daysLeft}</bdi>
+            {historyAvailable && <Records rows={sources.attempts} label={attempts} />}
+          </Step>
+        </div>}
       </div>
       <MonthByMonth months={report.months} />
     </>
@@ -123,7 +230,6 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
 
 const MonthlyTargetWidget = () => {
   const { dir, t } = useOfficeLanguage();
-  // undefined while loading; null when the caller's role may not read what is counted; 'failed' when the load broke
   const [report, setReport] = useState<MonthlyTarget | null | undefined | 'failed'>(undefined);
 
   const [revision, setRevision] = useState(0);
@@ -139,7 +245,7 @@ const MonthlyTargetWidget = () => {
   return (
     <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="monthly-target">
       {report !== null && report !== undefined && (
-        <button type="button" data-testid="monthly-target-refresh" onClick={() => { setReport(undefined); setRevision((value) => value + 1); }}>
+        <button type="button" style={{ ...button, justifyContent: 'center' }} data-testid="monthly-target-refresh" onClick={() => { setReport(undefined); setRevision((value) => value + 1); }}>
           {t('تحديث الهدف الشهري', 'Refresh monthly target')}
         </button>
       )}
