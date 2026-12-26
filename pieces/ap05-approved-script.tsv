@@ -18,3 +18,4 @@
 2026-12-26T22:05:59Z	ap05-approved-script	review	start	installed-head-review	laptop	codex		Review latest #364 contracts and regression fixes
 2026-12-26T22:08:59Z	ap05-approved-script	review	end	installed-head-review	laptop	codex		Change requested at fa146cf5: avoid post-start approvals
 2026-12-26T22:09:02Z	ap05-approved-script	fix	start	active-call	laptop	codex		Keep choices active at both call start and refresh
+2026-12-26T22:09:04Z	ap05-approved-script	fix	end	active-call	laptop	codex		Applied ee5b2414 before app build and added regression case
