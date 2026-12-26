@@ -82,7 +82,12 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
       await other.getByPlaceholder('Password').fill(account.password);
       await other.getByRole('button', { name: 'Sign in' }).click();
       await other.getByText(account.locale === 'en' ? 'Today' : 'اليوم', { exact: true }).first().waitFor();
-      await visit(other);
+      try {
+        await visit(other);
+      } catch (error) {
+        await shot(other, 'approved-script-failure-' + seat);
+        throw error;
+      }
     } finally {
       await context.close();
     }
@@ -241,10 +246,10 @@ export const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(agent, 'approved-script-restricted');
       });
       await withSeat(page, 'owner', async (ar) => {
+        await ar.setViewportSize({ width: 390, height: 844 });
         await ar.goto(funnel);
         await ar.getByTestId('script-open').click();
         await ar.getByTestId('script-load-' + variable).click();
-        await ar.setViewportSize({ width: 390, height: 844 });
         const version = ar.getByTestId('script-version');
         await version.scrollIntoViewIfNeeded();
         assert.ok((await version.innerText()).includes(versionId));
