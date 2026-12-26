@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, uid, VIEWING } from 'src/ids';
+import { CALL, DEAL, DEAL_PAYMENT, DEAL_VARIABLE, OPS_EVENT, PERSON, uid, VIEWING } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import { paymentObservations, readFunnel } from 'src/jobs/buyer-observations';
 import { STANDARD } from 'src/make-it-ours/state';
@@ -416,6 +416,20 @@ it('counts a single assignment and separates spoken words from a simulated hando
     { kind: 'exposure', versionId, channel: 'PHONE', simulated: false },
     { kind: 'exposure', versionId, channel: 'WHATSAPP', simulated: true },
   ]);
+  const link = {
+    id: uid('script-deal.' + id), name: 'نسخة · Version ' + versionId + ' · مكالمة · Call ' + id,
+    variableId: evidence.variableId, dealId: evidence.dealId, shown: true,
+  };
+  const linkedDeal = async (dealVariables: object[], blocked: string[] = []) => {
+    const deals = [{ id: evidence.dealId, buyerId: personId, stage: 'AGREED', agreedAt: second }];
+    const { history } = await report({ ...records, deals, dealVariables }, blocked);
+    return history?.buyers[0].observations.find((row) => row.kind === 'assignment')?.evidence?.dealId;
+  };
+  expect(await linkedDeal([])).toBe('');
+  expect(await linkedDeal([{ ...link, shown: false }])).toBe('');
+  expect(await linkedDeal([{ ...link, name: 'Other version' }])).toBe('');
+  expect(await linkedDeal([link], [DEAL_VARIABLE.field.name])).toBe('');
+  expect(await linkedDeal([link])).toBe(evidence.dealId);
   for (const denied of ['call.scriptEvidence', 'variable.scriptDraft', 'variable.scriptRevision']) {
     const restricted = await report(records, [uid(denied)]);
     expect(restricted.history?.buyers[0].observations.map((row) => row.kind)).toEqual(['call', 'stage']);

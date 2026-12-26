@@ -211,6 +211,7 @@ const approvedScriptSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const exposure = page.getByTestId('buyer-history-exposure-' + call.id + '.' + channel);
         assert.equal(await exposure.getAttribute('href'), '/object/call/' + call.id);
       }
+      await history.getByTestId('script-limits').filter({ hasText: 'One call is not enough to decide' }).waitFor();
       const text = await history.innerText();
       for (const expected of [versionId, words, whatsapp, details.script]) assert.ok(text.includes(expected), 'Missing original evidence: ' + expected);
       assert.ok(!text.includes(replacement));

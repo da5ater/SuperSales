@@ -104,6 +104,7 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
                 <div>{t('النسخة المعتمدة', 'Approved version')} · <bdi>{row.evidence.versionId}</bdi> · <bdi>{row.evidence.script}</bdi></div>
                 <div>{t('اللي قلته', 'What you said')} · <bdi>{row.evidence.words || t('مفيش كلام مسجّل', 'No words recorded')}</bdi></div>
                 <div>{t('محاكاة واتساب', 'Simulated WhatsApp')} · <bdi>{row.evidence.whatsapp || t('مفيش محاكاة', 'No simulation')}</bdi></div>
+                <div data-testid="script-limits">{t('مكالمة واحدة مش كفاية للحكم. المحاكاة مش رسالة اتبعتت.', 'One call is not enough to decide. A simulation does not count as a sent message.')}</div>
                 {row.evidence.dealId && <a style={link} href={'/object/deal/' + row.evidence.dealId} target="_blank" rel="noopener noreferrer">
                   {t('افتح الصفقة المرتبطة', 'Open linked deal')} ↗
                 </a>}

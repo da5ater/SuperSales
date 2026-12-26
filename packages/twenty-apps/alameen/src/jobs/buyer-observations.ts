@@ -1,14 +1,14 @@
 import { type Api, type PayloadOf } from 'src/command-center/contract';
 import { type crm } from 'src/command-center/modules/crm.module';
 import { SELLER_STAGES } from 'src/fields/person-stages';
-import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, PERSON_B64, uid, VARIABLE, VIEWING } from 'src/ids';
+import { CALL, DEAL, DEAL_PAYMENT, DEAL_VARIABLE, OPS_EVENT, PERSON, PERSON_B64, uid, VARIABLE, VIEWING } from 'src/ids';
 import { type Money, WITH_DELETED } from 'src/jobs/api';
 import { buyerHistory, resolveBuyer, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
 import { endToEndRate, type FunnelRates, stepRates } from 'src/jobs/funnel-rates';
 import { STANDARD } from 'src/make-it-ours/state';
 import { type ViewerAccess } from 'src/roles/viewer';
-import { readEvidence } from 'src/scripts/exposure';
+import { matchesLink, readEvidence, type ScriptLink, scriptLink, scriptLinkId } from 'src/scripts/exposure';
 
 type Person = HistoryPerson & { sellerStage: string | null };
 type Call = { scriptEvidence?: string | null; id: string; personId: string | null; calledAt: string | null; outcome: string | null };
@@ -195,6 +195,11 @@ export const readFunnel = async (
     if (snapshot.kind === 'booking' && booked) snapshot.kind = 'viewing';
     observations.push(snapshot);
   }
+  const link = DEAL_VARIABLE.field;
+  const canReadLinks = scripts && dealAccess && readable(DEAL_VARIABLE.object, link.deal, link.variable, link.shown, link.name);
+  const linkIds = canReadLinks ? calls.filter((call) => call.scriptEvidence).map((call) => scriptLinkId(call.id)) : [];
+  const links = linkIds.length ? await api.readWhereIn<ScriptLink>('dealVariables', 'id name dealId variableId shown', 'id', linkIds) : [];
+  const byId = new Map(links.map((row) => [row.id, row]));
   for (const { id, personId, outcome, calledAt, scriptEvidence } of calls) {
     observations.push({
       buyerId: personId ?? '', entity: 'call', entityId: id, evidenceId: id, occurredAt: calledAt,
@@ -208,7 +213,8 @@ export const readFunnel = async (
       buyerId: personId, entity: 'call', entityId: id, occurredAt: evidence.calledAt,
       provenance: 'recorded', variableId, versionId, assignmentId,
     } as const;
-    if (evidence.dealId && !deals.some((deal) => deal.id === evidence.dealId && deal.buyerId === personId)) evidence.dealId = '';
+    if (evidence.dealId && (!matchesLink(scriptLink(evidence), byId.get(scriptLinkId(id)))
+      || !deals.some((deal) => deal.id === evidence.dealId && deal.buyerId === personId))) evidence.dealId = '';
     observations.push({ ...source, kind: 'assignment', evidenceId: id, status: 'ASSIGNED', evidence });
     if (words) observations.push({
       ...source, kind: 'exposure', evidenceId: id + '.phone', status: 'PHONE', channel: 'PHONE', simulated: false,

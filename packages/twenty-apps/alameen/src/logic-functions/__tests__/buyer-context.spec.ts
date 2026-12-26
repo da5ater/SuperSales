@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import panel, { beginPanelRequest, ContextView } from 'src/front-components/buyer-context.front-component';
 import { CallPanel } from 'src/front-components/call-panel';
-import { uid, GROUP_POST, LISTING, LISTING_QUESTION, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
+import { uid, DEAL_VARIABLE, GROUP_POST, LISTING, LISTING_QUESTION, PERSON_B60, PROPERTY, PROPOSAL, SIGHTING, VIEWING, WISH } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import { STANDARD } from 'src/make-it-ours/state';
 import route, { type ContextAnswer } from 'src/logic-functions/buyer-context.logic-function';
@@ -619,6 +619,15 @@ describe('customer tab', () => {
     publish();
     expect((await view()).scripts?.options).toEqual([]);
     expect(await command({ ...log(), script })).toMatchObject({ ok: false });
+    data.rows.dealVariables = [];
+    data.locked.add(DEAL_VARIABLE.field.name);
+    expect(await command(write)).toMatchObject({ ok: false });
+    data.locked.clear();
+    expect(await command({ ...write, script: { ...script, whatsapp: 'Rewritten' } })).toMatchObject({ ok: false });
+    expect(await command({ ...write, script: { ...script, versionId: randomUUID() } })).toMatchObject({ ok: false });
+    expect(data.rows.dealVariables).toHaveLength(0);
+    expect(await command(write)).toMatchObject({ ok: true });
+    expect(data.rows.dealVariables).toEqual([expect.objectContaining({ dealId, variableId, name: expect.stringContaining(versionId) })]);
     const saved = data.rows.calls.filter((row) => (row as { id: string }).id === id);
     expect(saved).toHaveLength(1);
     expect(JSON.parse((saved[0] as { scriptEvidence: string }).scriptEvidence)).toEqual({

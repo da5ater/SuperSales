@@ -1,5 +1,7 @@
 import { validate } from 'uuid';
 
+import { uid } from 'src/ids';
+
 export type ScriptEvidence = {
   assignmentId: string;
   buyerId: string;
@@ -26,3 +28,15 @@ export const readEvidence = (value: string, callId: string): ScriptEvidence | nu
     return null;
   }
 };
+
+export const scriptLinkId = (callId: string) => uid('script-deal.' + callId);
+
+export const scriptLink = ({ assignmentId, dealId, versionId, variableId }: ScriptEvidence) => ({
+  id: scriptLinkId(assignmentId), dealId, variableId, shown: true,
+  name: 'نسخة · Version ' + versionId + ' · مكالمة · Call ' + assignmentId,
+});
+
+export type ScriptLink = ReturnType<typeof scriptLink>;
+
+export const matchesLink = (link: ScriptLink, saved?: ScriptLink) =>
+  saved?.id === link.id && saved.shown && saved.dealId === link.dealId && saved.variableId === link.variableId && saved.name === link.name;

@@ -1048,6 +1048,10 @@
     "دفعة": "Payment",
     "فلوس اتدفعت على صفقة: عمولة من المشتري أو البايع، أو عربون": "Commission or deposit paid on a deal"
   },
+  "2ded765e-b495-587c-9985-7df145a3cda6": {
+    "النسخة والكلام اللي اتقال وقت المكالمة. مثال: عرض معاينة مجانية ومحاكاة واتساب": "Approved version, spoken words and simulated WhatsApp text at the time of the call",
+    "سجل النسخة المعتمدة": "Approved script record"
+  },
   "2e342cd9-dd07-5f47-b2c7-ed0ebf867966": {
     "النشاط": "Activity"
   },
@@ -3590,6 +3594,10 @@
     "خطة تخفيض السعر": "Price reduction plan",
     "هننزّل السعر إزاي ولو إمتى. مثال: ننزل ٥٠ ألف لو مفيش اتصالات بعد شهر": "How and when to reduce the price"
   },
+  "9fc6e75e-c173-509a-926b-fb7a4ccd55a0": {
+    "رقم بيتغيّر مع كل حفظ عشان ما نكتبش فوق تعديل أحدث. مثال: 5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a": "Changes with each save to prevent overwriting a newer edit",
+    "مراجعة المسودة": "Draft revision"
+  },
   "9ff3ec58-7a54-5ad1-a1a8-7c2644a7ccd8": {
     "Listing عرض": "Listing"
   },
@@ -4840,6 +4848,10 @@
     "شيك": "Cheque",
     "كاش": "Cash",
     "محفظة": "Wallet"
+  },
+  "d935d4ea-62d7-5d22-ae76-63a8812667ae": {
+    "الحقول المختارة والنسخ المعتمدة. مثال: افتتاحية المكالمة الأولى": "Selected fields and approved versions, such as a first call opening",
+    "مسودة المكالمة الخاصة": "Private call draft"
   },
   "d96098ae-2fcc-512c-a952-64292a3d580e": {
     "اعتراضات": "Objections"

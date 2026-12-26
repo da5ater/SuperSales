@@ -64,26 +64,26 @@ export const applyCall = async (api: Api, buyerId: string, context: BuyerContext
     const name = [results[cmd.outcome], ...lines.map((line) => line?.summary), cmd.objection && 'الاعتراض: ' + cmd.objection,
       cmd.next && 'الجاي: ' + cmd.next, callback && 'اتصال بتوقيت القاهرة: ' + cmd.callback].filter(Boolean).join(' · ');
     const id = uid('manual-call.' + cmd.token);
-    const evidence = recordScript(context.scripts, cmd, buyerId, id);
-    if (cmd.script !== undefined && !evidence) return stale;
     const data = {
       id, name, personId: buyerId, calledAt: cmd.calledAt, channel: 'PHONE', outcome: cmd.outcome,
       callbackDueAt: callback, manualTakeover: cmd.manualTakeover, objections: cmd.objection.trim() ? ['OTHER'] : [],
-      ...(evidence && { scriptEvidence: JSON.stringify(evidence) }),
     };
-    const fields = 'id name personId calledAt outcome callbackDueAt manualTakeover' + (context.scripts ? ' scriptEvidence' : '');
-    const readCall = async () => (await api.readWhereIn<typeof data>('calls', fields, 'id', [id]))[0];
+    const fields = 'id name personId channel calledAt outcome callbackDueAt manualTakeover' + (context.scripts ? ' scriptEvidence' : '');
+    const readCall = async () => (await api.readWhereIn<typeof data & { scriptEvidence?: string }>('calls', fields, 'id', [id]))[0];
     let saved = await readCall();
+    const evidence = recordScript(context.scripts, cmd, buyerId, id, saved?.scriptEvidence);
+    if (cmd.script !== undefined && !evidence) return stale;
+    const scriptEvidence = evidence ? JSON.stringify(evidence) : undefined;
     if (!saved) {
       try {
-        await api.createMany('Call', 'Calls', [data]);
+        await api.createMany('Call', 'Calls', [scriptEvidence ? { ...data, scriptEvidence } : data]);
       } catch (error) {
         saved = await readCall();
         if (!saved) throw error;
       }
     }
     if (saved) {
-      if ((saved.scriptEvidence ?? undefined) !== data.scriptEvidence) return stale;
+      if (saved.channel !== data.channel || (saved.scriptEvidence ?? undefined) !== scriptEvidence) return stale;
       if (saved.manualTakeover !== cmd.manualTakeover || (saved.callbackDueAt && new Date(saved.callbackDueAt).toISOString()) !== callback || saved.personId !== buyerId || saved.name !== name || saved.outcome !== cmd.outcome || Date.parse(saved.calledAt) !== Date.parse(cmd.calledAt)) return stale;
     }
     if (evidence?.dealId && !await linkScript(api, evidence)) return stale;

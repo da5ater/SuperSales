@@ -159,7 +159,7 @@ const questionSources = async (api: ReturnType<typeof createApi>, viewer: Viewer
 
 const NEEDS = [STANDARD.person.object, CALL.object, MATCH.object, WISH.object, WISH_AREA.object, AREA.object, LISTING.object, PROPERTY.object, PROPOSAL.object];
 
-const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer: ViewerAccess, showSale: boolean, actions: { canSchedule: boolean; canClear: boolean; canMarkReady: boolean; canOffer: boolean }, inspectToday: boolean) => {
+const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer: ViewerAccess, showSale: boolean, actions: { canSchedule: boolean; canClear: boolean; canMarkReady: boolean; canOffer: boolean }, inspectToday: boolean, linkingScript: boolean) => {
   const withSightings = viewer.canRead(SIGHTING.object) && viewer.canReadField(MATCH.object, MATCH.field.sighting);
   const q = LISTING_QUESTION.field;
   const showQuestions = viewer.canRead(LISTING_QUESTION.object) && [q.question, q.answer, q.askedAt, q.askedBy, q.listing].every(
@@ -213,7 +213,7 @@ const readContext = async (api: ReturnType<typeof createApi>, id: string, viewer
     person,
     ...actions,
     canLog: canLog(viewer),
-    scripts: canLog(viewer) ? await callScripts(api, viewer, id) : null,
+    scripts: canLog(viewer) ? await callScripts(api, viewer, id, linkingScript) : null,
     canSetFollowUp: viewer.canUpdateField(STANDARD.person.object, PERSON.followUpAt),
     token: randomUUID(),
     team: await readTours(api, viewer, id),
@@ -290,10 +290,10 @@ const handler = async (event: RoutePayload<{ recordId?: unknown; command?: Comma
     && [PROPOSAL.field.name, PROPOSAL.field.buyer, PROPOSAL.field.listing, PROPOSAL.field.proposedAt, PROPOSAL.field.outcome]
       .every((field) => viewer.canUpdateField(PROPOSAL.object, field));
   const buyerId = id.toLowerCase();
-  const load = () => readContext(api, buyerId, viewer, showSale, { canSchedule, canClear, canMarkReady, canOffer }, event.body?.inspectToday === true);
+  const load = (linkingScript = false) => readContext(api, buyerId, viewer, showSale, { canSchedule, canClear, canMarkReady, canOffer }, event.body?.inspectToday === true, linkingScript);
   if (event.body?.command !== undefined) {
     if (offer !== undefined || change !== undefined || event.body.scheduleSaleFollowUp || !event.body.command) return unavailable;
-    const before = await load();
+    const before = await load(event.body.command.action === 'log' && !!event.body.command.script?.dealId);
     if (!before) return unavailable;
     const reason = await applyCall(api, buyerId, before, event.body.command);
     if (reason) return { ok: false, reason };

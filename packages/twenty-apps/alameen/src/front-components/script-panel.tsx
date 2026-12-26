@@ -139,7 +139,7 @@ export const ScriptPanel = () => {
         <div style={row}>
           <button data-testid="script-save" disabled={!validDetails(details)}
             onClick={() => submit({ action: 'save', key, fields: details, revision: draft.revision })}>{t('احفظ التعديلات', 'Save edits')}</button>
-          <button data-testid="script-approve" disabled={Boolean(current) || dirty || !validDetails(details) || draft.conflicts.length > 0}
+          <button data-testid="script-approve" disabled={changedSource || Boolean(current) || dirty || !validDetails(details) || draft.conflicts.length > 0}
             onClick={() => submit({ action: 'approve', key, revision: draft.revision })}>{t('اعتمد النسخة', 'Approve version')}</button>
           {draft.approved && !draft.paused && <button data-testid="script-pause" disabled={dirty}
             onClick={() => submit({ action: 'pause', key, revision: draft.revision })}>{t('وقّف الاقتراحات', 'Pause suggestions')}</button>}
