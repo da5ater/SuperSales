@@ -16,6 +16,14 @@ const RecordTabs = ({ ids }: { ids: string[] }) => {
   const { pathname, hash } = useLocation();
   const navigate = useNavigate();
 
+  function goBack() {
+    navigate(-1);
+  }
+
+  function goForward() {
+    navigate(1);
+  }
+
   return (
     <>
       <PageLayoutTabListEffect
@@ -37,8 +45,8 @@ const RecordTabs = ({ ids }: { ids: string[] }) => {
       <TabListFromUrlOptionalEffect tabListIds={ids} isInSidePanel={false} />
       <Link to="#activity">Activity</Link>
       <Link to="#notes">Notes</Link>
-      <button onClick={() => navigate(-1)}>Back</button>
-      <button onClick={() => navigate(1)}>Forward</button>
+      <button onClick={goBack}>Back</button>
+      <button onClick={goForward}>Forward</button>
       <output>
         {pathname}
         {hash} {activeTabId}

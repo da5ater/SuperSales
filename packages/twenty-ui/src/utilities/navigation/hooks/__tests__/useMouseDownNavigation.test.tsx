@@ -22,7 +22,11 @@ const Settings = ({
 
   return (
     <>
-      <Link to={to} {...handlers}>
+      <Link
+        to={to}
+        onClick={handlers.onClick}
+        onMouseDown={handlers.onMouseDown}
+      >
         Profile
       </Link>
       <button onClick={() => navigate(-1)}>Back</button>
