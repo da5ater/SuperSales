@@ -12,3 +12,4 @@
 2026-12-26T21:39:44Z	ap05-referral-balance	fix	end	native1	laptop	codex		protected reward fields, linked deals, approval replay, 18 scope checks head=93a51b609c4d31f2ce1e5334cb3dae080c671927
 2026-12-26T21:39:46Z	ap05-referral-balance	review	start	review93	laptop	codex		head=93a51b609c4d31f2ce1e5334cb3dae080c671927
 2026-12-26T21:39:48Z	ap05-referral-balance	verify	start	verify93	laptop	codex		head=93a51b609c4d31f2ce1e5334cb3dae080c671927
+2026-12-26T21:41:11Z	ap05-referral-balance	review	end	review93	laptop	codex		failed buyer correction changes attribution head=93a51b609c4d31f2ce1e5334cb3dae080c671927
