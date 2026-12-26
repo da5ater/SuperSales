@@ -103,7 +103,9 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const [manual, setManual] = useState(false);
   const [script, setScript] = useState<LogCall['script']>();
   const [simulate, setSimulate] = useState(false);
-  const selected = context.scripts?.options.find((option) => option.versionId === script?.versionId);
+  const options = context.scripts?.options.filter((option) =>
+    initial.scripts?.options.some((available) => available.versionId === option.versionId)) ?? [];
+  const selected = options.find((option) => option.versionId === script?.versionId);
   const missingDeal = script?.dealId && !context.scripts?.deals.some((deal) => deal.id === script.dealId);
   const [outcome, setOutcome] = useState<keyof typeof results>();
   const [log, setLog] = useState({ objection: '', next: '', callback: '' });
@@ -288,8 +290,8 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
     {context.canLog && <div style={box}>
       {context.scripts && <div data-testid="script-options">
         <strong>{t('سكريبت معتمد · اختياري', 'Approved script · Optional')}</strong>
-        {!context.scripts.options.length && <div>{t('مفيش اقتراحات متاحة', 'No suggestions available')}</div>}
-        <div style={row}>{context.scripts.options.map((option) =>
+        {!options.length && <div>{t('مفيش اقتراحات متاحة', 'No suggestions available')}</div>}
+        <div style={row}>{options.map((option) =>
           <button key={option.versionId} type="button" data-testid={'script-option-' + option.variableId}
             style={selected === option ? primary : button} aria-pressed={selected === option} disabled={busy || saved || !!script}
             onClick={() => setScript({ versionId: option.versionId, words: '', whatsapp: '', dealId: '' })}>

@@ -726,7 +726,8 @@ test('a call checks suggestions on entry and retries its original command after 
   } });
   const option = { variableId: 'offer', versionId: 'v1', script: 'معاينة؟' };
   const { calls, act, document, button, window } = await openReview(t, [
-    { items: [item], total: 1 }, answer('before', []), answer('start', [option]), Error('lost'), answer('refresh', []), answer('saved', []),
+    { items: [item], total: 1 }, answer('before', []), answer('start', [option]), Error('lost'),
+    answer('refresh', [{ ...option, variableId: 'new', versionId: 'v2' }]), answer('saved', []),
   ], false);
   const find = (key) => document.querySelector('[data-testid="' + key + '"]');
   const press = (key) => act(async () => find(key).click());
@@ -738,6 +739,7 @@ test('a call checks suggestions on entry and retries its original command after 
   await press('call-save');
   await act(async () => button('تحديث').click());
   assert.equal(find('script-option-offer'), null);
+  assert.equal(find('script-option-new'), null);
   assert.equal(find('call-save').disabled, true);
   await press('call-retry');
   const writes = calls.filter(([, body]) => body.command);
