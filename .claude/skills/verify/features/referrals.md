@@ -28,6 +28,10 @@ these fields. Steps live in `referrals.mjs`.
 - **Reward.** `referrals-reward`: two probe deals (API) brought by the referrer, reward 7,000 owed each: the deal page
   shows the referrer card, 7k and لسه ما اتدفعتش; the owed view lists them with a Sum footer. One set to اتدفعت on
   the deal page: the API has PAID, the page reads اتدفعت after a reload, and the owed view lists only the other.
+- **Agreement and settlement.** `referrals-settlement` opens Money with a new land sale. A buyer introduction
+  alone adds nothing to unpaid rewards. Approve EGP 4,500 for another person, correct it to EGP 5,000 and check
+  the subtotal. A salesperson cannot settle it. Record a simulated payment as an admin, replay the same request
+  twice and reload. Check the single original date, the linked recipient and the remaining unpaid deals.
 - **Cleanup.** `cleanup-referrals`: soft-deletes the probe deal and people and their events.
 
 Sample data: هالة (عينة) جه عن طريق أحمد (عينة), and the closed land sale owes أحمد a 5,000 reward.
