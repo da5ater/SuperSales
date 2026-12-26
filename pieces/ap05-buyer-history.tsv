@@ -1,0 +1,44 @@
+2026-12-26T19:41:41Z	ap05-buyer-history	intake	start		laptop	codex		
+2026-12-26T19:41:41Z	ap05-buyer-history	handoff	skip		laptop	codex		declined
+2026-12-26T19:41:42Z	ap05-buyer-history	intake	end		laptop	codex		pinned
+2026-12-26T19:41:42Z	ap05-buyer-history	design	start		laptop	codex		
+2026-12-26T19:42:15Z	ap05-buyer-history	decision	point		cloud	codex		History storage|Replay CRM records and stable event ids without a second ledger|0
+2026-12-26T19:42:15Z	ap05-buyer-history	design	end		cloud	codex		contract
+2026-12-26T19:42:15Z	ap05-buyer-history	build	start		cloud	codex		
+2026-12-26T19:47:37Z	ap05-buyer-history	build	end		cloud	codex		early-draft
+2026-12-26T19:47:37Z	ap05-buyer-history	review	start	head1	cloud	codex		
+2026-12-26T19:49:41Z	ap05-buyer-history	review	end	head1	cloud	codex		hold reschedule and merged viewing
+2026-12-26T19:49:41Z	ap05-buyer-history	fix	start	visit	cloud	codex		
+2026-12-26T19:54:49Z	ap05-buyer-history	fix	end	visit	cloud	codex		tested
+2026-12-26T19:54:50Z	ap05-buyer-history	review	start	head2	cloud	codex		
+2026-12-26T19:55:50Z	ap05-buyer-history	decision	point		cloud	codex		shared CRM event module selects 249 steps|sign-in, complete events, reports, buyer-priority and person-merge groups incl cleanup. Only optional previous buyer metadata and funnel changed.|0
+2026-12-26T19:57:18Z	ap05-buyer-history	review	end	head2	cloud	codex		gate pass, hold first reschedule and confirmation
+2026-12-26T19:57:18Z	ap05-buyer-history	fix	start	booking	cloud	codex		
+2026-12-26T19:57:30Z	ap05-buyer-history	fix	end	booking	cloud	codex		tested
+2026-12-26T19:57:31Z	ap05-buyer-history	review	start	head3	cloud	codex		
+2026-12-26T20:01:41Z	ap05-buyer-history	review	end	head3	cloud	codex		gate pass hold booking replay sequence
+2026-12-26T20:01:41Z	ap05-buyer-history	fix	start	visitSequence	cloud	codex		
+2026-12-26T20:01:56Z	ap05-buyer-history	fix	end	visitSequence	cloud	codex		tested
+2026-12-26T20:01:56Z	ap05-buyer-history	review	start	head4	cloud	codex		
+2026-12-26T20:06:12Z	ap05-buyer-history	review	end	head4	cloud	codex		gate pass hold missing prior booking data
+2026-12-26T20:06:13Z	ap05-buyer-history	fix	start	prior	cloud	codex		
+2026-12-26T20:06:41Z	ap05-buyer-history	fix	end	prior	cloud	codex		tested
+2026-12-26T20:06:42Z	ap05-buyer-history	review	start	head5	cloud	codex		
+2026-12-26T20:08:51Z	ap05-buyer-history	review	end	head5	cloud	codex		gate pass hold premature DONE on merge
+2026-12-26T20:08:51Z	ap05-buyer-history	fix	start	earlyVisit	cloud	codex		
+2026-12-26T20:09:03Z	ap05-buyer-history	fix	end	earlyVisit	cloud	codex		tested
+2026-12-26T20:09:03Z	ap05-buyer-history	review	start	head6	cloud	codex		
+2026-12-26T20:12:10Z	ap05-buyer-history	review	end	head6	cloud	codex		gate pass; fallback must check viewing last edit
+2026-12-26T20:12:10Z	ap05-buyer-history	fix	start	lastEdit	cloud	codex		
+2026-12-26T20:12:22Z	ap05-buyer-history	fix	end	lastEdit	cloud	codex		tested
+2026-12-26T20:12:22Z	ap05-buyer-history	review	start	head7	cloud	codex		
+2026-12-26T20:15:17Z	ap05-buyer-history	review	end	head7	cloud	codex		hold merge fill and hidden journal
+2026-12-26T20:15:17Z	ap05-buyer-history	fix	start	journal	cloud	codex		
+2026-12-26T20:20:14Z	ap05-buyer-history	fix	end	journal	cloud	codex		tested
+2026-12-26T20:20:14Z	ap05-buyer-history	review	start	head8	cloud	codex		
+2026-12-26T20:22:00Z	ap05-buyer-history	review	end	head8	cloud	codex		hold
+2026-12-26T20:22:01Z	ap05-buyer-history	fix	start	restart	cloud	codex		
+2026-12-26T20:23:04Z	ap05-buyer-history	fix	end	restart	cloud	codex		tested
+2026-12-26T20:23:04Z	ap05-buyer-history	review	start	head9	cloud	codex		
+2026-12-26T20:26:18Z	ap05-buyer-history	review	end	head9	cloud	codex		approved
+2026-12-26T20:26:18Z	ap05-buyer-history	verify	start	head9	cloud	codex		
