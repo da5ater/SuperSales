@@ -15,3 +15,4 @@
 2026-12-26T23:18:48Z	ap05-viewing-study	review	end	review052	laptop	codex		pass 4163d98 pending booking and decline paths
 2026-12-26T23:25:03Z	ap05-viewing-study	incident	point		laptop	codex		Manifest build timed out at 120s during concurrent app tests. Retrying in isolation.
 2026-12-26T23:32:49Z	ap05-viewing-study	catchup	start	walk05	laptop	codex		Installed viewing study replay
+2026-12-26T23:34:04Z	ap05-viewing-study	verify	end	check05	laptop	codex		failed head=4163d98f98d1aadf858acee8dd71218df400a6e5 Duplicate payment root in installed check
