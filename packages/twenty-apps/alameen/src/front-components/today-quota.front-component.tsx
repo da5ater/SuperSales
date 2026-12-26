@@ -34,7 +34,7 @@ const Quota = ({ report }: { report: MonthlyTarget }) => {
     <div data-testid="today-quota-headline">
       <span style={styles.headline}>{report.targetInvalid ? t('راجع صيغة الهدف والافتراضات', 'Check the target and assumption format') : t('مفيش هدف شهري', 'No monthly target')}</span>
       <div>{t('حدد الهدف من', 'Set the target in')}{' '}
-        <a href="/settings/applications#installed" target="_blank" rel="noopener noreferrer">{t('التطبيقات ↗', 'Applications ↗')}</a>
+        <a href="/settings/applications#installed" target="_blank" rel="noopener noreferrer">{t('التطبيقات', 'Applications')}</a>
         {' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → عقارات الأمين → Settings →')} <bdi>MONTHLY_TARGET</bdi>
       </div>
     </div>
@@ -56,7 +56,7 @@ const Quota = ({ report }: { report: MonthlyTarget }) => {
           {open ? '−' : '+'} {t('محاولات النهارده', 'Attempts today')} · {daily}
         </button>
         {!met && <a data-testid="today-quota-action" href="/objects/people" target="_blank" rel="noopener noreferrer">
-          {t('اختار مشتري من الناس ↗', 'Choose a buyer in People ↗')}
+          {t('اختار مشتري من الناس', 'Choose a buyer in People')}
         </a>}
       </div>
       {open && <div data-testid="today-quota-daily-detail">

@@ -53,10 +53,10 @@ const Records = ({ rows, label }: { rows: Source[]; label: string }) => {
         <div key={`${entity}-${id}-${at}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minHeight: 40 }}>
           <a href={`/object/${entity}/${id}`} target="_blank" rel="noopener noreferrer">
             {label} · <bdi>{new Date(at).toLocaleString(locale, { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' })}</bdi>
-            {amount !== undefined && <> · <bdi>{egp(amount, currency)}</bdi></>} ↗
+            {amount !== undefined && <> · <bdi>{egp(amount, currency)}</bdi></>}
           </a>
-          {buyerId && entity !== 'person' && <a href={`/object/person/${buyerId}`} target="_blank" rel="noopener noreferrer">{t('المشتري', 'Buyer')} ↗</a>}
-          {dealId && <a href={`/object/deal/${dealId}`} target="_blank" rel="noopener noreferrer">{t('الصفقة', 'Deal')} ↗</a>}
+          {buyerId && entity !== 'person' && <a href={`/object/person/${buyerId}`} target="_blank" rel="noopener noreferrer">{t('المشتري', 'Buyer')}</a>}
+          {dealId && <a href={`/object/deal/${dealId}`} target="_blank" rel="noopener noreferrer">{t('الصفقة', 'Deal')}</a>}
         </div>
       ))}
     </div>
@@ -156,7 +156,7 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
       </div>
       <div>
         <a href="/settings/applications#installed" data-testid="monthly-target-settings" target="_blank" rel="noopener noreferrer">
-          {t('عدّل الهدف والافتراضات ↗', 'Edit target and assumptions ↗')}
+          {t('عدّل الهدف والافتراضات', 'Edit target and assumptions')}
         </a>{' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → عقارات الأمين → Settings →')} <bdi>MONTHLY_TARGET</bdi>
         <div>{t('اكتب', 'Enter')} <bdi>60000</bdi> {t('للجنيه أو', 'for EGP or')} <bdi dir="ltr">deals:2</bdi> {t('لصفقتين. بعد الحفظ حدّث الهدف.', 'for two deals. Refresh the target after saving.')}</div>
         <div>{t('لتعديل الافتراضات ضيف في الآخر', 'To change assumptions append')} <bdi dir="ltr">;30000;10;30;20;20</bdi>

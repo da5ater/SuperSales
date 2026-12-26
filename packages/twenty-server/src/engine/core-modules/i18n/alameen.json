@@ -2141,7 +2141,8 @@
     "المنطقة اللي فيها العقار. مثال: الحي الشرقي": "Area containing the property"
   },
   "5f241d47-ffd1-5d4e-b520-c4c498388834": {
-    "العمولة اللي عايزين نحصّلها كل شهر بالجنيه، مثلا 200000. فاضي: من غير هدف": "Monthly commission target in EGP, for example 200000. Leave blank for no target."
+    "العمولة اللي عايزين نحصّلها كل شهر بالجنيه، مثلا 200000. فاضي: من غير هدف": "Monthly commission target in EGP, for example 200000. Leave blank for no target.",
+    "هدف الشهر بالجنيه أو بالصفقات، مثلا 60000 أو deals:2. سيبه فاضي من غير هدف. مثال بالافتراضات: 60000;30000;10;30;20;20 (عمولة الصفقة بالجنيه، نسب الإغلاق والحضور والتأهيل وهامش المحاولات بالمية).": "Monthly goal in EGP or deals, for example 60000 or deals:2. Leave blank for no goal. With assumptions use 60000;30000;10;30;20;20 (EGP per deal, close %, attendance %, qualification %, outreach buffer %)."
   },
   "5f67a414-0a35-5447-8cb2-05dd432a1377": {
     "الملفات": "Files",

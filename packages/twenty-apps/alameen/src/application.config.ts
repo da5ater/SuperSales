@@ -153,7 +153,7 @@ export default defineApplication({
     },
     MONTHLY_TARGET: {
       universalIdentifier: uid('applicationVariable.monthlyTarget'),
-      description: 'هدف الشهر بالجنيه أو بالصفقات. Monthly EGP or deals: 60000 / deals:2. مثال بالافتراضات / With assumptions: 60000;30000;10;30;20;20 (EGP/deal, close %, held %, qualified %, buffer %)',
+      description: 'هدف الشهر بالجنيه أو بالصفقات، مثلا 60000 أو deals:2. سيبه فاضي من غير هدف. مثال بالافتراضات: 60000;30000;10;30;20;20 (عمولة الصفقة بالجنيه، نسب الإغلاق والحضور والتأهيل وهامش المحاولات بالمية).',
       isSecret: false,
       value: '',
     },
