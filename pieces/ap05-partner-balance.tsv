@@ -14,3 +14,4 @@
 2026-12-26T21:29:24Z	ap05-partner-balance	review	start	review2	cloud	codex		head=96b1e4b62aaf61d332518992745754fd6cee96d2
 2026-12-26T21:30:39Z	ap05-partner-balance	review	end	review2	cloud	codex		changes requested 96b1e4b62aaf61d332518992745754fd6cee96d2
 2026-12-26T21:30:42Z	ap05-partner-balance	fix	start	fix2	cloud	codex		allow correction of unusable dates
+2026-12-26T21:31:09Z	ap05-partner-balance	fix	end	fix2	cloud	codex		head=b57cb46cfcb39f94841f5765ccb425b73731218a
