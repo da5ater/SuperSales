@@ -44,7 +44,7 @@ export const FieldWidgetRelationEditAction = ({
   fieldDefinition,
   recordId,
 }: FieldWidgetRelationEditActionProps) => {
-  const sellerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const sellerButtonRef = useRef<HTMLButtonElement>();
   const { i18n } = useLingui();
   const { objectMetadataItems } = useObjectMetadataItems();
   const objectMetadataItem = objectMetadataItems.find(
@@ -101,7 +101,7 @@ export const FieldWidgetRelationEditAction = ({
 
   const restoreSellerButtonFocus = () => {
     const button = sellerButtonRef.current;
-    sellerButtonRef.current = null;
+    sellerButtonRef.current = undefined;
 
     if (
       button?.isConnected &&
