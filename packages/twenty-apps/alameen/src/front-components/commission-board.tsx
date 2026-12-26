@@ -3,6 +3,7 @@ import { AppPath, navigate } from 'twenty-sdk/front-component';
 import { v4 } from 'uuid';
 
 import { callRoute } from 'src/front-components/app-route';
+import { ReferralRewards } from 'src/front-components/referral-rewards';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import {
@@ -333,6 +334,7 @@ export const Commission = () => {
             : !busy && typeof status !== 'object' && <Detail deal={deal} start={changeEditor} />}
         </div>
       ) : status === 'ready' && <Board deals={deals} open={setSelected} />}
+      {!deal && <ReferralRewards />}
     </div>
   );
 };
