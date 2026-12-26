@@ -181,6 +181,47 @@ it('records a confirmation once without turning it into another booking', async 
   ]);
 });
 
+it('counts one booking through confirmation, rescheduling and cancellation on replay', async () => {
+  const payload = { v: 1, viewingId: 'stop', buyerId: 'one', status: 'BOOKED', startsAt: future, statusChanged: true };
+  const update = { eventType: 'crm.viewing.status', subjectId: 'one' };
+  const booked = { id: 'booked', eventType: 'crm.viewing.created', subjectId: 'one', occurredAt: first, payload };
+  const confirmed = { ...update, id: 'confirmed', occurredAt: second, payload: { ...payload, status: 'CONFIRMED' } };
+  const startsAt = '2026-12-12T10:00:00.000Z';
+  const moved = { ...update, id: 'moved', occurredAt: '2026-12-03T10:00:00.000Z', payload: { ...payload, startsAt } };
+  const cancelled = { ...update, id: 'cancelled', occurredAt: '2026-12-04T10:00:00.000Z', payload: { ...payload, startsAt, status: 'CANCELLED' } };
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [{ id: 'stop', buyerId: 'one', status: 'CANCELLED', startsAt }],
+    opsEvents: [cancelled, booked, moved, confirmed, booked, moved, confirmed, cancelled],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind: 'booking', evidenceId: 'booked', scheduledAt: future, occurredAt: first },
+    { kind: 'viewing', evidenceId: 'confirmed', status: 'CONFIRMED' },
+    { kind: 'viewing', evidenceId: 'moved', status: 'BOOKED', scheduledAt: startsAt },
+    { kind: 'viewing', evidenceId: 'cancelled', status: 'CANCELLED' },
+  ]);
+});
+
+it.each([
+  { initial: 'BOOKED', final: 'DONE', kind: 'attendance' },
+  { initial: 'CONFIRMED', final: 'CANCELLED', kind: 'viewing' },
+])('keeps the undated legacy booking after $initial changes to $final', async ({ initial, final, kind }) => {
+  const payload = { v: 1, viewingId: 'stop', buyerId: 'one', startsAt: second };
+  const update = { eventType: 'crm.viewing.status', subjectId: 'one' };
+  const edit = { ...update, id: 'edit', occurredAt: first, payload: { ...payload, status: initial, statusChanged: initial === 'CONFIRMED' } };
+  const end = { ...update, id: 'end', occurredAt: second, payload: { ...payload, status: final, statusChanged: true } };
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [{ id: 'stop', buyerId: 'one', status: final, startsAt: second }],
+    opsEvents: [end, edit, edit, end],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind: 'viewing', evidenceId: 'edit', occurredAt: first, status: initial },
+    { kind, evidenceId: 'end', occurredAt: second, status: final },
+    { kind: 'booking', evidenceId: 'stop', scheduledAt: second, occurredAt: null, provenance: 'unknown' },
+  ]);
+});
+
 it('keeps derived attendance when a merge chain repoints a completed visit that predates the journal', async () => {
   const { history } = await report({
     people: [{ id: 'keeper' }, { id: 'middle', mergedIntoId: 'keeper', deletedAt: second }],
