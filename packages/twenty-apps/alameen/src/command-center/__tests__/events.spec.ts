@@ -155,6 +155,18 @@ describe('the module contract', () => {
 });
 
 describe('CRM events from triggers', () => {
+  it('records the prior status and appointment on viewing updates only', () => {
+    const before = { buyerId: 'one', status: 'CONFIRMED', startsAt: '2026-12-05', createdAt: '2026-12-01', updatedAt: '2026-12-01' };
+    const after = { ...before, status: 'BOOKED', startsAt: '2026-12-06', updatedAt: '2026-12-02' };
+    const [created] = viewingStatus({ recordId: 'visit', properties: { after: before } });
+    const [moved] = viewingStatus({ recordId: 'visit', properties: { before, after } });
+    expect(created.payload).not.toHaveProperty('previousStatus');
+    expect(created.payload).not.toHaveProperty('previousStartsAt');
+    expect(moved.payload).toMatchObject({
+      previousStatus: 'CONFIRMED', previousStartsAt: '2026-12-05', status: 'BOOKED', startsAt: '2026-12-06',
+    });
+  });
+
   it('records the previous buyer only when the viewing changes hands, including an empty buyer', () => {
     const before = { buyerId: 'old', status: 'DONE', startsAt: '2026-12-01', createdAt: '2026-12-01', updatedAt: '2026-12-01' };
     const after = { ...before, buyerId: 'new', updatedAt: '2026-12-02' };

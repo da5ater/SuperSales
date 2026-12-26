@@ -138,13 +138,28 @@ export const readFunnel = async (
         through = null;
         continue;
       }
-      const edit = event.eventType === 'crm.viewing.status' && !payload.statusChanged;
+      const change = event.eventType === 'crm.viewing.status' ? event.payload : undefined;
+      const edit = change && !change.statusChanged;
       const row = viewingObservation(viewing, buyerId, edit ? null : Date.parse(event.occurredAt ?? ''), event);
+      const previousBuyer = change?.previousBuyerId;
+      const sameBuyer = previousBuyer === undefined || (previousBuyer !== null && keeper(previousBuyer) === currentBuyer);
+      const repointed = edit && previousBuyer && previousBuyer !== currentBuyer.id && sameBuyer
+        && (change.previousStartsAt === undefined || change.previousStartsAt === payload.startsAt);
+      const prior = change?.previousStatus ?? (repointed ? payload.status : undefined);
+      if (!booked && sameBuyer && (prior === 'BOOKED' || prior === 'CONFIRMED')) {
+        observations.push({
+          ...row, evidenceId: id, kind: 'booking', status: prior, occurredAt: null, provenance: 'unknown',
+          scheduledAt: change?.previousStartsAt === undefined && repointed ? payload.startsAt : change?.previousStartsAt ?? null,
+        });
+        booked = true;
+      }
       if (edit) {
-        const { previousBuyerId } = event.payload;
-        const repointed = previousBuyerId && previousBuyerId !== currentBuyer.id && keeper(previousBuyerId) === currentBuyer;
         if (!repointed || payload.startsAt !== startsAt || payload.status !== status) through = null;
-        if (!latest && (repointed || row.kind !== 'booking')) continue;
+        if (!latest && row.kind !== 'booking') continue;
+        if (repointed && row.kind === 'booking') {
+          latest = payload;
+          continue;
+        }
         if (latest && (latest.status !== payload.status || latest.startsAt === payload.startsAt)) continue;
       } else {
         through = null;

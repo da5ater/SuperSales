@@ -222,6 +222,59 @@ it.each([
   ]);
 });
 
+it.each([
+  { previousStatus: 'BOOKED', status: 'DONE', startsAt: first, kind: 'attendance' },
+  { previousStatus: 'BOOKED', status: 'CANCELLED', startsAt: first, kind: 'viewing' },
+  { previousStatus: 'CONFIRMED', status: 'BOOKED', startsAt: future, kind: 'viewing' },
+])('keeps a legacy booking when the journal starts with $previousStatus to $status', async ({ previousStatus, status, startsAt, kind }) => {
+  const change = {
+    id: 'change', eventType: 'crm.viewing.status', subjectId: 'one', occurredAt: second,
+    payload: { v: 1, viewingId: 'stop', buyerId: 'one', previousStatus, previousStartsAt: first, status, startsAt, statusChanged: true },
+  };
+  const { history } = await report({
+    people: [{ id: 'one' }],
+    viewings: [{ id: 'stop', buyerId: 'one', status, startsAt }],
+    opsEvents: [change, change],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([
+    { kind, evidenceId: 'change', status, scheduledAt: startsAt, occurredAt: second },
+    { kind: 'booking', evidenceId: 'stop', status: previousStatus, scheduledAt: first, occurredAt: null, provenance: 'unknown' },
+  ]);
+});
+
+it('keeps one undated booking across a merge-only edit and a later cancellation', async () => {
+  const payload = { v: 1, viewingId: 'stop', buyerId: 'keeper', previousStatus: 'BOOKED', previousStartsAt: future, startsAt: future };
+  const update = { eventType: 'crm.viewing.status', subjectId: 'keeper' };
+  const repoint = { ...update, id: 'repoint', occurredAt: first,
+    payload: { ...payload, previousBuyerId: 'old', status: 'BOOKED', statusChanged: false } };
+  const merge = { id: 'merge', eventType: 'crm.person.merged', subjectId: 'keeper', occurredAt: first, payload: { v: 1, duplicateId: 'old' } };
+  const visit = { id: 'stop', buyerId: 'keeper', startsAt: future };
+  const before = await report({
+    people: [{ id: 'keeper' }], viewings: [{ ...visit, status: 'BOOKED' }], opsEvents: [repoint, merge],
+  });
+  const booking = { kind: 'booking', evidenceId: 'stop', scheduledAt: future, occurredAt: null, provenance: 'unknown' };
+  expect(before.history?.buyers[0].observations).toMatchObject([booking]);
+  const after = await report({
+    people: [{ id: 'keeper' }], viewings: [{ ...visit, status: 'CANCELLED' }],
+    opsEvents: [repoint, merge, { ...update, id: 'cancel', occurredAt: second,
+      payload: { ...payload, status: 'CANCELLED', statusChanged: true } }],
+  });
+  expect(after.history?.buyers[0].observations).toMatchObject([{ kind: 'viewing', evidenceId: 'cancel' }, booking]);
+});
+
+it.each(['other', null])('does not give a new owner a prior booking from %s', async (previousBuyerId) => {
+  const { history } = await report({
+    people: [{ id: 'one' }, { id: 'other' }],
+    viewings: [{ id: 'stop', buyerId: 'one', status: 'CANCELLED', startsAt: future }],
+    opsEvents: [{
+      id: 'change', eventType: 'crm.viewing.status', subjectId: 'one', occurredAt: second,
+      payload: { v: 1, viewingId: 'stop', buyerId: 'one', previousBuyerId, previousStatus: 'BOOKED', previousStartsAt: first,
+        status: 'CANCELLED', startsAt: future, statusChanged: true },
+    }],
+  });
+  expect(history?.buyers[0].observations).toMatchObject([{ kind: 'viewing', evidenceId: 'change', occurredAt: second }]);
+});
+
 it('keeps derived attendance when a merge chain repoints a completed visit that predates the journal', async () => {
   const { history } = await report({
     people: [{ id: 'keeper' }, { id: 'middle', mergedIntoId: 'keeper', deletedAt: second }],
