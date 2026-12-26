@@ -74,10 +74,6 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await check(60000, 40000, 20000);
         await add('DEPOSIT', 100000);
         await check(60000, 40000, 20000);
-        const incoming = (await payments()).find((p) => p.purpose === 'BUYER_COMMISSION');
-        if (Date.parse(incoming.paidAt) > Date.now()) {
-          await gql(`mutation { updateDealPayment(id: "${incoming.id}", data: { paidAt: "${new Date().toISOString()}" }) { id } }`);
-        }
         await page.reload();
         await control('column-partial').getByText(name).waitFor();
         await open();

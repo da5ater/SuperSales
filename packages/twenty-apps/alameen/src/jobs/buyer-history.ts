@@ -1,5 +1,6 @@
 import { BUYER_STAGES } from 'src/fields/person-stages';
 import { closeRate, type CloseRate, LOST, LOST_OUTCOME, type StepRate, WON_OUTCOME } from 'src/jobs/funnel-rates';
+import { cairoDay } from 'src/jobs/monthly-target';
 
 export type BuyerObservation = {
   buyerId: string;
@@ -91,12 +92,18 @@ export const buyerHistory = (
   const distinct = new Map<string, BuyerObservation>();
   for (const row of observations) distinct.set(evidenceKey(row), row);
   const timeline: BuyerObservation[] = [];
+  const endOfDay = Date.parse(cairoDay(now).end);
+  const firstCorrection = new Map<string, number>();
   for (const row of distinct.values()) {
     const buyer = keeper(row.buyerId);
     const time = Date.parse(row.occurredAt ?? '');
-    if (!buyer || time > now.getTime() || (row.kind === 'attendance' && Date.parse(row.scheduledAt ?? '') > time)) {
+    const pickerDate = row.kind === 'receipt' && Number.isFinite(time) && new Date(time).toISOString().endsWith('T12:00:00.000Z') && time < endOfDay;
+    if (!buyer || (time > now.getTime() && !pickerDate) || (row.kind === 'attendance' && Date.parse(row.scheduledAt ?? '') > time)) {
       coverage.excluded++;
       continue;
+    }
+    if (row.kind === 'correction' && Number.isFinite(time)) {
+      firstCorrection.set(row.entityId, Math.min(firstCorrection.get(row.entityId) ?? Infinity, time));
     }
     if (row.kind !== 'call') include(buyer);
     timeline.push({
@@ -108,10 +115,14 @@ export const buyerHistory = (
     });
   }
 
+  const orderTime = (row: BuyerObservation) => {
+    if (!row.occurredAt) return Infinity;
+    const at = Date.parse(row.occurredAt);
+    return row.kind === 'receipt' ? Math.min(at, firstCorrection.get(row.entityId) ?? Infinity) : at;
+  };
   const tieKey = (row: BuyerObservation) => row.entity === 'dealPayment' ? `payment:${row.entityId}` : evidenceKey(row);
   timeline.sort((a, b) =>
-    Number(!a.occurredAt) - Number(!b.occurredAt)
-    || (a.occurredAt ?? '').localeCompare(b.occurredAt ?? '')
+    orderTime(a) - orderTime(b)
     || tieKey(a).localeCompare(tieKey(b)));
   const decisions = new Map<string, string>();
   let datedCalls = 0;
@@ -122,7 +133,7 @@ export const buyerHistory = (
       continue;
     }
     buyer.observations.push(row);
-    coverage.start ??= row.occurredAt;
+    if (row.occurredAt && row.occurredAt <= coverage.end && (!coverage.start || row.occurredAt < coverage.start)) coverage.start = row.occurredAt;
     if (row.provenance === 'unknown') {
       coverage.unknown++;
       continue;
