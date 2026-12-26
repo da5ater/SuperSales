@@ -7,7 +7,7 @@ import { type TabListProps } from '@/ui/layout/tab-list/types/TabListProps';
 import { useIsMobile } from '@/ui/utilities/responsive/hooks/useIsMobile';
 import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { PageLayoutType } from '~/generated-metadata/graphql';
 
 type PageLayoutTabListEffectProps = Pick<
@@ -33,10 +33,12 @@ export const PageLayoutTabListEffect = ({
   const { isInSidePanel, layoutType } = useLayoutRenderingContext();
   const isInEditMode = useIsPageLayoutInEditMode();
   const { hash } = useLocation();
+  const navigationType = useNavigationType();
   const shouldUseDefaultTab =
     layoutType === PageLayoutType.RECORD_PAGE &&
     !isInSidePanel &&
     !isInEditMode &&
+    navigationType === 'POP' &&
     hash === '';
 
   const initialActiveTabId = getPageLayoutTabListInitialActiveTabId({
