@@ -16,3 +16,4 @@
 2026-12-26T21:41:13Z	ap05-referral-balance	fix	start	parties1	laptop	codex		Preserve both agreed parties through buyer changes
 2026-12-26T21:41:15Z	ap05-referral-balance	decision	point		laptop	codex		Should a sale buyer change rewrite agreed reward attribution?|Preserve the original parties and flag the change|0
 2026-12-26T21:49:32Z	ap05-referral-balance	verify	end	verify93	laptop	codex		failed approval filter head=93a51b609c4d31f2ce1e5334cb3dae080c671927
+2026-12-26T21:50:01Z	ap05-referral-balance	fix	end	parties1	laptop	codex		agreement snapshot and approval guard head=3fdda8a3a0e314fc57dc4486e4fe162d9d2ba91d
