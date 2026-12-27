@@ -24,3 +24,4 @@
 2026-12-27T09:21:41Z	ap05-reward-focus	review	end	refresh-review	laptop	codex		pass head=7f8c7e15e07e092268186a552f686086a6977ef0
 2026-12-27T09:21:44Z	ap05-reward-focus	catchup	start	walkthrough	laptop	codex		
 2026-12-27T10:01:35Z	ap05-reward-focus	catchup	end	walkthrough	laptop	codex		Bilingual two-seat walkthrough and cleanup passed
+2026-12-27T10:01:37Z	ap05-reward-focus	verify	end	upgrade-proof	laptop	codex		pass head=7f8c7e15e07e092268186a552f686086a6977ef0
