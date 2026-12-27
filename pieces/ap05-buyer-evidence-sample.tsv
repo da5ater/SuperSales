@@ -15,3 +15,4 @@
 2026-12-27T03:38:04Z	ap05-buyer-evidence-sample	review	start	review2	cloud	codex		Independent review head=2dfcc70379137e84a0a1443997da508f4e5a4a12
 2026-12-27T03:38:06Z	ap05-buyer-evidence-sample	verify	start	installed2	cloud	codex		Scoped buyer sample verification head=2dfcc70379137e84a0a1443997da508f4e5a4a12
 2026-12-27T03:38:37Z	ap05-buyer-evidence-sample	review	end	review2	cloud	codex		Independent source review passed head=2dfcc70379137e84a0a1443997da508f4e5a4a12
+2026-12-27T03:58:30Z	ap05-buyer-evidence-sample	verify	end	installed2	cloud	codex		pass head=2dfcc70379137e84a0a1443997da508f4e5a4a12
