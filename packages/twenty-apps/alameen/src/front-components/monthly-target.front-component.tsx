@@ -82,9 +82,10 @@ const Measurement = ({ rate }: { rate: Rate | null }) => {
 const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
   const { t } = useOfficeLanguage();
   const currency = t('ج', 'EGP');
+  const peak = Math.max(...months.map((row) => row.collected));
   return (
     <div style={styles.column} data-testid="monthly-target-months">
-      <span style={styles.heading}>{t('شهر بشهر', 'Month by month')}</span>
+      <span style={styles.heading}>{t('الفلوس اللي دخلت كل شهر', 'Monthly receipts')}</span>
       <table style={styles.table}>
         <thead>
           <tr>
@@ -102,8 +103,13 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
               </td>
               <td style={styles.cell}>{row.deals}</td>
               <td style={styles.cell}>{egp(row.expected, currency)}</td>
-              <td style={styles.cell}>{row.uncertain && !row.collected ? t('غير مؤكد', 'Unconfirmed')
-                : <>{row.uncertain && t('المؤكد بس · ', 'Confirmed only · ')}{egp(row.collected, currency)}</>}</td>
+              <td style={styles.cell}>
+                {row.uncertain && !row.collected ? t('غير مؤكد', 'Unconfirmed')
+                  : <>{row.uncertain && t('المؤكد بس · ', 'Confirmed only · ')}{egp(row.collected, currency)}</>}
+                {peak > 0 && <div aria-hidden="true" style={{
+                  height: 4, marginTop: 4, borderRadius: 2, background: '#126456', width: (100 * row.collected / peak) + '%',
+                }} />}
+              </td>
             </tr>
           ))}
         </tbody>

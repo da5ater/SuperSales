@@ -166,6 +166,11 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByTestId('monthly-receipt-warning').waitFor();
         await page.getByTestId('monthly-target-headline').getByText((before + 30000).toLocaleString('en-US') + ' EGP').waitFor();
         assert.equal(await monthly(), before + 30000);
+        const chart = page.getByTestId('monthly-target-months');
+        await chart.getByText('Monthly receipts', { exact: true }).waitFor();
+        assert.equal(await page.getByText('Monthly receipts', { exact: true }).count(), 1);
+        assert.equal(await chart.locator('tbody tr').first().locator('td').last().innerText(),
+          'Confirmed only · ' + (before + 30000).toLocaleString('en-US') + ' EGP');
         await control('filter-query').fill(name);
         await control('filter-kind').selectOption('incoming');
         await control('filter-status').selectOption('partial');
