@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
+import { SourcingAction } from 'src/front-components/inventory-gap';
+import { type InventoryGap } from 'src/jobs/inventory-gap';
 import { callRoute } from 'src/front-components/app-route';
 import { TODAY_QUOTA_FRONT_COMPONENT } from 'src/ids';
 import { type MonthlyTarget } from 'src/jobs/monthly-target';
@@ -14,7 +16,7 @@ const styles = {
   row: { display: 'flex', gap: 12, justifyContent: 'space-between', fontSize: 14 },
 } as const;
 
-const Quota = ({ report }: { report: MonthlyTarget }) => {
+const Quota = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?: InventoryGap | null }) => {
   const { t } = useOfficeLanguage();
   const { quota, worksheet, target } = report;
   const { actual, daily, done, raw } = worksheet;
@@ -50,6 +52,7 @@ const Quota = ({ report }: { report: MonthlyTarget }) => {
           {' · '}{remaining} {t('بتوقيت القاهرة', 'in Cairo')}
         </div>
       </div>
+      {!met && inventoryGap && <SourcingAction gap={inventoryGap} today />}
       <div style={{ ...styles.row, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" data-testid="today-quota-daily" aria-expanded={open} onClick={() => setOpen(!open)}
           style={{ font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid #94a3b888', borderRadius: 6, padding: 6, minHeight: 40, cursor: 'pointer' }}>
@@ -80,16 +83,21 @@ const Quota = ({ report }: { report: MonthlyTarget }) => {
 
 const TodayQuotaWidget = () => {
   const { dir, t } = useOfficeLanguage();
-  const [report, setReport] = useState<MonthlyTarget | null | undefined | 'failed'>(undefined);
+  type Response = { report: MonthlyTarget | null; inventoryGap?: InventoryGap | null };
+  const [response, setResponse] = useState<Response | undefined | 'failed'>(undefined);
+  const report = response === 'failed' ? 'failed' : response?.report;
 
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    callRoute<{ report: MonthlyTarget | null }>('/monthly-target', {})
-      .then((answer) => setReport(answer.report))
+    let active = true;
+    callRoute<Response>('/monthly-target', {})
+      .then((answer) => { if (active) setResponse(answer); })
       .catch((error: unknown) => {
-        setReport('failed');
+        if (!active) return;
+        setResponse('failed');
         enqueueSnackbar({ message: `${t('مقدرتش أحمل حصة النهارده', 'Could not load today’s quota')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
       });
+    return () => { active = false; };
   }, [t, revision]);
 
   return (
@@ -97,9 +105,9 @@ const TodayQuotaWidget = () => {
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('حصة النهارده مش متاحة ليك', 'You do not have access to today’s quota')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل حصة النهارده، جرب تعمل refresh', 'Could not load today’s quota. Refresh the page.')}</span> : null}
-      {typeof report === 'object' && report !== null ? <Quota report={report} /> : null}
+      {response && response !== 'failed' && response.report && <Quota report={response.report} inventoryGap={response.inventoryGap} />}
       {report !== null && report !== undefined && (
-        <button type="button" data-testid="today-quota-refresh" style={{ minHeight: 40 }} onClick={() => { setReport(undefined); setRevision((value) => value + 1); }}>
+        <button type="button" data-testid="today-quota-refresh" style={{ minHeight: 40 }} onClick={() => { setResponse(undefined); setRevision((value) => value + 1); }}>
           {t('تحديث حصة النهارده', 'Refresh today’s quota')}
         </button>
       )}

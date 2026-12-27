@@ -3,6 +3,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
+import { InventoryPanel } from 'src/front-components/inventory-gap';
+import { type InventoryGap } from 'src/jobs/inventory-gap';
 import { callRoute } from 'src/front-components/app-route';
 import { MONTHLY_TARGET_FRONT_COMPONENT } from 'src/ids';
 import { type Source, type Rate } from 'src/jobs/monthly-plan';
@@ -108,7 +110,7 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
   );
 };
 
-const Report = ({ report }: { report: MonthlyTarget }) => {
+const Report = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?: InventoryGap | null }) => {
   const { t } = useOfficeLanguage();
   const currency = t('ج', 'EGP');
   const { worksheet: plan, target, quota } = report;
@@ -233,6 +235,7 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
           </Step>
         </div>}
       </div>
+      {inventoryGap && <InventoryPanel gap={inventoryGap} held={plan.held} />}
       <MonthByMonth months={report.months} />
     </>
   );
@@ -240,29 +243,34 @@ const Report = ({ report }: { report: MonthlyTarget }) => {
 
 const MonthlyTargetWidget = () => {
   const { dir, t } = useOfficeLanguage();
-  const [report, setReport] = useState<MonthlyTarget | null | undefined | 'failed'>(undefined);
+  type Response = { report: MonthlyTarget | null; inventoryGap?: InventoryGap | null };
+  const [response, setResponse] = useState<Response | undefined | 'failed'>(undefined);
+  const report = response === 'failed' ? 'failed' : response?.report;
 
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    callRoute<{ report: MonthlyTarget | null }>('/monthly-target', {})
-      .then((answer) => setReport(answer.report))
+    let active = true;
+    callRoute<Response>('/monthly-target', {})
+      .then((answer) => { if (active) setResponse(answer); })
       .catch((error: unknown) => {
-        setReport('failed');
+        if (!active) return;
+        setResponse('failed');
         enqueueSnackbar({ message: `${t('مقدرتش أحمل الهدف الشهري', 'Could not load the monthly target')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
       });
+    return () => { active = false; };
   }, [t, revision]);
 
   return (
     <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="monthly-target">
       {report !== null && report !== undefined && (
-        <button type="button" style={{ ...button, justifyContent: 'center' }} data-testid="monthly-target-refresh" onClick={() => { setReport(undefined); setRevision((value) => value + 1); }}>
+        <button type="button" style={{ ...button, justifyContent: 'center' }} data-testid="monthly-target-refresh" onClick={() => { setResponse(undefined); setRevision((value) => value + 1); }}>
           {t('تحديث الهدف الشهري', 'Refresh monthly target')}
         </button>
       )}
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('الهدف الشهري مش متاح ليك', 'You do not have access to the monthly target')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل الهدف الشهري، جرب تعمل refresh', 'Could not load the monthly target. Refresh the page.')}</span> : null}
-      {typeof report === 'object' && report !== null ? <Report report={report} /> : null}
+      {response && response !== 'failed' && response.report && <Report report={response.report} inventoryGap={response.inventoryGap} />}
     </div>
   );
 };

@@ -5,6 +5,7 @@ import { amount, createApi, egpAmount, type Money } from 'src/jobs/api';
 import { canMeasureFunnel, readFunnel } from 'src/jobs/buyer-observations';
 import { COMMISSION_PURPOSES, datedReceipt } from 'src/jobs/commission';
 import { type Purpose } from 'src/jobs/deal-money';
+import { readInventoryGap } from 'src/jobs/inventory-gap-read';
 import { cairoDay, cairoMonth, historyStart, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
 import { mayRead, readViewerAccess } from 'src/roles/viewer';
 
@@ -31,7 +32,7 @@ type DealRow = { id: string; stage: string; agreedAt: string | null; buyerExpect
 const handler = async () => {
   const api = createApi();
   const viewer = await readViewerAccess(api);
-  if (!mayRead(viewer, OBJECTS, FIELDS)) return { report: null };
+  if (!mayRead(viewer, OBJECTS, FIELDS)) return { report: null, inventoryGap: null };
   const now = new Date();
   const month = cairoMonth(now);
   const today = Date.parse(cairoDay(now).start);
@@ -53,22 +54,21 @@ const handler = async () => {
     monthOutcomes[outcome] = (monthOutcomes[outcome] ?? 0) + 1;
     if (Date.parse(calledAt) >= today) todayOutcomes[outcome] = (todayOutcomes[outcome] ?? 0) + 1;
   }
-  return {
-    report: monthlyTargetReport({
-      ...setting,
-      history: funnel?.history,
-      targetInvalid: setting.invalid,
-      month,
-      deals: deals.map((deal) => ({ id: deal.id, stage: deal.stage, agreedAt: deal.agreedAt, expected: (egpAmount(deal.buyerExpected) ?? 0) + (egpAmount(deal.sellerExpected) ?? 0) })),
-      payments: [...new Map(payments.map((payment) => [payment.id, payment])).values()].map((p) => ({
-        id: p.id,
-        dealId: p.deal?.id,
-        ...datedReceipt({ dealId: p.deal?.id ?? null, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt }),
-      })),
-      monthOutcomes,
-      todayOutcomes,
-    }),
-  };
+  const report = monthlyTargetReport({
+    ...setting,
+    history: funnel?.history,
+    targetInvalid: setting.invalid,
+    month,
+    deals: deals.map((deal) => ({ id: deal.id, stage: deal.stage, agreedAt: deal.agreedAt, expected: (egpAmount(deal.buyerExpected) ?? 0) + (egpAmount(deal.sellerExpected) ?? 0) })),
+    payments: [...new Map(payments.map((payment) => [payment.id, payment])).values()].map((p) => ({
+      id: p.id,
+      dealId: p.deal?.id,
+      ...datedReceipt({ dealId: p.deal?.id ?? null, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt }),
+    })),
+    monthOutcomes,
+    todayOutcomes,
+  });
+  return { report, inventoryGap: await readInventoryGap(api, viewer, now, report.worksheet.gap) };
 };
 
 export default defineLogicFunction({
