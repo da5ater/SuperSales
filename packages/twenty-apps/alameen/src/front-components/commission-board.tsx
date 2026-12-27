@@ -73,6 +73,7 @@ const ViewControls = ({ view, change, locked }: {
 }) => {
   const { t, dir } = useOfficeLanguage();
   const labels = useStatusLabels();
+  const modeLabels = { board: t('لوحة', 'Board'), list: t('قائمة', 'List') };
   const kindLabels = {
     all: t('كل المستحقات', 'All obligations'),
     incoming: t('عمولات لينا', 'Incoming commissions'),
@@ -84,10 +85,11 @@ const ViewControls = ({ view, change, locked }: {
     <div style={{ ...row, alignItems: 'end' }}>
       <div role="group" aria-label={t('طريقة العرض', 'View')} style={row}>
         {(['board', 'list'] as const).map((mode) => (
-          <button key={mode} type="button" data-testid={`commission-view-${mode}`} aria-pressed={view.mode === mode}
+          <button key={mode} type="button" data-testid={`commission-view-${mode}`}
+            aria-label={view.mode === mode ? t(`${modeLabels[mode]}، محددة`, `${modeLabels[mode]}, selected`) : modeLabels[mode]}
             style={view.mode === mode ? primary : button} onClick={() => change({ ...view, mode })}>
             <span style={{ fontWeight: view.mode === mode ? 600 : 400 }}>
-              {mode === 'board' ? t('لوحة', 'Board') : t('قائمة', 'List')}
+              {modeLabels[mode]}
             </span>
           </button>
         ))}
@@ -309,7 +311,9 @@ const Detail = ({ deal, start }: { deal: CommissionDeal; start: (edit: Edit) => 
           </span>}
           {(payment.history ?? payment.conflictingHistory)?.map((change) => (
             <span key={change.id} data-testid={`commission-change-${change.id}`}>
-              <bdi>{date(change.at)}</bdi> · {change.after === 0 ? t('اتلغت', 'Reversed') : t('اتصححت', 'Corrected')} · <bdi style={{ direction: 'ltr' }}>{money(change.before)} → {money(change.after)}</bdi>
+              <bdi>{date(change.at)}</bdi> · {change.after === 0 ? t('اتلغت', 'Reversed') : t('اتصححت', 'Corrected')} · <bdi style={{ direction: 'ltr' }}>
+                <bdi>{money(change.before)}</bdi> → <bdi>{money(change.after)}</bdi>
+              </bdi>
             </span>
           ))}
           {payment.history && payment.amount > 0 && payment.purpose !== 'DEPOSIT' && !isFuturePayment(payment.paidAt) && (
