@@ -1,7 +1,7 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { deals } from 'src/command-center/modules/deals.module';
-import { amount, createApi, egpMoney, type Money } from 'src/jobs/api';
+import { amount, chunks, createApi, egpMoney, guardOn, type Money, WRITE_CONCURRENCY } from 'src/jobs/api';
 import { commissionFields } from 'src/jobs/commission';
 import {
   type Collection,
@@ -66,9 +66,8 @@ type ShareRecord = {
   office: { name: string | null } | null;
 };
 
-// The Deal fields a run writes: only the derived ones. A fill of an empty percent is its own guarded write
-// (fillPercents), so a person's edit of the terms is never touched.
 const toFields = (m: DealMoney) => ({
+  ...m.fill,
   ...commissionFields(m),
   pricePerM2: egpMoney(m.pricePerM2),
   monthsToSell: m.monthsToSell,
@@ -77,27 +76,6 @@ const toFields = (m: DealMoney) => ({
   partnerOwedAmount: egpMoney(m.partnerOwed),
   realtorShareAmount: egpMoney(m.realtorShare),
 });
-
-// Fills each deal's empty percents, guarded on the updatedAt the deal was read with: a deal someone edited since
-// the read is left alone (their percent stands), and its derived money waits for the next run, which reads the
-// edit. Returns the ids of the deals that may take their derived write. Deals are tens a year, so one request each.
-const fillPercents = async (api: ReturnType<typeof createApi>, changes: { id: string; value: DealMoney }[], updatedAt: Map<string, string>) => {
-  const ready = new Set(changes.filter((c) => Object.keys(c.value.fill).length === 0).map((c) => c.id));
-  let filled = 0;
-  for (const { id, value } of changes.filter((c) => !ready.has(c.id))) {
-    const read = new Date(updatedAt.get(id)!);
-    const guard = `and: [{ updatedAt: { gte: "${read.toISOString()}" } }, { updatedAt: { lt: "${new Date(read.getTime() + 1).toISOString()}" } }]`;
-    const result = await api.gql<{ updateDeals: { id: string }[] }>(
-      `mutation($data: DealUpdateInput!) { updateDeals(filter: { id: { eq: "${id}" }, ${guard} }, data: $data) { id } }`,
-      { data: value.fill },
-    );
-    if (result.updateDeals.length) {
-      ready.add(id);
-      filled++;
-    }
-  }
-  return { ready, filled, editedMeanwhile: changes.length - ready.size };
-};
 
 // Every 5 minutes: each live deal's expected, collected and uncollected commission per side, its deposit, price
 // per m², months to sell and shares, from its live payments. A full pass, not a window: it cannot miss a
@@ -108,8 +86,9 @@ const handler = async () => {
   const started = Date.now();
   const api = createApi();
   // Default filters leave trashed rows out: a trashed payment stops counting, a trashed deal is not written.
-  const [deals, payments, shareRecords] = await Promise.all([
-    api.readAll<DealRecord>('deals', DEAL_FIELDS),
+  // Capture revisions first so old payments cannot be paired with a post-correction deal.
+  const deals = await api.readAll<DealRecord>('deals', DEAL_FIELDS);
+  const [payments, shareRecords] = await Promise.all([
     api.readAll<{ dealId: string | null; purpose: Purpose | null; amount: Money; paidAt: string }>('dealPayments', `dealId purpose amount ${MONEY} paidAt`),
     api.readAll<ShareRecord>('listingShares', SHARE_FIELDS),
   ]);
@@ -164,14 +143,23 @@ const handler = async () => {
     payments.map((p) => ({ dealId: p.dealId, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt })),
   );
 
-  const fills = await fillPercents(api, plan.changes, new Map(deals.map((d) => [d.id, d.updatedAt])));
-  const written = await api.updateByValue('Deal', 'Deals', plan.changes.filter((c) => fills.ready.has(c.id)), toFields);
+  // Fill missing terms and write their balances in one mutation against the same revision.
+  const revisions = new Map(deals.map((d) => [d.id, d.updatedAt]));
+  let written = 0;
+  let filledPercents = 0;
+  for (const batch of chunks(plan.changes, WRITE_CONCURRENCY)) {
+    await Promise.all(batch.map(async (change) => {
+      const count = await api.updateByValue('Deal', 'Deals', [change], toFields, guardOn(revisions.get(change.id)!));
+      written += count;
+      if (Object.keys(change.value.fill).length) filledPercents += count;
+    }));
+  }
   const namedShares = await api.updateByValue('ListingShare', 'ListingShares', shareNames(shares), (name) => ({ name }));
   const summary = {
     read: { deals: deals.length, payments: payments.length, shares: shares.length },
     written,
-    filledPercents: fills.filled,
-    editedMeanwhile: fills.editedMeanwhile,
+    filledPercents,
+    editedMeanwhile: plan.changes.length - written,
     namedShares,
     skippedPayments: plan.skipped,
     apiCalls: api.calls(),

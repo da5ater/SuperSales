@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEAL, DEAL_PAYMENT, uid } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
@@ -59,7 +59,11 @@ const correct = { action: 'correct', dealId, id: uid('sample.correction'), payme
 const terms = { action: 'terms', dealId, updatedAt, side: 'buyer', percent: 2, agreed: null } as const;
 
 describe('commission board and linked deal', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-03T05:00:00Z'));
     state.deal = {
       id: dealId, name: 'Sample', stage: 'CLOSED', soldPrice: egpMoney(3_000_000), updatedAt,
       buyerPercent: 1, sellerPercent: 1, buyerAgreedAmount: null, sellerAgreedAmount: null,
@@ -67,6 +71,18 @@ describe('commission board and linked deal', () => {
     state.payments = [];
     state.hidden = state.locked = state.skip = '';
     state.read.mockClear();
+  });
+
+  it('includes Cairo noon today but excludes tomorrow until the Cairo date changes', async () => {
+    const noon = '2026-12-03T12:00:00.000Z';
+    const midnight = '2026-12-03T22:00:00.000Z';
+    expect(await post({ ...buyer, paidAt: midnight })).toMatchObject({ error: 'invalid' });
+    expect(state.payments).toHaveLength(0);
+    await post({ ...buyer, paidAt: noon });
+    state.payments.push({ ...state.payments[0], id: uid('future'), paidAt: midnight });
+    expect(await post({})).toMatchObject({ deals: [{ buyer: { collected: 10_000 } }] });
+    vi.setSystemTime(new Date(midnight));
+    expect(await post({})).toMatchObject({ deals: [{ buyer: { collected: 20_000 } }] });
   });
 
   it('reconciles two sides on reload and leaves receipts alone when recording a deposit', async () => {

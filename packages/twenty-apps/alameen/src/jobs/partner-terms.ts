@@ -23,6 +23,7 @@ export type PartnerHistory = {
   original: number;
   copied: Agreement | null;
   overrides: PartnerOverride[];
+  confirmation?: { id: string; at: string; replyId: string; amount: number; paidAt: string };
 };
 export type PartnerTerms = {
   prospective: Agreement | null;
@@ -76,7 +77,10 @@ const readHistory = (raw: string, deal: PartnerDeal): PartnerHistory | null => {
   }
   if (!parsed || parsed.listingId !== deal.listingId || parsed.officeId !== deal.partnerOfficeId ||
     !validPercent(parsed.original) || !Array.isArray(parsed.overrides)) return null;
-  const { copied, overrides } = parsed;
+  const { copied, overrides, confirmation } = parsed;
+  if (confirmation !== undefined && (!confirmation || !present(confirmation.id) || !present(confirmation.replyId) ||
+    !validDate(confirmation.at) || !validDate(confirmation.paidAt) || !Number.isSafeInteger(confirmation.amount) ||
+    confirmation.amount <= 0 || !Number.isSafeInteger(confirmation.amount * 1_000_000))) return null;
   if (copied !== null && (!copied || !present(copied.id) || !validDate(copied.sharedAt) ||
     copied.sharePercent !== parsed.original || Date.parse(copied.sharedAt) > Date.parse(deal.agreedAt))) return null;
   if (!overrides.every(validChange) || new Set(overrides.map(({ id }) => id)).size !== overrides.length) return null;

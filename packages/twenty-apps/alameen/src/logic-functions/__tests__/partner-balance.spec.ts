@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   hidden: '',
   locked: '',
   loseGuard: false,
+  interruptPayout: false,
   read: vi.fn(),
 }));
 
@@ -33,6 +34,7 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
     readWhereIn: async (table: string, _: string, field: string, ids: string[]) =>
       state.tables[table].filter((row) => ids.includes(String(row[field]))),
     createMany: async (_: string, plural: string, [row]: Row[]) => {
+      if (state.interruptPayout && plural === 'DealPayments') throw new Error('Interrupted payout');
       const rows = state.tables[plural[0].toLowerCase() + plural.slice(1)];
       if (rows.some((r) => row.id === r.id)) throw new Error('A duplicate entry was detected');
       rows.push(row);
@@ -66,6 +68,7 @@ describe('partner settlements', () => {
     state.hidden = state.locked = '';
     state.read.mockClear();
     state.loseGuard = false;
+    state.interruptPayout = false;
     state.tables = {
       deals: [{
         id: dealId, name: 'Downtown', listingId, partnerOfficeId: officeId, agreedAt, updatedAt, stage: 'CLOSED',
@@ -110,6 +113,9 @@ describe('partner settlements', () => {
       dealId, purpose: 'PARTNER_PAYOUT', amount: egpMoney(10_000), paidAt: '2026-01-15T12:00:00.000Z',
       notes: expect.stringContaining(replyId),
     })]);
+    expect(JSON.parse(String(state.tables.dealPayments[0].receiptHistory))).toMatchObject({
+      kind: 'partner-payout', dealId, replyId, amount: 10_000, paidAt: '2026-01-15T12:00:00.000Z',
+    });
     const paid = await read();
     expect(paid).toMatchObject({ received: 0, paid: 10_000, owed: 7_500, candidate: null });
     const change = { action: 'override', dealId, updatedAt: paid.updatedAt, percent: 40, reason: 'Amendment' } as const;
@@ -121,6 +127,59 @@ describe('partner settlements', () => {
       share: 14_000, paid: 10_000, owed: 4_000, internal: 4_200, received: 0,
     });
     expect(state.tables.deals[0]).toMatchObject({ partnerPaidAmount: egpMoney(10_000), partnerOwedAmount: egpMoney(4_000) });
+  });
+
+  it.each([
+    { amount: egpMoney(15_000) }, { paidAt: '2026-01-14T12:00:00Z' },
+    { purpose: 'BUYER_COMMISSION' }, { dealId: uid('other.sale') },
+  ])('shows a dispute for a changed confirmed payout, including legacy rows without payment history (%o)', async (change) => {
+    await post(draft);
+    await reply(answer);
+    await confirm((await read()).candidate!.replyId);
+    const payment = state.tables.dealPayments[0];
+    payment.receiptHistory = null;
+    expect(await read()).toMatchObject({ paid: 10_000, owed: 7_500, disputedPayout: null });
+    Object.assign(payment, change);
+    const disputed = await read();
+    expect(disputed).toMatchObject({
+      disputedPayout: { amount: 10_000, paidAt: '2026-01-15T12:00:00.000Z' },
+      received: 0, paid: null, owed: null, canEdit: false, candidate: null,
+    });
+    expect(await post({ action: 'override', dealId, updatedAt: disputed.updatedAt, percent: 40, reason: 'Edit' }))
+      .toMatchObject({ error: 'conflict' });
+  });
+
+  it('resumes an interrupted confirmation without replacing the evidence or creating duplicate payments', async () => {
+    await post(draft);
+    await reply(answer);
+    const { replyId } = (await read()).candidate!;
+    state.interruptPayout = true;
+    await expect(confirm(replyId)).rejects.toThrow('Interrupted payout');
+    const saved = state.tables.deals[0].partnerTermsHistory;
+    const interrupted = await read();
+    expect(interrupted).toMatchObject({ owed: null, canEdit: false, candidate: { replyId, amount: 10_000 } });
+    state.interruptPayout = false;
+    const request = { action: 'confirm', dealId, replyId, updatedAt: interrupted.updatedAt } as const;
+    expect(await post(request)).toMatchObject({ rows: [{ paid: 10_000, owed: 7_500, disputedPayout: null }] });
+    await post(request);
+    expect(state.tables.dealPayments).toHaveLength(1);
+    expect(state.tables.deals[0].partnerTermsHistory).toBe(saved);
+  });
+
+  it.each([null, {}, { id: 'p', replyId: 'r', at: updatedAt, paidAt: agreedAt, amount: -1 }])(
+    'rejects malformed confirmation history (%o)', async (confirmation) => {
+      const deal = state.tables.deals[0];
+      deal.partnerTermsHistory = JSON.stringify({ ...JSON.parse(String(deal.partnerTermsHistory)), confirmation });
+      expect(await read()).toMatchObject({ issue: 'invalid', canEdit: false, owed: null, candidate: null });
+    },
+  );
+
+  it('continues to reflect corrections to an unconfirmed manual payout', async () => {
+    const payment = { id: uid('manual'), dealId, purpose: 'PARTNER_PAYOUT', paidAt: agreedAt, amount: egpMoney(10_000) };
+    state.tables.dealPayments.push(payment);
+    expect(await read()).toMatchObject({ paid: 10_000, owed: 7_500, disputedPayout: null });
+    payment.amount = egpMoney(15_000);
+    expect(await read()).toMatchObject({ paid: 15_000, owed: 2_500, disputedPayout: null });
   });
 
   it('leaves payments untouched if a competing deal edit wins the confirmation guard', async () => {
@@ -195,6 +254,9 @@ describe('partner settlements', () => {
     await post(draft);
     await reply(answer);
     const preview = await read();
+    state.locked = DEAL_PAYMENT.field.receiptHistory;
+    expect(await confirm(preview.candidate!.replyId)).toEqual({ rows: null, error: 'forbidden' });
+    expect(state.tables.dealPayments).toHaveLength(0);
     state.locked = DEAL_PAYMENT.field.amount;
     expect(await confirm(preview.candidate!.replyId)).toEqual({ rows: null, error: 'forbidden' });
     expect(state.tables.dealPayments).toHaveLength(0);

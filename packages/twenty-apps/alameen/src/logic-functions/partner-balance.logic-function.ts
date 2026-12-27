@@ -3,7 +3,7 @@ import { type RoutePayload } from 'twenty-sdk/logic-function';
 import { validate } from 'uuid';
 
 import { DEAL, DEAL_B73, DEAL_PAYMENT, LISTING, LISTING_SHARE, OPS_EVENT, uid } from 'src/ids';
-import { amount, createApi, createOnce, egpAmount, egpMoney, guardOn, type Money } from 'src/jobs/api';
+import { amount, createApi, createOnce, egpAmount, egpMoney, guardOn, type Money, WITH_DELETED } from 'src/jobs/api';
 import { commissionMoney, commissionTotals } from 'src/jobs/commission';
 import { partnerMoney, type Purpose, type Stage } from 'src/jobs/deal-money';
 import { cairoDay, settlementEvidence, type PartnerRequest, type PartnerResponse, type PartnerRow } from 'src/jobs/partner-balance';
@@ -67,7 +67,13 @@ const eventType = 'family.partner-settlement';
 const project = (deal: Deal, shares: readonly Share[], payments: Payment[], messages: Message[], editable: boolean) => {
   const terms = partnerTerms(deal, shares);
   const { history, percent } = terms;
-  const entries = payments.map((p) => ({ ...p, amount: amount(p.amount) }));
+  const confirmed = history?.confirmation;
+  const recorded = confirmed && payments.find((payment) => payment.id === confirmed.id);
+  const disputedPayout = confirmed && (!recorded || recorded.purpose !== 'PARTNER_PAYOUT' ||
+    egpAmount(recorded.amount) !== confirmed.amount || Date.parse(recorded.paidAt) !== Date.parse(confirmed.paidAt))
+    ? { amount: confirmed.amount, paidAt: confirmed.paidAt } : null;
+  const entries = payments.filter((p) => !disputedPayout || p.id !== confirmed?.id)
+    .map((p) => ({ ...p, amount: amount(p.amount) }));
   const totals = commissionTotals(commissionMoney({
     stage: deal.stage, soldPrice: amount(deal.soldPrice),
     terms: {
@@ -89,6 +95,7 @@ const project = (deal: Deal, shares: readonly Share[], payments: Payment[], mess
   const unknown = payouts.some((p) => p.amount === null);
   const alreadyPaid = payouts.some((p) => p.id === payoutId(deal) ||
     (candidate && p.amount === candidate.amount && cairoDay(p.paidAt) === cairoDay(candidate.paidAt)));
+  const offer = drafted && !unknown && !alreadyPaid && candidate && candidate.amount <= (result.partnerOwed ?? 0) ? candidate : null;
   const row: PartnerRow = {
     dealId: deal.id, name: deal.name || deal.id, agreedAt: deal.agreedAt, updatedAt: deal.updatedAt,
     listingName: deal.listing?.name || '', officeName: deal.partnerOffice?.name || '',
@@ -96,12 +103,15 @@ const project = (deal: Deal, shares: readonly Share[], payments: Payment[], mess
     overrides: history?.overrides.map(({ at, percent: to, reason }, index, all) =>
       ({ from: all[index - 1]?.percent ?? history.original, to, at, reason })) ?? [],
     percent, expected: totals.expected, received: totals.collected, internal: result.realtorShare,
-    share: result.partnerShare, paid: unknown ? null : result.partnerPaid ?? 0,
-    owed: result.partnerOwed, payouts, issue: terms.issue, pending, drafted, replies, conflict,
-    candidate: drafted && !unknown && !alreadyPaid && candidate && candidate.amount <= (result.partnerOwed ?? 0) ? candidate : null,
-    canEdit: editable && !pending && !!history && deal.stage !== 'FELL_THROUGH',
+    share: result.partnerShare, paid: unknown || disputedPayout ? null : result.partnerPaid ?? 0,
+    owed: disputedPayout ? null : result.partnerOwed, payouts, issue: terms.issue, pending, drafted, replies, conflict, disputedPayout,
+    candidate: disputedPayout ? null : offer,
+    canEdit: editable && !pending && !disputedPayout && !!history && deal.stage !== 'FELL_THROUGH',
   };
-  return { deal, terms, row, compute, result, payments };
+  const retry = editable && deal.stage !== 'FELL_THROUGH' && !recorded && confirmed && confirmed.id === payoutId(deal) &&
+    offer?.replyId === confirmed.replyId && offer.amount === confirmed.amount && offer.paidAt === confirmed.paidAt
+    ? confirmed : null;
+  return { deal, terms, row, compute, result, payments, retry };
 };
 
 const load = async (api: Api, editable: boolean, dealId?: string) => {
@@ -114,13 +124,23 @@ const load = async (api: Api, editable: boolean, dealId?: string) => {
     api.readWhereIn<Payment>('dealPayments', `id dealId paidAt purpose amount ${money}`, 'dealId', ids),
     api.readWhereIn<Message>('opsEvents', 'id subjectId occurredAt eventType payload', 'subjectId', ids, `eventType: { eq: "${eventType}" }`),
   ]);
-  return deals.map((deal) => project(deal, shares, payments.filter((p) => p.dealId === deal.id),
+  const views = deals.map((deal) => project(deal, shares, payments.filter((p) => p.dealId === deal.id),
     messages.filter((m) => m.subjectId === deal.id), editable));
+  const missing = views.flatMap(({ retry }) => retry ? [retry.id] : []);
+  if (missing.length) {
+    const existing = await api.readWhereIn<{ id: string }>('dealPayments', 'id', 'id', missing, WITH_DELETED);
+    for (const { row, retry } of views) {
+      if (!retry || existing.some((payment) => payment.id === retry.id)) continue;
+      row.candidate = { replyId: retry.replyId, amount: retry.amount, paidAt: retry.paidAt };
+    }
+  }
+  return views;
 };
 
 const save = async (api: Api, view: ReturnType<typeof project>, request: Change) => {
   const { deal, row, terms, compute } = view;
-  if (!row.canEdit || !terms.history || deal.updatedAt !== request.updatedAt) return false;
+  if (!terms.history || deal.updatedAt !== request.updatedAt) return false;
+  if (!row.canEdit && !(request.action === 'confirm' && row.candidate && view.retry)) return false;
   const at = new Date().toISOString();
   const conversationId = conversation(deal);
   if (request.action === 'draft' || request.action === 'reply') {
@@ -142,7 +162,7 @@ const save = async (api: Api, view: ReturnType<typeof project>, request: Change)
     const evidence = row.candidate;
     if (!evidence || evidence.replyId !== request.replyId) return false;
     const id = payoutId(deal);
-    const confirmation = { id, at, replyId: evidence.replyId, amount: evidence.amount, paidAt: evidence.paidAt };
+    const confirmation = view.retry ?? { id, at, replyId: evidence.replyId, amount: evidence.amount, paidAt: evidence.paidAt };
     const value = { partnerTermsHistory: JSON.stringify({ ...history, confirmation }) };
     const reserved = await api.updateByValue('Deal', 'Deals', [{ id: deal.id, value }], (patch) => patch, guardOn(deal.updatedAt));
     if (!reserved) return false;
@@ -151,12 +171,13 @@ const save = async (api: Api, view: ReturnType<typeof project>, request: Change)
       checked.row.candidate.amount !== evidence.amount || checked.row.candidate.paidAt !== evidence.paidAt) return false;
     const payment = {
       id, dealId: deal.id, purpose: 'PARTNER_PAYOUT', paidAt: evidence.paidAt, amount: egpMoney(evidence.amount),
+      receiptHistory: JSON.stringify({ kind: 'partner-payout', dealId: deal.id, ...confirmation }),
       name: 'دفعنا للشريك ← ' + row.name, notes: 'إثبات تجريبي · ' + evidence.replyId,
     };
     await createOnce(api, 'DealPayment', 'DealPayments', [payment]);
     const after = (await load(api, true, deal.id))[0];
     const stored = after?.payments.find((item) => item.id === id);
-    if (!after || !stored || stored.purpose !== payment.purpose ||
+    if (!after || after.row.disputedPayout || !stored || stored.purpose !== payment.purpose ||
       egpAmount(stored.amount) !== evidence.amount || Date.parse(stored.paidAt) !== Date.parse(evidence.paidAt)) return false;
     const amounts = {
       partnerPaidAmount: egpMoney(after.result.partnerPaid), partnerOwedAmount: egpMoney(after.result.partnerOwed),
@@ -197,7 +218,8 @@ const handler = async ({ body }: RoutePayload<PartnerRequest>): Promise<PartnerR
   const viewer = await readViewerAccess(api);
   const editable = canWrite(viewer);
   if (!readable.every(([object, ids]) => viewer.canRead(object) && ids.every((id) => viewer.canReadField(object, id))) ||
-    (body?.action !== 'read' && !editable)) return { rows: null, error: 'forbidden' };
+    (body?.action !== 'read' && !editable) ||
+    (body?.action === 'confirm' && !viewer.canUpdateField(DEAL_PAYMENT.object, P.receiptHistory))) return { rows: null, error: 'forbidden' };
   if (!body || (body.action !== 'read' && !valid(body))) return { rows: null, error: 'invalid' };
   let views = await load(api, editable, body.action === 'read' ? undefined : body.dealId);
   if (body.action !== 'read') {

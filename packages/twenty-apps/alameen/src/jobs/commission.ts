@@ -67,6 +67,13 @@ const pounds = (value: number) => Math.round(value);
 
 type CommissionInput = Pick<DealInput, 'stage' | 'soldPrice' | 'terms'>;
 
+const cairoDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' });
+
+export const isFuturePayment = (paidAt: string) => {
+  const time = Date.parse(paidAt);
+  return Number.isFinite(time) && cairoDate.format(time) > cairoDate.format(Date.now());
+};
+
 const sideMoney = (deal: CommissionInput, side: Side, payments: readonly PaymentRow[]): SideMoney => {
   const { percent, agreed } = deal.terms[side];
   const counted = payments.filter((p) => p.purpose === COMMISSION_OF[side]);
@@ -106,10 +113,11 @@ const dealStatus = (a: Collection, b: Collection): Collection => {
 };
 
 export const commissionMoney = (deal: CommissionInput, payments: readonly PaymentRow[]) => {
-  const buyer = sideMoney(deal, 'buyer', payments);
-  const seller = sideMoney(deal, 'seller', payments);
+  const received = payments.filter((p) => !isFuturePayment(p.paidAt));
+  const buyer = sideMoney(deal, 'buyer', received);
+  const seller = sideMoney(deal, 'seller', received);
 
-  const deposits = payments.filter(
+  const deposits = received.filter(
     (p): p is PaymentRow & { amount: number } => p.purpose === 'DEPOSIT' && typeof p.amount === 'number' && p.amount > 0,
   );
   const depositDates = deposits.map((p) => Date.parse(p.paidAt)).filter(Number.isFinite);

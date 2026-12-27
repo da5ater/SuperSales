@@ -8,7 +8,7 @@ import { ReferralRewards } from 'src/front-components/referral-rewards';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import {
-  commissionTotals, type CommissionDeal, type CommissionPayment, type CommissionRequest, type CommissionResponse,
+  commissionTotals, isFuturePayment, type CommissionDeal, type CommissionPayment, type CommissionRequest, type CommissionResponse,
 } from 'src/jobs/commission';
 import { type Side } from 'src/jobs/deal-money';
 import { asciiDigits } from 'src/jobs/phone';
@@ -169,7 +169,7 @@ const Editor = ({ deal, edit, disabled, save, cancel }: {
               </label>
               <label style={{ ...stack, flex: '1 1 160px' }}>
                 {t('يوم الدفع بتوقيت القاهرة', 'Payment date in Cairo')}
-                <input type="date" style={field} data-testid="commission-date" disabled={disabled} value={day}
+                <input type="date" max={new Date().toLocaleDateString('sv-SE', cairo)} style={field} data-testid="commission-date" disabled={disabled} value={day}
                   onChange={(e) => setDay(readSerializedValue(e) ?? '')} />
               </label>
             </div>
@@ -231,6 +231,7 @@ const Detail = ({ deal, start }: { deal: CommissionDeal; start: (edit: Edit) => 
             </button>
             <strong><bdi>{money(payment.amount)}</bdi></strong>
           </div>
+          {isFuturePayment(payment.paidAt) && <span>{t('تاريخ الدفعة لسه مجاش، مش داخلة في الإجمالي.', 'Future payment excluded from totals.')}</span>}
           {payment.history === null && <span role="alert">{t('راجع سجل الدفعة قبل التصحيح.', 'Check the payment history before making changes.')}</span>}
           {(payment.history ?? payment.conflictingHistory)?.map((change) => (
             <span key={change.id} data-testid={`commission-change-${change.id}`}>

@@ -23,6 +23,7 @@ export type PartnerRow = {
   internal: number | null;
   payouts: { id: string; amount: number | null; paidAt: string }[];
   issue: 'missing' | 'ambiguous' | 'invalid' | null;
+  disputedPayout: { amount: number; paidAt: string } | null;
   pending: boolean;
   drafted: boolean;
   replies: Reply[];

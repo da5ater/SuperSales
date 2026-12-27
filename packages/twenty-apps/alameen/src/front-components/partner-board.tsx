@@ -166,6 +166,18 @@ const Detail = ({ deal, disabled, send, editing, edit, back }: Actions & {
           ? t('في أكتر من اتفاق في نفس الوقت. راجع تاريخ المشاركة.', 'Multiple agreements share the same time. Check the sharing date.')
           : t('راجع المكتب وتاريخ المشاركة والنسبة قبل التسوية.', 'Check the office, sharing date and rate before settling.')}
       </span>}
+      {deal.disputedPayout && (
+        <div role="alert" data-testid="partner-payout-dispute">
+          {deal.candidate
+            ? t('الإثبات اتحفظ لكن الدفعة لسه ما اتسجلتش.', 'Evidence saved. The payout has not been recorded yet.')
+            : t('الدفعة مش مطابقة للإثبات. راجع المبلغ والتاريخ قبل التسوية.', 'The payment differs from the confirmed payout. Check the amount and date before settling.')}
+          {' '}<bdi>{money(deal.disputedPayout.amount)}</bdi> · <bdi>{day(deal.disputedPayout.paidAt)}</bdi>
+          {deal.candidate && <button type="button" style={primary} disabled={disabled} data-testid="partner-retry-payout"
+            onClick={() => deal.candidate && send({ action: 'confirm', dealId: deal.dealId, updatedAt: deal.updatedAt, replyId: deal.candidate.replyId })}>
+            {t('كمّل تسجيل الدفعة', 'Finish recording payout')}
+          </button>}
+        </div>
+      )}
       {deal.pending && <span role="status">{t('مستنيين حفظ الاتفاق. حدّث بعد حساب الصفقة.', 'Waiting for the agreement to be saved. Refresh after the deal recalculates.')}</span>}
       <div style={line}>
         <strong>{t('النسبة المطبقة', 'Applied rate')} · <bdi data-testid="partner-percent">{rate(deal.percent)}</bdi></strong>

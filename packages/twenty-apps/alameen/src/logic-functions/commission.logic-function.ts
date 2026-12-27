@@ -5,7 +5,7 @@ import { validate as isUuid } from 'uuid';
 import { DEAL, DEAL_PAYMENT, uid } from 'src/ids';
 import { amount, createApi, createOnce, egpAmount, egpMoney, FOREIGN, guardOn, type Money } from 'src/jobs/api';
 import {
-  commissionFields, commissionMoney, receiptChanges,
+  commissionFields, commissionMoney, isFuturePayment, receiptChanges,
   type CommissionDeal, type CommissionPayment, type CommissionRequest, type CommissionResponse,
 } from 'src/jobs/commission';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
@@ -75,7 +75,7 @@ const valid = (change: Change) => {
     if (typeof change.paidAt !== 'string') return false;
     const date = new Date(change.paidAt);
     return validPayment(change.purpose) && change.amount > 0 &&
-      Number.isFinite(date.getTime()) && date.toISOString() === change.paidAt;
+      Number.isFinite(date.getTime()) && date.toISOString() === change.paidAt && !isFuturePayment(change.paidAt);
   }
   return isUuid(change.paymentId) &&
     ((change.action === 'correct' && change.amount > 0) || (change.action === 'reverse' && change.amount === 0));
