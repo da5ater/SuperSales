@@ -65,3 +65,4 @@
 2026-12-27T02:03:31Z	ap11-seller-picker-focus	design	end	buyerpanel	cloud	codex		pass Confirmed standalone viewing table buyer link then wish chip. Scope history to the precise panel route pair and restore targeted row.
 2026-12-27T02:03:34Z	ap11-seller-picker-focus	build	start	buyerpanel	cloud	codex		Nested panel return and focus
 2026-12-27T02:06:54Z	ap11-seller-picker-focus	review	start	buyerpanel	cloud	codex		head=725b0d5a905b0c510ece9324477032d60e4af7db independent source and gate
+2026-12-27T02:09:20Z	ap11-seller-picker-focus	review	end	buyerpanel	cloud	codex		failed head=725b0d5a905b0c510ece9324477032d60e4af7db type format 78 tests pass. Five lint findings plus panel ownership and lifecycle findings
