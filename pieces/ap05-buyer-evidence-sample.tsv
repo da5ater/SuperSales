@@ -7,3 +7,4 @@
 2026-12-27T03:24:49Z	ap05-buyer-evidence-sample	decision	point		cloud	codex		How should existing samples upgrade?|Keep existing records unchanged and document isolated fresh review data|0
 2026-12-27T03:36:25Z	ap05-buyer-evidence-sample	build	end	sample	cloud	codex		Draft #370, installed regression reproduced. Existing records unchanged on upgrade.
 2026-12-27T03:36:27Z	ap05-buyer-evidence-sample	review	start	review1	cloud	codex		Independent source review head=5fd7bddaa6612604c429036b9fb4ee4903fc6174
+2026-12-27T03:36:29Z	ap05-buyer-evidence-sample	verify	start	installed1	cloud	codex		Scoped installed buyer evidence head=5fd7bddaa6612604c429036b9fb4ee4903fc6174
