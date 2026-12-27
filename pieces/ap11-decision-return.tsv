@@ -5,3 +5,4 @@
 2026-12-27T09:39:19Z	ap11-decision-return	design	end	design1	cloud	codex		Restore view through existing one-shot return handler
 2026-12-27T09:39:23Z	ap11-decision-return	build	start	build1	cloud	codex		Decisions return regression
 2026-12-27T09:40:33Z	ap11-decision-return	build	end	build1	cloud	codex		Six focused checks passed
+2026-12-27T09:40:36Z	ap11-decision-return	review	start	review1	cloud	codex		head=e59c0daf68b9dc4f8b50b0db0b94c6ae1d2106bb
