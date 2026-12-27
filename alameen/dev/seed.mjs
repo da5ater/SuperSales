@@ -262,6 +262,25 @@ const photo = (key, name, shot, rgb, sortOrder = 1, bytes = png(rgb)) => ({
 const flatQuestion = 'ينفع نعاين شقة وسط البلد بعد العصر؟ (عينة)';
 const flatAskedAt = daysAgo(1);
 
+const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
+const landBuyerId = sampleId('buyer-history', 'landBuyer');
+const { people, opsEvents } = await gql(`{
+  people(filter: { id: { in: ["${PERSON.buyer}", "${landBuyerId}"] }, ${anyState} }) {
+    edges { node { id createdAt deletedAt name { firstName lastName } buyerStage } }
+  }
+  opsEvents(filter: { subjectId: { eq: "${PERSON.buyer}" }, eventType: { eq: "crm.lead.stage_changed" }, ${anyState} }, first: 1) {
+    edges { node { id } }
+  }
+}`);
+const hala = people.edges.find(({ node }) => node.id === PERSON.buyer)?.node;
+const salma = people.edges.find(({ node }) => node.id === landBuyerId)?.node;
+const legacy = hala && !salma;
+const landBuyer = legacy ? { id: PERSON.buyer, name: 'هالة' } : { id: landBuyerId, name: 'سلمى' };
+const halaName = { firstName: 'هالة', lastName: '(عينة)' };
+const contactedAt = !legacy && hala ? hala.createdAt : daysAgo(6);
+const afterContact = (days) => new Date(Date.parse(contactedAt) + days * 86400000).toISOString();
+const qualify = !opsEvents.edges.length && (!hala || (salma && !salma.deletedAt && !hala.deletedAt && hala.buyerStage === 'QUALIFIED'
+  && hala.name?.firstName === halaName.firstName && hala.name.lastName === halaName.lastName));
 const SAMPLE = [
   ['areas', 'Area', [
     { id: AREA.center, name: 'وسط البلد - دسوق (عينة)', ring: 'DESOUK_CITY' },
@@ -277,8 +296,10 @@ const SAMPLE = [
     { id: PERSON.owner1, name: { firstName: 'أحمد', lastName: '(عينة)' }, phones: phone('11') },
     { id: PERSON.agent, name: { firstName: 'سعيد', lastName: '(عينة)' }, phones: phone('12'), companyId: OFFICE.partner },
     { id: PERSON.owner2, name: { firstName: 'محمود', lastName: '(عينة)' }, phones: phone('13') },
+    ...(legacy ? [] : [{ id: landBuyerId, name: { firstName: landBuyer.name, lastName: '(عينة)' }, phones: phone('16'),
+      buyerStage: 'DEAL', leadSource: 'GROUP', referredById: PERSON.owner1, createdAt: daysAgo(9) }]),
     // A buyer whose wish (below) the flat listing meets (Ahmed sent her to us, #67), and a seller not listed yet.
-    { id: PERSON.buyer, name: { firstName: 'هالة', lastName: '(عينة)' }, phones: phone('14'), buyerStage: 'QUALIFIED', temperature: 'HOT',
+    { id: PERSON.buyer, name: halaName, createdAt: contactedAt, phones: phone('14'), buyerStage: 'QUALIFIED', temperature: 'HOT',
       leadSource: 'GROUP', followUpAt: daysAgo(0),
       referredById: PERSON.owner1,
       // Agreed on WhatsApp five days ago and joined the leads group and the broadcast list (#63).
@@ -359,23 +380,23 @@ const SAMPLE = [
   ]],
   // B11 (before the viewings, which link the call a fee was agreed on, #69): two calls to the buyer (one unanswered) and one to the seller, so the funnel's call chart has something to count.
   ['calls', 'Call', [
-    { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: daysAgo(4), channel: 'PHONE', outcome: 'INTERESTED' },
-    { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: daysAgo(5), channel: 'PHONE', outcome: 'NO_ANSWER' },
+    { id: CALL.buyerAnswered, name: 'مكالمة هالة (عينة)', personId: PERSON.buyer, calledAt: afterContact(2), channel: 'PHONE', outcome: 'INTERESTED' },
+    { id: CALL.buyerNoAnswer, name: 'مكالمة هالة التانية (عينة)', personId: PERSON.buyer, calledAt: afterContact(1), channel: 'PHONE', outcome: 'NO_ANSWER' },
     { id: CALL.sellerInterested, name: 'مكالمة عادل (عينة)', personId: PERSON.seller, calledAt: daysAgo(2), channel: 'WHATSAPP', outcome: 'INTERESTED' },
   ]],
   // One in person, done, its 1% fee agreed on Hala's call the day before; one by video, booked for tomorrow with
   // no fee agreed yet, so اليوم and معاينات من غير عمولة flag it (#69).
   ['viewings', 'Viewing', [
-    { id: VIEWING.flat, name: 'هالة تعاين شقة وسط البلد (عينة)', startsAt: daysAgo(3), status: 'DONE', mode: 'IN_PERSON', outcome: 'INTERESTED',
-      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat, feePercent: 1, feeAgreedAt: daysAgo(4), feeCallId: CALL.buyerAnswered },
-    { id: VIEWING.landVideo, name: 'هالة تشوف الأرض فيديو (عينة)', startsAt: daysAgo(-1), status: 'BOOKED', mode: 'VIDEO',
-      buyerId: PERSON.buyer, propertyId: PROPERTY.land, listingId: LISTING.stale },
+    { id: VIEWING.flat, name: 'هالة تعاين شقة وسط البلد (عينة)', startsAt: afterContact(3), status: 'DONE', mode: 'IN_PERSON', outcome: 'INTERESTED',
+      buyerId: PERSON.buyer, propertyId: PROPERTY.flat, listingId: LISTING.flat, feePercent: 1, feeAgreedAt: afterContact(2), feeCallId: CALL.buyerAnswered },
+    { id: VIEWING.landVideo, name: `${landBuyer.name} تشوف الأرض فيديو (عينة)`, startsAt: daysAgo(-1), status: 'BOOKED', mode: 'VIDEO',
+      buyerId: landBuyer.id, propertyId: PROPERTY.land, listingId: LISTING.stale },
   ]],
   // A closed sale at 1% each side (buyer paid part, seller all, plus a deposit), a sale where only the seller
   // pays us (the buyer came through the partner office), and a rent with agreed amounts, the tenant paid in full.
   ['deals', 'Deal', [
-    { id: DEAL.land, name: 'بيع الأرض لهالة (عينة)', stage: 'CLOSED', dealType: 'SALE', propertyId: PROPERTY.land, listingId: LISTING.stale,
-      buyerId: PERSON.buyer, sellerId: PERSON.owner2, soldPrice: egp(3_000_000), askingPrice: egp(3_000_000), agreedAt: daysAgo(2),
+    { id: DEAL.land, name: `بيع الأرض ل${landBuyer.name} (عينة)`, stage: 'CLOSED', dealType: 'SALE', propertyId: PROPERTY.land, listingId: LISTING.stale,
+      buyerId: landBuyer.id, sellerId: PERSON.owner2, soldPrice: egp(3_000_000), askingPrice: egp(3_000_000), agreedAt: daysAgo(2),
       buyerFoundVia: 'GROUP', propertyFoundVia: 'SIGN',
       referrerId: PERSON.owner1, referralReward: egp(5_000), referralRewardStatus: 'OWED' },
     { id: DEAL.flatSellerOnly, name: 'بيع الشقة لمشتري مكتب النور (عينة)', stage: 'CONTRACT_SIGNED', dealType: 'SALE', propertyId: PROPERTY.flat,
@@ -385,7 +406,7 @@ const SAMPLE = [
       sellerId: PERSON.owner2, soldPrice: egp(6_000), buyerAgreedAmount: egp(6_000), sellerAgreedAmount: egp(3_000), agreedAt: daysAgo(1) },
   ]],
   ['dealPayments', 'DealPayment', [
-    { id: PAYMENT.landBuyerPart, name: 'جزء عمولة هالة (عينة)', dealId: DEAL.land, purpose: 'BUYER_COMMISSION', amount: egp(10_000), paidAt: daysAgo(2), method: 'CASH' },
+    { id: PAYMENT.landBuyerPart, name: `جزء عمولة ${landBuyer.name} (عينة)`, dealId: DEAL.land, purpose: 'BUYER_COMMISSION', amount: egp(10_000), paidAt: daysAgo(2), method: 'CASH' },
     { id: PAYMENT.landSellerFull, name: 'عمولة محمود (عينة)', dealId: DEAL.land, purpose: 'SELLER_COMMISSION', amount: egp(30_000), paidAt: daysAgo(1), method: 'INSTAPAY' },
     { id: PAYMENT.landDeposit, name: 'عربون الأرض (عينة)', dealId: DEAL.land, purpose: 'DEPOSIT', amount: egp(100_000), paidAt: daysAgo(3), method: 'CASH' },
     { id: PAYMENT.houseBuyerFull, name: 'عمولة المستأجر (عينة)', dealId: DEAL.houseRent, purpose: 'BUYER_COMMISSION', amount: egp(6_000), paidAt: daysAgo(0), method: 'WALLET' },
@@ -400,10 +421,8 @@ const SAMPLE = [
     { id: sampleId('splits', 'flatPartnerPayout'), name: 'جزء نصيب مكتب النور (عينة)', dealId: DEAL.flatSellerOnly, purpose: 'PARTNER_PAYOUT',
       amount: egp(10_000), paidAt: daysAgo(0), method: 'CASH' },
   ]],
-  // #65: the offered log. Hala was offered the land (she bought it) and the house to rent (no). Neither fits her
-  // apartment wish, so the sample flat match stays new.
   ['proposals', 'Proposal', [
-    { id: PROPOSAL.land, name: 'هالة (عينة) ← بيع أرض مباني (عينة)', buyerId: PERSON.buyer, listingId: LISTING.stale, proposedAt: daysAgo(8), outcome: 'INTERESTED' },
+    { id: PROPOSAL.land, name: `${landBuyer.name} (عينة) ← بيع أرض مباني (عينة)`, buyerId: landBuyer.id, listingId: LISTING.stale, proposedAt: daysAgo(8), outcome: 'INTERESTED' },
     { id: PROPOSAL.house, name: 'هالة (عينة) ← إيجار بيت شارع الجيش (عينة)', buyerId: PERSON.buyer, listingId: LISTING.house, proposedAt: daysAgo(6), outcome: 'NOT_INTERESTED',
       note: 'عايزة شقة مش بيت (عينة)' },
   ]],
@@ -414,7 +433,7 @@ const SAMPLE = [
     { id: VARIABLE.freePhotos, name: 'تصوير ببلاش للبايع (عينة)', status: 'IDEA', keepRule: 'بايع من كل ٣ يقبل', dropRule: 'محدش يفرق معاه' },
   ]],
   ['dealVariables', 'DealVariable', [
-    { id: DEAL_VARIABLE.landFee, name: 'اتقالت في أول معاينة (عينة)', dealId: DEAL.land, variableId: VARIABLE.viewingFee },
+    { id: DEAL_VARIABLE.landFee, name: 'رسوم معاينة الأرض (عينة)', dealId: DEAL.land, variableId: VARIABLE.viewingFee },
     { id: DEAL_VARIABLE.rentFee, name: 'المستأجر دفعها من غير نقاش (عينة)', dealId: DEAL.houseRent, variableId: VARIABLE.viewingFee },
   ]],
   ['callVariables', 'CallVariable', [
@@ -443,7 +462,6 @@ const ENUMS = new Set(['label', 'ring', 'officeType', 'relationship', 'propertyT
   'referralRewardStatus']);
 const enumValue = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : v);
 const input = (row) => `{ ${Object.entries(row).map(([k, v]) => `${k}: ${ENUMS.has(k) ? enumValue(v) : literal(v)}`).join(', ')} }`;
-const anyState = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
 
 let created = 0;
 for (const [plural, singular, rows] of SAMPLE) {
@@ -454,18 +472,26 @@ for (const [plural, singular, rows] of SAMPLE) {
     created++;
   }
 }
-if (created || TEST_LOGINS) {
+if (created || TEST_LOGINS || qualify) {
   if (created) said.push(`${created} sample row(s) created`);
   const fns = (await metadata('{ findManyLogicFunctions { id name } }')).findManyLogicFunctions;
   const jobs = created ? ['listing-freshness', 'deal-money', 'area-price-rollup', 'match-nightly', 'nurture'] : [];
   if (TEST_LOGINS) jobs.push('listing-readiness', 'office-nightly');
-  for (const name of jobs) {
+  const runJob = async (name, payload = {}) => {
     const fn = fns.find((f) => f.name === name);
     if (!fn) throw new Error(`no logic function ${name}: is the app installed?`);
     const { executeOneLogicFunction: r } = await metadata('mutation($i: ExecuteOneLogicFunctionInput!) { executeOneLogicFunction(input: $i) { status error } }',
-      { i: { id: fn.id, payload: {} } });
+      { i: { id: fn.id, payload } });
     if (r.status !== 'SUCCESS') throw new Error(`${name} ended ${r.status}: ${JSON.stringify(r.error)}`);
     said.push(`ran ${name}`);
+  };
+  for (const name of jobs) await runJob(name);
+  if (qualify) {
+    const before = { name: halaName, buyerStage: 'STARTED', sellerStage: null, createdAt: contactedAt, updatedAt: contactedAt };
+    const after = { ...before, buyerStage: 'QUALIFIED', updatedAt: afterContact(2.5) };
+    await runJob('crm-lead-stage-changed', {
+      name: 'person.updated', recordId: PERSON.buyer, properties: { before, after, updatedFields: ['buyerStage'] },
+    });
   }
 }
 console.log(said.length ? said.join('; ') : 'the sample, Dad and the assignee emails are already in place');

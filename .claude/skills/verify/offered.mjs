@@ -4,6 +4,7 @@
 // log shows on the buyer's العميل tab and the listing's الترشيحات tab. Probes: one buyer with two wishes for
 // any type in وسط البلد at 1M to 2M, and listings on the sample flat (وسط البلد). Every probe name is unique per
 // run and the last step soft-deletes them.
+import { sampleId } from '../../../alameen/dev/sample-id.mjs';
 import { OURS, workspaceApi } from './api.mjs';
 import { openTab } from './tabs.mjs';
 import { decisionRow, expectDecision, expectNoDecision, matchKey, openToday } from './today.mjs';
@@ -242,8 +243,15 @@ export const offeredSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const left = await gql(`{ proposals(filter: { buyerId: { eq: "${ids.buyer}" } }) { totalCount } }`);
         if (left.proposals.totalCount) throw new Error('probe proposals are still live after cleanup');
         // The sample's own proposals are untouched.
-        const sample = await gql(`{ proposals(filter: { buyerId: { eq: "${SAMPLE.buyer}" } }) { totalCount } }`);
-        if (sample.proposals.totalCount !== 2) throw new Error(`the sample buyer has ${sample.proposals.totalCount} proposals, expected the 2 sample ones`);
+        const salma = sampleId('buyer-history', 'landBuyer');
+        const { proposals } = await gql(`{ proposals(filter: { buyerId: { in: ["${SAMPLE.buyer}", "${salma}"] } }) {
+          totalCount edges { node { id buyerId } }
+        } }`);
+        const buyers = new Map(proposals.edges.map(({ node }) => [node.id, node.buyerId]));
+        if (proposals.totalCount !== 2 || buyers.get('a1a00000-0000-4000-8000-000016000001') !== salma
+          || buyers.get('a1a00000-0000-4000-8000-000016000002') !== SAMPLE.buyer) {
+          throw new Error('expected the land proposal for Salma and the house proposal for Hala');
+        }
       },
     },
   ];

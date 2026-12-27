@@ -470,7 +470,7 @@ export const rolesSteps = ({ FRONT, SERVER, DEV, shot }) => {
         catch { throw new Error('Dad\'s menu does not show الصفقات'); }
         await dad.goto(`${FRONT}/object/deal/${SAMPLE_DEAL}`);
         await dad.reload();
-        await dad.getByText('بيع الأرض لهالة (عينة)').first().waitFor({ state: 'visible' });
+        await dad.getByText('بيع الأرض لسلمى (عينة)').first().waitFor({ state: 'visible' });
         await dad.getByText('اتباع بكام', { exact: true }).first().waitFor({ state: 'visible' });
         const deal = await asMember('dad', `{ deals(filter: { id: { eq: "${SAMPLE_DEAL}" } }) { edges { node { soldPrice { amountMicros } } } } }`);
         if (Number(deal.data?.deals?.edges?.[0]?.node.soldPrice?.amountMicros) !== 3_000_000e6) throw new Error(`Dad cannot read the deal's money: ${JSON.stringify(deal).slice(0, 300)}`);
