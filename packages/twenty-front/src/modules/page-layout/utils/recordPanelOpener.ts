@@ -1,8 +1,16 @@
+import { COMMAND_MENU_CLICK_OUTSIDE_ID } from '@/command-menu/constants/CommandMenuClickOutsideId';
+
+const mobilePanel =
+  '[data-testid="command-menu"][data-click-outside-id="' +
+  COMMAND_MENU_CLICK_OUTSIDE_ID +
+  '"]';
+const panelSelector = '[data-side-panel], ' + mobilePanel;
+
 type RecordPanelOpener = {
   widgetId: string;
   rowId?: string;
   href: string;
-  offsets: { top: number; left: number }[];
+  offsets: { id?: string; top: number; left: number }[];
 };
 
 const scrollParents = (anchor: HTMLAnchorElement) => {
@@ -32,7 +40,7 @@ export const captureRecordPanelOpener = (
   if (!(anchor instanceof HTMLAnchorElement) || !widgetId) return;
 
   const rowId = row(anchor);
-  const panel = anchor.closest('[data-side-panel]');
+  const panel = anchor.closest(panelSelector);
   if (nested) {
     if (!panel || rowId) return;
   } else if (
@@ -48,6 +56,7 @@ export const captureRecordPanelOpener = (
     rowId,
     href: anchor.href,
     offsets: scrollParents(anchor).map((node) => ({
+      id: node.id || undefined,
       top: node.scrollTop,
       left: node.scrollLeft,
     })),
@@ -58,6 +67,9 @@ export const restoreRecordPanelOpener = (
   root: HTMLElement,
   opener: RecordPanelOpener,
 ) => {
+  const scope = opener.rowId
+    ? root
+    : (root.ownerDocument.querySelector<HTMLElement>(mobilePanel) ?? root);
   const controller = new AbortController();
   const { signal } = controller;
   let restored: HTMLAnchorElement | undefined;
@@ -73,24 +85,40 @@ export const restoreRecordPanelOpener = (
   function restore() {
     const anchor = restored?.isConnected
       ? restored
-      : Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href]')).find(
+      : Array.from(scope.querySelectorAll<HTMLAnchorElement>('a[href]')).find(
           (link) =>
             link.href === opener.href &&
             widget(link) === opener.widgetId &&
             row(link) === opener.rowId &&
-            Boolean(link.closest('[data-side-panel]')) === !opener.rowId,
+            Boolean(link.closest(panelSelector)) === !opener.rowId,
         );
     const active = root.ownerDocument.activeElement;
     if (
       active &&
       active !== root.ownerDocument.body &&
       active !== anchor &&
-      !active.closest('[data-side-panel]')
+      !active.closest(panelSelector)
     ) {
       stop();
       return;
     }
-    if (!anchor) return;
+    if (!anchor) {
+      if (opener.rowId) {
+        for (const { id, top, left } of opener.offsets) {
+          if (!id?.startsWith('scroll-wrapper-record-table-scroll-')) continue;
+          const table = root.ownerDocument.getElementById(id);
+          if (
+            table &&
+            root.contains(table) &&
+            widget(table) === opener.widgetId
+          ) {
+            table.scrollTop = top;
+            table.scrollLeft = left;
+          }
+        }
+      }
+      return;
+    }
     if (restored === anchor && active !== anchor) {
       stop();
       return;
@@ -125,7 +153,7 @@ export const restoreRecordPanelOpener = (
   for (const event of ['pointerdown', 'keydown', 'wheel']) {
     root.ownerDocument.addEventListener(event, stop, { capture: true, signal });
   }
-  observer.observe(root, { childList: true, subtree: true });
+  observer.observe(scope, { childList: true, subtree: true });
   restore();
   return stop;
 };

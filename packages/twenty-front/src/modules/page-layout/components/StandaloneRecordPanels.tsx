@@ -12,7 +12,8 @@ import { PageContainer } from '@/ui/layout/page/components/PageContainer';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useStore } from 'jotai';
 import {
-  type PropsWithChildren,
+  type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -32,10 +33,18 @@ type PanelEntry = {
   layers: PanelLayer[];
 };
 
-export const StandaloneRecordPanels = ({ children }: PropsWithChildren) => {
+type StandaloneRecordPanelsProps = {
+  children: ReactNode;
+};
+
+export const StandaloneRecordPanels = ({
+  children,
+}: StandaloneRecordPanelsProps) => {
   const root = useRef<HTMLDivElement>(null);
   const store = useStore();
-  const stack = useAtomStateValue(sidePanelNavigationStackState);
+  const sidePanelNavigationStack = useAtomStateValue(
+    sidePanelNavigationStackState,
+  );
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { goBackFromSidePanel } = useSidePanelHistory();
   const navigate = useNavigate();
@@ -47,9 +56,16 @@ export const StandaloneRecordPanels = ({ children }: PropsWithChildren) => {
     key: string;
     layers: PanelLayer[];
     pageIds: string[];
-    leaving?: boolean;
+    leaving?: 'closed' | 'replaced';
   }>();
   const [returnTo, setReturnTo] = useState<PanelLayer>();
+  const [awaitingPageCleanup, setAwaitingPageCleanup] = useState(
+    target !== undefined,
+  );
+
+  useEffect(() => {
+    setAwaitingPageCleanup(false);
+  }, []);
 
   const activateChip = (anchor: HTMLElement, activate: () => void) => {
     const before = store.get(sidePanelNavigationStackState.atom);
@@ -86,7 +102,7 @@ export const StandaloneRecordPanels = ({ children }: PropsWithChildren) => {
       return;
 
     const layer = { fromKey: key, objectNameSingular, recordId, opener };
-    const layers = nested && shown ? [...shown.layers, layer] : [layer];
+    const layers = nested ? [...shown.layers, layer] : [layer];
     navigate(
       { pathname, search, hash },
       {
@@ -97,7 +113,8 @@ export const StandaloneRecordPanels = ({ children }: PropsWithChildren) => {
   };
 
   useLayoutEffect(() => {
-    if (shown?.key === key || (!shown && !target)) return;
+    if (awaitingPageCleanup || shown?.key === key || (!shown && !target))
+      return;
 
     const current = store.get(sidePanelNavigationStackState.atom);
     const depth = target?.length ?? 0;
@@ -132,8 +149,20 @@ export const StandaloneRecordPanels = ({ children }: PropsWithChildren) => {
         ? { key, layers: target, pageIds: pages.map((item) => item.pageId) }
         : undefined,
     );
-    setReturnTo(ownsStack && origin?.fromKey === key ? origin : undefined);
-  }, [goBackFromSidePanel, key, openRecordInSidePanel, shown, store, target]);
+    setReturnTo(
+      ownsStack && shown?.leaving !== 'replaced' && origin?.fromKey === key
+        ? origin
+        : undefined,
+    );
+  }, [
+    awaitingPageCleanup,
+    goBackFromSidePanel,
+    key,
+    openRecordInSidePanel,
+    shown,
+    store,
+    target,
+  ]);
 
   useLayoutEffect(() => {
     if (returnTo?.fromKey === key && root.current) {
@@ -141,18 +170,22 @@ export const StandaloneRecordPanels = ({ children }: PropsWithChildren) => {
     }
   }, [key, returnTo]);
 
-  const dismissed =
-    shown?.key === key &&
-    stack.every((item, index) => item.pageId === shown.pageIds[index])
-      ? shown.layers.length - stack.length
-      : 0;
-
   useLayoutEffect(() => {
-    if (shown && !shown.leaving && dismissed > 0) {
-      setShown({ ...shown, leaving: true });
+    if (shown?.key !== key || shown.leaving) return;
+
+    const changed = shown.pageIds.findIndex(
+      (id, index) => sidePanelNavigationStack.at(index)?.pageId !== id,
+    );
+    const retained = changed === -1 ? shown.pageIds.length : changed;
+    const dismissed = shown.layers.length - retained;
+
+    if (dismissed > 0) {
+      const leaving =
+        sidePanelNavigationStack.length > retained ? 'replaced' : 'closed';
+      setShown({ ...shown, leaving });
       navigate(-dismissed);
     }
-  }, [dismissed, navigate, shown]);
+  }, [key, navigate, shown, sidePanelNavigationStack]);
 
   return (
     <RecordPanelNavigationContext.Provider value={activateChip}>
