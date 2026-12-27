@@ -7,6 +7,7 @@ import { trackDecisionReturn } from '@/page-layout/widgets/front-component/utils
 
 import { isDefined } from 'twenty-shared/utils';
 
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { usePageLayoutContentContext } from '@/page-layout/contexts/PageLayoutContentContext';
 import { useIsPageLayoutInEditMode } from '@/page-layout/hooks/useIsPageLayoutInEditMode';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
@@ -14,6 +15,7 @@ import { PageLayoutWidgetNoDataDisplay } from '@/page-layout/widgets/components/
 import { handlePriceHistoryKeyDown } from '@/page-layout/widgets/front-component/utils/handlePriceHistoryKeyDown';
 import { isWidgetConfigurationOfType } from '@/side-panel/pages/page-layout/utils/isWidgetConfigurationOfType';
 import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingContext';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { PageLayoutTabLayoutMode } from '~/generated-metadata/graphql';
 
 const StyledContainer = styled.div<{
@@ -46,17 +48,19 @@ export const FrontComponentWidgetRenderer = ({
   const container = useRef<HTMLDivElement>(null);
   const { key } = useLocation();
   const navigationType = useNavigationType();
+  const memberId = useAtomStateValue(currentWorkspaceMemberState)?.id;
 
   useEffect(() => {
-    if (container.current && !isPageLayoutInEditMode) {
+    if (container.current && memberId && !isPageLayoutInEditMode) {
       return trackDecisionReturn(
         container.current,
         widget.id,
         key,
         navigationType === 'POP',
+        memberId,
       );
     }
-  }, [widget.id, key, navigationType, isPageLayoutInEditMode]);
+  }, [widget.id, key, navigationType, memberId, isPageLayoutInEditMode]);
 
   const configuration = widget.configuration;
 
