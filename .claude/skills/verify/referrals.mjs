@@ -162,8 +162,15 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           const cancel = control('deal-' + id).getByRole('button', { name: 'Cancel', exact: true });
           const expectReturn = async (dismissal) => {
             await field.waitFor({ state: 'hidden' });
-            assert.ok(await opener.evaluate((node) => node === document.activeElement),
-              `${view} ${action} should return focus to its opener after ${dismissal}`);
+            if (action === 'approve') await money('subtotal').waitFor();
+            const returned = await opener.evaluate(async (node) => {
+              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              const { top, bottom, left, right } = node.getBoundingClientRect();
+              const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+              return node === document.activeElement && node.contains(hit)
+                && top >= 0 && bottom <= innerHeight && left >= 0 && right <= innerWidth;
+            });
+            assert.ok(returned, `${view} ${action} should focus its visible opener after ${dismissal}`);
             assert.equal(await button.getAttribute('aria-expanded'), 'false');
           };
           await button.press('Enter');

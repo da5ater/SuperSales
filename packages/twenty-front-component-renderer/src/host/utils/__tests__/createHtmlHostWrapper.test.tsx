@@ -23,10 +23,9 @@ const disclosure = (
 );
 
 describe('disclosure focus', () => {
-  it('returns to the same opener on each dismissal without scrolling', async () => {
+  it('returns to the same opener on each dismissal', async () => {
     const { rerender } = render(disclosure(true));
     const opener = screen.getByText('Review');
-    const focus = jest.spyOn(opener, 'focus');
 
     for (let i = 0; i < 2; i++) {
       rerender(disclosure(true));
@@ -35,7 +34,6 @@ describe('disclosure focus', () => {
       await Promise.resolve();
 
       expect(document.activeElement).toBe(opener);
-      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     }
   });
 

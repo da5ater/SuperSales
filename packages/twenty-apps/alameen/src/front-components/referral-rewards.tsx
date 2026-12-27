@@ -211,6 +211,11 @@ export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen
   const pending = useRef(false);
   const busy = status === 'loading' || status === 'saving' || status === 'searching';
   const locked = busy || status === 'conflict' || typeof status === 'object';
+  const changeEdit = (next?: Edit) => {
+    setEdit(next);
+    onOpen(Boolean(next));
+    setResult(undefined);
+  };
   const send = async (request: ReferralRequest) => {
     if (pending.current) return;
     pending.current = true;
@@ -222,16 +227,14 @@ export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen
         setStatus(response.error);
       } else if (response.error === 'forbidden') {
         setBoard(undefined);
-        setEdit(undefined);
-        setResult(undefined);
+        changeEdit();
         setStatus('forbidden');
       } else if (request.action === 'search') {
         setResult({ query: request.query, people: response.people ?? [] });
         setStatus('ready');
       } else {
         setBoard(response);
-        setEdit(undefined);
-        setResult(undefined);
+        changeEdit();
         setStatus(nextStatus === 'saving' ? 'saved' : 'ready');
       }
     } catch {
@@ -242,11 +245,9 @@ export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen
   };
   const read = () => void send({ action: 'read' });
   useEffect(read, []);
-  useEffect(() => onOpen(Boolean(edit)), [edit, onOpen]);
   if (view.kind !== 'all' && view.kind !== 'referral') return null;
   const toggle = (next: Edit) => {
-    setEdit(edit ? undefined : next);
-    setResult(undefined);
+    changeEdit(edit ? undefined : next);
     setStatus('ready');
   };
 

@@ -460,7 +460,7 @@ const DisclosurePanel = (props: WrapperProps) => {
           opener.getAttribute('aria-expanded') === 'false' &&
           doc.activeElement === doc.body
         ) {
-          opener.focus({ preventScroll: true });
+          opener.focus();
         }
       });
     };
