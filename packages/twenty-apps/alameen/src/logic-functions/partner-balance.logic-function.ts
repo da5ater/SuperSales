@@ -4,7 +4,7 @@ import { validate } from 'uuid';
 
 import { DEAL, DEAL_B73, DEAL_PAYMENT, LISTING, LISTING_SHARE, OPS_EVENT, uid } from 'src/ids';
 import { amount, createApi, createOnce, egpAmount, egpMoney, guardOn, type Money, WITH_DELETED } from 'src/jobs/api';
-import { commissionMoney, commissionTotals } from 'src/jobs/commission';
+import { commissionMoney, commissionTotals, confirmedPayoutIds } from 'src/jobs/commission';
 import { partnerMoney, reconcilePartnerPayout, type Purpose, type Stage } from 'src/jobs/deal-money';
 import { cairoDay, settlementEvidence, type PartnerRequest, type PartnerResponse, type PartnerRow } from 'src/jobs/partner-balance';
 import { type Agreement, type PartnerDeal, type Share, overridePartner, partnerTerms } from 'src/jobs/partner-terms';
@@ -111,8 +111,9 @@ const project = (deal: Deal, shares: readonly Share[], payments: Payment[], mess
 };
 
 const load = async (api: Api, editable: boolean, dealId?: string) => {
-  const records = dealId ? await api.readWhereIn<Deal>('deals', fields, 'id', [dealId]) : await api.readAll<Deal>('deals', fields);
-  const deals = records.filter((deal) => deal.partnerOfficeId);
+  const records = await api.readAll<Deal>('deals', fields);
+  const payouts = confirmedPayoutIds(records);
+  const deals = records.filter((deal) => deal.partnerOfficeId && (!dealId || deal.id === dealId));
   const ids = deals.map((deal) => deal.id);
   const [shares, payments, messages] = await Promise.all([
     api.readWhereIn<Share>('listingShares', 'id listingId officeId sharedAt sharePercent',
@@ -120,7 +121,8 @@ const load = async (api: Api, editable: boolean, dealId?: string) => {
     api.readWhereIn<Payment>('dealPayments', `id dealId paidAt purpose amount ${money}`, 'dealId', ids),
     api.readWhereIn<Message>('opsEvents', 'id subjectId occurredAt eventType payload', 'subjectId', ids, `eventType: { eq: "${eventType}" }`),
   ]);
-  const views = deals.map((deal) => project(deal, shares, payments.filter((p) => p.dealId === deal.id),
+  const linked = payments.filter((p) => !payouts.has(p.id) || payouts.get(p.id) === p.dealId);
+  const views = deals.map((deal) => project(deal, shares, linked.filter((p) => p.dealId === deal.id),
     messages.filter((m) => m.subjectId === deal.id), editable));
   const missing = views.flatMap(({ retry }) => retry ? [retry.id] : []);
   if (missing.length) {

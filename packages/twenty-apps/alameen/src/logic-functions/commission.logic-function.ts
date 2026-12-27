@@ -111,7 +111,7 @@ const card = (deal: Deal, payments: Payment[]): CommissionDeal => {
 
 const board = async (api: Api, fields: string): Promise<CommissionDeal[]> => {
   const [deals, payments] = await Promise.all([
-    api.readAll<Deal>('deals', fields, '{ stage: { neq: FELL_THROUGH } }'),
+    api.readAll<Deal>('deals', fields),
     api.readAll<Payment>('dealPayments', PAYMENT_FIELDS),
   ]);
   const payouts = confirmedPayoutIds(deals);
@@ -122,7 +122,7 @@ const board = async (api: Api, fields: string): Promise<CommissionDeal[]> => {
     rows.push(payment);
     byDeal.set(payment.dealId, rows);
   }
-  return deals.map((deal) => card(deal, byDeal.get(deal.id) ?? []));
+  return deals.filter((deal) => deal.stage !== 'FELL_THROUGH').map((deal) => card(deal, byDeal.get(deal.id) ?? []));
 };
 
 const receiptName = {
@@ -155,9 +155,10 @@ const record = async (api: Api, deal: Deal, change: Exclude<Change, { action: 't
 };
 
 const save = async (api: Api, change: Change, fields: string) => {
-  const [deal] = await api.readWhereIn<Deal>('deals', fields, 'id', [change.dealId]);
+  const deals = await api.readAll<Deal>('deals', fields);
+  const deal = deals.find((row) => row.id === change.dealId);
   if (!deal || deal.stage === 'FELL_THROUGH') return false;
-  const payouts = confirmedPayoutIds([deal]);
+  const payouts = confirmedPayoutIds(deals);
   if ('paymentId' in change && payouts.has(change.paymentId)) return false;
   const terms: Partial<Deal> = {};
   if (change.action === 'terms') {

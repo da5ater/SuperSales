@@ -52,13 +52,13 @@ export const receiptChanges = (raw: string | null): ReceiptChange[] | null => {
   return history;
 };
 
-export const confirmedPayoutIds = (deals: readonly { partnerTermsHistory?: string | null }[]) => {
-  const ids = new Set<string>();
-  for (const { partnerTermsHistory } of deals) {
+export const confirmedPayoutIds = (deals: readonly { id: string; partnerTermsHistory?: string | null }[]) => {
+  const ids = new Map<string, string>();
+  for (const { id: dealId, partnerTermsHistory } of deals) {
     if (!partnerTermsHistory) continue;
     try {
       const id = JSON.parse(partnerTermsHistory)?.confirmation?.id;
-      if (typeof id === 'string' && id) ids.add(id);
+      if (typeof id === 'string' && id) ids.set(id, dealId);
     } catch {
       continue;
     }

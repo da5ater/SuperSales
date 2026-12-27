@@ -45,15 +45,16 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
   // Twenty takes one operator per field in a filter, so the month is two filters on the same field.
   const inMonth = (field: string) => `and: [{ ${field}: { gte: "${month.start}" } }, { ${field}: { lt: "${month.end}" } }]`;
   const setting = monthlyTarget(process.env.MONTHLY_TARGET);
-  const [deals, payments, funnel, monthCalls] = await Promise.all([
-    api.readAll<CollectionDeal & { partnerTermsHistory?: string | null }>('deals', `id stage agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}${extra}${history}`, '{ stage: { neq: FELL_THROUGH } }'),
+  const [records, payments, funnel, monthCalls] = await Promise.all([
+    api.readAll<CollectionDeal & { partnerTermsHistory?: string | null }>('deals', `id stage agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}${extra}${history}`),
     api.readAll<{ id: string; deal: { id: string } | null; purpose: Purpose; paidAt: string; amount: Money }>('dealPayments', `id deal { id } purpose paidAt amount ${MONEY}`,
       `{ ${showCollections ? '' : `paidAt: { gte: "${historyStart(month)}" }, `}purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     canMeasureFunnel(viewer) ? readFunnel(api, viewer, now) : null,
     api.readAll<{ outcome: string | null; calledAt: string }>('calls', 'outcome calledAt', `{ ${inMonth('calledAt')} }`),
   ]);
   const throughToday = Date.parse(day.end);
-  const payouts = confirmedPayoutIds(deals);
+  const payouts = confirmedPayoutIds(records);
+  const deals = records.filter((deal) => deal.stage !== 'FELL_THROUGH');
   const distinct = new Map(payments.filter((p) => !payouts.has(p.id)).map((payment) => [payment.id, payment]));
   const receipts = [...distinct.values()].filter((p) => !p.paidAt || Date.parse(p.paidAt) < throughToday).map((p) => ({
     id: p.id,

@@ -7,6 +7,7 @@ import route from 'src/logic-functions/commission.logic-function';
 
 const state = vi.hoisted(() => ({
   deal: {} as Record<string, unknown>,
+  otherDeals: [] as Record<string, unknown>[],
   payments: [] as Record<string, unknown>[],
   hidden: '',
   locked: '',
@@ -28,7 +29,7 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
   createApi: () => ({
     readAll: async (table: string) => {
       state.read();
-      return table === 'deals' ? [state.deal] : state.payments;
+      return table === 'deals' ? [state.deal, ...state.otherDeals] : state.payments;
     },
     readWhereIn: async (table: string, _: string, field: string, ids: string[]) => {
       state.read();
@@ -68,6 +69,7 @@ describe('commission board and linked deal', () => {
       id: dealId, name: 'Sample', stage: 'CLOSED', soldPrice: egpMoney(3_000_000), updatedAt,
       buyerPercent: 1, sellerPercent: 1, buyerAgreedAmount: null, sellerAgreedAmount: null,
     };
+    state.otherDeals = [];
     state.payments = [];
     state.hidden = state.locked = state.skip = '';
     state.read.mockClear();
@@ -92,6 +94,17 @@ describe('commission board and linked deal', () => {
     expect(await post(correct)).toMatchObject({ error: 'conflict' });
     await post({ ...terms, updatedAt: String(state.deal.updatedAt) });
     expect(state.deal.buyerCollected).toEqual(egpMoney(0));
+  });
+
+  it('keeps a moved payout out of persisted totals after editing the destination deal', async () => {
+    await post(buyer);
+    state.otherDeals.push({
+      id: uid('origin'), stage: 'FELL_THROUGH', partnerTermsHistory: JSON.stringify({ confirmation: { id: buyer.id } }),
+    });
+    const result = await post({ ...terms, updatedAt: String(state.deal.updatedAt) });
+    expect(result.deals).toMatchObject([{ buyer: { expected: 60_000, collected: 0 }, payments: [] }]);
+    expect(state.deal).toMatchObject({ buyerExpected: egpMoney(60_000), buyerCollected: egpMoney(0) });
+    expect(await post(correct)).toMatchObject({ error: 'conflict' });
   });
 
   it('reconciles two sides on reload and leaves receipts alone when recording a deposit', async () => {

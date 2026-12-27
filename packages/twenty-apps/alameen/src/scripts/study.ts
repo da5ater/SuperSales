@@ -39,13 +39,14 @@ export const study = async (api: ReturnType<typeof createApi>, viewer: ViewerAcc
   const dealIds = [...new Set(linked.map((row) => row.dealId).filter(Boolean))];
   const linkIds = linked.filter((row) => row.dealId).map((row) => scriptLinkId(row.assignmentId));
   const history = viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory) ? ' partnerTermsHistory' : '';
-  const [visits, deals, links, payments] = await Promise.all([
+  const [visits, records, links, payments] = await Promise.all([
     api.readWhereIn<Visit>('viewings', 'id buyerId status startsAt createdAt', 'buyerId', buyers),
-    api.readWhereIn<Deal & { partnerTermsHistory?: string | null }>('deals', 'id buyerId stage dealType agreedAt' + history, 'id', dealIds),
+    api.readAll<Deal & { partnerTermsHistory?: string | null }>('deals', 'id buyerId stage dealType agreedAt' + history),
     api.readWhereIn<ScriptLink>('dealVariables', 'id name variableId dealId shown', 'id', linkIds),
     api.readWhereIn<Receipt>('dealPayments', 'id dealId purpose paidAt amount { amountMicros currencyCode }', 'dealId', dealIds),
   ]);
-  const payouts = confirmedPayoutIds(deals);
+  const payouts = confirmedPayoutIds(records);
+  const deals = records.filter((deal) => dealIds.includes(deal.id));
   const sources = { calls, visits, deals, links, payments: payments.filter((p) => !payouts.has(p.id)) };
   const now = Date.now();
   const report = compare(draft, approval, sources, now);
