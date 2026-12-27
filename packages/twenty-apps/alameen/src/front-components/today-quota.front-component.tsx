@@ -35,7 +35,7 @@ const Quota = ({ report }: { report: MonthlyTarget }) => {
       <span style={styles.headline}>{report.targetInvalid ? t('راجع صيغة الهدف والافتراضات', 'Check the target and assumption format') : t('مفيش هدف شهري', 'No monthly target')}</span>
       <div>{t('حدد الهدف من', 'Set the target in')}{' '}
         <a href="/settings/applications#installed" target="_blank" rel="noopener noreferrer">{t('التطبيقات', 'Applications')}</a>
-        {' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → عقارات الأمين → Settings →')} <bdi>MONTHLY_TARGET</bdi>
+        {' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → Al-Amin Real Estate → Settings →')} <bdi>MONTHLY_TARGET</bdi>
       </div>
     </div>
   );

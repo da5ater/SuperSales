@@ -159,7 +159,7 @@ const Report = ({ report, refresh }: { report: CollectionReport; refresh: () => 
       <div>
         <a href="/settings/applications#installed" data-testid="monthly-target-settings" target="_blank" rel="noopener noreferrer">
           {t('عدّل الهدف والافتراضات', 'Edit target and assumptions')}
-        </a>{' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → عقارات الأمين → Settings →')} <bdi>MONTHLY_TARGET</bdi>
+        </a>{' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → Al-Amin Real Estate → Settings →')} <bdi>MONTHLY_TARGET</bdi>
         <div>{t('اكتب', 'Enter')} <bdi>60000</bdi> {t('للجنيه أو', 'for EGP or')} <bdi dir="ltr">deals:2</bdi> {t('لصفقتين. بعد الحفظ حدّث الهدف.', 'for two deals. Refresh the target after saving.')}</div>
         <div>{t('لتعديل الافتراضات ضيف في الآخر', 'To change assumptions append')} <bdi dir="ltr">;30000;10;30;20;20</bdi>
           {' · '}{t('عمولة الصفقة بالجنيه، نسبة الإغلاق، نسبة الحضور، نسبة التأهيل، هامش المحاولات (النسب بالمية).', 'EGP per deal, close %, attendance %, qualification %, extra attempts %.')}</div>

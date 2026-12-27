@@ -342,6 +342,7 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (first.join('|') !== want.join('|')) {
           throw new Error(`شهر بشهر's first row reads ${JSON.stringify(first)}; the API gives ${JSON.stringify(want)}`);
         }
+        assert.ok((await page.getByTestId('monthly-target').innerText()).includes('Installed → Al-Amin Real Estate → Settings →'));
         const openCollections = async () => {
           await page.getByTestId('monthly-target-collections').click();
           const row = page.getByTestId('collection-deal-' + dealId);
