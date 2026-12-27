@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { SAMPLE_LISTING } from './listing-media.mjs';
 import { recordTabs } from './tabs.mjs';
 
 const GENERIC = ['Timeline', 'Tasks', 'Notes', 'Files', 'Emails', 'Calendar'];
@@ -22,7 +23,23 @@ const checkFit = async (controls) => {
   assert.deepEqual(clipped, [], 'record tabs must fit without clipping');
 };
 
-export const recordTabsSteps = ({ shot }) => [
+export const recordTabsSteps = ({ FRONT, shot }) => [
+  {
+    name: 'listing-tab-focus',
+    async run({ page }) {
+      await page.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
+      const tabs = recordTabs(page);
+      const vivia = tabs.filter({ hasText: /^(Vivia|فيفيا)$/ });
+      await tabs.filter({ hasText: /^(Post|البوست)$/ }).focus();
+      const before = await vivia.screenshot();
+      await page.keyboard.press('Tab');
+      assert.ok(await vivia.evaluate((tab) => tab.matches(':focus-visible')), 'Tab must reach Vivia');
+      assert.ok(!before.equals(await vivia.screenshot()), 'Vivia must visibly change on keyboard focus');
+      const hash = await vivia.evaluate((tab) => tab.hash);
+      await page.keyboard.press('Enter');
+      await page.waitForURL((url) => url.hash === hash);
+    },
+  },
   {
     name: 'record-tabs',
     async run({ page }) {
@@ -94,6 +111,7 @@ export const recordTabsSteps = ({ shot }) => [
 export const group = {
   name: 'record-tabs', order: 21, steps: recordTabsSteps,
   scope: [
+    { glob: 'packages/twenty-ui/src/input/button/components/TabButton/internals/components/StyledTabBase.tsx', why: 'keyboard focus on listing tabs' },
     { glob: 'packages/twenty-front/src/modules/page-layout/components/AlameenRecordTabs.tsx', why: 'record tab navigation' },
     { glob: 'packages/twenty-front/src/modules/page-layout/utils/getAlameenRecordTabPresentation.ts', why: 'installed record tab selection' },
     { glob: '.claude/skills/verify/tabs.mjs', why: 'visible record tabs' },

@@ -124,7 +124,7 @@ export const RULES = [
   row(`${VERIFY}/trial-provider.mjs`, ['connections'], 'loopback Page and profile trial'),
   row(`${VERIFY}/today.mjs`, ['connections', O, LD, OF, DC, PS, PU, FE, GP, RN, VW, HL, 'trust'], 'the queue helpers those step files import'),
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP, SG], 'the record-tab helpers those step files import'),
-  row(`${VERIFY}/listing-media.mjs`, [LM, PS, 'trust'], 'its steps, and posts.mjs and trust.mjs import from it'),
+  row(`${VERIFY}/listing-media.mjs`, [LM, PS, 'trust', 'record-tabs'], 'its steps and the posts, trust and record tab checks that import it'),
   // Each step module registered in groups.mjs runs its own group.
   row(`${VERIFY}/report-inventory.mjs`, [RP], 'inventory comparison in the monthly report'),
   ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),

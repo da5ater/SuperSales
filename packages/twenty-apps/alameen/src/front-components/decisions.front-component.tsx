@@ -267,7 +267,7 @@ const Decisions = () => {
         <div style={styles.actions}>
           <button type="button" style={ranked ? styles.button : styles.primary} disabled={editing || !!busyKeys.size} onClick={() => setRanked(false)}>{t('لوحة', 'Board')}</button>
           <button type="button" data-testid="today-ranked" style={ranked ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setRanked(true)}>{t('قائمة بالأولوية', 'Priority list')}</button>
-          <button type="button" style={dueOnly ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setDueOnly(!dueOnly)}>{dueOnly ? t('إلغاء الفلتر', 'Clear filter') : t('المستحق دلوقتي بس', 'Due now only')}</button>
+          <button type="button" data-testid={dueOnly ? 'today-clear-due' : 'today-due-only'} style={dueOnly ? styles.primary : styles.button} disabled={editing || !!busyKeys.size} onClick={() => setDueOnly(!dueOnly)}>{dueOnly ? t('إلغاء الفلتر', 'Clear filter') : t('المستحق دلوقتي بس', 'Due now only')}</button>
           <button type="button" style={styles.button} disabled={editing || !!busyKeys.size} onClick={() => { void load(); void health.refresh(); setFamilyRefresh((n) => n + 1); }}>{t('تحديث', 'Refresh')}</button>
           {queue.history?.length ? <button type="button" style={styles.button} onClick={() => setHistory(!history)}>{t('سجل التذكيرات', 'Reminder history')}</button> : null}
           <span style={styles.muted}>{dueOnly ? t('المستحق دلوقتي', 'Due now') : t('الكل', 'All')} {t('· آخر تحديث', '· Updated')} <bdi>{at.toLocaleTimeString(locale)}</bdi></span>

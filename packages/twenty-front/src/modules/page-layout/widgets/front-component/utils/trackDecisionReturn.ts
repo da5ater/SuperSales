@@ -1,6 +1,9 @@
 type DecisionReturn = {
   widgetId: string;
   locationKey: string;
+  memberId: string;
+  ranked: boolean;
+  dueOnly: boolean;
   controlId: string;
   offsets: number[];
 };
@@ -24,9 +27,15 @@ export const trackDecisionReturn = (
   widgetId: string,
   locationKey: string,
   isTraversal: boolean,
+  memberId: string,
 ) => {
   const controller = new AbortController();
   const { signal } = controller;
+
+  let captured: DecisionReturn | undefined;
+  const discard = () => {
+    if (lastEdit === captured) lastEdit = undefined;
+  };
 
   container.addEventListener(
     'click',
@@ -39,13 +48,22 @@ export const trackDecisionReturn = (
           : null;
       const controlId = button?.dataset.testid;
 
-      if (button && controlId) {
-        lastEdit = {
+      if (button && !button.disabled && controlId) {
+        captured = {
           widgetId,
           locationKey,
+          memberId,
+          ranked: !!button.closest('[data-testid="today-list"]'),
+          dueOnly: !!container.querySelector('[data-testid="today-clear-due"]'),
           controlId,
           offsets: scrollParents(button).map((node) => node.scrollTop),
         };
+        lastEdit = captured;
+        window.addEventListener('pointerdown', discard, {
+          capture: true,
+          signal,
+        });
+        window.addEventListener('keydown', discard, { capture: true, signal });
       }
     },
     { capture: true, signal },
@@ -54,11 +72,15 @@ export const trackDecisionReturn = (
   const edit = lastEdit;
 
   if (
-    isTraversal &&
     edit?.widgetId === widgetId &&
-    edit.locationKey === locationKey
+    (!isTraversal ||
+      edit.locationKey !== locationKey ||
+      edit.memberId !== memberId)
   ) {
-    const { controlId, offsets } = edit;
+    lastEdit = undefined;
+  } else if (edit?.widgetId === widgetId) {
+    const { controlId, offsets, ranked, dueOnly } = edit;
+    let waitingFor: string | undefined;
     const observer = new MutationObserver(restore);
     const timeout = window.setTimeout(stop, 30000);
 
@@ -74,19 +96,45 @@ export const trackDecisionReturn = (
       window.removeEventListener('wheel', stop, true);
     }
 
-    function restore() {
-      const button = container.querySelector<HTMLButtonElement>(
-        `button[data-testid="${CSS.escape(controlId)}"]`,
+    function select(id: string) {
+      if (waitingFor === id) return;
+      const toggle = container.querySelector<HTMLButtonElement>(
+        `button[data-testid="${id}"]`,
       );
+      if (!toggle || toggle.disabled) return;
 
-      if (!button) {
+      waitingFor = id;
+      toggle.click();
+    }
+
+    function restore() {
+      const rows = container.querySelector<HTMLElement>(
+        '[data-testid="today-board"], [data-testid="today-list"]',
+      );
+      if (!rows) return;
+
+      if (ranked && rows.matches('[data-testid="today-board"]')) {
+        select('today-ranked');
+        return;
+      }
+      if (
+        dueOnly &&
+        !container.querySelector('[data-testid="today-clear-due"]')
+      ) {
+        select('today-due-only');
         return;
       }
 
       stop();
-      scrollParents(button).forEach((node, index) => {
+      const button = rows.querySelector<HTMLButtonElement>(
+        `button[data-testid="${CSS.escape(controlId)}"]`,
+      );
+
+      scrollParents(button ?? rows).forEach((node, index) => {
         node.scrollTop = offsets[index] ?? node.scrollTop;
       });
+      if (!button) return;
+
       button.focus({ preventScroll: true });
       button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
@@ -95,8 +143,17 @@ export const trackDecisionReturn = (
     window.addEventListener('pointerdown', stop, true);
     window.addEventListener('keydown', stop, true);
     window.addEventListener('wheel', stop, true);
-    observer.observe(container, { childList: true, subtree: true });
-    restore();
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-testid', 'disabled'],
+    });
+    queueMicrotask(() => {
+      if (!signal.aborted && lastEdit === edit) {
+        lastEdit = undefined;
+        restore();
+      }
+    });
   }
 
   return () => controller.abort();
