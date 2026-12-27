@@ -16,3 +16,4 @@
 2026-12-27T05:25:55Z	ap11-panel-full-record	fix	start	rp3	cloud	codex		Restore Open focus on full record return
 2026-12-27T05:39:22Z	ap11-panel-full-record	fix	end	rp3	cloud	codex		Focus regression passed with production router behavior
 2026-12-27T05:39:26Z	ap11-panel-full-record	review	start	rp3	cloud	codex		Review full record focus restoration
+2026-12-27T05:39:30Z	ap11-panel-full-record	verify	start	rp3	cloud	codex		Focused signed-in replay after upgrade
