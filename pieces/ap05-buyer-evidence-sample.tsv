@@ -17,3 +17,4 @@
 2026-12-27T03:38:37Z	ap05-buyer-evidence-sample	review	end	review2	cloud	codex		Independent source review passed head=2dfcc70379137e84a0a1443997da508f4e5a4a12
 2026-12-27T03:58:30Z	ap05-buyer-evidence-sample	verify	end	installed2	cloud	codex		pass head=2dfcc70379137e84a0a1443997da508f4e5a4a12
 2026-12-27T04:00:08Z	ap05-buyer-evidence-sample	ready	point		laptop	codex		pr=370 head=2dfcc70379137e84a0a1443997da508f4e5a4a12
+2026-12-27T05:40:11Z	ap05-buyer-evidence-sample	merge	point		laptop	codex		pr=371 head=af6d76d737fe660a1695b0008c21dbc9b60617cc
