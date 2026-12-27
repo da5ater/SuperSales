@@ -16,3 +16,4 @@
 2026-12-27T01:10:58Z	batch-05	review	start	ead073f408	cloud	codex		Check disputed settlements and reporting
 2026-12-27T01:11:56Z	batch-05	review	end	ead073f408	cloud	codex		changes requested: exclude moved payouts on save
 2026-12-27T01:11:59Z	batch-05	fix	start	moved	cloud	codex		Keep destination totals consistent after edits
+2026-12-27T01:17:35Z	batch-05	fix	end	moved	cloud	codex		251 targeted tests passed
