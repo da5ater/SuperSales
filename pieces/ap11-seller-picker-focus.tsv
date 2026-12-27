@@ -51,3 +51,4 @@
 2026-12-27T01:41:49Z	ap11-seller-picker-focus	verify	end	back3	cloud	codex		failed head=53dced5f45f8b376ea2a8e8ab328825deb63fc36 Forward after buyer remount restores picker below viewport
 2026-12-27T01:41:52Z	ap11-seller-picker-focus	build	start	scroll	cloud	codex		Preserve buyer scroll on picker history traversal
 2026-12-27T01:44:36Z	ap11-seller-picker-focus	review	start	scroll	cloud	codex		head=594b1b5e9366f41e462de9f18aaf1dc97b91a78f independent source and affected gates
+2026-12-27T01:45:32Z	ap11-seller-picker-focus	review	end	scroll	cloud	codex		failed head=594b1b5e9366f41e462de9f18aaf1dc97b91a78f source pass, 47 tests, lint requires optional offset
