@@ -36,3 +36,4 @@
 2026-12-27T04:19:50Z	batch-05	review	start	combined	cloud	codex		Independent review af6d76d737fe660a1695b0008c21dbc9b60617cc
 2026-12-27T04:24:29Z	batch-05	review	end	combined	cloud	codex		Pass after confirming separate historical and fresh sample requirements head=af6d76d737fe660a1695b0008c21dbc9b60617cc
 2026-12-27T04:24:31Z	batch-05	verify	start	upgrade	cloud	codex		Historical record and navigation comparison
+2026-12-27T04:27:41Z	batch-05	verify	end	upgrade	cloud	codex		pass Historical links and bilingual navigation preserved head=af6d76d737fe660a1695b0008c21dbc9b60617cc
