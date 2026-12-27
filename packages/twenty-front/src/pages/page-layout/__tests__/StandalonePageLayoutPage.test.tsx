@@ -287,6 +287,56 @@ describe('standalone record panels', () => {
     expect(opener).toHaveFocus();
   });
 
+  it('returns to the saved offset after late buyer content settles until the user scrolls', async () => {
+    const user = renderPage();
+    await openNested(user);
+    user.escape();
+    expect(wish()).toHaveFocus();
+    const panel = buyer();
+    panel.scrollTop = 893;
+    panel.append('Late field');
+    await waitFor(() => expect(panel.scrollTop).toBe(571));
+
+    fireEvent.wheel(panel, { deltaY: 200 });
+    panel.scrollTop = 771;
+    await act(async () => {
+      panel.append('Another field');
+    });
+    expect(panel.scrollTop).toBe(771);
+  });
+
+  it('restores the same viewing after its initially focused row is replaced', async () => {
+    const user = renderPage();
+    const opener = await openNested(user);
+    user.go(-2);
+    expect(opener).toHaveFocus();
+    queue().scrollTop = 500;
+    fireEvent.scroll(queue());
+    expect(opener).not.toBeInTheDocument();
+    queue().scrollTop = 106;
+    fireEvent.scroll(queue());
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: /buyer/ })[1]).toHaveFocus(),
+    );
+    await user.tab();
+    expect(screen.getByText('Next second')).toHaveFocus();
+  });
+
+  it('restores each opener when Forward carried focus from a prior Tab', async () => {
+    const user = renderPage();
+    const opener = await openNested(user);
+    user.go(-2);
+    await user.tab();
+    expect(screen.getByText('Next second')).toHaveFocus();
+    user.go(1);
+    user.go(1);
+    expect(screen.getByText('Next second')).toHaveFocus();
+    user.escape();
+    expect(wish()).toHaveFocus();
+    user.escape();
+    expect(opener).toHaveFocus();
+  });
+
   it('restores both levels with the mobile panel rendered through a portal', async () => {
     const user = renderPage(true);
     const opener = await openNested(user);
