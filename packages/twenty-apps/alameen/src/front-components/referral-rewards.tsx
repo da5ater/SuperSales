@@ -68,7 +68,7 @@ const AgreementEditor = ({ deal, locked, result, send, cancel }: {
   const changeAmount = (event: unknown) => setAmount(asciiDigits(readSerializedValue(event) ?? ''));
 
   return (
-    <div style={{ ...stack, border, borderRadius: 6, padding: 12, flexBasis: '100%' }} data-testid="referral-editor">
+    <div className="restore-disclosure-focus" style={{ ...stack, border, borderRadius: 6, padding: 12, flexBasis: '100%' }} data-testid="referral-editor">
       <div style={{ ...row, alignItems: 'end' }}>
         <label style={{ ...stack, flex: '1 1 180px' }}>
           {t('دوّر على مستلم المكافأة', 'Find the reward recipient')}
@@ -180,18 +180,18 @@ const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle, compac
               {t('سجّل دفع تجريبي', 'Record simulated payment')}
             </button>
           )}
-        </div>
-      )}
-      {edit && settlementOpen && (
-        <div style={{ ...stack, border, borderRadius: 6, padding: 12 }}>
-          <span>{t('اتأكد من المبلغ والمستلم قبل تسجيل الدفع التجريبي.', 'Check the amount and recipient before recording the simulated payment.')}</span>
-          <div style={row}>
-            <button type="button" style={primary} disabled={locked} data-testid="referral-confirm-settlement"
-              onClick={() => void send({ action: 'settle', dealId: deal.id, version: deal.version })}>
-              {t('أكّد الدفع التجريبي', 'Confirm simulated payment')}
-            </button>
-            <button type="button" style={button} disabled={locked} onClick={() => toggle(edit)}>{t('إلغاء', 'Cancel')}</button>
-          </div>
+          {edit && settlementOpen && (
+            <div className="restore-disclosure-focus" style={{ ...stack, border, borderRadius: 6, padding: 12, flexBasis: '100%' }}>
+              <span>{t('اتأكد من المبلغ والمستلم قبل تسجيل الدفع التجريبي.', 'Check the amount and recipient before recording the simulated payment.')}</span>
+              <div style={row}>
+                <button type="button" style={primary} disabled={locked} data-testid="referral-confirm-settlement"
+                  onClick={() => void send({ action: 'settle', dealId: deal.id, version: deal.version })}>
+                  {t('أكّد الدفع التجريبي', 'Confirm simulated payment')}
+                </button>
+                <button type="button" style={button} disabled={locked} onClick={() => toggle(edit)}>{t('إلغاء', 'Cancel')}</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </li>
@@ -211,6 +211,11 @@ export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen
   const pending = useRef(false);
   const busy = status === 'loading' || status === 'saving' || status === 'searching';
   const locked = busy || status === 'conflict' || typeof status === 'object';
+  const changeEdit = (next?: Edit) => {
+    setEdit(next);
+    if (Boolean(edit) !== Boolean(next)) onOpen(Boolean(next));
+    setResult(undefined);
+  };
   const send = async (request: ReferralRequest) => {
     if (pending.current) return;
     pending.current = true;
@@ -222,16 +227,14 @@ export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen
         setStatus(response.error);
       } else if (response.error === 'forbidden') {
         setBoard(undefined);
-        setEdit(undefined);
-        setResult(undefined);
+        changeEdit();
         setStatus('forbidden');
       } else if (request.action === 'search') {
         setResult({ query: request.query, people: response.people ?? [] });
         setStatus('ready');
       } else {
         setBoard(response);
-        setEdit(undefined);
-        setResult(undefined);
+        changeEdit();
         setStatus(nextStatus === 'saving' ? 'saved' : 'ready');
       }
     } catch {
@@ -242,11 +245,9 @@ export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen
   };
   const read = () => void send({ action: 'read' });
   useEffect(read, []);
-  useEffect(() => onOpen(Boolean(edit)), [edit, onOpen]);
   if (view.kind !== 'all' && view.kind !== 'referral') return null;
   const toggle = (next: Edit) => {
-    setEdit(edit ? undefined : next);
-    setResult(undefined);
+    changeEdit(edit ? undefined : next);
     setStatus('ready');
   };
 
