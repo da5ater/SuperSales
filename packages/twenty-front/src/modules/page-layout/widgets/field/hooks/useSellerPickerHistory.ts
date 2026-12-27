@@ -1,9 +1,12 @@
+import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingContext';
 import { DropdownComponentInstanceContext } from '@/ui/layout/dropdown/contexts/DropdownComponentInstanceContext';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { useOpenDropdown } from '@/ui/layout/dropdown/hooks/useOpenDropdown';
+import { useToggleDropdown } from '@/ui/layout/dropdown/hooks/useToggleDropdown';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
-import { useLayoutEffect, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { matchPath, useLocation, useNavigate } from 'react-router-dom';
+import { AppPath, CoreObjectNameSingular } from 'twenty-shared/types';
 
 const captureScroll = (button: HTMLButtonElement) => {
   const offsets = [];
@@ -23,33 +26,45 @@ type SellerPickerEntry = {
   fromKey: string;
 };
 
-export const useSellerPickerHistory = (isSaving: boolean) => {
+type PickerSession =
+  | {
+      status: 'open';
+      button: HTMLButtonElement;
+      fromKey: string;
+      offsets: ReturnType<typeof captureScroll>;
+    }
+  | { status: 'closing'; fromKey: string; reopen: boolean };
+
+export const useSellerPickerHistory = (recordId: string, isSaving: boolean) => {
+  const { isInSidePanel } = useLayoutRenderingContext();
   const dropdownId = useAvailableComponentInstanceIdOrThrow(
     DropdownComponentInstanceContext,
   );
   const { openDropdown } = useOpenDropdown();
   const { closeDropdown } = useCloseDropdown();
+  const { toggleDropdown } = useToggleDropdown();
   const navigate = useNavigate();
   const { pathname, search, hash, state, key } = useLocation();
+  const record = matchPath(AppPath.RecordShowPage, pathname)?.params;
+  const isRoutedBuyer =
+    !isInSidePanel &&
+    record?.objectNameSingular === CoreObjectNameSingular.Person &&
+    record.objectRecordId === recordId;
   const url = pathname + search + hash;
   const entry: SellerPickerEntry | undefined = state?.sellerPicker;
-  const ownsEntry = entry?.dropdownId === dropdownId && entry.url === url;
+  const ownsEntry =
+    isRoutedBuyer && entry?.dropdownId === dropdownId && entry.url === url;
   const actionRef = useRef<HTMLDivElement>(null);
-  const opener = useRef<{
-    button: HTMLButtonElement;
-    fromKey: string;
-    offsets: ReturnType<typeof captureScroll>;
-  }>();
-  const pendingClose = useRef<{ fromKey: string; reopen: boolean }>();
+  const [session, setSession] = useState<PickerSession>();
 
   const togglePicker = () => {
     if (isSaving) return;
 
-    if (ownsEntry) {
-      if (pendingClose.current) {
-        pendingClose.current.reopen = true;
+    if (!isRoutedBuyer || ownsEntry) {
+      if (session?.status === 'closing') {
+        setSession({ ...session, reopen: true });
       } else {
-        closeDropdown();
+        toggleDropdown();
       }
       return;
     }
@@ -66,51 +81,80 @@ export const useSellerPickerHistory = (isSaving: boolean) => {
     );
   };
 
+  useLayoutEffect(() => () => closeDropdown(), [closeDropdown]);
+
   useLayoutEffect(() => {
     if (!ownsEntry) {
-      const closing = pendingClose.current;
-      pendingClose.current = undefined;
-      if (closing?.reopen && closing.fromKey === key) {
-        navigate(1);
+      if (session?.status === 'open') {
+        closeDropdown();
+      } else if (session?.status === 'closing') {
+        setSession(undefined);
+        if (session.reopen && session.fromKey === key) {
+          navigate(1);
+        }
       }
       return;
     }
 
-    if (isSaving || pendingClose.current) return;
+    if (session) return;
+
+    if (isSaving) {
+      setSession({ status: 'closing', fromKey: entry.fromKey, reopen: false });
+      return;
+    }
 
     const button = actionRef.current?.querySelector('button');
     if (!button || button.disabled) return;
 
-    opener.current = {
+    setSession({
+      status: 'open',
       button,
       fromKey: entry.fromKey,
       offsets: captureScroll(button),
-    };
+    });
     openDropdown();
+  }, [
+    closeDropdown,
+    entry,
+    isSaving,
+    key,
+    navigate,
+    openDropdown,
+    ownsEntry,
+    session,
+  ]);
 
-    return () => closeDropdown();
-  }, [closeDropdown, entry, isSaving, key, navigate, openDropdown, ownsEntry]);
+  const isClosing = session?.status === 'closing';
+
+  useLayoutEffect(() => {
+    if (isClosing && ownsEntry) {
+      navigate(-1);
+    }
+  }, [isClosing, navigate, ownsEntry]);
 
   const onPickerClose = () => {
-    const origin = opener.current;
-    opener.current = undefined;
-    if (!origin) return;
+    if (session?.status === 'closing') return;
 
-    if (ownsEntry) {
-      pendingClose.current = { fromKey: origin.fromKey, reopen: false };
-      navigate(-1);
-    } else if (key === origin.fromKey) {
-      for (const { node, top, left } of origin.offsets) {
+    if (session && ownsEntry) {
+      setSession({
+        status: 'closing',
+        fromKey: session.fromKey,
+        reopen: false,
+      });
+    } else if (session) {
+      setSession(undefined);
+      if (key !== session.fromKey) return;
+
+      for (const { node, top, left } of session.offsets) {
         node.scrollTop = top;
         node.scrollLeft = left;
       }
-    } else {
-      return;
     }
 
-    const { button } = origin;
+    const button =
+      session?.button ?? actionRef.current?.querySelector('button');
     if (
-      button.isConnected &&
+      button?.isConnected &&
       !button.disabled &&
       button.ownerDocument.activeElement === button.ownerDocument.body
     ) {

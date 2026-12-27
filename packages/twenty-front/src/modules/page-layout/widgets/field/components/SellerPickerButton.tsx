@@ -45,8 +45,10 @@ export const SellerPickerButton = ({
   );
   const isSaving = sellerSaveStatus === 'saving';
 
-  const { actionRef, togglePicker, onPickerClose } =
-    useSellerPickerHistory(isSaving);
+  const { actionRef, togglePicker, onPickerClose } = useSellerPickerHistory(
+    recordId,
+    isSaving,
+  );
 
   const sellerButtonTitle = isEnglish
     ? hasSeller
