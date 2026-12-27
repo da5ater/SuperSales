@@ -5,3 +5,4 @@
 2026-12-27T06:35:06Z	ap05-collection-views	decision	point		laptop	codex		How should disputed amounts appear?|Keep trusted subtotal and flag incomplete totals|0
 2026-12-27T06:35:09Z	ap05-collection-views	design	end	views	laptop	codex		Shared receipt validation and shared collection filters
 2026-12-27T06:35:12Z	ap05-collection-views	build	start	implementation	laptop	codex		
+2026-12-27T06:37:40Z	ap05-collection-views	incident	point		laptop	codex		Base build stalled in barrel generation. Retrying with isolated synchronous generators.
