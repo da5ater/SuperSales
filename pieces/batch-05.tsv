@@ -43,3 +43,4 @@
 2026-12-27T04:58:59Z	batch-05	incident	point	inventory	cloud	codex		Block 7 timed out before status update. Cleanup completed. Resume from checkpoint.
 2026-12-27T05:07:24Z	batch-05	incident	point	yarn	cloud	codex		Block 8 launcher rejected project configuration before Vitest. Restore configured Yarn path.
 2026-12-27T05:23:09Z	batch-05	incident	point	permission	cloud	codex		Block 13 Tab preceded the enabled state check. Preserved keyboard assertion and cleaned fixtures before checkpoint retry.
+2026-12-27T05:29:36Z	batch-05	incident	point	speech	cloud	codex		Block 14 missing offline speech executable. Supplied Debian espeak-ng for synthetic Arabic.
