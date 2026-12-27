@@ -127,6 +127,7 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
 export const group = {
   name: 'commission', order: 141, steps: commissionSteps,
   scope: [
+    { glob: 'packages/twenty-apps/alameen/src/{front-components/referral-rewards.tsx,jobs/referral.ts}', why: 'The referral section renders alongside commissions' },
     { glob: 'packages/twenty-apps/alameen/src/jobs/phone.ts', why: 'Arabic digits in money inputs' },
     { glob: 'packages/twenty-apps/alameen/src/{jobs/monthly-target.ts,jobs/funnel-rates.ts,objects/deal-payment.object.ts,page-layouts/money.page-layout.ts,front-components/monthly-target.front-component.tsx,logic-functions/monthly-target.logic-function.ts}', why: 'The board shares the Money page and reconciles with monthly receipts' },
     { glob: 'packages/twenty-apps/alameen/src/{jobs/commission.ts,logic-functions/commission.logic-function.ts,front-components/commission*.tsx,front-components/partner-board.tsx,jobs/partner-balance.ts}', why: 'Receipt board and its calculations' },

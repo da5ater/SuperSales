@@ -1,7 +1,5 @@
-// Steps for referral tracking (features/referrals.md): a lead's جه عن طريق picked on its العميل tab and shown
-// back on the referrer's رشّح لنا card, and a deal's referral reward going from owed to paid on the deal page,
-// listed in مكافآت ترشيح لسه ما اتدفعتش until it is paid. Every probe name is unique per run and the last step
-// soft-deletes them.
+import assert from 'node:assert/strict';
+
 import { OURS, workspaceApi } from './api.mjs';
 
 const ANY_STATE = 'and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }]';
@@ -11,13 +9,15 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const run = Date.now();
   const probe = {
     referrer: `مرشح${run}`,
+    recipient: `مستفيد${run}`,
+    land: `بيع أرض تجربة ${run}`,
     lead: `مترشح${run}`,
     deal: `صفقة ترشيح تجربة ${run}`,
     stillOwed: `صفقة ترشيح لسه تجربة ${run}`,
   };
   const fullName = (first) => `${first} تجربة`;
   const ids = { referrer: null, lead: null, deal: null };
-  const { graphql, metadata, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
+  const { graphql, metadata, route, untilSaved, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
 
   const expectText = async (page, text, what) => {
@@ -59,8 +59,8 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       return found.edges.map((e) => e.node.id);
     };
     const touched = [
-      ...(await remove('deals', 'Deals', `name: { in: ${JSON.stringify([probe.deal, probe.stillOwed])} }`)),
-      ...(await remove('people', 'People', `name: { firstName: { in: ${JSON.stringify([probe.referrer, probe.lead])} } }`)),
+      ...(await remove('deals', 'Deals', `name: { in: ${JSON.stringify([probe.deal, probe.stillOwed, probe.land])} }`)),
+      ...(await remove('people', 'People', `name: { firstName: { in: ${JSON.stringify([probe.referrer, probe.lead, probe.recipient])} } }`)),
     ];
     await removeEventsAbout(touched);
   };
@@ -90,11 +90,18 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
     },
     {
       // Two deals the referrer brought, their rewards owed: one shows on the deal page and both in the owed view,
-      // whose footer sums them. Marked paid on the deal page, that one leaves the view and the other stays.
+      // whose footer sums them. Settled on Money, that one leaves the view and the other stays.
       name: 'referrals-reward',
       async run({ page }) {
-        const owedDeal = async (name) => (await gql(`mutation { createDeal(data: { name: ${JSON.stringify(name)}, referrerId: "${ids.referrer}",
-          referralReward: { amountMicros: 7000000000, currencyCode: "EGP" }, referralRewardStatus: OWED }) { id } }`)).createDeal.id;
+        const owedDeal = async (name) => {
+          const { createDeal: { id } } = await gql(`mutation { createDeal(data: { name: "${name}",
+            buyerId: "${ids.lead}", stage: CLOSED, dealType: SALE }) { id } }`);
+          const { version } = (await route('/referral')).deals.find((deal) => deal.id === id);
+          const approved = await route('/referral', { action: 'approve', dealId: id, version,
+            recipientId: ids.referrer, amount: 7000, terms: 'On closing' });
+          assert.equal(approved.error, undefined);
+          return id;
+        };
         ids.deal = await owedDeal(probe.deal);
         await owedDeal(probe.stillOwed);
 
@@ -110,17 +117,16 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         catch { throw new Error('the owed view has no Sum footer under مكافأة الترشيح'); }
         await shot(page, 'referrals-owed');
 
-        // Twenty mounts a field's editor on hover, so a click lands only after the pointer has rested on it.
         await openDeal(page, ids.deal);
-        const status = field(page, 'referralRewardStatus');
-        await status.scrollIntoViewIfNeeded();
-        const box = await status.boundingBox();
-        await page.mouse.move(box.x + 40, box.y + box.height / 2);
-        await page.waitForTimeout(300);
-        await page.mouse.click(box.x + 40, box.y + box.height / 2);
-        await page.getByRole('listbox').getByText('Paid', { exact: true }).click();
-        await page.getByRole('listbox').waitFor({ state: 'hidden' });
-        await untilSaved('deals', ids.deal, 'referralRewardStatus', { referralRewardStatus: 'PAID' });
+        await field(page, 'referralRewardStatus').click();
+        assert.equal(await page.getByRole('listbox').count(), 0);
+        await page.goto(FRONT);
+        await page.getByText('Money', { exact: true }).first().click();
+        await page.getByTestId('referral-settle-' + ids.deal).click();
+        await page.getByTestId('referral-confirm-settlement').click();
+        await page.getByTestId('referral-paid-date-' + ids.deal).waitFor();
+        await untilSaved('deals', ids.deal, 'referralRewardStatus referralRewardPaidAt',
+          (deal) => deal?.referralRewardStatus === 'PAID' && Number.isFinite(Date.parse(deal.referralRewardPaidAt)));
 
         await openDeal(page, ids.deal);
         await expectField(page, 'referralRewardStatus', 'Paid');
@@ -131,12 +137,85 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
       },
     },
     {
+      name: 'referrals-settlement',
+      async run({ page }) {
+        const { createPerson: recipient } = await gql(`mutation { createPerson(data: {
+          name: { firstName: "${probe.recipient}", lastName: "تجربة" }, phones: { primaryPhoneNumber: "" } }) { id } }`);
+        const { createDeal: { id } } = await gql(`mutation { createDeal(data: { name: "${probe.land}",
+          stage: CLOSED, dealType: SALE, buyerId: "${ids.lead}" }) { id } }`);
+        await openPerson(page, ids.lead, probe.lead);
+        const sale = page.getByTestId('row-id-' + id);
+        await sale.getByText(probe.land, { exact: true }).waitFor();
+        const board = () => route('/referral');
+        const before = await board();
+        assert.ok(!before.obligations.some((row) => row.dealId === id));
+        const control = (name) => page.getByTestId('referral-' + name);
+        const row = (queue) => control(queue).getByTestId('referral-deal-' + id);
+        await page.goto(FRONT);
+        await page.getByText('Money', { exact: true }).first().click();
+        await row('unapproved').getByText(probe.land, { exact: true }).waitFor();
+        await control('approve-' + id).press('Enter');
+        await control('person-search').fill(probe.recipient);
+        await control('search').click();
+        await control('person-' + recipient.id).click();
+        await control('terms').fill('On closing');
+        await control('amount').fill('4500');
+        await control('save').click();
+        await row('unpaid').waitFor();
+        assert.equal((await board()).subtotal, before.subtotal + 4500);
+        await control('correct-' + id).click();
+        await control('amount').fill('6000');
+        await control('amount').press('Escape');
+        await control('editor').waitFor({ state: 'hidden' });
+        assert.equal((await board()).subtotal, before.subtotal + 4500);
+        await control('correct-' + id).click();
+        await control('amount').fill('5000');
+        await control('save').click();
+        await row('unpaid').getByText(/5,000/).first().waitFor();
+        await page.reload();
+        await row('unpaid').waitFor();
+        const agreed = await board();
+        const deal = agreed.deals.find((item) => item.id === id);
+        assert.equal(deal.introducer.id, ids.referrer);
+        assert.equal(deal.recipient.id, recipient.id);
+        assert.equal(deal.terms, 'On closing');
+        assert.equal(agreed.subtotal, before.subtotal + 5000);
+        assert.ok((await control('subtotal').innerText()).includes(agreed.subtotal.toLocaleString('en-US')));
+        assert.deepEqual(agreed.obligations.filter((item) => item.dealId === id).map((item) => item.id), ['referral:' + id]);
+        const request = { action: 'settle', dealId: id, version: deal.version };
+        assert.equal((await route('/referral', request, 'agent')).error, 'forbidden');
+        await shot(page, 'referrals-agreed');
+        await control('settle-' + id).press('Enter');
+        await control('confirm-settlement').click();
+        await row('paid').waitFor();
+        const paidAt = (await board()).deals.find((item) => item.id === id).paidAt;
+        assert.ok(Number.isFinite(Date.parse(paidAt)));
+        for (let retry = 0; retry < 2; retry++) {
+          const result = await route('/referral', request);
+          assert.equal(result.error, undefined);
+          assert.equal(result.deals.find((item) => item.id === id).paidAt, paidAt);
+          assert.equal(result.subtotal, before.subtotal);
+          assert.ok(!result.obligations.some((item) => item.dealId === id));
+        }
+        await page.reload();
+        await row('paid').waitFor();
+        assert.equal(await row('unpaid').count(), 0);
+        assert.equal(await control('paid-date-' + id).getAttribute('datetime'), paidAt);
+        await untilSaved('deals', id, 'referralRewardStatus referralRewardPaidAt referrerId',
+          { referralRewardStatus: 'PAID', referralRewardPaidAt: paidAt, referrerId: recipient.id });
+        await shot(page, 'referrals-settled');
+        await openOwedView(page);
+        await expectText(page, probe.stillOwed, 'unrelated reward remains unpaid');
+        assert.equal(await page.getByText(probe.land, { exact: true }).count(), 0);
+      },
+    },
+    {
       name: 'cleanup-referrals',
       async run() {
         await removeProbes();
-        const { deals } = await gql(`{ deals(filter: { name: { in: ${JSON.stringify([probe.deal, probe.stillOwed])} } }) { totalCount } }`);
+        const { deals } = await gql(`{ deals(filter: { name: { in: ${JSON.stringify([probe.deal, probe.stillOwed, probe.land])} } }) { totalCount } }`);
         if (deals.totalCount) throw new Error(`${deals.totalCount} probe deal(s) still live after cleanup`);
-        const { people } = await gql(`{ people(filter: { name: { firstName: { in: ${JSON.stringify([probe.referrer, probe.lead])} } } }) { totalCount } }`);
+        const { people } = await gql(`{ people(filter: { name: { firstName: { in: ${JSON.stringify([probe.referrer, probe.lead, probe.recipient])} } } }) { totalCount } }`);
         if (people.totalCount) throw new Error(`${people.totalCount} probe person(s) still live after cleanup`);
       },
     },
@@ -146,4 +225,10 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 };
 
 // Registers this module's steps with verify.mjs (groups.mjs).
-export const group = { name: 'referrals', order: 200, steps: referralsSteps };
+export const group = { name: 'referrals', order: 200, steps: referralsSteps,
+  scope: [
+    { glob: 'packages/twenty-apps/alameen/src/{front-components/app-route.ts,front-components/serialized-value.ts,jobs/phone.ts}', why: 'Referral requests, form events and Arabic digits' },
+    { glob: 'packages/twenty-apps/alameen/src/{page-layouts/person-wishes-tab.page-layout-tab.ts,views/deals-of-buyer.view.ts}', why: 'Follow the buyer to the sale' },
+    { glob: 'packages/twenty-apps/alameen/src/{jobs/referral.ts,logic-functions/referral.logic-function.ts,front-components/referral*.tsx,front-components/commission-board.tsx,fields/referral*.field.ts}', why: 'Referral agreements and simulated settlements on Money' },
+  ],
+};

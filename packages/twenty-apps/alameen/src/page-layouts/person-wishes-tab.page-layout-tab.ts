@@ -1,8 +1,9 @@
 import { definePageLayoutTab, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { BUYER_CONTEXT_FRONT_COMPONENT, PERSON, PERSON_B11, PERSON_B60, PERSON_B65, PERSON_B67, uid } from 'src/ids';
+import { B8_REVERSE, BUYER_CONTEXT_FRONT_COMPONENT, PERSON, PERSON_B11, PERSON_B60, PERSON_B65, PERSON_B67, uid } from 'src/ids';
 import { PERSON_RECORD_PAGE } from 'src/page-layouts/person-market-tab.page-layout-tab';
 import { frontComponent, relationCard, relationTable } from 'src/page-layouts/record-page';
+import { DEALS_OF_BUYER_VIEW } from 'src/views/deals-of-buyer.view';
 import { PERSON_LEAD_FIELDS_VIEW } from 'src/views/person-lead-fields.view';
 import { PROPOSALS_OF_BUYER_VIEW } from 'src/views/proposals-of-buyer.view';
 
@@ -35,5 +36,6 @@ export default definePageLayoutTab({
     relationCard(KEY, PERSON_B11.sourcePost, 'جه من بوست', 7),
     relationCard(KEY, PERSON_B67.referrals, 'رشّح لنا', 8),
     relationCard(KEY, PERSON_B60.buyersWaitingOnSale, 'مشترين مستنيين بيعته', 9),
+    relationTable(KEY, 'buyerDeals', B8_REVERSE.personDealsAsBuyer, DEALS_OF_BUYER_VIEW, 'صفقات المشتري', 10),
   ],
 });

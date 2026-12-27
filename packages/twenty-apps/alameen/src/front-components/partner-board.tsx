@@ -237,7 +237,7 @@ export const PartnerBoard = () => {
     setEditing(false);
     if (status !== 'failed' && status !== 'conflict') setStatus('ready');
   };
-  if (status === 'forbidden') return null;
+  if (status === 'forbidden') return <div role="status" data-testid="partner-denied">{t('مستحقات الشركاء مش متاحة بصلاحياتك.', 'You do not have access to partner balances.')}</div>;
   const total = rows.reduce((sum, item) => sum + (item.owed ?? 0), 0);
   return (
     <section style={{ ...stack, borderTop: border, paddingTop: 12, fontVariantNumeric: 'tabular-nums' }} data-testid="partner-balances"

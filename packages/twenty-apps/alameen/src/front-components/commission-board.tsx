@@ -4,6 +4,7 @@ import { v4 } from 'uuid';
 
 import { callRoute } from 'src/front-components/app-route';
 import { PartnerBoard } from 'src/front-components/partner-board';
+import { ReferralRewards } from 'src/front-components/referral-rewards';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import {
@@ -333,8 +334,9 @@ export const Commission = () => {
             ? <Editor deal={deal} edit={edit} disabled={busy || status === 'conflict' || typeof status === 'object'} save={send} cancel={() => changeEditor()} />
             : !busy && typeof status !== 'object' && <Detail deal={deal} start={changeEditor} />}
         </div>
-      ) : status === 'ready' && <Board deals={deals} open={setSelected} />}
-      {!deal && status !== 'loading' && <PartnerBoard />}
+      ) : status === 'ready' && <Board key="incoming" deals={deals} open={setSelected} />}
+      {!deal && <PartnerBoard key="partners" />}
+      {!deal && <ReferralRewards key="referrals" />}
     </div>
   );
 };
