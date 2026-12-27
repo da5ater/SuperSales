@@ -6,3 +6,4 @@
 2026-12-27T04:59:39Z	ap11-panel-full-record	build	start	rp1	cloud	codex		Regression and pathname cleanup guard
 2026-12-27T05:02:26Z	ap11-panel-full-record	build	end	rp1	cloud	codex		Buyer and wish regression passed
 2026-12-27T05:02:29Z	ap11-panel-full-record	review	start	rp1	cloud	codex		Check pathname transitions
+2026-12-27T05:02:32Z	ap11-panel-full-record	fix	start	rp2	cloud	codex		Linked calls and listings consume buyer entry on Back
