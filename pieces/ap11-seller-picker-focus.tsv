@@ -29,3 +29,4 @@
 2026-12-27T00:05:49Z	ap11-seller-picker-focus	review	start	pending	cloud	codex		Check pending updates and retry
 2026-12-27T00:05:51Z	ap11-seller-picker-focus	review	end	pending	cloud	codex		failed head=73c4c99644e98b9a659f903b34e696dec989af22 alert opens picker, new seller bypass, uncertain save, CSS order
 2026-12-27T00:06:18Z	ap11-seller-picker-focus	decision	point		cloud	codex		How to handle uncertain writes?|Keep seller opener focusable while busy and serialize both choice and creation per buyer. Report unconfirmed save when refresh may fail after write.|0
+2026-12-27T00:07:47Z	ap11-seller-picker-focus	review	start	recovery2	cloud	codex		head=9190056372ddba0393d61c7ae549265be8e6372f independent source and affected checks
