@@ -1,10 +1,10 @@
+import { useSellerPickerHistory } from '@/page-layout/widgets/field/hooks/useSellerPickerHistory';
 import { sellerSaveStatusFamilyState } from '@/page-layout/widgets/field/states/sellerSaveStatusFamilyState';
 import { DropdownOnToggleEffect } from '@/ui/layout/dropdown/components/DropdownOnToggleEffect';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { useLingui } from '@lingui/react/macro';
 import { css } from '@linaria/core';
 import { styled } from '@linaria/react';
-import { useRef } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -39,25 +39,14 @@ export const SellerPickerButton = ({
 }: SellerPickerButtonProps) => {
   const { i18n } = useLingui();
   const isEnglish = i18n.locale === 'en';
-  const sellerButtonRef = useRef<HTMLButtonElement>();
   const sellerSaveStatus = useAtomFamilyStateValue(
     sellerSaveStatusFamilyState,
     recordId,
   );
   const isSaving = sellerSaveStatus === 'saving';
 
-  const restoreSellerButtonFocus = () => {
-    const button = sellerButtonRef.current;
-    sellerButtonRef.current = undefined;
-
-    if (
-      button?.isConnected &&
-      !button.disabled &&
-      button.ownerDocument.activeElement === button.ownerDocument.body
-    ) {
-      button.focus({ preventScroll: true });
-    }
-  };
+  const { actionRef, togglePicker, onPickerClose } =
+    useSellerPickerHistory(isSaving);
 
   const sellerButtonTitle = isEnglish
     ? hasSeller
@@ -77,16 +66,8 @@ export const SellerPickerButton = ({
     <StyledSellerAction
       aria-live="polite"
       aria-disabled={isSaving}
-      onClick={(event) => {
-        if (
-          !(
-            event.target instanceof Node &&
-            sellerButtonRef.current?.contains(event.target)
-          )
-        ) {
-          event.stopPropagation();
-        }
-      }}
+      ref={actionRef}
+      onClick={(event) => event.stopPropagation()}
     >
       {sellerSaveStatus === 'failed' && (
         <span role="alert">
@@ -95,21 +76,14 @@ export const SellerPickerButton = ({
       )}
       <Button
         className={sellerButtonClass}
-        onClick={(event) => {
-          if (isSaving) {
-            event.stopPropagation();
-            return;
-          }
-
-          sellerButtonRef.current = event.currentTarget;
-        }}
+        onClick={togglePicker}
         type="button"
         ariaLabel={title}
         title={title}
         accent="blue"
         variant="secondary"
       />
-      <DropdownOnToggleEffect onDropdownClose={restoreSellerButtonFocus} />
+      <DropdownOnToggleEffect onDropdownClose={onPickerClose} />
     </StyledSellerAction>
   );
 };
