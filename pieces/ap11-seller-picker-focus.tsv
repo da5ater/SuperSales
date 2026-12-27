@@ -27,3 +27,4 @@
 2026-12-27T00:03:37Z	ap11-seller-picker-focus	verify	end	recovery	cloud	codex		failed head=564e589806991b38b24499d4586bf5f5ea5acf9a duplicate submission during delayed save
 2026-12-27T00:03:40Z	ap11-seller-picker-focus	fix	start	pending	cloud	codex		Block duplicate seller updates while saving
 2026-12-27T00:05:49Z	ap11-seller-picker-focus	review	start	pending	cloud	codex		Check pending updates and retry
+2026-12-27T00:05:51Z	ap11-seller-picker-focus	review	end	pending	cloud	codex		failed head=73c4c99644e98b9a659f903b34e696dec989af22 alert opens picker, new seller bypass, uncertain save, CSS order
