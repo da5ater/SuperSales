@@ -14,3 +14,4 @@
 2026-12-27T10:28:31Z	ap11-decision-return	fix	start	missing1	cloud	codex		Preserve queue scroll when a decision is resolved
 2026-12-27T10:29:51Z	ap11-decision-return	fix	end	missing1	cloud	codex		Queue fallback passed regression head=69d74385eab47a308372423fa94b50eb19537fbf
 2026-12-27T10:29:54Z	ap11-decision-return	review	start	review3	cloud	codex		head=69d74385eab47a308372423fa94b50eb19537fbf
+2026-12-27T10:30:12Z	ap11-decision-return	review	end	review3	cloud	codex		pass head=69d74385eab47a308372423fa94b50eb19537fbf
