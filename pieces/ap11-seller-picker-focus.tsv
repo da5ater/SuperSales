@@ -61,3 +61,4 @@
 2026-12-27T01:58:42Z	ap11-seller-picker-focus	review	start	jump	cloud	codex		head=a8272a2b4912b5285ac14b2d69bc216ffbca6ba5 initial render scroll wrapper
 2026-12-27T02:02:02Z	ap11-seller-picker-focus	design	start	buyerpanel	cloud	codex		Today buyer and wish nested return on browser Back and Escape
 2026-12-27T02:02:05Z	ap11-seller-picker-focus	decision	point		cloud	codex		Where should panel history apply?|Limit to Today buyer and wish activations, independent of the seller picker and unrelated routes.|0
+2026-12-27T02:03:29Z	ap11-seller-picker-focus	review	end	jump	cloud	codex		failed head=a8272a2b4912b5285ac14b2d69bc216ffbca6ba5 source pass 48 tests type lint passed, formatting found pending panel test
