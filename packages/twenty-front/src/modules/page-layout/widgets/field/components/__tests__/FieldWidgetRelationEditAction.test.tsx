@@ -187,7 +187,7 @@ const renderSellerPickers = (
     navigate = useNavigate();
 
     if (location.pathname === '/objects/people') {
-      return <div>People</div>;
+      return <main>People</main>;
     }
 
     return (
@@ -253,33 +253,65 @@ describe('seller picker', () => {
       const original = user.location();
 
       region.scrollTop = 211;
+      region.scrollLeft = -27;
       await user.click(screen.getByText('Choose seller'));
       await user.keyboard('Ali');
       expect(user.location()).toMatchObject(buyer);
       region.scrollTop = 7;
+      region.scrollLeft = 0;
       user.back();
       expect(user.location()).toEqual(original);
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(opener).toHaveFocus();
       expect(region.scrollTop).toBe(211);
+      expect(region.scrollLeft).toBe(-27);
       expect(persistField).not.toHaveBeenCalled();
 
       if (history === 'prior') {
         user.back();
         expect(screen.getByText('People')).toBeVisible();
+        expect(region).not.toBeInTheDocument();
         user.forward();
         expect(user.location()).toEqual(original);
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       }
 
+      const buyerPage = screen.getByRole('region', { name: 'Buyer' });
       user.forward();
       expect(screen.getByRole('textbox')).toHaveFocus();
       expect(screen.getByRole('textbox')).toHaveValue('');
+      expect(buyerPage.scrollTop).toBe(211);
+      expect(buyerPage.scrollLeft).toBe(-27);
       user.back();
+      expect(buyerPage.scrollTop).toBe(211);
       expect(screen.getByText('Choose seller').closest('button')).toHaveFocus();
       expect(user.location()).toEqual(original);
     },
   );
+
+  it('keeps the button visible within a resized buyer on Forward', async () => {
+    const user = renderSellerPickers();
+    const region = screen.getByRole('region', { name: 'Buyer' });
+    const button = screen.getByText('Choose seller').closest('button')!;
+
+    await user.click(button);
+    user.back();
+    jest.spyOn(region, 'getBoundingClientRect').mockReturnValue({
+      ...region.getBoundingClientRect(),
+      top: 50,
+      bottom: 400,
+    });
+    jest.spyOn(button, 'getBoundingClientRect').mockReturnValue({
+      ...button.getBoundingClientRect(),
+      top: 450,
+      bottom: 482,
+    });
+
+    user.forward();
+    expect(region.scrollTop).toBe(82);
+    user.back();
+    expect(button).toHaveFocus();
+  });
 
   it('reopens when the trigger is pressed before browser Back settles', async () => {
     const user = renderSellerPickers(undefined, { history: 'browser' });
