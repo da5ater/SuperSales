@@ -4,6 +4,13 @@ import { I18nProvider } from '@lingui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
+import { type ReactNode } from 'react';
+import {
+  BrowserRouter,
+  MemoryRouter,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { firstValueFrom, type Observable, of, Subject, throwError } from 'rxjs';
 import { ThemeProvider } from 'twenty-ui/theme-constants';
 
@@ -109,12 +116,20 @@ const sellerField = {
   },
 };
 
+const buyer = {
+  pathname: '/object/person/second',
+  search: '?view=recent',
+  hash: '#overview',
+  state: { draft: 'unsaved' },
+};
+
 const renderSellerPickers = (
   search: (
     query: string,
     selected: boolean,
   ) => Observable<ApolloLink.Result> = (_, selected) =>
     of(selected ? results() : results('Ali')),
+  history: 'prior' | 'fresh' | 'browser' = 'prior',
 ) => {
   client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -153,12 +168,150 @@ const renderSellerPickers = (
     </Provider>
   );
 
-  const { rerender } = render(cards('initial'));
+  let location: ReturnType<typeof useLocation>;
+  let navigate: ReturnType<typeof useNavigate>;
 
-  return { ...user, remount: () => rerender(cards('remounted')) };
+  const BuyerPage = ({ children }: { children: ReactNode }) => {
+    location = useLocation();
+    navigate = useNavigate();
+
+    if (location.pathname === '/objects/people') {
+      return <div>People</div>;
+    }
+
+    return (
+      <div aria-label="Buyer" role="region" style={{ overflowY: 'auto' }}>
+        {children}
+        <button type="button" onMouseDown={() => navigate('#activity')}>
+          Activity
+        </button>
+      </div>
+    );
+  };
+
+  const page = (key: string) => {
+    const content = <BuyerPage>{cards(key)}</BuyerPage>;
+    const future = { v7_relativeSplatPath: true, v7_startTransition: true };
+
+    return history === 'browser' ? (
+      <BrowserRouter future={future}>{content}</BrowserRouter>
+    ) : (
+      <MemoryRouter
+        future={future}
+        initialEntries={
+          history === 'prior' ? ['/objects/people', buyer] : [buyer]
+        }
+      >
+        {content}
+      </MemoryRouter>
+    );
+  };
+
+  const { rerender } = render(page('initial'));
+
+  return {
+    ...user,
+    remount: () => rerender(page('remounted')),
+    location: () => location,
+    back: () => act(() => navigate(-1)),
+    forward: () => act(() => navigate(1)),
+  };
 };
 
 describe('seller picker', () => {
+  it.each(['prior', 'fresh'] as const)(
+    'dismisses only the picker on Back and reopens it on Forward (history: %s)',
+    async (history) => {
+      const user = renderSellerPickers(undefined, history);
+      const opener = screen.getByText('Choose seller').closest('button');
+      const region = screen.getByRole('region', { name: 'Buyer' });
+      const original = user.location();
+
+      region.scrollTop = 211;
+      await user.click(screen.getByText('Choose seller'));
+      await user.keyboard('Ali');
+      expect(user.location()).toMatchObject(buyer);
+      region.scrollTop = 7;
+      user.back();
+      expect(user.location()).toEqual(original);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+      expect(region.scrollTop).toBe(211);
+      expect(persistField).not.toHaveBeenCalled();
+
+      if (history === 'prior') {
+        user.back();
+        expect(screen.getByText('People')).toBeVisible();
+        user.forward();
+        expect(user.location()).toEqual(original);
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      }
+
+      user.forward();
+      expect(screen.getByRole('textbox')).toHaveFocus();
+      expect(screen.getByRole('textbox')).toHaveValue('');
+      user.back();
+      expect(screen.getByText('Choose seller').closest('button')).toHaveFocus();
+      expect(user.location()).toEqual(original);
+    },
+  );
+
+  it('reopens when the trigger is pressed before browser Back settles', async () => {
+    const user = renderSellerPickers(undefined, 'browser');
+    const trigger = screen.getByText('Choose seller');
+
+    await user.click(trigger);
+    const pickerKey = user.location().key;
+    fireEvent.keyDown(screen.getByRole('textbox'), {
+      key: 'Escape',
+      code: 'Escape',
+    });
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(await screen.findByRole('textbox')).toHaveFocus();
+    expect(user.location().key).toEqual(pickerKey);
+  });
+
+  it('consumes only the current entry on each explicit dismissal', async () => {
+    const user = renderSellerPickers();
+    const original = user.location();
+
+    await user.click(screen.getByText('Choose seller'));
+    await user.keyboard('{Escape}');
+    expect(user.location()).toEqual(original);
+    await user.keyboard('{Enter}');
+    user.remount();
+    expect(screen.getByRole('textbox')).toBeVisible();
+    await user.click(screen.getByText('Next'));
+    expect(user.location()).toEqual(original);
+    await user.click(screen.getByText('Change seller'));
+    await user.click(await screen.findByText('Ali'));
+    expect(user.location()).toEqual(original);
+    user.back();
+    expect(screen.getByText('People')).toBeVisible();
+    user.forward();
+    user.forward();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    user.back();
+    expect(screen.getByText('Change seller').closest('button')).toHaveFocus();
+    expect(persistField).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a tab navigation that starts during an outside click', async () => {
+    const user = renderSellerPickers();
+    await user.click(screen.getByText('Choose seller'));
+    await user.click(screen.getByText('Activity'));
+
+    expect(user.location().hash).toBe('#activity');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    user.back();
+    expect(user.location()).toMatchObject(buyer);
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    user.forward();
+    expect(user.location().hash).toBe('#activity');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
   it('returns focus to the opening button on Escape and reopens with a clean search', async () => {
     const user = renderSellerPickers();
     const opener = screen.getByText('Choose seller').closest('button');
