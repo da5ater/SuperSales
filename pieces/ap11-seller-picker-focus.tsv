@@ -49,3 +49,4 @@
 2026-12-27T01:32:57Z	ap11-seller-picker-focus	verify	start	back3	cloud	codex		Installed layer transitions, draft and save, navigation and full plan
 2026-12-27T01:38:31Z	ap11-seller-picker-focus	build	end	back	cloud	codex		pass head=53dced5f45f8b376ea2a8e8ab328825deb63fc36 upgraded on original installation
 2026-12-27T01:41:49Z	ap11-seller-picker-focus	verify	end	back3	cloud	codex		failed head=53dced5f45f8b376ea2a8e8ab328825deb63fc36 Forward after buyer remount restores picker below viewport
+2026-12-27T01:41:52Z	ap11-seller-picker-focus	build	start	scroll	cloud	codex		Preserve buyer scroll on picker history traversal
