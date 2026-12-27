@@ -4,7 +4,7 @@ import { I18nProvider } from '@lingui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
-import { type Observable, of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, type Observable, of, Subject, throwError } from 'rxjs';
 import { ThemeProvider } from 'twenty-ui/theme-constants';
 
 import { RecordFieldsScopeContextProvider } from '@/object-record/record-field-list/contexts/RecordFieldsScopeContext';
@@ -128,8 +128,8 @@ const renderSellerPickers = (
   });
   store.set(currentWorkspaceMemberState.atom, mockedWorkspaceMemberData);
 
-  render(
-    <Provider store={store}>
+  const cards = (key: string) => (
+    <Provider key={key} store={store}>
       <ThemeProvider colorScheme="light">
         <I18nProvider i18n={i18n}>
           <RecordFieldsScopeContextProvider value={{ scopeInstanceId: 'card' }}>
@@ -144,10 +144,12 @@ const renderSellerPickers = (
           <button type="button">Next</button>
         </I18nProvider>
       </ThemeProvider>
-    </Provider>,
+    </Provider>
   );
 
-  return user;
+  const { rerender } = render(cards('initial'));
+
+  return { ...user, remount: () => rerender(cards('remounted')) };
 };
 
 describe('seller picker', () => {
@@ -188,6 +190,52 @@ describe('seller picker', () => {
       fieldDefinition: sellerField,
       valueToPersist: { id: 'ali' },
     });
+    expect(opener).toHaveFocus();
+  });
+
+  it('blocks duplicate edits for the pending buyer across remounts and unlocks after saving', async () => {
+    const user = renderSellerPickers();
+    const pending = new Subject<void>();
+    persistField.mockReturnValueOnce(firstValueFrom(pending));
+    const opener = screen.getByText('Choose seller').closest('button');
+
+    await user.click(screen.getByText('Choose seller'));
+    await user.click(await screen.findByText('Ali'));
+    expect(opener).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+
+    user.remount();
+    await user.click(screen.getByText('Saving…'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(screen.getByText('Change seller'));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(persistField).toHaveBeenCalledTimes(1);
+
+    await act(async () => pending.next());
+    await user.click(screen.getByText('Choose seller'));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('allows retrying a failed save without moving focus away from the buyer', async () => {
+    const user = renderSellerPickers();
+    const pending = new Subject<void>();
+    persistField.mockReturnValueOnce(firstValueFrom(pending));
+    const opener = screen.getByText('Choose seller').closest('button');
+
+    await user.click(screen.getByText('Choose seller'));
+    await user.click(await screen.findByText('Ali'));
+    expect(screen.getByText('Saving…')).toBeVisible();
+    await act(async () => pending.error(new Error('Offline')));
+    expect(screen.getByRole('alert')).toHaveTextContent('Save failed');
+    expect(opener).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByText('Ali'));
+    expect(persistField).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
 
