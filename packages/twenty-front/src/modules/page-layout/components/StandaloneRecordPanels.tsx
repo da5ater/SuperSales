@@ -59,8 +59,12 @@ export const StandaloneRecordPanels = ({
     entryFocus: (Element | null)[];
     leaving?: 'closed' | 'replaced';
   }>();
+  const [initialPanelKey, setInitialPanelKey] = useState(
+    target ? key : undefined,
+  );
   const [returnTo, setReturnTo] = useState<{
-    layer: PanelLayer;
+    key: string;
+    opener: PanelLayer['opener'] | { openRecordId: string };
     entryFocus?: Element | null;
   }>();
   const [awaitingPageCleanup, setAwaitingPageCleanup] = useState(
@@ -169,13 +173,26 @@ export const StandaloneRecordPanels = ({
           }
         : undefined,
     );
-    setReturnTo(
-      ownsStack && shown?.leaving !== 'replaced' && origin?.fromKey === key
-        ? { layer: origin, entryFocus: shown?.entryFocus[depth] }
-        : undefined,
-    );
+    const top = target?.at(-1);
+    if (ownsStack && matches && initialPanelKey === key && top) {
+      setReturnTo({ key, opener: { openRecordId: top.recordId } });
+    } else if (
+      ownsStack &&
+      shown?.leaving !== 'replaced' &&
+      origin?.fromKey === key
+    ) {
+      setReturnTo({
+        key,
+        opener: origin.opener,
+        entryFocus: shown?.entryFocus[depth],
+      });
+    } else {
+      setReturnTo(undefined);
+    }
+    setInitialPanelKey(undefined);
   }, [
     awaitingPageCleanup,
+    initialPanelKey,
     goBackFromSidePanel,
     key,
     openRecordInSidePanel,
@@ -185,10 +202,10 @@ export const StandaloneRecordPanels = ({
   ]);
 
   useLayoutEffect(() => {
-    if (returnTo?.layer.fromKey === key && root.current) {
+    if (returnTo?.key === key && root.current) {
       return restoreRecordPanelOpener(
         root.current,
-        returnTo.layer.opener,
+        returnTo.opener,
         target !== undefined,
         returnTo.entryFocus,
       );

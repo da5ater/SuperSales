@@ -63,15 +63,21 @@ export const captureRecordPanelOpener = (
   };
 };
 
+export const recordPanelOpenButtonId = (recordId: string) =>
+  `record-panel-open-${recordId}`;
+
 export const restoreRecordPanelOpener = (
   root: HTMLElement,
-  opener: RecordPanelOpener,
+  opener: RecordPanelOpener | { openRecordId: string },
   nested: boolean,
   entryFocus?: Element | null,
 ) => {
-  const scope = nested
-    ? (root.ownerDocument.querySelector<HTMLElement>(mobilePanel) ?? root)
-    : root;
+  const scope =
+    'openRecordId' in opener
+      ? root.ownerDocument.body
+      : nested
+        ? (root.ownerDocument.querySelector<HTMLElement>(mobilePanel) ?? root)
+        : root;
   const controller = new AbortController();
   const { signal } = controller;
   let restored: HTMLAnchorElement | undefined;
@@ -90,6 +96,21 @@ export const restoreRecordPanelOpener = (
   }
 
   function restore() {
+    const active = root.ownerDocument.activeElement;
+    if ('openRecordId' in opener) {
+      if (active && active !== root.ownerDocument.body) {
+        stop();
+        return;
+      }
+      const button = root.ownerDocument.getElementById(
+        recordPanelOpenButtonId(opener.openRecordId),
+      );
+      if (button?.closest(panelSelector)) {
+        stop();
+        button.focus({ preventScroll: true });
+      }
+      return;
+    }
     const anchor = restored?.isConnected
       ? restored
       : Array.from(scope.querySelectorAll<HTMLAnchorElement>('a[href]')).find(
@@ -99,7 +120,6 @@ export const restoreRecordPanelOpener = (
             row(link) === opener.rowId &&
             Boolean(link.closest(panelSelector)) === nested,
         );
-    const active = root.ownerDocument.activeElement;
     if (
       active &&
       active !== root.ownerDocument.body &&

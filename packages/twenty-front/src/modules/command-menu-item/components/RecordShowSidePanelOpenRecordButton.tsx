@@ -1,5 +1,6 @@
 import { CommandMenuComponentInstanceContext } from '@/command-menu/states/contexts/CommandMenuComponentInstanceContext';
 import { getSidePanelCommandMenuDropdownIdFromCommandMenuId } from '@/command-menu-item/utils/getSidePanelCommandMenuDropdownIdFromCommandMenuId';
+import { recordPanelOpenButtonId } from '@/page-layout/utils/recordPanelOpener';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
@@ -139,6 +140,7 @@ export const RecordShowSidePanelOpenRecordButton = ({
 
   return (
     <Button
+      id={recordPanelOpenButtonId(recordId)}
       title={t`Open`}
       variant="primary"
       accent="blue"
