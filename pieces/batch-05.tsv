@@ -20,3 +20,4 @@
 2026-12-27T01:17:39Z	batch-05	review	start	84e5fee019	cloud	codex		Check cross-deal handling
 2026-12-27T01:18:13Z	batch-05	review	end	84e5fee019	cloud	codex		pass head=84e5fee0193cf6d160698e6a63faf344c4752f61
 2026-12-27T01:28:23Z	batch-05	verify	start	supplemental	cloud	codex		Signed-in journey checks
+2026-12-27T01:37:20Z	batch-05	verify	end	supplemental	cloud	codex		pass head=84e5fee0193cf6d160698e6a63faf344c4752f61 Primary browser and hidden workspace API checks with fixture cleanup
