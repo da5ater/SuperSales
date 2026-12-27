@@ -148,6 +148,16 @@ export default defineObject({
     percent(F.sellerPercent, 'sellerPercent', 'عمولة البايع %', 2, false, 'عمولة البايع بالنسبة من السعر (في المية). مثال: ١'),
     money(F.sellerAgreedAmount, 'sellerAgreedAmount', 'عمولة البايع مبلغ متفق عليه', 'IconCash', 'لو مكتوب، بيتحسب بدل النسبة. مثال: ٢٠٬٠٠٠ جنيه'),
     percent(F.partnerSharePercent, 'partnerSharePercent', 'نصيب المكتب الشريك %', 1, true, 'نصيب المكتب الشريك من عمولتنا (في المية). مثال: ٢٥'),
+    {
+      universalIdentifier: F.partnerTermsHistory,
+      name: 'partnerTermsHistory',
+      type: FieldType.TEXT,
+      label: 'سجل نصيب الشريك',
+      description: 'الاتفاق المنسوخ وأي تعديل عليه. مثال: اتغير نصيب الشريك من ٥٠٪ إلى ٤٠٪',
+      icon: 'IconHistory',
+      isNullable: true,
+      defaultValue: null,
+    },
     percent(F.realtorSharePercent, 'realtorSharePercent', 'نصيب الوسيط %', 1, true, 'نصيب الوسيط مما يفضل معانا بعد المكتب الشريك (في المية). مثال: ١٠'),
     {
       universalIdentifier: F.notes,

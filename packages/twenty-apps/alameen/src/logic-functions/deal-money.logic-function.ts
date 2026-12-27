@@ -4,16 +4,15 @@ import { deals } from 'src/command-center/modules/deals.module';
 import { amount, createApi, egpMoney, type Money } from 'src/jobs/api';
 import { commissionFields } from 'src/jobs/commission';
 import {
-  agreedSplits,
   type Collection,
   type DealMoney,
   type DealType,
   planDealMoney,
   type Purpose,
   shareNames,
-  splitKey,
   type Stage,
 } from 'src/jobs/deal-money';
+import { partnerTerms } from 'src/jobs/partner-terms';
 import { trackedFunction } from 'src/running/track';
 
 type SideFields<S extends string> = Record<`${S}Expected` | `${S}Collected` | `${S}Uncollected`, Money> & Record<`${S}Collection`, Collection>;
@@ -29,6 +28,7 @@ type DealRecord = SideFields<'buyer'> &
     sellerPercent: number;
     sellerAgreedAmount: Money;
     partnerSharePercent: number | null;
+    partnerTermsHistory: string | null;
     partnerOfficeId: string | null;
     listingId: string | null;
     realtorSharePercent: number | null;
@@ -50,7 +50,7 @@ type DealRecord = SideFields<'buyer'> &
 
 const MONEY = '{ amountMicros currencyCode }';
 const sideFields = (side: string) => `${side}Percent ${side}AgreedAmount ${MONEY} ${side}Expected ${MONEY} ${side}Collected ${MONEY} ${side}Uncollected ${MONEY} ${side}Collection`;
-const DEAL_FIELDS = `id updatedAt stage dealType soldPrice ${MONEY} ${sideFields('buyer')} ${sideFields('seller')} partnerSharePercent partnerOfficeId listingId
+const DEAL_FIELDS = `id updatedAt stage dealType soldPrice ${MONEY} ${sideFields('buyer')} ${sideFields('seller')} partnerSharePercent partnerTermsHistory partnerOfficeId listingId
   realtorSharePercent realtor { realtorSharePercent } agreedAt property { sizeM2 } listing { listedAt } commissionUncollected ${MONEY}
   commissionCollection depositAmount ${MONEY} depositAt pricePerM2 ${MONEY} monthsToSell partnerShareAmount ${MONEY}
   partnerPaidAmount ${MONEY} partnerOwedAmount ${MONEY} realtorShareAmount ${MONEY}`;
@@ -123,7 +123,6 @@ const handler = async () => {
     listingName: s.listing?.name ?? null,
     officeName: s.office?.name ?? null,
   }));
-  const splits = agreedSplits(shares);
 
   const side = (d: DealRecord, s: 'buyer' | 'seller') => ({
     expected: amount(d[`${s}Expected`]),
@@ -141,10 +140,8 @@ const handler = async () => {
         buyer: { percent: d.buyerPercent, agreed: amount(d.buyerAgreedAmount) },
         seller: { percent: d.sellerPercent, agreed: amount(d.sellerAgreedAmount) },
       },
-      partnerSharePercent: d.partnerSharePercent,
-      hasPartnerOffice: d.partnerOfficeId !== null,
+      partner: d.partnerOfficeId ? partnerTerms(d, shares) : null,
       realtorSharePercent: d.realtorSharePercent,
-      agreedPartnerPercent: d.listingId && d.partnerOfficeId ? (splits.get(splitKey(d.listingId, d.partnerOfficeId)) ?? null) : null,
       realtorDefaultPercent: d.realtor?.realtorSharePercent ?? null,
       agreedAt: d.agreedAt,
       listedAt: d.listing?.listedAt ?? null,
