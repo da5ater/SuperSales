@@ -77,6 +77,16 @@ describe('trackDecisionReturn', () => {
     cleanup();
   });
 
+  it('restores scroll without focusing another decision when the opener is gone', async () => {
+    const { container, rows, second } = queue(true);
+    second.remove();
+    const cleanup = mount(container);
+    await Promise.resolve();
+    expect(container.scrollTop).toBe(520);
+    expect(rows.contains(document.activeElement)).toBe(false);
+    cleanup();
+  });
+
   it('stops restoring after user input while waiting for Priority', async () => {
     const { container, due, rows, second } = queue();
     const filter = jest.fn();
