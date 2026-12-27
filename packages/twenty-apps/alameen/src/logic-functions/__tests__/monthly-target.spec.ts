@@ -29,6 +29,23 @@ describe('monthly target inventory visibility', () => {
     vi.unstubAllEnvs();
   });
 
+  it('excludes a conflicting correction from monthly gross and keeps trusted receipts', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+    const paidAt = '2026-12-09T12:00:00Z';
+    const deal = { id: 'sale', stage: 'CLOSED', agreedAt: paidAt, buyerExpected: egpMoney(1_000), sellerExpected: egpMoney(0) };
+    const receipt = { deal, paidAt, purpose: 'BUYER_COMMISSION' };
+    const receiptHistory = JSON.stringify([{ id: 'edit', at: paidAt, before: 800, after: 600 }]);
+    const payments = [
+      { ...receipt, id: 'valid', amount: egpMoney(300) },
+      { ...receipt, id: 'conflict', amount: egpMoney(700), receiptHistory },
+    ];
+    state.read.mockImplementation(async (name: string) => name === 'deals' ? [deal] : name === 'dealPayments' ? payments : []);
+    expect(await post()).toMatchObject({
+      report: { collected: 300, uncertain: true, worksheet: { actual: 300 }, months: [{ collected: 300, uncertain: true }] },
+    });
+  });
+
   it('keeps sourcing after a date edit and the corrected balance after a stock refresh', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
