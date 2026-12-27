@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { sampleId } from '../../../alameen/dev/sample-id.mjs';
 import { inventoryProbe } from './report-inventory.mjs';
 // Steps for الفلوس and القمع (features/reports.md): two standalone pages of Twenty chart widgets. Each number on
 // the page is compared with a GraphQL aggregate over the same filter, after a reload; a payment made through the
@@ -231,6 +232,50 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         if (labels.some((l) => /^[0-9a-f]{6}/.test(l))) throw new Error(`an area chart labels a bar with an id: ${labels.join(', ')}`);
         if (!labels.some((l) => area.startsWith(l))) throw new Error(`no chart label starts the area name ${area}: ${labels.join(', ')}`);
         await shot(page, 'reports-funnel-areas');
+      },
+    },
+    {
+      name: 'reports-funnel-sample',
+      async run() {
+        const hala = 'a1a00000-0000-4000-8000-000006000004';
+        const salma = sampleId('buyer-history', 'landBuyer');
+        const sale = 'a1a00000-0000-4000-8000-000013000001';
+        const { opsEvents, calls, viewings, deals, dealPayments } = await gql(`{
+          opsEvents(filter: { subjectId: { eq: "${hala}" }, eventType: { eq: "crm.lead.stage_changed" } }) {
+            edges { node { personId occurredAt payload } }
+          }
+          calls(filter: { id: { eq: "a1a00000-0000-4000-8000-000015000001" } }) { edges { node { id personId calledAt } } }
+          viewings(filter: { id: { in: ["a1a00000-0000-4000-8000-000009000001", "a1a00000-0000-4000-8000-000009000002"] } }) {
+            edges { node { id buyerId startsAt createdAt status feeCallId listingId mode } }
+          }
+          deals(filter: { id: { eq: "${sale}" } }) { edges { node { buyerId buyer { name { firstName } } stage listingId } } }
+          dealPayments(filter: { dealId: { eq: "${sale}" } }) { edges { node { purpose amount { amountMicros currencyCode } } } }
+        }`);
+        const qualified = opsEvents.edges.map(({ node }) => node).filter(({ payload }) => payload?.side === 'buyer' && payload.to === 'QUALIFIED');
+        assert.equal(qualified.length, 1, 'Hala must have one recorded qualification');
+        const [event] = qualified;
+        assert.equal(event.personId, hala);
+        assert.equal(event.payload.v, 1);
+        assert.equal(event.payload.from, 'STARTED');
+        const call = calls.edges[0].node;
+        const flat = viewings.edges.find(({ node }) => node.id === 'a1a00000-0000-4000-8000-000009000001')?.node;
+        const video = viewings.edges.find(({ node }) => node.id === 'a1a00000-0000-4000-8000-000009000002')?.node;
+        assert.equal(flat?.status, 'DONE');
+        assert.equal(video?.status, 'BOOKED');
+        assert.equal(video.mode, 'VIDEO');
+        assert.equal(call.personId, hala);
+        assert.equal(flat.feeCallId, call.id);
+        assert.equal(flat.buyerId, hala);
+        assert.ok(Date.parse(call.calledAt) < Date.parse(event.occurredAt) && Date.parse(event.occurredAt) < Date.parse(flat.startsAt));
+        assert.equal(video.buyerId, salma);
+        assert.ok(Date.parse(video.startsAt) > Date.parse(video.createdAt));
+        const deal = deals.edges[0].node;
+        assert.equal(deal.buyerId, salma);
+        assert.equal(deal.buyer.name.firstName, 'سلمى');
+        assert.equal(deal.stage, 'CLOSED');
+        assert.equal(deal.listingId, video.listingId);
+        const payments = dealPayments.edges.map(({ node }) => [node.purpose, Number(node.amount.amountMicros) / 1e6, node.amount.currencyCode]);
+        assert.deepEqual(payments.sort(), [['BUYER_COMMISSION', 10_000, 'EGP'], ['DEPOSIT', 100_000, 'EGP'], ['SELLER_COMMISSION', 30_000, 'EGP']]);
       },
     },
     {

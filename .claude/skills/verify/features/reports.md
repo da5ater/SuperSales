@@ -66,6 +66,12 @@ Steps live in `reports.mjs`.
   Both buyers have a match and the area drops out of Today’s sourcing recommendation.
 - `cleanup-reports` trashes the probes and puts MONTHLY_TARGET back.
 
+## Buyer history sample
+
+On a fresh dev stack, open Funnel (القمع). In `reports-funnel-sample`, هالة (عينة) has an answered call, a recorded move from Contacted (اتواصل) to Qualified (مؤهل) and a completed flat viewing. سلمى (عينة) has the booked land video viewing and the closed land sale. Her EGP 10,000 and the seller’s EGP 30,000 are commission. The EGP 100,000 deposit is separate.
+
+An older workspace keeps its original buyer links and dates, including edits and records in the trash. To review the new sample, keep that workspace intact. In a fresh checkout, run `bash -c ". alameen/dev/lib.sh && create_env"` and set an unused `COMPOSE_PROJECT_NAME` starting with `alameen-` and four unused ports in `alameen/dev/.env`. This gives the sample its own database and storage. Run `alameen/dev/up.sh` twice there. The second run should leave the same two buyers and one recorded qualification.
+
 ## Next slice
 
 The market note is built (slice 5, checked in features/posts.md as `post-market-note`). Left: who handled
