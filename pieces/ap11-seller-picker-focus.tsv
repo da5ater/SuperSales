@@ -31,3 +31,4 @@
 2026-12-27T00:06:18Z	ap11-seller-picker-focus	decision	point		cloud	codex		How to handle uncertain writes?|Keep seller opener focusable while busy and serialize both choice and creation per buyer. Report unconfirmed save when refresh may fail after write.|0
 2026-12-27T00:07:47Z	ap11-seller-picker-focus	review	start	recovery2	cloud	codex		head=9190056372ddba0393d61c7ae549265be8e6372f independent source and affected checks
 2026-12-27T00:07:50Z	ap11-seller-picker-focus	build	start	recovery2	cloud	codex		Rebuild picker on original disposable data
+2026-12-27T00:07:52Z	ap11-seller-picker-focus	verify	start	recovery2	cloud	codex		Signed-in recovery checks and independent full plan
