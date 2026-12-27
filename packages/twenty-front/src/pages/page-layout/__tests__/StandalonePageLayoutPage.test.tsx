@@ -23,6 +23,7 @@ import { ThemeProvider } from 'twenty-ui/theme-constants';
 
 import { PageChangeEffect } from '@/app/effect-components/PageChangeEffect';
 import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
+import { contextStoreCurrentViewIdComponentState } from '@/context-store/states/contextStoreCurrentViewIdComponentState';
 import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useCommandMenuHotKeys } from '@/command-menu/hooks/useCommandMenuHotKeys';
@@ -46,6 +47,8 @@ jest.mock('@/object-metadata/states/objectMetadataItemsSelector', () => ({
     atom: jest.requireActual<{ atom: typeof atom }>('jotai').atom([
       { id: 'person', namePlural: 'people' },
       { id: 'wish', namePlural: 'wishes' },
+      { id: 'listing', namePlural: 'listings' },
+      { id: 'call', namePlural: 'calls' },
     ]),
   },
 }));
@@ -128,6 +131,12 @@ const MockPage = () => {
       {current.pageTitle === 'wish' && (
         <Link to="/object/wish/home">Open record</Link>
       )}
+      {current.pageTitle === 'call' && (
+        <Link to="/object/call/phone">Open record</Link>
+      )}
+      {current.pageTitle === 'listing' && (
+        <Link to="/object/listing/flat">Open record</Link>
+      )}
       {current.pageTitle === 'person' && (
         <div
           role="region"
@@ -144,6 +153,22 @@ const MockPage = () => {
             <RecordChip
               objectNameSingular="call"
               record={{ id: 'phone', __typename: 'Call' }}
+            />
+            <button>Next call</button>
+          </div>
+          <div data-widget-id="proposals">
+            {['first', 'second'].map((id) => (
+              <div key={id} data-selectable-id={id}>
+                <RecordChip
+                  objectNameSingular="listing"
+                  record={{ id: 'flat', __typename: 'Listing' }}
+                />
+                <button>Next listing {id}</button>
+              </div>
+            ))}
+            <RecordChip
+              objectNameSingular="proposal"
+              record={{ id: 'offer', __typename: 'Proposal' }}
             />
           </div>
         </div>
@@ -209,24 +234,51 @@ const MockPage = () => {
   );
 };
 
-const renderPage = (mobile = false) => {
+const renderPage = (
+  mobile = false,
+  initialPage = '/page/work?filter=mine#today',
+) => {
   let navigate: ReturnType<typeof useNavigate>;
   let location: ReturnType<typeof useLocation>;
   const App = () => {
     navigate = useNavigate();
     location = useLocation();
-    const record = useMatch(AppPath.RecordShowPage)?.params.objectNameSingular;
-    const setMainObject = useSetAtomComponentState(
+    const isIndex = useMatch(AppPath.RecordIndexPage);
+    const fullRecord = useMatch(AppPath.RecordShowPage);
+    const record = isIndex ? 'person' : fullRecord?.params.objectNameSingular;
+    const viewId =
+      new URLSearchParams(location.search).get('viewId') ?? undefined;
+    const setContextStoreCurrentViewId = useSetAtomComponentState(
+      contextStoreCurrentViewIdComponentState,
+      MAIN_CONTEXT_STORE_INSTANCE_ID,
+    );
+    useEffect(
+      () => setContextStoreCurrentViewId(viewId),
+      [viewId, setContextStoreCurrentViewId],
+    );
+    const setContextStoreCurrentObjectMetadataItemId = useSetAtomComponentState(
       contextStoreCurrentObjectMetadataItemIdComponentState,
       MAIN_CONTEXT_STORE_INSTANCE_ID,
     );
-    useEffect(() => setMainObject(record), [record, setMainObject]);
+    useEffect(
+      () => setContextStoreCurrentObjectMetadataItemId(record),
+      [record, setContextStoreCurrentObjectMetadataItemId],
+    );
     return (
       <>
         <Routes>
           <Route
             path={AppPath.PageLayoutPage}
             element={<StandalonePageLayoutPage />}
+          />
+          <Route
+            path={AppPath.RecordIndexPage}
+            element={
+              <>
+                <Link to="?viewId=second">Switch view</Link>
+                <MockPage />
+              </>
+            }
           />
           <Route path="/prior" element={<div>Previous</div>} />
           <Route
@@ -243,7 +295,7 @@ const renderPage = (mobile = false) => {
     <Provider store={createStore()}>
       <ThemeProvider colorScheme="light">
         <MemoryRouter
-          initialEntries={['/prior', '/page/work?filter=mine#today']}
+          initialEntries={['/prior', initialPage]}
           future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
         >
           <MobileContext.Provider value={mobile}>
@@ -431,6 +483,15 @@ describe('standalone record panels', () => {
     },
   );
 
+  it('still closes an index panel when the saved view changes', async () => {
+    const user = renderPage(false, '/objects/people?viewId=first');
+    await user.click(screen.getAllByRole('link', { name: /buyer/ })[1]);
+    expect(buyer()).toBeVisible();
+    await user.click(screen.getByText('Switch view'));
+    expect(user.location().search).toBe('?viewId=second');
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
+
   it('releases its entries when a different viewing replaces the stack', async () => {
     const user = renderPage();
     const initial = user.location();
@@ -461,15 +522,68 @@ describe('standalone record panels', () => {
     );
   });
 
-  it('closes a nested call when Back leaves its buyer and tracks the next wish after Forward', async () => {
+  it.each([
+    ['call', 'phone', 'Next call'],
+    ['listing', 'flat', 'Next listing second'],
+  ])(
+    'returns to the exact buyer link after opening a %s',
+    async (name, id, next) => {
+      const user = renderPage();
+      const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
+      await user.click(opener);
+      const buyerEntry = user.location();
+      const link = () =>
+        screen.getAllByRole('link', { name: new RegExp(id) })[
+          name === 'listing' ? 1 : 0
+        ];
+      buyer().scrollTop = 433;
+      link().focus();
+      await user.keyboard('{Enter}');
+      expect(screen.getByRole('heading')).toHaveTextContent(name);
+
+      user.go(-1);
+      expect(user.location()).toEqual(buyerEntry);
+      expect(link()).toHaveFocus();
+      expect(buyer().scrollTop).toBe(433);
+      await user.tab();
+      expect(screen.getByText(next)).toHaveFocus();
+
+      user.go(1);
+      expect(screen.getByRole('heading')).toHaveTextContent(name);
+      await user.click(screen.getByText('Open record'));
+      expect(user.location().pathname).toBe(`/object/${name}/${id}`);
+      user.go(-1);
+      expect(screen.getByRole('heading')).toHaveTextContent(name);
+      user.escape();
+      expect(user.location()).toEqual(buyerEntry);
+      expect(link()).toHaveFocus();
+      user.go(-1);
+      expect(screen.getAllByRole('link', { name: /buyer/ })[1]).toHaveFocus();
+    },
+  );
+
+  it('restores the matching proposal row in a mobile buyer panel', async () => {
+    const user = renderPage(true);
+    await user.click(screen.getAllByRole('link', { name: /buyer/ })[1]);
+    const listing = () => screen.getAllByRole('link', { name: /flat/ })[1];
+    listing().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading')).toHaveTextContent('listing');
+    await user.click(screen.getByText('Panel back'));
+    expect(listing()).toHaveFocus();
+    await user.tab();
+    expect(screen.getByText('Next listing second')).toHaveFocus();
+  });
+
+  it('closes a nested proposal when Back leaves its buyer and tracks the next wish after Forward', async () => {
     const user = renderPage();
     const initial = user.location();
     const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
     await user.click(opener);
     const buyerEntry = user.location();
-    screen.getByRole('link', { name: /phone/ }).focus();
+    screen.getByRole('link', { name: /offer/ }).focus();
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('heading')).toHaveTextContent('call');
+    expect(screen.getByRole('heading')).toHaveTextContent('proposal');
     expect(user.location()).toEqual(buyerEntry);
 
     user.go(-1);
@@ -487,14 +601,14 @@ describe('standalone record panels', () => {
     expect(wish()).toHaveFocus();
   });
 
-  it('lets an unrelated nested call use the original panel stack', async () => {
+  it('lets an unrelated nested proposal use the original panel stack', async () => {
     const user = renderPage();
     const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
     await user.click(opener);
     const entry = user.location();
-    screen.getByRole('link', { name: /phone/ }).focus();
+    screen.getByRole('link', { name: /offer/ }).focus();
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('heading')).toHaveTextContent('call');
+    expect(screen.getByRole('heading')).toHaveTextContent('proposal');
     expect(user.location()).toEqual(entry);
     user.escape();
     expect(screen.getByRole('heading')).toHaveTextContent('person');
