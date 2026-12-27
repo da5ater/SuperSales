@@ -20,3 +20,4 @@
 2026-12-27T00:27:25Z	ap05-inventory-gap	fix	end	gap2	laptop	codex		Report selection regression covered
 2026-12-27T00:27:28Z	ap05-inventory-gap	review	end	gap3	laptop	codex		Pass inventory verifier scope
 2026-12-27T00:27:30Z	ap05-inventory-gap	verify	start	gap3	laptop	codex		Final scoped installed replay
+2026-12-27T00:32:54Z	ap05-inventory-gap	catchup	end	gap2	laptop	codex		Both views agree; affordable listing clears sourcing after reload
