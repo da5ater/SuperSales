@@ -26,3 +26,4 @@
 2026-12-27T02:28:56Z	batch-05	ready	point		laptop	codex		pr=369 head=84e5fee0193cf6d160698e6a63faf344c4752f61
 2026-12-27T04:04:49Z	batch-05	intake	start	integration	cloud	codex		Batch 05 sample repair
 2026-12-27T04:05:40Z	batch-05	intake	end	integration	cloud	codex		Pinned inputs confirmed
+2026-12-27T04:05:42Z	batch-05	handoff	skip		cloud	codex		declined
