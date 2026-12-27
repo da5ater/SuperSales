@@ -46,3 +46,4 @@
 2026-12-27T01:28:32Z	ap11-seller-picker-focus	review	end	back	cloud	codex		failed head=294b629bd0cfaad6053896af4daadfac8873c505 non-route panel lifetime and state ref lint
 2026-12-27T01:31:08Z	ap11-seller-picker-focus	review	start	back2	cloud	codex		head=53dced5f45f8b376ea2a8e8ab328825deb63fc36 routed buyer only
 2026-12-27T01:32:55Z	ap11-seller-picker-focus	review	end	back2	cloud	codex		pass head=53dced5f45f8b376ea2a8e8ab328825deb63fc36 source review type lint format and 46 tests 13 suites
+2026-12-27T01:32:57Z	ap11-seller-picker-focus	verify	start	back3	cloud	codex		Installed layer transitions, draft and save, navigation and full plan
