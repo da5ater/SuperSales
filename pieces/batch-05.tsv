@@ -73,3 +73,4 @@
 2026-12-27T12:14:47Z	batch-05	fix	end	selection	cloud	codex		pass bilingual labels and correction direction head=fb190ca89c7a928e70d223280470a0e4b47b814b
 2026-12-27T12:14:49Z	batch-05	verify	start	full	cloud	codex		draft 376 ordered full head=fb190ca89c7a928e70d223280470a0e4b47b814b
 2026-12-27T12:59:43Z	batch-05	incident	point		cloud	codex		block 5 local fixture fetch failed before Deals, cleanup confirmed, same installation checkpoint
+2026-12-27T13:11:29Z	batch-05	incident	point		cloud	codex		local socket closed on reused connection, clean fixtures; verified new sockets for local requests
