@@ -11,3 +11,4 @@
 2026-12-27T05:05:57Z	ap11-panel-full-record	fix	end	rp2	cloud	codex		Restored one step per linked record and preserved saved view cleanup
 2026-12-27T05:05:59Z	ap11-panel-full-record	review	start	rp2	cloud	codex		Independent review of linked record history
 2026-12-27T05:06:02Z	ap11-panel-full-record	verify	start	rp2	cloud	codex		Affected gates, signed-in replay and installed plan
+2026-12-27T05:06:21Z	ap11-panel-full-record	review	end	rp2	cloud	codex		Independent review passed head=6c922b12f8e6f723a82876c2bb73fc1c3c661ec2
