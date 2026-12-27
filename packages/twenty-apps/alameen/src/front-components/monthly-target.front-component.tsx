@@ -102,7 +102,8 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
               </td>
               <td style={styles.cell}>{row.deals}</td>
               <td style={styles.cell}>{egp(row.expected, currency)}</td>
-              <td style={styles.cell}>{egp(row.collected, currency)}</td>
+              <td style={styles.cell}>{row.uncertain && !row.collected ? t('غير مؤكد', 'Unconfirmed')
+                : <>{row.uncertain && t('المؤكد بس · ', 'Confirmed only · ')}{egp(row.collected, currency)}</>}</td>
             </tr>
           ))}
         </tbody>
@@ -128,6 +129,8 @@ const Report = ({ report, inventoryGap, refresh }: {
         value === 1 ? 'صفقة واحدة' : value === 2 ? 'صفقتين' : `${value} ${value % 100 >= 3 && value % 100 <= 10 ? 'صفقات' : 'صفقة'}`,
         value === 1 ? '1 deal' : `${value} deals`,
       );
+  const confirmed = t('المؤكد بس', 'Confirmed only');
+  const gross = report.uncertain && !report.collected ? t('غير مؤكد', 'Unconfirmed') : egp(report.collected, currency);
   const days = quota.daysLeft;
   const remaining = t(
     days === 1 ? 'النهارده آخر يوم' : days === 2 ? 'فاضل يومين بالنهارده' : `فاضل ${days} ${days <= 10 ? 'أيام' : 'يوم'} بالنهارده`,
@@ -146,16 +149,20 @@ const Report = ({ report, inventoryGap, refresh }: {
     : t('سجل المشتري مش متاح', 'Buyer history unavailable');
   return (
     <>
+      {report.uncertain && <strong role="alert" data-testid="monthly-receipt-warning">
+        {t('في دفعات محتاجة مراجعة. التحصيل بيشمل المبالغ المؤكدة بس. افتح دفعات العمولة لمراجعتها.',
+          'Some receipts need review. Collections include confirmed amounts only. Open gross commission collected to inspect them.')}
+      </strong>}
       <div data-testid="monthly-target-headline">
         {target === null ? (
           <>
-            <span style={styles.headline}>{t('اتحصّل الشهر ده', 'Collected this month')} {egp(report.collected, currency)}</span>
+            <span style={styles.headline}>{t('اتحصّل الشهر ده', 'Collected this month')} {gross}</span>
             <div>{report.targetInvalid ? t('راجع صيغة الهدف والافتراضات', 'Check the target and assumption format') : t('مفيش هدف شهري', 'No monthly target')}</div>
           </>
         ) : (
           <>
             <span style={styles.headline}>
-              {cash ? t('اتحصّل', 'Collected') : t('خلصنا', 'Closed')} {units(plan.actual)} {t('من', 'of')} {units(target)} ({Math.round(plan.actual / target * 100)}%)
+              {cash ? t('اتحصّل', 'Collected') : t('خلصنا', 'Closed')} {cash ? gross : units(plan.actual)} {t('من', 'of')} {units(target)} {!(cash && report.uncertain) && '(' + Math.round(plan.actual / target * 100) + '%)'}
             </span>
             {cash && report.pace !== null && <div>{t('المفروض نكون وصلنا', 'Expected by today')} {egp(report.pace, currency)}</div>}
             <div>{quota.gap === 0 ? t('وصلنا هدف الشهر', 'Monthly target reached') : remaining}</div>
@@ -177,15 +184,22 @@ const Report = ({ report, inventoryGap, refresh }: {
           <div style={styles.row} data-testid="monthly-target-deals"><span>{agreed}</span><bdi>{report.deals}</bdi></div>
           <div style={styles.row} data-testid="monthly-target-booked"><span>{t('مكالمات اتحجز فيها معاد', 'Calls with a booking')}</span><bdi>{report.booked}</bdi></div>
           <div style={styles.row} data-testid="monthly-target-decided"><span>{t('مكالمات اتحسمت', 'Decided calls')}</span><bdi>{report.decided}</bdi></div>
-          {report.collections && <Step id="collections" label={t('باقي العمولة على صفقات الشهر', 'Outstanding on this month’s deals')} value={egp(report.collections[0].outstanding, currency)}>
+          {report.collections && <Step id="collections" label={t('باقي العمولة على صفقات الشهر', 'Outstanding on this month’s deals')} value={report.collections[0].uncertain ? t('محتاج مراجعة', 'Needs review') : egp(report.collections[0].outstanding, currency)}>
             <CollectionGap periods={report.collections} refresh={refresh} />
           </Step>}
           <Step id="agreed" label={t('العمولة المتفق عليها', 'Agreed commission')} value={egp(report.agreedExpected, currency)}>
             {t('مجموع عمولة المشتري والبائع المتوقعة على الصفقات السارية.', 'Sum of expected buyer and seller commissions on active deals.')}
             <Records rows={sources.agreed} label={agreed} />
           </Step>
-          <Step id="receipts" label={t('إجمالي عمولة المكتب المحصّلة', 'Gross commission collected')} value={egp(report.collected, currency)}>
+          <Step id="receipts" label={t('إجمالي عمولة المكتب المحصّلة', 'Gross commission collected')} value={report.uncertain && report.collected ? confirmed + ' · ' + gross : gross}>
             {t('بنجمع دفعات العمولة بس، قبل تقسيمها. العربون ورسوم المعاينة ومدفوعات الشركاء بره الحساب.', 'Sum of commission receipts before shares. Deposits, viewing fees and partner payouts are excluded.')}
+            {report.disputedReceiptIds?.map((id, index) => (
+              <div key={id} style={{ minHeight: 40 }}>
+                <a href={'/object/dealPayment/' + id} target="_blank" rel="noopener noreferrer">
+                  {t('راجع الدفعة المستبعدة', 'Review excluded receipt')} {index + 1} ↗
+                </a>
+              </div>
+            ))}
             <Records rows={sources.receipts} label={receipts} />
           </Step>
           <Step id="closed" label={closed} value={format(sources.closed.length)}>
