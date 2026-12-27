@@ -23,7 +23,7 @@ export const saveCollectionDate = async (
   if (!viewer.canUpdateField(DEAL.object, DEAL.field[key])) return false;
   if (field === 'followUp' && date !== null) {
     const today = cairoDayKey(new Date().toISOString());
-    if (row.status !== 'overdue' || !today || date < today) return false;
+    if (row.uncertain || row.status !== 'overdue' || !today || date < today) return false;
   }
   const written = await api.updateByValueIds('Deal', 'Deals', [{ id, value: date }], (value) => ({ [key]: value }), guardOn(updatedAt));
   return written.includes(id);

@@ -32,6 +32,7 @@ describe('monthly target inventory visibility', () => {
   it('excludes a conflicting correction from monthly gross and keeps trusted receipts', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+    vi.stubEnv('MONTHLY_TARGET', '1000');
     const paidAt = '2026-12-09T12:00:00Z';
     const deal = { id: 'sale', stage: 'CLOSED', agreedAt: paidAt, buyerExpected: egpMoney(1_000), sellerExpected: egpMoney(0) };
     const receipt = { deal, paidAt, purpose: 'BUYER_COMMISSION' };
@@ -42,7 +43,14 @@ describe('monthly target inventory visibility', () => {
     ];
     state.read.mockImplementation(async (name: string) => name === 'deals' ? [deal] : name === 'dealPayments' ? payments : []);
     expect(await post()).toMatchObject({
-      report: { collected: 300, uncertain: true, worksheet: { actual: 300 }, months: [{ collected: 300, uncertain: true }] },
+      report: {
+        collected: 300, uncertain: true, disputedReceiptIds: ['conflict'], quota: { gap: null, behind: null },
+        worksheet: { actual: 300, gap: null, daily: null, sources: { receipts: [{ id: 'valid', amount: 300 }] } },
+        months: [{ collected: 300, uncertain: true }], collections: expect.arrayContaining([expect.objectContaining({
+          uncertain: true, collected: 300, outstanding: 0, overdue: 0,
+          rows: [expect.objectContaining({ uncertain: true, status: 'unknown', disputedReceiptIds: ['conflict'] })],
+        })]),
+      },
     });
   });
 

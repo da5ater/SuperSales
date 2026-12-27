@@ -91,7 +91,7 @@ export const confirmedPayoutIds = (deals: readonly { id: string; partnerTermsHis
 };
 
 export const datedReceipt = ({ dealId, purpose, amount, paidAt, receiptHistory }: PaymentRow) => {
-  if (!dealId || (purpose !== COMMISSION_OF.buyer && purpose !== COMMISSION_OF.seller) || isFuturePayment(paidAt)) {
+  if (!dealId || (purpose !== COMMISSION_OF.buyer && purpose !== COMMISSION_OF.seller)) {
     return { paidAt, amount: 0 };
   }
   if (receiptEvidence(amount, receiptHistory).history === null) return { paidAt, amount: 0, uncertain: true };

@@ -77,11 +77,13 @@ it('omits restricted collection fields from the query and response while retaini
   expect(state.read.mock.calls.find(([name]) => name === 'deals')?.[1]).not.toContain('collectionDueDate');
 });
 
-it('denies the report before reading any rows when commission payments are hidden', async () => {
-  state.hidden = DEAL_PAYMENT.field.amount;
-  expect(await request()).toEqual({ report: null, inventoryGap: null });
-  expect(state.read).not.toHaveBeenCalled();
-});
+it.each([DEAL_PAYMENT.field.amount, DEAL_PAYMENT.field.receiptHistory, DEAL.field.partnerTermsHistory])(
+  'denies the report before reading any rows when evidence is hidden (%s)', async (field) => {
+    state.hidden = field;
+    expect(await request()).toEqual({ report: null, inventoryGap: null });
+    expect(state.read).not.toHaveBeenCalled();
+  },
+);
 
 const save = (field: string, date: string | null, updatedAt = sale.updatedAt) =>
   route.config.handler({ body: { change: { id: sale.id, updatedAt, field, date } } } as Parameters<typeof route.config.handler>[0]);
@@ -105,6 +107,21 @@ it('changes only the selected date and rejects invalid or stale edits', async ()
   expect(guard).toContain('2026-12-08T15:00:00.000Z');
   state.write.mockResolvedValueOnce([]);
   expect(await save('due', null)).toEqual({ saved: false });
+});
+
+it('keeps earlier late receipts but refuses disputed follow-ups and restores them after reconciliation', async () => {
+  state.followUp = true;
+  const receiptHistory = JSON.stringify([{ id: 'edit', at: sale.updatedAt, before: 800, after: 200 }]);
+  const edited = { ...payment, id: 'conflict', amount: egpMoney(700), receiptHistory };
+  state.read.mockImplementation(async (name: string) => name === 'deals' ? [sale] : name === 'dealPayments' ? [payment, edited] : []);
+  expect((await request()).report?.collections?.[0]).toMatchObject({
+    collected: 600, paidLate: 600, overdue: 0, uncertain: true,
+    rows: [{ status: 'unknown', canEditFollowUp: false, disputedReceiptIds: ['conflict'] }],
+  });
+  expect(await save('followUp', '2026-12-11')).toEqual({ saved: false });
+  edited.amount = egpMoney(200);
+  expect((await request()).report?.collections?.[0]).toMatchObject({ collected: 800, paidLate: 800, overdue: 200 });
+  expect(await save('followUp', '2026-12-11')).toEqual({ saved: true });
 });
 
 it('only drafts an internal follow-up on an overdue deal with update permission', async () => {
