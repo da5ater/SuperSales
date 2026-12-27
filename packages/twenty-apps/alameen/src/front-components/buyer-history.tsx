@@ -52,6 +52,8 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
   };
   const statuses: Record<string, string> = {
     COLLECTION_DUE: t('تحصيل العمولة', 'Commission collection'),
+    ASSIGNED: t('نسخة معتمدة', 'Approved version'), PHONE: t('مكالمة', 'Phone'),
+    SIMULATED_WHATSAPP: t('محاكاة واتساب', 'Simulated WhatsApp'),
     CLEARED: t('اتشالت المرحلة', 'Stage cleared'), BOOKED: t('محجوز', 'Booked'), CONFIRMED: t('متأكدة', 'Confirmed'), DONE: t('اتعملت', 'Completed'),
     CANCELLED: t('اتلغت', 'Cancelled'), NO_SHOW: t('ماجاش', 'No-show'), NO_ANSWER: t('مردش', 'No answer'),
     CALL_BACK: t('نكلمه تاني', 'Call back'), INTERESTED: t('مهتم', 'Interested'),
@@ -68,6 +70,7 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
     return row.kind === 'due' ? row.occurredAt.slice(0, 10) : date(row.occurredAt, locale);
   };
   const title = (row: BuyerObservation) => {
+    if (row.simulated) return t('محاكاة واتساب · مفيش رسالة اتبعتت', 'Simulated WhatsApp · Nothing sent');
     const kind = row.kind === 'stage' && row.evidenceId.startsWith('snapshot:')
       ? t('المرحلة الحالية بس', 'Current stage only') : kinds[row.kind];
     const status = label(row.status);
@@ -102,6 +105,15 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
                 href={`/object/${row.entity}/${row.entityId}`} target="_blank" rel="noopener noreferrer">
                 <span>{title(row)} ↗</span>
               </a>
+              {row.evidence && <div data-testid={'script-history-' + row.entityId} style={{ overflowWrap: 'anywhere' }}>
+                <div>{t('النسخة المعتمدة', 'Approved version')} · <bdi>{row.evidence.versionId}</bdi> · <bdi>{row.evidence.script}</bdi></div>
+                <div>{t('اللي قلته', 'What you said')} · <bdi>{row.evidence.words || t('مفيش كلام مسجّل', 'No words recorded')}</bdi></div>
+                <div>{t('محاكاة واتساب', 'Simulated WhatsApp')} · <bdi>{row.evidence.whatsapp || t('مفيش محاكاة', 'No simulation')}</bdi></div>
+                <div data-testid="script-limits">{t('مكالمة واحدة مش كفاية للحكم. المحاكاة مش رسالة اتبعتت.', 'One call is not enough to decide. A simulation does not count as a sent message.')}</div>
+                {row.evidence.dealId && <a style={link} href={'/object/deal/' + row.evidence.dealId} target="_blank" rel="noopener noreferrer">
+                  {t('افتح الصفقة المرتبطة', 'Open linked deal')} ↗
+                </a>}
+              </div>}
               {row.amountMicros != null && <> · <bdi dir="ltr">{row.currency ?? t('عملة غير معروفة', 'Currency unknown')} {(row.amountMicros / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 6 })}</bdi></>}
               {row.scheduledAt && <div>{t('ميعاد المعاينة', 'Scheduled for')} · <bdi>{date(row.scheduledAt, locale)}</bdi></div>}
               {row.correctionOf && <div>{t('تصحيح للسجل', 'Corrects record')} · <bdi>{row.correctionOf}</bdi></div>}

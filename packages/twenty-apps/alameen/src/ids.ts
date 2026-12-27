@@ -312,6 +312,7 @@ export const LOGIC_FUNCTION = {
   crmViewingStatus: uid('logicFunction.crmViewingStatus'),
   buyerContext: uid('logicFunction.buyerContext'),
   buyersWaiting: uid('logicFunction.buyersWaiting'),
+  scripts: uid('logicFunction.scripts'),
   funnelRates: uid('logicFunction.funnelRates'),
   monthlyTarget: uid('logicFunction.monthlyTarget'),
   postReport: uid('logicFunction.postReport'),
@@ -593,7 +594,7 @@ export const LISTING_B65 = {
 
 // B12 (#51): an offer variable (متغير) tried as an experiment, and which variables were live on each Deal and
 // Call, one row per pair, so keep or drop is judged from the deals and calls it ran on.
-export const VARIABLE = objectIds('variable', [...DEFAULT, 'status', 'keepRule', 'dropRule', 'checkAfter', 'testLog', 'dealVariables', 'callVariables']);
+export const VARIABLE = objectIds('variable', [...DEFAULT, 'status', 'keepRule', 'dropRule', 'checkAfter', 'testLog', 'scriptDraft', 'scriptRevision', 'dealVariables', 'callVariables']);
 export const DEAL_VARIABLE = objectIds('dealVariable', [...DEFAULT, 'deal', 'variable', 'shown']);
 export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'variable', 'shown']);
 

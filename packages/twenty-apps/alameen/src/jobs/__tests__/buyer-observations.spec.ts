@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, VIEWING } from 'src/ids';
+import { CALL, DEAL, DEAL_PAYMENT, DEAL_VARIABLE, OPS_EVENT, PERSON, uid, VIEWING } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
 import { canMeasureFunnel, paymentObservations, readFunnel } from 'src/jobs/buyer-observations';
 import { STANDARD } from 'src/make-it-ours/state';
@@ -481,4 +481,48 @@ it('shows an authorized scheduled commission date while keeping old and hidden d
   expect(dates(original)).toEqual([]);
   expect(visible.rates).toEqual(original.rates);
   expect(visible.history?.coverage).toEqual(original.history?.coverage);
+});
+
+it('counts a single assignment and separates spoken words from a simulated handoff', async () => {
+  const id = uid('sample.call');
+  const personId = uid('sample.buyer');
+  const versionId = uid('sample.version');
+  const evidence = {
+    assignmentId: id, buyerId: personId, variableId: uid('sample.variable'), versionId, calledAt: first,
+    script: 'Visit?', words: 'Would you like a tour?', whatsapp: 'Sample directions', dealId: uid('sample.deal'),
+  };
+  const call = { id, personId, calledAt: first, outcome: 'SPOKE', scriptEvidence: JSON.stringify(evidence) };
+  const people = [{ ...buyer, id: personId }];
+  const records = { people, calls: [call, call] };
+  const rows = (await report(records)).history?.buyers[0].observations;
+  expect(rows?.filter((row) => row.assignmentId)).toMatchObject([
+    { kind: 'assignment', versionId, evidence: { ...evidence, dealId: '' } },
+    { kind: 'exposure', versionId, channel: 'PHONE', simulated: false },
+    { kind: 'exposure', versionId, channel: 'WHATSAPP', simulated: true },
+  ]);
+  const link = {
+    id: uid('script-deal.' + id), name: 'نسخة · Version ' + versionId + ' · مكالمة · Call ' + id,
+    variableId: evidence.variableId, dealId: evidence.dealId, shown: true,
+  };
+  const linkedDeal = async (dealVariables: object[], blocked: string[] = []) => {
+    const deals = [{ id: evidence.dealId, buyerId: personId, stage: 'AGREED', agreedAt: second }];
+    const { history } = await report({ ...records, deals, dealVariables }, blocked);
+    return history?.buyers[0].observations.find((row) => row.kind === 'assignment')?.evidence?.dealId;
+  };
+  expect(await linkedDeal([])).toBe('');
+  expect(await linkedDeal([{ ...link, shown: false }])).toBe('');
+  expect(await linkedDeal([{ ...link, name: 'Other version' }])).toBe('');
+  expect(await linkedDeal([link], [DEAL_VARIABLE.field.name])).toBe('');
+  expect(await linkedDeal([link])).toBe(evidence.dealId);
+  for (const denied of ['call.scriptEvidence', 'variable.scriptDraft', 'variable.scriptRevision']) {
+    const restricted = await report(records, [uid(denied)]);
+    expect(restricted.history?.buyers[0].observations.map((row) => row.kind)).toEqual(['call', 'stage']);
+  }
+  const missed = { ...call, outcome: 'NO_ANSWER', scriptEvidence: JSON.stringify({ ...evidence, words: '', whatsapp: '' }) };
+  const { history } = await report({ people, calls: [missed] });
+  expect(history?.buyers[0].observations.map((row) => row.kind)).toEqual(['assignment', 'call', 'stage']);
+  for (const scriptEvidence of ['bad', JSON.stringify({ ...evidence, buyerId: uid('someone.else') }), JSON.stringify({ ...evidence, calledAt: '0' })]) {
+    const invalid = await report({ people, calls: [{ ...call, scriptEvidence }] });
+    expect(invalid.history?.buyers[0].observations.map((row) => row.kind)).toEqual(['call', 'stage']);
+  }
 });
