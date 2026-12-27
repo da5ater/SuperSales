@@ -112,9 +112,15 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
           await page.setViewportSize({ width: 390, height: 844 });
           await page.reload();
           await page.getByTestId('commission-board').waitFor();
-          const list = page.getByTestId('commission-view-list');
+          const viewButton = (mode, name) => page.getByTestId('commission-view-' + mode)
+            .and(page.getByRole('button', { name, exact: true }));
+          await viewButton('board', english ? 'Board, selected' : 'لوحة، محددة').waitFor();
+          const list = viewButton('list', english ? 'List' : 'قائمة');
           await direction(list, locale);
           await list.press('Space');
+          await viewButton('board', english ? 'Board' : 'لوحة').waitFor();
+          const selectedList = viewButton('list', english ? 'List, selected' : 'قائمة، محددة');
+          await selectedList.waitFor();
           const cards = page.getByTestId('commission-list').locator('[data-testid^="commission-card-"]');
           await cards.first().waitFor();
           const overflow = await cards.evaluateAll((nodes) => nodes.some((node) => {
@@ -122,7 +128,7 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
             return !rect.width || rect.left < 0 || rect.right > innerWidth || node.scrollWidth > node.clientWidth;
           }));
           if (overflow) throw new Error(`Money list cards clipped in ${locale}`);
-          await list.scrollIntoViewIfNeeded();
+          await selectedList.scrollIntoViewIfNeeded();
           const controls = page.locator('[data-testid^="commission-view-"], [data-testid^="commission-filter-"]');
           const clipped = await controls.evaluateAll((nodes) => nodes.filter((node) => {
             const rect = node.getBoundingClientRect();
