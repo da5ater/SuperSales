@@ -67,7 +67,7 @@ const AgreementEditor = ({ deal, locked, result, send, cancel }: {
   const changeAmount = (event: unknown) => setAmount(asciiDigits(readSerializedValue(event) ?? ''));
 
   return (
-    <div style={{ ...stack, border, borderRadius: 6, padding: 12 }} data-testid="referral-editor">
+    <div style={{ ...stack, border, borderRadius: 6, padding: 12, flexBasis: '100%' }} data-testid="referral-editor">
       <div style={{ ...row, alignItems: 'end' }}>
         <label style={{ ...stack, flex: '1 1 180px' }}>
           {t('دوّر على مستلم المكافأة', 'Find the reward recipient')}
@@ -164,6 +164,9 @@ const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle }: {
               {deal.status === 'OWED' ? t('صحّح الاتفاق', 'Correct agreement') : t('راجع المكافأة', 'Review reward')}
             </button>
           )}
+          {edit && agreementOpen && (
+            <AgreementEditor deal={deal} locked={locked} result={result} send={send} cancel={() => toggle(edit)} />
+          )}
           {deal.canSettle && (
             <button type="button" style={primary} disabled={disabled || agreementOpen} aria-expanded={settlementOpen}
               data-testid={`referral-settle-${deal.id}`}
@@ -173,9 +176,7 @@ const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle }: {
           )}
         </div>
       )}
-      {edit && (agreementOpen ? (
-        <AgreementEditor deal={deal} locked={locked} result={result} send={send} cancel={() => toggle(edit)} />
-      ) : (
+      {edit && settlementOpen && (
         <div style={{ ...stack, border, borderRadius: 6, padding: 12 }}>
           <span>{t('اتأكد من المبلغ والمستلم قبل تسجيل الدفع التجريبي.', 'Check the amount and recipient before recording the simulated payment.')}</span>
           <div style={row}>
@@ -186,7 +187,7 @@ const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle }: {
             <button type="button" style={button} disabled={locked} onClick={() => toggle(edit)}>{t('إلغاء', 'Cancel')}</button>
           </div>
         </div>
-      ))}
+      )}
     </li>
   );
 };

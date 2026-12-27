@@ -184,6 +184,17 @@ describe('referral agreements and settlements', () => {
     expect(await post(settle(version))).toMatchObject({ deals: [{ status: 'PAID', introducer: { id: introducerId } }] });
   });
 
+  it('requires a new review after the sale buyer changes, even for an approved reward', async () => {
+    await post(approve((await readCard()).version));
+    const { version } = await readCard();
+    state.deals[0].buyerId = recipientId;
+    expect(await post(settle(version))).toMatchObject({ error: 'conflict' });
+    expect(await post(approve(version, 6000))).toMatchObject({ error: 'conflict' });
+    const refreshed = await readCard();
+    expect(refreshed).toMatchObject({ buyerChanged: true, amount: 5000, buyer: { id: buyerId } });
+    expect(await post(settle(refreshed.version))).toMatchObject({ deals: [{ status: 'PAID', amount: 5000 }] });
+  });
+
   it('keeps the parties to the agreement when the sale buyer is corrected', async () => {
     await post(approve((await readCard()).version));
     state.deals[0].buyerId = recipientId;

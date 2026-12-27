@@ -30,6 +30,10 @@ import { BillingService } from 'src/engine/core-modules/billing/services/billing
 import { FeatureFlagService } from 'src/engine/core-modules/feature-flag/services/feature-flag.service';
 import { LogicFunctionDriverFactory } from 'src/engine/core-modules/logic-function/logic-function-drivers/logic-function-driver.factory';
 import {
+  ALAMEEN_APP_ID,
+  MONEY_FUNCTION_IDS,
+} from 'src/engine/core-modules/logic-function/logic-function-executor/alameen-money.constants';
+import {
   CALCULATOR_APP_ID,
   CALCULATOR_FUNCTION_ID,
 } from 'src/engine/core-modules/logic-function/logic-function-executor/area-price-calculator.constants';
@@ -321,10 +325,15 @@ export class LogicFunctionExecutorService {
       flatApplication.universalIdentifier === CALCULATOR_APP_ID &&
       flatLogicFunction.universalIdentifier === CALCULATOR_FUNCTION_ID;
 
+    const moneyWriter =
+      flatApplication.universalIdentifier === ALAMEEN_APP_ID &&
+      MONEY_FUNCTION_IDS.has(flatLogicFunction.universalIdentifier);
+
     const applicationAccessToken =
       await this.applicationTokenService.generateApplicationAccessToken({
         workspaceId,
         applicationId: flatApplication.id,
+        ...(moneyWriter ? { moneyWriter: true } : {}),
         ...(areaPriceCalculator
           ? { areaPriceCalculator: true }
           : { userId, userWorkspaceId }),

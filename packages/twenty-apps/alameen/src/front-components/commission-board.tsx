@@ -32,7 +32,8 @@ const useLabels = () => {
   return {
     t, dir,
     money: (n: number | null) => n === null ? t('غير محدد', 'Unknown') : `${n.toLocaleString(locale)} ${t('ج', 'EGP')}`,
-    date: (iso: string) => new Date(iso).toLocaleDateString(locale, cairo),
+    date: (iso: string) => Number.isFinite(Date.parse(iso))
+      ? new Date(iso).toLocaleDateString(locale, cairo) : t('التاريخ مش مسجّل', 'Date unknown'),
     side: { buyer: t('المشتري', 'Buyer'), seller: t('البايع', 'Seller') },
     purpose: {
       BUYER_COMMISSION: t('عمولة من المشتري', 'Buyer commission'),
@@ -72,6 +73,7 @@ const Board = ({ deals, open }: { deals: CommissionDeal[]; open: (id: string) =>
   };
   return (
     <div style={{ ...row, alignItems: 'stretch' }} data-testid="commission-board">
+      {!deals.length && <span>{t('مفيش صفقات لسه', 'No deals yet')}</span>}
       {(['expected', 'partial', 'collected'] as const).map((key) => {
         const cards = deals.filter((deal) => group(deal) === key);
         return (
@@ -230,7 +232,7 @@ const Detail = ({ deal, start }: { deal: CommissionDeal; start: (edit: Edit) => 
             <strong><bdi>{money(payment.amount)}</bdi></strong>
           </div>
           {payment.history === null && <span role="alert">{t('راجع سجل الدفعة قبل التصحيح.', 'Check the payment history before making changes.')}</span>}
-          {payment.history?.map((change) => (
+          {(payment.history ?? payment.conflictingHistory)?.map((change) => (
             <span key={change.id} data-testid={`commission-change-${change.id}`}>
               <bdi>{date(change.at)}</bdi> · {change.after === 0 ? t('اتلغت', 'Reversed') : t('اتصححت', 'Corrected')} · <bdi style={{ direction: 'ltr' }}>{money(change.before)} → {money(change.after)}</bdi>
             </span>

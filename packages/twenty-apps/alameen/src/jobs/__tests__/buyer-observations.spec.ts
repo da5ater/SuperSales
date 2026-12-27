@@ -517,6 +517,16 @@ it('counts a single assignment and separates spoken words from a simulated hando
   for (const denied of ['call.scriptEvidence', 'variable.scriptDraft', 'variable.scriptRevision']) {
     const restricted = await report(records, [uid(denied)]);
     expect(restricted.history?.buyers[0].observations.map((row) => row.kind)).toEqual(['call', 'stage']);
+    const reads: string[] = [];
+    const financial = await report({
+      ...records, dealVariables: [link], dealPayments: [fee],
+      deals: [{ id: fee.dealId, buyerId: personId, stage: 'AGREED', agreedAt: first, collectionDueDate: '2026-12-09' }],
+    }, [uid(denied)], reads);
+    expect(reads).not.toContain('dealVariables');
+    expect(JSON.stringify(financial)).not.toContain(evidence.words);
+    expect(financial.history?.buyers[0].observations.map((row) => row.kind)).toEqual([
+      'call', 'deal', 'receipt', 'correction', 'due', 'stage',
+    ]);
   }
   const missed = { ...call, outcome: 'NO_ANSWER', scriptEvidence: JSON.stringify({ ...evidence, words: '', whatsapp: '' }) };
   const { history } = await report({ people, calls: [missed] });

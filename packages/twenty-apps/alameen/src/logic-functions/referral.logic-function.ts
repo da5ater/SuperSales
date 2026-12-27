@@ -121,6 +121,9 @@ const dealPeople = async (api: Api, deals: Deal[], additionalIds: string[] = [])
 const agreementTerms = (buyerId: string | null, introducerId: string | null, recipientId: string | null, amount: number | null, terms: string | null) =>
   uid(JSON.stringify([buyerId, introducerId, recipientId, amount, terms]));
 
+const agreementVersion = (deal: Deal) =>
+  uid(JSON.stringify([deal.referralAgreementRevision, deal.buyerId, deal.referrerId, deal.stage, deal.dealType]));
+
 const paid = (deal: Deal) => deal.referralRewardStatus === 'PAID' || deal.referralRewardPaidAt !== null;
 
 const card = (deal: Deal, { people, atApproval }: Awaited<ReturnType<typeof dealPeople>>, viewer: ViewerAccess): ReferralDeal => {
@@ -138,7 +141,7 @@ const card = (deal: Deal, { people, atApproval }: Awaited<ReturnType<typeof deal
   const agreed = sale && agreedWith && deal.referrerId && validAmount(amount) && !!terms &&
     revision?.endsWith(`:${agreementTerms(agreedWith.buyerId, agreedWith.introducerId, agreedWith.recipientId, amount, terms)}`);
   const status = paid(deal) ? 'PAID' : agreed && deal.referralRewardStatus === 'OWED' ? 'OWED' : 'UNAPPROVED';
-  const version = revision && status !== 'UNAPPROVED' ? uid(revision) : uid(JSON.stringify([
+  const version = revision && status !== 'UNAPPROVED' ? agreementVersion(deal) : uid(JSON.stringify([
     deal.id, deal.buyerId, introducer?.id, deal.stage, deal.dealType, deal.referrerId,
     deal.referralReward?.amountMicros, deal.referralReward?.currencyCode, terms, deal.referralRewardStatus, revision,
   ]));
@@ -230,7 +233,7 @@ const write = async (api: Api, deal: Deal, data: Record<string, unknown>) => {
 
 const settledVersion = (deal: Deal | undefined, version: string) =>
   deal?.referralRewardStatus === 'PAID' && !!deal.referralRewardPaidAt &&
-  !!deal.referralAgreementRevision && uid(deal.referralAgreementRevision) === version;
+  !!deal.referralAgreementRevision && agreementVersion(deal) === version;
 
 const save = async (api: Api, viewer: ViewerAccess, change: Change) => {
   const readDeal = async () => (await api.readWhereIn<Deal>('deals', DEAL_FIELDS, 'id', [change.dealId]))[0];

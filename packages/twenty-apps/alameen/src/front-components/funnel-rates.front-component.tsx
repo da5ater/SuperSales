@@ -71,20 +71,21 @@ const CallRate = ({ close }: { close: CloseRate }) => {
 
 const FunnelRatesWidget = () => {
   const { dir, t } = useOfficeLanguage();
+  const loadError = t('مقدرتش أحمل النسب، جرب تحدّث الصفحة', 'Could not load rates. Refresh the page.');
   const [report, setReport] = useState<Report | 'failed'>();
 
   useEffect(() => {
     callRoute<Report>('/funnel-rates', {})
       .then(setReport)
-      .catch((error: unknown) => {
+      .catch(() => {
         setReport('failed');
-        enqueueSnackbar({ message: `${t('مقدرتش أحمل النسب', 'Could not load rates')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
+        enqueueSnackbar({ message: loadError, variant: 'error' });
       });
-  }, [t]);
+  }, [loadError]);
 
   const content = () => {
     if (!report) return <span role="status">{t('بحمّل...', 'Loading…')}</span>;
-    if (report === 'failed') return <span role="alert">{t('مقدرتش أحمل النسب، جرب تحدّث الصفحة', 'Could not load rates. Refresh the page.')}</span>;
+    if (report === 'failed') return <span role="alert">{loadError}</span>;
     const { rates, history } = report;
     if (!rates || !history) return <span>{t('النسب مش متاحة ليك', 'You do not have access to these rates')}</span>;
     return (

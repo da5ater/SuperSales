@@ -69,6 +69,16 @@ describe('simulated viewing comparison', () => {
     expect(report.totals.paid).toMatchObject({ eligible: 2, exposed: 2, offered: 2, declined: 1, booked: 1, attended: 1, sales: 1, fees: 1000, commission: 3200 });
     expect(report.gaps.outside).toBe(1);
     expect(JSON.stringify(report)).not.toMatch(/Private|Fictional conversation/);
+    const sameDay = { ...payment, paidAt: '2026-05-06T12:00:00.000Z' };
+    const adjusted = { ...sources, payments: [
+      sameDay, { ...sameDay, id: randomUUID(), purpose: 'PARTNER_PAYOUT' },
+      { ...sameDay, id: randomUUID(), purpose: 'DEPOSIT' },
+    ] };
+    const morning = Date.parse('2026-05-06T10:00:00Z');
+    expect(compare({ ...draft, study: studyRows }, approval, adjusted, morning).totals.paid)
+      .toMatchObject({ fees: 1000, commission: 3200 });
+    adjusted.deals = [{ ...deal, agreedAt: '2026-05-06T15:00:00Z' }];
+    expect(compare({ ...draft, study: studyRows }, approval, adjusted, now).totals.paid.commission).toBe(3200);
     sources.payments.push(payment);
     expect(run().totals.paid.commission).toBe(0);
     sources.links = [];

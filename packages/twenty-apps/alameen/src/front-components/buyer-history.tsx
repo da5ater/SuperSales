@@ -87,7 +87,7 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
           onChange={(event) => setSelected(readSerializedValue(event) ?? '')}>
           <option value="">{buyers.length ? t('اختار مشتري', 'Select a buyer') : t('مفيش مشترين', 'No buyers')}</option>
           {buyers.map(({ id, name, observations }) => (
-            <option dir="auto" key={id} value={id}>{!name || name === 'مشتري من غير اسم' ? unnamed : name} · {t('أدلة', 'Records')} {observations.length}</option>
+            <option dir="auto" key={id} value={id}>{name || unnamed} · {t('أدلة', 'Records')} {observations.length}</option>
           ))}
         </select>
       </label>

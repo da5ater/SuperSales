@@ -101,7 +101,9 @@ const card = (deal: Deal, payments: Payment[]): CommissionDeal => {
       if (!validPayment(purpose) || value === null) return [];
       const changes = receiptChanges(receiptHistory);
       const history = changes?.length && changes[changes.length - 1].after !== value ? null : changes;
-      return [{ id, purpose, amount: value, paidAt, updatedAt, history }];
+      return [{ id, purpose, amount: value, paidAt, updatedAt, history,
+        ...(changes && !history ? { conflictingHistory: changes } : {}),
+      }];
     }).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt)),
   };
 };
@@ -167,7 +169,9 @@ const save = async (api: Api, change: Change) => {
   if (change.action === 'add') {
     const row = payments.find((p) => p.id === change.id);
     if (!row || row.purpose !== change.purpose || Date.parse(row.paidAt) !== Date.parse(change.paidAt)) return false;
-    const original = receiptChanges(row.receiptHistory)?.[0]?.before ?? egpAmount(row.amount);
+    const changes = receiptChanges(row.receiptHistory);
+    if (!changes || (changes.length && changes[changes.length - 1].after !== egpAmount(row.amount))) return false;
+    const original = changes[0]?.before ?? egpAmount(row.amount);
     if (original !== change.amount) return false;
   }
   const value = { ...terms, ...commissionFields(project({ ...deal, ...terms }, payments)) };

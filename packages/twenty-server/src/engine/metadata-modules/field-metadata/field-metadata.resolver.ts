@@ -23,7 +23,7 @@ import { RelationDTO } from 'src/engine/metadata-modules/field-metadata/dtos/rel
 import { UpdateOneFieldMetadataInput } from 'src/engine/metadata-modules/field-metadata/dtos/update-field.input';
 import { FieldMetadataService } from 'src/engine/metadata-modules/field-metadata/services/field-metadata.service';
 import { fieldMetadataGraphqlApiExceptionHandler } from 'src/engine/metadata-modules/field-metadata/utils/field-metadata-graphql-api-exception-handler.util';
-import { isAlameenRewardField } from 'src/engine/metadata-modules/field-metadata/utils/is-alameen-reward-field.util';
+import { isAlameenMoneyField } from 'src/engine/metadata-modules/field-metadata/utils/is-alameen-money-field.util';
 import { resolveFieldMetadataOptions } from 'src/engine/metadata-modules/field-metadata/utils/resolve-field-metadata-options.util';
 import { resolveFieldMetadataStandardOverride } from 'src/engine/metadata-modules/field-metadata/utils/resolve-field-metadata-standard-override.util';
 import { fromFlatFieldMetadataToFieldMetadataDto } from 'src/engine/metadata-modules/flat-field-metadata/utils/from-flat-field-metadata-to-field-metadata-dto.util';
@@ -55,7 +55,7 @@ export class FieldMetadataResolver {
       'universalIdentifier' | 'isUIReadOnly'
     >,
   ) {
-    return isAlameenRewardField(field.universalIdentifier)
+    return isAlameenMoneyField(field.universalIdentifier)
       ? true
       : field.isUIReadOnly;
   }

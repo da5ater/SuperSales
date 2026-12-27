@@ -11,6 +11,7 @@ export type CommissionPayment = {
   paidAt: string;
   updatedAt: string;
   history: ReceiptChange[] | null;
+  conflictingHistory?: ReceiptChange[];
 };
 export type CommissionSide = SideMoney & { percent: number; agreed: number | null };
 export type CommissionDeal = {
@@ -111,7 +112,8 @@ export const commissionMoney = (deal: CommissionInput, payments: readonly Paymen
   const deposits = payments.filter(
     (p): p is PaymentRow & { amount: number } => p.purpose === 'DEPOSIT' && typeof p.amount === 'number' && p.amount > 0,
   );
-  const depositAt = deposits.length ? new Date(Math.min(...deposits.map((p) => Date.parse(p.paidAt)))).toISOString() : null;
+  const depositDates = deposits.map((p) => Date.parse(p.paidAt)).filter(Number.isFinite);
+  const depositAt = depositDates.length ? new Date(Math.min(...depositDates)).toISOString() : null;
 
   return {
     buyer,

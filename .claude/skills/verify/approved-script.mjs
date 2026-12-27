@@ -299,7 +299,7 @@ export const group = {
     { glob: `${src}/decisions/{buyer-priority,buyer-today,call-actions,call-session,contact-permission,gate,io,nurture,queue,rank,reminders}.ts`, why: 'buyer context and manual calls' },
     { glob: `${src}/fields/{finishings,person-stages,property-types,type-facts}.ts`, why: 'buyer stages and requests' },
     { glob: `${src}/fields/person-{buyer-stage,lead-source,seller-stage}.field.ts`, why: 'buyer details' },
-    { glob: `${src}/jobs/{buyer-history,buyer-observations,buyers-waiting,contact-permission,deal-money,freshness,funnel-rates,market,match-run,match,monthly-target,nurture-run,nurture,price-audit,proposals}.ts`, why: 'call context and funnel history' },
+    { glob: `${src}/jobs/{buyer-history,buyer-observations,buyers-waiting,collection-gap,commission,contact-permission,deal-money,freshness,funnel-rates,market,match-run,match,monthly-plan,monthly-target,nurture-run,nurture,partner-terms,price-audit,proposals}.ts`, why: 'call context and funnel history' },
     { glob: `${src}/command-center/crm/{events,labels}.ts`, why: 'buyer events' },
     { glob: `${src}/pricing/{comparisons,display,range,read,reference}.ts`, why: 'matches on a manual call' },
     { glob: `${src}/vivia/{answer,question-visibility,update-guards}.ts`, why: 'questions in buyer context' },

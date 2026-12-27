@@ -72,7 +72,7 @@ describe('logic function execution identity', () => {
       workspaceId: 'workspace',
       userId: 'person',
       userWorkspaceId: 'seat',
-      payload: { areaPriceCalculator: true },
+      payload: { areaPriceCalculator: true, moneyWriter: true },
       executionMode: LogicFunctionExecutionMode.LIVE,
     });
 
@@ -104,6 +104,29 @@ describe('logic function execution identity', () => {
   });
 
   it.each([
+    'af0ef438-9f2a-582c-bb89-d521075105d9',
+    'aa5447e9-be3a-564a-9705-36dd3108f94d',
+    'e1d4b7ea-6c76-50bf-aeb3-2aafce36e220',
+    '2b95e633-980c-5f7f-b3cf-3eb3dc3dcda8',
+  ])(
+    'identifies the installed financial function %s without changing its user',
+    async (fn) => {
+      const { generateApplicationAccessToken } = await run(
+        CALCULATOR_APP_ID,
+        fn,
+      );
+      expect(generateApplicationAccessToken).toHaveBeenCalledWith({
+        workspaceId: 'workspace',
+        applicationId: 'app',
+        moneyWriter: true,
+        userId: 'person',
+        userWorkspaceId: 'seat',
+      });
+    },
+  );
+
+  it.each([
+    ['another-app', 'af0ef438-9f2a-582c-bb89-d521075105d9'],
     [CALCULATOR_APP_ID, 'another-job'],
     ['another-app', CALCULATOR_FUNCTION_ID],
   ])(

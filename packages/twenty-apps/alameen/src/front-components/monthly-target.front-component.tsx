@@ -261,10 +261,10 @@ const MonthlyTargetWidget = () => {
     let active = true;
     callRoute<Response>('/monthly-target', {})
       .then((answer) => { if (active) setResponse(answer); })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (!active) return;
         setResponse('failed');
-        enqueueSnackbar({ message: `${t('مقدرتش أحمل الهدف الشهري', 'Could not load the monthly target')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
+        enqueueSnackbar({ message: t('مقدرتش أحمل الهدف الشهري', 'Could not load the monthly target'), variant: 'error' });
       });
     return () => { active = false; };
   }, [t, revision]);

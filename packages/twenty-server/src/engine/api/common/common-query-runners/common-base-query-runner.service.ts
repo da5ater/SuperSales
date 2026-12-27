@@ -15,6 +15,7 @@ import {
   CommonQueryRunnerException,
   CommonQueryRunnerExceptionCode,
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
+import { isDirectMoneyEdit } from 'src/engine/api/common/common-query-runners/utils/is-direct-money-edit.util';
 import { isAreaPriceOperationAllowed } from 'src/engine/api/common/common-query-runners/utils/is-area-price-operation-allowed.util';
 import { validateTimelineActivityOperationIsPermittedOrThrow } from 'src/engine/api/common/common-query-runners/utils/validate-timeline-activity-operation-is-permitted.util';
 import { STANDARD_ERROR_MESSAGE } from 'src/engine/api/common/common-query-runners/errors/standard-error-message.constant';
@@ -114,6 +115,21 @@ export abstract class CommonBaseQueryRunnerService<
     await this.throttleQueryExecution(authContext);
 
     await this.validate(args, queryRunnerContext);
+
+    if (
+      isUserAuthContext(authContext) &&
+      isDirectMoneyEdit(
+        flatObjectMetadata,
+        authContext.moneyWriterApplicationId,
+        this.operationName,
+        args,
+      )
+    ) {
+      throw new PermissionsException(
+        PermissionsExceptionMessage.PERMISSION_DENIED,
+        PermissionsExceptionCode.PERMISSION_DENIED,
+      );
+    }
 
     if (flatObjectMetadata.isSystem === true) {
       await this.validateSettingsPermissionsOnObjectOrThrow(

@@ -84,7 +84,7 @@ export const buyerHistory = (
   const cohort = new Map<string, Buyer>();
   const include = ({ id, name }: HistoryPerson) => {
     if (!cohort.has(id)) {
-      cohort.set(id, { id, name: [name?.firstName, name?.lastName].join(' ').trim() || 'مشتري من غير اسم', observations: [] });
+      cohort.set(id, { id, name: [name?.firstName, name?.lastName].join(' ').trim(), observations: [] });
     }
   };
   for (const person of people) {

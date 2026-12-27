@@ -78,6 +78,13 @@ describe('commission receipts', () => {
     expect(payments.map(grossReceipt)).toEqual([10_000, 30_000, 0, 0]);
   });
 
+  it('keeps an undated imported deposit separate without inventing its date', () => {
+    const deposit = { ...pay('DEPOSIT', 100_000), paidAt: '' };
+    expect(commissionMoney(sale, [buyer, seller, deposit])).toMatchObject({
+      depositAt: null, depositAmount: 100_000, uncollected: 20_000,
+    });
+  });
+
   it('recalculates the edited side only and honors an explicit zero', () => {
     const withRate = { ...sale, terms: { ...sale.terms, buyer: { percent: 2, agreed: null } } };
     const override = { ...sale, terms: { ...sale.terms, buyer: { percent: 2, agreed: 0 } } };

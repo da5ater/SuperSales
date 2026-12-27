@@ -165,7 +165,13 @@ export const compare = (draft: Draft, approval: Approval, sources: Sources, now:
     for (const payment of payments) {
       if (payment.dealId !== dealId || !['BUYER_COMMISSION', 'SELLER_COMMISSION'].includes(payment.purpose)) continue;
       if (duplicatePayments.has(payment.id)) { gaps.duplicate++; continue; }
-      if (!inWindow(payment.paidAt, deal.agreedAt)) { gaps.outside++; continue; }
+      const paid = Date.parse(payment.paidAt);
+      const pickerDay = Number.isFinite(paid) && new Date(paid).toISOString().endsWith('T12:00:00.000Z')
+        ? cairoDay.format(paid) : null;
+      const inPeriod = pickerDay
+        ? pickerDay >= cairoDay.format(Date.parse(deal.agreedAt)) && pickerDay <= cairoDay.format(now) && pickerDay <= fields.endsOn
+        : inWindow(payment.paidAt, deal.agreedAt);
+      if (!inPeriod) { gaps.outside++; continue; }
       const micros = Number(payment.amount?.amountMicros);
       if (payment.amount?.currencyCode !== 'EGP' || !Number.isSafeInteger(micros) || micros <= 0) { gaps.mismatched++; continue; }
       sum.commission += micros;

@@ -136,6 +136,18 @@ describe('commission board and linked deal', () => {
     expect(await post(correct)).toMatchObject({ error: 'conflict' });
   });
 
+  it('keeps conflicting corrections visible and refuses to treat a stale payment as a retry', async () => {
+    await post(buyer);
+    await post(correct);
+    state.payments[0].amount = egpMoney(13_000);
+    expect(await post({})).toMatchObject({ deals: [{ payments: [{
+      history: null, conflictingHistory: [{ id: correct.id, before: 10_000, after: 12_000 }],
+    }] }] });
+    expect(await post(buyer)).toMatchObject({ error: 'conflict' });
+    expect(await post(correct)).toMatchObject({ error: 'conflict' });
+    expect(state.payments).toHaveLength(1);
+  });
+
   it('rejects invalid amounts, malformed dates and adjustments to deposits', async () => {
     expect(await post({ ...buyer, amount: -1 })).toMatchObject({ error: 'invalid' });
     expect(await post({ ...buyer, paidAt: '2026-02-31T12:00:00.000Z' })).toMatchObject({ error: 'invalid' });
