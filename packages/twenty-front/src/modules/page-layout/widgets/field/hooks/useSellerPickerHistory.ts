@@ -19,7 +19,10 @@ const scrollParents = (button: HTMLButtonElement) => {
   const parents = [];
 
   for (let node = button.parentElement; node; node = node.parentElement) {
-    if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) {
+    if (
+      node.id.startsWith('scroll-wrapper-') ||
+      /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)
+    ) {
       parents.push(node);
     }
   }
