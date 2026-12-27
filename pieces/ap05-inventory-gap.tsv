@@ -19,3 +19,4 @@
 2026-12-27T00:27:22Z	ap05-inventory-gap	verify	end	gap2	laptop	codex		pass head=fec1b8f31ccefda728cf583a291b959df03b3cd2
 2026-12-27T00:27:25Z	ap05-inventory-gap	fix	end	gap2	laptop	codex		Report selection regression covered
 2026-12-27T00:27:28Z	ap05-inventory-gap	review	end	gap3	laptop	codex		Pass inventory verifier scope
+2026-12-27T00:27:30Z	ap05-inventory-gap	verify	start	gap3	laptop	codex		Final scoped installed replay
