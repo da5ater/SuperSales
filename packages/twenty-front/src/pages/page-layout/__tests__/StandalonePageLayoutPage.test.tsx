@@ -1,6 +1,14 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Provider, createStore } from 'jotai';
+import { type atom, Provider, createStore } from 'jotai';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   MemoryRouter,
   Route,
@@ -56,7 +64,7 @@ jest.mock(
 jest.mock('@/object-metadata/states/objectMetadataItemFamilySelector', () => ({
   objectMetadataItemFamilySelector: {
     selectorFamily: ({ objectName }: { objectName: string }) =>
-      jest.requireActual<typeof import('jotai')>('jotai').atom({
+      jest.requireActual<{ atom: typeof atom }>('jotai').atom({
         id: objectName,
         nameSingular: objectName,
         labelSingular: objectName,
@@ -64,47 +72,100 @@ jest.mock('@/object-metadata/states/objectMetadataItemFamilySelector', () => ({
   },
 }));
 
+const MobileContext = createContext(false);
+
 const MockPage = () => {
+  const mobile = useContext(MobileContext);
+  const [visible, setVisible] = useState(true);
   useCommandMenuHotKeys();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { goBackFromSidePanel } = useSidePanelHistory();
   const { closeSidePanelMenu } = useSidePanelMenu();
-  const stack = useAtomStateValue(sidePanelNavigationStackState);
-  const current = stack.at(-1);
+  const sidePanelNavigationStack = useAtomStateValue(
+    sidePanelNavigationStackState,
+  );
+  const current = sidePanelNavigationStack.at(-1);
   const openBuyer = () =>
     openRecordInSidePanel({
       objectNameSingular: 'person',
       recordId: 'buyer',
       resetNavigationStack: true,
     });
+  const panel = current && (
+    <div
+      data-side-panel={mobile ? undefined : ''}
+      data-testid={mobile ? 'command-menu' : undefined}
+      data-click-outside-id={mobile ? 'command-menu' : undefined}
+      key={current.pageId}
+    >
+      <button onClick={goBackFromSidePanel}>Panel back</button>
+      <button onClick={closeSidePanelMenu}>Close all</button>
+      <h2>{current.pageTitle}</h2>
+      {current.pageTitle === 'person' && (
+        <div
+          role="region"
+          aria-label="Buyer"
+          id="scroll-wrapper-buyer"
+          style={{ overflowY: 'hidden' }}
+        >
+          <div data-widget-id="wishes">
+            <RecordChip
+              objectNameSingular="wish"
+              record={{ id: 'home', __typename: 'Wish' }}
+            />
+            <button>Next wish</button>
+            <RecordChip
+              objectNameSingular="call"
+              record={{ id: 'phone', __typename: 'Call' }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
   return (
     <>
       <div
-        id="record-table-viewings-today"
+        id="scroll-wrapper-record-table-scroll-viewings-today"
+        onScroll={(event) => setVisible(event.currentTarget.scrollTop !== 500)}
         data-widget-id="queue"
         style={{ overflowY: 'auto' }}
         role="region"
         aria-label="Queue"
       >
-        {['first', 'second'].map((id) => (
-          <div key={id} data-selectable-id={id}>
-            <RecordChip
-              objectNameSingular="person"
-              record={{ id: 'buyer', __typename: 'Person' }}
-              onClick={openBuyer}
-            />
-            <button>Next {id}</button>
-          </div>
-        ))}
-        <RecordChip
-          objectNameSingular="person"
-          record={{ id: 'ignored', __typename: 'Person' }}
-          onClick={() => undefined}
-        />
-        <RecordChip
-          objectNameSingular="company"
-          record={{ id: 'company', __typename: 'Company' }}
-        />
+        <div id="record-table-viewings-today">
+          {visible &&
+            ['first', 'second'].map((id) => (
+              <div key={id} data-selectable-id={id}>
+                <RecordChip
+                  objectNameSingular="person"
+                  record={{ id: 'buyer', __typename: 'Person' }}
+                  onClick={openBuyer}
+                />
+                <button>Next {id}</button>
+              </div>
+            ))}
+          <RecordChip
+            objectNameSingular="person"
+            record={{ id: 'ignored', __typename: 'Person' }}
+            onClick={() => undefined}
+          />
+          <RecordChip
+            objectNameSingular="company"
+            record={{ id: 'company', __typename: 'Company' }}
+          />
+        </div>
+        <button
+          onClick={() =>
+            openRecordInSidePanel({
+              recordId: 'viewing',
+              objectNameSingular: 'viewing',
+              resetNavigationStack: true,
+            })
+          }
+        >
+          Other viewing
+        </button>
       </div>
       <div
         id="record-table-other-view"
@@ -116,43 +177,20 @@ const MockPage = () => {
           record={{ id: 'other', __typename: 'Person' }}
         />
       </div>
-      {current && (
-        <div data-side-panel="" key={current.pageId}>
-          <button onClick={goBackFromSidePanel}>Panel back</button>
-          <button onClick={closeSidePanelMenu}>Close all</button>
-          <h2>{current.pageTitle}</h2>
-          {current.pageTitle === 'person' && (
-            <div
-              role="region"
-              aria-label="Buyer"
-              id="scroll-wrapper-buyer"
-              style={{ overflowY: 'hidden' }}
-            >
-              <div data-widget-id="wishes">
-                <RecordChip
-                  objectNameSingular="wish"
-                  record={{ id: 'home', __typename: 'Wish' }}
-                />
-                <button>Next wish</button>
-                <RecordChip
-                  objectNameSingular="call"
-                  record={{ id: 'phone', __typename: 'Call' }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      {mobile ? createPortal(panel, document.body) : panel}
     </>
   );
 };
 
-const renderPage = () => {
+const renderPage = (mobile = false) => {
   let navigate: ReturnType<typeof useNavigate>;
   let location: ReturnType<typeof useLocation>;
   const App = () => {
     navigate = useNavigate();
     location = useLocation();
+    const { pathname } = location;
+    const { closeSidePanelMenu } = useSidePanelMenu();
+    useEffect(() => closeSidePanelMenu(), [closeSidePanelMenu, pathname]);
     return (
       <Routes>
         <Route
@@ -171,7 +209,9 @@ const renderPage = () => {
           initialEntries={['/prior', '/page/work?filter=mine#today']}
           future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
         >
-          <App />
+          <MobileContext.Provider value={mobile}>
+            <App />
+          </MobileContext.Provider>
         </MemoryRouter>
       </ThemeProvider>
     </Provider>,
@@ -245,6 +285,57 @@ describe('standalone record panels', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('wish');
     user.go(-2);
     expect(opener).toHaveFocus();
+  });
+
+  it('restores both levels with the mobile panel rendered through a portal', async () => {
+    const user = renderPage(true);
+    const opener = await openNested(user);
+    user.go(-1);
+    expect(wish()).toHaveFocus();
+    expect(buyer().scrollTop).toBe(571);
+    user.escape();
+    expect(opener).toHaveFocus();
+  });
+
+  it('reopens on direct traversal after route cleanup closes the previous panel', async () => {
+    const user = renderPage();
+    await openNested(user);
+    user.go(-3);
+    expect(screen.getByText('Previous')).toBeVisible();
+    user.go(3);
+    expect(screen.getByRole('heading')).toHaveTextContent('wish');
+    user.go(-1);
+    expect(wish()).toHaveFocus();
+  });
+
+  it('releases its entries when a different viewing replaces the stack', async () => {
+    const user = renderPage();
+    const initial = user.location();
+    const opener = await openNested(user);
+    await user.click(screen.getByText('Other viewing'));
+    expect(screen.getByRole('heading')).toHaveTextContent('viewing');
+    expect(user.location()).toEqual(initial);
+    user.escape();
+    expect(opener).not.toHaveFocus();
+    expect(user.location()).toEqual(initial);
+    user.go(-1);
+    expect(screen.getByText('Previous')).toBeVisible();
+  });
+
+  it('restores the viewing table before waiting for a virtual row', async () => {
+    const user = renderPage();
+    await openNested(user);
+    queue().scrollTop = 500;
+    fireEvent.scroll(queue());
+    expect(
+      screen.queryByRole('link', { name: /buyer/ }),
+    ).not.toBeInTheDocument();
+    user.go(-2);
+    expect(queue().scrollTop).toBe(106);
+    fireEvent.scroll(queue());
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: /buyer/ })[1]).toHaveFocus(),
+    );
   });
 
   it('lets an unrelated nested call use the original panel stack', async () => {
