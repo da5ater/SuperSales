@@ -17,3 +17,4 @@
 2026-12-27T10:30:12Z	ap11-decision-return	review	end	review3	cloud	codex		pass head=69d74385eab47a308372423fa94b50eb19537fbf
 2026-12-27T10:35:27Z	ap11-decision-return	fix	start	scope1	cloud	codex		Include tab checks when their listing fixture changes
 2026-12-27T10:35:50Z	ap11-decision-return	fix	end	scope1	cloud	codex		pass head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
+2026-12-27T10:35:53Z	ap11-decision-return	review	start	review4	cloud	codex		head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
