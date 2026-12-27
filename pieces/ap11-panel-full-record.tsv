@@ -13,3 +13,4 @@
 2026-12-27T05:06:02Z	ap11-panel-full-record	verify	start	rp2	cloud	codex		Affected gates, signed-in replay and installed plan
 2026-12-27T05:06:21Z	ap11-panel-full-record	review	end	rp2	cloud	codex		Independent review passed head=6c922b12f8e6f723a82876c2bb73fc1c3c661ec2
 2026-12-27T05:25:52Z	ap11-panel-full-record	verify	end	rp2	cloud	codex		failed Full record Back restored the panel but left Tab outside it head=6c922b12f8e6f723a82876c2bb73fc1c3c661ec2
+2026-12-27T05:25:55Z	ap11-panel-full-record	fix	start	rp3	cloud	codex		Restore Open focus on full record return
