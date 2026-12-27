@@ -8,7 +8,8 @@ import { canOpenObjectInSidePanel } from '@/object-record/utils/canOpenObjectInS
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { ViewOpenRecordIn } from '~/generated-metadata/graphql';
 import { t } from '@lingui/core/macro';
-import { type MouseEvent } from 'react';
+import { type MouseEvent, useContext } from 'react';
+import { RecordPanelNavigationContext } from '@/page-layout/contexts/RecordPanelNavigationContext';
 import { isDefined } from 'twenty-shared/utils';
 import {
   AvatarOrIcon,
@@ -55,6 +56,7 @@ export const RecordChip = ({
     record,
   });
 
+  const activateChip = useContext(RecordPanelNavigationContext);
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
 
   const recordIndexOpenRecordIn = useAtomStateValue(
@@ -130,7 +132,12 @@ export const RecordChip = ({
         (!forceDisableClick ? ChipVariant.Highlighted : ChipVariant.Transparent)
       }
       to={to ?? getLinkToShowPage(objectNameSingular, record)}
-      onClick={handleCustomClick}
+      onClick={
+        activateChip && handleCustomClick
+          ? (event) =>
+              activateChip(event.currentTarget, () => handleCustomClick(event))
+          : handleCustomClick
+      }
       triggerEvent={triggerEvent}
     />
   );
