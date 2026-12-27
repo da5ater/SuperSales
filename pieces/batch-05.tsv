@@ -9,3 +9,4 @@
 2026-12-27T01:04:04Z	batch-05	review	end	b59741029b	cloud	codex		changes requested: confirmed payouts, future payments, scheduled writes
 2026-12-27T01:04:07Z	batch-05	fix	start	first	cloud	codex		Protect posted amounts and align Cairo dates
 2026-12-27T01:07:00Z	batch-05	fix	end	first	cloud	codex		242 targeted checks passed
+2026-12-27T01:07:03Z	batch-05	review	start	bf639b23f8	cloud	codex		Review Cairo cutoff, payment evidence and concurrency
