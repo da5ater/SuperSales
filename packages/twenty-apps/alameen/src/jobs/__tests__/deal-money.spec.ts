@@ -123,6 +123,15 @@ describe('commission receipts', () => {
     expect(grossReceipt({ ...conflict, amount: 600 })).toBe(600);
   });
 
+  it('rejects out-of-order and unsafe corrections without losing older fractional EGP receipts', () => {
+    const correction = { id: 'edit', at: '2026-12-03T09:00:00Z', before: 250.25, after: 200 };
+    const receipt = (changes: typeof correction[]) => grossReceipt({ ...buyer, amount: 200, receiptHistory: JSON.stringify(changes) });
+    expect(receipt([correction])).toBe(200);
+    expect(receipt([{ ...correction, before: 0.0000001 }])).toBe(0);
+    expect(receipt([{ ...correction, at: '2099-12-01T00:00:00Z' }])).toBe(0);
+    expect(receipt([{ ...correction, after: 210 }, { ...correction, id: 'edit2', before: 210, at: buyer.paidAt }])).toBe(0);
+  });
+
   it('rejects damaged history and excludes nonreceipts from gross', () => {
     const change = { id: 'c', at: buyer.paidAt, before: 10_000, after: 8_000 };
     expect(receiptChanges(null)).toEqual([]);

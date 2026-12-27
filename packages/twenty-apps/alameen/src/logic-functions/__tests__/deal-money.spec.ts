@@ -52,7 +52,7 @@ it.each([null, 20])('protects a corrected deal while writing its unchanged peer 
   expect(paymentsReadFirst).toBe(false);
 });
 
-it('writes unknown partner balances when a confirmed payout is reclassified as income', async () => {
+it('writes only trusted receipts when a payout is relabelled and another receipt conflicts with its correction', async () => {
   const paidAt = '2026-12-02T10:00:00.000Z';
   const confirmation = { id: 'payout', at: paidAt, replyId: 'reply', amount: 10_000, paidAt };
   const deal = {
@@ -62,7 +62,14 @@ it('writes unknown partner balances when a confirmed payout is reclassified as i
     partnerPaidAmount: egpMoney(10_000), partnerOwedAmount: egpMoney(7_500),
     partnerTermsHistory: JSON.stringify({ listingId: null, officeId: 'office', original: 50, copied: null, overrides: [], confirmation }),
   };
-  const payment = { id: confirmation.id, dealId: deal.id, purpose: 'BUYER_COMMISSION', amount: egpMoney(10_000), paidAt };
+  const payment = { dealId: deal.id, purpose: 'BUYER_COMMISSION', paidAt };
+  const payments = [
+    { ...payment, id: confirmation.id, amount: egpMoney(10_000) },
+    { ...payment, id: 'trusted', amount: egpMoney(300) },
+    { ...payment, id: 'disputed', amount: egpMoney(700), receiptHistory: JSON.stringify([
+      { id: 'edit', at: paidAt, before: 800, after: 600 },
+    ]) },
+  ];
   const writes: unknown[] = [];
   vi.stubGlobal('fetch', async (_url: string, { body }: { body: string }) => {
     const { query, variables } = JSON.parse(body);
@@ -70,7 +77,8 @@ it('writes unknown partner balances when a confirmed payout is reclassified as i
     if (query.includes('deals(')) return Response.json({ data: { deals: page([deal]) } });
     if (query.includes('dealPayments(')) {
       expect(query).toMatch(/\bnode\s*\{[^}]*\bid\b/);
-      return Response.json({ data: { dealPayments: page([payment]) } });
+      expect(query).toContain('receiptHistory');
+      return Response.json({ data: { dealPayments: page(payments) } });
     }
     if (query.includes('listingShares(')) return Response.json({ data: { listingShares: page([]) } });
     writes.push(variables.data);
@@ -79,6 +87,8 @@ it('writes unknown partner balances when a confirmed payout is reclassified as i
 
   await job.config.handler({} as Parameters<typeof job.config.handler>[0]);
   expect(writes).toEqual([expect.objectContaining({
-    buyerCollected: egpMoney(0), partnerPaidAmount: egpMoney(null), partnerOwedAmount: egpMoney(null),
+    buyerCollected: egpMoney(300), buyerUncollected: egpMoney(null), buyerCollection: 'UNPRICED',
+    sellerUncollected: egpMoney(17_500), commissionUncollected: egpMoney(null),
+    partnerPaidAmount: egpMoney(null), partnerOwedAmount: egpMoney(null),
   })]);
 });
