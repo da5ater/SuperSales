@@ -102,11 +102,12 @@ export const grossReceipt = (payment: PaymentRow) => datedReceipt(payment).amoun
 
 export const commissionTotals = ({ buyer, seller }: Pick<DealMoney, 'buyer' | 'seller'>) => {
   const uncertain = buyer.uncertain || seller.uncertain;
+  const known = (buyer.uncollected ?? 0) + (seller.uncollected ?? 0);
+  const incomplete = buyer.uncollected === null || seller.uncollected === null;
   return {
     expected: buyer.expected === null || seller.expected === null ? null : buyer.expected + seller.expected,
     collected: buyer.collected + seller.collected,
-    outstanding: uncertain || (buyer.uncollected === null && seller.uncollected === null)
-      ? null : (buyer.uncollected ?? 0) + (seller.uncollected ?? 0),
+    outstanding: incomplete && !known ? null : known,
     ...(uncertain && { uncertain: true }),
   };
 };

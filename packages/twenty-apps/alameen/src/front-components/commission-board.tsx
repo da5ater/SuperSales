@@ -54,7 +54,8 @@ const Totals = ({ deal, compact = false }: { deal: CommissionDeal; compact?: boo
     <span style={{ ...(compact ? row : stack), gap: compact ? 12 : 2, width: compact ? 'auto' : '100%', fontVariantNumeric: 'tabular-nums' }}>
       {(['expected', 'collected', 'outstanding'] as const).map((key) => (
         <span key={key} style={line}>
-          {totals[key]}
+          {key === 'outstanding' && (deal.buyer.uncollected === null || deal.seller.uncollected === null)
+            ? t('الباقي المؤكد', 'Known outstanding') : totals[key]}
           <bdi style={{ fontWeight: key === 'outstanding' ? 600 : 400 }} data-testid={`commission-${key}`}>{money(amounts[key])}</bdi>
         </span>
       ))}

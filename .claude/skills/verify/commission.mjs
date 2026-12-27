@@ -208,6 +208,9 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByTestId('buyer-history-select').selectOption(personId);
         const panel = page.getByTestId('buyer-history-' + personId);
         await panel.waitFor();
+        const disputedLink = panel.getByTestId('buyer-history-payment-' + disputed.id);
+        await disputedLink.filter({ hasText: 'Amount needs review' }).waitFor();
+        assert.equal(await disputedLink.getAttribute('href'), '/object/dealPayment/' + disputed.id);
         const links = panel.locator(`a[href="/object/dealPayment/${buyer.id}"]`);
         assert.deepEqual(await links.evaluateAll((nodes) => nodes.map((node) => node.dataset.testid)),
           ['buyer-history-receipt-' + buyer.id, ...changes.map(({ id }) => `buyer-history-correction-${buyer.id}:${id}`)]);

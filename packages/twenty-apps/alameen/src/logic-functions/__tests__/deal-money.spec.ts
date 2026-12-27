@@ -88,7 +88,7 @@ it('writes only trusted receipts when a payout is relabelled and another receipt
   await job.config.handler({} as Parameters<typeof job.config.handler>[0]);
   expect(writes).toEqual([expect.objectContaining({
     buyerCollected: egpMoney(300), buyerUncollected: egpMoney(null), buyerCollection: 'UNPRICED',
-    sellerUncollected: egpMoney(17_500), commissionUncollected: egpMoney(null),
+    sellerUncollected: egpMoney(17_500), commissionUncollected: egpMoney(17_500),
     partnerPaidAmount: egpMoney(null), partnerOwedAmount: egpMoney(null),
   })]);
 });

@@ -16,6 +16,16 @@ const call = (entityId: string, status: string, occurredAt: string | null): Buye
 });
 
 describe('buyerHistory', () => {
+  it('keeps today’s disputed payment visible before noon but excludes tomorrow’s', () => {
+    const today: BuyerObservation = {
+      kind: 'payment', buyerId: hala.id, entity: 'dealPayment', entityId: 'a', evidenceId: 'a',
+      status: 'DISPUTED', occurredAt: '2026-01-10T12:00:00.000Z', provenance: 'unknown',
+    };
+    const tomorrow = { ...today, entityId: 'b', evidenceId: 'b', occurredAt: '2026-01-11T12:00:00.000Z' };
+    const history = buyerHistory([{ ...hala, buyerStage: null }], [today, tomorrow], new Map(), now);
+    expect(history.buyers[0].observations).toEqual([today]);
+  });
+
   it('keeps recurring transitions through replay, a purged duplicate and a second merge', () => {
     const duplicate = { ...hala, id: 'duplicate', mergedIntoId: hala.id, deletedAt: day(8) };
     const merges = new Map([['purged', duplicate.id]]);

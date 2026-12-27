@@ -1,7 +1,7 @@
 import { defineView, ViewKey, ViewSortDirection, ViewType } from 'twenty-sdk/define';
 
 import { DEAL_PAYMENT, uid } from 'src/ids';
-import { columns, withSum } from 'src/views/columns';
+import { columns } from 'src/views/columns';
 
 const F = DEAL_PAYMENT.field;
 const KEY = 'view.dealPayments';
@@ -14,6 +14,6 @@ export default defineView({
   type: ViewType.TABLE,
   icon: 'IconCash',
   position: 0,
-  fields: withSum(columns(KEY, [F.name, F.deal, F.purpose, F.amount, F.paidAt, F.method]), [F.amount]),
+  fields: columns(KEY, [F.name, F.deal, F.purpose, F.amount, F.paidAt, F.method]),
   sorts: [{ universalIdentifier: uid(`${KEY}.sort.paidAt`), fieldMetadataUniversalIdentifier: F.paidAt, direction: ViewSortDirection.DESC }],
 });

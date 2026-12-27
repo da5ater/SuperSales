@@ -199,7 +199,7 @@ describe('commission board and linked deal', () => {
     }] }] });
     const edited = await post({ ...terms, updatedAt: String(state.deal.updatedAt) });
     expect(edited.deals).toMatchObject([{ uncertain: true, buyer: { expected: 60_000, collected: 0, uncollected: null } }]);
-    expect(state.deal).toMatchObject({ buyerCollected: egpMoney(0), commissionUncollected: egpMoney(null) });
+    expect(state.deal).toMatchObject({ buyerCollected: egpMoney(0), commissionUncollected: egpMoney(30_000) });
     expect(await post(buyer)).toMatchObject({ error: 'conflict' });
     expect(await post(correct)).toMatchObject({ error: 'conflict' });
     expect(state.payments).toHaveLength(1);
