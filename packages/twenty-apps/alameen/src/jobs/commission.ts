@@ -36,7 +36,8 @@ export type CommissionRequest =
   | { action: 'add'; dealId: string; id: string; purpose: CommissionPayment['purpose']; amount: number; paidAt: string }
   | { action: 'correct' | 'reverse'; dealId: string; id: string; paymentId: string; updatedAt: string; amount: number };
 
-const validMoney = (value: number) => {
+const validMoney = (value: unknown): value is number => {
+  if (typeof value !== 'number') return false;
   const micros = Math.round(value * 1_000_000);
   return Number.isSafeInteger(micros) && micros / 1_000_000 === value;
 };

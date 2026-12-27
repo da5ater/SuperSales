@@ -136,6 +136,7 @@ describe('commission receipts', () => {
     const change = { id: 'c', at: buyer.paidAt, before: 10_000, after: 8_000 };
     expect(receiptChanges(null)).toEqual([]);
     expect(receiptChanges('broken')).toBeNull();
+    expect(receiptChanges(JSON.stringify([{ ...change, before: { toString: null } }]))).toBeNull();
     expect(receiptChanges(JSON.stringify([change, { ...change, before: 8_000 }]))).toBeNull();
     expect(receiptChanges(JSON.stringify([change, { ...change, id: 'd' }]))).toBeNull();
     expect([pay(null, 123), { ...buyer, dealId: null }, pay('SELLER_COMMISSION', FOREIGN), pay('BUYER_COMMISSION', -1)].map(grossReceipt)).toEqual([0, 0, 0, 0]);

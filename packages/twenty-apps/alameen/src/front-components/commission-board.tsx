@@ -312,7 +312,7 @@ const Detail = ({ deal, start }: { deal: CommissionDeal; start: (edit: Edit) => 
               <bdi>{date(change.at)}</bdi> · {change.after === 0 ? t('اتلغت', 'Reversed') : t('اتصححت', 'Corrected')} · <bdi style={{ direction: 'ltr' }}>{money(change.before)} → {money(change.after)}</bdi>
             </span>
           ))}
-          {payment.history && payment.amount > 0 && payment.purpose !== 'DEPOSIT' && (
+          {payment.history && payment.amount > 0 && payment.purpose !== 'DEPOSIT' && !isFuturePayment(payment.paidAt) && (
             <div style={row}>
               <button type="button" style={button} data-testid={`commission-correct-${payment.id}`}
                 onClick={() => start({ action: 'correct', payment })}>{t('تصحيح المبلغ', 'Correct amount')}</button>
@@ -415,12 +415,10 @@ export const Commission = () => {
             ? <Editor deal={deal} edit={edit} disabled={busy || status === 'conflict' || typeof status === 'object'} save={send} cancel={() => changeEditor()} />
             : !busy && typeof status !== 'object' && <Detail deal={deal} start={changeEditor} />}
         </div>
-      ) : status === 'ready' && (view.kind === 'all' || view.kind === 'incoming') &&
+      ) : !partnerOpen && !rewardOpen && status === 'ready' && (view.kind === 'all' || view.kind === 'incoming') &&
         <Incoming deals={deals} view={view} open={setSelected} />}
-      <div style={deal ? { display: 'none' } : stack}>
-        {(!deal || partnerOpen) && <PartnerBoard view={view} onOpen={setPartnerOpen} />}
-        {(!deal || rewardOpen) && <ReferralRewards view={view} onOpen={setRewardOpen} />}
-      </div>
+      {!deal && <PartnerBoard key="partners" view={view} onOpen={setPartnerOpen} />}
+      {!deal && <ReferralRewards key="referrals" view={view} onOpen={setRewardOpen} />}
     </div>
   );
 };

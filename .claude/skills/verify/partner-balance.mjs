@@ -106,6 +106,13 @@ export const partnerBalanceSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await checkView('board');
         await money('view-list').press('Enter');
         await checkView('list');
+        await open(page, ids.deal);
+        await money('card-' + ids.deal).waitFor({ state: 'hidden' });
+        await money('view-board').press('Space');
+        await check(page, 17500, 0, 17500, 3500);
+        await control(page, 'back').press('Enter');
+        await checkView('board');
+        await money('view-list').press('Enter');
         await money('filter-kind').selectOption('partner');
         await money('filter-status').selectOption('owed');
         await money('card-' + ids.deal).waitFor({ state: 'hidden' });

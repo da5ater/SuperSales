@@ -88,7 +88,7 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await add('DEPOSIT', 100000);
         await check(60000, 40000, 20000);
         await page.reload();
-        await control('column-partial').getByText(name).waitFor();
+        await control('column-partial').getByText(name, { exact: true }).waitFor();
         await open();
         await check(60000, 40000, 20000);
         await shot(page, 'commission-partial');
