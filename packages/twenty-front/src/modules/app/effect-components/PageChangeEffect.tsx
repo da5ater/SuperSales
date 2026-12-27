@@ -140,9 +140,19 @@ export const PageChangeEffect = () => {
 
   const { openNewRecordTitleCell } = useOpenNewRecordTitleCell();
 
+  const isSameStandalonePage =
+    previousLocation === location.pathname &&
+    isMatchingLocation(location, AppPath.PageLayoutPage);
+
   useEffect(() => {
-    closeSidePanelUnlessNotRelevant();
-  }, [location.pathname, closeSidePanelUnlessNotRelevant]);
+    if (!isSameStandalonePage) {
+      closeSidePanelUnlessNotRelevant();
+    }
+  }, [
+    location.pathname,
+    isSameStandalonePage,
+    closeSidePanelUnlessNotRelevant,
+  ]);
 
   useEffect(() => {
     if (!previousLocation || previousLocation !== location.pathname) {

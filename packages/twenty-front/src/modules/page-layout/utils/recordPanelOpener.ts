@@ -42,7 +42,7 @@ export const captureRecordPanelOpener = (
   const rowId = row(anchor);
   const panel = anchor.closest(panelSelector);
   if (nested) {
-    if (!panel || rowId) return;
+    if (!panel) return;
   } else if (
     panel ||
     !rowId ||
@@ -63,14 +63,21 @@ export const captureRecordPanelOpener = (
   };
 };
 
+export const recordPanelOpenButtonId = (recordId: string) =>
+  `record-panel-open-${recordId}`;
+
 export const restoreRecordPanelOpener = (
   root: HTMLElement,
-  opener: RecordPanelOpener,
+  opener: RecordPanelOpener | { openRecordId: string },
+  nested: boolean,
   entryFocus?: Element | null,
 ) => {
-  const scope = opener.rowId
-    ? root
-    : (root.ownerDocument.querySelector<HTMLElement>(mobilePanel) ?? root);
+  const scope =
+    'openRecordId' in opener
+      ? root.ownerDocument.body
+      : nested
+        ? (root.ownerDocument.querySelector<HTMLElement>(mobilePanel) ?? root)
+        : root;
   const controller = new AbortController();
   const { signal } = controller;
   let restored: HTMLAnchorElement | undefined;
@@ -89,6 +96,21 @@ export const restoreRecordPanelOpener = (
   }
 
   function restore() {
+    const active = root.ownerDocument.activeElement;
+    if ('openRecordId' in opener) {
+      if (active && active !== root.ownerDocument.body) {
+        stop();
+        return;
+      }
+      const button = root.ownerDocument.getElementById(
+        recordPanelOpenButtonId(opener.openRecordId),
+      );
+      if (button?.closest(panelSelector)) {
+        stop();
+        button.focus({ preventScroll: true });
+      }
+      return;
+    }
     const anchor = restored?.isConnected
       ? restored
       : Array.from(scope.querySelectorAll<HTMLAnchorElement>('a[href]')).find(
@@ -96,9 +118,8 @@ export const restoreRecordPanelOpener = (
             link.href === opener.href &&
             widget(link) === opener.widgetId &&
             row(link) === opener.rowId &&
-            Boolean(link.closest(panelSelector)) === !opener.rowId,
+            Boolean(link.closest(panelSelector)) === nested,
         );
-    const active = root.ownerDocument.activeElement;
     if (
       active &&
       active !== root.ownerDocument.body &&
@@ -116,7 +137,7 @@ export const restoreRecordPanelOpener = (
           const table = root.ownerDocument.getElementById(id);
           if (
             table &&
-            root.contains(table) &&
+            scope.contains(table) &&
             widget(table) === opener.widgetId
           ) {
             table.scrollTop = top;
