@@ -67,3 +67,4 @@
 2026-12-27T02:06:54Z	ap11-seller-picker-focus	review	start	buyerpanel	cloud	codex		head=725b0d5a905b0c510ece9324477032d60e4af7db independent source and gate
 2026-12-27T02:09:20Z	ap11-seller-picker-focus	review	end	buyerpanel	cloud	codex		failed head=725b0d5a905b0c510ece9324477032d60e4af7db type format 78 tests pass. Five lint findings plus panel ownership and lifecycle findings
 2026-12-27T02:11:31Z	ap11-seller-picker-focus	review	start	buyerpanel2	cloud	codex		head=48a14181faca3f6aac44dfe8044ee052b5d15567 mobile panel and replaced rows
+2026-12-27T02:12:57Z	ap11-seller-picker-focus	review	end	buyerpanel2	cloud	codex		failed head=48a14181faca3f6aac44dfe8044ee052b5d15567 82 tests type lint format pass. Review found Back from a child outside tracked wish flow left buyer detached from its history
