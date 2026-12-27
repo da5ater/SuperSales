@@ -41,3 +41,4 @@
 2026-12-27T01:22:35Z	ap11-seller-picker-focus	fix	start	back	cloud	codex		Buyer picker browser history investigation
 2026-12-27T01:22:38Z	ap11-seller-picker-focus	design	start	back	cloud	codex		Compare fresh and prior buyer routes and layered history
 2026-12-27T01:24:45Z	ap11-seller-picker-focus	design	end	back	cloud	codex		pass No history entry on opening. Use one seller-specific router entry, preserve focus/scroll and consume only owned exits.
+2026-12-27T01:24:48Z	ap11-seller-picker-focus	build	start	back	cloud	codex		Add seller picker history and regression tests
