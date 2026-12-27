@@ -101,7 +101,9 @@ export const StandaloneRecordPanels = ({
     if (
       !recordId ||
       !objectNameSingular ||
-      objectNameSingular !== (nested ? 'wish' : CoreObjectNameSingular.Person)
+      (nested
+        ? !['wish', 'call', 'listing'].includes(objectNameSingular)
+        : objectNameSingular !== CoreObjectNameSingular.Person)
     )
       return;
 
@@ -187,10 +189,11 @@ export const StandaloneRecordPanels = ({
       return restoreRecordPanelOpener(
         root.current,
         returnTo.layer.opener,
+        target !== undefined,
         returnTo.entryFocus,
       );
     }
-  }, [key, returnTo]);
+  }, [key, returnTo, target]);
 
   useLayoutEffect(() => {
     if (shown?.key !== key || shown.leaving) return;

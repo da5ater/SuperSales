@@ -42,7 +42,7 @@ export const captureRecordPanelOpener = (
   const rowId = row(anchor);
   const panel = anchor.closest(panelSelector);
   if (nested) {
-    if (!panel || rowId) return;
+    if (!panel) return;
   } else if (
     panel ||
     !rowId ||
@@ -66,11 +66,12 @@ export const captureRecordPanelOpener = (
 export const restoreRecordPanelOpener = (
   root: HTMLElement,
   opener: RecordPanelOpener,
+  nested: boolean,
   entryFocus?: Element | null,
 ) => {
-  const scope = opener.rowId
-    ? root
-    : (root.ownerDocument.querySelector<HTMLElement>(mobilePanel) ?? root);
+  const scope = nested
+    ? (root.ownerDocument.querySelector<HTMLElement>(mobilePanel) ?? root)
+    : root;
   const controller = new AbortController();
   const { signal } = controller;
   let restored: HTMLAnchorElement | undefined;
@@ -96,7 +97,7 @@ export const restoreRecordPanelOpener = (
             link.href === opener.href &&
             widget(link) === opener.widgetId &&
             row(link) === opener.rowId &&
-            Boolean(link.closest(panelSelector)) === !opener.rowId,
+            Boolean(link.closest(panelSelector)) === nested,
         );
     const active = root.ownerDocument.activeElement;
     if (
@@ -116,7 +117,7 @@ export const restoreRecordPanelOpener = (
           const table = root.ownerDocument.getElementById(id);
           if (
             table &&
-            root.contains(table) &&
+            scope.contains(table) &&
             widget(table) === opener.widgetId
           ) {
             table.scrollTop = top;

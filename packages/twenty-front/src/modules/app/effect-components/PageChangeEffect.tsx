@@ -140,9 +140,22 @@ export const PageChangeEffect = () => {
 
   const { openNewRecordTitleCell } = useOpenNewRecordTitleCell();
 
+  const isSameStandalonePage =
+    previousLocation === location.pathname &&
+    isMatchingLocation(location, AppPath.PageLayoutPage);
+
+  useEffect(() => {
+    if (!isSameStandalonePage) {
+      closeSidePanelUnlessNotRelevant();
+    }
+  }, [
+    location.pathname,
+    isSameStandalonePage,
+    closeSidePanelUnlessNotRelevant,
+  ]);
+
   useEffect(() => {
     if (!previousLocation || previousLocation !== location.pathname) {
-      closeSidePanelUnlessNotRelevant();
       setPreviousLocation(location.pathname);
       executeTasksOnAnyLocationChange();
 
@@ -153,13 +166,7 @@ export const PageChangeEffect = () => {
 
       store.set(currentPageLayoutIdState.atom, newPageLayoutId);
     }
-  }, [
-    location,
-    previousLocation,
-    closeSidePanelUnlessNotRelevant,
-    executeTasksOnAnyLocationChange,
-    store,
-  ]);
+  }, [location, previousLocation, executeTasksOnAnyLocationChange, store]);
 
   useEffect(() => {
     initializeQueryParamState();
