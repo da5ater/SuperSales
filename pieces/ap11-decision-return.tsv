@@ -25,3 +25,4 @@
 2026-12-27T12:53:05Z	ap11-decision-return	verify	start	final2	cloud	codex		head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573 Fresh full verification after local connection setup correction
 2026-12-27T13:31:19Z	ap11-decision-return	verify	end	final2	cloud	codex		cancelled by scope change head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
 2026-12-27T13:31:28Z	ap11-decision-return	verify	start	scoped1	cloud	codex		head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573 Decisions return and listing tab focus
+2026-12-27T13:39:52Z	ap11-decision-return	verify	end	scoped1	cloud	codex		pass scoped head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
