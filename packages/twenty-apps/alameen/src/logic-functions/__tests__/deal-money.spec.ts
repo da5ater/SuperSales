@@ -51,3 +51,34 @@ it.each([null, 20])('protects a corrected deal while writing its unchanged peer 
   expect(result).toMatchObject({ written: 1, filledPercents: share === null ? 0 : 1, editedMeanwhile: 1 });
   expect(paymentsReadFirst).toBe(false);
 });
+
+it('writes unknown partner balances when a confirmed payout is reclassified as income', async () => {
+  const paidAt = '2026-12-02T10:00:00.000Z';
+  const confirmation = { id: 'payout', at: paidAt, replyId: 'reply', amount: 10_000, paidAt };
+  const deal = {
+    id: 'sale', updatedAt: paidAt, agreedAt: '2026-12-01T00:00:00Z', stage: 'CLOSED', dealType: 'SALE',
+    soldPrice: egpMoney(1_750_000), buyerPercent: 1, sellerPercent: 1, depositAt: null, realtorSharePercent: null,
+    partnerOfficeId: 'office', listingId: null, partnerSharePercent: 50,
+    partnerPaidAmount: egpMoney(10_000), partnerOwedAmount: egpMoney(7_500),
+    partnerTermsHistory: JSON.stringify({ listingId: null, officeId: 'office', original: 50, copied: null, overrides: [], confirmation }),
+  };
+  const payment = { id: confirmation.id, dealId: deal.id, purpose: 'BUYER_COMMISSION', amount: egpMoney(10_000), paidAt };
+  const writes: unknown[] = [];
+  vi.stubGlobal('fetch', async (_url: string, { body }: { body: string }) => {
+    const { query, variables } = JSON.parse(body);
+    const page = (rows: unknown[]) => ({ edges: rows.map((node) => ({ node })), pageInfo: { hasNextPage: false } });
+    if (query.includes('deals(')) return Response.json({ data: { deals: page([deal]) } });
+    if (query.includes('dealPayments(')) {
+      expect(query).toMatch(/\bnode\s*\{[^}]*\bid\b/);
+      return Response.json({ data: { dealPayments: page([payment]) } });
+    }
+    if (query.includes('listingShares(')) return Response.json({ data: { listingShares: page([]) } });
+    writes.push(variables.data);
+    return Response.json({ data: { updateDeals: [{ id: deal.id }] } });
+  });
+
+  await job.config.handler({} as Parameters<typeof job.config.handler>[0]);
+  expect(writes).toEqual([expect.objectContaining({
+    buyerCollected: egpMoney(0), partnerPaidAmount: egpMoney(null), partnerOwedAmount: egpMoney(null),
+  })]);
+});

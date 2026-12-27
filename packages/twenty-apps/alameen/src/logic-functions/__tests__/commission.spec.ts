@@ -85,6 +85,15 @@ describe('commission board and linked deal', () => {
     expect(await post({})).toMatchObject({ deals: [{ buyer: { collected: 20_000 } }] });
   });
 
+  it('keeps a relabelled confirmed payout out of incoming totals and corrections', async () => {
+    await post(buyer);
+    state.deal.partnerTermsHistory = JSON.stringify({ confirmation: { id: buyer.id } });
+    expect(await post({})).toMatchObject({ deals: [{ buyer: { collected: 0 }, payments: [] }] });
+    expect(await post(correct)).toMatchObject({ error: 'conflict' });
+    await post({ ...terms, updatedAt: String(state.deal.updatedAt) });
+    expect(state.deal.buyerCollected).toEqual(egpMoney(0));
+  });
+
   it('reconciles two sides on reload and leaves receipts alone when recording a deposit', async () => {
     await post(buyer);
     await post(buyer);

@@ -5,7 +5,7 @@ import { CALL, DEAL, DEAL_PAYMENT, DEAL_VARIABLE, OPS_EVENT, PERSON, PERSON_B64,
 import { egpAmount, egpMoney, type Money, WITH_DELETED } from 'src/jobs/api';
 import { buyerHistory, resolveBuyer, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
 import { collectionDate } from 'src/jobs/collection-gap';
-import { receiptChanges } from 'src/jobs/commission';
+import { confirmedPayoutIds, receiptChanges } from 'src/jobs/commission';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
 import { endToEndRate, type FunnelRates, stepRates } from 'src/jobs/funnel-rates';
 import { STANDARD } from 'src/make-it-ours/state';
@@ -15,7 +15,7 @@ import { matchesLink, readEvidence, type ScriptLink, scriptLink, scriptLinkId } 
 type Person = HistoryPerson & { sellerStage: string | null };
 type Call = { scriptEvidence?: string | null; id: string; personId: string | null; calledAt: string | null; outcome: string | null };
 type Viewing = { id: string; updatedAt: string | null; buyerId: string | null; status: string; startsAt: string | null };
-type Deal = { id: string; buyerId: string | null; stage: Stage; agreedAt: string | null; collectionDueDate: string | null; buyerExpected?: Money; sellerExpected?: Money };
+type Deal = { partnerTermsHistory?: string | null; id: string; buyerId: string | null; stage: Stage; agreedAt: string | null; collectionDueDate: string | null; buyerExpected?: Money; sellerExpected?: Money };
 type Payment = {
   id: string;
   dealId: string | null;
@@ -116,13 +116,14 @@ export const readFunnel = async (
   const { sources, visits, journal, dealAccess, due, terms, paymentAccess, historyAccess, scripts, canReadLinks } = funnelAccess(viewer);
   if (!sources) return { rates: null, history: null };
   const eventTypes = types.filter((type) => visits || !type.startsWith('viewing.')).map((type) => `crm.${type}`);
+  const payoutHistory = paymentAccess && viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory) ? ' partnerTermsHistory' : '';
   const expected = terms ? `buyerExpected ${amountFields} sellerExpected ${amountFields}` : '';
   const [people, calls, events, viewings, deals, payments] = await Promise.all([
     api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
     api.readAll<Call>('calls', 'id personId calledAt outcome' + (scripts ? ' scriptEvidence' : '')),
     journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId actorId personId occurredAt payload', 'eventType', eventTypes) : [],
     visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
-    dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}${due ? ' collectionDueDate' : ''}`) : [],
+    dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}${payoutHistory}${due ? ' collectionDueDate' : ''}`) : [],
     paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields}${historyAccess ? ' receiptHistory' : ''}`) : [],
   ]);
 
@@ -276,7 +277,9 @@ export const readFunnel = async (
       });
     }
   }
+  const payouts = confirmedPayoutIds(deals);
   for (const payment of payments) {
+    if (payouts.has(payment.id) && payment.purpose !== 'PARTNER_PAYOUT') continue;
     const buyerId = payment.dealId && dealBuyers.get(payment.dealId);
     if (buyerId) observations.push(...paymentObservations(buyerId, historyAccess ? payment : { ...payment, receiptHistory: null }, now.getTime()));
   }

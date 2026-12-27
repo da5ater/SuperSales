@@ -5,7 +5,7 @@ import { validate } from 'uuid';
 import { DEAL, DEAL_B73, DEAL_PAYMENT, LISTING, LISTING_SHARE, OPS_EVENT, uid } from 'src/ids';
 import { amount, createApi, createOnce, egpAmount, egpMoney, guardOn, type Money, WITH_DELETED } from 'src/jobs/api';
 import { commissionMoney, commissionTotals } from 'src/jobs/commission';
-import { partnerMoney, type Purpose, type Stage } from 'src/jobs/deal-money';
+import { partnerMoney, reconcilePartnerPayout, type Purpose, type Stage } from 'src/jobs/deal-money';
 import { cairoDay, settlementEvidence, type PartnerRequest, type PartnerResponse, type PartnerRow } from 'src/jobs/partner-balance';
 import { type Agreement, type PartnerDeal, type Share, overridePartner, partnerTerms } from 'src/jobs/partner-terms';
 import { STANDARD } from 'src/make-it-ours/state';
@@ -68,12 +68,8 @@ const project = (deal: Deal, shares: readonly Share[], payments: Payment[], mess
   const terms = partnerTerms(deal, shares);
   const { history, percent } = terms;
   const confirmed = history?.confirmation;
-  const recorded = confirmed && payments.find((payment) => payment.id === confirmed.id);
-  const disputedPayout = confirmed && (!recorded || recorded.purpose !== 'PARTNER_PAYOUT' ||
-    egpAmount(recorded.amount) !== confirmed.amount || Date.parse(recorded.paidAt) !== Date.parse(confirmed.paidAt))
-    ? { amount: confirmed.amount, paidAt: confirmed.paidAt } : null;
-  const entries = payments.filter((p) => !disputedPayout || p.id !== confirmed?.id)
-    .map((p) => ({ ...p, amount: amount(p.amount) }));
+  const { recorded, disputedPayout, entries } = reconcilePartnerPayout(confirmed,
+    payments.map((p) => ({ ...p, amount: amount(p.amount) })));
   const totals = commissionTotals(commissionMoney({
     stage: deal.stage, soldPrice: amount(deal.soldPrice),
     terms: {

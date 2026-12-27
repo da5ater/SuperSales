@@ -208,6 +208,37 @@ describe('dealMoney, the rest of the deal', () => {
   });
 });
 
+describe('confirmed partner payouts', () => {
+  const paidAt = '2026-12-02T10:00:00.000Z';
+  const confirmation = { id: 'confirmed', at: paidAt, replyId: 'reply', amount: 10_000, paidAt };
+  const history = { listingId: null, officeId: 'office', original: 50, copied: null, overrides: [], confirmation };
+  const sale = deal({ soldPrice: 1_750_000, partner: { percent: 50, fill: {}, history } });
+  const payout = pay('PARTNER_PAYOUT', 10_000, { id: confirmation.id });
+  const receipt = pay('BUYER_COMMISSION', 2_000, { id: 'real-receipt' });
+
+  it.each([
+    [], [{ ...payout, amount: 15_000 }], [{ ...payout, paidAt: '2026-12-03T10:00:00Z' }],
+    [pay('BUYER_COMMISSION', 10_000, { id: confirmation.id })],
+    [pay('DEPOSIT', 10_000, { id: confirmation.id })],
+  ].map((rows) => [rows] as const))('clears disputed balances on the scheduled pass (%j)', (rows) => {
+    const before = stored(dealMoney(sale, [payout, receipt]));
+    expect(before).toMatchObject({ partnerPaid: 10_000, partnerOwed: 7_500 });
+    const { first, second, after } = twoRuns(sale, [...rows, receipt], before);
+    expect(first.changes).toHaveLength(1);
+    expect(after).toMatchObject({
+      partnerPaid: null, partnerOwed: null, partnerShare: 17_500, buyer: { collected: 2_000 }, depositAmount: null,
+    });
+    expect(second.changes).toHaveLength(0);
+  });
+
+  it('does not turn a moved payout into a receipt on another deal', () => {
+    const moved = pay('SELLER_COMMISSION', 10_000, { id: confirmation.id, dealId: 'other' });
+    const plan = planDealMoney([{ ...sale, stored: EMPTY }, { ...deal({ id: 'other' }), stored: EMPTY }], [moved]);
+    expect(plan.changes.map(({ value }) => value.seller.collected)).toEqual([0, 0]);
+    expect(plan.changes[0].value.partnerOwed).toBeNull();
+  });
+});
+
 describe('planDealMoney', () => {
   it('writes a deal once, then nothing on the next run', () => {
     const { first, second } = twoRuns(deal(), [pay('BUYER_COMMISSION', 5_000)]);

@@ -1,6 +1,6 @@
 import { commissionMoney, commissionTotals } from 'src/jobs/commission';
 import { type Amount, FOREIGN } from 'src/jobs/match';
-import { type PartnerTerms } from 'src/jobs/partner-terms';
+import { type PartnerHistory, type PartnerTerms } from 'src/jobs/partner-terms';
 
 // A Deal's money as pure functions. The deal-money job reads every live deal and live payment, calls
 // planDealMoney and writes only the deals whose stored values differ, so a second run writes nothing.
@@ -24,7 +24,7 @@ export const COLLECTIONS = [
 ] as const;
 export type Collection = (typeof COLLECTIONS)[number][0];
 
-export type PaymentRow = { dealId: string | null; purpose: Purpose | null; amount: Amount; paidAt: string };
+export type PaymentRow = { id?: string; dealId: string | null; purpose: Purpose | null; amount: Amount; paidAt: string };
 export type Terms = { percent: number; agreed: Amount };
 export type DealInput = {
   id: string;
@@ -32,7 +32,7 @@ export type DealInput = {
   dealType: DealType;
   soldPrice: Amount;
   terms: Record<Side, Terms>;
-  partner: Pick<PartnerTerms, 'percent' | 'fill'> | null;
+  partner: (Pick<PartnerTerms, 'percent' | 'fill'> & { history?: PartnerHistory | null }) | null;
   realtorSharePercent: number | null;
   realtorDefaultPercent: number | null;
   agreedAt: string;
@@ -101,8 +101,18 @@ export const partnerMoney = (
   return { partnerShare, partnerPaid, partnerOwed, realtorShare };
 };
 
+export const reconcilePartnerPayout = (confirmed: PartnerHistory['confirmation'], payments: readonly PaymentRow[]) => {
+  const recorded = confirmed && payments.find((payment) => payment.id === confirmed.id);
+  const disputedPayout = confirmed && (!recorded || recorded.purpose !== 'PARTNER_PAYOUT' ||
+    recorded.amount !== confirmed.amount || Date.parse(recorded.paidAt) !== Date.parse(confirmed.paidAt))
+    ? { amount: confirmed.amount, paidAt: confirmed.paidAt } : null;
+  const entries = disputedPayout ? payments.filter((p) => p.id !== confirmed?.id) : payments;
+  return { recorded, disputedPayout, entries };
+};
+
 export const dealMoney = (deal: DealInput, payments: readonly PaymentRow[]): DealMoney => {
-  const commission = commissionMoney(deal, payments);
+  const { disputedPayout, entries } = reconcilePartnerPayout(deal.partner?.history?.confirmation, payments);
+  const commission = commissionMoney(deal, entries);
   const fill: DealMoney['fill'] = { ...deal.partner?.fill };
   if (deal.realtorSharePercent === null && deal.realtorDefaultPercent !== null) fill.realtorSharePercent = deal.realtorDefaultPercent;
   const realtorPercent = deal.realtorSharePercent ?? deal.realtorDefaultPercent;
@@ -116,7 +126,8 @@ export const dealMoney = (deal: DealInput, payments: readonly PaymentRow[]): Dea
         ? pounds(deal.soldPrice / deal.sizeM2)
         : null,
     monthsToSell: months === null || months < 0 ? null : tenths(months),
-    ...partnerMoney(total, deal.partner !== null, deal.partner?.percent ?? null, realtorPercent, payments),
+    ...partnerMoney(total, deal.partner !== null, deal.partner?.percent ?? null, realtorPercent, entries),
+    ...(disputedPayout ? { partnerPaid: null, partnerOwed: null } : {}),
     fill,
   };
 };
@@ -149,9 +160,16 @@ export const planDealMoney = (
   payments: readonly PaymentRow[],
 ): { changes: { id: string; value: DealMoney }[]; skipped: Skipped } => {
   const byDeal = new Map<string, PaymentRow[]>(deals.map((d) => [d.id, []]));
+  const payoutDeals = new Map<string, string>();
+  for (const deal of deals) {
+    const confirmation = deal.partner?.history?.confirmation;
+    if (confirmation) payoutDeals.set(confirmation.id, deal.id);
+  }
   const skipped: Skipped = { noPurpose: 0, notPositive: 0, foreign: 0, noDeal: 0 };
 
   for (const p of payments) {
+    const confirmedDeal = p.id && payoutDeals.get(p.id);
+    if (confirmedDeal && confirmedDeal !== p.dealId) continue;
     const list = p.dealId === null ? undefined : byDeal.get(p.dealId);
     if (!list) skipped.noDeal++;
     else if (p.purpose === null) skipped.noPurpose++;

@@ -52,6 +52,20 @@ export const receiptChanges = (raw: string | null): ReceiptChange[] | null => {
   return history;
 };
 
+export const confirmedPayoutIds = (deals: readonly { partnerTermsHistory?: string | null }[]) => {
+  const ids = new Set<string>();
+  for (const { partnerTermsHistory } of deals) {
+    if (!partnerTermsHistory) continue;
+    try {
+      const id = JSON.parse(partnerTermsHistory)?.confirmation?.id;
+      if (typeof id === 'string' && id) ids.add(id);
+    } catch {
+      continue;
+    }
+  }
+  return ids;
+};
+
 export const grossReceipt = ({ dealId, purpose, amount }: Pick<PaymentRow, 'dealId' | 'purpose' | 'amount'>) =>
   dealId && (purpose === COMMISSION_OF.buyer || purpose === COMMISSION_OF.seller) && typeof amount === 'number' && amount > 0 ? amount : 0;
 

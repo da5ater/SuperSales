@@ -89,7 +89,7 @@ const handler = async () => {
   // Capture revisions first so old payments cannot be paired with a post-correction deal.
   const deals = await api.readAll<DealRecord>('deals', DEAL_FIELDS);
   const [payments, shareRecords] = await Promise.all([
-    api.readAll<{ dealId: string | null; purpose: Purpose | null; amount: Money; paidAt: string }>('dealPayments', `dealId purpose amount ${MONEY} paidAt`),
+    api.readAll<{ id: string; dealId: string | null; purpose: Purpose | null; amount: Money; paidAt: string }>('dealPayments', `id dealId purpose amount ${MONEY} paidAt`),
     api.readAll<ShareRecord>('listingShares', SHARE_FIELDS),
   ]);
   const shares = shareRecords.map((s) => ({
@@ -140,7 +140,7 @@ const handler = async () => {
         realtorShare: amount(d.realtorShareAmount),
       },
     })),
-    payments.map((p) => ({ dealId: p.dealId, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt })),
+    payments.map((p) => ({ id: p.id, dealId: p.dealId, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt })),
   );
 
   // Fill missing terms and write their balances in one mutation against the same revision.

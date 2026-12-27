@@ -5,7 +5,7 @@ import { CALL, DEAL, DEAL_PAYMENT, LOGIC_FUNCTION } from 'src/ids';
 import { amount, createApi, egpAmount, type Money } from 'src/jobs/api';
 import { canMeasureFunnel, readFunnel } from 'src/jobs/buyer-observations';
 import { collectionPeriods, type CollectionDeal } from 'src/jobs/collection-gap';
-import { COMMISSION_PURPOSES, datedReceipt } from 'src/jobs/commission';
+import { COMMISSION_PURPOSES, confirmedPayoutIds, datedReceipt } from 'src/jobs/commission';
 import { type Purpose } from 'src/jobs/deal-money';
 import { readInventoryGap } from 'src/jobs/inventory-gap-read';
 import { cairoDay, cairoMonth, historyStart, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
@@ -36,6 +36,7 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
     return event?.body?.change ? { saved: false } : { report: null, inventoryGap: null };
   }
   const showCollections = COLLECTION_FIELDS.every((field) => viewer.canReadField(DEAL.object, field));
+  const history = viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory) ? ' partnerTermsHistory' : '';
   const extra = showCollections ? ' name updatedAt collectionDueDate collectionFollowUpDate' : '';
   const now = new Date();
   const month = cairoMonth(now);
@@ -45,14 +46,15 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
   const inMonth = (field: string) => `and: [{ ${field}: { gte: "${month.start}" } }, { ${field}: { lt: "${month.end}" } }]`;
   const setting = monthlyTarget(process.env.MONTHLY_TARGET);
   const [deals, payments, funnel, monthCalls] = await Promise.all([
-    api.readAll<CollectionDeal>('deals', `id stage agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}${extra}`, '{ stage: { neq: FELL_THROUGH } }'),
+    api.readAll<CollectionDeal & { partnerTermsHistory?: string | null }>('deals', `id stage agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}${extra}${history}`, '{ stage: { neq: FELL_THROUGH } }'),
     api.readAll<{ id: string; deal: { id: string } | null; purpose: Purpose; paidAt: string; amount: Money }>('dealPayments', `id deal { id } purpose paidAt amount ${MONEY}`,
       `{ ${showCollections ? '' : `paidAt: { gte: "${historyStart(month)}" }, `}purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     canMeasureFunnel(viewer) ? readFunnel(api, viewer, now) : null,
     api.readAll<{ outcome: string | null; calledAt: string }>('calls', 'outcome calledAt', `{ ${inMonth('calledAt')} }`),
   ]);
   const throughToday = Date.parse(day.end);
-  const distinct = new Map(payments.map((payment) => [payment.id, payment]));
+  const payouts = confirmedPayoutIds(deals);
+  const distinct = new Map(payments.filter((p) => !payouts.has(p.id)).map((payment) => [payment.id, payment]));
   const receipts = [...distinct.values()].filter((p) => !p.paidAt || Date.parse(p.paidAt) < throughToday).map((p) => ({
     id: p.id,
     dealId: p.deal?.id,

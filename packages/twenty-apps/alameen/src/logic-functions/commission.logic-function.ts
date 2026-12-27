@@ -5,7 +5,7 @@ import { validate as isUuid } from 'uuid';
 import { DEAL, DEAL_PAYMENT, uid } from 'src/ids';
 import { amount, createApi, createOnce, egpAmount, egpMoney, FOREIGN, guardOn, type Money } from 'src/jobs/api';
 import {
-  commissionFields, commissionMoney, isFuturePayment, receiptChanges,
+  commissionFields, commissionMoney, confirmedPayoutIds, isFuturePayment, receiptChanges,
   type CommissionDeal, type CommissionPayment, type CommissionRequest, type CommissionResponse,
 } from 'src/jobs/commission';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
@@ -14,6 +14,7 @@ import { readViewerAccess, type ViewerAccess } from 'src/roles/viewer';
 type Api = ReturnType<typeof createApi>;
 type Change = Exclude<CommissionRequest, { action?: 'read' }>;
 type Deal = {
+  partnerTermsHistory?: string | null;
   id: string;
   name: string | null;
   stage: Stage;
@@ -108,14 +109,15 @@ const card = (deal: Deal, payments: Payment[]): CommissionDeal => {
   };
 };
 
-const board = async (api: Api): Promise<CommissionDeal[]> => {
+const board = async (api: Api, fields: string): Promise<CommissionDeal[]> => {
   const [deals, payments] = await Promise.all([
-    api.readAll<Deal>('deals', DEAL_FIELDS, '{ stage: { neq: FELL_THROUGH } }'),
+    api.readAll<Deal>('deals', fields, '{ stage: { neq: FELL_THROUGH } }'),
     api.readAll<Payment>('dealPayments', PAYMENT_FIELDS),
   ]);
+  const payouts = confirmedPayoutIds(deals);
   const byDeal = new Map<string, Payment[]>();
   for (const payment of payments) {
-    if (!payment.dealId) continue;
+    if (!payment.dealId || payouts.has(payment.id)) continue;
     const rows = byDeal.get(payment.dealId) ?? [];
     rows.push(payment);
     byDeal.set(payment.dealId, rows);
@@ -152,9 +154,11 @@ const record = async (api: Api, deal: Deal, change: Exclude<Change, { action: 't
   return await api.updateByValue('DealPayment', 'DealPayments', [{ id: row.id, value }], (patch) => patch, guardOn(row.updatedAt)) === 1;
 };
 
-const save = async (api: Api, change: Change) => {
-  const [deal] = await api.readWhereIn<Deal>('deals', DEAL_FIELDS, 'id', [change.dealId]);
+const save = async (api: Api, change: Change, fields: string) => {
+  const [deal] = await api.readWhereIn<Deal>('deals', fields, 'id', [change.dealId]);
   if (!deal || deal.stage === 'FELL_THROUGH') return false;
+  const payouts = confirmedPayoutIds([deal]);
+  if ('paymentId' in change && payouts.has(change.paymentId)) return false;
   const terms: Partial<Deal> = {};
   if (change.action === 'terms') {
     const { side, percent, agreed } = change;
@@ -165,7 +169,7 @@ const save = async (api: Api, change: Change) => {
     terms[`${side}AgreedAmount`] = egpMoney(agreed);
   } else if (!await record(api, deal, change)) return false;
 
-  const payments = await api.readWhereIn<Payment>('dealPayments', PAYMENT_FIELDS, 'dealId', [deal.id]);
+  const payments = (await api.readWhereIn<Payment>('dealPayments', PAYMENT_FIELDS, 'dealId', [deal.id])).filter((p) => !payouts.has(p.id));
   if (change.action === 'add') {
     const row = payments.find((p) => p.id === change.id);
     if (!row || row.purpose !== change.purpose || Date.parse(row.paidAt) !== Date.parse(change.paidAt)) return false;
@@ -184,14 +188,15 @@ const handler = async ({ body }: RoutePayload<CommissionRequest>): Promise<Commi
   const api = createApi();
   const viewer = await readViewerAccess(api);
   if (!maySee(viewer)) return { deals: null, error: 'forbidden' };
+  const fields = DEAL_FIELDS + (viewer.canReadField(DEAL.object, D.partnerTermsHistory) ? ' partnerTermsHistory' : '');
   if (body && body.action !== undefined && body.action !== 'read') {
     if (!('dealId' in body)) return { deals: null, error: 'invalid' };
     if (!valid(body)) return { deals: null, error: 'invalid' };
     if (!mayChange(viewer, body)) return { deals: null, error: 'forbidden' };
-    const saved = await save(api, body);
+    const saved = await save(api, body, fields);
     if (saved !== true) return { deals: null, error: saved === 'retry' ? 'retry' : 'conflict' };
   }
-  return { deals: await board(api) };
+  return { deals: await board(api, fields) };
 };
 
 export default defineLogicFunction({

@@ -63,6 +63,10 @@ describe('monthly target inventory visibility', () => {
       Object.assign(sale, data(changes[0].value));
       return [sale.id];
     });
+    Object.assign(sale, { partnerTermsHistory: JSON.stringify({ confirmation: { id: 'outgoing' } }) });
+    rows.dealPayments.push({
+      id: 'outgoing', deal: { id: sale.id }, paidAt: updatedAt, amount: egpMoney(10_000), purpose: 'BUYER_COMMISSION',
+    });
     const recommendation = { buyerIds: ['one', 'two'] };
     expect(await post()).toMatchObject({
       report: { worksheet: { actual: 40_000, gap: 20_000 }, collections: expect.arrayContaining([expect.objectContaining({ unknown: 20_000 })]) },
