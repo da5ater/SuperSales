@@ -13,8 +13,14 @@ export type CommissionPayment = {
   history: ReceiptChange[] | null;
   conflictingHistory?: ReceiptChange[];
 };
-export type CommissionSide = SideMoney & { percent: number; agreed: number | null };
+export type CommissionSide = SideMoney & {
+  percent: number;
+  agreed: number | null;
+  personName?: string;
+  source?: 'agreed' | 'percent' | 'unknown';
+};
 export type CommissionDeal = {
+  uncertain?: boolean;
   id: string;
   name: string;
   updatedAt: string;
@@ -30,7 +36,13 @@ export type CommissionRequest =
   | { action: 'add'; dealId: string; id: string; purpose: CommissionPayment['purpose']; amount: number; paidAt: string }
   | { action: 'correct' | 'reverse'; dealId: string; id: string; paymentId: string; updatedAt: string; amount: number };
 
-export const receiptChanges = (raw: string | null): ReceiptChange[] | null => {
+const validMoney = (value: unknown): value is number => {
+  if (typeof value !== 'number') return false;
+  const micros = Math.round(value * 1_000_000);
+  return Number.isSafeInteger(micros) && micros / 1_000_000 === value;
+};
+
+export const receiptChanges = (raw: string | null, through = Date.now()): ReceiptChange[] | null => {
   if (!raw) return [];
   let entries: unknown;
   try {
@@ -41,15 +53,28 @@ export const receiptChanges = (raw: string | null): ReceiptChange[] | null => {
   if (!Array.isArray(entries)) return null;
   const ids = new Set<string>();
   const history: ReceiptChange[] = [];
+  let previous = -Infinity;
   for (const entry of entries) {
-    if (!entry || typeof entry.id !== 'string' || !entry.id || ids.has(entry.id) ||
-      typeof entry.at !== 'string' || !Number.isFinite(Date.parse(entry.at)) ||
-      !Number.isFinite(entry.before) || entry.before <= 0 || !Number.isFinite(entry.after) || entry.after < 0 ||
-      (history.length && history[history.length - 1].after !== entry.before)) return null;
+    if (!entry || typeof entry.id !== 'string' || !entry.id.trim() || ids.has(entry.id) ||
+      typeof entry.at !== 'string' || !validMoney(entry.before) || entry.before <= 0 ||
+      !validMoney(entry.after) || entry.after < 0 || (history.length && history[history.length - 1].after !== entry.before)) return null;
+    const time = Date.parse(entry.at);
+    if (!Number.isFinite(time) || time < previous || time > through) return null;
+    previous = time;
     ids.add(entry.id);
     history.push({ id: entry.id, at: entry.at, before: entry.before, after: entry.after });
   }
   return history;
+};
+
+type ReceiptEvidence = { history: ReceiptChange[] } | { history: null; conflictingHistory?: ReceiptChange[] };
+
+export const receiptEvidence = (value: Amount, raw?: string | null, through = Date.now()): ReceiptEvidence => {
+  const history = receiptChanges(raw ?? null, through);
+  if (!history) return { history: null };
+  if (history.length && history[history.length - 1].after !== value) return { history: null, conflictingHistory: history };
+  if (typeof value === 'number' && (!validMoney(value) || value < 0)) return { history: null };
+  return { history };
 };
 
 export const confirmedPayoutIds = (deals: readonly { id: string; partnerTermsHistory?: string | null }[]) => {
@@ -66,16 +91,27 @@ export const confirmedPayoutIds = (deals: readonly { id: string; partnerTermsHis
   return ids;
 };
 
-export const grossReceipt = ({ dealId, purpose, amount }: Pick<PaymentRow, 'dealId' | 'purpose' | 'amount'>) =>
-  dealId && (purpose === COMMISSION_OF.buyer || purpose === COMMISSION_OF.seller) && typeof amount === 'number' && amount > 0 ? amount : 0;
+export const datedReceipt = ({ dealId, purpose, amount, paidAt, receiptHistory }: PaymentRow) => {
+  if (!dealId || (purpose !== COMMISSION_OF.buyer && purpose !== COMMISSION_OF.seller)) {
+    return { paidAt, amount: 0 };
+  }
+  if (receiptEvidence(amount, receiptHistory).history === null) return { paidAt, amount: 0, uncertain: true };
+  return { paidAt, amount: typeof amount === 'number' ? amount : 0 };
+};
 
-export const datedReceipt = (payment: PaymentRow) => ({ paidAt: payment.paidAt, amount: grossReceipt(payment) });
+export const grossReceipt = (payment: PaymentRow) => datedReceipt(payment).amount;
 
-export const commissionTotals = ({ buyer, seller }: Pick<DealMoney, 'buyer' | 'seller'>) => ({
-  expected: buyer.expected === null || seller.expected === null ? null : buyer.expected + seller.expected,
-  collected: buyer.collected + seller.collected,
-  outstanding: buyer.uncollected === null && seller.uncollected === null ? null : (buyer.uncollected ?? 0) + (seller.uncollected ?? 0),
-});
+export const commissionTotals = ({ buyer, seller }: Pick<DealMoney, 'buyer' | 'seller'>) => {
+  const uncertain = buyer.uncertain || seller.uncertain;
+  const known = (buyer.uncollected ?? 0) + (seller.uncollected ?? 0);
+  const incomplete = buyer.uncollected === null || seller.uncollected === null;
+  return {
+    expected: buyer.expected === null || seller.expected === null ? null : buyer.expected + seller.expected,
+    collected: buyer.collected + seller.collected,
+    outstanding: incomplete && !known ? null : known,
+    ...(uncertain && { uncertain: true }),
+  };
+};
 
 const pounds = (value: number) => Math.round(value);
 
@@ -91,7 +127,9 @@ export const isFuturePayment = (paidAt: string) => {
 const sideMoney = (deal: CommissionInput, side: Side, payments: readonly PaymentRow[]): SideMoney => {
   const { percent, agreed } = deal.terms[side];
   const counted = payments.filter((p) => p.purpose === COMMISSION_OF[side]);
-  const collected = pounds(counted.reduce((sum, p) => sum + grossReceipt(p), 0));
+  const receipts = counted.map(datedReceipt);
+  const uncertain = receipts.some((receipt) => receipt.uncertain);
+  const collected = pounds(receipts.reduce((sum, receipt) => sum + receipt.amount, 0));
   const { soldPrice } = deal;
   const due: Amount =
     deal.stage === 'FELL_THROUGH' ? 0
@@ -101,11 +139,11 @@ const sideMoney = (deal: CommissionInput, side: Side, payments: readonly Payment
     : soldPrice;
   const foreign = due === FOREIGN || counted.some((p) => p.amount === FOREIGN);
   const expected = !foreign && typeof due === 'number' ? pounds(due) : null;
-  const uncollected = expected === null ? null : Math.max(expected - collected, 0);
+  const uncollected = uncertain || expected === null ? null : Math.max(expected - collected, 0);
 
   const status: Collection = foreign
     ? 'OTHER_CURRENCY'
-    : expected === null
+    : uncertain || expected === null
       ? 'UNPRICED'
       : collected > expected
         ? 'OVERPAID'
@@ -116,7 +154,7 @@ const sideMoney = (deal: CommissionInput, side: Side, payments: readonly Payment
             : collected < expected
               ? 'PARTIAL'
               : 'PAID';
-  return { expected, collected, uncollected, status };
+  return { expected, collected, uncollected, status, ...(uncertain && { uncertain: true }) };
 };
 
 const WORST_FIRST: readonly Collection[] = ['OTHER_CURRENCY', 'OVERPAID', 'UNPRICED', 'UNPAID', 'PARTIAL', 'PAID', 'NOT_DUE'];
@@ -132,7 +170,8 @@ export const commissionMoney = (deal: CommissionInput, payments: readonly Paymen
   const seller = sideMoney(deal, 'seller', received);
 
   const deposits = received.filter(
-    (p): p is PaymentRow & { amount: number } => p.purpose === 'DEPOSIT' && typeof p.amount === 'number' && p.amount > 0,
+    (p): p is PaymentRow & { amount: number } => p.purpose === 'DEPOSIT' && typeof p.amount === 'number' && p.amount > 0 &&
+      receiptEvidence(p.amount, p.receiptHistory).history?.length === 0,
   );
   const depositDates = deposits.map((p) => Date.parse(p.paidAt)).filter(Number.isFinite);
   const depositAt = depositDates.length ? new Date(Math.min(...depositDates)).toISOString() : null;

@@ -78,14 +78,15 @@ export type TargetInput = Partial<PlanSettings> & {
   month: Month;
   history?: BuyerHistory | null;
   deals: readonly { id?: string; stage?: string; agreedAt: string | null; expected: number }[];
-  payments: readonly { id?: string; dealId?: string; paidAt: string | null; amount: number }[];
+  payments: readonly { id?: string; dealId?: string; paidAt: string | null; amount: number; uncertain?: boolean }[];
   monthOutcomes: Record<string, number>;
   todayOutcomes: Record<string, number>;
 };
 
 // One month of شهر بشهر: the commission the deals agreed that month will bring, and the commission that came in
 // that month. They are different deals: commission arrives weeks after the deal it is on.
-export type MonthRow = { month: string; deals: number; expected: number; collected: number };
+type Gross = { collected: number; uncertain?: boolean; disputedReceiptIds?: string[] };
+export type MonthRow = Gross & { month: string; deals: number; expected: number };
 export const HISTORY_MONTHS = 12;
 
 export const historyStart = (month: Month) => {
@@ -93,7 +94,7 @@ export const historyStart = (month: Month) => {
   return new Date(cairoMonthStart(oldest.year, oldest.month)).toISOString();
 };
 
-export type MonthlyTarget = {
+export type MonthlyTarget = Gross & {
   month: string;
   day: number;
   days: number;
@@ -101,7 +102,6 @@ export type MonthlyTarget = {
   targetInvalid: boolean;
   // where collected should be by today if the month went evenly; null without a target
   pace: number | null;
-  collected: number;
   // the commission the deals agreed this month will bring; it arrives later than the deal, so it is shown apart
   agreedExpected: number;
   deals: number;
@@ -124,7 +124,7 @@ export type DailyQuota = {
 
 export const monthByMonth = (month: Month, input: Pick<TargetInput, 'deals' | 'payments'>): MonthRow[] => {
   const keys = monthsBack(month, HISTORY_MONTHS).map(keyOf);
-  const rows = new Map(keys.map((key) => [key, { month: key, deals: 0, expected: 0, collected: 0 }]));
+  const rows = new Map<string, MonthRow>(keys.map((key) => [key, { month: key, deals: 0, expected: 0, collected: 0 }]));
   for (const deal of input.deals) {
     const row = rows.get(cairoMonthKey(deal.agreedAt) ?? '');
     if (row) {
@@ -134,13 +134,17 @@ export const monthByMonth = (month: Month, input: Pick<TargetInput, 'deals' | 'p
   }
   for (const payment of input.payments) {
     const row = rows.get(cairoMonthKey(payment.paidAt) ?? '');
-    if (row) row.collected += payment.amount;
+    if (!row) continue;
+    if (payment.uncertain) {
+      row.uncertain = true;
+      if (payment.id) (row.disputedReceiptIds ??= []).push(payment.id);
+    } else row.collected += payment.amount;
   }
   // Months before the office had anything are empty rows, not history: drop them, but always keep this month.
   const all = keys.map((key) => rows.get(key)!);
   let keep = 1;
   all.forEach((row, index) => {
-    if (row.deals > 0 || row.collected > 0) keep = index + 1;
+    if (row.deals > 0 || row.collected > 0 || row.uncertain) keep = index + 1;
   });
   return all.slice(0, keep);
 };
@@ -151,11 +155,10 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
   const months = monthByMonth(month, input);
   const thisMonth = months[0];
   const todayClose = closeRate(input.todayOutcomes);
-  const collected = thisMonth.collected;
   const pace = target === null ? null : (target * month.day) / month.days;
   const daysLeft = Math.max(1, month.days - month.day + 1);
   const [year, number] = month.key.split('-').map(Number);
-  const worksheet = monthlyWorksheet(input, collected, daysLeft, cairoMidnight(year, number, month.day));
+  const worksheet = monthlyWorksheet(input, thisMonth, daysLeft, cairoMidnight(year, number, month.day));
   return {
     month: month.key,
     day: month.day,
@@ -163,7 +166,8 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
     target,
     targetInvalid: input.targetInvalid,
     pace,
-    collected,
+    collected: thisMonth.collected,
+    ...(thisMonth.uncertain && { uncertain: true, disputedReceiptIds: thisMonth.disputedReceiptIds }),
     agreedExpected: thisMonth.expected,
     deals: thisMonth.deals,
     booked: monthClose.won,
@@ -173,7 +177,7 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
     quota: {
       daysLeft,
       gap: worksheet.gap,
-      behind: pace === null ? null : pace - worksheet.actual,
+      behind: pace === null || worksheet.gap === null ? null : pace - worksheet.actual,
       booked: { done: todayClose.won },
       decided: { done: todayClose.decided },
     },

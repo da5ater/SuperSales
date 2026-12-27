@@ -155,6 +155,22 @@ describe('commission board and linked deal', () => {
     expect(await post({ ...terms, updatedAt: String(state.deal.updatedAt) })).toMatchObject({ error: 'conflict' });
   });
 
+  it('identifies the party and the agreed amount even when it is explicitly zero', async () => {
+    state.deal.buyer = { name: { firstName: 'Sample', lastName: 'Buyer' } };
+    state.deal.sellerAgreedAmount = egpMoney(0);
+    expect(await post({})).toMatchObject({ deals: [{
+      buyer: { source: 'percent', personName: 'Sample Buyer' }, seller: { source: 'agreed', expected: 0 },
+    }] });
+  });
+
+  it('blocks a missing confirmed payout id from being reused for incoming money', async () => {
+    state.deal.partnerTermsHistory = JSON.stringify({ confirmation: { id: buyer.id } });
+    expect(await post(buyer)).toMatchObject({ error: 'conflict' });
+    expect(state.payments).toHaveLength(0);
+    state.hidden = DEAL.field.partnerTermsHistory;
+    expect(await post(buyer)).toEqual({ deals: null, error: 'forbidden' });
+  });
+
   it('denies hidden fields before reading, and locked projections before accepting money', async () => {
     state.hidden = DEAL_PAYMENT.field.receiptHistory;
     expect(await post({})).toEqual({ deals: null, error: 'forbidden' });
@@ -165,11 +181,11 @@ describe('commission board and linked deal', () => {
     expect(state.payments).toHaveLength(0);
   });
 
-  it('shows a counted receipt with damaged history but refuses to overwrite it', async () => {
+  it('keeps damaged evidence visible without counting or overwriting it', async () => {
     await post(buyer);
     state.payments[0].receiptHistory = 'broken';
     expect(await post({})).toMatchObject({ deals: [{
-      buyer: { collected: 10_000 }, payments: [{ id: buyer.id, amount: 10_000, history: null }],
+      buyer: { collected: 0, uncertain: true, uncollected: null }, payments: [{ id: buyer.id, amount: 10_000, history: null }],
     }] });
     expect(await post(correct)).toMatchObject({ error: 'conflict' });
   });
@@ -181,6 +197,9 @@ describe('commission board and linked deal', () => {
     expect(await post({})).toMatchObject({ deals: [{ payments: [{
       history: null, conflictingHistory: [{ id: correct.id, before: 10_000, after: 12_000 }],
     }] }] });
+    const edited = await post({ ...terms, updatedAt: String(state.deal.updatedAt) });
+    expect(edited.deals).toMatchObject([{ uncertain: true, buyer: { expected: 60_000, collected: 0, uncollected: null } }]);
+    expect(state.deal).toMatchObject({ buyerCollected: egpMoney(0), commissionUncollected: egpMoney(30_000) });
     expect(await post(buyer)).toMatchObject({ error: 'conflict' });
     expect(await post(correct)).toMatchObject({ error: 'conflict' });
     expect(state.payments).toHaveLength(1);

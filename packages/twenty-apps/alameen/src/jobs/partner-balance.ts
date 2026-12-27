@@ -17,6 +17,7 @@ export type PartnerRow = {
   percent: number | null;
   expected: number | null;
   received: number;
+  uncertain?: boolean;
   share: number | null;
   paid: number | null;
   owed: number | null;

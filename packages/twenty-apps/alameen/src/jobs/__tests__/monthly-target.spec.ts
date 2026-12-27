@@ -75,6 +75,16 @@ describe('monthlyTargetReport', () => {
     expect(monthlyTargetReport(input)).toMatchObject({ month: '2026-12', deals: 2, agreedExpected: 50_000 });
   });
 
+  it('limits uncertainty to the original receipt month and keeps deal goals independent', () => {
+    const disputed = { id: 'edit', amount: 0, uncertain: true, paidAt: '2026-11-30T21:59:59Z' };
+    const payments = [disputed, { amount: 400, paidAt: month.start }];
+    const report = monthlyTargetReport({ ...input, deals: [], payments });
+    expect(report.months).toMatchObject([{ collected: 400 }, { collected: 0, uncertain: true, disputedReceiptIds: ['edit'] }]);
+    expect(report.worksheet.gap).toBe(309_600);
+    const deals = monthlyTargetReport({ ...input, target: 3, mode: 'deals', payments: [{ ...disputed, paidAt: month.start }] });
+    expect(deals).toMatchObject({ uncertain: true, worksheet: { gap: 3, actual: 0 } });
+  });
+
   it('sets this month against the pace a target of this size needs by today', () => {
     expect(monthlyTargetReport(input)).toMatchObject({ day: 16, days: 31, target: 310_000, pace: 160_000, collected: 75_000, booked: 2, decided: 5 });
   });

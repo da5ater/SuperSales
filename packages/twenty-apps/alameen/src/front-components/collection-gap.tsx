@@ -90,11 +90,14 @@ export const CollectionGap = ({ periods, refresh }: Refresh & { periods: Collect
         ))}
       </div>
       <div>{t('بنقارن صفقات كل شهر حسب تاريخ الاتفاق بتوقيت القاهرة، بكل تحصيلاتها لحد دلوقتي.', 'Compare deals by agreement month in Cairo, including all their receipts to date.')}</div>
+      {period.uncertain && <strong role="alert">
+        {t('الأرقام المؤكدة بس. راجع الاتفاقات والدفعات قبل المتابعة.', 'Confirmed amounts only. Check terms and receipts before following up.')}
+      </strong>}
       <div>{t('العمولة المتفق عليها', 'Agreed commission')} <bdi>{money(period.expected)}</bdi> · {t('إجمالي التحصيل قبل المصاريف', 'Gross receipts before outflows')} <bdi>{money(period.collected)}</bdi></div>
       <div>{t('بنحسب الباقي لكل طرف لوحده. التحصيل المتأخر جزء من المقبوض. التواريخ لوحدها متثبتش سبب التأخير.', 'Each side owes its own balance. Late receipts count as cash. Dates alone cannot prove why a payment was late.')}</div>
       <div style={line}>
         <button type="button" style={button} data-testid="collection-all" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
-          {t('كل الصفقات', 'All deals')} ({period.rows.length}) · {t('الباقي', 'Outstanding')} <bdi>{money(period.outstanding)}</bdi>
+          {t('كل الصفقات', 'All deals')} ({period.rows.length}) · {t('الباقي', 'Outstanding')} <bdi>{period.uncertain ? t('غير مؤكد', 'Unconfirmed') : money(period.outstanding)}</bdi>
         </button>
         {(['unknown', 'upcoming', 'dueToday', 'overdue', 'paidLate'] as const).map((key) => (
           <button type="button" key={key} style={button} data-testid={'collection-' + key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
@@ -109,8 +112,16 @@ export const CollectionGap = ({ periods, refresh }: Refresh & { periods: Collect
             <a href={'/object/deal/' + row.id} target="_blank" rel="noopener noreferrer"><bdi>{row.name || row.id}</bdi> ↗</a>
             {t('تاريخ الاتفاق', 'Agreed')} <bdi>{stamp(row.agreedAt)}</bdi>
           </div>
-          <div>{t('المتفق عليه', 'Expected')} <bdi>{money(row.expected)}</bdi> · {t('المقبوض', 'Received')} <bdi>{money(row.collected)}</bdi> · <strong>{labels[row.status]} <bdi>{money(row.outstanding)}</bdi></strong></div>
-          {!row.receipts.length && <div>{t('مفيش دفعات عمولة مسجلة', 'No recorded commission receipts')}</div>}
+          <div>{t('المتفق عليه', 'Expected')} <bdi>{row.uncertain && !row.expected ? t('غير مؤكد', 'Unconfirmed') : money(row.expected)}</bdi> · {t('المقبوض', 'Received')} <bdi>{row.disputedReceiptIds?.length && !row.collected ? t('غير مؤكد', 'Unconfirmed') : money(row.collected)}</bdi> · <strong>{row.uncertain && t('الباقي غير مؤكد', 'Balance unconfirmed')}
+            {(!row.uncertain || row.outstanding > 0) && <> {labels[row.status]} <bdi>{money(row.outstanding)}</bdi></>}</strong></div>
+          {row.disputedReceiptIds?.map((id, index) => (
+            <div key={id} style={line}>
+              <a href={'/object/dealPayment/' + id} target="_blank" rel="noopener noreferrer">
+                {t('راجع الدفعة المستبعدة', 'Review excluded receipt')} {index + 1} ↗
+              </a>
+            </div>
+          ))}
+          {!row.uncertain && !row.receipts.length && <div>{t('مفيش دفعات عمولة مسجلة', 'No recorded commission receipts')}</div>}
           {row.receipts.map((receipt) => (
             <div key={receipt.id} style={line}>
               <a href={'/object/dealPayment/' + receipt.id} target="_blank" rel="noopener noreferrer">

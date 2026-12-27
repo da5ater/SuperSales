@@ -51,6 +51,7 @@ export const BuyerTimeline = ({ buyers }: { buyers: BuyerHistory['buyers'] }) =>
     recorded: t('مسجّل', 'Recorded'), derived: t('مستنتج', 'Derived'), unknown: t('غير معروف', 'Unknown'),
   };
   const statuses: Record<string, string> = {
+    DISPUTED: t('المبلغ محتاج مراجعة ومش داخل في التحصيل', 'Amount needs review and is excluded from collections'),
     COLLECTION_DUE: t('تحصيل العمولة', 'Commission collection'),
     ASSIGNED: t('نسخة معتمدة', 'Approved version'), PHONE: t('مكالمة', 'Phone'),
     SIMULATED_WHATSAPP: t('محاكاة واتساب', 'Simulated WhatsApp'),

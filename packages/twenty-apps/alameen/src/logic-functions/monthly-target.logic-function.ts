@@ -15,6 +15,7 @@ import { mayRead, readViewerAccess } from 'src/roles/viewer';
 const OBJECTS = [DEAL.object, DEAL_PAYMENT.object, CALL.object];
 const FIELDS = [
   { object: DEAL.object, field: DEAL.field.stage },
+  { object: DEAL.object, field: DEAL.field.partnerTermsHistory },
   { object: DEAL.object, field: DEAL.field.agreedAt },
   { object: DEAL.object, field: DEAL.field.buyerExpected },
   { object: DEAL.object, field: DEAL.field.sellerExpected },
@@ -22,6 +23,7 @@ const FIELDS = [
   { object: DEAL_PAYMENT.object, field: DEAL_PAYMENT.field.purpose },
   { object: DEAL_PAYMENT.object, field: DEAL_PAYMENT.field.amount },
   { object: DEAL_PAYMENT.object, field: DEAL_PAYMENT.field.paidAt },
+  { object: DEAL_PAYMENT.object, field: DEAL_PAYMENT.field.receiptHistory },
   { object: CALL.object, field: CALL.field.outcome },
   { object: CALL.object, field: CALL.field.calledAt },
 ];
@@ -36,7 +38,6 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
     return event?.body?.change ? { saved: false } : { report: null, inventoryGap: null };
   }
   const showCollections = COLLECTION_FIELDS.every((field) => viewer.canReadField(DEAL.object, field));
-  const history = viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory) ? ' partnerTermsHistory' : '';
   const extra = showCollections ? ' name updatedAt collectionDueDate collectionFollowUpDate' : '';
   const now = new Date();
   const month = cairoMonth(now);
@@ -46,8 +47,9 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
   const inMonth = (field: string) => `and: [{ ${field}: { gte: "${month.start}" } }, { ${field}: { lt: "${month.end}" } }]`;
   const setting = monthlyTarget(process.env.MONTHLY_TARGET);
   const [records, payments, funnel, monthCalls] = await Promise.all([
-    api.readAll<CollectionDeal & { partnerTermsHistory?: string | null }>('deals', `id stage agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}${extra}${history}`),
-    api.readAll<{ id: string; deal: { id: string } | null; purpose: Purpose; paidAt: string; amount: Money }>('dealPayments', `id deal { id } purpose paidAt amount ${MONEY}`,
+    api.readAll<CollectionDeal & { partnerTermsHistory: string | null }>('deals', `id stage agreedAt partnerTermsHistory buyerExpected ${MONEY} sellerExpected ${MONEY}${extra}`),
+    api.readAll<{ id: string; deal: { id: string } | null; purpose: Purpose; paidAt: string; amount: Money; receiptHistory: string | null }>(
+      'dealPayments', `id deal { id } purpose paidAt receiptHistory amount ${MONEY}`,
       `{ ${showCollections ? '' : `paidAt: { gte: "${historyStart(month)}" }, `}purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     canMeasureFunnel(viewer) ? readFunnel(api, viewer, now) : null,
     api.readAll<{ outcome: string | null; calledAt: string }>('calls', 'outcome calledAt', `{ ${inMonth('calledAt')} }`),
@@ -60,7 +62,7 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
     id: p.id,
     dealId: p.deal?.id,
     purpose: p.purpose,
-    ...datedReceipt({ dealId: p.deal?.id ?? null, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt }),
+    ...datedReceipt({ ...p, dealId: p.deal?.id ?? null, amount: amount(p.amount) }),
   }));
   const collections = showCollections ? collectionPeriods(month, deals, receipts, {
     canEditDue: viewer.canUpdateField(DEAL.object, DEAL.field.collectionDueDate),
