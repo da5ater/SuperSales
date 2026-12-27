@@ -68,7 +68,7 @@ const AgreementEditor = ({ deal, locked, result, send, cancel }: {
   const changeAmount = (event: unknown) => setAmount(asciiDigits(readSerializedValue(event) ?? ''));
 
   return (
-    <div style={{ ...stack, border, borderRadius: 6, padding: 12, flexBasis: '100%' }} data-testid="referral-editor">
+    <div className="restore-disclosure-focus" style={{ ...stack, border, borderRadius: 6, padding: 12, flexBasis: '100%' }} data-testid="referral-editor">
       <div style={{ ...row, alignItems: 'end' }}>
         <label style={{ ...stack, flex: '1 1 180px' }}>
           {t('دوّر على مستلم المكافأة', 'Find the reward recipient')}
@@ -180,18 +180,18 @@ const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle, compac
               {t('سجّل دفع تجريبي', 'Record simulated payment')}
             </button>
           )}
-        </div>
-      )}
-      {edit && settlementOpen && (
-        <div style={{ ...stack, border, borderRadius: 6, padding: 12 }}>
-          <span>{t('اتأكد من المبلغ والمستلم قبل تسجيل الدفع التجريبي.', 'Check the amount and recipient before recording the simulated payment.')}</span>
-          <div style={row}>
-            <button type="button" style={primary} disabled={locked} data-testid="referral-confirm-settlement"
-              onClick={() => void send({ action: 'settle', dealId: deal.id, version: deal.version })}>
-              {t('أكّد الدفع التجريبي', 'Confirm simulated payment')}
-            </button>
-            <button type="button" style={button} disabled={locked} onClick={() => toggle(edit)}>{t('إلغاء', 'Cancel')}</button>
-          </div>
+          {edit && settlementOpen && (
+            <div className="restore-disclosure-focus" style={{ ...stack, border, borderRadius: 6, padding: 12, flexBasis: '100%' }}>
+              <span>{t('اتأكد من المبلغ والمستلم قبل تسجيل الدفع التجريبي.', 'Check the amount and recipient before recording the simulated payment.')}</span>
+              <div style={row}>
+                <button type="button" style={primary} disabled={locked} data-testid="referral-confirm-settlement"
+                  onClick={() => void send({ action: 'settle', dealId: deal.id, version: deal.version })}>
+                  {t('أكّد الدفع التجريبي', 'Confirm simulated payment')}
+                </button>
+                <button type="button" style={button} disabled={locked} onClick={() => toggle(edit)}>{t('إلغاء', 'Cancel')}</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </li>

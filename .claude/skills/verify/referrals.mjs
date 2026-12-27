@@ -154,6 +154,40 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(FRONT);
         await page.getByText('Money', { exact: true }).first().click();
         await row('unapproved').getByText(probe.land, { exact: true }).waitFor();
+        const money = (key) => page.getByTestId('commission-' + key);
+        const checkDismissal = async (view, action, inside) => {
+          const button = control(action + '-' + id);
+          const opener = await button.elementHandle();
+          const field = control(inside);
+          const cancel = control('deal-' + id).getByRole('button', { name: 'Cancel', exact: true });
+          const expectReturn = async (dismissal) => {
+            await field.waitFor({ state: 'hidden' });
+            assert.ok(await opener.evaluate((node) => node === document.activeElement),
+              `${view} ${action} should return focus to its opener after ${dismissal}`);
+            assert.equal(await button.getAttribute('aria-expanded'), 'false');
+          };
+          await button.press('Enter');
+          await field.waitFor();
+          await page.keyboard.press('Tab');
+          assert.ok(await field.evaluate((node) => node === document.activeElement));
+          if (action !== 'settle') {
+            await control('amount').fill('0');
+            await control('editor').getByText('Enter a positive amount in whole EGP.').waitFor();
+            assert.ok(await control('save').isDisabled());
+          }
+          await page.keyboard.press('Escape');
+          await expectReturn('Escape');
+          await page.keyboard.press('Enter');
+          await cancel.click();
+          await expectReturn('Cancel');
+          await opener.dispose();
+        };
+        for (const view of ['list', 'board']) {
+          await money('view-' + view).press('Enter');
+          await control(view).getByTestId('referral-deal-' + id).waitFor();
+          await checkDismissal(view, 'approve', 'person-search');
+        }
+        assert.equal((await board()).subtotal, before.subtotal);
         await control('approve-' + id).press('Enter');
         await control('person-search').fill(probe.recipient);
         await control('search').click();
@@ -185,13 +219,15 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const request = { action: 'settle', dealId: id, version: deal.version };
         assert.equal((await route('/referral', request, 'agent')).error, 'forbidden');
         await shot(page, 'referrals-agreed');
-        const money = (key) => page.getByTestId('commission-' + key);
         await money('filter-query').fill(probe.land);
         await money('filter-kind').selectOption('referral');
         await money('filter-status').selectOption('owed');
         for (const view of ['list', 'board']) {
           await money('view-' + view).press('Enter');
           await control(view).getByTestId('referral-deal-' + id).waitFor();
+          await checkDismissal(view, 'correct', 'person-search');
+          await checkDismissal(view, 'settle', 'confirm-settlement');
+          assert.equal((await board()).subtotal, agreed.subtotal);
           await control('subtotal').filter({ hasText: /^5,000 EGP$/ }).waitFor();
           assert.equal(await money('filter-query').inputValue(), probe.land);
           assert.equal(await money('filter-kind').inputValue(), 'referral');
