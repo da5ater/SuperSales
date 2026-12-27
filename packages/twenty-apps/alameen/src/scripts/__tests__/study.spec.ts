@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
-import { uid } from 'src/ids';
+import { DEAL, DEAL_PAYMENT, uid } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { NO_ACCESS } from 'src/roles/viewer';
 import { manageScripts, revise } from 'src/scripts/approved';
@@ -79,6 +79,17 @@ describe('simulated viewing comparison', () => {
       .toMatchObject({ fees: 1000, commission: 3200 });
     adjusted.deals = [{ ...deal, agreedAt: '2026-05-06T15:00:00Z' }];
     expect(compare({ ...draft, study: studyRows }, approval, adjusted, now).totals.paid.commission).toBe(3200);
+    const correction = { id: 'edit', at: payment.paidAt, before: 800, after: 600 };
+    const disputed = { ...payment, id: randomUUID(), receiptHistory: JSON.stringify([correction]) };
+    const evidence = { ...sources, payments: [payment, disputed] };
+    expect(compare({ ...draft, study: studyRows }, approval, evidence, now)).toMatchObject({
+      gaps: { mismatched: 1 }, totals: { paid: { commission: 3200 } },
+    });
+    disputed.receiptHistory = JSON.stringify([{ ...correction, after: 0 }]);
+    disputed.amount = { currencyCode: 'EGP', amountMicros: '0' };
+    expect(compare({ ...draft, study: studyRows }, approval, evidence, now)).toMatchObject({
+      gaps: { mismatched: 0 }, totals: { paid: { commission: 3200 } },
+    });
     sources.payments.push(payment);
     expect(run().totals.paid.commission).toBe(0);
     sources.links = [];
@@ -161,6 +172,9 @@ describe('simulated viewing comparison', () => {
     const api = { readAll, readWhereIn: async () => [], updateByValueIds } as unknown as ReturnType<typeof createApi>;
     const request = { action: 'study', key, versionId, revision: draft.revision } as const;
     expect(await study(api, NO_ACCESS, request)).toEqual({ ok: false });
+    for (const field of [DEAL_PAYMENT.field.receiptHistory, DEAL.field.partnerTermsHistory]) {
+      expect(await study(api, { ...viewer, canReadField: (_, id) => id !== field }, request)).toEqual({ ok: false });
+    }
     expect(readAll).not.toHaveBeenCalled();
     expect(await study(api, viewer, { ...request, enrollment: row })).toMatchObject({ ok: true, study: { records: [row] } });
     expect(await study(api, viewer, { ...request, enrollment: row })).toEqual({ ok: false });

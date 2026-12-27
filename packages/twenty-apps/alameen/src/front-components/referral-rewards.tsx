@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { callRoute } from 'src/front-components/app-route';
+import { collectionLayout, matches, type CollectionView } from 'src/front-components/commission-view';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { asciiDigits } from 'src/jobs/phone';
@@ -116,31 +117,36 @@ const AgreementEditor = ({ deal, locked, result, send, cancel }: {
   );
 };
 
-const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle }: {
-  deal: ReferralDeal; edit?: Edit; disabled: boolean; locked: boolean;
+const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle, compact }: {
+  deal: ReferralDeal; compact: boolean; edit?: Edit; disabled: boolean; locked: boolean;
   result?: SearchResult; send: Send; toggle: (edit: Edit) => void;
 }) => {
   const { t, money, date } = useRewardLabels();
   const agreementOpen = edit?.action === 'approve';
   const settlementOpen = edit?.action === 'settle';
   return (
-    <li style={{ ...stack, border, borderRadius: 6, padding: 12 }} data-testid={`referral-deal-${deal.id}`}>
+    <li style={{ ...(compact ? row : stack), border, borderRadius: 6, padding: compact ? 8 : 12 }} data-testid={`referral-deal-${deal.id}`}>
       <div style={heading}>
         <strong>{t('الصفقة', 'Deal')} <RecordLink kind="deal" record={deal} testId={`referral-sale-${deal.id}`} /></strong>
         {deal.amount !== null && <strong><bdi>{money(deal.amount)}</bdi></strong>}
       </div>
-      <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 8, margin: 0 }}>
+      <dl style={compact ? { ...row, margin: 0 } : { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 8, margin: 0 }}>
         {[
           { key: 'introducer', label: t('اللي رشّح المشتري', 'Introduced the buyer'), person: deal.introducer },
           { key: 'buyer', label: t('المشتري', 'Buyer'), person: deal.buyer },
           { key: 'recipient', label: t('مستلم المكافأة', 'Reward recipient'), person: deal.recipient },
         ].map(({ key, label, person }) => (
-          <div key={key}>
+          <div key={key} style={compact ? row : stack}>
             <dt>{label}</dt>
             <dd style={definition}>{person ? <RecordLink kind="person" record={person} testId={`referral-${key}-${deal.id}`} /> : t('لسه ما اتحددش', 'Not set')}</dd>
           </div>
         ))}
       </dl>
+      {deal.status !== 'PAID' && <strong>
+        {deal.status === 'UNAPPROVED' ? t('المكتب يراجع الاتفاق', 'Office to review the agreement')
+          : deal.recipientChanged || !deal.recipient ? t('المكتب يراجع المستلم', 'Office to check the recipient')
+          : t('المكتب يدفع للمستلم', 'Office to pay the recipient')}
+      </strong>}
       {deal.buyerChanged && (
         <strong>{t('اتغيّر المشتري في الصفقة. المعروض هنا المشتري وقت اعتماد المكافأة.', 'The deal buyer changed. This reward shows the buyer at approval.')}</strong>
       )}
@@ -195,7 +201,7 @@ const RewardCard = ({ deal, edit, disabled, locked, result, send, toggle }: {
 const requestStatus = { read: 'loading', search: 'searching', approve: 'saving', settle: 'saving' } as const;
 type Status = typeof requestStatus[keyof typeof requestStatus] | 'ready' | 'saved' | 'invalid' | 'conflict' | 'forbidden' | { retry: ReferralRequest };
 
-export const ReferralRewards = () => {
+export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen: (open: boolean) => void }) => {
   const { t, dir, money } = useRewardLabels();
   const title = t('مكافآت الترشيح', 'Referral rewards');
   const [board, setBoard] = useState<ReferralResponse>();
@@ -236,17 +242,21 @@ export const ReferralRewards = () => {
   };
   const read = () => void send({ action: 'read' });
   useEffect(read, []);
+  useEffect(() => onOpen(Boolean(edit)), [edit, onOpen]);
+  if (view.kind !== 'all' && view.kind !== 'referral') return null;
   const toggle = (next: Edit) => {
     setEdit(edit ? undefined : next);
     setResult(undefined);
     setStatus('ready');
   };
 
-  const unpaid = new Set(board?.obligations.map(({ dealId }) => dealId));
+  const unpaid = new Map(board?.obligations.map(({ dealId, amount }) => [dealId, amount]));
+  const owed = board?.deals?.filter((deal) => unpaid.has(deal.id) && matches(view, deal.name, 'owed')) ?? [];
+  const subtotal = owed.reduce((sum, deal) => sum + (unpaid.get(deal.id) ?? 0), 0);
   const queues = [
-    { key: 'unpaid', title: t('مكافآت ترشيح غير مدفوعة', 'Unpaid referral rewards'), empty: t('مفيش مكافآت ترشيح مستحقة دلوقتي.', 'No unpaid referral rewards.'), deals: board?.deals?.filter((deal) => unpaid.has(deal.id)) },
-    { key: 'unapproved', title: t('مكافآت في انتظار الاعتماد', 'Awaiting approval'), empty: t('مفيش مكافآت في انتظار الاعتماد.', 'No rewards awaiting approval.'), deals: board?.deals?.filter((deal) => deal.status === 'UNAPPROVED') },
-    { key: 'paid', title: t('مكافآت ترشيح مدفوعة', 'Paid referral rewards'), empty: t('مفيش مكافآت ترشيح مدفوعة.', 'No paid referral rewards.'), deals: board?.deals?.filter((deal) => deal.status === 'PAID') },
+    { key: 'unpaid', title: t('مكافآت ترشيح غير مدفوعة', 'Unpaid referral rewards'), empty: t('مفيش مكافآت ترشيح مستحقة دلوقتي.', 'No unpaid referral rewards.'), deals: owed },
+    { key: 'unapproved', title: t('مكافآت في انتظار الاعتماد', 'Awaiting approval'), empty: t('مفيش مكافآت في انتظار الاعتماد.', 'No rewards awaiting approval.'), deals: board?.deals?.filter((deal) => deal.status === 'UNAPPROVED' && matches(view, deal.name, 'unapproved')) },
+    { key: 'paid', title: t('مكافآت ترشيح مدفوعة', 'Paid referral rewards'), empty: t('مفيش مكافآت ترشيح مدفوعة.', 'No paid referral rewards.'), deals: board?.deals?.filter((deal) => deal.status === 'PAID' && matches(view, deal.name, 'paid')) },
   ];
   return (
     <section aria-label={title} style={{ ...stack, direction: dir, borderTop: border, paddingBlockStart: 12, gap: 12 }}
@@ -274,22 +284,26 @@ export const ReferralRewards = () => {
           <button type="button" style={button} data-testid="referral-retry" onClick={() => void send(status.retry)}>{t('جرّب تاني', 'Retry')}</button>
         </div>
       )}
-      {board?.deals && queues.map((queue) => (
-        <section key={queue.key} aria-label={queue.title} style={stack} data-testid={`referral-${queue.key}`}>
-          <div style={heading}>
-            <h3 style={{ margin: 0, fontSize: 14 }}>{queue.title}</h3>
-            {queue.key === 'unpaid' && <strong>{t('إجمالي المستحق', 'Unpaid total')} <bdi data-testid="referral-subtotal">{money(board.subtotal)}</bdi></strong>}
-          </div>
-          {queue.deals?.length ? (
-            <ul style={{ ...stack, padding: 0, margin: 0, listStyle: 'none' }} role="list">
-              {queue.deals.map((deal) => (
-                <RewardCard key={deal.id} deal={deal} edit={edit?.dealId === deal.id ? edit : undefined} result={result}
-                  disabled={locked || Boolean(edit && edit.dealId !== deal.id)} locked={locked} send={send} toggle={toggle} />
-              ))}
-            </ul>
-          ) : <span>{queue.empty}</span>}
-        </section>
-      ))}
+      {board?.deals && (
+        <div style={collectionLayout(view)} data-testid={`referral-${view.mode}`}>
+          {queues.map((queue) => (
+            <section key={queue.key} aria-label={queue.title} style={{ ...stack, flex: view.mode === 'board' ? '1 1 260px' : 'auto' }} data-testid={`referral-${queue.key}`}>
+              <div style={heading}>
+                <h3 style={{ margin: 0, fontSize: 14 }}>{queue.title}</h3>
+                {queue.key === 'unpaid' && <strong>{t('إجمالي المستحق', 'Unpaid total')} <bdi data-testid="referral-subtotal">{money(subtotal)}</bdi></strong>}
+              </div>
+              {queue.deals?.length ? (
+                <ul style={{ ...stack, padding: 0, margin: 0, listStyle: 'none' }} role="list">
+                  {queue.deals.map((deal) => (
+                    <RewardCard key={deal.id} deal={deal} compact={view.mode === 'list'} edit={edit?.dealId === deal.id ? edit : undefined} result={result}
+                      disabled={locked || Boolean(edit && edit.dealId !== deal.id)} locked={locked} send={send} toggle={toggle} />
+                  ))}
+                </ul>
+              ) : <span>{queue.empty}</span>}
+            </section>
+          ))}
+        </div>
+      )}
     </section>
   );
 };

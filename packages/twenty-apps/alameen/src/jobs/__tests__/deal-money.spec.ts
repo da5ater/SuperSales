@@ -110,10 +110,33 @@ describe('commission receipts', () => {
     expect(commissionTotals(dealMoney(sale, [reversed, seller]))).toEqual({ expected: 60_000, collected: 30_000, outstanding: 30_000 });
   });
 
+  it('keeps older trusted payments across a disputed correction and reconciles only once', () => {
+    const change = { id: 'c', at: buyer.paidAt, before: 800, after: 600 };
+    const conflict = { ...buyer, amount: 700, receiptHistory: JSON.stringify([change]) };
+    const { after, second } = twoRuns(sale, [buyer, seller, conflict]);
+    expect(after).toMatchObject({
+      buyer: { expected: 30_000, collected: 10_000, uncollected: null, uncertain: true },
+      seller: { collected: 30_000, uncollected: 0 }, uncollected: null, status: 'UNPRICED',
+    });
+    expect(second.changes).toHaveLength(0);
+    expect(grossReceipt(conflict)).toBe(0);
+    expect(grossReceipt({ ...conflict, amount: 600 })).toBe(600);
+  });
+
+  it('rejects out-of-order and unsafe corrections without losing older fractional EGP receipts', () => {
+    const correction = { id: 'edit', at: '2026-12-03T09:00:00Z', before: 250.25, after: 200 };
+    const receipt = (changes: typeof correction[]) => grossReceipt({ ...buyer, amount: 200, receiptHistory: JSON.stringify(changes) });
+    expect(receipt([correction])).toBe(200);
+    expect(receipt([{ ...correction, before: 0.0000001 }])).toBe(0);
+    expect(receipt([{ ...correction, at: '2099-12-01T00:00:00Z' }])).toBe(0);
+    expect(receipt([{ ...correction, after: 210 }, { ...correction, id: 'edit2', before: 210, at: buyer.paidAt }])).toBe(0);
+  });
+
   it('rejects damaged history and excludes nonreceipts from gross', () => {
     const change = { id: 'c', at: buyer.paidAt, before: 10_000, after: 8_000 };
     expect(receiptChanges(null)).toEqual([]);
     expect(receiptChanges('broken')).toBeNull();
+    expect(receiptChanges(JSON.stringify([{ ...change, before: { toString: null } }]))).toBeNull();
     expect(receiptChanges(JSON.stringify([change, { ...change, before: 8_000 }]))).toBeNull();
     expect(receiptChanges(JSON.stringify([change, { ...change, id: 'd' }]))).toBeNull();
     expect([pay(null, 123), { ...buyer, dealId: null }, pay('SELLER_COMMISSION', FOREIGN), pay('BUYER_COMMISSION', -1)].map(grossReceipt)).toEqual([0, 0, 0, 0]);

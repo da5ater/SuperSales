@@ -32,6 +32,13 @@ const Quota = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?:
     days === 1 ? '1 day left including today' : `${days} days left including today`,
   );
   const [open, setOpen] = useState(false);
+  if (report.uncertain && worksheet.mode === 'cash' && target !== null) return (
+    <div data-testid="today-quota-headline">
+      <strong>{t('التحصيل المؤكد بس', 'Confirmed collections only')} <bdi>{actual ? units(actual) : t('غير مؤكد', 'Unconfirmed')}</bdi> {t('من', 'of')} <bdi>{units(target)}</bdi></strong>
+      <div>{t('هنحسب الباقي والحصة اليومية بعد المراجعة.', 'The gap and daily quota are unavailable until review.')}</div>
+      <div>{remaining}</div>
+    </div>
+  );
   if (quota.gap === null || target === null || !raw) return (
     <div data-testid="today-quota-headline">
       <span style={styles.headline}>{report.targetInvalid ? t('راجع صيغة الهدف والافتراضات', 'Check the target and assumption format') : t('مفيش هدف شهري', 'No monthly target')}</span>
@@ -105,6 +112,9 @@ const TodayQuotaWidget = () => {
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('حصة النهارده مش متاحة ليك', 'You do not have access to today’s quota')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل حصة النهارده، جرب تعمل refresh', 'Could not load today’s quota. Refresh the page.')}</span> : null}
+      {report && report !== 'failed' && report.uncertain && <strong role="alert" data-testid="today-receipt-warning">
+        {t('في دفعات مش داخلة في التحصيل. راجعها في الفلوس.', 'Some receipts are excluded from collections. Review them in Money.')}
+      </strong>}
       {response && response !== 'failed' && response.report && <Quota report={response.report} inventoryGap={response.inventoryGap} />}
       {report !== null && report !== undefined && (
         <button type="button" data-testid="today-quota-refresh" style={{ minHeight: 40 }} onClick={() => { setResponse(undefined); setRevision((value) => value + 1); }}>

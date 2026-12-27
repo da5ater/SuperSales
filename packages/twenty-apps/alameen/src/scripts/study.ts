@@ -18,9 +18,9 @@ const canCompare = (viewer: ViewerAccess) => {
   return permitted(viewer)
     && read(CALL.object, CALL.field.person, CALL.field.channel, CALL.field.outcome, CALL.field.calledAt, uid('call.scriptEvidence'))
     && read(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status, '45bdf1d1-c969-573b-96db-4e71873444ed')
-    && read(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.dealType, DEAL.field.agreedAt)
+    && read(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.dealType, DEAL.field.agreedAt, DEAL.field.partnerTermsHistory)
     && read(DEAL_VARIABLE.object, link.name, link.variable, link.deal, link.shown)
-    && read(DEAL_PAYMENT.object, payment.purpose, payment.amount, payment.paidAt, payment.deal);
+    && read(DEAL_PAYMENT.object, payment.purpose, payment.amount, payment.paidAt, payment.deal, payment.receiptHistory);
 };
 
 export const study = async (api: ReturnType<typeof createApi>, viewer: ViewerAccess, command: StudyAction): Promise<StudyReply> => {
@@ -38,12 +38,11 @@ export const study = async (api: ReturnType<typeof createApi>, viewer: ViewerAcc
   const buyers = [...new Set(linked.map((row) => row.buyerId))];
   const dealIds = [...new Set(linked.map((row) => row.dealId).filter(Boolean))];
   const linkIds = linked.filter((row) => row.dealId).map((row) => scriptLinkId(row.assignmentId));
-  const history = viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory) ? ' partnerTermsHistory' : '';
   const [visits, records, links, payments] = await Promise.all([
     api.readWhereIn<Visit>('viewings', 'id buyerId status startsAt createdAt', 'buyerId', buyers),
-    api.readAll<Deal & { partnerTermsHistory?: string | null }>('deals', 'id buyerId stage dealType agreedAt' + history),
+    api.readAll<Deal & { partnerTermsHistory: string | null }>('deals', 'id buyerId stage dealType agreedAt partnerTermsHistory'),
     api.readWhereIn<ScriptLink>('dealVariables', 'id name variableId dealId shown', 'id', linkIds),
-    api.readWhereIn<Receipt>('dealPayments', 'id dealId purpose paidAt amount { amountMicros currencyCode }', 'dealId', dealIds),
+    api.readWhereIn<Receipt>('dealPayments', 'id dealId purpose paidAt receiptHistory amount { amountMicros currencyCode }', 'dealId', dealIds),
   ]);
   const payouts = confirmedPayoutIds(records);
   const deals = records.filter((deal) => dealIds.includes(deal.id));

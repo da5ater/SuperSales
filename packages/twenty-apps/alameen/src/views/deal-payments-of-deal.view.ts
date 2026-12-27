@@ -1,7 +1,7 @@
 import { defineView, ViewFilterOperand, ViewSortDirection, ViewType } from 'twenty-sdk/define';
 
 import { DEAL_PAYMENT, uid } from 'src/ids';
-import { columns, withSum } from 'src/views/columns';
+import { columns } from 'src/views/columns';
 
 const F = DEAL_PAYMENT.field;
 export const PAYMENTS_OF_DEAL_VIEW = uid('view.deal.payments');
@@ -13,7 +13,7 @@ export default defineView({
   objectUniversalIdentifier: DEAL_PAYMENT.object,
   type: ViewType.TABLE_WIDGET,
   icon: 'IconCash',
-  fields: withSum(columns(PAYMENTS_OF_DEAL_VIEW, [F.name, F.purpose, F.amount, F.paidAt, F.method]), [F.amount]),
+  fields: columns(PAYMENTS_OF_DEAL_VIEW, [F.name, F.purpose, F.amount, F.paidAt, F.method]),
   filters: [
     {
       universalIdentifier: uid(`${PAYMENTS_OF_DEAL_VIEW}.filter.deal`),

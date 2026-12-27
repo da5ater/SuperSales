@@ -160,7 +160,7 @@ export const RULES = [
   row(`${SRC}/jobs/office-evidence.ts`, [BR, DC, GP], 'office count and contributing sources'),
   row(`${SRC}/jobs/{broker,broker-run,office,office-run}.ts`, [BR, DC, GP], 'broker and office jobs; group-sort makes a broker post\'s office through office.ts'),
   row(`${SRC}/logic-functions/{broker-nightly,broker-recent,office-nightly}.logic-function.ts`, [BR, DC], 'broker and office jobs'),
-  row(`${SRC}/jobs/{deal-money,commission,partner-terms}.ts`, [DL, VR, RP, NU, RF, 'commission', 'splits', 'call-fields'], 'deal money, and the deal object takes its collection options'),
+  row(`${SRC}/jobs/{deal-money,commission,partner-terms}.ts`, [DL, VR, RP, NU, RF, 'commission', 'splits', 'call-fields', O, LD, OF, BM, DC, PS, PU, 'connections', 'buyer-priority', 'contact-permission', 'family-intake'], 'deal money, collection options and receipt evidence used in script comparisons'),
   row(`${SRC}/logic-functions/deal-money.logic-function.ts`, [DL, RP], 'deal money'),
   row(`${SRC}/jobs/lead-lifecycle.ts`, [L, LL, DC, EV, PU, O, LD, OF, NU], 'the reminder chain, its decisions and event lines'),
   row(`${SRC}/jobs/{nurture,nurture-run,contact-permission}.ts`, monthlyFollowUp, 'monthly follow-up dates on People and Today'),

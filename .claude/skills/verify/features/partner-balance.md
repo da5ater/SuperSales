@@ -2,7 +2,8 @@
 
 On Money, open the Downtown probe sale. The seller owes 2% of EGP 1,750,000.
 The agreement shared on 5 January was 50% when the deal closed on 10 January.
-Open the copied agreement and check its rate. The 20 January agreement at
+Filter by sale name and compare EGP 35,000 incoming with EGP 17,500 owed to
+the partner on both board and list. Open the copied agreement and check its rate. The 20 January agreement at
 60% applies to future business. The partner gets EGP 17,500 and the broker
 gets 20% of the remainder, EGP 3,500.
 
