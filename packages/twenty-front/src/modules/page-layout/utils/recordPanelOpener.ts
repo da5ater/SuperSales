@@ -66,6 +66,7 @@ export const captureRecordPanelOpener = (
 export const restoreRecordPanelOpener = (
   root: HTMLElement,
   opener: RecordPanelOpener,
+  entryFocus?: Element | null,
 ) => {
   const scope = opener.rowId
     ? root
@@ -74,11 +75,16 @@ export const restoreRecordPanelOpener = (
   const { signal } = controller;
   let restored: HTMLAnchorElement | undefined;
   const observer = new MutationObserver(restore);
+  const resizeObserver =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(restore);
   const timeout = window.setTimeout(stop, 30000);
 
   function stop() {
     window.clearTimeout(timeout);
     observer.disconnect();
+    resizeObserver?.disconnect();
     controller.abort();
   }
 
@@ -97,6 +103,7 @@ export const restoreRecordPanelOpener = (
       active &&
       active !== root.ownerDocument.body &&
       active !== anchor &&
+      active !== entryFocus &&
       !active.closest(panelSelector)
     ) {
       stop();
@@ -124,9 +131,13 @@ export const restoreRecordPanelOpener = (
       return;
     }
 
+    if (restored !== anchor) resizeObserver?.disconnect();
     scrollParents(anchor).forEach((node, index) => {
+      if (restored !== anchor && node.firstElementChild) {
+        resizeObserver?.observe(node.firstElementChild);
+      }
       const offset = opener.offsets.at(index);
-      if (offset !== undefined && restored !== anchor) {
+      if (offset !== undefined) {
         node.scrollTop = offset.top;
         node.scrollLeft = offset.left;
       }
@@ -147,7 +158,6 @@ export const restoreRecordPanelOpener = (
       anchor.focus({ preventScroll: true });
       restored = anchor;
     }
-    if (opener.rowId) stop();
   }
 
   for (const event of ['pointerdown', 'keydown', 'wheel']) {

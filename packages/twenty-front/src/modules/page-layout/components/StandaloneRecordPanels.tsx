@@ -56,9 +56,13 @@ export const StandaloneRecordPanels = ({
     key: string;
     layers: PanelLayer[];
     pageIds: string[];
+    entryFocus: (Element | null)[];
     leaving?: 'closed' | 'replaced';
   }>();
-  const [returnTo, setReturnTo] = useState<PanelLayer>();
+  const [returnTo, setReturnTo] = useState<{
+    layer: PanelLayer;
+    entryFocus?: Element | null;
+  }>();
   const [awaitingPageCleanup, setAwaitingPageCleanup] = useState(
     target !== undefined,
   );
@@ -116,6 +120,7 @@ export const StandaloneRecordPanels = ({
     if (awaitingPageCleanup || shown?.key === key || (!shown && !target))
       return;
 
+    const active = root.current?.ownerDocument.activeElement ?? null;
     const current = store.get(sidePanelNavigationStackState.atom);
     const depth = target?.length ?? 0;
     const origin = shown?.layers[depth];
@@ -150,12 +155,21 @@ export const StandaloneRecordPanels = ({
     );
     setShown(
       target && matches
-        ? { key, layers: target, pageIds: pages.map((item) => item.pageId) }
+        ? {
+            key,
+            layers: target,
+            pageIds: pages.map((item) => item.pageId),
+            entryFocus: target.map((layer, index) =>
+              shown && shown.layers.at(index)?.fromKey === layer.fromKey
+                ? shown.entryFocus[index]
+                : active,
+            ),
+          }
         : undefined,
     );
     setReturnTo(
       ownsStack && shown?.leaving !== 'replaced' && origin?.fromKey === key
-        ? origin
+        ? { layer: origin, entryFocus: shown?.entryFocus[depth] }
         : undefined,
     );
   }, [
@@ -169,8 +183,12 @@ export const StandaloneRecordPanels = ({
   ]);
 
   useLayoutEffect(() => {
-    if (returnTo?.fromKey === key && root.current) {
-      return restoreRecordPanelOpener(root.current, returnTo.opener);
+    if (returnTo?.layer.fromKey === key && root.current) {
+      return restoreRecordPanelOpener(
+        root.current,
+        returnTo.layer.opener,
+        returnTo.entryFocus,
+      );
     }
   }, [key, returnTo]);
 
