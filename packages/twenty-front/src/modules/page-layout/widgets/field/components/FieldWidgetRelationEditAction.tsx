@@ -17,17 +17,16 @@ import {
 } from '@/object-record/record-field/ui/types/FieldMetadata';
 import { isFieldMorphRelation } from '@/object-record/record-field/ui/types/guards/isFieldMorphRelation';
 import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
-import { DropdownOnToggleEffect } from '@/ui/layout/dropdown/components/DropdownOnToggleEffect';
+import { SellerPickerButton } from '@/page-layout/widgets/field/components/SellerPickerButton';
+import { sellerSaveStatusFamilyState } from '@/page-layout/widgets/field/states/sellerSaveStatusFamilyState';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { useLingui } from '@lingui/react/macro';
-import { css } from '@linaria/core';
 import { styled } from '@linaria/react';
-import { useRef } from 'react';
+import { useStore } from 'jotai';
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { CustomError, isDefined } from 'twenty-shared/utils';
 import { IconPencil, IconPlus } from 'twenty-ui/display';
-import { Button, LightIconButton } from 'twenty-ui/input';
-import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { LightIconButton } from 'twenty-ui/input';
 import { RelationType } from '~/generated-metadata/graphql';
 
 type FieldWidgetRelationEditActionProps = {
@@ -36,17 +35,6 @@ type FieldWidgetRelationEditActionProps = {
     | FieldDefinition<FieldMorphRelationMetadata>;
   recordId: string;
 };
-
-const sellerButtonClass = css`
-  &:enabled {
-    color: ${themeCssVariables.color.blue11};
-  }
-
-  &:enabled:focus-visible {
-    outline: 2px solid ${themeCssVariables.font.color.primary};
-    outline-offset: -2px;
-  }
-`;
 
 const StyledEditButtonWrapper = styled.div`
   opacity: 1;
@@ -57,7 +45,6 @@ export const FieldWidgetRelationEditAction = ({
   fieldDefinition,
   recordId,
 }: FieldWidgetRelationEditActionProps) => {
-  const sellerButtonRef = useRef<HTMLButtonElement>();
   const { i18n } = useLingui();
   const { objectMetadataItems } = useObjectMetadataItems();
   const objectMetadataItem = objectMetadataItems.find(
@@ -76,19 +63,35 @@ export const FieldWidgetRelationEditAction = ({
     objectMetadataItemId: objectMetadataItem.id,
   });
 
-  const handleSubmit: FieldInputEvent = ({ newValue }) => {
-    persistField({
-      recordId,
-      fieldDefinition,
-      valueToPersist: newValue,
-    });
-  };
-
   const isSellerLink =
     objectMetadataItem.nameSingular === CoreObjectNameSingular.Person &&
     fieldDefinition.metadata.fieldName === 'sellFirstLead';
 
   const isEnglish = i18n.locale === 'en';
+  const store = useStore();
+
+  const handleSubmit: FieldInputEvent = async ({ newValue }) => {
+    const input = { recordId, fieldDefinition, valueToPersist: newValue };
+
+    if (!isSellerLink) {
+      return persistField(input);
+    }
+
+    const saveStatusAtom = sellerSaveStatusFamilyState.atomFamily(recordId);
+
+    if (store.get(saveStatusAtom) === 'saving') {
+      return;
+    }
+
+    store.set(saveStatusAtom, 'saving');
+
+    try {
+      await persistField(input);
+      store.set(saveStatusAtom, 'idle');
+    } catch {
+      store.set(saveStatusAtom, 'failed');
+    }
+  };
 
   const fieldContextValue = {
     recordId,
@@ -123,42 +126,12 @@ export const FieldWidgetRelationEditAction = ({
       ? IconPencil
       : IconPlus;
 
-  const restoreSellerButtonFocus = () => {
-    const button = sellerButtonRef.current;
-    sellerButtonRef.current = undefined;
-
-    if (
-      button?.isConnected &&
-      !button.disabled &&
-      button.ownerDocument.activeElement === button.ownerDocument.body
-    ) {
-      button.focus({ preventScroll: true });
-    }
-  };
-
   const dropdownTriggerClickableComponent = isSellerLink ? (
-    <>
-      <Button
-        key={recordId}
-        className={sellerButtonClass}
-        onClick={(event) => {
-          sellerButtonRef.current = event.currentTarget;
-        }}
-        type="button"
-        title={
-          isEnglish
-            ? hasAtLeastOneRelationRecord
-              ? 'Change seller'
-              : 'Choose seller'
-            : hasAtLeastOneRelationRecord
-              ? 'غيّر البائع'
-              : 'اختار البائع'
-        }
-        accent="blue"
-        variant="secondary"
-      />
-      <DropdownOnToggleEffect onDropdownClose={restoreSellerButtonFocus} />
-    </>
+    <SellerPickerButton
+      key={recordId}
+      recordId={recordId}
+      hasSeller={hasAtLeastOneRelationRecord}
+    />
   ) : (
     <StyledEditButtonWrapper>
       <LightIconButton Icon={triggerIcon} accent="secondary" />
