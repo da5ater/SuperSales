@@ -25,7 +25,7 @@ type Deal = PartnerDeal & {
   partnerOffice: { name: string | null } | null;
   realtorSharePercent: number | null;
 };
-type Payment = { id: string; dealId: string; paidAt: string; amount: Money; purpose: Purpose | null };
+type Payment = { receiptHistory: string | null; id: string; dealId: string; paidAt: string; amount: Money; purpose: Purpose | null };
 type Message = {
   id: string; subjectId: string; occurredAt: string; eventType: string;
   payload: { conversationId: string; source: string; text: string; simulated: boolean } | null;
@@ -40,7 +40,7 @@ const readable: [string, string[]][] = [
   [DEAL.object, [D.name, D.updatedAt, D.agreedAt, D.stage, D.listing, D.partnerOffice, D.partnerSharePercent,
     D.partnerTermsHistory, D.realtorSharePercent, D.soldPrice, D.buyerPercent, D.sellerPercent, D.buyerAgreedAmount,
     D.sellerAgreedAmount, D.partnerShareAmount, D.realtorShareAmount, DEAL_B73.partnerPaidAmount, DEAL_B73.partnerOwedAmount]],
-  [DEAL_PAYMENT.object, [P.deal, P.purpose, P.amount, P.paidAt]],
+  [DEAL_PAYMENT.object, [P.deal, P.purpose, P.amount, P.paidAt, P.receiptHistory]],
   [LISTING_SHARE.object, [S.listing, S.office, S.sharePercent, S.sharedAt]],
   [LISTING.object, [LISTING.field.name]],
   [STANDARD.company.object, [STANDARD.company.fields.name]],
@@ -98,6 +98,7 @@ const project = (deal: Deal, shares: readonly Share[], payments: Payment[], mess
     prospective: agreement(terms.prospective), eligible: agreement(terms.eligible), copied: pending ? null : agreement(history?.copied),
     overrides: history?.overrides.map(({ at, percent: to, reason }, index, all) =>
       ({ from: all[index - 1]?.percent ?? history.original, to, at, reason })) ?? [],
+    ...(totals.uncertain && { uncertain: true }),
     percent, expected: totals.expected, received: totals.collected, internal: result.realtorShare,
     share: result.partnerShare, paid: unknown || disputedPayout ? null : result.partnerPaid ?? 0,
     owed: disputedPayout ? null : result.partnerOwed, payouts, issue: terms.issue, pending, drafted, replies, conflict, disputedPayout,
@@ -118,10 +119,10 @@ const load = async (api: Api, editable: boolean, dealId?: string) => {
   const [shares, payments, messages] = await Promise.all([
     api.readWhereIn<Share>('listingShares', 'id listingId officeId sharedAt sharePercent',
       'listingId', [...new Set(deals.flatMap((d) => d.listingId ? [d.listingId] : []))]),
-    api.readWhereIn<Payment>('dealPayments', `id dealId paidAt purpose amount ${money}`, 'dealId', ids),
+    api.readWhereIn<Payment>('dealPayments', `id dealId paidAt purpose amount ${money} receiptHistory`, 'dealId', ids),
     api.readWhereIn<Message>('opsEvents', 'id subjectId occurredAt eventType payload', 'subjectId', ids, `eventType: { eq: "${eventType}" }`),
   ]);
-  const linked = payments.filter((p) => !payouts.has(p.id) || payouts.get(p.id) === p.dealId);
+  const linked = payments.filter((p) => !payouts.has(p.id) || (payouts.get(p.id) === p.dealId && p.purpose === 'PARTNER_PAYOUT'));
   const views = deals.map((deal) => project(deal, shares, linked.filter((p) => p.dealId === deal.id),
     messages.filter((m) => m.subjectId === deal.id), editable));
   const missing = views.flatMap(({ retry }) => retry ? [retry.id] : []);

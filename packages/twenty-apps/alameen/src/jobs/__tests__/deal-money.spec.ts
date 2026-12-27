@@ -110,6 +110,19 @@ describe('commission receipts', () => {
     expect(commissionTotals(dealMoney(sale, [reversed, seller]))).toEqual({ expected: 60_000, collected: 30_000, outstanding: 30_000 });
   });
 
+  it('keeps older trusted payments across a disputed correction and reconciles only once', () => {
+    const change = { id: 'c', at: buyer.paidAt, before: 800, after: 600 };
+    const conflict = { ...buyer, amount: 700, receiptHistory: JSON.stringify([change]) };
+    const { after, second } = twoRuns(sale, [buyer, seller, conflict]);
+    expect(after).toMatchObject({
+      buyer: { expected: 30_000, collected: 10_000, uncollected: null, uncertain: true },
+      seller: { collected: 30_000, uncollected: 0 }, uncollected: null, status: 'UNPRICED',
+    });
+    expect(second.changes).toHaveLength(0);
+    expect(grossReceipt(conflict)).toBe(0);
+    expect(grossReceipt({ ...conflict, amount: 600 })).toBe(600);
+  });
+
   it('rejects damaged history and excludes nonreceipts from gross', () => {
     const change = { id: 'c', at: buyer.paidAt, before: 10_000, after: 8_000 };
     expect(receiptChanges(null)).toEqual([]);

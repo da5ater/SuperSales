@@ -24,7 +24,7 @@ export const COLLECTIONS = [
 ] as const;
 export type Collection = (typeof COLLECTIONS)[number][0];
 
-export type PaymentRow = { id?: string; dealId: string | null; purpose: Purpose | null; amount: Amount; paidAt: string };
+export type PaymentRow = { id?: string; receiptHistory?: string | null; dealId: string | null; purpose: Purpose | null; amount: Amount; paidAt: string };
 export type Terms = { percent: number; agreed: Amount };
 export type DealInput = {
   id: string;
@@ -40,7 +40,7 @@ export type DealInput = {
   sizeM2: number | null;
 };
 
-export type SideMoney = { expected: number | null; collected: number; uncollected: number | null; status: Collection };
+export type SideMoney = { uncertain?: boolean; expected: number | null; collected: number; uncollected: number | null; status: Collection };
 export type DealMoney = {
   buyer: SideMoney;
   seller: SideMoney;

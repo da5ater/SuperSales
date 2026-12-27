@@ -2,7 +2,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { deals } from 'src/command-center/modules/deals.module';
 import { amount, chunks, createApi, egpMoney, guardOn, type Money, WRITE_CONCURRENCY } from 'src/jobs/api';
-import { commissionFields } from 'src/jobs/commission';
+import { commissionFields, confirmedPayoutIds } from 'src/jobs/commission';
 import {
   type Collection,
   type DealMoney,
@@ -89,7 +89,9 @@ const handler = async () => {
   // Capture revisions first so old payments cannot be paired with a post-correction deal.
   const deals = await api.readAll<DealRecord>('deals', DEAL_FIELDS);
   const [payments, shareRecords] = await Promise.all([
-    api.readAll<{ id: string; dealId: string | null; purpose: Purpose | null; amount: Money; paidAt: string }>('dealPayments', `id dealId purpose amount ${MONEY} paidAt`),
+    api.readAll<{ id: string; dealId: string | null; purpose: Purpose | null; amount: Money; paidAt: string; receiptHistory: string | null }>(
+      'dealPayments', `id dealId purpose amount ${MONEY} paidAt receiptHistory`,
+    ),
     api.readAll<ShareRecord>('listingShares', SHARE_FIELDS),
   ]);
   const shares = shareRecords.map((s) => ({
@@ -109,6 +111,7 @@ const handler = async () => {
     uncollected: amount(d[`${s}Uncollected`]),
     status: d[`${s}Collection`],
   });
+  const payouts = confirmedPayoutIds(deals);
   const plan = planDealMoney(
     deals.map((d) => ({
       id: d.id,
@@ -140,7 +143,8 @@ const handler = async () => {
         realtorShare: amount(d.realtorShareAmount),
       },
     })),
-    payments.map((p) => ({ id: p.id, dealId: p.dealId, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt })),
+    payments.filter((p) => !payouts.has(p.id) || (payouts.get(p.id) === p.dealId && p.purpose === 'PARTNER_PAYOUT'))
+      .map((p) => ({ ...p, amount: amount(p.amount) })),
   );
 
   // Fill missing terms and write their balances in one mutation against the same revision.
