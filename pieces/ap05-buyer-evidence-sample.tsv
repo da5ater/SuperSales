@@ -11,3 +11,4 @@
 2026-12-27T03:37:32Z	ap05-buyer-evidence-sample	review	end	review1	cloud	codex		P2 review guide describes old offer links head=5fd7bddaa6612604c429036b9fb4ee4903fc6174
 2026-12-27T03:37:34Z	ap05-buyer-evidence-sample	verify	end	installed1	cloud	codex		failed superseded by review guide correction head=5fd7bddaa6612604c429036b9fb4ee4903fc6174
 2026-12-27T03:37:36Z	ap05-buyer-evidence-sample	fix	start	guide	cloud	codex		Correct sample relationships in verification guide
+2026-12-27T03:38:02Z	ap05-buyer-evidence-sample	fix	end	guide	cloud	codex		Guide aligns buyer links, payment and referral examples
