@@ -65,3 +65,4 @@
 2026-12-27T11:47:10Z	batch-05	verify	end	live	cloud	codex		failed selected view inaccessible and Arabic amount order head=c996c13f4f87db7e3dbdb8bce42c8bee7eb2a696
 2026-12-27T11:47:13Z	batch-05	decision	point		cloud	codex		Change script preview readiness?|Preserve step: all three Enter events reached an enabled preview|0
 2026-12-27T11:48:04Z	batch-05	review	start	labels	cloud	codex		head=fb190ca89c7a928e70d223280470a0e4b47b814b
+2026-12-27T11:48:07Z	batch-05	verify	start	labels	cloud	codex		affected checks after accessible labels and amount ordering
