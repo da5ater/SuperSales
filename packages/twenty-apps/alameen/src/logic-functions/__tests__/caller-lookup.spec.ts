@@ -11,7 +11,10 @@ const { readAll, canRead, canUpdate, gql } = vi.hoisted(() => ({ readAll: vi.fn(
 vi.mock('twenty-sdk/front-component', () => ({
   useFrontComponentExecutionContext: (select: (context: { locale: string }) => string) => select({ locale: 'ar-SA' }),
 }));
-vi.mock('src/jobs/api', () => ({ createApi: () => ({ readAll, gql }) }));
+vi.mock('src/jobs/api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('src/jobs/api')>(),
+  createApi: () => ({ readAll, gql }),
+}));
 vi.mock('src/roles/viewer', () => ({ readViewerAccess: async () => ({ canRead, canUpdate }) }));
 
 const search = (query: unknown, extra: Record<string, unknown> = {}) =>

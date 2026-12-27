@@ -16,7 +16,7 @@
 import { personMerged } from 'src/command-center/crm/merge-events';
 import { emitFromJob, isolate } from 'src/command-center/emit';
 import { PERSON, PERSON_B60, uid } from 'src/ids';
-import { chunks, createOnce, type createApi, MAX_ROWS, WITH_DELETED } from 'src/jobs/api';
+import { chunks, createOnce, guardOn, type createApi, MAX_ROWS, WITH_DELETED } from 'src/jobs/api';
 import {
   byAge,
   type Conflict,
@@ -295,11 +295,7 @@ type Context = {
   unread: string[];
 };
 
-// The updatedAt guard of one record: the millisecond it was read at (it may be stored finer).
-export const guardOn = (updatedAt: string) => {
-  const read = new Date(updatedAt);
-  return `and: [{ updatedAt: { gte: "${read.toISOString()}" } }, { updatedAt: { lt: "${new Date(read.getTime() + 1).toISOString()}" } }]`;
-};
+export { guardOn } from 'src/jobs/api';
 
 const refFilter = (ref: PersonRef, ids: readonly string[], excludeSelf: string | null) =>
   `{ ${ref.joinColumn}: { in: ${JSON.stringify(ids)} }${excludeSelf ? `, id: { neq: "${excludeSelf}" }` : ''}, ${WITH_DELETED} }`;
