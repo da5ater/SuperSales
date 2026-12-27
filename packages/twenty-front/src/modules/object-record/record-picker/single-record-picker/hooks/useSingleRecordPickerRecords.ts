@@ -6,9 +6,11 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 export const useSingleRecordPickerRecords = ({
   objectNameSingulars,
   excludedRecordIds = [],
+  showErrorSnackBar,
 }: {
   objectNameSingulars: string[];
   excludedRecordIds?: string[];
+  showErrorSnackBar?: boolean;
 }) => {
   const singleRecordPickerSearchFilter = useAtomComponentStateValue(
     singleRecordPickerSearchFilterComponentState,
@@ -17,7 +19,8 @@ export const useSingleRecordPickerRecords = ({
   const singleRecordPickerSelectedId = useAtomComponentStateValue(
     singleRecordPickerSelectedIdComponentState,
   );
-  const { pickableMorphItems, loading } = useSingleRecordPickerPerformSearch({
+  return useSingleRecordPickerPerformSearch({
+    showErrorSnackBar,
     searchFilter: singleRecordPickerSearchFilter,
     selectedIds: singleRecordPickerSelectedId
       ? [singleRecordPickerSelectedId]
@@ -25,6 +28,4 @@ export const useSingleRecordPickerRecords = ({
     excludedRecordIds: excludedRecordIds,
     objectNameSingulars,
   });
-
-  return { pickableMorphItems, loading };
 };

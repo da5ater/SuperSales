@@ -28,6 +28,7 @@ export const SingleRecordPicker = ({
   objectNameSingulars,
   componentInstanceId,
   layoutDirection,
+  searchFeedback,
   dropdownWidth,
   focusId,
 }: SingleRecordPickerProps) => {
@@ -77,6 +78,7 @@ export const SingleRecordPicker = ({
       <DropdownContent ref={containerRef} widthInPixels={dropdownWidth}>
         <SingleRecordPickerMenuItemsWithSearch
           focusId={focusId}
+          searchFeedback={searchFeedback}
           {...{
             EmptyIcon,
             emptyLabel,

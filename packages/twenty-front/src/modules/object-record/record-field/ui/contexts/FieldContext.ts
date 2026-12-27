@@ -1,6 +1,7 @@
 import { createContext, type MouseEvent } from 'react';
 
 import { type TriggerEventType } from 'twenty-ui/utilities';
+import { type RecordPickerSearchFeedback } from '@/object-record/record-picker/types/RecordPickerSearchFeedback';
 import { type FieldDefinition } from '@/object-record/record-field/ui/types/FieldDefinition';
 import { type FieldMetadata } from '@/object-record/record-field/ui/types/FieldMetadata';
 
@@ -35,6 +36,7 @@ export type GenericFieldContextType = {
   isDisplayModeFixHeight?: boolean;
   isRecordFieldReadOnly: boolean;
   disableChipClick?: boolean;
+  relationSearchFeedback?: RecordPickerSearchFeedback;
   onRecordChipClick?: (event: MouseEvent) => void;
   onOpenEditMode?: () => void;
   onCloseEditMode?: () => void;

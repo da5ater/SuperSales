@@ -19,6 +19,7 @@ export type UseSearchRecordsParams = {
   limit?: number;
   onError?: (error?: Error) => void;
   skip?: boolean;
+  showErrorSnackBar?: boolean;
   fetchPolicy?: WatchQueryFetchPolicy;
   searchInput?: string;
   filter?: ObjectRecordFilterInput;
@@ -29,6 +30,7 @@ export const useObjectRecordSearchRecords = ({
   searchInput,
   limit,
   skip,
+  showErrorSnackBar = true,
   filter,
   fetchPolicy,
 }: UseSearchRecordsParams) => {
@@ -37,20 +39,26 @@ export const useObjectRecordSearchRecords = ({
 
   const apolloCoreClient = useApolloCoreClient();
 
-  const { data, loading, error, previousData } = useQuery(SearchDocument, {
-    skip:
-      skip || !areDefined || !currentWorkspaceMember || !isDefined(searchInput),
-    variables: {
-      searchInput: searchInput ?? '',
-      limit: limit ?? MAX_SEARCH_RESULTS,
-      filter: filter ?? {},
-      includedObjectNameSingulars: objectNameSingulars,
+  const { data, loading, error, previousData, refetch } = useQuery(
+    SearchDocument,
+    {
+      skip:
+        skip ||
+        !areDefined ||
+        !currentWorkspaceMember ||
+        !isDefined(searchInput),
+      variables: {
+        searchInput: searchInput ?? '',
+        limit: limit ?? MAX_SEARCH_RESULTS,
+        filter: filter ?? {},
+        includedObjectNameSingulars: objectNameSingulars,
+      },
+      fetchPolicy: fetchPolicy,
+      client: apolloCoreClient,
     },
-    fetchPolicy: fetchPolicy,
-    client: apolloCoreClient,
-  });
+  );
 
-  useSnackBarOnQueryError(error);
+  useSnackBarOnQueryError(showErrorSnackBar ? error : undefined);
 
   const effectiveData = loading ? previousData : data;
 
@@ -63,5 +71,6 @@ export const useObjectRecordSearchRecords = ({
     searchRecords,
     loading,
     error,
+    refetch,
   };
 };
