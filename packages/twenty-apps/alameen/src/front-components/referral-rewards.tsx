@@ -213,7 +213,7 @@ export const ReferralRewards = ({ view, onOpen }: { view: CollectionView; onOpen
   const locked = busy || status === 'conflict' || typeof status === 'object';
   const changeEdit = (next?: Edit) => {
     setEdit(next);
-    onOpen(Boolean(next));
+    if (Boolean(edit) !== Boolean(next)) onOpen(Boolean(next));
     setResult(undefined);
   };
   const send = async (request: ReferralRequest) => {
