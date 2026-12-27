@@ -74,3 +74,4 @@
 2026-12-27T02:24:47Z	ap11-seller-picker-focus	build	end	buyerpanel	cloud	codex		pass head=1ea0478a01e091ff4f66bc6fda160d1d733be92e installed
 2026-12-27T02:24:49Z	ap11-seller-picker-focus	build	end	jump	cloud	codex		pass head=1ea0478a01e091ff4f66bc6fda160d1d733be92e integrated initial-render wrapper correction
 2026-12-27T02:24:51Z	ap11-seller-picker-focus	verify	end	panelchild	cloud	codex		failed head=1ea0478a01e091ff4f66bc6fda160d1d733be92e wish scroll drift and remounted table focus
+2026-12-27T02:24:54Z	ap11-seller-picker-focus	build	start	settled	cloud	codex		Retain opener position while remounted panel content loads
