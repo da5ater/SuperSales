@@ -338,6 +338,32 @@ describe('standalone record panels', () => {
     );
   });
 
+  it('closes a nested call when Back leaves its buyer and tracks the next wish after Forward', async () => {
+    const user = renderPage();
+    const initial = user.location();
+    const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
+    await user.click(opener);
+    const buyerEntry = user.location();
+    screen.getByRole('link', { name: /phone/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading')).toHaveTextContent('call');
+    expect(user.location()).toEqual(buyerEntry);
+
+    user.go(-1);
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(user.location()).toEqual(initial);
+    expect(opener).toHaveFocus();
+
+    user.go(1);
+    expect(screen.getByRole('heading')).toHaveTextContent('person');
+    wish().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading')).toHaveTextContent('wish');
+    user.go(-1);
+    expect(user.location()).toEqual(buyerEntry);
+    expect(wish()).toHaveFocus();
+  });
+
   it('lets an unrelated nested call use the original panel stack', async () => {
     const user = renderPage();
     const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
