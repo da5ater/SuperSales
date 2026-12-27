@@ -11,3 +11,4 @@
 2026-12-27T08:37:21Z	ap05-reward-focus	review	end	focus-review	laptop	codex		pass head=d0192a126e63806dad0caeb0c96463a678f13f38
 2026-12-27T08:37:24Z	ap05-reward-focus	verify	start	installed-focus	laptop	codex		
 2026-12-27T08:52:25Z	ap05-reward-focus	verify	end	installed-focus	laptop	codex		failed Offscreen mobile focus after Cancel head=d0192a126e63806dad0caeb0c96463a678f13f38
+2026-12-27T08:52:27Z	ap05-reward-focus	fix	start	visible-return	laptop	codex		Reveal focused button after dismissal
