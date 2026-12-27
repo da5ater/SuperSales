@@ -20,3 +20,4 @@
 2026-12-27T00:34:56Z	ap05-collection-gap	catchup	end	final	cloud	codex		pass Both languages, keyboard, mobile, persistence and cleanup passed
 2026-12-27T00:35:00Z	ap05-collection-gap	fix	end	settings	cloud	codex		pass head=1428192e7276f5418b24bc93892325d6e8c2fa82
 2026-12-27T00:35:03Z	ap05-collection-gap	verify	end	v2	cloud	codex		pass head=1428192e7276f5418b24bc93892325d6e8c2fa82
+2026-12-27T00:38:08Z	ap05-collection-gap	ready	point		laptop	codex		pr=368 head=1428192e7276f5418b24bc93892325d6e8c2fa82
