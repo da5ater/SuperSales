@@ -8,3 +8,4 @@
 2026-12-27T05:02:29Z	ap11-panel-full-record	review	start	rp1	cloud	codex		Check pathname transitions
 2026-12-27T05:02:32Z	ap11-panel-full-record	fix	start	rp2	cloud	codex		Linked calls and listings consume buyer entry on Back
 2026-12-27T05:03:50Z	ap11-panel-full-record	review	end	rp1	cloud	codex		Changes requested: preserve index saved view transitions
+2026-12-27T05:05:57Z	ap11-panel-full-record	fix	end	rp2	cloud	codex		Restored one step per linked record and preserved saved view cleanup
