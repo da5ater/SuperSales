@@ -1,6 +1,7 @@
 import { validate } from 'uuid';
 
-import { type Money } from 'src/jobs/api';
+import { amount, type Money } from 'src/jobs/api';
+import { receiptEvidence } from 'src/jobs/commission';
 import { type Draft } from 'src/scripts/draft';
 import { matchesLink, readEvidence, type ScriptLink, scriptLink } from 'src/scripts/exposure';
 
@@ -25,7 +26,7 @@ export type StudyReply = { ok: false } | { ok: true; study: Comparison; revision
 export type Call = { id: string; personId: string; calledAt: string; channel: string; outcome: string; scriptEvidence: string };
 export type Visit = { id: string; buyerId: string; status: string; startsAt: string; createdAt: string };
 export type Deal = { id: string; buyerId: string; stage: string; dealType: string; agreedAt: string };
-export type Receipt = { id: string; dealId: string; paidAt: string; amount: Money; purpose: string };
+export type Receipt = { id: string; receiptHistory?: string | null; dealId: string; paidAt: string; amount: Money; purpose: string };
 type Sources = { calls: Call[]; visits: Visit[]; deals: Deal[]; links: ScriptLink[]; payments: Receipt[] };
 type Approval = NonNullable<Draft['approved']>;
 const totals = () => ({
@@ -173,7 +174,11 @@ export const compare = (draft: Draft, approval: Approval, sources: Sources, now:
         : inWindow(payment.paidAt, deal.agreedAt);
       if (!inPeriod) { gaps.outside++; continue; }
       const micros = Number(payment.amount?.amountMicros);
-      if (payment.amount?.currencyCode !== 'EGP' || !Number.isSafeInteger(micros) || micros <= 0) { gaps.mismatched++; continue; }
+      const { history } = receiptEvidence(amount(payment.amount), payment.receiptHistory, now);
+      if (!history || payment.amount?.currencyCode !== 'EGP' || !Number.isSafeInteger(micros) || (micros === 0 && !history.length)) {
+        gaps.mismatched++;
+        continue;
+      }
       sum.commission += micros;
     }
   }

@@ -133,7 +133,8 @@ it('checks source permissions before requesting any restricted object or field',
     expect(await report({}, [denied], reads)).toEqual({ history: null, rates: null });
     expect(reads).toEqual([]);
   }
-  for (const denied of [DEAL.field.buyer, DEAL_PAYMENT.object, DEAL_PAYMENT.field.amount, DEAL_PAYMENT.field.purpose, DEAL_PAYMENT.field.paidAt]) {
+  for (const denied of [DEAL.field.buyer, DEAL_PAYMENT.object, DEAL_PAYMENT.field.amount, DEAL_PAYMENT.field.purpose, DEAL_PAYMENT.field.paidAt,
+    DEAL_PAYMENT.field.receiptHistory, DEAL.field.partnerTermsHistory]) {
     const reads: string[] = [];
     await report({}, [denied, OPS_EVENT.field.payload], reads);
     expect(reads).not.toContain('dealPayments');
@@ -178,7 +179,7 @@ it.each([false, true])('requests and exposes the trail only with exact field acc
     canReadField: (object, field) => allowed || object !== DEAL_PAYMENT.object || field !== DEAL_PAYMENT.field.receiptHistory,
   }, now);
   const payments = history?.buyers[0].observations.filter((row) => row.entity === 'dealPayment');
-  expect(payments?.map((row) => row.amountMicros)).toEqual(allowed ? [40000000000, 30000000000] : [30000000000]);
+  expect(payments?.map((row) => row.amountMicros)).toEqual(allowed ? [40000000000, 30000000000] : []);
 });
 
 it.each([second, now.toISOString()])('keeps a noon picker receipt before its morning correction as of %s', async (at) => {
@@ -193,17 +194,17 @@ it.each([second, now.toISOString()])('keeps a noon picker receipt before its mor
   ]);
 });
 
-it('preserves the payment alone when a trail is unusable', () => {
+it('preserves a disputed payment link without treating the disputed amount as cash', () => {
   for (const receiptHistory of [
     'broken', JSON.stringify([correction, correction]), JSON.stringify([{ ...correction, at: null }]),
     JSON.stringify([{ ...correction, after: 20000 }]), JSON.stringify([{ ...correction, at: future }]),
   ]) {
-    expect(paymentObservations('buyer', { ...fee, receiptHistory }, now.getTime())).toMatchObject([
-      { kind: 'receipt', occurredAt: first, amountMicros: 30000000000 },
-    ]);
+    const rows = paymentObservations('buyer', { ...fee, receiptHistory }, now.getTime());
+    expect(rows).toMatchObject([{ kind: 'payment', entityId: fee.id, occurredAt: first, provenance: 'unknown', status: 'DISPUTED' }]);
+    expect(rows[0].amountMicros).toBeUndefined();
   }
   for (const currencyCode of [null, 'USD']) {
-    expect(paymentObservations('buyer', { ...fee, amount: { ...fee.amount, currencyCode } })).toMatchObject([
+    expect(paymentObservations('buyer', { ...fee, receiptHistory: null, amount: { ...fee.amount, currencyCode } })).toMatchObject([
       { kind: 'receipt', currency: currencyCode, amountMicros: 30000000000 },
     ]);
   }
