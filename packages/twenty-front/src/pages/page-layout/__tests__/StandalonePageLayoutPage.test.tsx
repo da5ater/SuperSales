@@ -27,6 +27,11 @@ import { contextStoreCurrentViewIdComponentState } from '@/context-store/states/
 import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useCommandMenuHotKeys } from '@/command-menu/hooks/useCommandMenuHotKeys';
+import { CommandMenuComponentInstanceContext } from '@/command-menu/states/contexts/CommandMenuComponentInstanceContext';
+import { RecordShowSidePanelOpenRecordButton } from '@/command-menu-item/components/RecordShowSidePanelOpenRecordButton';
+import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { viewableRecordIdComponentState } from '@/side-panel/pages/record-page/states/viewableRecordIdComponentState';
+import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
@@ -98,6 +103,31 @@ jest.mock('@/object-metadata/states/objectMetadataItemFamilySelector', () => ({
 
 const MobileContext = createContext(false);
 
+const PanelOpenButton = ({
+  pageId,
+  name,
+}: {
+  pageId: string;
+  name: string;
+}) => {
+  const viewableRecordId = useAtomComponentStateValue(
+    viewableRecordIdComponentState,
+    pageId,
+  );
+  return (
+    viewableRecordId && (
+      <CommandMenuComponentInstanceContext.Provider
+        value={{ instanceId: pageId }}
+      >
+        <RecordShowSidePanelOpenRecordButton
+          objectNameSingular={name}
+          recordId={viewableRecordId}
+        />
+      </CommandMenuComponentInstanceContext.Provider>
+    )
+  );
+};
+
 const MockPage = () => {
   const mobile = useContext(MobileContext);
   const [visible, setVisible] = useState(true);
@@ -125,18 +155,8 @@ const MockPage = () => {
       <button onClick={goBackFromSidePanel}>Panel back</button>
       <button onClick={closeSidePanelMenu}>Close all</button>
       <h2>{current.pageTitle}</h2>
-      {current.pageTitle === 'person' && (
-        <Link to="/object/person/buyer">Open record</Link>
-      )}
-      {current.pageTitle === 'wish' && (
-        <Link to="/object/wish/home">Open record</Link>
-      )}
-      {current.pageTitle === 'call' && (
-        <Link to="/object/call/phone">Open record</Link>
-      )}
-      {current.pageTitle === 'listing' && (
-        <Link to="/object/listing/flat">Open record</Link>
-      )}
+      <PanelOpenButton pageId={current.pageId} name={current.pageTitle} />
+      <button>After Open</button>
       {current.pageTitle === 'person' && (
         <div
           role="region"
@@ -234,10 +254,11 @@ const MockPage = () => {
   );
 };
 
-const renderPage = (
+const renderPage = ({
   mobile = false,
   initialPage = '/page/work?filter=mine#today',
-) => {
+  startTransition = true,
+} = {}) => {
   let navigate: ReturnType<typeof useNavigate>;
   let location: ReturnType<typeof useLocation>;
   const App = () => {
@@ -291,12 +312,24 @@ const renderPage = (
     );
   };
   const user = userEvent.setup();
+  const store = createStore();
+  for (const [id, __typename] of [
+    ['buyer', 'Person'],
+    ['home', 'Wish'],
+    ['phone', 'Call'],
+    ['flat', 'Listing'],
+  ]) {
+    store.set(recordStoreFamilyState.atomFamily(id), { id, __typename });
+  }
   render(
-    <Provider store={createStore()}>
+    <Provider store={store}>
       <ThemeProvider colorScheme="light">
         <MemoryRouter
           initialEntries={['/prior', initialPage]}
-          future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
+          future={{
+            v7_relativeSplatPath: true,
+            v7_startTransition: startTransition,
+          }}
         >
           <MobileContext.Provider value={mobile}>
             <App />
@@ -308,12 +341,20 @@ const renderPage = (
   return {
     ...user,
     location: () => location,
+    showBuyer: (visible: boolean) =>
+      act(() => {
+        store.set(
+          recordStoreFamilyState.atomFamily('buyer'),
+          visible ? { id: 'buyer', __typename: 'Person' } : null,
+        );
+      }),
     go: (delta: number) => act(() => navigate(delta)),
     escape: () =>
       fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' }),
   };
 };
 
+const openRecord = () => screen.getByRole('button', { name: /^Open/ });
 const queue = () => screen.getByRole('region', { name: 'Queue' });
 const buyer = () => screen.getByRole('region', { name: 'Buyer' });
 const wish = () => screen.getByRole('link', { name: /home/ });
@@ -427,7 +468,7 @@ describe('standalone record panels', () => {
   });
 
   it('restores both levels with the mobile panel rendered through a portal', async () => {
-    const user = renderPage(true);
+    const user = renderPage({ mobile: true });
     const opener = await openNested(user);
     user.go(-1);
     expect(wish()).toHaveFocus();
@@ -453,19 +494,22 @@ describe('standalone record panels', () => {
   ])(
     'returns from the full %s record one step at a time',
     async (name, path) => {
-      const user = renderPage();
+      const user = renderPage({ startTransition: false });
       const today = user.location();
       await openNested(user);
       if (name === 'person') await user.click(screen.getByText('Panel back'));
 
       const panel = user.location();
-      await user.click(screen.getByText('Open record'));
+      await user.click(openRecord());
       expect(user.location().pathname).toBe(path);
       expect(screen.getByText('Full record')).toBeVisible();
 
       user.go(-1);
       expect(user.location()).toEqual(panel);
       expect(screen.getByRole('heading')).toHaveTextContent(name);
+      await waitFor(() => expect(openRecord()).toHaveFocus());
+      await user.tab();
+      expect(screen.getByText('After Open')).toHaveFocus();
       user.go(1);
       expect(user.location().pathname).toBe(path);
       expect(screen.getByText('Full record')).toBeVisible();
@@ -483,8 +527,35 @@ describe('standalone record panels', () => {
     },
   );
 
+  it('keeps a user-selected control when a mobile record loads after Back', async () => {
+    const user = renderPage({ mobile: true, startTransition: false });
+    await user.click(screen.getAllByRole('link', { name: /buyer/ })[1]);
+    await user.click(openRecord());
+    user.showBuyer(false);
+    user.go(-1);
+    const next = screen.getByText('After Open');
+    await user.click(next);
+    user.showBuyer(true);
+    expect(openRecord()).toBeVisible();
+    expect(next).toHaveFocus();
+  });
+
+  it('does not refocus Open after returning from a child panel', async () => {
+    const user = renderPage({ startTransition: false });
+    await user.click(screen.getAllByRole('link', { name: /buyer/ })[1]);
+    await user.click(openRecord());
+    user.go(-1);
+    await waitFor(() => expect(openRecord()).toHaveFocus());
+    act(() => wish().focus());
+    await user.keyboard('{Enter}');
+    user.go(-1);
+    expect(wish()).toHaveFocus();
+    await user.tab();
+    expect(screen.getByText('Next wish')).toHaveFocus();
+  });
+
   it('still closes an index panel when the saved view changes', async () => {
-    const user = renderPage(false, '/objects/people?viewId=first');
+    const user = renderPage({ initialPage: '/objects/people?viewId=first' });
     await user.click(screen.getAllByRole('link', { name: /buyer/ })[1]);
     expect(buyer()).toBeVisible();
     await user.click(screen.getByText('Switch view'));
@@ -528,7 +599,7 @@ describe('standalone record panels', () => {
   ])(
     'returns to the exact buyer link after opening a %s',
     async (name, id, next) => {
-      const user = renderPage();
+      const user = renderPage({ startTransition: false });
       const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
       await user.click(opener);
       const buyerEntry = user.location();
@@ -550,10 +621,11 @@ describe('standalone record panels', () => {
 
       user.go(1);
       expect(screen.getByRole('heading')).toHaveTextContent(name);
-      await user.click(screen.getByText('Open record'));
+      await user.click(openRecord());
       expect(user.location().pathname).toBe(`/object/${name}/${id}`);
       user.go(-1);
       expect(screen.getByRole('heading')).toHaveTextContent(name);
+      await waitFor(() => expect(openRecord()).toHaveFocus());
       user.escape();
       expect(user.location()).toEqual(buyerEntry);
       expect(link()).toHaveFocus();
@@ -563,7 +635,7 @@ describe('standalone record panels', () => {
   );
 
   it('restores the matching proposal row in a mobile buyer panel', async () => {
-    const user = renderPage(true);
+    const user = renderPage({ mobile: true });
     await user.click(screen.getAllByRole('link', { name: /buyer/ })[1]);
     const listing = () => screen.getAllByRole('link', { name: /flat/ })[1];
     listing().focus();
