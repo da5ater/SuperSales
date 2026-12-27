@@ -20,3 +20,4 @@
 2026-12-27T09:09:56Z	ap05-reward-focus	fix	start	stale-read	laptop	codex		Avoid parent notification on idle refresh
 2026-12-27T09:16:05Z	ap05-reward-focus	fix	end	stale-read	laptop	codex		Only notify on transitions head=7f8c7e15e07e092268186a552f686086a6977ef0
 2026-12-27T09:16:07Z	ap05-reward-focus	review	start	refresh-review	laptop	codex		
+2026-12-27T09:16:09Z	ap05-reward-focus	verify	start	upgrade-proof	laptop	codex		
