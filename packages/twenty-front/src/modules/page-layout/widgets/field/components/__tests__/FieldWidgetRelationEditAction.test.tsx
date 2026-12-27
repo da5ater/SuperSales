@@ -24,6 +24,7 @@ const person = {
   ],
 };
 const persistField = jest.fn();
+const createNewRecordAndOpenSidePanel = jest.fn();
 let client: ApolloClient;
 
 const results = (...names: string[]) => ({
@@ -77,7 +78,11 @@ jest.mock('@/object-record/record-field/ui/hooks/usePersistField', () => ({
 }));
 jest.mock(
   '@/object-record/record-field/ui/meta-types/input/hooks/useAddNewRecordAndOpenSidePanel',
-  () => ({ useAddNewRecordAndOpenSidePanel: () => ({}) }),
+  () => ({
+    useAddNewRecordAndOpenSidePanel: () => ({
+      createNewRecordAndOpenSidePanel,
+    }),
+  }),
 );
 jest.mock(
   '@/object-record/record-field-list/record-detail-section/relation/components/RecordDetailMorphRelationSectionDropdown',
@@ -118,6 +123,7 @@ const renderSellerPickers = (
     ),
   });
   persistField.mockClear();
+  createNewRecordAndOpenSidePanel.mockClear();
   const user = userEvent.setup();
   const store = createStore();
 
@@ -229,7 +235,12 @@ describe('seller picker', () => {
     await user.click(await screen.findByText('Ali'));
     expect(screen.getByText('Saving…')).toBeVisible();
     await act(async () => pending.error(new Error('Offline')));
-    expect(screen.getByRole('alert')).toHaveTextContent('Save failed');
+    const alert = screen.getByRole('alert');
+    fireEvent.click(alert);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.click(alert.parentElement!);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(alert).toHaveTextContent('Could not confirm save');
     expect(opener).toHaveFocus();
 
     await user.keyboard('{Enter}');
@@ -237,6 +248,39 @@ describe('seller picker', () => {
     expect(persistField).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
+  });
+
+  it('guards Add New while creating and linking a seller after an unconfirmed save', async () => {
+    const user = renderSellerPickers();
+    const pending = new Subject<string>();
+    persistField.mockRejectedValueOnce(new Error('Offline'));
+    createNewRecordAndOpenSidePanel.mockReturnValueOnce(
+      firstValueFrom(pending),
+    );
+
+    await user.click(screen.getByText('Choose seller'));
+    await user.click(await screen.findByText('Ali'));
+    expect(await screen.findByRole('alert')).toBeVisible();
+
+    await user.keyboard('{Enter}Mona');
+    await user.click(await screen.findByText('Add New'));
+    expect(createNewRecordAndOpenSidePanel).toHaveBeenCalledWith('Mona');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Saving…')).toBeVisible();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    await act(async () => pending.error(new Error('Offline')));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not confirm save',
+    );
+    createNewRecordAndOpenSidePanel.mockResolvedValueOnce('new-seller');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByText('Add New'));
+    expect(createNewRecordAndOpenSidePanel).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText('Saving…')).not.toBeInTheDocument();
+    expect(persistField).toHaveBeenCalledTimes(1);
   });
 
   it('leaves focus on the control clicked outside the picker', async () => {
