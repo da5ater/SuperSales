@@ -14,3 +14,4 @@
 2026-12-26T23:46:31Z	ap05-inventory-gap	review	end	gap2	laptop	codex		Pass filtered rejection evidence and buyer-wide match
 2026-12-26T23:46:33Z	ap05-inventory-gap	verify	start	gap2	laptop	codex		Compare installed demand and inventory
 2026-12-27T00:05:30Z	ap05-inventory-gap	catchup	start	gap2	laptop	codex		Compare demand and inventory on disposable records
+2026-12-27T00:24:16Z	ap05-inventory-gap	fix	start	gap2	laptop	codex		Match inventory verifier before shared fallback
