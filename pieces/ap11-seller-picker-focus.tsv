@@ -57,3 +57,4 @@
 2026-12-27T01:47:16Z	ap11-seller-picker-focus	verify	start	back5	cloud	codex		head=beaa677e5971f178d3642d0f2ca14b8eba92ec3b history and complete installed plan
 2026-12-27T01:56:02Z	ap11-seller-picker-focus	build	end	scroll	cloud	codex		pass head=beaa677e5971f178d3642d0f2ca14b8eba92ec3b rebuilt over installed records
 2026-12-27T01:56:04Z	ap11-seller-picker-focus	verify	end	back5	cloud	codex		failed head=beaa677e5971f178d3642d0f2ca14b8eba92ec3b regular traversals pass but direct jump opens picker offscreen
+2026-12-27T01:56:06Z	ap11-seller-picker-focus	build	start	jump	cloud	codex		Handle scroll wrapper during initial render
