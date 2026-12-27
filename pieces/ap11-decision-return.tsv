@@ -28,3 +28,4 @@
 2026-12-27T13:39:52Z	ap11-decision-return	verify	end	scoped1	cloud	codex		pass scoped head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
 2026-12-27T13:42:11Z	ap11-decision-return	ready	point		laptop	codex		pr=375 head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
 2026-12-27T14:27:36Z	ap11-decision-return	base	end	base710	cloud	codex		Merged develop 710d273e85ad667ad4e3cc203126e2fcba3da897 head=74b361a225a2bcea055b6edd3c0248e13d31eefd
+2026-12-27T14:27:40Z	ap11-decision-return	review	start	review710	cloud	codex		head=74b361a225a2bcea055b6edd3c0248e13d31eefd
