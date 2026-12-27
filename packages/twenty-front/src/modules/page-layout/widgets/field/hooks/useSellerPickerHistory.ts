@@ -35,8 +35,8 @@ const captureScroll = (button: HTMLButtonElement): ScrollOffset[] =>
 
 const restoreScroll = (button: HTMLButtonElement, offsets: ScrollOffset[]) => {
   scrollParents(button).forEach((node, index) => {
-    const offset = offsets[index];
-    if (offset) {
+    const offset = offsets.at(index);
+    if (offset !== undefined) {
       node.scrollTop = offset.top;
       node.scrollLeft = offset.left;
     }
