@@ -26,4 +26,4 @@ identifies the reward recipient. They can be different people.
   twice and reload. Check the single original date, the linked recipient and the remaining unpaid deals.
 - **Cleanup.** `cleanup-referrals`: soft-deletes the probe deal and people and their events.
 
-Sample data: هالة (عينة) جه عن طريق أحمد (عينة), and the original land sale records EGP 5,000 for أحمد without confirmed terms.
+Sample data: أحمد (عينة) referred both هالة (عينة) and سلمى (عينة). The land sale to سلمى records EGP 5,000 for أحمد without confirmed terms.
