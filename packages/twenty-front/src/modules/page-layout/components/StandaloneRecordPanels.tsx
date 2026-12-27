@@ -119,7 +119,11 @@ export const StandaloneRecordPanels = ({
     const current = store.get(sidePanelNavigationStackState.atom);
     const depth = target?.length ?? 0;
     const origin = shown?.layers[depth];
-    const ownsStack = current.every(
+    const trackedPages =
+      origin?.fromKey === key
+        ? current.slice(0, shown?.layers.length)
+        : current;
+    const ownsStack = trackedPages.every(
       (item, index) => shown?.pageIds[index] === item.pageId,
     );
     if (ownsStack && current.length > depth) {
