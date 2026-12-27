@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { cairoDay, cairoMonth, cairoMonthKey, HISTORY_MONTHS, historyStart, monthByMonth, monthlyTarget, monthlyTargetReport, targetPlan, type TargetInput } from 'src/jobs/monthly-target';
+import { buyerHistory, type BuyerObservation } from 'src/jobs/buyer-history';
+import { datedReceipt } from 'src/jobs/commission';
+import { cairoDay, cairoMonth, cairoMonthKey, HISTORY_MONTHS, historyStart, monthByMonth, monthlyTarget, monthlyTargetReport, type TargetInput } from 'src/jobs/monthly-target';
 
 describe('monthlyTarget', () => {
   it('reads the setting as EGP, with commas, spaces and Arabic digits', () => {
@@ -46,44 +48,6 @@ describe('cairoMonth', () => {
   });
 });
 
-describe('targetPlan', () => {
-  const deals = [
-    { agreedAt: '2026-10-01T10:00:00Z', expected: 40_000 },
-    { agreedAt: '2026-11-01T10:00:00Z', expected: 60_000 },
-  ];
-
-  it('works the target back to deals, booked calls and decided calls', () => {
-    const plan = targetPlan(200_000, { deals, allDealCount: 2, outcomes: { BOOKED: 6, NOT_INTERESTED: 9 } });
-    expect(plan).toEqual({ averageCommission: 50_000, dealsNeeded: 4, bookingsPerDeal: 3, bookedNeeded: 12, closeRate: 0.4, decidedNeeded: 30 });
-  });
-
-  it('rounds every count up: half a deal is still a deal to find', () => {
-    const plan = targetPlan(110_000, { deals, allDealCount: 2, outcomes: { BOOKED: 3, NOT_INTERESTED: 4 } });
-    expect(plan).toMatchObject({ dealsNeeded: 3, bookingsPerDeal: 1.5, bookedNeeded: 5, decidedNeeded: 12 });
-  });
-
-  it('stops where the history it divides by is empty', () => {
-    expect(targetPlan(200_000, { deals: [], allDealCount: 0, outcomes: { BOOKED: 4 } })).toMatchObject({ averageCommission: null, dealsNeeded: null, bookedNeeded: null, decidedNeeded: null });
-    expect(targetPlan(200_000, { deals, allDealCount: 2, outcomes: {} })).toMatchObject({ dealsNeeded: 4, bookingsPerDeal: null, bookedNeeded: null, closeRate: null, decidedNeeded: null });
-    expect(targetPlan(200_000, { deals: [{ agreedAt: '2026-10-01T10:00:00Z', expected: 0 }], allDealCount: 1, outcomes: {} }).dealsNeeded).toBeNull();
-  });
-
-  it('spreads bookings over every deal made, fell-through ones too', () => {
-    expect(targetPlan(200_000, { deals, allDealCount: 3, outcomes: { BOOKED: 6, NOT_INTERESTED: 9 } })).toMatchObject({ bookingsPerDeal: 2, bookedNeeded: 8, decidedNeeded: 20 });
-  });
-
-  it('still shows the averages without a target', () => {
-    expect(targetPlan(null, { deals, allDealCount: 2, outcomes: { BOOKED: 6, NOT_INTERESTED: 9 } })).toEqual({
-      averageCommission: 50_000,
-      dealsNeeded: null,
-      bookingsPerDeal: 3,
-      bookedNeeded: null,
-      closeRate: 0.4,
-      decidedNeeded: null,
-    });
-  });
-});
-
 describe('monthlyTargetReport', () => {
   const month = cairoMonth(new Date('2026-12-16T10:00:00Z'));
   const input: TargetInput = {
@@ -96,7 +60,6 @@ describe('monthlyTargetReport', () => {
       { agreedAt: '2026-12-31T21:59:59Z', expected: 20_000 },
       { agreedAt: '2026-12-31T22:00:00Z', expected: 100_000 },
     ],
-    allDealCount: 5,
     payments: [
       { paidAt: '2026-11-30T21:59:59Z', amount: 1_000 },
       { paidAt: '2026-12-02T10:00:00Z', amount: 50_000 },
@@ -104,7 +67,6 @@ describe('monthlyTargetReport', () => {
       { paidAt: '2026-12-31T22:00:00Z', amount: 9_000 },
       { paidAt: null, amount: 7_000 },
     ],
-    outcomes: { BOOKED: 8, NOT_INTERESTED: 12, NO_ANSWER: 30 },
     monthOutcomes: { BOOKED: 2, NOT_INTERESTED: 3, CALL_BACK: 4 },
     todayOutcomes: { BOOKED: 1, NOT_INTERESTED: 1, CALL_BACK: 2 },
   };
@@ -118,46 +80,117 @@ describe('monthlyTargetReport', () => {
   });
 
   it('has no pace without a target but keeps the actuals', () => {
-    expect(monthlyTargetReport({ ...input, target: null, targetInvalid: true })).toMatchObject({ target: null, targetInvalid: true, pace: null, collected: 75_000, deals: 2, plan: { dealsNeeded: null } });
+    expect(monthlyTargetReport({ ...input, target: null, targetInvalid: true })).toMatchObject({ target: null, targetInvalid: true, pace: null, collected: 75_000, deals: 2, worksheet: { deals: null, daily: null } });
   });
 
-  // The plan as it stood this morning (today's BOOKED and NOT_INTERESTED call taken off the all-time counts): 7
-  // deals (310k at 50k each), 7 bookings over 5 deals = 1.4 a deal -> 10 bookings, close 7 of 18 -> 26 decided
-  // calls. Day 16 of 31 leaves 16 days, today included.
-  it('spreads what was left of the plan this morning over the days left, today included', () => {
-    expect(monthlyTargetReport(input).quota).toEqual({
-      daysLeft: 16,
-      gap: 235_000,
-      behind: 85_000,
-      // 10 needed, 1 booked before today: 9 over 16 days
-      booked: { needed: 1, done: 1 },
-      // 26 needed, 3 decided before today: 23 over 16 days
-      decided: { needed: 2, done: 2 },
-    });
+  it('keeps the daily quota independent of bookings and decisions and includes today', () => {
+    const report = monthlyTargetReport(input);
+    expect(report.quota).toEqual({ daysLeft: 16, gap: 235_000, behind: 85_000, booked: { done: 1 }, decided: { done: 2 } });
+    const later = monthlyTargetReport({ ...input, todayOutcomes: { BOOKED: 7, NOT_INTERESTED: 7 } });
+    expect(later.worksheet.daily).toBe(report.worksheet.daily);
+    expect(later.quota).toMatchObject({ booked: { done: 7 }, decided: { done: 14 } });
   });
 
-  it('keeps today\'s number put as today\'s calls come in', () => {
-    const later = (extra: number) =>
-      monthlyTargetReport({
-        ...input,
-        outcomes: { ...input.outcomes, BOOKED: 8 + extra, NOT_INTERESTED: 12 + extra },
-        monthOutcomes: { BOOKED: 2 + extra, NOT_INTERESTED: 3 + extra },
-        todayOutcomes: { BOOKED: 1 + extra, NOT_INTERESTED: 1 + extra },
-      }).quota;
-    expect(later(0)).toMatchObject({ booked: { needed: 1, done: 1 }, decided: { needed: 2, done: 2 } });
-    expect(later(6)).toMatchObject({ booked: { needed: 1, done: 7 }, decided: { needed: 2, done: 14 } });
-  });
-
-  it('asks for the whole rest on the last day, and nothing once the month\'s plan is met', () => {
-    const last = monthlyTargetReport({ ...input, month: cairoMonth(new Date('2026-12-31T10:00:00Z')), todayOutcomes: {} });
-    expect(last.quota).toMatchObject({ daysLeft: 1, booked: { needed: 10, done: 0 }, decided: { needed: 25, done: 0 } });
-    const met = monthlyTargetReport({ ...input, payments: [{ paidAt: '2026-12-02T10:00:00Z', amount: 400_000 }], monthOutcomes: { BOOKED: 20, NOT_INTERESTED: 30 }, todayOutcomes: {} });
-    expect(met.quota).toMatchObject({ gap: 0, booked: { needed: 0 }, decided: { needed: 0 } });
+  it('asks for the whole rest on the last day and nothing after the target is met', () => {
+    const last = monthlyTargetReport({ ...input, month: cairoMonth(new Date('2026-12-31T10:00:00Z')) });
+    expect(last.quota.daysLeft).toBe(1);
+    expect(last.worksheet.daily).toBe(1567);
+    const met = monthlyTargetReport({ ...input, payments: [{ paidAt: '2026-12-02T10:00:00Z', amount: 400_000 }] });
+    expect(met.worksheet).toMatchObject({ gap: 0, deals: 0, held: 0, conversations: 0, attempts: 0, daily: 0 });
     expect(met.quota.behind).toBeLessThan(0);
   });
 
   it('has no quota without a target, but still counts today', () => {
-    expect(monthlyTargetReport({ ...input, target: null }).quota).toEqual({ daysLeft: 16, gap: null, behind: null, booked: { needed: null, done: 1 }, decided: { needed: null, done: 2 } });
+    expect(monthlyTargetReport({ ...input, target: null }).quota).toEqual({ daysLeft: 16, gap: null, behind: null, booked: { done: 1 }, decided: { done: 2 } });
+  });
+});
+
+describe('monthly worksheet', () => {
+  const now = new Date('2026-12-16T13:00:00Z');
+  const month = cairoMonth(now);
+  const plan = (raw: string, facts: Partial<TargetInput> = {}) => {
+    const setting = monthlyTarget(raw);
+    return monthlyTargetReport({
+      ...setting, month, targetInvalid: setting.invalid, deals: [], payments: [], monthOutcomes: {}, todayOutcomes: {}, ...facts,
+    }).worksheet;
+  };
+
+  it('works backward from cash or deals without rounding intermediate steps', () => {
+    for (const raw of ['60000', 'deals:٢']) {
+      const sheet = plan(raw);
+      expect(sheet).toMatchObject({ custom: false, deals: 2, held: 20, conversations: 67, attempts: 400, daily: 25 });
+      expect(sheet.raw?.conversations).toBeCloseTo(200 / 3);
+      expect(sheet.measured).toEqual({ close: null, held: null, qualified: null });
+      expect(sheet.done).toBeNull();
+    }
+    expect(plan('60000;30000;10;30;20;0')).toMatchObject({ custom: true, attempts: 334 });
+    expect(plan('deals:2;30000;20;50;25;0')).toMatchObject({ custom: true, held: 10, conversations: 20, attempts: 80 });
+    expect(plan('60000').attempts).toBe(400);
+  });
+
+  it('rejects fractional deal counts and partial or unusable settings', () => {
+    for (const value of ['deals:1.5', 'deals:0', 'deals:', '60000;1', '60000;0;10;30;20;20', '2;100;0;10;20;20', '2;100;1;10;101;20']) {
+      expect(monthlyTarget(value)).toEqual({ target: null, invalid: true });
+    }
+  });
+
+  it('uses closed deals only for the deal goal, current commission receipts only for cash', () => {
+    const deals = [
+      { id: 'closed', stage: 'CLOSED', agreedAt: month.start, expected: 60_000 },
+      { id: 'open', stage: 'AGREED', agreedAt: month.start, expected: 12_000 },
+      { id: 'next', stage: 'CLOSED', agreedAt: month.end, expected: 1_000 },
+    ];
+    const receipts = [
+      { purpose: 'BUYER_COMMISSION', amount: 40_000, paidAt: month.start },
+      { purpose: 'SELLER_COMMISSION', amount: 5_000, paidAt: month.end },
+      { purpose: 'DEPOSIT', amount: 100_000, paidAt: month.start },
+      { purpose: 'BUYER_COMMISSION', amount: 0, paidAt: month.start },
+    ] as const;
+    const payments = receipts.map((row, index) => ({
+      id: String(index), dealId: 'closed', ...datedReceipt({ ...row, dealId: 'closed' }),
+    }));
+    const cash = plan('60000', { deals, payments });
+    expect(cash).toMatchObject({ actual: 40_000, gap: 20_000, attempts: 134 });
+    expect(cash.sources.receipts).toEqual([{ entity: 'dealPayment', id: '0', dealId: 'closed', at: month.start, amount: 40_000 }]);
+    expect(cash.sources.agreed.map((row) => row.id)).toEqual(['closed', 'open']);
+    expect(plan('deals:2', { deals, payments })).toMatchObject({ actual: 1, gap: 1, attempts: 200 });
+    expect(plan('deals:1', { deals, payments }).daily).toBe(0);
+    expect(plan('60000', { deals, payments, month: cairoMonth(new Date(month.end)) }).actual).toBe(5000);
+  });
+
+  it('measures distinct buyers with dated evidence and keeps zero separate from unavailable', () => {
+    const buyer = { id: 'a', name: null, deletedAt: null, mergedIntoId: null, buyerStage: 'QUALIFIED' };
+    const call: BuyerObservation = {
+      entity: 'call', entityId: 'phone', evidenceId: 'phone', buyerId: 'a', occurredAt: '2026-12-16T08:00:00Z',
+      kind: 'call', status: 'BOOKED', provenance: 'recorded',
+    };
+    const booked: BuyerObservation = {
+      ...call, entity: 'viewing', kind: 'booking', entityId: 'visit', evidenceId: 'book', occurredAt: '2026-12-16T09:45:00Z',
+    };
+    const qualified: BuyerObservation = {
+      ...call, entity: 'person', kind: 'stage', entityId: 'a', status: 'QUALIFIED', occurredAt: '2026-12-16T09:30:00Z',
+    };
+    const held: BuyerObservation = {
+      ...booked, kind: 'attendance', evidenceId: 'done', status: 'DONE', occurredAt: '2026-12-16T10:00:00Z',
+    };
+    const sheet = (...rows: BuyerObservation[]) => plan('60000', { history: buyerHistory([buyer], rows, new Map(), now) });
+    const agreement: BuyerObservation = {
+      ...call, entity: 'deal', entityId: 'sale', evidenceId: 'sale', kind: 'deal', status: 'AGREED',
+    };
+    for (const status of ['CONTRACT_SIGNED', 'FELL_THROUGH']) {
+      const stage: BuyerObservation = { ...agreement, evidenceId: 'sale.stage', status, occurredAt: null, provenance: 'unknown' };
+      expect(sheet(held, agreement, stage).measured.close).toEqual({ reached: 1, advanced: 0 });
+    }
+    const history = buyerHistory([buyer], [held, { ...agreement, occurredAt: null }], new Map(), now);
+    expect(plan('deals:2', { history, deals: [{ id: 'sale', stage: 'CLOSED', agreedAt: null, expected: 100 }] }).measured.close).toBeNull();
+    expect(sheet(call, booked, { ...qualified, occurredAt: null }).measured).toEqual({ close: null, held: null, qualified: null });
+    expect(sheet(call, qualified, booked).measured.held).toEqual({ reached: 1, advanced: 0 });
+    const result = sheet(call, { ...call, entityId: 'again', evidenceId: 'again' }, booked, qualified, held, { ...held, evidenceId: 'retry' });
+    expect(result.done).toBe(2);
+    expect(result.sources.bookings).toHaveLength(1);
+    expect(result.sources.attendance).toHaveLength(1);
+    expect(result.measured).toEqual({ qualified: { reached: 1, advanced: 1 }, held: { reached: 1, advanced: 1 }, close: { reached: 1, advanced: 0 } });
+    expect(sheet({ ...call, occurredAt: '2026-12-16T11:00:00Z' }, qualified).measured.qualified?.advanced).toBe(0);
   });
 });
 

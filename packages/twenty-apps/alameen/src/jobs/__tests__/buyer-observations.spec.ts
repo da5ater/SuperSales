@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, VIEWING } from 'src/ids';
 import { egpMoney } from 'src/jobs/api';
-import { paymentObservations, readFunnel } from 'src/jobs/buyer-observations';
+import { canMeasureFunnel, paymentObservations, readFunnel } from 'src/jobs/buyer-observations';
 import { STANDARD } from 'src/make-it-ours/state';
 import { NO_ACCESS } from 'src/roles/viewer';
 
@@ -12,14 +12,14 @@ const second = '2026-12-02T10:00:00.000Z';
 const future = '2026-12-11T10:00:00.000Z';
 const buyer = { id: 'hala', name: { firstName: 'Hala' }, buyerStage: 'QUALIFIED', sellerStage: 'LISTED' };
 
-const report = (records: Record<string, object[]>, blocked: string[] = [], reads: string[] = []) => {
+const report = (records: Record<string, object[]>, blocked: string[] = [], reads: string[] = [], asOf = now) => {
   const read = async <T>(plural: string): Promise<T[]> => {
     reads.push(plural);
     return (records[plural] ?? []) as T[];
   };
   return readFunnel({ readAll: read, readWhereIn: read }, {
     ...NO_ACCESS, canRead: (id) => !blocked.includes(id), canReadField: (_, id) => !blocked.includes(id),
-  }, now);
+  }, asOf);
 };
 
 it('uses buyer changes once across a merge, while sellers still use the live snapshot', async () => {
@@ -141,14 +141,82 @@ it('checks source permissions before requesting any restricted object or field',
   }
 });
 
-it('keeps a reversed receipt at its original amount and dates the correction separately', () => {
-  expect(paymentObservations('buyer', {
-    id: 'fee', dealId: 'sale', purpose: 'BUYER_COMMISSION', amount: egpMoney(0), paidAt: first,
-    receiptHistory: [{ id: 'reversed', occurredAt: second, before: egpMoney(40000), after: egpMoney(0) }],
-  })).toMatchObject([
+const correction = { id: 'fix', at: second, before: 40000, after: 30000 };
+const fee = {
+  id: 'fee', dealId: 'sale', purpose: 'BUYER_COMMISSION' as const, amount: egpMoney(30000), paidAt: first,
+  receiptHistory: JSON.stringify([correction]),
+};
+
+it('reads serialized receipt changes in order, deduplicating by payment and change together', async () => {
+  const reversed = {
+    ...fee, amount: egpMoney(0),
+    receiptHistory: JSON.stringify([correction, { id: 'cancel', at: second, before: 30000, after: 0 }]),
+  };
+  const { history } = await report({
+    people: [buyer], deals: [{ id: 'sale', buyerId: buyer.id, stage: 'AGREED', agreedAt: first }],
+    dealPayments: [reversed, reversed, { ...fee, id: 'other' }],
+  });
+  expect(history?.buyers[0].observations.filter((row) => row.entity === 'dealPayment')).toMatchObject([
     { kind: 'receipt', evidenceId: 'fee', occurredAt: first, amountMicros: 40000000000 },
-    { kind: 'correction', evidenceId: 'reversed', occurredAt: second, amountMicros: 0, correctionOf: 'fee' },
+    { kind: 'receipt', evidenceId: 'other', occurredAt: first, amountMicros: 40000000000 },
+    { kind: 'correction', evidenceId: 'fee:fix', occurredAt: second, amountMicros: 30000000000, correctionOf: 'fee' },
+    { kind: 'correction', evidenceId: 'fee:cancel', occurredAt: second, amountMicros: 0, correctionOf: 'fee' },
+    { kind: 'correction', evidenceId: 'other:fix', occurredAt: second, amountMicros: 30000000000, correctionOf: 'other' },
   ]);
+});
+
+it.each([false, true])('requests and exposes the trail only with exact field access (%s)', async (allowed) => {
+  const records: Record<string, object[]> = {
+    people: [buyer], deals: [{ id: 'sale', buyerId: buyer.id, stage: 'AGREED', agreedAt: first }], dealPayments: [fee],
+  };
+  const read = async <T>(plural: string, fields: string): Promise<T[]> => {
+    if (plural === 'dealPayments') expect(fields.includes('receiptHistory')).toBe(allowed);
+    return (records[plural] ?? []) as T[];
+  };
+  const { history } = await readFunnel({ readAll: read, readWhereIn: read }, {
+    ...NO_ACCESS, canRead: () => true,
+    canReadField: (object, field) => allowed || object !== DEAL_PAYMENT.object || field !== DEAL_PAYMENT.field.receiptHistory,
+  }, now);
+  const payments = history?.buyers[0].observations.filter((row) => row.entity === 'dealPayment');
+  expect(payments?.map((row) => row.amountMicros)).toEqual(allowed ? [40000000000, 30000000000] : [30000000000]);
+});
+
+it.each([second, now.toISOString()])('keeps a noon picker receipt before its morning correction as of %s', async (at) => {
+  const noon = '2026-12-02T12:00:00.000Z';
+  const { history } = await report({
+    people: [buyer], deals: [{ id: 'sale', buyerId: buyer.id, stage: 'AGREED', agreedAt: first }],
+    dealPayments: [{ ...fee, paidAt: noon }, { ...fee, id: 'later', paidAt: '2026-12-11T12:00:00Z', receiptHistory: null }],
+  }, [], [], new Date(at));
+  expect(history?.buyers[0].observations.filter((row) => row.entity === 'dealPayment')).toMatchObject([
+    { kind: 'receipt', occurredAt: noon, amountMicros: 40000000000 },
+    { kind: 'correction', occurredAt: second, amountMicros: 30000000000 },
+  ]);
+});
+
+it('preserves the payment alone when a trail is unusable', () => {
+  for (const receiptHistory of [
+    'broken', JSON.stringify([correction, correction]), JSON.stringify([{ ...correction, at: null }]),
+    JSON.stringify([{ ...correction, after: 20000 }]), JSON.stringify([{ ...correction, at: future }]),
+  ]) {
+    expect(paymentObservations('buyer', { ...fee, receiptHistory }, now.getTime())).toMatchObject([
+      { kind: 'receipt', occurredAt: first, amountMicros: 30000000000 },
+    ]);
+  }
+  for (const currencyCode of [null, 'USD']) {
+    expect(paymentObservations('buyer', { ...fee, amount: { ...fee.amount, currencyCode } })).toMatchObject([
+      { kind: 'receipt', currency: currencyCode, amountMicros: 30000000000 },
+    ]);
+  }
+  expect(paymentObservations('buyer', { ...fee, paidAt: null })).toMatchObject([
+    { kind: 'receipt', provenance: 'unknown', occurredAt: null },
+    { kind: 'correction', occurredAt: second },
+  ]);
+});
+
+it('withholds measured rates when a denominator source is hidden', () => {
+  for (const denied of [CALL.field.person, VIEWING.field.status, DEAL.field.buyer, OPS_EVENT.field.payload, PERSON.buyerStage]) {
+    expect(canMeasureFunnel({ ...NO_ACCESS, canRead: () => true, canReadField: (_, id) => id !== denied })).toBe(false);
+  }
 });
 
 it('keeps the original booking and dates a reschedule without counting a second booking', async () => {
