@@ -155,6 +155,42 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.getByText('Money', { exact: true }).first().click();
         await row('unapproved').getByText(probe.land, { exact: true }).waitFor();
         const money = (key) => page.getByTestId('commission-' + key);
+        const releaseRefresh = Promise.withResolvers();
+        await page.route('**/s/referral', async (request) => {
+          await releaseRefresh.promise;
+          await request.continue();
+        }, { times: 1 });
+        try {
+          const [refresh] = await Promise.all([
+            page.waitForRequest('**/s/referral'),
+            control('refresh').click(),
+          ]);
+          await page.locator('[data-testid^="commission-card-"]').first().click();
+          await money('back').click();
+          const review = control('approve-' + id);
+          await review.click();
+          const editor = row('unapproved').getByTestId('referral-editor');
+          await editor.waitFor();
+          await money('subtotal').waitFor({ state: 'hidden' });
+          assert.ok(await money('filter-query').isDisabled());
+          const reply = page.waitForResponse((response) => response.request() === refresh);
+          releaseRefresh.resolve();
+          const response = await reply;
+          assert.ok(response.ok());
+          await response.finished();
+          await control('amount').fill('0');
+          await editor.getByText('Enter a positive amount in whole EGP.').waitFor();
+          for (const key of ['filter-query', 'filter-kind', 'filter-status']) {
+            assert.ok(await money(key).isDisabled(), `delayed refresh must keep ${key} locked`);
+          }
+          assert.ok(await money('subtotal').isHidden());
+          await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await money('subtotal').waitFor();
+          assert.ok(await money('filter-query').isEnabled());
+          assert.ok(await review.evaluate((node) => node === document.activeElement));
+        } finally {
+          releaseRefresh.resolve();
+        }
         const checkDismissal = async (view, action, inside) => {
           const button = control(action + '-' + id);
           const opener = await button.elementHandle();
