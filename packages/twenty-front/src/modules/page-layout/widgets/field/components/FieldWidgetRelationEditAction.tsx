@@ -70,13 +70,7 @@ export const FieldWidgetRelationEditAction = ({
   const isEnglish = i18n.locale === 'en';
   const store = useStore();
 
-  const handleSubmit: FieldInputEvent = async ({ newValue }) => {
-    const input = { recordId, fieldDefinition, valueToPersist: newValue };
-
-    if (!isSellerLink) {
-      return persistField(input);
-    }
-
+  const saveSeller = async (save: () => Promise<unknown>) => {
     const saveStatusAtom = sellerSaveStatusFamilyState.atomFamily(recordId);
 
     if (store.get(saveStatusAtom) === 'saving') {
@@ -86,11 +80,23 @@ export const FieldWidgetRelationEditAction = ({
     store.set(saveStatusAtom, 'saving');
 
     try {
-      await persistField(input);
+      await save();
       store.set(saveStatusAtom, 'idle');
     } catch {
       store.set(saveStatusAtom, 'failed');
     }
+  };
+
+  const handleSubmit: FieldInputEvent = ({ newValue }) => {
+    const persist = () =>
+      persistField({ recordId, fieldDefinition, valueToPersist: newValue });
+
+    if (isSellerLink) {
+      void saveSeller(persist);
+      return;
+    }
+
+    persist();
   };
 
   const fieldContextValue = {
@@ -140,7 +146,12 @@ export const FieldWidgetRelationEditAction = ({
 
   return (
     <FieldContext.Provider value={fieldContextValue}>
-      <FieldInputEventContext.Provider value={{ onSubmit: handleSubmit }}>
+      <FieldInputEventContext.Provider
+        value={{
+          onSubmit: handleSubmit,
+          onCreateRelation: isSellerLink ? saveSeller : undefined,
+        }}
+      >
         {isMorphRelation ? (
           <RecordDetailMorphRelationSectionDropdown
             loading={false}

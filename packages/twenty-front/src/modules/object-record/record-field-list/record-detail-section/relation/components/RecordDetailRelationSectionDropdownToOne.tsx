@@ -116,7 +116,7 @@ export const RecordDetailRelationSectionDropdownToOne = ({
     setSingleRecordPickerSearchFilter('');
   }, [setSingleRecordPickerSearchFilter]);
 
-  const { onSubmit } = useContext(FieldInputEventContext);
+  const { onSubmit, onCreateRelation } = useContext(FieldInputEventContext);
 
   const handleRelationPickerEntitySelected = (
     selectedMorphItem?: RecordPickerPickableMorphItem,
@@ -154,7 +154,14 @@ export const RecordDetailRelationSectionDropdownToOne = ({
   const handleCreateNew = (searchString?: string) => {
     closeDropdown(dropdownId);
 
-    createNewRecordAndOpenSidePanel?.(searchString);
+    if (!createNewRecordAndOpenSidePanel) return;
+
+    if (onCreateRelation) {
+      onCreateRelation(() => createNewRecordAndOpenSidePanel(searchString));
+      return;
+    }
+
+    createNewRecordAndOpenSidePanel(searchString);
   };
 
   const shouldAllowCreateNew =

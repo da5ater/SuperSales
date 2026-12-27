@@ -24,8 +24,8 @@ const StyledSellerAction = styled.div`
   color: ${themeCssVariables.font.color.primary};
   display: flex;
   font-size: ${themeCssVariables.font.size.sm};
-  white-space: nowrap;
   gap: ${themeCssVariables.spacing[2]};
+  white-space: nowrap;
 `;
 
 type SellerPickerButtonProps = {
@@ -74,9 +74,24 @@ export const SellerPickerButton = ({
     : sellerButtonTitle;
 
   return (
-    <StyledSellerAction aria-live="polite" aria-disabled={isSaving}>
+    <StyledSellerAction
+      aria-live="polite"
+      aria-disabled={isSaving}
+      onClick={(event) => {
+        if (
+          !(
+            event.target instanceof Node &&
+            sellerButtonRef.current?.contains(event.target)
+          )
+        ) {
+          event.stopPropagation();
+        }
+      }}
+    >
       {sellerSaveStatus === 'failed' && (
-        <span role="alert">{isEnglish ? 'Save failed' : 'الحفظ فشل'}</span>
+        <span role="alert">
+          {isEnglish ? 'Could not confirm save' : 'مقدرناش نتأكد من الحفظ'}
+        </span>
       )}
       <Button
         className={sellerButtonClass}
