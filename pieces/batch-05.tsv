@@ -28,3 +28,4 @@
 2026-12-27T04:05:40Z	batch-05	intake	end	integration	cloud	codex		Pinned inputs confirmed
 2026-12-27T04:05:42Z	batch-05	handoff	skip		cloud	codex		declined
 2026-12-27T04:05:43Z	batch-05	design	start	sample	cloud	codex		Check sample identities and upgrade compatibility
+2026-12-27T04:06:32Z	batch-05	design	end	sample	cloud	codex		Preserve existing links and compare fresh seed twice
