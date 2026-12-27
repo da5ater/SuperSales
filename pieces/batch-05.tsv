@@ -62,3 +62,4 @@
 2026-12-27T11:38:40Z	batch-05	build	end	combined	cloud	codex		both workspaces upgraded from 0.19.26 to 0.19.27-dev.1
 2026-12-27T11:38:43Z	batch-05	verify	start	live	cloud	codex		draft 376 signed-in checks
 2026-12-27T11:42:10Z	batch-05	fix	start	selection	cloud	codex		selected collection mode missing from accessible name
+2026-12-27T11:47:10Z	batch-05	verify	end	live	cloud	codex		failed selected view inaccessible and Arabic amount order head=c996c13f4f87db7e3dbdb8bce42c8bee7eb2a696
