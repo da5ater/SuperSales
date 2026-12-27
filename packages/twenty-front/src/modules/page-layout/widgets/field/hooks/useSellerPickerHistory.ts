@@ -4,26 +4,62 @@ import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { useOpenDropdown } from '@/ui/layout/dropdown/hooks/useOpenDropdown';
 import { useToggleDropdown } from '@/ui/layout/dropdown/hooks/useToggleDropdown';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { matchPath, useLocation, useNavigate } from 'react-router-dom';
+import { type MouseEvent, useLayoutEffect, useRef, useState } from 'react';
+import {
+  matchPath,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from 'react-router-dom';
 import { AppPath, CoreObjectNameSingular } from 'twenty-shared/types';
 
-const captureScroll = (button: HTMLButtonElement) => {
-  const offsets = [];
+type ScrollOffset = { top: number; left: number };
+
+const scrollParents = (button: HTMLButtonElement) => {
+  const parents = [];
 
   for (let node = button.parentElement; node; node = node.parentElement) {
     if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) {
-      offsets.push({ node, top: node.scrollTop, left: node.scrollLeft });
+      parents.push(node);
     }
   }
 
-  return offsets;
+  return parents;
+};
+
+const captureScroll = (button: HTMLButtonElement): ScrollOffset[] =>
+  scrollParents(button).map((node) => ({
+    top: node.scrollTop,
+    left: node.scrollLeft,
+  }));
+
+const restoreScroll = (button: HTMLButtonElement, offsets: ScrollOffset[]) => {
+  scrollParents(button).forEach((node, index) => {
+    const offset = offsets[index];
+    if (offset) {
+      node.scrollTop = offset.top;
+      node.scrollLeft = offset.left;
+    }
+
+    const bounds = node.getBoundingClientRect();
+    const top = Math.max(0, bounds.top);
+    const bottom = Math.min(window.innerHeight, bounds.bottom);
+    if (bottom <= top) return;
+
+    const control = button.getBoundingClientRect();
+    if (control.top < top) {
+      node.scrollTop += control.top - top;
+    } else if (control.bottom > bottom) {
+      node.scrollTop += control.bottom - bottom;
+    }
+  });
 };
 
 type SellerPickerEntry = {
   dropdownId: string;
   url: string;
   fromKey: string;
+  offsets?: ScrollOffset[];
 };
 
 type PickerSession =
@@ -31,7 +67,7 @@ type PickerSession =
       status: 'open';
       button: HTMLButtonElement;
       fromKey: string;
-      offsets: ReturnType<typeof captureScroll>;
+      offsets: ScrollOffset[];
     }
   | { status: 'closing'; fromKey: string; reopen: boolean };
 
@@ -44,6 +80,7 @@ export const useSellerPickerHistory = (recordId: string, isSaving: boolean) => {
   const { closeDropdown } = useCloseDropdown();
   const { toggleDropdown } = useToggleDropdown();
   const navigate = useNavigate();
+  const isTraversal = useNavigationType() === 'POP';
   const { pathname, search, hash, state, key } = useLocation();
   const record = matchPath(AppPath.RecordShowPage, pathname)?.params;
   const isRoutedBuyer =
@@ -57,7 +94,7 @@ export const useSellerPickerHistory = (recordId: string, isSaving: boolean) => {
   const actionRef = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<PickerSession>();
 
-  const togglePicker = () => {
+  const togglePicker = (event: MouseEvent<HTMLButtonElement>) => {
     if (isSaving) return;
 
     if (!isRoutedBuyer || ownsEntry) {
@@ -75,7 +112,12 @@ export const useSellerPickerHistory = (recordId: string, isSaving: boolean) => {
         preventScrollReset: true,
         state: {
           ...state,
-          sellerPicker: { dropdownId, url, fromKey: key },
+          sellerPicker: {
+            dropdownId,
+            url,
+            fromKey: key,
+            offsets: captureScroll(event.currentTarget),
+          },
         },
       },
     );
@@ -106,6 +148,10 @@ export const useSellerPickerHistory = (recordId: string, isSaving: boolean) => {
     const button = actionRef.current?.querySelector('button');
     if (!button || button.disabled) return;
 
+    if (isTraversal) {
+      restoreScroll(button, entry.offsets ?? []);
+    }
+
     setSession({
       status: 'open',
       button,
@@ -117,6 +163,7 @@ export const useSellerPickerHistory = (recordId: string, isSaving: boolean) => {
     closeDropdown,
     entry,
     isSaving,
+    isTraversal,
     key,
     navigate,
     openDropdown,
@@ -145,10 +192,7 @@ export const useSellerPickerHistory = (recordId: string, isSaving: boolean) => {
       setSession(undefined);
       if (key !== session.fromKey) return;
 
-      for (const { node, top, left } of session.offsets) {
-        node.scrollTop = top;
-        node.scrollLeft = left;
-      }
+      restoreScroll(session.button, session.offsets);
     }
 
     const button =
