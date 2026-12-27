@@ -19,3 +19,4 @@
 2026-12-27T10:35:50Z	ap11-decision-return	fix	end	scope1	cloud	codex		pass head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
 2026-12-27T10:35:53Z	ap11-decision-return	review	start	review4	cloud	codex		head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
 2026-12-27T10:41:07Z	ap11-decision-return	review	end	review4	cloud	codex		pass head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
+2026-12-27T10:41:12Z	ap11-decision-return	verify	start	final1	cloud	codex		head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
