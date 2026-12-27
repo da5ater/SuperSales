@@ -11,3 +11,4 @@
 2026-12-27T06:42:48Z	ap05-collection-views	review	end	source1	laptop	codex		findings: raw payment footers and partial obligations
 2026-12-27T06:42:51Z	ap05-collection-views	fix	start	balances	laptop	codex		Keep known side and remove raw sums
 2026-12-27T06:43:30Z	ap05-collection-views	fix	end	balances	laptop	codex		Known opposite side preserved, raw payment sums removed and disputed links visible head=df2c9dc191525f3339f0f487735c88d3985f7cb2
+2026-12-27T06:43:34Z	ap05-collection-views	review	start	source2	laptop	codex		head=df2c9dc191525f3339f0f487735c88d3985f7cb2
