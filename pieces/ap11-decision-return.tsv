@@ -21,3 +21,4 @@
 2026-12-27T10:41:07Z	ap11-decision-return	review	end	review4	cloud	codex		pass head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
 2026-12-27T10:41:12Z	ap11-decision-return	verify	start	final1	cloud	codex		head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
 2026-12-27T12:19:08Z	ap11-decision-return	verify	end	final1	cloud	codex		failed Block 7 local stale HTTP connection after reports head=a4dbb66fb6bd1f1b8d3a55ce727533598e56f573
+2026-12-27T12:19:12Z	ap11-decision-return	incident	point		cloud	codex		Confirmed stale local HTTP connection on verification client after synchronous workspace setup
