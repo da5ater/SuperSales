@@ -466,3 +466,19 @@ it('does not transfer a completed visit when the buyer or appointment changes', 
   });
   expect(history?.buyers).toMatchObject([{ id: 'new', observations: [{ kind: 'viewing', provenance: 'unknown', occurredAt: null }] }]);
 });
+
+it('shows an authorized scheduled commission date while keeping old and hidden dates out of measured history', async () => {
+  const deal = { id: 'sale', buyerId: buyer.id, stage: 'CLOSED', agreedAt: first };
+  const records = { people: [buyer], deals: [{ ...deal, collectionDueDate: '2027-01-03' }] };
+  const visible = await report(records);
+  const hidden = await report(records, [DEAL.field.collectionDueDate]);
+  const original = await report({ people: [buyer], deals: [deal] });
+  const dates = (result: typeof visible) => result.history?.buyers[0].observations.filter((row) => row.kind === 'due');
+  expect(dates(visible)).toMatchObject([{
+    entity: 'deal', entityId: deal.id, occurredAt: '2027-01-03T12:00:00.000Z', provenance: 'recorded',
+  }]);
+  expect(dates(hidden)).toEqual([]);
+  expect(dates(original)).toEqual([]);
+  expect(visible.rates).toEqual(original.rates);
+  expect(visible.history?.coverage).toEqual(original.history?.coverage);
+});

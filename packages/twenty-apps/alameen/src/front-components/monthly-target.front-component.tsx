@@ -3,12 +3,14 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
+import { CollectionGap } from 'src/front-components/collection-gap';
 import { InventoryPanel } from 'src/front-components/inventory-gap';
 import { type InventoryGap } from 'src/jobs/inventory-gap';
 import { callRoute } from 'src/front-components/app-route';
 import { MONTHLY_TARGET_FRONT_COMPONENT } from 'src/ids';
 import { type Source, type Rate } from 'src/jobs/monthly-plan';
-import { type MonthlyTarget, type MonthRow } from 'src/jobs/monthly-target';
+import { type CollectionReport } from 'src/jobs/collection-gap';
+import { type MonthRow } from 'src/jobs/monthly-target';
 
 const styles = {
   root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 14, lineHeight: 1.5, overflowWrap: 'anywhere', boxSizing: 'border-box', width: '100%' },
@@ -110,7 +112,11 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
   );
 };
 
-const Report = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?: InventoryGap | null }) => {
+const Report = ({ report, inventoryGap, refresh }: {
+  report: CollectionReport;
+  inventoryGap: InventoryGap | null;
+  refresh: () => void;
+}) => {
   const { t } = useOfficeLanguage();
   const currency = t('ج', 'EGP');
   const { worksheet: plan, target, quota } = report;
@@ -159,7 +165,7 @@ const Report = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?
       <div>
         <a href="/settings/applications#installed" data-testid="monthly-target-settings" target="_blank" rel="noopener noreferrer">
           {t('عدّل الهدف والافتراضات', 'Edit target and assumptions')}
-        </a>{' · '}{t('المثبّتة ← عقارات الأمين ← الإعدادات ←', 'Installed → عقارات الأمين → Settings →')} <bdi>MONTHLY_TARGET</bdi>
+        </a>{' · '}{t('مثبت ← عقارات الأمين ← الإعدادات ←', 'Installed → Al-Amin Real Estate → Settings →')} <bdi>MONTHLY_TARGET</bdi>
         <div>{t('اكتب', 'Enter')} <bdi>60000</bdi> {t('للجنيه أو', 'for EGP or')} <bdi dir="ltr">deals:2</bdi> {t('لصفقتين. بعد الحفظ حدّث الهدف.', 'for two deals. Refresh the target after saving.')}</div>
         <div>{t('لتعديل الافتراضات ضيف في الآخر', 'To change assumptions append')} <bdi dir="ltr">;30000;10;30;20;20</bdi>
           {' · '}{t('عمولة الصفقة بالجنيه، نسبة الإغلاق، نسبة الحضور، نسبة التأهيل، هامش المحاولات (النسب بالمية).', 'EGP per deal, close %, attendance %, qualification %, extra attempts %.')}</div>
@@ -171,6 +177,9 @@ const Report = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?
           <div style={styles.row} data-testid="monthly-target-deals"><span>{agreed}</span><bdi>{report.deals}</bdi></div>
           <div style={styles.row} data-testid="monthly-target-booked"><span>{t('مكالمات اتحجز فيها معاد', 'Calls with a booking')}</span><bdi>{report.booked}</bdi></div>
           <div style={styles.row} data-testid="monthly-target-decided"><span>{t('مكالمات اتحسمت', 'Decided calls')}</span><bdi>{report.decided}</bdi></div>
+          {report.collections && <Step id="collections" label={t('باقي العمولة على صفقات الشهر', 'Outstanding on this month’s deals')} value={egp(report.collections[0].outstanding, currency)}>
+            <CollectionGap periods={report.collections} refresh={refresh} />
+          </Step>}
           <Step id="agreed" label={t('العمولة المتفق عليها', 'Agreed commission')} value={egp(report.agreedExpected, currency)}>
             {t('مجموع عمولة المشتري والبائع المتوقعة على الصفقات السارية.', 'Sum of expected buyer and seller commissions on active deals.')}
             <Records rows={sources.agreed} label={agreed} />
@@ -243,7 +252,7 @@ const Report = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?
 
 const MonthlyTargetWidget = () => {
   const { dir, t } = useOfficeLanguage();
-  type Response = { report: MonthlyTarget | null; inventoryGap?: InventoryGap | null };
+  type Response = { report: CollectionReport | null; inventoryGap: InventoryGap | null };
   const [response, setResponse] = useState<Response | undefined | 'failed'>(undefined);
   const report = response === 'failed' ? 'failed' : response?.report;
 
@@ -270,7 +279,9 @@ const MonthlyTargetWidget = () => {
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('الهدف الشهري مش متاح ليك', 'You do not have access to the monthly target')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل الهدف الشهري، جرب تعمل refresh', 'Could not load the monthly target. Refresh the page.')}</span> : null}
-      {response && response !== 'failed' && response.report && <Report report={response.report} inventoryGap={response.inventoryGap} />}
+      {response && response !== 'failed' && response.report && (
+        <Report report={response.report} inventoryGap={response.inventoryGap} refresh={() => setRevision((value) => value + 1)} />
+      )}
     </div>
   );
 };

@@ -4,6 +4,7 @@ import { SELLER_STAGES } from 'src/fields/person-stages';
 import { CALL, DEAL, DEAL_PAYMENT, OPS_EVENT, PERSON, PERSON_B64, VIEWING } from 'src/ids';
 import { egpAmount, egpMoney, type Money, WITH_DELETED } from 'src/jobs/api';
 import { buyerHistory, resolveBuyer, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
+import { collectionDate } from 'src/jobs/collection-gap';
 import { receiptChanges } from 'src/jobs/commission';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
 import { endToEndRate, type FunnelRates, stepRates } from 'src/jobs/funnel-rates';
@@ -13,7 +14,7 @@ import { type ViewerAccess } from 'src/roles/viewer';
 type Person = HistoryPerson & { sellerStage: string | null };
 type Call = { id: string; personId: string | null; calledAt: string | null; outcome: string | null };
 type Viewing = { id: string; updatedAt: string | null; buyerId: string | null; status: string; startsAt: string | null };
-type Deal = { id: string; buyerId: string | null; stage: Stage; agreedAt: string | null; buyerExpected?: Money; sellerExpected?: Money };
+type Deal = { id: string; buyerId: string | null; stage: Stage; agreedAt: string | null; collectionDueDate: string | null; buyerExpected?: Money; sellerExpected?: Money };
 type Payment = {
   id: string;
   dealId: string | null;
@@ -110,13 +111,14 @@ export const readFunnel = async (
   const { sources, visits, journal, dealAccess, terms, paymentAccess, historyAccess } = funnelAccess(viewer);
   if (!sources) return { rates: null, history: null };
   const eventTypes = types.filter((type) => visits || !type.startsWith('viewing.')).map((type) => `crm.${type}`);
+  const due = dealAccess && viewer.canReadField(DEAL.object, DEAL.field.collectionDueDate);
   const expected = terms ? `buyerExpected ${amountFields} sellerExpected ${amountFields}` : '';
   const [people, calls, events, viewings, deals, payments] = await Promise.all([
     api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
     api.readAll<Call>('calls', 'id personId calledAt outcome'),
     journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId actorId personId occurredAt payload', 'eventType', eventTypes) : [],
     visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
-    dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}`) : [],
+    dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}${due ? ' collectionDueDate' : ''}`) : [],
     paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields}${historyAccess ? ' receiptHistory' : ''}`) : [],
   ]);
 
@@ -227,11 +229,17 @@ export const readFunnel = async (
   }
 
   const dealBuyers = new Map<string, string>();
-  for (const { id, buyerId, stage, agreedAt, buyerExpected, sellerExpected } of deals) {
+  for (const { id, buyerId, stage, agreedAt, collectionDueDate, buyerExpected, sellerExpected } of deals) {
     if (!buyerId) continue;
     dealBuyers.set(id, buyerId);
     const source = { buyerId, entity: 'deal', entityId: id, evidenceId: id } as const;
     observations.push({ ...source, occurredAt: agreedAt, kind: 'deal', status: 'AGREED', provenance: 'recorded' });
+    const date = due && collectionDate(collectionDueDate);
+    if (date && stage !== 'FELL_THROUGH') {
+      observations.push({
+        ...source, occurredAt: `${date}T12:00:00.000Z`, kind: 'due', status: 'COLLECTION_DUE', provenance: 'recorded',
+      });
+    }
     if (stage !== 'AGREED') {
       observations.push({
         ...source, evidenceId: `${id}.stage`, occurredAt: null, kind: stage === 'CLOSED' ? 'close' : 'deal', status: stage, provenance: 'unknown',

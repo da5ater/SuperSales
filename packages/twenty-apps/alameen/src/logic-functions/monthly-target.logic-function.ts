@@ -1,12 +1,15 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
+import { type RoutePayload } from 'twenty-sdk/logic-function';
 
 import { CALL, DEAL, DEAL_PAYMENT, LOGIC_FUNCTION } from 'src/ids';
 import { amount, createApi, egpAmount, type Money } from 'src/jobs/api';
 import { canMeasureFunnel, readFunnel } from 'src/jobs/buyer-observations';
+import { collectionPeriods, type CollectionDeal } from 'src/jobs/collection-gap';
 import { COMMISSION_PURPOSES, datedReceipt } from 'src/jobs/commission';
 import { type Purpose } from 'src/jobs/deal-money';
 import { readInventoryGap } from 'src/jobs/inventory-gap-read';
 import { cairoDay, cairoMonth, historyStart, monthlyTarget, monthlyTargetReport } from 'src/jobs/monthly-target';
+import { saveCollectionDate, type CollectionChange } from 'src/jobs/save-collection-date';
 import { mayRead, readViewerAccess } from 'src/roles/viewer';
 
 const OBJECTS = [DEAL.object, DEAL_PAYMENT.object, CALL.object];
@@ -24,29 +27,45 @@ const FIELDS = [
 ];
 
 const MONEY = '{ amountMicros currencyCode }';
-type DealRow = { id: string; stage: string; agreedAt: string | null; buyerExpected: Money; sellerExpected: Money };
+const COLLECTION_FIELDS = [DEAL.field.name, DEAL.field.updatedAt, DEAL.field.collectionDueDate, DEAL.field.collectionFollowUpDate];
 
-// POST /s/monthly-target: الهدف الشهري on الفلوس with its شهر بشهر table, and حصة النهارده on اليوم, `{ report }`.
-// Null for a caller whose role may not read deals,
-// payments or calls (the route runs with the caller's role).
-const handler = async () => {
+const handler = async (event?: RoutePayload<CollectionChange>) => {
   const api = createApi();
   const viewer = await readViewerAccess(api);
-  if (!mayRead(viewer, OBJECTS, FIELDS)) return { report: null, inventoryGap: null };
+  if (!mayRead(viewer, OBJECTS, FIELDS)) {
+    return event?.body?.change ? { saved: false } : { report: null, inventoryGap: null };
+  }
+  const showCollections = COLLECTION_FIELDS.every((field) => viewer.canReadField(DEAL.object, field));
+  const extra = showCollections ? ' name updatedAt collectionDueDate collectionFollowUpDate' : '';
   const now = new Date();
   const month = cairoMonth(now);
-  const today = Date.parse(cairoDay(now).start);
+  const day = cairoDay(now);
+  const today = Date.parse(day.start);
   // Twenty takes one operator per field in a filter, so the month is two filters on the same field.
   const inMonth = (field: string) => `and: [{ ${field}: { gte: "${month.start}" } }, { ${field}: { lt: "${month.end}" } }]`;
   const setting = monthlyTarget(process.env.MONTHLY_TARGET);
   const [deals, payments, funnel, monthCalls] = await Promise.all([
-    api.readAll<DealRow>('deals', `id stage agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}`, '{ stage: { neq: FELL_THROUGH } }'),
-    // the commission payments of the months شهر بشهر shows; this month's total is its newest row
+    api.readAll<CollectionDeal>('deals', `id stage agreedAt buyerExpected ${MONEY} sellerExpected ${MONEY}${extra}`, '{ stage: { neq: FELL_THROUGH } }'),
     api.readAll<{ id: string; deal: { id: string } | null; purpose: Purpose; paidAt: string; amount: Money }>('dealPayments', `id deal { id } purpose paidAt amount ${MONEY}`,
-      `{ paidAt: { gte: "${historyStart(month)}" }, purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
+      `{ ${showCollections ? '' : `paidAt: { gte: "${historyStart(month)}" }, `}purpose: { in: [${COMMISSION_PURPOSES.join(', ')}] } }`),
     canMeasureFunnel(viewer) ? readFunnel(api, viewer, now) : null,
     api.readAll<{ outcome: string | null; calledAt: string }>('calls', 'outcome calledAt', `{ ${inMonth('calledAt')} }`),
   ]);
+  const throughToday = Date.parse(day.end);
+  const distinct = new Map(payments.map((payment) => [payment.id, payment]));
+  const receipts = [...distinct.values()].filter((p) => !p.paidAt || Date.parse(p.paidAt) < throughToday).map((p) => ({
+    id: p.id,
+    dealId: p.deal?.id,
+    purpose: p.purpose,
+    ...datedReceipt({ dealId: p.deal?.id ?? null, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt }),
+  }));
+  const collections = showCollections ? collectionPeriods(month, deals, receipts, {
+    canEditDue: viewer.canUpdateField(DEAL.object, DEAL.field.collectionDueDate),
+    canEditFollowUp: viewer.canUpdateField(DEAL.object, DEAL.field.collectionFollowUpDate),
+  }) : null;
+  if (event?.body?.change) {
+    return { saved: collections !== null && await saveCollectionDate(api, viewer, event.body, collections) };
+  }
   const monthOutcomes: Record<string, number> = {};
   const todayOutcomes: Record<string, number> = {};
   for (const { outcome, calledAt } of monthCalls) {
@@ -60,15 +79,14 @@ const handler = async () => {
     targetInvalid: setting.invalid,
     month,
     deals: deals.map((deal) => ({ id: deal.id, stage: deal.stage, agreedAt: deal.agreedAt, expected: (egpAmount(deal.buyerExpected) ?? 0) + (egpAmount(deal.sellerExpected) ?? 0) })),
-    payments: [...new Map(payments.map((payment) => [payment.id, payment])).values()].map((p) => ({
-      id: p.id,
-      dealId: p.deal?.id,
-      ...datedReceipt({ dealId: p.deal?.id ?? null, purpose: p.purpose, amount: amount(p.amount), paidAt: p.paidAt }),
-    })),
+    payments: receipts,
     monthOutcomes,
     todayOutcomes,
   });
-  return { report, inventoryGap: await readInventoryGap(api, viewer, now, report.worksheet.gap) };
+  return {
+    report: { ...report, collections },
+    inventoryGap: await readInventoryGap(api, viewer, now, report.worksheet.gap),
+  };
 };
 
 export default defineLogicFunction({

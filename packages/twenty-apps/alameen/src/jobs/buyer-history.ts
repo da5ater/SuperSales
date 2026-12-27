@@ -98,7 +98,7 @@ export const buyerHistory = (
     const buyer = keeper(row.buyerId);
     const time = Date.parse(row.occurredAt ?? '');
     const pickerDate = row.kind === 'receipt' && Number.isFinite(time) && new Date(time).toISOString().endsWith('T12:00:00.000Z') && time < endOfDay;
-    if (!buyer || (time > now.getTime() && !pickerDate) || (row.kind === 'attendance' && Date.parse(row.scheduledAt ?? '') > time)) {
+    if (!buyer || (time > now.getTime() && !pickerDate && row.kind !== 'due') || (row.kind === 'attendance' && Date.parse(row.scheduledAt ?? '') > time)) {
       coverage.excluded++;
       continue;
     }
@@ -167,7 +167,7 @@ export const buyerHistory = (
       });
       coverage.unknown++;
     }
-    if (!buyer.observations.some((row) => row.occurredAt)) coverage.undatedBuyers++;
+    if (!buyer.observations.some((row) => row.occurredAt && row.occurredAt <= coverage.end)) coverage.undatedBuyers++;
     for (const step of rates) {
       const start = entries.get(step.from);
       if (!start) continue;
