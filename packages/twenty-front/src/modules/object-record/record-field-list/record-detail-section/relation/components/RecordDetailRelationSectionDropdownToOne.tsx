@@ -37,7 +37,8 @@ export const RecordDetailRelationSectionDropdownToOne = ({
   dropdownTriggerClickableComponent,
 }: RecordDetailRelationSectionDropdownToOneProps) => {
   const { scopeInstanceId } = useRecordFieldsScopeContextOrThrow();
-  const { recordId, fieldDefinition } = useContext(FieldContext);
+  const { recordId, fieldDefinition, relationSearchFeedback } =
+    useContext(FieldContext);
   assertFieldMetadata(
     FieldMetadataType.RELATION,
     isFieldRelation,
@@ -115,7 +116,7 @@ export const RecordDetailRelationSectionDropdownToOne = ({
     setSingleRecordPickerSearchFilter('');
   }, [setSingleRecordPickerSearchFilter]);
 
-  const { onSubmit } = useContext(FieldInputEventContext);
+  const { onSubmit, onCreateRelation } = useContext(FieldInputEventContext);
 
   const handleRelationPickerEntitySelected = (
     selectedMorphItem?: RecordPickerPickableMorphItem,
@@ -141,9 +142,11 @@ export const RecordDetailRelationSectionDropdownToOne = ({
 
   const handleOpenRelationPickerDropdown = () => {
     setSingleRecordPickerSearchFilter('');
-    openSingleRecordPicker(dropdownId);
+    if (!relationSearchFeedback) {
+      openSingleRecordPicker(dropdownId);
+    }
 
-    if (relationRecords.length > 0) {
+    if (relationSearchFeedback || relationRecords.length > 0) {
       setSingleRecordPickerSelectedId(relationRecords[0]?.id);
     }
   };
@@ -151,7 +154,14 @@ export const RecordDetailRelationSectionDropdownToOne = ({
   const handleCreateNew = (searchString?: string) => {
     closeDropdown(dropdownId);
 
-    createNewRecordAndOpenSidePanel?.(searchString);
+    if (!createNewRecordAndOpenSidePanel) return;
+
+    if (onCreateRelation) {
+      onCreateRelation(() => createNewRecordAndOpenSidePanel(searchString));
+      return;
+    }
+
+    createNewRecordAndOpenSidePanel(searchString);
   };
 
   const shouldAllowCreateNew =
@@ -176,6 +186,7 @@ export const RecordDetailRelationSectionDropdownToOne = ({
       dropdownComponents={
         <SingleRecordPicker
           focusId={dropdownId}
+          searchFeedback={relationSearchFeedback}
           componentInstanceId={dropdownId}
           EmptyIcon={IconForbid}
           onMorphItemSelected={handleRelationPickerEntitySelected}

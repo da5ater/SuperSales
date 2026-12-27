@@ -1,0 +1,217 @@
+import { RecordPanelNavigationContext } from '@/page-layout/contexts/RecordPanelNavigationContext';
+import {
+  captureRecordPanelOpener,
+  restoreRecordPanelOpener,
+} from '@/page-layout/utils/recordPanelOpener';
+import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
+import { viewableRecordIdComponentState } from '@/side-panel/pages/record-page/states/viewableRecordIdComponentState';
+import { viewableRecordNameSingularComponentState } from '@/side-panel/pages/record-page/states/viewableRecordNameSingularComponentState';
+import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
+import { PageContainer } from '@/ui/layout/page/components/PageContainer';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { useStore } from 'jotai';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { CoreObjectNameSingular, SidePanelPages } from 'twenty-shared/types';
+
+type PanelLayer = {
+  fromKey: string;
+  objectNameSingular: string;
+  recordId: string;
+  opener: NonNullable<ReturnType<typeof captureRecordPanelOpener>>;
+};
+
+type PanelEntry = {
+  path: string;
+  layers: PanelLayer[];
+};
+
+type StandaloneRecordPanelsProps = {
+  children: ReactNode;
+};
+
+export const StandaloneRecordPanels = ({
+  children,
+}: StandaloneRecordPanelsProps) => {
+  const root = useRef<HTMLDivElement>(null);
+  const store = useStore();
+  const sidePanelNavigationStack = useAtomStateValue(
+    sidePanelNavigationStackState,
+  );
+  const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const { goBackFromSidePanel } = useSidePanelHistory();
+  const navigate = useNavigate();
+  const { pathname, search, hash, key, state } = useLocation();
+  const path = pathname + search + hash;
+  const entry: PanelEntry | undefined = state?.recordPanels;
+  const target = entry?.path === path ? entry.layers : undefined;
+  const [shown, setShown] = useState<{
+    key: string;
+    layers: PanelLayer[];
+    pageIds: string[];
+    entryFocus: (Element | null)[];
+    leaving?: 'closed' | 'replaced';
+  }>();
+  const [returnTo, setReturnTo] = useState<{
+    layer: PanelLayer;
+    entryFocus?: Element | null;
+  }>();
+  const [awaitingPageCleanup, setAwaitingPageCleanup] = useState(
+    target !== undefined,
+  );
+
+  useEffect(() => {
+    setAwaitingPageCleanup(false);
+  }, []);
+
+  const activateChip = (anchor: HTMLElement, activate: () => void) => {
+    const before = store.get(sidePanelNavigationStackState.atom);
+    const nested =
+      before.length === 1 && shown?.pageIds[0] === before[0].pageId;
+    const opener =
+      before.length === 0 || nested
+        ? captureRecordPanelOpener(anchor, nested)
+        : undefined;
+
+    activate();
+
+    if (!opener) return;
+    const after = store.get(sidePanelNavigationStackState.atom);
+    const item = after.at(-1);
+    if (
+      after.length !== before.length + 1 ||
+      item?.page !== SidePanelPages.ViewRecord
+    )
+      return;
+
+    const instanceId = item.pageId;
+    const recordId = store.get(
+      viewableRecordIdComponentState.atomFamily({ instanceId }),
+    );
+    const objectNameSingular = store.get(
+      viewableRecordNameSingularComponentState.atomFamily({ instanceId }),
+    );
+    if (
+      !recordId ||
+      !objectNameSingular ||
+      objectNameSingular !== (nested ? 'wish' : CoreObjectNameSingular.Person)
+    )
+      return;
+
+    const layer = { fromKey: key, objectNameSingular, recordId, opener };
+    const layers = nested ? [...shown.layers, layer] : [layer];
+    navigate(
+      { pathname, search, hash },
+      {
+        preventScrollReset: true,
+        state: { ...state, recordPanels: { path, layers } },
+      },
+    );
+  };
+
+  useLayoutEffect(() => {
+    if (awaitingPageCleanup || shown?.key === key || (!shown && !target))
+      return;
+
+    const active = root.current?.ownerDocument.activeElement ?? null;
+    const current = store.get(sidePanelNavigationStackState.atom);
+    const depth = target?.length ?? 0;
+    const origin = shown?.layers[depth];
+    const trackedPages =
+      origin?.fromKey === key
+        ? current.slice(0, shown?.layers.length)
+        : current;
+    const ownsStack = trackedPages.every(
+      (item, index) => shown?.pageIds[index] === item.pageId,
+    );
+    if (ownsStack && current.length > depth) {
+      for (let index = current.length; index > depth; index--) {
+        goBackFromSidePanel();
+      }
+    }
+
+    if (target && current.length < depth && ownsStack && !shown?.leaving) {
+      for (const { recordId, objectNameSingular } of target.slice(
+        current.length,
+      )) {
+        openRecordInSidePanel({ recordId, objectNameSingular });
+      }
+    }
+
+    const pages = store.get(sidePanelNavigationStackState.atom).slice(0, depth);
+    const matches = pages.every(
+      ({ page, pageId }, index) =>
+        page === SidePanelPages.ViewRecord &&
+        store.get(
+          viewableRecordIdComponentState.atomFamily({ instanceId: pageId }),
+        ) === target?.[index].recordId,
+    );
+    setShown(
+      target && matches
+        ? {
+            key,
+            layers: target,
+            pageIds: pages.map((item) => item.pageId),
+            entryFocus: target.map((layer, index) =>
+              shown && shown.layers.at(index)?.fromKey === layer.fromKey
+                ? shown.entryFocus[index]
+                : active,
+            ),
+          }
+        : undefined,
+    );
+    setReturnTo(
+      ownsStack && shown?.leaving !== 'replaced' && origin?.fromKey === key
+        ? { layer: origin, entryFocus: shown?.entryFocus[depth] }
+        : undefined,
+    );
+  }, [
+    awaitingPageCleanup,
+    goBackFromSidePanel,
+    key,
+    openRecordInSidePanel,
+    shown,
+    store,
+    target,
+  ]);
+
+  useLayoutEffect(() => {
+    if (returnTo?.layer.fromKey === key && root.current) {
+      return restoreRecordPanelOpener(
+        root.current,
+        returnTo.layer.opener,
+        returnTo.entryFocus,
+      );
+    }
+  }, [key, returnTo]);
+
+  useLayoutEffect(() => {
+    if (shown?.key !== key || shown.leaving) return;
+
+    const changed = shown.pageIds.findIndex(
+      (id, index) => sidePanelNavigationStack.at(index)?.pageId !== id,
+    );
+    const retained = changed === -1 ? shown.pageIds.length : changed;
+    const dismissed = shown.layers.length - retained;
+
+    if (dismissed > 0) {
+      const leaving =
+        sidePanelNavigationStack.length > retained ? 'replaced' : 'closed';
+      setShown({ ...shown, leaving });
+      navigate(-dismissed);
+    }
+  }, [key, navigate, shown, sidePanelNavigationStack]);
+
+  return (
+    <RecordPanelNavigationContext.Provider value={activateChip}>
+      <PageContainer ref={root}>{children}</PageContainer>
+    </RecordPanelNavigationContext.Provider>
+  );
+};

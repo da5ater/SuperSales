@@ -18,6 +18,7 @@ export type FieldInputEventContextType = {
   onCancel?: () => void;
   onEscape?: FieldInputEvent;
   onSubmit?: FieldInputEvent;
+  onCreateRelation?: (create: () => Promise<string>) => void;
   onTab?: FieldInputEvent;
   onShiftTab?: FieldInputEvent;
   onClickOutside?: FieldInputClickOutsideEvent;

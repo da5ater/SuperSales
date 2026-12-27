@@ -6,7 +6,7 @@ import { ContextStoreComponentInstanceContext } from '@/context-store/states/con
 import { MainContainerLayoutWithSidePanel } from '@/object-record/components/MainContainerLayoutWithSidePanel';
 import { PageLayoutRenderer } from '@/page-layout/components/PageLayoutRenderer';
 import { LayoutRenderingProvider } from '@/ui/layout/contexts/LayoutRenderingContext';
-import { PageContainer } from '@/ui/layout/page/components/PageContainer';
+import { StandaloneRecordPanels } from '@/page-layout/components/StandaloneRecordPanels';
 import { isDefined } from 'twenty-shared/utils';
 import { PageLayoutType } from '~/generated-metadata/graphql';
 import { StandalonePageHeader } from '~/pages/page-layout/StandalonePageHeader';
@@ -19,7 +19,7 @@ export const StandalonePageLayoutPage = () => {
   }
 
   return (
-    <PageContainer>
+    <StandaloneRecordPanels key={pageLayoutId}>
       <ContextStoreComponentInstanceContext.Provider
         value={{ instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID }}
       >
@@ -40,6 +40,6 @@ export const StandalonePageLayoutPage = () => {
           </LayoutRenderingProvider>
         </CommandMenuComponentInstanceContext.Provider>
       </ContextStoreComponentInstanceContext.Provider>
-    </PageContainer>
+    </StandaloneRecordPanels>
   );
 };

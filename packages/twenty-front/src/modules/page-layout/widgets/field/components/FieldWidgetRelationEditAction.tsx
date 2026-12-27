@@ -17,13 +17,16 @@ import {
 } from '@/object-record/record-field/ui/types/FieldMetadata';
 import { isFieldMorphRelation } from '@/object-record/record-field/ui/types/guards/isFieldMorphRelation';
 import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
+import { SellerPickerButton } from '@/page-layout/widgets/field/components/SellerPickerButton';
+import { sellerSaveStatusFamilyState } from '@/page-layout/widgets/field/states/sellerSaveStatusFamilyState';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { useLingui } from '@lingui/react/macro';
 import { styled } from '@linaria/react';
+import { useStore } from 'jotai';
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { CustomError, isDefined } from 'twenty-shared/utils';
 import { IconPencil, IconPlus } from 'twenty-ui/display';
-import { Button, LightIconButton } from 'twenty-ui/input';
+import { LightIconButton } from 'twenty-ui/input';
 import { RelationType } from '~/generated-metadata/graphql';
 
 type FieldWidgetRelationEditActionProps = {
@@ -60,12 +63,40 @@ export const FieldWidgetRelationEditAction = ({
     objectMetadataItemId: objectMetadataItem.id,
   });
 
+  const isSellerLink =
+    objectMetadataItem.nameSingular === CoreObjectNameSingular.Person &&
+    fieldDefinition.metadata.fieldName === 'sellFirstLead';
+
+  const isEnglish = i18n.locale === 'en';
+  const store = useStore();
+
+  const saveSeller = async (save: () => Promise<unknown>) => {
+    const saveStatusAtom = sellerSaveStatusFamilyState.atomFamily(recordId);
+
+    if (store.get(saveStatusAtom) === 'saving') {
+      return;
+    }
+
+    store.set(saveStatusAtom, 'saving');
+
+    try {
+      await save();
+      store.set(saveStatusAtom, 'idle');
+    } catch {
+      store.set(saveStatusAtom, 'failed');
+    }
+  };
+
   const handleSubmit: FieldInputEvent = ({ newValue }) => {
-    persistField({
-      recordId,
-      fieldDefinition,
-      valueToPersist: newValue,
-    });
+    const persist = () =>
+      persistField({ recordId, fieldDefinition, valueToPersist: newValue });
+
+    if (isSellerLink) {
+      void saveSeller(persist);
+      return;
+    }
+
+    persist();
   };
 
   const fieldContextValue = {
@@ -73,6 +104,15 @@ export const FieldWidgetRelationEditAction = ({
     fieldDefinition,
     isLabelIdentifier: false,
     isRecordFieldReadOnly: false,
+    relationSearchFeedback: isSellerLink
+      ? {
+          searching: isEnglish ? 'Searching for sellers…' : 'بندور على البائع…',
+          error: isEnglish
+            ? 'Could not load sellers.'
+            : 'مقدرناش نحمّل البائعين.',
+          retry: isEnglish ? 'Try again' : 'حاول تاني',
+        }
+      : undefined,
   } satisfies GenericFieldContextType;
 
   const isMorphRelation = isFieldMorphRelation(fieldDefinition);
@@ -92,24 +132,11 @@ export const FieldWidgetRelationEditAction = ({
       ? IconPencil
       : IconPlus;
 
-  const isSellerLink =
-    objectMetadataItem.nameSingular === CoreObjectNameSingular.Person &&
-    fieldDefinition.metadata.fieldName === 'sellFirstLead';
-
   const dropdownTriggerClickableComponent = isSellerLink ? (
-    <Button
-      type="button"
-      title={
-        i18n.locale === 'en'
-          ? hasAtLeastOneRelationRecord
-            ? 'Change seller'
-            : 'Choose seller'
-          : hasAtLeastOneRelationRecord
-            ? 'غيّر البائع'
-            : 'اختار البائع'
-      }
-      accent="blue"
-      variant="secondary"
+    <SellerPickerButton
+      key={recordId}
+      recordId={recordId}
+      hasSeller={hasAtLeastOneRelationRecord}
     />
   ) : (
     <StyledEditButtonWrapper>
@@ -119,7 +146,12 @@ export const FieldWidgetRelationEditAction = ({
 
   return (
     <FieldContext.Provider value={fieldContextValue}>
-      <FieldInputEventContext.Provider value={{ onSubmit: handleSubmit }}>
+      <FieldInputEventContext.Provider
+        value={{
+          onSubmit: handleSubmit,
+          onCreateRelation: isSellerLink ? saveSeller : undefined,
+        }}
+      >
         {isMorphRelation ? (
           <RecordDetailMorphRelationSectionDropdown
             loading={false}

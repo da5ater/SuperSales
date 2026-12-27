@@ -1,0 +1,459 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { type atom, Provider, createStore } from 'jotai';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import { AppPath } from 'twenty-shared/types';
+import { ThemeProvider } from 'twenty-ui/theme-constants';
+
+import { useCommandMenuHotKeys } from '@/command-menu/hooks/useCommandMenuHotKeys';
+import { RecordChip } from '@/object-record/components/RecordChip';
+import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { StandalonePageLayoutPage } from '~/pages/page-layout/StandalonePageLayoutPage';
+
+jest.mock('~/pages/page-layout/StandalonePageHeader', () => ({
+  StandalonePageHeader: () => null,
+}));
+jest.mock(
+  '@/object-record/components/MainContainerLayoutWithSidePanel',
+  () => ({
+    MainContainerLayoutWithSidePanel: ({
+      children,
+    }: {
+      children: React.ReactNode;
+    }) => children,
+  }),
+);
+jest.mock('@/page-layout/components/PageLayoutRenderer', () => ({
+  PageLayoutRenderer: () => <MockPage />,
+}));
+jest.mock('@/object-record/hooks/useRecordChipData', () => ({
+  useRecordChipData: ({ record }: { record: { id: string } }) => ({
+    recordChipData: { name: record.id },
+  }),
+}));
+jest.mock(
+  '@/workflow/hooks/useRunWorkflowRunOpeningInSidePanelEffects',
+  () => ({
+    useRunWorkflowRunOpeningInSidePanelEffects: () => ({}),
+  }),
+);
+jest.mock(
+  '@/object-record/record-title-cell/hooks/useOpenNewRecordTitleCell',
+  () => ({
+    useOpenNewRecordTitleCell: () => ({}),
+  }),
+);
+jest.mock('@/object-metadata/states/objectMetadataItemFamilySelector', () => ({
+  objectMetadataItemFamilySelector: {
+    selectorFamily: ({ objectName }: { objectName: string }) =>
+      jest.requireActual<{ atom: typeof atom }>('jotai').atom({
+        id: objectName,
+        nameSingular: objectName,
+        labelSingular: objectName,
+      }),
+  },
+}));
+
+const MobileContext = createContext(false);
+
+const MockPage = () => {
+  const mobile = useContext(MobileContext);
+  const [visible, setVisible] = useState(true);
+  useCommandMenuHotKeys();
+  const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const { goBackFromSidePanel } = useSidePanelHistory();
+  const { closeSidePanelMenu } = useSidePanelMenu();
+  const sidePanelNavigationStack = useAtomStateValue(
+    sidePanelNavigationStackState,
+  );
+  const current = sidePanelNavigationStack.at(-1);
+  const openBuyer = () =>
+    openRecordInSidePanel({
+      objectNameSingular: 'person',
+      recordId: 'buyer',
+      resetNavigationStack: true,
+    });
+  const panel = current && (
+    <div
+      data-side-panel={mobile ? undefined : ''}
+      data-testid={mobile ? 'command-menu' : undefined}
+      data-click-outside-id={mobile ? 'command-menu' : undefined}
+      key={current.pageId}
+    >
+      <button onClick={goBackFromSidePanel}>Panel back</button>
+      <button onClick={closeSidePanelMenu}>Close all</button>
+      <h2>{current.pageTitle}</h2>
+      {current.pageTitle === 'person' && (
+        <div
+          role="region"
+          aria-label="Buyer"
+          id="scroll-wrapper-buyer"
+          style={{ overflowY: 'hidden' }}
+        >
+          <div data-widget-id="wishes">
+            <RecordChip
+              objectNameSingular="wish"
+              record={{ id: 'home', __typename: 'Wish' }}
+            />
+            <button>Next wish</button>
+            <RecordChip
+              objectNameSingular="call"
+              record={{ id: 'phone', __typename: 'Call' }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  return (
+    <>
+      <div
+        id="scroll-wrapper-record-table-scroll-viewings-today"
+        onScroll={(event) => setVisible(event.currentTarget.scrollTop !== 500)}
+        data-widget-id="queue"
+        style={{ overflowY: 'auto' }}
+        role="region"
+        aria-label="Queue"
+      >
+        <div id="record-table-viewings-today">
+          {visible &&
+            ['first', 'second'].map((id) => (
+              <div key={id} data-selectable-id={id}>
+                <RecordChip
+                  objectNameSingular="person"
+                  record={{ id: 'buyer', __typename: 'Person' }}
+                  onClick={openBuyer}
+                />
+                <button>Next {id}</button>
+              </div>
+            ))}
+          <RecordChip
+            objectNameSingular="person"
+            record={{ id: 'ignored', __typename: 'Person' }}
+            onClick={() => undefined}
+          />
+          <RecordChip
+            objectNameSingular="company"
+            record={{ id: 'company', __typename: 'Company' }}
+          />
+        </div>
+        <button
+          onClick={() =>
+            openRecordInSidePanel({
+              recordId: 'viewing',
+              objectNameSingular: 'viewing',
+              resetNavigationStack: true,
+            })
+          }
+        >
+          Other viewing
+        </button>
+      </div>
+      <div
+        id="record-table-other-view"
+        data-widget-id="other"
+        data-selectable-id="other"
+      >
+        <RecordChip
+          objectNameSingular="person"
+          record={{ id: 'other', __typename: 'Person' }}
+        />
+      </div>
+      {mobile ? createPortal(panel, document.body) : panel}
+    </>
+  );
+};
+
+const renderPage = (mobile = false) => {
+  let navigate: ReturnType<typeof useNavigate>;
+  let location: ReturnType<typeof useLocation>;
+  const App = () => {
+    navigate = useNavigate();
+    location = useLocation();
+    const { pathname } = location;
+    const { closeSidePanelMenu } = useSidePanelMenu();
+    useEffect(() => closeSidePanelMenu(), [closeSidePanelMenu, pathname]);
+    return (
+      <Routes>
+        <Route
+          path={AppPath.PageLayoutPage}
+          element={<StandalonePageLayoutPage />}
+        />
+        <Route path="/prior" element={<div>Previous</div>} />
+      </Routes>
+    );
+  };
+  const user = userEvent.setup();
+  render(
+    <Provider store={createStore()}>
+      <ThemeProvider colorScheme="light">
+        <MemoryRouter
+          initialEntries={['/prior', '/page/work?filter=mine#today']}
+          future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
+        >
+          <MobileContext.Provider value={mobile}>
+            <App />
+          </MobileContext.Provider>
+        </MemoryRouter>
+      </ThemeProvider>
+    </Provider>,
+  );
+  return {
+    ...user,
+    location: () => location,
+    go: (delta: number) => act(() => navigate(delta)),
+    escape: () =>
+      fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' }),
+  };
+};
+
+const queue = () => screen.getByRole('region', { name: 'Queue' });
+const buyer = () => screen.getByRole('region', { name: 'Buyer' });
+const wish = () => screen.getByRole('link', { name: /home/ });
+const openNested = async (user: ReturnType<typeof renderPage>) => {
+  const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
+  queue().scrollTop = 106;
+  await user.click(opener);
+  buyer().scrollTop = 571;
+  wish().focus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('heading')).toHaveTextContent('wish');
+  queue().scrollTop = 0;
+  return opener;
+};
+
+describe('standalone record panels', () => {
+  it.each(['Escape', 'Back', 'panel button'])(
+    'restores one opener and its scroll per %s, including after remount',
+    async (mode) => {
+      const user = renderPage();
+      const initial = user.location();
+      const opener = await openNested(user);
+      const dismiss = async () => {
+        if (mode === 'Escape') user.escape();
+        else if (mode === 'Back') user.go(-1);
+        else await user.click(screen.getByText('Panel back'));
+      };
+      await dismiss();
+      expect(wish()).toHaveFocus();
+      expect(buyer().scrollTop).toBe(571);
+      await user.tab();
+      expect(screen.getByText('Next wish')).toHaveFocus();
+      await dismiss();
+      expect(opener).toHaveFocus();
+      expect(queue().scrollTop).toBe(106);
+      expect(user.location()).toEqual(initial);
+      await user.tab();
+      expect(screen.getByText('Next second')).toHaveFocus();
+      user.go(-1);
+      expect(screen.getByText('Previous')).toBeVisible();
+      user.go(1);
+      expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+      user.go(1);
+      expect(screen.getByRole('heading')).toHaveTextContent('person');
+      user.go(1);
+      expect(screen.getByRole('heading')).toHaveTextContent('wish');
+    },
+  );
+
+  it('consumes both owned steps on full close and allows direct traversal', async () => {
+    const user = renderPage();
+    const initial = user.location();
+    const opener = await openNested(user);
+    await user.click(screen.getByText('Close all'));
+    expect(opener).toHaveFocus();
+    expect(user.location()).toEqual(initial);
+    user.go(2);
+    expect(screen.getByRole('heading')).toHaveTextContent('wish');
+    user.go(-2);
+    expect(opener).toHaveFocus();
+  });
+
+  it('returns to the saved offset after late buyer content settles until the user scrolls', async () => {
+    const user = renderPage();
+    await openNested(user);
+    user.escape();
+    expect(wish()).toHaveFocus();
+    const panel = buyer();
+    panel.scrollTop = 893;
+    panel.append('Late field');
+    await waitFor(() => expect(panel.scrollTop).toBe(571));
+
+    fireEvent.wheel(panel, { deltaY: 200 });
+    panel.scrollTop = 771;
+    await act(async () => {
+      panel.append('Another field');
+    });
+    expect(panel.scrollTop).toBe(771);
+  });
+
+  it('restores the same viewing after its initially focused row is replaced', async () => {
+    const user = renderPage();
+    const opener = await openNested(user);
+    user.go(-2);
+    expect(opener).toHaveFocus();
+    queue().scrollTop = 500;
+    fireEvent.scroll(queue());
+    expect(opener).not.toBeInTheDocument();
+    queue().scrollTop = 106;
+    fireEvent.scroll(queue());
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: /buyer/ })[1]).toHaveFocus(),
+    );
+    await user.tab();
+    expect(screen.getByText('Next second')).toHaveFocus();
+  });
+
+  it('restores each opener when Forward carried focus from a prior Tab', async () => {
+    const user = renderPage();
+    const opener = await openNested(user);
+    user.go(-2);
+    await user.tab();
+    expect(screen.getByText('Next second')).toHaveFocus();
+    user.go(1);
+    user.go(1);
+    expect(screen.getByText('Next second')).toHaveFocus();
+    user.escape();
+    expect(wish()).toHaveFocus();
+    user.escape();
+    expect(opener).toHaveFocus();
+  });
+
+  it('restores both levels with the mobile panel rendered through a portal', async () => {
+    const user = renderPage(true);
+    const opener = await openNested(user);
+    user.go(-1);
+    expect(wish()).toHaveFocus();
+    expect(buyer().scrollTop).toBe(571);
+    user.escape();
+    expect(opener).toHaveFocus();
+  });
+
+  it('reopens on direct traversal after route cleanup closes the previous panel', async () => {
+    const user = renderPage();
+    await openNested(user);
+    user.go(-3);
+    expect(screen.getByText('Previous')).toBeVisible();
+    user.go(3);
+    expect(screen.getByRole('heading')).toHaveTextContent('wish');
+    user.go(-1);
+    expect(wish()).toHaveFocus();
+  });
+
+  it('releases its entries when a different viewing replaces the stack', async () => {
+    const user = renderPage();
+    const initial = user.location();
+    const opener = await openNested(user);
+    await user.click(screen.getByText('Other viewing'));
+    expect(screen.getByRole('heading')).toHaveTextContent('viewing');
+    expect(user.location()).toEqual(initial);
+    user.escape();
+    expect(opener).not.toHaveFocus();
+    expect(user.location()).toEqual(initial);
+    user.go(-1);
+    expect(screen.getByText('Previous')).toBeVisible();
+  });
+
+  it('restores the viewing table before waiting for a virtual row', async () => {
+    const user = renderPage();
+    await openNested(user);
+    queue().scrollTop = 500;
+    fireEvent.scroll(queue());
+    expect(
+      screen.queryByRole('link', { name: /buyer/ }),
+    ).not.toBeInTheDocument();
+    user.go(-2);
+    expect(queue().scrollTop).toBe(106);
+    fireEvent.scroll(queue());
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: /buyer/ })[1]).toHaveFocus(),
+    );
+  });
+
+  it('closes a nested call when Back leaves its buyer and tracks the next wish after Forward', async () => {
+    const user = renderPage();
+    const initial = user.location();
+    const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
+    await user.click(opener);
+    const buyerEntry = user.location();
+    screen.getByRole('link', { name: /phone/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading')).toHaveTextContent('call');
+    expect(user.location()).toEqual(buyerEntry);
+
+    user.go(-1);
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(user.location()).toEqual(initial);
+    expect(opener).toHaveFocus();
+
+    user.go(1);
+    expect(screen.getByRole('heading')).toHaveTextContent('person');
+    wish().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading')).toHaveTextContent('wish');
+    user.go(-1);
+    expect(user.location()).toEqual(buyerEntry);
+    expect(wish()).toHaveFocus();
+  });
+
+  it('lets an unrelated nested call use the original panel stack', async () => {
+    const user = renderPage();
+    const opener = screen.getAllByRole('link', { name: /buyer/ })[1];
+    await user.click(opener);
+    const entry = user.location();
+    screen.getByRole('link', { name: /phone/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading')).toHaveTextContent('call');
+    expect(user.location()).toEqual(entry);
+    user.escape();
+    expect(screen.getByRole('heading')).toHaveTextContent('person');
+    expect(user.location()).toEqual(entry);
+    user.go(-1);
+    expect(opener).toHaveFocus();
+  });
+
+  it('respects focus moved outside the panel while dismissing', async () => {
+    const user = renderPage();
+    await openNested(user);
+    const outside = screen.getByText('Next first');
+    outside.focus();
+    user.escape();
+    expect(outside).toHaveFocus();
+    user.escape();
+    expect(outside).toHaveFocus();
+  });
+
+  it('leaves ignored and unrelated chips outside browser history', async () => {
+    const user = renderPage();
+    const initial = user.location();
+    await user.click(screen.getByRole('link', { name: /ignored/ }));
+    expect(user.location()).toEqual(initial);
+    await user.click(screen.getByRole('link', { name: /other/ }));
+    expect(screen.getByRole('heading')).toHaveTextContent('person');
+    expect(user.location()).toEqual(initial);
+    user.escape();
+    await user.click(screen.getByRole('link', { name: /company/ }));
+    expect(screen.getByRole('heading')).toHaveTextContent('company');
+    expect(user.location()).toEqual(initial);
+    user.escape();
+    expect(user.location()).toEqual(initial);
+  });
+});
