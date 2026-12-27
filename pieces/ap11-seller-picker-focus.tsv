@@ -63,3 +63,4 @@
 2026-12-27T02:02:05Z	ap11-seller-picker-focus	decision	point		cloud	codex		Where should panel history apply?|Limit to Today buyer and wish activations, independent of the seller picker and unrelated routes.|0
 2026-12-27T02:03:29Z	ap11-seller-picker-focus	review	end	jump	cloud	codex		failed head=a8272a2b4912b5285ac14b2d69bc216ffbca6ba5 source pass 48 tests type lint passed, formatting found pending panel test
 2026-12-27T02:03:31Z	ap11-seller-picker-focus	design	end	buyerpanel	cloud	codex		pass Confirmed standalone viewing table buyer link then wish chip. Scope history to the precise panel route pair and restore targeted row.
+2026-12-27T02:03:34Z	ap11-seller-picker-focus	build	start	buyerpanel	cloud	codex		Nested panel return and focus
