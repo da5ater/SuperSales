@@ -59,3 +59,4 @@
 2026-12-27T01:56:04Z	ap11-seller-picker-focus	verify	end	back5	cloud	codex		failed head=beaa677e5971f178d3642d0f2ca14b8eba92ec3b regular traversals pass but direct jump opens picker offscreen
 2026-12-27T01:56:06Z	ap11-seller-picker-focus	build	start	jump	cloud	codex		Handle scroll wrapper during initial render
 2026-12-27T01:58:42Z	ap11-seller-picker-focus	review	start	jump	cloud	codex		head=a8272a2b4912b5285ac14b2d69bc216ffbca6ba5 initial render scroll wrapper
+2026-12-27T02:02:02Z	ap11-seller-picker-focus	design	start	buyerpanel	cloud	codex		Today buyer and wish nested return on browser Back and Escape
