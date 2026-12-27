@@ -120,6 +120,7 @@ export const RULES = [
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP, SG], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS, 'trust'], 'its steps, and posts.mjs and trust.mjs import from it'),
   // Each step module registered in groups.mjs runs its own group.
+  row(`${VERIFY}/report-inventory.mjs`, [RP], 'inventory comparison in the monthly report'),
   ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
   row('.claude/**', [], 'agent config and other skills'),
@@ -317,7 +318,6 @@ export const RULES = [
   row(`${SRC}/jobs/funnel-rates.ts`, [NU, RN, HL, RP, PS, 'realtor-line', OF, BM, 'connections', DC, LD, O, PU], 'the close rate and rate per step on القمع (monthly-target imports it)'),
   row(`${SRC}/logic-functions/funnel-rates.logic-function.ts`, [RP], 'the النسب route'),
   row(`${SRC}/front-components/funnel-rates.front-component.tsx`, [RP], 'the النسب widget'),
-  row(`${VERIFY}/report-inventory.mjs`, [RP], 'inventory comparison in the monthly report'),
   row(`${SRC}/{jobs/inventory-gap.ts,jobs/inventory-gap-read.ts,front-components/inventory-gap.tsx}`, [RP, 'commission'], 'inventory evidence shared by Money and Today'),
   row(`${SRC}/jobs/{monthly-target,monthly-plan}.ts`, ['commission', 'buyer-priority', NU, RN, HL, RP, PS, 'realtor-line', OF, BM, DC, LD, O, PU, 'connections'], 'the monthly target math on الفلوس, the Cairo month the market note is named by, and the realtor line nudges'),
   row(`${SRC}/logic-functions/monthly-target.logic-function.ts`, [RP], 'the الهدف الشهري and حصة النهارده route'),
