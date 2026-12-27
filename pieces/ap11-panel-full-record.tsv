@@ -10,3 +10,4 @@
 2026-12-27T05:03:50Z	ap11-panel-full-record	review	end	rp1	cloud	codex		Changes requested: preserve index saved view transitions
 2026-12-27T05:05:57Z	ap11-panel-full-record	fix	end	rp2	cloud	codex		Restored one step per linked record and preserved saved view cleanup
 2026-12-27T05:05:59Z	ap11-panel-full-record	review	start	rp2	cloud	codex		Independent review of linked record history
+2026-12-27T05:06:02Z	ap11-panel-full-record	verify	start	rp2	cloud	codex		Affected gates, signed-in replay and installed plan
