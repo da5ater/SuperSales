@@ -24,6 +24,12 @@ export const StyledTabButton = styled.button<{
   pointer-events: ${({ disabled }) => (disabled ? 'none' : '')};
   text-decoration: none;
   position: relative;
+
+  &:focus-visible {
+    outline: 2px solid ${themeCssVariables.font.color.primary};
+    outline-offset: -3px;
+  }
+
   &::after {
     content: '';
     position: absolute;
