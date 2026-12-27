@@ -18,6 +18,8 @@ import { RecordFieldsScopeContextProvider } from '@/object-record/record-field-l
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { FieldWidgetRelationEditAction } from '@/page-layout/widgets/field/components/FieldWidgetRelationEditAction';
+import { getScrollWrapperInstanceIdFromPageLayoutId } from '@/page-layout/utils/getScrollWrapperInstanceIdFromPageLayoutId';
+import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { LayoutRenderingProvider } from '@/ui/layout/contexts/LayoutRenderingContext';
 import {
   FieldMetadataType,
@@ -202,7 +204,19 @@ const renderSellerPickers = (
             },
           }}
         >
-          {children}
+          <style>{`
+            .buyer-scroll { overflow-y: hidden; }
+            .buyer-scroll.scroll-wrapper-y-enabled { overflow-y: auto; }
+          `}</style>
+          <ScrollWrapper
+            className="buyer-scroll"
+            componentInstanceId={getScrollWrapperInstanceIdFromPageLayoutId(
+              'buyer',
+            )}
+            defaultEnableXScroll={false}
+          >
+            {children}
+          </ScrollWrapper>
         </LayoutRenderingProvider>
         <button type="button" onMouseDown={() => navigate('#activity')}>
           Activity
@@ -238,6 +252,7 @@ const renderSellerPickers = (
     ...user,
     remount: () => rerender(page('remounted')),
     location: () => location,
+    jump: (delta: number) => act(() => navigate(delta)),
     back: () => act(() => navigate(-1)),
     forward: () => act(() => navigate(1)),
   };
@@ -288,6 +303,29 @@ describe('seller picker', () => {
       expect(user.location()).toEqual(original);
     },
   );
+
+  it('restores the initially hidden page wrapper on a direct history jump into the picker', async () => {
+    const user = renderSellerPickers();
+    const page = () =>
+      screen
+        .getByText('Choose seller')
+        .closest<HTMLElement>('[id^="scroll-wrapper-"]')!;
+    const original = page();
+
+    expect(getComputedStyle(original).overflowY).toBe('auto');
+    original.scrollTop = 759;
+    await user.click(screen.getByText('Choose seller'));
+    user.jump(-2);
+    expect(screen.getByText('People')).toBeVisible();
+    expect(original).not.toBeInTheDocument();
+
+    user.jump(2);
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(page().scrollTop).toBe(759);
+    user.back();
+    expect(screen.getByText('Choose seller').closest('button')).toHaveFocus();
+    expect(page().scrollTop).toBe(759);
+  });
 
   it('keeps the button visible within a resized buyer on Forward', async () => {
     const user = renderSellerPickers();
