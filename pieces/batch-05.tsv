@@ -10,3 +10,4 @@
 2026-12-27T01:04:07Z	batch-05	fix	start	first	cloud	codex		Protect posted amounts and align Cairo dates
 2026-12-27T01:07:00Z	batch-05	fix	end	first	cloud	codex		242 targeted checks passed
 2026-12-27T01:07:03Z	batch-05	review	start	bf639b23f8	cloud	codex		Review Cairo cutoff, payment evidence and concurrency
+2026-12-27T01:07:45Z	batch-05	review	end	bf639b23f8	cloud	codex		changes requested: reconcile legacy payout discrepancies across reports
