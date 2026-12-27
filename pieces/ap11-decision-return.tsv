@@ -11,3 +11,4 @@
 2026-12-27T10:22:54Z	ap11-decision-return	fix	end	tabs1	cloud	codex		head=ccfb4816aac9c94081975232df8c8575a810a5ef
 2026-12-27T10:22:58Z	ap11-decision-return	review	start	review2	cloud	codex		head=ccfb4816aac9c94081975232df8c8575a810a5ef
 2026-12-27T10:28:27Z	ap11-decision-return	review	end	review2	cloud	codex		failed Resolved decision drops queue scroll head=ccfb4816aac9c94081975232df8c8575a810a5ef
+2026-12-27T10:28:31Z	ap11-decision-return	fix	start	missing1	cloud	codex		Preserve queue scroll when a decision is resolved
