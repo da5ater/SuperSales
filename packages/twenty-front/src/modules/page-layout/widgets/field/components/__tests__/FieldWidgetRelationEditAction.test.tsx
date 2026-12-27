@@ -18,7 +18,12 @@ import { RecordFieldsScopeContextProvider } from '@/object-record/record-field-l
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { FieldWidgetRelationEditAction } from '@/page-layout/widgets/field/components/FieldWidgetRelationEditAction';
-import { FieldMetadataType, RelationType } from '~/generated-metadata/graphql';
+import { LayoutRenderingProvider } from '@/ui/layout/contexts/LayoutRenderingContext';
+import {
+  FieldMetadataType,
+  PageLayoutType,
+  RelationType,
+} from '~/generated-metadata/graphql';
 
 import { mockedWorkspaceMemberData } from '~/testing/mock-data/users';
 
@@ -129,7 +134,13 @@ const renderSellerPickers = (
     selected: boolean,
   ) => Observable<ApolloLink.Result> = (_, selected) =>
     of(selected ? results() : results('Ali')),
-  history: 'prior' | 'fresh' | 'browser' = 'prior',
+  {
+    history = 'prior',
+    isInSidePanel = false,
+  }: {
+    history?: 'prior' | 'fresh' | 'browser';
+    isInSidePanel?: boolean;
+  } = {},
 ) => {
   client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -181,7 +192,18 @@ const renderSellerPickers = (
 
     return (
       <div aria-label="Buyer" role="region" style={{ overflowY: 'auto' }}>
-        {children}
+        <LayoutRenderingProvider
+          value={{
+            isInSidePanel,
+            layoutType: PageLayoutType.RECORD_PAGE,
+            targetRecordIdentifier: {
+              id: 'second',
+              targetObjectNameSingular: 'person',
+            },
+          }}
+        >
+          {children}
+        </LayoutRenderingProvider>
         <button type="button" onMouseDown={() => navigate('#activity')}>
           Activity
         </button>
@@ -208,6 +230,9 @@ const renderSellerPickers = (
   };
 
   const { rerender } = render(page('initial'));
+  if (history === 'browser') {
+    act(() => navigate(buyer.pathname, { replace: true }));
+  }
 
   return {
     ...user,
@@ -222,7 +247,7 @@ describe('seller picker', () => {
   it.each(['prior', 'fresh'] as const)(
     'dismisses only the picker on Back and reopens it on Forward (history: %s)',
     async (history) => {
-      const user = renderSellerPickers(undefined, history);
+      const user = renderSellerPickers(undefined, { history });
       const opener = screen.getByText('Choose seller').closest('button');
       const region = screen.getByRole('region', { name: 'Buyer' });
       const original = user.location();
@@ -257,11 +282,13 @@ describe('seller picker', () => {
   );
 
   it('reopens when the trigger is pressed before browser Back settles', async () => {
-    const user = renderSellerPickers(undefined, 'browser');
+    const user = renderSellerPickers(undefined, { history: 'browser' });
     const trigger = screen.getByText('Choose seller');
 
+    const buyerKey = user.location().key;
     await user.click(trigger);
     const pickerKey = user.location().key;
+    expect(pickerKey).not.toEqual(buyerKey);
     fireEvent.keyDown(screen.getByRole('textbox'), {
       key: 'Escape',
       code: 'Escape',
@@ -270,6 +297,53 @@ describe('seller picker', () => {
     fireEvent.click(trigger);
     expect(await screen.findByRole('textbox')).toHaveFocus();
     expect(user.location().key).toEqual(pickerKey);
+  });
+
+  it.each([
+    { isInSidePanel: true, name: 'Choose seller' },
+    { isInSidePanel: false, name: 'Change seller' },
+  ])(
+    'keeps Escape local for $name outside the routed buyer (side panel: $isInSidePanel)',
+    async ({ isInSidePanel, name }) => {
+      const user = renderSellerPickers(undefined, { isInSidePanel });
+      const original = user.location();
+      const trigger = screen.getByText(name);
+
+      await user.click(trigger);
+      expect(screen.getByRole('textbox')).toHaveFocus();
+      expect(user.location()).toEqual(original);
+      await user.keyboard('{Escape}');
+      expect(trigger.closest('button')).toHaveFocus();
+      user.back();
+      expect(screen.getByText('People')).toBeVisible();
+    },
+  );
+
+  it('does not strand Forward on an invisible picker while saving', async () => {
+    const user = renderSellerPickers();
+    const original = user.location();
+    const pending = new Subject<void>();
+    persistField.mockReturnValueOnce(firstValueFrom(pending));
+
+    await user.click(screen.getByText('Choose seller'));
+    await user.click(await screen.findByText('Ali'));
+    expect(user.location()).toEqual(original);
+    expect(screen.getByText('Saving…')).toBeVisible();
+
+    user.forward();
+    expect(user.location()).toEqual(original);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    user.back();
+    expect(screen.getByText('People')).toBeVisible();
+    user.forward();
+    expect(user.location()).toEqual(original);
+    await act(async () => pending.next());
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    user.forward();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    user.back();
+    expect(user.location()).toEqual(original);
+    expect(persistField).toHaveBeenCalledTimes(1);
   });
 
   it('consumes only the current entry on each explicit dismissal', async () => {
@@ -284,7 +358,7 @@ describe('seller picker', () => {
     expect(screen.getByRole('textbox')).toBeVisible();
     await user.click(screen.getByText('Next'));
     expect(user.location()).toEqual(original);
-    await user.click(screen.getByText('Change seller'));
+    await user.click(screen.getByText('Choose seller'));
     await user.click(await screen.findByText('Ali'));
     expect(user.location()).toEqual(original);
     user.back();
@@ -293,7 +367,7 @@ describe('seller picker', () => {
     user.forward();
     expect(screen.getByRole('textbox')).toHaveFocus();
     user.back();
-    expect(screen.getByText('Change seller').closest('button')).toHaveFocus();
+    expect(screen.getByText('Choose seller').closest('button')).toHaveFocus();
     expect(persistField).toHaveBeenCalledTimes(1);
   });
 
