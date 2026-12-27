@@ -141,11 +141,8 @@ export const PageChangeEffect = () => {
   const { openNewRecordTitleCell } = useOpenNewRecordTitleCell();
 
   useEffect(() => {
-    closeSidePanelUnlessNotRelevant();
-  }, [location.pathname, closeSidePanelUnlessNotRelevant]);
-
-  useEffect(() => {
     if (!previousLocation || previousLocation !== location.pathname) {
+      closeSidePanelUnlessNotRelevant();
       setPreviousLocation(location.pathname);
       executeTasksOnAnyLocationChange();
 
@@ -156,7 +153,13 @@ export const PageChangeEffect = () => {
 
       store.set(currentPageLayoutIdState.atom, newPageLayoutId);
     }
-  }, [location, previousLocation, executeTasksOnAnyLocationChange, store]);
+  }, [
+    location,
+    previousLocation,
+    closeSidePanelUnlessNotRelevant,
+    executeTasksOnAnyLocationChange,
+    store,
+  ]);
 
   useEffect(() => {
     initializeQueryParamState();
