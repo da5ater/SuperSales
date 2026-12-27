@@ -37,3 +37,4 @@
 2026-12-27T00:24:29Z	ap11-seller-picker-focus	fix	end	pending	cloud	codex		pass head=9190056372ddba0393d61c7ae549265be8e6372f delayed save, retry, creation and cleanup
 2026-12-27T00:24:31Z	ap11-seller-picker-focus	fix	end	recovery	cloud	codex		pass head=9190056372ddba0393d61c7ae549265be8e6372f focus and retry verified in both themes and directions
 2026-12-27T00:25:06Z	ap11-seller-picker-focus	ci	skip		cloud	codex		head=9190056372ddba0393d61c7ae549265be8e6372f draft workflow 52031144190 skipped
+2026-12-27T01:19:13Z	ap11-seller-picker-focus	verify	end	recovery2	cloud	codex		pass full head=9190056372ddba0393d61c7ae549265be8e6372f 249 steps 39 cleanup, block 12 retried once after reproducing a timing race
