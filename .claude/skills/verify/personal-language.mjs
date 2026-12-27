@@ -107,6 +107,24 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await visible(page, english ? 'Unpaid' : 'مدفعش').waitFor();
         await visible(page, english ? 'Total' : 'المجموع').waitFor();
         await shot(page, `money-${locale}`);
+        const viewport = page.viewportSize();
+        try {
+          await page.setViewportSize({ width: 390, height: 844 });
+          const list = page.getByTestId('commission-view-list');
+          await direction(list, locale);
+          await list.press('Space');
+          await page.getByTestId('commission-list').waitFor();
+          await list.scrollIntoViewIfNeeded();
+          const controls = page.locator('[data-testid^="commission-view-"], [data-testid^="commission-filter-"]');
+          const clipped = await controls.evaluateAll((nodes) => nodes.filter((node) => {
+            const rect = node.getBoundingClientRect();
+            return !rect.width || rect.left < 0 || rect.right > innerWidth;
+          }).map((node) => node.dataset.testid));
+          if (clipped.length) throw new Error(`Money controls clipped in ${locale}: ${clipped.join(', ')}`);
+          await shot(page, `money-list-narrow-${locale}`);
+        } finally {
+          await page.setViewportSize(viewport);
+        }
       };
       try {
         created.set('Listings', (await gql(`mutation { createListing(data: { name: "${listingName}", dealType: SALE, status: AVAILABLE }) { id } }`)).createListing.id);

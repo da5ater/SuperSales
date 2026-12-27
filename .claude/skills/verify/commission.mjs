@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { OURS, workspaceApi } from './api.mjs';
 
 export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
-  const { graphql, route, removeEventsAbout, untilSaved } = workspaceApi({ SERVER, DEV });
+  const { graphql, route, removeEventsAbout, runJob, untilSaved } = workspaceApi({ SERVER, DEV });
   const gql = (query) => graphql(OURS, query);
   let dealId;
   let personId;
@@ -50,7 +50,7 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
         };
         const check = async (expected, collected, outstanding) => {
           for (const [key, value] of Object.entries({ expected, collected, outstanding })) {
-            assert.equal((await control(key).innerText()).trim(), value.toLocaleString('en-US') + ' EGP', key);
+            assert.equal((await control(key).innerText()).trim(), value === null ? 'Unknown' : value.toLocaleString('en-US') + ' EGP', key);
           }
         };
         const save = async () => {
@@ -69,7 +69,20 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.waitForURL(/\/page\//);
         await open();
         await check(60000, 0, 60000);
-        await add('BUYER_COMMISSION', 10000);
+        await click('add');
+        await control('purpose').selectOption('BUYER_COMMISSION');
+        await control('amount').fill('10000');
+        await page.route('**/s/commission', async (intercept) => {
+          const response = await intercept.fetch();
+          await intercept.fulfill({ response, json: { error: 'retry', deals: null } });
+        }, { times: 1 });
+        await click('save');
+        await control('retry').waitFor();
+        assert.equal((await payments()).length, 1);
+        await control('retry').press('Enter');
+        await control('editor').waitFor({ state: 'hidden' });
+        await check(60000, 10000, 50000);
+        assert.equal((await payments()).length, 1);
         await add('SELLER_COMMISSION', 30000);
         await check(60000, 40000, 20000);
         await add('DEPOSIT', 100000);
@@ -141,10 +154,48 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await untilSaved('deals', dealId, 'buyerCollected { amountMicros } sellerCollected { amountMicros } commissionUncollected { amountMicros }',
           { buyerCollected: { amountMicros: 0 }, sellerCollected: { amountMicros: 30000000000 }, commissionUncollected: { amountMicros: 25000000000 } });
         await shot(page, 'commission-reversed');
+
+        const paidAt = new Date().toISOString();
+        const history = JSON.stringify([{ id: crypto.randomUUID(), at: paidAt, before: 800, after: 600 }]);
+        const { createDealPayment: disputed } = await gql(`mutation { createDealPayment(data: {
+          name: "Disputed ${name}", dealId: "${dealId}", purpose: BUYER_COMMISSION,
+          amount: { amountMicros: 700000000, currencyCode: "EGP" }, paidAt: "${paidAt}",
+          receiptHistory: ${JSON.stringify(history)} }) { id } }`);
+        await runJob('deal-money');
+        await page.reload();
+        await page.getByTestId('monthly-receipt-warning').waitFor();
+        await page.getByTestId('monthly-target-headline').getByText((before + 30000).toLocaleString('en-US') + ' EGP').waitFor();
+        assert.equal(await monthly(), before + 30000);
+        await control('filter-query').fill(name);
+        await control('filter-kind').selectOption('incoming');
+        await control('filter-status').selectOption('partial');
+        await control('card-' + dealId).waitFor({ state: 'hidden' });
+        await control('filter-status').selectOption('review');
+        await control('board').getByTestId('commission-review-' + dealId).waitFor();
+        await open();
+        await check(55000, 30000, null);
+        await control('view-list').press('Space');
+        await control('dispute-' + disputed.id).waitFor();
+        await check(55000, 30000, null);
+        await control('back').press('Enter');
+        await control('list').getByTestId('commission-review-' + dealId).waitFor();
+        assert.equal(await control('filter-query').inputValue(), name);
+        assert.equal(await control('filter-kind').inputValue(), 'incoming');
+        assert.equal(await control('filter-status').inputValue(), 'review');
+        await open();
+        await control('dispute-' + disputed.id).scrollIntoViewIfNeeded();
+        await shot(page, 'commission-disputed');
+        await untilSaved('dealPayments', disputed.id, 'amount { amountMicros } receiptHistory',
+          { amount: { amountMicros: 700000000 }, receiptHistory: history });
+        await untilSaved('deals', dealId, 'buyerCollected { amountMicros } commissionUncollected { amountMicros }',
+          { buyerCollected: { amountMicros: 0 }, commissionUncollected: { amountMicros: null } });
         await click('deal');
         await page.waitForURL((url) => url.pathname.includes(dealId));
         await page.reload();
         await page.getByText(name, { exact: true }).first().waitFor();
+        await page.goto(FRONT);
+        await page.getByText('Today', { exact: true }).first().click();
+        await page.getByTestId('today-receipt-warning').waitFor();
         await page.goto(FRONT);
         await page.getByText('Funnel', { exact: true }).first().click();
         await page.waitForURL(/\/page\//);
