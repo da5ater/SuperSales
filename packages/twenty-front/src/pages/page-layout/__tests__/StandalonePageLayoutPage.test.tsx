@@ -10,15 +10,21 @@ import { type atom, Provider, createStore } from 'jotai';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Link,
   MemoryRouter,
   Route,
   Routes,
   useLocation,
+  useMatch,
   useNavigate,
 } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { ThemeProvider } from 'twenty-ui/theme-constants';
 
+import { PageChangeEffect } from '@/app/effect-components/PageChangeEffect';
+import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
+import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
+import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useCommandMenuHotKeys } from '@/command-menu/hooks/useCommandMenuHotKeys';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
@@ -28,6 +34,21 @@ import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavi
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { StandalonePageLayoutPage } from '~/pages/page-layout/StandalonePageLayoutPage';
 
+jest.mock('@/analytics/hooks/useEventTracker', () => ({
+  setSessionId: jest.fn(),
+  useEventTracker: () => jest.fn(),
+}));
+jest.mock('~/hooks/usePageChangeEffectNavigateLocation', () => ({
+  usePageChangeEffectNavigateLocation: () => undefined,
+}));
+jest.mock('@/object-metadata/states/objectMetadataItemsSelector', () => ({
+  objectMetadataItemsSelector: {
+    atom: jest.requireActual<{ atom: typeof atom }>('jotai').atom([
+      { id: 'person', namePlural: 'people' },
+      { id: 'wish', namePlural: 'wishes' },
+    ]),
+  },
+}));
 jest.mock('~/pages/page-layout/StandalonePageHeader', () => ({
   StandalonePageHeader: () => null,
 }));
@@ -101,6 +122,12 @@ const MockPage = () => {
       <button onClick={goBackFromSidePanel}>Panel back</button>
       <button onClick={closeSidePanelMenu}>Close all</button>
       <h2>{current.pageTitle}</h2>
+      {current.pageTitle === 'person' && (
+        <Link to="/object/person/buyer">Open record</Link>
+      )}
+      {current.pageTitle === 'wish' && (
+        <Link to="/object/wish/home">Open record</Link>
+      )}
       {current.pageTitle === 'person' && (
         <div
           role="region"
@@ -188,17 +215,27 @@ const renderPage = (mobile = false) => {
   const App = () => {
     navigate = useNavigate();
     location = useLocation();
-    const { pathname } = location;
-    const { closeSidePanelMenu } = useSidePanelMenu();
-    useEffect(() => closeSidePanelMenu(), [closeSidePanelMenu, pathname]);
+    const record = useMatch(AppPath.RecordShowPage)?.params.objectNameSingular;
+    const setMainObject = useSetAtomComponentState(
+      contextStoreCurrentObjectMetadataItemIdComponentState,
+      MAIN_CONTEXT_STORE_INSTANCE_ID,
+    );
+    useEffect(() => setMainObject(record), [record, setMainObject]);
     return (
-      <Routes>
-        <Route
-          path={AppPath.PageLayoutPage}
-          element={<StandalonePageLayoutPage />}
-        />
-        <Route path="/prior" element={<div>Previous</div>} />
-      </Routes>
+      <>
+        <Routes>
+          <Route
+            path={AppPath.PageLayoutPage}
+            element={<StandalonePageLayoutPage />}
+          />
+          <Route path="/prior" element={<div>Previous</div>} />
+          <Route
+            path={AppPath.RecordShowPage}
+            element={<div>Full record</div>}
+          />
+        </Routes>
+        <PageChangeEffect />
+      </>
     );
   };
   const user = userEvent.setup();
@@ -357,6 +394,42 @@ describe('standalone record panels', () => {
     user.go(-1);
     expect(wish()).toHaveFocus();
   });
+
+  it.each([
+    ['person', '/object/person/buyer'],
+    ['wish', '/object/wish/home'],
+  ])(
+    'returns from the full %s record one step at a time',
+    async (name, path) => {
+      const user = renderPage();
+      const today = user.location();
+      await openNested(user);
+      if (name === 'person') await user.click(screen.getByText('Panel back'));
+
+      const panel = user.location();
+      await user.click(screen.getByText('Open record'));
+      expect(user.location().pathname).toBe(path);
+      expect(screen.getByText('Full record')).toBeVisible();
+
+      user.go(-1);
+      expect(user.location()).toEqual(panel);
+      expect(screen.getByRole('heading')).toHaveTextContent(name);
+      user.go(1);
+      expect(user.location().pathname).toBe(path);
+      expect(screen.getByText('Full record')).toBeVisible();
+
+      user.go(-1);
+      if (name === 'wish') {
+        user.go(-1);
+        expect(wish()).toHaveFocus();
+      }
+      user.go(-1);
+      expect(user.location()).toEqual(today);
+      expect(screen.getAllByRole('link', { name: /buyer/ })[1]).toHaveFocus();
+      await user.tab();
+      expect(screen.getByText('Next second')).toHaveFocus();
+    },
+  );
 
   it('releases its entries when a different viewing replaces the stack', async () => {
     const user = renderPage();
