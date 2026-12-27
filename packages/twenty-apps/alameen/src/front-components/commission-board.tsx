@@ -3,6 +3,9 @@ import { AppPath, navigate } from 'twenty-sdk/front-component';
 import { v4 } from 'uuid';
 
 import { callRoute } from 'src/front-components/app-route';
+import {
+  CollectionRows, kinds, matches, Outstanding, statuses, useStatusLabels, type CollectionStatus, type CollectionView,
+} from 'src/front-components/commission-view';
 import { PartnerBoard } from 'src/front-components/partner-board';
 import { ReferralRewards } from 'src/front-components/referral-rewards';
 import { readSerializedValue } from 'src/front-components/serialized-value';
@@ -22,7 +25,7 @@ const field = {
   padding: '6px 10px', minHeight: 40, minWidth: 0, maxWidth: '100%',
 } as const;
 const button = { ...field, cursor: 'pointer', whiteSpace: 'normal', overflowWrap: 'anywhere' } as const;
-const primary = { ...button, color: '#fff', background: '#126456', borderColor: '#126456' };
+const primary = { ...button, color: '#fff', background: '#126456', border: '1px solid #126456' };
 const sides = ['buyer', 'seller'] as const;
 const purposes = ['BUYER_COMMISSION', 'SELLER_COMMISSION', 'DEPOSIT'] as const;
 const cairo = { timeZone: 'Africa/Cairo' };
@@ -44,56 +47,127 @@ const useLabels = () => {
   };
 };
 
-const Totals = ({ deal }: { deal: CommissionDeal }) => {
-  const { money, totals } = useLabels();
+const Totals = ({ deal, compact = false }: { deal: CommissionDeal; compact?: boolean }) => {
+  const { t, money, totals } = useLabels();
   const amounts = commissionTotals(deal);
   return (
-    <span style={{ ...stack, gap: 2, width: '100%', fontVariantNumeric: 'tabular-nums' }}>
+    <span style={{ ...(compact ? row : stack), gap: compact ? 12 : 2, width: compact ? 'auto' : '100%', fontVariantNumeric: 'tabular-nums' }}>
       {(['expected', 'collected', 'outstanding'] as const).map((key) => (
         <span key={key} style={line}>
-          {totals[key]}
+          {key === 'outstanding' && (deal.buyer.uncollected === null || deal.seller.uncollected === null)
+            ? t('الباقي المؤكد', 'Known outstanding') : totals[key]}
           <bdi style={{ fontWeight: key === 'outstanding' ? 600 : 400 }} data-testid={`commission-${key}`}>{money(amounts[key])}</bdi>
         </span>
       ))}
+      {amounts.uncertain && <strong data-testid={`commission-review-${deal.id}`}>
+        {t('في دفعة مختلف عليها. راجع سجلها قبل التحصيل.', 'Disputed receipt. Check the history before collecting.')}
+      </strong>}
     </span>
   );
 };
 
-const Board = ({ deals, open }: { deals: CommissionDeal[]; open: (id: string) => void }) => {
-  const { t, side, money } = useLabels();
-  const columns = {
-    expected: t('متوقع', 'Expected'),
-    partial: t('اتحصّل جزء', 'Partially collected'),
-    collected: t('اتحصّل كله', 'Collected'),
+const initialView: CollectionView = { mode: 'board', kind: 'all', status: 'all', query: '' };
+
+const ViewControls = ({ view, change, locked }: {
+  view: CollectionView; change: (next: CollectionView) => void; locked: boolean;
+}) => {
+  const { t, dir } = useOfficeLanguage();
+  const labels = useStatusLabels();
+  const modeLabels = { board: t('لوحة', 'Board'), list: t('قائمة', 'List') };
+  const kindLabels = {
+    all: t('كل المستحقات', 'All obligations'),
+    incoming: t('عمولات لينا', 'Incoming commissions'),
+    partner: t('مستحقات الشركاء', 'Partner balances'),
+    referral: t('مكافآت الترشيح', 'Referral rewards'),
   };
-  const group = (deal: CommissionDeal) => {
-    const { expected, collected, outstanding } = commissionTotals(deal);
-    if (expected !== null && collected > 0 && outstanding === 0) return 'collected';
-    return collected > 0 ? 'partial' : 'expected';
-  };
+  const search = (event: unknown) => change({ ...view, query: readSerializedValue(event) ?? '' });
   return (
-    <div style={{ ...row, alignItems: 'stretch' }} data-testid="commission-board">
-      {!deals.length && <span>{t('مفيش صفقات لسه', 'No deals yet')}</span>}
-      {(['expected', 'partial', 'collected'] as const).map((key) => {
-        const cards = deals.filter((deal) => group(deal) === key);
-        return (
-          <section key={key} style={{ ...stack, flex: '1 1 220px' }} data-testid={`commission-column-${key}`}>
-            <div style={{ ...line, paddingBlock: 6, borderBottom: border }}><strong>{columns[key]}</strong>{cards.length}</div>
-            {cards.map((deal) => (
-              <button key={deal.id} style={{ ...button, ...stack, textAlign: 'start', width: '100%', padding: 12 }} type="button"
-                data-testid={`commission-card-${deal.id}`} onClick={() => open(deal.id)}>
-                <strong><bdi>{deal.name || t('صفقة من غير اسم', 'Unnamed deal')}</bdi></strong>
-                <Totals deal={deal} />
-                {sides.map((key) => {
-                  const due = deal[key].uncollected;
-                  return due !== 0 && <span key={key}>{side[key]} · {t('الباقي', 'Owes')} <bdi>{money(due)}</bdi></span>;
-                })}
-              </button>
-            ))}
-          </section>
-        );
-      })}
+    <div style={{ ...row, alignItems: 'end' }}>
+      <div role="group" aria-label={t('طريقة العرض', 'View')} style={row}>
+        {(['board', 'list'] as const).map((mode) => (
+          <button key={mode} type="button" data-testid={`commission-view-${mode}`}
+            aria-label={view.mode === mode ? t(`${modeLabels[mode]}، محددة`, `${modeLabels[mode]}, selected`) : modeLabels[mode]}
+            style={view.mode === mode ? primary : button} onClick={() => change({ ...view, mode })}>
+            <span style={{ fontWeight: view.mode === mode ? 600 : 400 }}>
+              {modeLabels[mode]}
+            </span>
+          </button>
+        ))}
+      </div>
+      <label style={{ ...stack, flex: '1 1 160px' }}>
+        {t('اسم الصفقة', 'Deal name')}
+        <input style={{ ...field, direction: dir }} value={view.query} disabled={locked}
+          data-testid="commission-filter-query" onInput={search} onChange={search} />
+      </label>
+      <label style={{ ...stack, flex: '1 1 160px' }}>
+        {t('النوع', 'Type')}
+        <select style={field} data-testid="commission-filter-kind" disabled={locked} value={view.kind} onChange={(event) => {
+          const kind = kinds.find((key) => key === readSerializedValue(event));
+          if (kind) change({ ...view, kind });
+        }}>
+          {kinds.map((key) => <option key={key} value={key}>{kindLabels[key]}</option>)}
+        </select>
+      </label>
+      <label style={{ ...stack, flex: '1 1 160px' }}>
+        {t('الحالة', 'Status')}
+        <select style={field} data-testid="commission-filter-status" disabled={locked} value={view.status} onChange={(event) => {
+          const status = statuses.find((key) => key === readSerializedValue(event));
+          if (status) change({ ...view, status });
+        }}>
+          {statuses.map((key) => <option key={key} value={key}>{labels[key]}</option>)}
+        </select>
+      </label>
+      <button type="button" style={button} data-testid="commission-filter-clear" disabled={locked}
+        onClick={() => change({ ...initialView, mode: view.mode })}>{t('مسح الفلاتر', 'Clear filters')}</button>
     </div>
+  );
+};
+
+const incomingStatus = (deal: CommissionDeal): CollectionStatus => {
+  const { expected, collected, outstanding, uncertain } = commissionTotals(deal);
+  if (uncertain || expected === null || sides.some((key) => deal[key].status === 'OVERPAID')) return 'review';
+  if (!expected) return 'notDue';
+  if (outstanding === 0) return 'collected';
+  return collected > 0 ? 'partial' : 'expected';
+};
+
+const Incoming = ({ deals, view, open }: { deals: CommissionDeal[]; view: CollectionView; open: (id: string) => void }) => {
+  const { t, side, money } = useLabels();
+  const rows = deals.map((item) => ({ item, status: incomingStatus(item) }))
+    .filter(({ item, status }) => matches(view, item.name, status));
+  const amounts = rows.flatMap(({ item }) => sides.map((key) => item[key].uncollected));
+  const compact = view.mode === 'list';
+  return (
+    <>
+      <div style={line}>
+        {t('إجمالي العمولة المعروفة اللي لسه هتتحصّل', 'Known commission outstanding')}
+        <Outstanding amounts={amounts} testId="commission-subtotal" money={money} />
+      </div>
+      {!rows.length && <span>{deals.length ? t('مفيش صفقات مطابقة', 'No matching deals') : t('مفيش صفقات لسه', 'No deals yet')}</span>}
+      <CollectionRows view={view} section="commission" rows={rows} columns={['expected', 'partial', 'collected', 'review', 'notDue']}
+        render={(deal, status) => (
+          <button key={deal.id} type="button" data-testid={`commission-card-${deal.id}`} onClick={() => open(deal.id)}
+            style={{ ...button, ...(compact ? line : stack), textAlign: 'start', width: '100%', padding: compact ? 8 : 12 }}>
+            <strong><bdi>{deal.name || t('صفقة من غير اسم', 'Unnamed deal')}</bdi>{compact && ` · ${status}`}</strong>
+            <Totals deal={deal} compact={compact} />
+            {sides.map((key) => {
+              const terms = deal[key];
+              return (
+                <span key={key}>
+                  {side[key]} {terms.personName && <bdi>{terms.personName}</bdi>} · {terms.source === 'unknown'
+                    ? t('اتفاق غير محدد', 'Terms unknown')
+                    : terms.agreed !== null
+                      ? <>{t('اتفاق', 'Agreed')} <bdi>{money(terms.agreed)}</bdi></>
+                      : <>{t('نسبة', 'Rate')} <bdi>{terms.percent}%</bdi></>}
+                  {terms.uncollected === null ? <> · {t('المكتب يراجع المبلغ', 'Office to check amount')}</>
+                    : terms.uncollected > 0 && <> · {t('عليه', 'Owes')} <bdi>{money(terms.uncollected)}</bdi></>}
+                  {terms.status === 'OVERPAID' && <> · {t('دفع زيادة', 'Overpaid')}</>}
+                </span>
+              );
+            })}
+          </button>
+        )} />
+    </>
   );
 };
 
@@ -200,7 +274,7 @@ const Detail = ({ deal, start }: { deal: CommissionDeal; start: (edit: Edit) => 
           const terms = deal[key];
           return (
             <div key={key} style={{ ...stack, flex: '1 1 220px', borderTop: border, paddingTop: 8 }} data-testid={`commission-side-${key}`}>
-              <strong>{side[key]}</strong>
+              <strong>{side[key]} {terms.personName && <bdi>{terms.personName}</bdi>}</strong>
               {terms.status === 'OTHER_CURRENCY'
                 ? t('راجع العملة في الصفقة والدفعات.', 'Check the currency on the deal and payments.')
                 : <>
@@ -232,13 +306,17 @@ const Detail = ({ deal, start }: { deal: CommissionDeal; start: (edit: Edit) => 
             <strong><bdi>{money(payment.amount)}</bdi></strong>
           </div>
           {isFuturePayment(payment.paidAt) && <span>{t('تاريخ الدفعة لسه مجاش، مش داخلة في الإجمالي.', 'Future payment excluded from totals.')}</span>}
-          {payment.history === null && <span role="alert">{t('راجع سجل الدفعة قبل التصحيح.', 'Check the payment history before making changes.')}</span>}
+          {payment.history === null && <span role="alert" data-testid={`commission-dispute-${payment.id}`}>
+            {t('سجل الدفعة مش مطابق. راجعه قبل التصحيح.', 'Disputed receipt. Check the history before making changes.')}
+          </span>}
           {(payment.history ?? payment.conflictingHistory)?.map((change) => (
             <span key={change.id} data-testid={`commission-change-${change.id}`}>
-              <bdi>{date(change.at)}</bdi> · {change.after === 0 ? t('اتلغت', 'Reversed') : t('اتصححت', 'Corrected')} · <bdi style={{ direction: 'ltr' }}>{money(change.before)} → {money(change.after)}</bdi>
+              <bdi>{date(change.at)}</bdi> · {change.after === 0 ? t('اتلغت', 'Reversed') : t('اتصححت', 'Corrected')} · <bdi style={{ direction: 'ltr' }}>
+                <bdi>{money(change.before)}</bdi> → <bdi>{money(change.after)}</bdi>
+              </bdi>
             </span>
           ))}
-          {payment.history && payment.amount > 0 && payment.purpose !== 'DEPOSIT' && (
+          {payment.history && payment.amount > 0 && payment.purpose !== 'DEPOSIT' && !isFuturePayment(payment.paidAt) && (
             <div style={row}>
               <button type="button" style={button} data-testid={`commission-correct-${payment.id}`}
                 onClick={() => start({ action: 'correct', payment })}>{t('تصحيح المبلغ', 'Correct amount')}</button>
@@ -256,6 +334,9 @@ type Status = 'loading' | 'saving' | 'ready' | 'saved' | 'forbidden' | 'invalid'
 
 export const Commission = () => {
   const { dir, t } = useOfficeLanguage();
+  const [view, setView] = useState(initialView);
+  const [partnerOpen, setPartnerOpen] = useState(false);
+  const [rewardOpen, setRewardOpen] = useState(false);
   const [deals, setDeals] = useState<CommissionDeal[]>([]);
   const [selected, setSelected] = useState<string>();
   const [edit, setEdit] = useState<Edit>();
@@ -316,6 +397,7 @@ export const Commission = () => {
         {(!edit || status === 'conflict' || typeof status === 'object') &&
           <button type="button" style={button} data-testid="commission-refresh" disabled={busy} onClick={read}>{t('تحديث', 'Refresh')}</button>}
       </div>
+      <ViewControls view={view} change={setView} locked={Boolean(deal) || partnerOpen || rewardOpen} />
       <div role="status" data-testid="commission-status">
         {status === 'loading' && t('بنراجع الدفعات…', 'Checking payments…')}
         {status === 'saving' && t('بنحفظ وبنحسب العمولة…', 'Saving and recalculating commission…')}
@@ -337,9 +419,10 @@ export const Commission = () => {
             ? <Editor deal={deal} edit={edit} disabled={busy || status === 'conflict' || typeof status === 'object'} save={send} cancel={() => changeEditor()} />
             : !busy && typeof status !== 'object' && <Detail deal={deal} start={changeEditor} />}
         </div>
-      ) : status === 'ready' && <Board key="incoming" deals={deals} open={setSelected} />}
-      {!deal && <PartnerBoard key="partners" />}
-      {!deal && <ReferralRewards key="referrals" />}
+      ) : !partnerOpen && !rewardOpen && status === 'ready' && (view.kind === 'all' || view.kind === 'incoming') &&
+        <Incoming deals={deals} view={view} open={setSelected} />}
+      {!deal && <PartnerBoard key="partners" view={view} onOpen={setPartnerOpen} />}
+      {!deal && <ReferralRewards key="referrals" view={view} onOpen={setRewardOpen} />}
     </div>
   );
 };

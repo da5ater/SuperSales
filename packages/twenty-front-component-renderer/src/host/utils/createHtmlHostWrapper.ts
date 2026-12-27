@@ -431,6 +431,44 @@ const createCaretPreservingElement = (
   });
 };
 
+const DisclosurePanel = (props: WrapperProps) => {
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useLayoutEffect(() => {
+    const panel = ref.current;
+    const opener = panel?.previousElementSibling;
+
+    if (
+      !panel ||
+      !(opener instanceof HTMLButtonElement) ||
+      opener.getAttribute('aria-expanded') !== 'true'
+    ) {
+      return;
+    }
+
+    return () => {
+      const doc = panel.ownerDocument;
+
+      if (!panel.contains(doc.activeElement)) {
+        return;
+      }
+
+      queueMicrotask(() => {
+        if (
+          opener.isConnected &&
+          !opener.disabled &&
+          opener.getAttribute('aria-expanded') === 'false' &&
+          doc.activeElement === doc.body
+        ) {
+          opener.focus();
+        }
+      });
+    };
+  }, []);
+
+  return React.createElement('div', { ...props, ref });
+};
+
 export const createHtmlHostWrapper = (htmlTag: string) => {
   const isVoid = VOID_ELEMENTS.has(htmlTag);
   const isIframe = htmlTag === 'iframe';
@@ -438,6 +476,13 @@ export const createHtmlHostWrapper = (htmlTag: string) => {
   return ({ children, ...props }: WrapperProps) => {
     const setEditableFocused = useContext(FrontComponentInputFocusContext);
     const reactProps = filterProps(props);
+
+    if (
+      htmlTag === 'div' &&
+      reactProps.className === 'restore-disclosure-focus'
+    ) {
+      return React.createElement(DisclosurePanel, reactProps, children);
+    }
 
     const forcedProps: Record<string, unknown> | undefined = isIframe
       ? { sandbox: sanitizeIframeSandbox(reactProps.sandbox) }

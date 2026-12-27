@@ -154,6 +154,83 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await page.goto(FRONT);
         await page.getByText('Money', { exact: true }).first().click();
         await row('unapproved').getByText(probe.land, { exact: true }).waitFor();
+        const money = (key) => page.getByTestId('commission-' + key);
+        const releaseRefresh = Promise.withResolvers();
+        await page.route('**/s/referral', async (request) => {
+          await releaseRefresh.promise;
+          await request.continue();
+        }, { times: 1 });
+        try {
+          const [refresh] = await Promise.all([
+            page.waitForRequest('**/s/referral'),
+            control('refresh').click(),
+          ]);
+          await page.locator('[data-testid^="commission-card-"]').first().click();
+          await money('back').click();
+          const review = control('approve-' + id);
+          await review.click();
+          const editor = row('unapproved').getByTestId('referral-editor');
+          await editor.waitFor();
+          await money('subtotal').waitFor({ state: 'hidden' });
+          assert.ok(await money('filter-query').isDisabled());
+          const reply = page.waitForResponse((response) => response.request() === refresh);
+          releaseRefresh.resolve();
+          const response = await reply;
+          assert.ok(response.ok());
+          await response.finished();
+          await control('amount').fill('0');
+          await editor.getByText('Enter a positive amount in whole EGP.').waitFor();
+          for (const key of ['filter-query', 'filter-kind', 'filter-status']) {
+            assert.ok(await money(key).isDisabled(), `delayed refresh must keep ${key} locked`);
+          }
+          assert.ok(await money('subtotal').isHidden());
+          await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await money('subtotal').waitFor();
+          assert.ok(await money('filter-query').isEnabled());
+          assert.ok(await review.evaluate((node) => node === document.activeElement));
+        } finally {
+          releaseRefresh.resolve();
+        }
+        const checkDismissal = async (view, action, inside) => {
+          const button = control(action + '-' + id);
+          const opener = await button.elementHandle();
+          const field = control(inside);
+          const cancel = control('deal-' + id).getByRole('button', { name: 'Cancel', exact: true });
+          const expectReturn = async (dismissal) => {
+            await field.waitFor({ state: 'hidden' });
+            if (action === 'approve') await money('subtotal').waitFor();
+            const returned = await opener.evaluate(async (node) => {
+              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              const { top, bottom, left, right } = node.getBoundingClientRect();
+              const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+              return node === document.activeElement && node.contains(hit)
+                && top >= 0 && bottom <= innerHeight && left >= 0 && right <= innerWidth;
+            });
+            assert.ok(returned, `${view} ${action} should focus its visible opener after ${dismissal}`);
+            assert.equal(await button.getAttribute('aria-expanded'), 'false');
+          };
+          await button.press('Enter');
+          await field.waitFor();
+          await page.keyboard.press('Tab');
+          assert.ok(await field.evaluate((node) => node === document.activeElement));
+          if (action !== 'settle') {
+            await control('amount').fill('0');
+            await control('editor').getByText('Enter a positive amount in whole EGP.').waitFor();
+            assert.ok(await control('save').isDisabled());
+          }
+          await page.keyboard.press('Escape');
+          await expectReturn('Escape');
+          await page.keyboard.press('Enter');
+          await cancel.click();
+          await expectReturn('Cancel');
+          await opener.dispose();
+        };
+        for (const view of ['list', 'board']) {
+          await money('view-' + view).press('Enter');
+          await control(view).getByTestId('referral-deal-' + id).waitFor();
+          await checkDismissal(view, 'approve', 'person-search');
+        }
+        assert.equal((await board()).subtotal, before.subtotal);
         await control('approve-' + id).press('Enter');
         await control('person-search').fill(probe.recipient);
         await control('search').click();
@@ -185,6 +262,21 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const request = { action: 'settle', dealId: id, version: deal.version };
         assert.equal((await route('/referral', request, 'agent')).error, 'forbidden');
         await shot(page, 'referrals-agreed');
+        await money('filter-query').fill(probe.land);
+        await money('filter-kind').selectOption('referral');
+        await money('filter-status').selectOption('owed');
+        for (const view of ['list', 'board']) {
+          await money('view-' + view).press('Enter');
+          await control(view).getByTestId('referral-deal-' + id).waitFor();
+          await checkDismissal(view, 'correct', 'person-search');
+          await checkDismissal(view, 'settle', 'confirm-settlement');
+          assert.equal((await board()).subtotal, agreed.subtotal);
+          await control('subtotal').filter({ hasText: /^5,000 EGP$/ }).waitFor();
+          assert.equal(await money('filter-query').inputValue(), probe.land);
+          assert.equal(await money('filter-kind').inputValue(), 'referral');
+          assert.equal(await money('filter-status').inputValue(), 'owed');
+        }
+        await money('filter-status').selectOption('all');
         await control('settle-' + id).press('Enter');
         await control('confirm-settlement').click();
         await row('paid').waitFor();
@@ -229,6 +321,6 @@ export const group = { name: 'referrals', order: 200, steps: referralsSteps,
   scope: [
     { glob: 'packages/twenty-apps/alameen/src/{front-components/app-route.ts,front-components/serialized-value.ts,jobs/phone.ts}', why: 'Referral requests, form events and Arabic digits' },
     { glob: 'packages/twenty-apps/alameen/src/{page-layouts/person-wishes-tab.page-layout-tab.ts,views/deals-of-buyer.view.ts}', why: 'Follow the buyer to the sale' },
-    { glob: 'packages/twenty-apps/alameen/src/{jobs/referral.ts,logic-functions/referral.logic-function.ts,front-components/referral*.tsx,front-components/commission-board.tsx,fields/referral*.field.ts}', why: 'Referral agreements and simulated settlements on Money' },
+    { glob: 'packages/twenty-apps/alameen/src/{jobs/referral.ts,logic-functions/referral.logic-function.ts,front-components/referral*.tsx,front-components/commission*.tsx,fields/referral*.field.ts}', why: 'Referral agreements and simulated settlements on Money' },
   ],
 };

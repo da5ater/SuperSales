@@ -104,7 +104,8 @@ export const buyerHistory = (
   for (const row of distinct.values()) {
     const buyer = keeper(row.buyerId);
     const time = Date.parse(row.occurredAt ?? '');
-    const pickerDate = row.kind === 'receipt' && Number.isFinite(time) && new Date(time).toISOString().endsWith('T12:00:00.000Z') && time < endOfDay;
+    const receipt = row.kind === 'receipt' || (row.kind === 'payment' && row.status === 'DISPUTED');
+    const pickerDate = receipt && Number.isFinite(time) && new Date(time).toISOString().endsWith('T12:00:00.000Z') && time < endOfDay;
     if (!buyer || (time > now.getTime() && !pickerDate && row.kind !== 'due') || (row.kind === 'attendance' && Date.parse(row.scheduledAt ?? '') > time)) {
       coverage.excluded++;
       continue;

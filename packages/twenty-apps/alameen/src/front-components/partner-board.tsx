@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppPath, navigate } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
+import { CollectionRows, matches, Outstanding, type CollectionStatus, type CollectionView } from 'src/front-components/commission-view';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import type { PartnerRequest, PartnerResponse, PartnerRow } from 'src/jobs/partner-balance';
@@ -161,6 +162,9 @@ const Detail = ({ deal, disabled, send, editing, edit, back }: Actions & {
         {agreement('copied', t('الاتفاق المنسوخ للصفقة', 'Copied deal terms'))}
         {!deal.copied && agreement('eligible', t('الاتفاق وقت الصفقة', 'Eligible at deal date'))}
       </div>
+      {deal.uncertain && <span role="alert">
+        {t('في دفعة عمولة مختلف عليها. راجع التحصيل قبل التسوية.', 'Disputed commission receipt. Review collections before settling.')}
+      </span>}
       {deal.issue && <span role="alert">
         {deal.issue === 'ambiguous'
           ? t('في أكتر من اتفاق في نفس الوقت. راجع تاريخ المشاركة.', 'Multiple agreements share the same time. Check the sharing date.')
@@ -210,8 +214,14 @@ const Detail = ({ deal, disabled, send, editing, edit, back }: Actions & {
 
 type Status = 'loading' | 'saving' | 'saved' | 'ready' | 'failed' | NonNullable<PartnerResponse['error']>;
 
-export const PartnerBoard = () => {
-  const { t, money } = useLabels();
+const partnerStatus = (item: PartnerRow): CollectionStatus => {
+  if (item.uncertain || item.owed === null || item.pending || item.conflict || item.disputedPayout || item.issue) return 'review';
+  if (item.owed > 0) return 'owed';
+  return item.paid ? 'paid' : 'notDue';
+};
+
+export const PartnerBoard = ({ view, onOpen }: { view: CollectionView; onOpen: (open: boolean) => void }) => {
+  const { t, money, rate } = useLabels();
   const [rows, setRows] = useState<PartnerRow[]>([]);
   const [selected, setSelected] = useState<string>();
   const [editing, setEditing] = useState(false);
@@ -244,13 +254,17 @@ export const PartnerBoard = () => {
   };
   const read = () => void send({ action: 'read' });
   useEffect(read, []);
+  useEffect(() => onOpen(Boolean(deal)), [deal, onOpen]);
+  if (view.kind !== 'all' && view.kind !== 'partner') return null;
   const back = () => {
     setSelected(undefined);
     setEditing(false);
     if (status !== 'failed' && status !== 'conflict') setStatus('ready');
   };
   if (status === 'forbidden') return <div role="status" data-testid="partner-denied">{t('مستحقات الشركاء مش متاحة بصلاحياتك.', 'You do not have access to partner balances.')}</div>;
-  const total = rows.reduce((sum, item) => sum + (item.owed ?? 0), 0);
+  const filtered = rows.map((item) => ({ item, status: partnerStatus(item) }))
+    .filter(({ item, status }) => matches(view, item.name, status));
+  const compact = view.mode === 'list';
   return (
     <section style={{ ...stack, borderTop: border, paddingTop: 12, fontVariantNumeric: 'tabular-nums' }} data-testid="partner-balances"
       onKeyDown={(event) => {
@@ -274,16 +288,26 @@ export const PartnerBoard = () => {
         <>
           <div style={line}>
             {t('إجمالي الباقي المعروف للشركاء', 'Known partner outstanding')}
-            <strong data-testid="partner-subtotal">{money(total)}</strong>
+            <Outstanding amounts={filtered.map(({ item }) => item.owed)} testId="partner-subtotal" money={money} />
           </div>
-          {!rows.length && <span>{t('مفيش صفقات مع شركاء', 'No partner deals')}</span>}
-          {rows.map((item) => (
-            <button type="button" key={item.dealId} data-testid={`partner-card-${item.dealId}`} style={{ ...button, ...line, textAlign: 'start' }}
-              onClick={() => setSelected(item.dealId)}>
-              <span><bdi>{item.officeName}</bdi> · <bdi>{item.name}</bdi></span>
-              <strong>{t('الباقي', 'Outstanding')} <bdi>{money(item.owed)}</bdi></strong>
-            </button>
-          ))}
+          {!filtered.length && <span>{rows.length ? t('مفيش شركاء مطابقين', 'No matching partners') : t('مفيش صفقات مع شركاء', 'No partner deals')}</span>}
+          <CollectionRows section="partner" view={view} rows={filtered} columns={['owed', 'paid', 'review', 'notDue']}
+            render={(item, status) => (
+              <button type="button" key={item.dealId} data-testid={`partner-card-${item.dealId}`}
+                style={{ ...button, ...(compact ? line : stack), textAlign: 'start', padding: compact ? 8 : 12 }} onClick={() => setSelected(item.dealId)}>
+                <strong><bdi>{item.name}</bdi>{compact && ` · ${status}`}</strong>
+                <span><bdi>{item.officeName}</bdi> · {item.issue || item.pending
+                  ? t('اتفاق غير موثّق', 'Unverified terms')
+                  : item.overrides.length ? t('نسبة معدّلة', 'Deal override')
+                  : item.copied ? t('اتفاق منسوخ', 'Copied deal terms') : t('نسبة الصفقة', 'Deal rate')} <bdi>{rate(item.percent)}</bdi></span>
+                <span>{t('نصيب الشريك', 'Partner share')} <bdi>{money(item.share)}</bdi> · {t('المدفوع', 'Paid')} <bdi>{money(item.paid)}</bdi></span>
+                <strong>{t('الباقي', 'Outstanding')} <bdi>{money(item.owed)}</bdi></strong>
+                {item.uncertain && <span>{t('دفعة عمولة مختلف عليها', 'Disputed commission receipt')}</span>}
+                {item.owed !== 0 || item.uncertain || item.conflict ? <span>{item.drafted && !item.candidate && !item.conflict && !item.replies.length
+                  ? t('مستنيين رد بابا', 'Waiting for Dad')
+                  : t('المكتب يراجع التسوية', 'Office to review settlement')}</span> : null}
+              </button>
+            )} />
         </>
       )}
     </section>

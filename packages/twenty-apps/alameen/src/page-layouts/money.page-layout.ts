@@ -1,6 +1,6 @@
 import { definePageLayout, PageLayoutTabLayoutMode } from 'twenty-sdk/define';
 
-import { COMMISSION_FRONT_COMPONENT, DEAL, DEAL_PAYMENT, MONTHLY_TARGET_FRONT_COMPONENT, REPORTS, uid } from 'src/ids';
+import { COMMISSION_FRONT_COMPONENT, DEAL, MONTHLY_TARGET_FRONT_COMPONENT, REPORTS, uid } from 'src/ids';
 import { chart, countPie, selectFilter } from 'src/page-layouts/charts';
 
 const KEY = 'pageLayout.money';
@@ -57,30 +57,11 @@ export default definePageLayout({
           filter: LIVE_DEALS,
         }),
         countPie(KEY, 'dealsByCollection', 'الصفقات حسب التحصيل', DEAL.object, DEAL.field.commissionCollection, { row: 20, column: 6, rowSpan: 6, columnSpan: 6 }, LIVE_DEALS),
-        chart(KEY, 'paidPerMonth', 'الفلوس اللي دخلت كل شهر', DEAL_PAYMENT.object, { row: 26, column: 0, rowSpan: 6, columnSpan: 12 }, {
-          configurationType: 'LINE_CHART',
-          aggregateFieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.amount,
-          aggregateOperation: 'SUM',
-          primaryAxisGroupByFieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.paidAt,
-          primaryAxisDateGranularity: 'MONTH',
-          primaryAxisOrderBy: 'FIELD_ASC',
-          // A month with no payment shows as 0 rather than being skipped.
-          omitNullValues: false,
-          color: 'green',
-          filter: {
-            recordFilters: [
-              ...selectFilter(DEAL_PAYMENT.field.purpose, 'IS', ['BUYER_COMMISSION', 'SELLER_COMMISSION']).recordFilters,
-              { fieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.deal, type: 'RELATION', operand: 'IS_NOT_EMPTY', value: '' },
-              { fieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.amount, type: 'CURRENCY', operand: 'IS', subFieldName: 'currencyCode', value: '["EGP"]' },
-              { fieldMetadataUniversalIdentifier: DEAL_PAYMENT.field.amount, type: 'CURRENCY', operand: 'GREATER_THAN_OR_EQUAL', subFieldName: 'amountMicros', value: '0.000001' },
-            ],
-          },
-        }),
         {
           universalIdentifier: uid(`${KEY}.widget.monthlyTarget`),
           title: 'الهدف الشهري',
           type: 'FRONT_COMPONENT',
-          gridPosition: { row: 32, column: 0, rowSpan: 16, columnSpan: 12 },
+          gridPosition: { row: 26, column: 0, rowSpan: 22, columnSpan: 12 },
           configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: MONTHLY_TARGET_FRONT_COMPONENT } as never,
         },
       ],
