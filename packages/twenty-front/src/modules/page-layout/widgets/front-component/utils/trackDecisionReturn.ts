@@ -108,7 +108,7 @@ export const trackDecisionReturn = (
     }
 
     function restore() {
-      const rows = container.querySelector(
+      const rows = container.querySelector<HTMLElement>(
         '[data-testid="today-board"], [data-testid="today-list"]',
       );
       if (!rows) return;
@@ -129,11 +129,12 @@ export const trackDecisionReturn = (
       const button = rows.querySelector<HTMLButtonElement>(
         `button[data-testid="${CSS.escape(controlId)}"]`,
       );
-      if (!button) return;
 
-      scrollParents(button).forEach((node, index) => {
+      scrollParents(button ?? rows).forEach((node, index) => {
         node.scrollTop = offsets[index] ?? node.scrollTop;
       });
+      if (!button) return;
+
       button.focus({ preventScroll: true });
       button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
