@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
+import { ViewingStudy } from 'src/front-components/viewing-study';
 import {
   type Action, dayField, type Details, type Draft, editFields, type Reply, type Source, sourceFields, validDetails, validKey, validSelection,
 } from 'src/scripts/draft';
@@ -71,7 +72,7 @@ export const ScriptPanel = () => {
   const current = draft?.approved && !draft.paused && draft.approved.sourceRevision === draft.sourceRevision
     && JSON.stringify(draft.approved.fields) === JSON.stringify(details);
   return <div data-testid="script-panel" style={{ overflowWrap: 'anywhere' }}>
-    <button data-testid="script-open" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button data-testid="script-open" disabled={busy} aria-expanded={open} onClick={() => setOpen(!open)}>
       {t('نصوص المكالمات الخاصة', 'Private call scripts')}
     </button>
     {open && <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
@@ -149,6 +150,9 @@ export const ScriptPanel = () => {
           {' · '}<bdi data-testid="script-version">{draft.approved.versionId}</bdi>
           <div><bdi>{draft.approved.fields.script}</bdi></div>
         </div>}
+        {draft.approved && !dirty && <ViewingStudy key={draft.approved.versionId} draft={draft} approved={draft.approved}
+          setBusy={setBusy} onRevision={(revision) => setDrafts((all) => all?.map((item) =>
+            item.variableId === draft.variableId ? { ...item, revision } : item))} />}
       </fieldset>}
       {failed && error}
     </fieldset>}

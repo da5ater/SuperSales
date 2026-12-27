@@ -95,9 +95,9 @@ export const RULES = [
   row(`${SRC}/fields/call-{callback-due-at,manual-takeover}.field.ts`, [LL, OF, BM, DC, LD], 'callback deadline on the call and customer'),
   row(`${SRC}/front-components/{property-widget-labels.tsx,report-language.ts,use-office-language.ts}`, [ALL], 'localized copy shared across office screens'),
   row(`${SRC}/front-components/job-language.ts`, ['connections', O, LD, OF, DC, PS, PU, HL, RN], 'job status on Today and Health'),
-  row(`${SRC}/scripts/{draft,approved,exposure}.ts`, [RP, O, LD, OF, BM, DC, PS, PU, 'connections', 'buyer-priority'], 'script versions shared by approval, calls and reporting'),
+  row(`${SRC}/scripts/{draft,approved,exposure,comparison}.ts`, [RP, O, LD, OF, BM, DC, PS, PU, 'connections', 'buyer-priority'], 'script versions shared by approval, calls and reporting'),
   row(`${SRC}/scripts/call-evidence.ts`, [O, LD, OF, BM, DC, PS, PU, 'connections', 'buyer-priority'], 'script choices in the call panel'),
-  row(`${SRC}/front-components/script-panel.tsx`, [RP], 'script controls on the funnel'),
+  row(`${SRC}/front-components/{script-panel,viewing-study}.tsx`, [RP], 'script controls on the funnel'),
   row(`${SRC}/front-components/call-panel.tsx`, [O, LD, OF, BM, DC, PS, PU, 'connections'], 'call controls shared by the board and customer'),
   row(`${SRC}/decisions/call-{actions,session}.ts`, [O, LD, OF, BM, DC, PS, PU, 'connections'], 'manual calls and joint viewing reservations'),
   // Not part of any run: docs, unit tests, lint and test config, CI, other skills.
