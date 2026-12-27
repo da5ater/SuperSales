@@ -1,5 +1,5 @@
 import { type BuyerObservation } from 'src/jobs/buyer-history';
-import { type TargetInput } from 'src/jobs/monthly-target';
+import { type MonthRow, type TargetInput } from 'src/jobs/monthly-target';
 
 export const MAX_TARGET = 10_000_000_000;
 
@@ -102,15 +102,15 @@ const evidence = ({ month, deals, payments, history }: TargetInput) => {
     sources.agreed.push(source);
     if (stage === 'CLOSED') sources.closed.push(source);
   }
-  for (const { id, paidAt, amount, dealId } of payments) {
-    if (id && amount > 0 && inMonth(paidAt)) sources.receipts.push({ entity: 'dealPayment', id, at: paidAt, amount, dealId });
+  for (const { id, paidAt, amount, dealId, uncertain } of payments) {
+    if (!uncertain && id && amount > 0 && inMonth(paidAt)) sources.receipts.push({ entity: 'dealPayment', id, at: paidAt, amount, dealId });
   }
   return { sources, missing };
 };
 
 const roundUp = (value: number) => Math.ceil(value - Number.EPSILON * value * 4);
 
-export const monthlyWorksheet = (input: TargetInput, collected: number, daysLeft: number, today: number) => {
+export const monthlyWorksheet = (input: TargetInput, month: MonthRow, daysLeft: number, today: number) => {
   const { mode = 'cash', assumptions = defaults, custom = false, target } = input;
   const { sources, missing } = evidence(input);
   const measured = {
@@ -118,8 +118,8 @@ export const monthlyWorksheet = (input: TargetInput, collected: number, daysLeft
     held: conversion(sources.qualified, sources.attendance, missing.attendance),
     qualified: conversion(sources.attempts, sources.qualified, missing.qualified),
   };
-  const actual = mode === 'cash' ? collected : sources.closed.length;
-  const gap = target === null ? null : Math.max(0, target - actual);
+  const actual = mode === 'cash' ? month.collected : sources.closed.length;
+  const gap = target === null || (mode === 'cash' && month.uncertain) ? null : Math.max(0, target - actual);
   const deals = (gap ?? 0) / (mode === 'cash' ? assumptions.commission : 1);
   const held = deals * 100 / assumptions.close;
   const conversations = held * 100 / assumptions.held;

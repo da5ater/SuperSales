@@ -83,6 +83,17 @@ describe('partner settlements', () => {
     };
   });
 
+  it('keeps contracted shares separate from a disputed incoming receipt', async () => {
+    const payment = { dealId, purpose: 'SELLER_COMMISSION', paidAt: agreedAt };
+    state.tables.dealPayments.push(
+      { ...payment, id: uid('trusted'), amount: egpMoney(300) },
+      { ...payment, id: uid('disputed'), amount: egpMoney(700), receiptHistory: JSON.stringify([
+        { id: 'edit', at: updatedAt, before: 800, after: 600 },
+      ]) },
+    );
+    expect(await read()).toMatchObject({ received: 300, uncertain: true, share: 17_500, owed: 17_500 });
+  });
+
   it('does not offer provisional terms as a saved agreement before the first calculation', async () => {
     Object.assign(state.tables.deals[0], { partnerTermsHistory: null, partnerSharePercent: null });
     expect(await read()).toMatchObject({ copied: null, eligible: { percent: 50 }, pending: true, canEdit: false });
@@ -245,7 +256,7 @@ describe('partner settlements', () => {
   });
 
   it('blocks restricted reads before fetching records and refuses confirmation after write access changes', async () => {
-    for (const field of [OPS_EVENT.field.payload, DEAL.field.partnerTermsHistory]) {
+    for (const field of [OPS_EVENT.field.payload, DEAL.field.partnerTermsHistory, DEAL_PAYMENT.field.receiptHistory]) {
       state.hidden = field;
       expect(await post({ action: 'read' })).toEqual({ rows: null, error: 'forbidden' });
     }

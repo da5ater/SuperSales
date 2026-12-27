@@ -107,6 +107,33 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await visible(page, english ? 'Unpaid' : 'مدفعش').waitFor();
         await visible(page, english ? 'Total' : 'المجموع').waitFor();
         await shot(page, `money-${locale}`);
+        const viewport = page.viewportSize();
+        try {
+          await page.setViewportSize({ width: 390, height: 844 });
+          await page.reload();
+          await page.getByTestId('commission-board').waitFor();
+          const list = page.getByTestId('commission-view-list');
+          await direction(list, locale);
+          await list.press('Space');
+          const cards = page.getByTestId('commission-list').locator('[data-testid^="commission-card-"]');
+          await cards.first().waitFor();
+          const overflow = await cards.evaluateAll((nodes) => nodes.some((node) => {
+            const rect = node.getBoundingClientRect();
+            return !rect.width || rect.left < 0 || rect.right > innerWidth || node.scrollWidth > node.clientWidth;
+          }));
+          if (overflow) throw new Error(`Money list cards clipped in ${locale}`);
+          await list.scrollIntoViewIfNeeded();
+          const controls = page.locator('[data-testid^="commission-view-"], [data-testid^="commission-filter-"]');
+          const clipped = await controls.evaluateAll((nodes) => nodes.filter((node) => {
+            const rect = node.getBoundingClientRect();
+            return !rect.width || rect.left < 0 || rect.right > innerWidth;
+          }).map((node) => node.dataset.testid));
+          if (clipped.length) throw new Error(`Money controls clipped in ${locale}: ${clipped.join(', ')}`);
+          await shot(page, `money-list-narrow-${locale}`);
+        } finally {
+          await page.setViewportSize(viewport);
+          await page.reload();
+        }
       };
       try {
         created.set('Listings', (await gql(`mutation { createListing(data: { name: "${listingName}", dealType: SALE, status: AVAILABLE }) { id } }`)).createListing.id);

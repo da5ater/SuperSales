@@ -185,6 +185,19 @@ export const referralsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const request = { action: 'settle', dealId: id, version: deal.version };
         assert.equal((await route('/referral', request, 'agent')).error, 'forbidden');
         await shot(page, 'referrals-agreed');
+        const money = (key) => page.getByTestId('commission-' + key);
+        await money('filter-query').fill(probe.land);
+        await money('filter-kind').selectOption('referral');
+        await money('filter-status').selectOption('owed');
+        for (const view of ['list', 'board']) {
+          await money('view-' + view).press('Enter');
+          await control(view).getByTestId('referral-deal-' + id).waitFor();
+          await control('subtotal').filter({ hasText: /^5,000 EGP$/ }).waitFor();
+          assert.equal(await money('filter-query').inputValue(), probe.land);
+          assert.equal(await money('filter-kind').inputValue(), 'referral');
+          assert.equal(await money('filter-status').inputValue(), 'owed');
+        }
+        await money('filter-status').selectOption('all');
         await control('settle-' + id).press('Enter');
         await control('confirm-settlement').click();
         await row('paid').waitFor();
@@ -229,6 +242,6 @@ export const group = { name: 'referrals', order: 200, steps: referralsSteps,
   scope: [
     { glob: 'packages/twenty-apps/alameen/src/{front-components/app-route.ts,front-components/serialized-value.ts,jobs/phone.ts}', why: 'Referral requests, form events and Arabic digits' },
     { glob: 'packages/twenty-apps/alameen/src/{page-layouts/person-wishes-tab.page-layout-tab.ts,views/deals-of-buyer.view.ts}', why: 'Follow the buyer to the sale' },
-    { glob: 'packages/twenty-apps/alameen/src/{jobs/referral.ts,logic-functions/referral.logic-function.ts,front-components/referral*.tsx,front-components/commission-board.tsx,fields/referral*.field.ts}', why: 'Referral agreements and simulated settlements on Money' },
+    { glob: 'packages/twenty-apps/alameen/src/{jobs/referral.ts,logic-functions/referral.logic-function.ts,front-components/referral*.tsx,front-components/commission*.tsx,fields/referral*.field.ts}', why: 'Referral agreements and simulated settlements on Money' },
   ],
 };

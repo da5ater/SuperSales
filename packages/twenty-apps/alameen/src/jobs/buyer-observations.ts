@@ -5,7 +5,7 @@ import { CALL, DEAL, DEAL_PAYMENT, DEAL_VARIABLE, OPS_EVENT, PERSON, PERSON_B64,
 import { egpAmount, egpMoney, type Money, WITH_DELETED } from 'src/jobs/api';
 import { buyerHistory, resolveBuyer, type BuyerHistory, type BuyerObservation, type HistoryPerson } from 'src/jobs/buyer-history';
 import { collectionDate } from 'src/jobs/collection-gap';
-import { confirmedPayoutIds, receiptChanges } from 'src/jobs/commission';
+import { confirmedPayoutIds, receiptEvidence } from 'src/jobs/commission';
 import { type Purpose, type Stage } from 'src/jobs/deal-money';
 import { endToEndRate, type FunnelRates, stepRates } from 'src/jobs/funnel-rates';
 import { STANDARD } from 'src/make-it-ours/state';
@@ -35,23 +35,14 @@ const money = (amount: Money) => ({
   amountMicros: amount?.amountMicros == null ? null : Number(amount.amountMicros),
 });
 
-const corrections = (payment: Payment, through: number) => {
-  const changes = receiptChanges(payment.receiptHistory ?? null);
-  if (!changes?.length || changes[changes.length - 1].after !== egpAmount(payment.amount)) return [];
-  let previous = -Infinity;
-  for (const { at, before, after } of changes) {
-    const time = Date.parse(at);
-    if (time < previous || time > through || !Number.isSafeInteger(before * 1_000_000) || !Number.isSafeInteger(after * 1_000_000)) return [];
-    previous = time;
-  }
-  return changes;
-};
-
-export const paymentObservations = (buyerId: string, payment: Payment, through = Infinity): BuyerObservation[] => {
+export const paymentObservations = (buyerId: string, payment: Payment, through = Date.now()): BuyerObservation[] => {
   const { id, purpose, amount, paidAt } = payment;
   const source = { buyerId, entity: 'dealPayment', entityId: id, status: purpose ?? 'UNKNOWN' } as const;
   const commission = purpose === 'BUYER_COMMISSION' || purpose === 'SELLER_COMMISSION';
-  const changes = commission ? corrections(payment, through) : [];
+  const changes = commission ? receiptEvidence(egpAmount(amount), payment.receiptHistory, through).history : [];
+  if (!changes) return [{
+    ...source, kind: 'payment', status: 'DISPUTED', evidenceId: id, occurredAt: paidAt, provenance: 'unknown',
+  }];
   const rows: BuyerObservation[] = [{
     ...source, evidenceId: id, occurredAt: paidAt, provenance: paidAt ? 'recorded' : 'unknown',
     kind: commission ? 'receipt' : purpose === 'DEPOSIT' ? 'deposit' : 'payment',
@@ -99,10 +90,10 @@ const funnelAccess = (viewer: ViewerAccess) => {
   const link = DEAL_VARIABLE.field;
   const canReadLinks = scripts && dealAccess && readable(DEAL_VARIABLE.object, link.deal, link.variable, link.shown, link.name);
   const terms = dealAccess && readable(DEAL.object, DEAL.field.buyerExpected, DEAL.field.sellerExpected);
-  const paymentAccess = dealAccess && readable(DEAL_PAYMENT.object, DEAL_PAYMENT.field.deal, DEAL_PAYMENT.field.purpose,
-    DEAL_PAYMENT.field.paidAt, DEAL_PAYMENT.field.amount);
-  const historyAccess = paymentAccess && viewer.canReadField(DEAL_PAYMENT.object, DEAL_PAYMENT.field.receiptHistory);
-  return { sources, visits, journal, dealAccess, due, terms, paymentAccess, historyAccess, scripts, canReadLinks };
+  const paymentAccess = dealAccess && viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory)
+    && readable(DEAL_PAYMENT.object, DEAL_PAYMENT.field.deal, DEAL_PAYMENT.field.purpose,
+      DEAL_PAYMENT.field.paidAt, DEAL_PAYMENT.field.amount, DEAL_PAYMENT.field.receiptHistory);
+  return { sources, visits, journal, dealAccess, due, terms, paymentAccess, scripts, canReadLinks };
 };
 
 export const canMeasureFunnel = (viewer: ViewerAccess): boolean => {
@@ -113,10 +104,10 @@ export const canMeasureFunnel = (viewer: ViewerAccess): boolean => {
 export const readFunnel = async (
   api: Pick<Api, 'readAll' | 'readWhereIn'>, viewer: ViewerAccess, now: Date,
 ): Promise<{ rates: FunnelRates | null; history: BuyerHistory | null }> => {
-  const { sources, visits, journal, dealAccess, due, terms, paymentAccess, historyAccess, scripts, canReadLinks } = funnelAccess(viewer);
+  const { sources, visits, journal, dealAccess, due, terms, paymentAccess, scripts, canReadLinks } = funnelAccess(viewer);
   if (!sources) return { rates: null, history: null };
   const eventTypes = types.filter((type) => visits || !type.startsWith('viewing.')).map((type) => `crm.${type}`);
-  const payoutHistory = paymentAccess && viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory) ? ' partnerTermsHistory' : '';
+  const payoutHistory = paymentAccess ? ' partnerTermsHistory' : '';
   const expected = terms ? `buyerExpected ${amountFields} sellerExpected ${amountFields}` : '';
   const [people, calls, events, viewings, deals, payments] = await Promise.all([
     api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
@@ -124,7 +115,7 @@ export const readFunnel = async (
     journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId actorId personId occurredAt payload', 'eventType', eventTypes) : [],
     visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
     dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}${payoutHistory}${due ? ' collectionDueDate' : ''}`) : [],
-    paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields}${historyAccess ? ' receiptHistory' : ''}`) : [],
+    paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields} receiptHistory`) : [],
   ]);
 
   const observations: BuyerObservation[] = [];
@@ -279,9 +270,9 @@ export const readFunnel = async (
   }
   const payouts = confirmedPayoutIds(deals);
   for (const payment of payments) {
-    if (payouts.has(payment.id) && payment.purpose !== 'PARTNER_PAYOUT') continue;
+    if (payouts.has(payment.id) && (payment.purpose !== 'PARTNER_PAYOUT' || payouts.get(payment.id) !== payment.dealId)) continue;
     const buyerId = payment.dealId && dealBuyers.get(payment.dealId);
-    if (buyerId) observations.push(...paymentObservations(buyerId, historyAccess ? payment : { ...payment, receiptHistory: null }, now.getTime()));
+    if (buyerId) observations.push(...paymentObservations(buyerId, payment, now.getTime()));
   }
 
   const history = buyerHistory(people, observations, merges, now);
