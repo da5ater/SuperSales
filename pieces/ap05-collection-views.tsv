@@ -25,3 +25,4 @@
 2026-12-27T06:53:40Z	ap05-collection-views	review	end	source4	laptop	codex		pass head=549b8401872d9f488056ca0b58be2c0cfee3e451
 2026-12-27T06:53:44Z	ap05-collection-views	verify	start	checks2	laptop	codex		head=549b8401872d9f488056ca0b58be2c0cfee3e451
 2026-12-27T07:19:44Z	ap05-collection-views	verify	end	checks2	laptop	codex		failed head=549b8401872d9f488056ca0b58be2c0cfee3e451 personal-language dashboard zero width with open navigation drawer
+2026-12-27T07:19:46Z	ap05-collection-views	fix	start	mobileview	laptop	codex		Open Money in the mobile viewport and verify visible cards
