@@ -3,3 +3,4 @@
 2026-12-27T03:22:22Z	ap05-buyer-evidence-sample	intake	end	sample	cloud	codex		Confirmed pinned sample links
 2026-12-27T03:22:24Z	ap05-buyer-evidence-sample	design	start	fixture	cloud	codex		Dated evidence and separate land buyer
 2026-12-27T03:24:45Z	ap05-buyer-evidence-sample	design	end	fixture	cloud	codex		Use existing stage transition handler and stable buyer references
+2026-12-27T03:24:47Z	ap05-buyer-evidence-sample	build	start	sample	cloud	codex		Reproduce on installed base then verify fresh and repeated samples
