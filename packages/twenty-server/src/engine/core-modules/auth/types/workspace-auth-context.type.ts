@@ -20,6 +20,7 @@ export interface ApiKeyWorkspaceAuthContext extends BaseWorkspaceAuthContext {
 
 export interface UserWorkspaceAuthContext extends BaseWorkspaceAuthContext {
   type: 'user';
+  moneyWriterApplicationId?: string;
   userWorkspaceId: NonNullable<RawAuthContext['userWorkspaceId']>;
   user: NonNullable<RawAuthContext['user']>;
   workspaceMemberId: NonNullable<RawAuthContext['workspaceMemberId']>;

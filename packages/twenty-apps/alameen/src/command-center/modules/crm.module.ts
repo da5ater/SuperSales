@@ -35,7 +35,10 @@ export const crm = defineModule({
       source: { trigger: { eventName: 'viewing.created', follows: { 'viewing.*': 'A new tour stop records its initial status once.' } } },
       line: (p) => about('اتسجلت حالة', p.name),
     }),
-    'viewing.status': event<{ v: 1; name: string; viewingId: string; buyerId?: string | null; status: string; statusChanged: boolean; startsAt: string | null }>({
+    'viewing.status': event<{
+      v: 1; name: string; viewingId: string; buyerId?: string | null; status: string; statusChanged: boolean; startsAt: string | null;
+      previousBuyerId?: string | null; previousStatus?: string; previousStartsAt?: string | null;
+    }>({
       version: 1,
       subject: 'person',
       source: { trigger: {
@@ -277,6 +280,8 @@ export const crm = defineModule({
     'proposal.name', // match-recent, match-nightly, only while empty
     'task.*', // listing-freshness, lead-lifecycle: create, kind, status, assignee; decisions: DONE
     'taskTarget.*', // listing-freshness, lead-lifecycle
+    'variable.*',
+    'dealVariable.*',
     'call.*', // decisions: كلمته and اتابعت log the contact as a Call
     'viewing.*', // manual calls: book, move or cancel a shared tour
     'person.firstReplyAt', // lead-lifecycle, only while empty

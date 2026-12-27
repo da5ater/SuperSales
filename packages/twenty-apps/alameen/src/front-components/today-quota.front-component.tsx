@@ -3,90 +3,114 @@ import { useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
+import { SourcingAction } from 'src/front-components/inventory-gap';
+import { type InventoryGap } from 'src/jobs/inventory-gap';
 import { callRoute } from 'src/front-components/app-route';
 import { TODAY_QUOTA_FRONT_COMPONENT } from 'src/ids';
-import { type MonthlyTarget, type QuotaStep } from 'src/jobs/monthly-target';
-
-// حصة النهارده on اليوم (#74): how far this month is from its target, and today's share of the decided and
-// booked calls the target needs, next to how many today has. It reads the same route as الهدف الشهري on الفلوس,
-// so the two can't disagree. Loads once; the numbers are as fresh as the page.
+import { type MonthlyTarget } from 'src/jobs/monthly-target';
 
 const styles = {
-  root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 8, boxSizing: 'border-box', width: '100%' },
+  root: { fontFamily: 'inherit', padding: 12, display: 'flex', flexDirection: 'column', gap: 8, overflowWrap: 'anywhere', boxSizing: 'border-box', width: '100%' },
   headline: { fontSize: 16, fontWeight: 600 },
   muted: { fontSize: 12, color: '#6b7280' },
   row: { display: 'flex', gap: 12, justifyContent: 'space-between', fontSize: 14 },
 } as const;
 
-// "done من needed", or done alone while the plan has no history to work the need out from.
-const Row = ({ id, label, step }: { id: string; label: string; step: QuotaStep }) => {
+const Quota = ({ report, inventoryGap }: { report: MonthlyTarget; inventoryGap?: InventoryGap | null }) => {
   const { t } = useOfficeLanguage();
-  return (
-    <div style={styles.row} data-testid={`today-quota-${id}`}>
-      <span>{label}</span>
-      <span>{step.needed === null ? step.done : t(`${step.done} من ${step.needed}`, `${step.done} of ${step.needed}`)}</span>
+  const { quota, worksheet, target } = report;
+  const { actual, daily, done, raw } = worksheet;
+  const units = (value: number) => worksheet.mode === 'cash'
+    ? `${value.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${t('ج', 'EGP')}`
+    : t(
+        value === 1 ? 'صفقة واحدة' : value === 2 ? 'صفقتين' : `${value} ${value % 100 >= 3 && value % 100 <= 10 ? 'صفقات' : 'صفقة'}`,
+        value === 1 ? '1 deal' : `${value} deals`,
+      );
+  const days = quota.daysLeft;
+  const remaining = t(
+    days === 1 ? 'النهارده آخر يوم' : days === 2 ? 'فاضل يومين بالنهارده' : `فاضل ${days} ${days <= 10 ? 'أيام' : 'يوم'} بالنهارده`,
+    days === 1 ? '1 day left including today' : `${days} days left including today`,
+  );
+  const [open, setOpen] = useState(false);
+  if (quota.gap === null || target === null || !raw) return (
+    <div data-testid="today-quota-headline">
+      <span style={styles.headline}>{report.targetInvalid ? t('راجع صيغة الهدف والافتراضات', 'Check the target and assumption format') : t('مفيش هدف شهري', 'No monthly target')}</span>
+      <div>{t('حدد الهدف من', 'Set the target in')}{' '}
+        <a href="/settings/applications#installed" target="_blank" rel="noopener noreferrer">{t('التطبيقات', 'Applications')}</a>
+        {' · '}{t('مثبت ← عقارات الأمين ← الإعدادات ←', 'Installed → Al-Amin Real Estate → Settings →')} <bdi>MONTHLY_TARGET</bdi>
+      </div>
     </div>
   );
-};
-
-const Quota = ({ report }: { report: MonthlyTarget }) => {
-  const { t } = useOfficeLanguage();
-  const { quota } = report;
-  const egp = (value: number) => `${Math.round(value).toLocaleString('en-US')} ${t('ج', 'EGP')}`;
-  const days = (count: number) => (count === 1 ? t('يوم واحد', '1 day') : count === 2 ? t('يومين', '2 days') : t(count <= 10 ? `${count} أيام` : `${count} يوم`, `${count} days`));
-
-  const pace = (behind: number) => {
-    if (Math.round(behind) === 0) return t('ماشيين على الخطة بالظبط', 'Exactly on track');
-    return behind > 0 ? t(`ورا الخطة بـ ${egp(behind)}`, `Behind by ${egp(behind)}`) : t(`قدام الخطة بـ ${egp(-behind)}`, `Ahead by ${egp(-behind)}`);
-  };
-
-  const noHistory = quota.decided.needed === null || quota.booked.needed === null;
+  const met = quota.gap === 0;
   return (
     <>
       <div data-testid="today-quota-headline">
-        {quota.gap === null || quota.behind === null ? (
-          <>
-            <span style={styles.headline}>{t('مفيش هدف شهري', 'No monthly target')}</span>
-            <div style={styles.muted}>
-              {report.targetInvalid ? t('الهدف الشهري مكتوب غلط، اكتبه رقم بالجنيه', 'Enter the monthly target as a number in EGP') : t('من غير هدف مفيش حصة لليوم', 'Set a monthly target to calculate a daily quota')}{t('. حطه في إعدادات التطبيق: MONTHLY_TARGET', '. Set MONTHLY_TARGET in app settings.')}
-            </div>
-          </>
-        ) : (
-          <>
-            <span style={styles.headline}>{quota.gap > 0 ? t(`ناقص ${egp(quota.gap)} على هدف الشهر`, `${egp(quota.gap)} left to reach the monthly target`) : t('وصلنا هدف الشهر', 'Monthly target reached')}</span>
-            <div style={styles.muted}>
-              {pace(quota.behind)}{t('، فاضل', '.')} {days(quota.daysLeft)} {t('بالنهارده', 'left including today')}
-            </div>
-          </>
-        )}
+        <span style={styles.headline}>{met ? t('وصلنا هدف الشهر', 'Monthly target reached') : t(`ناقص ${units(quota.gap)} على هدف الشهر`, `${units(quota.gap)} left to reach the monthly target`)}</span>
+        <div>
+          {worksheet.mode === 'cash' ? t('إجمالي العمولة المحصّلة', 'Gross commission collected') : t('صفقات خلصت', 'Closed deals')}
+          {' '}<bdi>{units(actual)}</bdi> {t('من', 'of')} <bdi>{units(target)}</bdi>
+          {' · '}{remaining} {t('بتوقيت القاهرة', 'in Cairo')}
+        </div>
       </div>
-      <Row id="decided" label={t('مكالمات تتحسم النهارده', 'Calls to decide today')} step={quota.decided} />
-      <Row id="booked" label={t('مواعيد تتحجز النهارده', 'Appointments to book today')} step={quota.booked} />
-      {quota.gap !== null && noHistory ? <span style={styles.muted}>{t('الحصة محتاجة صفقات ومكالمات متسجلة قبل كده عشان تتحسب', 'Record deals and calls to calculate the daily quota')}</span> : null}
+      {!met && inventoryGap && <SourcingAction gap={inventoryGap} today />}
+      <div style={{ ...styles.row, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" data-testid="today-quota-daily" aria-expanded={open} onClick={() => setOpen(!open)}
+          style={{ font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid #94a3b888', borderRadius: 6, padding: 6, minHeight: 40, cursor: 'pointer' }}>
+          {open ? '−' : '+'} {t('محاولات النهارده', 'Attempts today')} · {daily}
+        </button>
+        {!met && <a data-testid="today-quota-action" href="/objects/people" target="_blank" rel="noopener noreferrer">
+          {t('اختار مشتري من الناس', 'Choose a buyer in People')}
+        </a>}
+      </div>
+      {open && <div data-testid="today-quota-daily-detail">
+        {t('بنقسم المحاولات المطلوبة على الأيام الباقية وبنقرّب لفوق مرة واحدة.', 'Divide required attempts by remaining days and round up once.')}
+        {' '}<bdi dir="ltr">{raw.attempts.toLocaleString('en-US', { maximumFractionDigits: 6 })} ÷ {quota.daysLeft}</bdi>
+        <div>{t('راجع خطوات الحساب في الفلوس ← الهدف الشهري.', 'See Money → Monthly target for the calculation steps.')}</div>
+      </div>}
+      {worksheet.mode === 'cash' && quota.behind !== null && <div>
+        {quota.behind > 0 ? t('ورا الخطة بـ', 'Behind pace by') : t('قدام الخطة بـ', 'Ahead of pace by')} {units(Math.abs(quota.behind))}
+      </div>}
+      <div>{t('محاولات مشتري متسجلة النهارده', 'Buyer attempts logged today')} · {done ?? t('غير معروف', 'Unknown')}</div>
+      <div style={styles.row} data-testid="today-quota-booked">
+        <span>{t('مكالمات بحجز النهارده', 'Calls with a booking today')}</span><span>{quota.booked.done}</span>
+      </div>
+      <div style={styles.row} data-testid="today-quota-decided">
+        <span>{t('مكالمات اتحسمت النهارده', 'Decided calls today')}</span><span>{quota.decided.done}</span>
+      </div>
     </>
   );
 };
 
 const TodayQuotaWidget = () => {
   const { dir, t } = useOfficeLanguage();
-  // undefined while loading; null when the caller's role may not read what is counted; 'failed' when the load broke
-  const [report, setReport] = useState<MonthlyTarget | null | undefined | 'failed'>(undefined);
+  type Response = { report: MonthlyTarget | null; inventoryGap?: InventoryGap | null };
+  const [response, setResponse] = useState<Response | undefined | 'failed'>(undefined);
+  const report = response === 'failed' ? 'failed' : response?.report;
 
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
-    callRoute<{ report: MonthlyTarget | null }>('/monthly-target', {})
-      .then((answer) => setReport(answer.report))
-      .catch((error: unknown) => {
-        setReport('failed');
-        enqueueSnackbar({ message: `${t('مقدرتش أحمل حصة النهارده', 'Could not load today’s quota')}: ${error instanceof Error ? error.message : String(error)}`, variant: 'error' });
+    let active = true;
+    callRoute<Response>('/monthly-target', {})
+      .then((answer) => { if (active) setResponse(answer); })
+      .catch(() => {
+        if (!active) return;
+        setResponse('failed');
+        enqueueSnackbar({ message: t('مقدرتش أحمل حصة النهارده', 'Could not load today’s quota'), variant: 'error' });
       });
-  }, [t]);
+    return () => { active = false; };
+  }, [t, revision]);
 
   return (
     <div style={{ ...styles.root, direction: dir }} dir={dir} data-testid="today-quota">
       {report === undefined ? <span style={styles.muted}>{t('بحمّل...', 'Loading…')}</span> : null}
       {report === null ? <span style={styles.muted}>{t('حصة النهارده مش متاحة ليك', 'You do not have access to today’s quota')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل حصة النهارده، جرب تعمل refresh', 'Could not load today’s quota. Refresh the page.')}</span> : null}
-      {typeof report === 'object' && report !== null ? <Quota report={report} /> : null}
+      {response && response !== 'failed' && response.report && <Quota report={response.report} inventoryGap={response.inventoryGap} />}
+      {report !== null && report !== undefined && (
+        <button type="button" data-testid="today-quota-refresh" style={{ minHeight: 40 }} onClick={() => { setResponse(undefined); setRevision((value) => value + 1); }}>
+          {t('تحديث حصة النهارده', 'Refresh today’s quota')}
+        </button>
+      )}
     </div>
   );
 };

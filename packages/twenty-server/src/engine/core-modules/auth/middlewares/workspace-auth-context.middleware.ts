@@ -47,13 +47,18 @@ export class WorkspaceAuthContextMiddleware implements NestMiddleware {
       isDefined(req.workspaceMember) &&
       isDefined(req.user)
     ) {
-      return buildUserAuthContext({
-        workspace: req.workspace!,
-        userWorkspaceId: req.userWorkspaceId,
-        user: req.user,
-        workspaceMemberId: req.workspaceMemberId,
-        workspaceMember: req.workspaceMember,
-      });
+      return {
+        ...buildUserAuthContext({
+          workspace: req.workspace!,
+          userWorkspaceId: req.userWorkspaceId,
+          user: req.user,
+          workspaceMemberId: req.workspaceMemberId,
+          workspaceMember: req.workspaceMember,
+        }),
+        moneyWriterApplicationId: req.application?.moneyWriter
+          ? req.application.id
+          : undefined,
+      };
     }
 
     if (isDefined(req.application)) {

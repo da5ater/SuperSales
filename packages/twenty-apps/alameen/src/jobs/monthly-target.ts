@@ -1,22 +1,8 @@
-import { WON_OUTCOME, closeRate } from 'src/jobs/funnel-rates';
+import { type BuyerHistory } from 'src/jobs/buyer-history';
+import { closeRate } from 'src/jobs/funnel-rates';
+import { monthlyWorksheet, type PlanSettings, type Worksheet } from 'src/jobs/monthly-plan';
 
-// الهدف الشهري on الفلوس (B11, #50): this month's commission target worked back into the deals and calls it takes,
-// next to what this month actually brought. The target is the MONTHLY_TARGET setting (EGP of commission a month).
-
-// The setting as typed in Settings: a whole or decimal number of EGP, with thousands commas, spaces and Arabic
-// digits allowed. Empty: no target. Anything else (zero, words, 200k, 1e5) is written wrong, and the widget says so
-// rather than quietly showing no target. Above ten billion is a typo, not a target.
-export const MAX_TARGET = 10_000_000_000;
-export type TargetSetting = { target: number | null; invalid: boolean };
-export const monthlyTarget = (raw: string | undefined): TargetSetting => {
-  const text = (raw ?? '')
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/٫/g, '.')
-    .replace(/[,\s٬]/g, '');
-  if (text === '') return { target: null, invalid: false };
-  const value = /^\d+(\.\d+)?$/.test(text) ? Number(text) : Number.NaN;
-  return value > 0 && value <= MAX_TARGET ? { target: value, invalid: false } : { target: null, invalid: true };
-};
+export { MAX_TARGET, monthlyTarget, type TargetSetting } from 'src/jobs/monthly-plan';
 
 // The office works on Cairo time, so "this month" starts at midnight on the 1st there, whatever the worker's clock.
 export const TIME_ZONE = 'Africa/Cairo';
@@ -77,38 +63,24 @@ const monthsBack = (month: Month, count: number) => {
     return { year: Math.floor(index / 12), month: (index % 12) + 1 };
   });
 };
+export const cairoDayKey = (instant: string | null) => {
+  const time = Date.parse(instant ?? '');
+  if (!Number.isFinite(time)) return null;
+  const date = wallClock(time);
+  return `${keyOf(date)}-${String(date.day).padStart(2, '0')}`;
+};
+
 const keyOf = ({ year, month }: { year: number; month: number }) => `${year}-${String(month).padStart(2, '0')}`;
 
-export const COMMISSION_PURPOSES = ['BUYER_COMMISSION', 'SELLER_COMMISSION'] as const;
-
-// What the route reads. Deals are the live ones (not fell through), all time; payments are this month's commission
-// payments; outcomes count every call ever made, and monthOutcomes this month's calls.
-export type TargetInput = {
+export type TargetInput = Partial<PlanSettings> & {
   target: number | null;
   targetInvalid: boolean;
   month: Month;
-  deals: readonly { agreedAt: string | null; expected: number }[];
-  // every deal ever made, fell-through ones too: a booking that led to a deal that later fell through was still
-  // a booking that made a deal
-  allDealCount: number;
-  // every commission payment ever made; a payment with no paidAt yet belongs to no month
-  payments: readonly { paidAt: string | null; amount: number }[];
-  outcomes: Record<string, number>;
+  history?: BuyerHistory | null;
+  deals: readonly { id?: string; stage?: string; agreedAt: string | null; expected: number }[];
+  payments: readonly { id?: string; dealId?: string; paidAt: string | null; amount: number }[];
   monthOutcomes: Record<string, number>;
-  // today's calls (Cairo day), a part of monthOutcomes
   todayOutcomes: Record<string, number>;
-};
-
-// The way back from the target: commission → deals (at the average commission a live deal brings) → booked calls
-// (at bookings per deal made, fell-through deals included) → decided calls (at the close rate). A step is null while the history
-// it divides by is empty, and so is everything after it.
-export type TargetPlan = {
-  averageCommission: number | null;
-  dealsNeeded: number | null;
-  bookingsPerDeal: number | null;
-  bookedNeeded: number | null;
-  closeRate: number | null;
-  decidedNeeded: number | null;
 };
 
 // One month of شهر بشهر: the commission the deals agreed that month will bring, and the commission that came in
@@ -116,7 +88,6 @@ export type TargetPlan = {
 export type MonthRow = { month: string; deals: number; expected: number; collected: number };
 export const HISTORY_MONTHS = 12;
 
-// Midnight Cairo time on the 1st of the oldest month شهر بشهر shows: nothing paid before it is read.
 export const historyStart = (month: Month) => {
   const oldest = monthsBack(month, HISTORY_MONTHS)[HISTORY_MONTHS - 1];
   return new Date(cairoMonthStart(oldest.year, oldest.month)).toISOString();
@@ -127,7 +98,6 @@ export type MonthlyTarget = {
   day: number;
   days: number;
   target: number | null;
-  // MONTHLY_TARGET has something in it that is not a number
   targetInvalid: boolean;
   // where collected should be by today if the month went evenly; null without a target
   pace: number | null;
@@ -137,46 +107,19 @@ export type MonthlyTarget = {
   deals: number;
   booked: number;
   decided: number;
-  plan: TargetPlan;
+  worksheet: Worksheet;
   quota: DailyQuota;
   // newest first, from this month back to the first month with a deal or a payment, at most HISTORY_MONTHS
   months: MonthRow[];
 };
 
-// حصة النهارده on اليوم (#74): what is left of this month's plan, spread evenly over the days left, today
-// included. What was left is counted at the start of today, so the number stays put while today's calls come in
-// and `done` climbs to it. Null where the plan step is null (no target, or no history to work it back from).
-export type QuotaStep = { needed: number | null; done: number };
+export type QuotaStep = { done: number };
 export type DailyQuota = {
   daysLeft: number;
-  // commission still missing for the month's target; 0 once it is reached; null without a target
   gap: number | null;
-  // how far collected is behind the pace for today (negative: ahead); null without a target
   behind: number | null;
   booked: QuotaStep;
   decided: QuotaStep;
-};
-
-const perDay = (monthNeeded: number | null, monthDone: number, todayDone: number, daysLeft: number): QuotaStep => ({
-  needed: monthNeeded === null ? null : Math.ceil(Math.max(0, monthNeeded - (monthDone - todayDone)) / daysLeft),
-  done: todayDone,
-});
-
-const divide = (top: number, bottom: number) => (bottom > 0 ? top / bottom : null);
-// Rounded to a millionth first, so a float like 4.0000000001 stays 4.
-const roundUp = (value: number | null) => (value === null ? null : Math.ceil(Math.round(value * 1e6) / 1e6));
-
-export const targetPlan = (target: number | null, input: Pick<TargetInput, 'deals' | 'allDealCount' | 'outcomes'>): TargetPlan => {
-  const dealCount = input.deals.length;
-  const averageCommission = divide(input.deals.reduce((sum, deal) => sum + deal.expected, 0), dealCount);
-  // No booking recorded yet says nothing about how many a deal takes.
-  const booked = input.outcomes[WON_OUTCOME] ?? 0;
-  const bookingsPerDeal = booked > 0 ? divide(booked, Math.max(input.allDealCount, dealCount)) : null;
-  const close = closeRate(input.outcomes).rate;
-  const dealsNeeded = target === null || averageCommission === null || averageCommission === 0 ? null : roundUp(target / averageCommission);
-  const bookedNeeded = dealsNeeded === null || bookingsPerDeal === null ? null : roundUp(dealsNeeded * bookingsPerDeal);
-  const decidedNeeded = bookedNeeded === null || close === null || close === 0 ? null : roundUp(bookedNeeded / close);
-  return { averageCommission, dealsNeeded, bookingsPerDeal, bookedNeeded, closeRate: close, decidedNeeded };
 };
 
 export const monthByMonth = (month: Month, input: Pick<TargetInput, 'deals' | 'payments'>): MonthRow[] => {
@@ -208,14 +151,11 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
   const months = monthByMonth(month, input);
   const thisMonth = months[0];
   const todayClose = closeRate(input.todayOutcomes);
-  const plan = targetPlan(target, input);
-  // The quota divides by the plan as it stood this morning: today's calls change the rates the plan uses, and the
-  // number must not move while today's calls come in.
-  const morning = Object.fromEntries(Object.entries(input.outcomes).map(([outcome, count]) => [outcome, Math.max(0, count - (input.todayOutcomes[outcome] ?? 0))]));
-  const morningPlan = targetPlan(target, { ...input, outcomes: morning });
   const collected = thisMonth.collected;
   const pace = target === null ? null : (target * month.day) / month.days;
   const daysLeft = Math.max(1, month.days - month.day + 1);
+  const [year, number] = month.key.split('-').map(Number);
+  const worksheet = monthlyWorksheet(input, collected, daysLeft, cairoMidnight(year, number, month.day));
   return {
     month: month.key,
     day: month.day,
@@ -228,14 +168,14 @@ export const monthlyTargetReport = (input: TargetInput): MonthlyTarget => {
     deals: thisMonth.deals,
     booked: monthClose.won,
     decided: monthClose.decided,
-    plan,
+    worksheet,
     months,
     quota: {
       daysLeft,
-      gap: target === null ? null : Math.max(0, target - collected),
-      behind: pace === null ? null : pace - collected,
-      booked: perDay(morningPlan.bookedNeeded, monthClose.won, todayClose.won, daysLeft),
-      decided: perDay(morningPlan.decidedNeeded, monthClose.decided, todayClose.decided, daysLeft),
+      gap: worksheet.gap,
+      behind: pace === null ? null : pace - worksheet.actual,
+      booked: { done: todayClose.won },
+      decided: { done: todayClose.decided },
     },
   };
 };

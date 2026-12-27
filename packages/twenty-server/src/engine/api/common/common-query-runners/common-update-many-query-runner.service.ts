@@ -12,6 +12,7 @@ import {
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
 import { STANDARD_ERROR_MESSAGE } from 'src/engine/api/common/common-query-runners/errors/standard-error-message.constant';
 import { buildMutationQueryBuilder } from 'src/engine/api/common/common-query-runners/utils/build-mutation-query-builder.util';
+import { nativePaymentCondition } from 'src/engine/api/common/common-query-runners/utils/is-direct-money-edit.util';
 import { CommonBaseQueryRunnerContext } from 'src/engine/api/common/types/common-base-query-runner-context.type';
 import { CommonExtendedQueryRunnerContext } from 'src/engine/api/common/types/common-extended-query-runner-context.type';
 import {
@@ -56,6 +57,17 @@ export class CommonUpdateManyQueryRunnerService extends CommonBaseQueryRunnerSer
       filter: args.filter,
       commonQueryParser,
     });
+
+    if (authContext.type === 'user') {
+      const condition = nativePaymentCondition(
+        flatObjectMetadata,
+        authContext.moneyWriterApplicationId,
+        args.data,
+        flatFieldMetadataMaps.byUniversalIdentifier,
+      );
+
+      if (condition) queryBuilder.andWhere(condition);
+    }
 
     const columnsToReturn = buildColumnsToReturn({
       select: args.selectedFieldsResult.select,

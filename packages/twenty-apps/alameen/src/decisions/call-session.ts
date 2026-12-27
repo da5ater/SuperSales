@@ -11,6 +11,7 @@ export const cheaper = (wish: Wish, current: Option) => wish.matches.filter((oth
 
 export const results = { SPOKE: 'اتكلمنا', NO_ANSWER: 'مردش', CALL_BACK: 'نكلمه تاني' };
 export type LogCall = {
+  script?: { versionId: string; words: string; whatsapp: string; dealId: string };
   action: 'log'; token: string; calledAt: string; outcome: keyof typeof results;
   intents: Intent[]; objection: string; next: string; callback: string; priorFollowUp: string | null; manualTakeover: boolean;
 };

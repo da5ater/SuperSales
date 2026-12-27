@@ -16,7 +16,7 @@ export default defineView({
   icon: 'IconCashOff',
   position: 2,
   fields: withSum(
-    columns(KEY, [F.name, F.stage, F.buyer, F.seller, F.buyerUncollected, F.sellerUncollected, F.commissionUncollected, F.commissionCollection, F.agreedAt]),
+    columns(KEY, [F.name, F.stage, F.buyer, F.seller, F.buyerUncollected, F.sellerUncollected, F.commissionUncollected, F.commissionCollection, F.agreedAt, F.collectionDueDate, F.collectionFollowUpDate]),
     [F.buyerUncollected, F.sellerUncollected, F.commissionUncollected],
   ),
   filters: [

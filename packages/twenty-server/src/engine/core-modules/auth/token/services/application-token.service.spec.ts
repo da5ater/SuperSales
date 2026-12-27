@@ -102,6 +102,46 @@ describe('ApplicationTokenService', () => {
       );
     });
 
+    it('signs financial execution without changing the invoking user or granting browser tokens that identity', async () => {
+      jest
+        .spyOn(workspaceRepository, 'findOne')
+        .mockResolvedValue(new WorkspaceEntity());
+      jest
+        .spyOn(applicationRepository, 'findOne')
+        .mockResolvedValue(new ApplicationEntity());
+      const caller = {
+        workspaceId: 'workspace',
+        applicationId: 'app',
+        userId: 'person',
+        userWorkspaceId: 'seat',
+      };
+
+      await service.generateApplicationAccessToken({
+        ...caller,
+        moneyWriter: true,
+      });
+      await service.generateApplicationTokenPair(caller);
+      await service.generateApplicationAccessToken(caller);
+
+      expect(jwtWrapperService.signAsyncOrThrow).toHaveBeenNthCalledWith(
+        1,
+        {
+          ...caller,
+          sub: 'app',
+          type: JwtTokenTypeEnum.APPLICATION_ACCESS,
+          moneyWriter: true,
+        },
+        expect.any(Object),
+      );
+      for (const index of [2, 3, 4]) {
+        expect(jwtWrapperService.signAsyncOrThrow).toHaveBeenNthCalledWith(
+          index,
+          expect.not.objectContaining({ moneyWriter: true }),
+          expect.any(Object),
+        );
+      }
+    });
+
     it('signs the calculator as a service without the invoking user', async () => {
       jest
         .spyOn(workspaceRepository, 'findOne')

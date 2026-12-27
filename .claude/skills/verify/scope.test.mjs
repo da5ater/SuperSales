@@ -89,11 +89,22 @@ test('docs only runs no group; a step file runs its group', () => {
   assert.deepEqual(selectGroups(['.claude/skills/verify/deals.mjs'], RULES).groups, ['deals']);
 });
 
+test('the inventory probe runs reports and its shared app files also run commission', () => {
+  const probe = selectGroups(['.claude/skills/verify/report-inventory.mjs'], RULES);
+  assert.equal(probe.full, null);
+  assert.deepEqual(probe.groups, ['reports']);
+  for (const file of ['jobs/inventory-gap.ts', 'jobs/inventory-gap-read.ts', 'front-components/inventory-gap.tsx']) {
+    const selection = selectGroups([`packages/twenty-apps/alameen/src/${file}`], RULES);
+    assert.equal(selection.full, null, file);
+    assert.deepEqual(selection.groups.sort(), ['commission', 'reports'], file);
+  }
+});
+
 test('both buyer-context entry points run offer comparisons and the seller follow-up', () => {
   for (const file of ['logic-functions/buyer-context.logic-function.ts', 'front-components/buyer-context.front-component.tsx']) {
     const selection = selectGroups([`packages/twenty-apps/alameen/src/${file}`], RULES);
     assert.equal(selection.full, null);
-    assert.deepEqual(selection.groups.sort(), ['buyer-money', 'buyer-priority', 'connections', 'contact-permission', 'decisions', 'family-intake', 'leads', 'make-it-ours', 'offered', 'posts', 'pulse']);
+    assert.deepEqual(selection.groups.sort(), ['approved-script', 'buyer-money', 'buyer-priority', 'connections', 'contact-permission', 'decisions', 'family-intake', 'leads', 'make-it-ours', 'offered', 'posts', 'pulse']);
   }
 });
 

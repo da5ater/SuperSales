@@ -77,32 +77,36 @@ describe('WorkspaceAuthContextMiddleware', () => {
     );
   });
 
-  it('should create a user auth context when both application and user are present', () => {
-    const req = buildRequest({
-      application: mockApplication,
-      user: mockUser,
-      userWorkspaceId: 'user-workspace-id',
-      workspaceMemberId: 'workspace-member-id',
-      workspaceMember: mockWorkspaceMember,
-    });
-    let capturedContext: unknown;
-
-    (mockNext as jest.Mock).mockImplementation(() => {
-      capturedContext = workspaceAuthContextStorage.getStore();
-    });
-
-    middleware.use(req, mockResponse, mockNext);
-
-    expect(capturedContext).toEqual(
-      expect.objectContaining({
-        type: 'user',
+  it.each([true, undefined] as const)(
+    'preserves the user and distinguishes the signed money writer (%s)',
+    (moneyWriter) => {
+      const req = buildRequest({
+        application: { ...mockApplication!, moneyWriter },
         user: mockUser,
         userWorkspaceId: 'user-workspace-id',
         workspaceMemberId: 'workspace-member-id',
         workspaceMember: mockWorkspaceMember,
-      }),
-    );
-  });
+      });
+      let capturedContext: unknown;
+
+      (mockNext as jest.Mock).mockImplementation(() => {
+        capturedContext = workspaceAuthContextStorage.getStore();
+      });
+
+      middleware.use(req, mockResponse, mockNext);
+
+      expect(capturedContext).toEqual(
+        expect.objectContaining({
+          moneyWriterApplicationId: moneyWriter ? 'application-id' : undefined,
+          type: 'user',
+          user: mockUser,
+          userWorkspaceId: 'user-workspace-id',
+          workspaceMemberId: 'workspace-member-id',
+          workspaceMember: mockWorkspaceMember,
+        }),
+      );
+    },
+  );
 
   it('should create an application auth context when application is present without user', () => {
     const req = buildRequest({ application: mockApplication });
