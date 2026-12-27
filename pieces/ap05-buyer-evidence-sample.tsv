@@ -5,3 +5,4 @@
 2026-12-27T03:24:45Z	ap05-buyer-evidence-sample	design	end	fixture	cloud	codex		Use existing stage transition handler and stable buyer references
 2026-12-27T03:24:47Z	ap05-buyer-evidence-sample	build	start	sample	cloud	codex		Reproduce on installed base then verify fresh and repeated samples
 2026-12-27T03:24:49Z	ap05-buyer-evidence-sample	decision	point		cloud	codex		How should existing samples upgrade?|Keep existing records unchanged and document isolated fresh review data|0
+2026-12-27T03:36:25Z	ap05-buyer-evidence-sample	build	end	sample	cloud	codex		Draft #370, installed regression reproduced. Existing records unchanged on upgrade.
