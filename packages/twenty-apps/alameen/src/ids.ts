@@ -240,6 +240,8 @@ export const DEAL = objectIds('deal', [
   'askingPrice',
   'soldPrice',
   'agreedAt',
+  'collectionDueDate',
+  'collectionFollowUpDate',
   'buyerFoundVia',
   'propertyFoundVia',
   'buyerPercent',
@@ -247,6 +249,7 @@ export const DEAL = objectIds('deal', [
   'sellerPercent',
   'sellerAgreedAmount',
   'partnerSharePercent',
+  'partnerTermsHistory',
   'realtorSharePercent',
   'notes',
   'buyerExpected',
@@ -269,7 +272,7 @@ export const DEAL = objectIds('deal', [
 ]);
 
 // Money paid on a Deal (دفعة): one row per payment, never edited by a job.
-export const DEAL_PAYMENT = objectIds('dealPayment', [...DEFAULT, 'deal', 'purpose', 'amount', 'paidAt', 'method', 'notes']);
+export const DEAL_PAYMENT = objectIds('dealPayment', [...DEFAULT, 'deal', 'purpose', 'amount', 'paidAt', 'method', 'notes', 'receiptHistory']);
 
 // The reverse sides of B8's relations on Twenty's own Person and Company. Their own constant, not inside
 // PERSON or OFFICE: only the uid keys must stay stable.
@@ -309,6 +312,7 @@ export const LOGIC_FUNCTION = {
   crmViewingStatus: uid('logicFunction.crmViewingStatus'),
   buyerContext: uid('logicFunction.buyerContext'),
   buyersWaiting: uid('logicFunction.buyersWaiting'),
+  scripts: uid('logicFunction.scripts'),
   funnelRates: uid('logicFunction.funnelRates'),
   monthlyTarget: uid('logicFunction.monthlyTarget'),
   postReport: uid('logicFunction.postReport'),
@@ -333,6 +337,7 @@ export const FUNNEL_RATES_FRONT_COMPONENT = uid('frontComponent.funnelRates');
 
 // The الهدف الشهري widget on الفلوس: this month against the commission target.
 export const MONTHLY_TARGET_FRONT_COMPONENT = uid('frontComponent.monthlyTarget');
+export const COMMISSION_FRONT_COMPONENT = uid('frontComponent.commission');
 
 // حصة النهارده on اليوم (#74): today's share of the month's plan, and the gap to the target.
 export const TODAY_QUOTA_FRONT_COMPONENT = uid('frontComponent.todayQuota');
@@ -589,7 +594,7 @@ export const LISTING_B65 = {
 
 // B12 (#51): an offer variable (متغير) tried as an experiment, and which variables were live on each Deal and
 // Call, one row per pair, so keep or drop is judged from the deals and calls it ran on.
-export const VARIABLE = objectIds('variable', [...DEFAULT, 'status', 'keepRule', 'dropRule', 'checkAfter', 'testLog', 'dealVariables', 'callVariables']);
+export const VARIABLE = objectIds('variable', [...DEFAULT, 'status', 'keepRule', 'dropRule', 'checkAfter', 'testLog', 'scriptDraft', 'scriptRevision', 'dealVariables', 'callVariables']);
 export const DEAL_VARIABLE = objectIds('dealVariable', [...DEFAULT, 'deal', 'variable', 'shown']);
 export const CALL_VARIABLE = objectIds('callVariable', [...DEFAULT, 'call', 'variable', 'shown']);
 
@@ -622,6 +627,8 @@ export const DEAL_B67 = {
   referralReward: uid('deal.referralReward'),
   referralRewardStatus: uid('deal.referralRewardStatus'),
   referralRewardPaidAt: uid('deal.referralRewardPaidAt'),
+  referralRewardTerms: uid('deal.referralRewardTerms'),
+  referralAgreementRevision: uid('deal.referralAgreementRevision'),
 };
 
 // B6 buyer money (#60): whether the buyer's money is ready or tied to a sale, the seller lead that sale is,

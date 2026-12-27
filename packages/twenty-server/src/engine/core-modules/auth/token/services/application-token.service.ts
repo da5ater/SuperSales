@@ -41,6 +41,7 @@ export class ApplicationTokenService {
 
   async generateApplicationAccessToken({
     areaPriceCalculator,
+    moneyWriter,
     workspaceId,
     applicationId,
     userWorkspaceId,
@@ -49,6 +50,7 @@ export class ApplicationTokenService {
     workspaceId: string;
     applicationId: string;
     areaPriceCalculator?: true;
+    moneyWriter?: true;
     userWorkspaceId?: string;
     userId?: string;
   }): Promise<AuthToken> {
@@ -60,6 +62,7 @@ export class ApplicationTokenService {
 
     return this.signApplicationToken({
       areaPriceCalculator,
+      moneyWriter,
       workspaceId,
       applicationId,
       userWorkspaceId,
@@ -235,6 +238,7 @@ export class ApplicationTokenService {
 
   private async signApplicationToken({
     areaPriceCalculator,
+    moneyWriter,
     workspaceId,
     applicationId,
     userWorkspaceId,
@@ -247,6 +251,7 @@ export class ApplicationTokenService {
     userWorkspaceId?: string;
     userId?: string;
     areaPriceCalculator?: true;
+    moneyWriter?: true;
     tokenType:
       | JwtTokenTypeEnum.APPLICATION_ACCESS
       | JwtTokenTypeEnum.APPLICATION_REFRESH;
@@ -264,6 +269,9 @@ export class ApplicationTokenService {
       ...(areaPriceCalculator
         ? { areaPriceCalculator }
         : {
+            ...(moneyWriter && tokenType === JwtTokenTypeEnum.APPLICATION_ACCESS
+              ? { moneyWriter }
+              : {}),
             ...(userWorkspaceId ? { userWorkspaceId } : {}),
             ...(userId ? { userId } : {}),
           }),

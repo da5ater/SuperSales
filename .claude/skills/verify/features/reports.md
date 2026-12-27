@@ -23,10 +23,10 @@ Steps live in `reports.mjs`.
 - `funnel` القمع: people per buyer stage and per seller stage (a bar each, in the select's order, empty
   stages left out), calls by outcome, all calls, viewings by status, viewings done, wishes per area and
   properties per area (bars biggest first, labelled by the area's name).
-- `funnel-rates` النسب on القمع (a front component over `POST /s/funnel-rates`): the close rate (booked calls over
-  booked plus not interested, "لسه قليل" under 30 decided calls) and, for buyers and sellers, the share of people
-  who moved on from each step. Without stage history a person counts as having reached every step up to their
-  current stage; lost people count only toward the first step.
+- `funnel-rates` النسب on القمع shows the visible reporting window and evidence coverage. Choose a buyer
+  to follow dated records. Each buyer counts once per ordered stage pair, even after reopening. An undated
+  stage cannot establish progression. Only dated buyer calls with a booking or refusal enter the call rate.
+  The seller estimate still uses current stages.
 
 - `post-report` الإعلانات والبوستات at the bottom of القمع (a front component over `POST /s/post-report`): per
   post or ad picked as a lead's جه من بوست (Person.sourcePost), how many leads came, how many we replied to (أول رد
@@ -49,8 +49,8 @@ Steps live in `reports.mjs`.
 - **Money moves.** also: a fell-through deal with a 50k deposit leaves العربون where it was.
 - **Funnel.** `reports-funnel`: open القمع; كل المكالمات and معاينات اتعملت show the API's counts, every chart is
   there, and the per-area bars are labelled by the area's name (cut short by Twenty to a few letters), never its id.
-- **Funnel rates.** `reports-funnel-rates`: open القمع; the النسب widget's close-rate line and the first buyer step
-  row (advanced/reached and the whole percent) are what the API's counts give by the same rules.
+- **Funnel rates.** `reports-funnel-rates` records stage changes through the client tab, loses and reopens
+  the buyer, adds a declined call, then checks the dated source links, stage counts and call rate after reload.
 - **Monthly target.** `reports-monthly-target`: sets MONTHLY_TARGET to 1,000,000, opens الفلوس; the headline is
   this month's commission payments from the API over the same Cairo month and the deals row its live deals; the
   first row of شهر بشهر reads the same deals, their expected commission (after a deal-money run) and collected.
@@ -60,9 +60,19 @@ Steps live in `reports.mjs`.
 - **Per post.** `reports-post-report`: a probe post with two leads on it (one from an ad, replied to, a viewing
   done and a live deal; one untouched, its post picked on the جه من بوست card of its العميل tab) reads 2 1 1 1
   tagged إعلان on القمع.
+- **Inventory.** `reports-inventory-gap` compares demand first and inventory first for two qualified buyers
+  with three requests, a reposted flat above both budgets and an unconfirmed flat. Filter by area and sale,
+  follow the single sourcing recommendation to Today, then change a reserved flat to Available and reload.
+  Both buyers have a match and the area drops out of Today’s sourcing recommendation.
 - `cleanup-reports` trashes the probes and puts MONTHLY_TARGET back.
 
 ## Next slice
 
 The market note is built (slice 5, checked in features/posts.md as `post-market-note`). Left: who handled
 this lead (#111's Now list), money by month as expected against collected side by side.
+
+### Outstanding on this month’s deals
+
+In Money, expand **Outstanding on this month’s deals** (باقي العمولة على صفقات الشهر). Compare months by the agreement date in Cairo. A closed deal has no separate closing timestamp. Each month's balance uses commission receipts linked to its agreements through today, even when the receipt falls in another month. The monthly cash headline uses payment dates instead.
+
+Use two undated agreements, one paid after its due date, one due next month and one partially paid past its due date. Open the deal and receipt links. Check that a seller overpayment leaves the buyer's balance outstanding. Correct one missing date, reload and find it in buyer history. Only the corrected amount should move between categories. For an overdue balance, save a follow-up draft and reload. No message is sent. A late receipt is evidence of timing alone.

@@ -27,6 +27,7 @@ import { type FlatUserWorkspace } from 'src/engine/core-modules/user-workspace/t
 import { CoreEntityCacheService } from 'src/engine/core-entity-cache/services/core-entity-cache.service';
 import { JWT_SUPPORTED_VERIFY_ALGORITHMS } from 'src/engine/core-modules/jwt/constants/jwt-algorithm.constant';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
+import { ALAMEEN_APP_ID } from 'src/engine/core-modules/logic-function/logic-function-executor/alameen-money.constants';
 import {
   CALCULATOR_APP_ID,
   CALCULATOR_ROLE_ID,
@@ -437,6 +438,15 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
     }
 
     const context: AuthContext = { application, workspace };
+
+    if (
+      payload.moneyWriter === true &&
+      application.universalIdentifier === ALAMEEN_APP_ID &&
+      application.id === payload.applicationId &&
+      application.workspaceId === workspace.id
+    ) {
+      context.application = { ...application, moneyWriter: true };
+    }
 
     if (payload.userId && payload.userWorkspaceId) {
       const userContext = await this.resolveUserContext({

@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react';
 
-import { blankIntent, cheaper, results, suitable, type Command, type Intent, type Option } from 'src/decisions/call-session';
+import { blankIntent, cheaper, results, suitable, type Command, type Intent, type LogCall, type Option } from 'src/decisions/call-session';
 import { callRoute } from 'src/front-components/app-route';
 import { Load as Price } from 'src/front-components/price-sources.front-component';
 import { widgetLabel } from 'src/front-components/property-widget-labels';
@@ -101,6 +101,12 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const [side, setSide] = useState(false);
   const [price, setPrice] = useState(false);
   const [manual, setManual] = useState(false);
+  const [script, setScript] = useState<LogCall['script']>();
+  const [simulate, setSimulate] = useState(false);
+  const options = context.scripts?.options.filter((option) =>
+    initial.scripts?.options.some((available) => available.versionId === option.versionId)) ?? [];
+  const selected = options.find((option) => option.versionId === script?.versionId);
+  const missingDeal = script?.dealId && !context.scripts?.deals.some((deal) => deal.id === script.dealId);
   const [outcome, setOutcome] = useState<keyof typeof results>();
   const [log, setLog] = useState({ objection: '', next: '', callback: '' });
   const [tours, setTours] = useState<Record<string, typeof blankTour>>({});
@@ -111,7 +117,9 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const [booked, setBooked] = useState(false);
   const [discard, setDiscard] = useState<'board' | 'customer'>();
   const close = (target: 'board' | 'customer') => target === 'board' ? onBoard?.() : onClose();
-  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState<LogCall>();
+  const [sending, setSending] = useState(false);
+  const busy = sending || !!retry;
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const lock = useRef(false);
@@ -126,7 +134,7 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const submit = async (request: { command?: Command; offer?: OfferAction }) => {
     if (lock.current) return;
     lock.current = true;
-    setBusy(true);
+    setSending(true);
     setError('');
     setMessage('');
     try {
@@ -134,15 +142,22 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       if (!answer.ok) return setError(answer.reason);
       setContext(answer.context);
       const action = request.command?.action;
-      if (action === 'log') setSaved(true);
+      if (action === 'log') {
+        setSaved(true);
+        setRetry(undefined);
+      }
       if (action === 'book') setBooked(true);
       setMessage(action ? { log: t('اتسجلت المكالمة', 'Call recorded'), book: t('اتحجزت الجولة في المعاينات', 'Tour booked in Viewings'), move: t('اتغيّر ميعاد الجولة', 'Tour rescheduled'), cancel: t('اتلغت الجولة', 'Tour canceled') }[action]
         : request.offer ? t('العرض موجود في السجل. مفيش رسالة اتبعتت.', 'Offer recorded. No message sent.') : t('اتحدّثت البيانات', 'Details updated'));
     } catch {
+      if (request.command?.action === 'log' && request.command.script) {
+        setRetry(request.command);
+        return;
+      }
       setError(t('مقدرتش أتأكد من النتيجة. حدّث وراجع السجل قبل ما تعيد المحاولة.', 'Could not confirm the result. Refresh and check the history before retrying.'));
     } finally {
       lock.current = false;
-      setBusy(false);
+      setSending(false);
     }
   };
   const input = (id: string, label: string, key: keyof typeof form | 'note', time = false) => {
@@ -156,6 +171,17 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       <input type={time ? 'datetime-local' : 'text'} dir={time ? 'ltr' : 'auto'} style={{ ...button, direction: time ? 'ltr' : dir, width: '100%', boxSizing: 'border-box', cursor: 'text' }}
         maxLength={3000} data-testid={id} value={key === 'note' ? intent.note : form[key]} onInput={change} onChange={change}
         disabled={busy || (saved && ['note', 'objection', 'next', 'callback'].includes(key))} />
+    </label>;
+  };
+  const words = (key: 'words' | 'whatsapp', label: string) => {
+    if (!script) return null;
+    const change = (event: unknown) => {
+      const value = readSerializedValue(event) ?? '';
+      setScript((before) => before && { ...before, [key]: value });
+    };
+    return <label style={{ display: 'block', marginBlock: 6 }}>{label}
+      <input type="text" dir="auto" style={{ ...button, width: '100%', boxSizing: 'border-box', cursor: 'text' }}
+        data-testid={'script-' + key} value={script[key]} maxLength={3000} onInput={change} onChange={change} disabled={busy || saved} />
     </label>;
   };
   const agents = (key: 'realtorId' | 'partnerId', test: string) => <div style={row}>
@@ -222,13 +248,24 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       {input('call-next', t('الخطوة الجاية', 'Next step'), 'next')}
     </div>
     <div style={row}>
-      <button type="button" style={button} disabled={busy} onClick={() => void submit({})}>{t('تحديث', 'Refresh')}</button>
+      <button type="button" style={button} disabled={sending} onClick={() => void submit({})}>{t('تحديث', 'Refresh')}</button>
       <button type="button" style={button} disabled={busy} onClick={() => saved ? onClose() : setDiscard('customer')}>{t('رجوع للعميل', 'Back to customer')}</button>
       {onBoard && <button type="button" style={button} disabled={busy} onClick={() => saved ? onBoard() : setDiscard('board')}>{t('رجوع للوحة', 'Back to board')}</button>}
       {discard && <><button type="button" style={button} disabled={busy} onClick={() => close(discard)}>{t('خروج من غير حفظ الملاحظات', 'Leave without saving notes')}</button>
         <button type="button" style={button} onClick={() => setDiscard(undefined)}>{t('كمّل المكالمة', 'Continue call')}</button></>}
     </div>
-    {busy && <div role="status">{t('براجع السجل…', 'Checking history…')}</div>}
+    {sending && <div role="status">{t('براجع السجل…', 'Checking history…')}</div>}
+    {retry && <div role="alert" style={box}>
+      {t('مقدرتش أتأكد إن المكالمة اتحفظت. راجع السجل أو جرّب تحفظ نفس المكالمة تاني.', 'Could not confirm the save. Check the history or retry the same call.')}
+      <div style={row}>
+        <button type="button" data-testid="call-retry" style={primary} disabled={sending} onClick={() => void submit({ command: retry })}>
+          {t('جرّب تحفظ نفس المكالمة', 'Retry original call')}
+        </button>
+        <button type="button" style={button} disabled={sending} onClick={() => setRetry(undefined)}>
+          {t('ارجع للتعديل', 'Return to editing')}
+        </button>
+      </div>
+    </div>}
     {error && <div role="alert">{widgetLabel(error, en)}</div>}
     {message && <div role="status">{message}</div>}
     <div style={row}>{wish?.matches.map((m) => m.listingId && <button key={m.id} type="button" data-testid={'call-listing-' + m.listingId}
@@ -251,14 +288,53 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
       </div>
     </div>}
     {context.canLog && <div style={box}>
+      {context.scripts && <div data-testid="script-options">
+        <strong>{t('سكريبت معتمد · اختياري', 'Approved script · Optional')}</strong>
+        {!options.length && <div>{t('مفيش اقتراحات متاحة', 'No suggestions available')}</div>}
+        <div style={row}>{options.map((option) =>
+          <button key={option.versionId} type="button" data-testid={'script-option-' + option.variableId}
+            style={selected === option ? primary : button} aria-pressed={selected === option} disabled={busy || saved || !!script}
+            onClick={() => setScript({ versionId: option.versionId, words: '', whatsapp: '', dealId: '' })}>
+            <bdi>{option.script}</bdi>
+          </button>)}</div>
+      </div>}
+      {script && <div style={box}>
+        {selected && <>
+          <div>{t('النسخة المعتمدة', 'Approved version')} · <bdi>{script.versionId}</bdi></div>
+          <div>{t('لمين', 'Eligibility')} · <bdi>{selected.eligibility}</bdi></div>
+          <div>{t('الضوابط', 'Guardrails')} · <bdi>{selected.guardrails}</bdi></div>
+        </>}
+        {!saved && !retry && (!selected || missingDeal) && <div role="alert">{t('النسخة أو الصفقة مبقتش متاحة. شيل الاختيار قبل الحفظ.', 'Version or deal unavailable. Remove the selection before saving.')}</div>}
+        {words('words', t('اللي قلته', 'What you said'))}
+        {!script.words.trim() && <div>{t('من غير كلام مسجّل هنحسب الاختيار بس.', 'Without recorded words, only the assignment counts for the call.')}</div>}
+        <button type="button" style={simulate ? primary : button} data-testid="script-simulate" aria-pressed={simulate} disabled={saved || busy}
+          onClick={() => { setSimulate(!simulate); setScript({ ...script, whatsapp: '' }); }}>
+          {simulate ? t('الغِ المحاكاة وامسح النص', 'Discard simulation and text') : t('جرّب واتساب من غير إرسال', 'Simulate WhatsApp without sending')}
+        </button>
+        {simulate && words('whatsapp', t('نص المحاكاة فقط · مش هيتبعت', 'Simulation only · Nothing will be sent'))}
+        {outcome === 'NO_ANSWER' && (script.words.trim() || simulate) && <div role="alert">{t('مردش. امسح الكلام والغي المحاكاة أو راجع النتيجة.', 'No answer. Clear the words and simulation or check the outcome.')}</div>}
+        {!!context.scripts?.deals.length && <div style={row}>
+          {t('اربط النسخة بصفقة العميل · اختياري', 'Link version to buyer deal · Optional')}
+          {context.scripts.deals.map((deal) => <button key={deal.id} type="button" data-testid={'script-deal-' + deal.id}
+            style={script.dealId === deal.id ? primary : button} aria-pressed={script.dealId === deal.id} disabled={busy || saved}
+            onClick={() => setScript({ ...script, dealId: script.dealId === deal.id ? '' : deal.id })}>
+            <bdi>{deal.name || deal.id}</bdi>
+          </button>)}
+        </div>}
+        <button type="button" style={button} disabled={busy || saved} onClick={() => { setScript(undefined); setSimulate(false); }}>
+          {t('شيل الاختيار وامسح الكلام', 'Remove script and discard words')}
+        </button>
+      </div>}
       <strong>{t('نتيجة المكالمة', 'Call outcome')}</strong>
       <div style={row}>{(['SPOKE', 'NO_ANSWER', 'CALL_BACK'] as const).map((key) =>
         <button type="button" key={key} data-testid={'call-outcome-' + key} style={key === outcome ? primary : button}
           disabled={busy || saved || (key === 'CALL_BACK' && !context.canSetFollowUp)} aria-pressed={outcome === key} onClick={() => setOutcome(key)}>{outcome === key && '✓ '}{widgetLabel(results[key], en)}</button>)}</div>
       {outcome === 'CALL_BACK' && input('call-callback', t('ميعاد الاتصال بتوقيت القاهرة · هيبقى المتابعة الجاية بدل الميعاد القديم', 'Callback time in Cairo · Replaces the previous follow-up time'), 'callback', true)}
       {input('call-objection', t('اعتراض لو فيه', 'Objection, if any'), 'objection')}
-      <button type="button" style={primary} data-testid="call-save" disabled={saved || busy || invalid.length > 0 || !outcome || (outcome === 'CALL_BACK' && !form.callback)}
-        onClick={() => outcome && void submit({ command: { action: 'log', token: initial.token, calledAt: started, outcome, intents: Object.values(drafts),
+      <button type="button" style={primary} data-testid="call-save" disabled={saved || busy || invalid.length > 0 || !outcome
+        || (!!script && (!selected || !!missingDeal || (simulate && !script.whatsapp.trim()) || (outcome === 'NO_ANSWER' && (!!script.words.trim() || simulate))))
+        || (outcome === 'CALL_BACK' && !form.callback)}
+        onClick={() => outcome && void submit({ command: { action: 'log', token: initial.token, calledAt: started, outcome, script, intents: Object.values(drafts),
           objection: form.objection, next: form.next, callback: form.callback, priorFollowUp: initial.person.followUpAt, manualTakeover: manual } })}>{saved ? t('اتسجلت المكالمة', 'Call recorded') : t('سجّل المكالمة', 'Log call')}</button>
     </div>}
     {team && <div style={box}>

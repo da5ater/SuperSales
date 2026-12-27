@@ -6,6 +6,7 @@ export type ApplicationAccessTokenJwtPayload = CommonPropertiesJwtPayload & {
   workspaceId: string;
   applicationId: string;
   areaPriceCalculator?: true;
+  moneyWriter?: true;
   userWorkspaceId?: string;
   userId?: string;
 };

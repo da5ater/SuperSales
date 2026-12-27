@@ -4,6 +4,7 @@ import { type createApi, type Money } from 'src/jobs/api';
 import { type BuyerContext } from 'src/logic-functions/buyer-context.logic-function';
 import { STANDARD } from 'src/make-it-ours/state';
 import { type ViewerAccess } from 'src/roles/viewer';
+import { linkScript, recordScript } from 'src/scripts/call-evidence';
 
 type Api = ReturnType<typeof createApi>;
 type Agent = { id: string; name: { firstName: string; lastName: string } };
@@ -63,21 +64,29 @@ export const applyCall = async (api: Api, buyerId: string, context: BuyerContext
     const name = [results[cmd.outcome], ...lines.map((line) => line?.summary), cmd.objection && 'الاعتراض: ' + cmd.objection,
       cmd.next && 'الجاي: ' + cmd.next, callback && 'اتصال بتوقيت القاهرة: ' + cmd.callback].filter(Boolean).join(' · ');
     const id = uid('manual-call.' + cmd.token);
-    const data = { id, name, personId: buyerId, calledAt: cmd.calledAt, channel: 'PHONE', outcome: cmd.outcome, callbackDueAt: callback, manualTakeover: cmd.manualTakeover,
-      objections: cmd.objection.trim() ? ['OTHER'] : [] };
-    const readCall = async () => (await api.readWhereIn<typeof data>('calls', 'id name personId calledAt outcome callbackDueAt manualTakeover', 'id', [id]))[0];
+    const data = {
+      id, name, personId: buyerId, calledAt: cmd.calledAt, channel: 'PHONE', outcome: cmd.outcome,
+      callbackDueAt: callback, manualTakeover: cmd.manualTakeover, objections: cmd.objection.trim() ? ['OTHER'] : [],
+    };
+    const fields = 'id name personId channel calledAt outcome callbackDueAt manualTakeover' + (context.scripts ? ' scriptEvidence' : '');
+    const readCall = async () => (await api.readWhereIn<typeof data & { scriptEvidence?: string }>('calls', fields, 'id', [id]))[0];
     let saved = await readCall();
+    const evidence = recordScript(context.scripts, cmd, buyerId, id, saved?.scriptEvidence);
+    if (cmd.script !== undefined && !evidence) return stale;
+    const scriptEvidence = evidence ? JSON.stringify(evidence) : undefined;
     if (!saved) {
       try {
-        await api.createMany('Call', 'Calls', [data]);
+        await api.createMany('Call', 'Calls', [scriptEvidence ? { ...data, scriptEvidence } : data]);
       } catch (error) {
         saved = await readCall();
         if (!saved) throw error;
       }
     }
     if (saved) {
+      if (saved.channel !== data.channel || (saved.scriptEvidence ?? undefined) !== scriptEvidence) return stale;
       if (saved.manualTakeover !== cmd.manualTakeover || (saved.callbackDueAt && new Date(saved.callbackDueAt).toISOString()) !== callback || saved.personId !== buyerId || saved.name !== name || saved.outcome !== cmd.outcome || Date.parse(saved.calledAt) !== Date.parse(cmd.calledAt)) return stale;
     }
+    if (evidence?.dealId && !await linkScript(api, evidence)) return stale;
     if (callback && Date.parse(context.person.followUpAt ?? '') !== Date.parse(callback)) {
       const prior = cmd.priorFollowUp === null ? { is: 'NULL' } : { eq: new Date(cmd.priorFollowUp).toISOString() };
       const filter = { id: { eq: buyerId }, or: [{ followUpAt: prior }, { followUpAt: { eq: callback } }] };

@@ -50,6 +50,8 @@ export default defineObject({
       defaultValue: null,
     },
     nullable(F.testLog, 'testLog', FieldType.TEXT, 'سجل التجربة', 'IconNotes', 'اللي حصل في التجربة. مثال: ١٥ ديسمبر: جربناه في ٥ مكالمات'),
+    nullable(F.scriptDraft, 'scriptDraft', FieldType.TEXT, 'مسودة المكالمة الخاصة', 'IconScript', 'الحقول المختارة والنسخ المعتمدة. مثال: افتتاحية المكالمة الأولى'),
+    { universalIdentifier: F.scriptRevision, name: 'scriptRevision', type: FieldType.UUID, label: 'مراجعة المسودة', icon: 'IconId', description: 'رقم بيتغيّر مع كل حفظ عشان ما نكتبش فوق تعديل أحدث. مثال: 5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a', isNullable: true, defaultValue: null },
     oneToMany(F.dealVariables, 'dealVariables', 'الصفقات', 'IconHomeDollar', 'الصفقات اللي المتغير كان شغال فيها. مثال: صفقة شقة شارع الجيش ١٢٠ م', { object: DEAL_VARIABLE.object, field: DEAL_VARIABLE.field.variable }),
     oneToMany(F.callVariables, 'callVariables', 'المكالمات', 'IconPhoneCall', 'المكالمات اللي المتغير كان شغال فيها. مثال: مكالمة أحمد ١٤ ديسمبر', { object: CALL_VARIABLE.object, field: CALL_VARIABLE.field.variable }),
     ...arabicDefaultFields(F),

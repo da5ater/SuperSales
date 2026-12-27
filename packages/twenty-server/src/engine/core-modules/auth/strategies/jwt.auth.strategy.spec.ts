@@ -379,6 +379,23 @@ describe('JwtAuthStrategy', () => {
         });
     };
 
+    it('keeps financial execution local to the signed request and matching app', async () => {
+      const ordinary = { ...payload, areaPriceCalculator: undefined };
+      const financial = { ...ordinary, moneyWriter: true } as const;
+      const execution = await strategy.validate(financial);
+      expect(execution.application).toMatchObject({
+        moneyWriter: true,
+        defaultRoleId: 'ordinary',
+      });
+      expect(
+        (await strategy.validate(ordinary)).application?.moneyWriter,
+      ).toBeUndefined();
+      applicationStore.workspace.app.universalIdentifier = 'other';
+      expect(
+        (await strategy.validate(financial)).application?.moneyWriter,
+      ).toBeUndefined();
+    });
+
     it('uses the installed calculator role without changing the next job', async () => {
       useRole(role);
       const calculator = await strategy.validate(payload);
