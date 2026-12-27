@@ -23,3 +23,4 @@
 2026-12-27T01:37:20Z	batch-05	verify	end	supplemental	cloud	codex		pass head=84e5fee0193cf6d160698e6a63faf344c4752f61 Primary browser and hidden workspace API checks with fixture cleanup
 2026-12-27T01:37:23Z	batch-05	verify	start	full	cloud	codex		Full installed plan with cleanup
 2026-12-27T02:25:00Z	batch-05	verify	end	full	cloud	codex		pass full head=84e5fee0193cf6d160698e6a63faf344c4752f61
+2026-12-27T02:28:56Z	batch-05	ready	point		laptop	codex		pr=369 head=84e5fee0193cf6d160698e6a63faf344c4752f61
