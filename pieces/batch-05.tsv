@@ -13,3 +13,4 @@
 2026-12-27T01:07:45Z	batch-05	review	end	bf639b23f8	cloud	codex		changes requested: reconcile legacy payout discrepancies across reports
 2026-12-27T01:07:49Z	batch-05	fix	start	dispute	cloud	codex		Reconcile disputed payouts in scheduled and monthly calculations
 2026-12-27T01:10:54Z	batch-05	fix	end	dispute	cloud	codex		250 focused checks passed
+2026-12-27T01:10:58Z	batch-05	review	start	ead073f408	cloud	codex		Check disputed settlements and reporting
