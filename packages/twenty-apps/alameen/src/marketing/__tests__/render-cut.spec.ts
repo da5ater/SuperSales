@@ -27,7 +27,8 @@ const shot = (color: string, sound: boolean) => ffmpeg([
   '-c:v', 'libx264', '-threads', '1', '-movflags', 'frag_keyframe', '-f', 'mp4',
 ]);
 
-it.skipIf(spawnSync('ffmpeg', ['-version']).error)('trims in shot order, burns captions and the cover, keeps audio and reuses identical private output', async () => {
+it.skipIf(spawnSync('ffmpeg', ['-version']).error).each([0, 3.99])('trims in shot order, burns captions and the cover, keeps audio and reuses identical private output at cover %s', async (cover) => {
+  const cut = { ...edit, cover, start: cover === 0 ? 0 : edit.start };
   const files = new Map([['red', shot('red', true)], ['blue', shot('blue', false)]]);
   const uploadFile = vi.fn(async (bytes: Buffer<ArrayBuffer>) => { files.set('out', bytes); return 'out'; });
   const createMany = vi.fn(async () => 1);
@@ -36,7 +37,7 @@ it.skipIf(spawnSync('ffmpeg', ['-version']).error)('trims in shot order, burns c
     download: async (url: string) => new Response(files.get(url)).body,
     readWhereIn, uploadFile, createMany,
   } as unknown as Api;
-  const id = await createRenderedMedia(api, 'listing', edit, shots);
+  const id = await createRenderedMedia(api, 'listing', cut, shots);
   const bytes = files.get('out')!;
   const checksum = createHash('sha256').update(bytes).digest('hex');
   expect(createMany).toHaveBeenCalledWith('Media', 'Medias', [expect.objectContaining({
@@ -44,17 +45,17 @@ it.skipIf(spawnSync('ffmpeg', ['-version']).error)('trims in shot order, burns c
   })]);
   const probe = createMp4Probe();
   probe.push(bytes);
-  expect(probe.result()).toMatchObject({ video: { width: 720, height: 1280 }, audio: { codec: 'mp4a' }, durationSeconds: 3.5 });
+  expect(probe.result()).toMatchObject({ video: { width: 720, height: 1280 }, audio: { codec: 'mp4a' }, durationSeconds: cut.end - cut.start });
   const frame = (time: number) => ffmpeg(['-i', 'pipe:0', '-ss', String(time), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24'], bytes);
-  expect(frame(0)[2]).toBeGreaterThan(220);
+  expect(frame(0)[cover === 0 ? 0 : 2]).toBeGreaterThan(220);
   const first = frame(0.5);
   expect(first[0]).toBeGreaterThan(220);
   expect(first.subarray(720 * 900 * 3).some((c, i) => i % 3 === 1 && c > 200)).toBe(true);
-  expect(frame(2)[2]).toBeGreaterThan(220);
+  expect(frame(2.25)[2]).toBeGreaterThan(220);
   readWhereIn.mockResolvedValue([{ id }]);
   const media: Asset[] = [...shots, { ...shots[0], id, url: 'out', stage: 'EDITED' }];
-  expect(await createRenderedMedia(api, 'listing', edit, media)).toBe(id);
+  expect(await createRenderedMedia(api, 'listing', cut, media)).toBe(id);
   expect(readWhereIn).toHaveBeenLastCalledWith('medias', 'id', 'checksum', [checksum], expect.any(String));
-  await expect(createRenderedMedia(api, 'listing', edit, shots)).rejects.toThrow();
+  await expect(createRenderedMedia(api, 'listing', cut, shots)).rejects.toThrow();
   expect(uploadFile).toHaveBeenCalledTimes(1);
 });

@@ -78,7 +78,7 @@ Dialogue: 0,0:00:00.00,0:01:31.00,Default,,0,0,0,,${subtitle}
     '-nostdin', '-v', 'error', '-xerror', ...args,
   ], { cwd: dir, signal, killSignal: 'SIGKILL', env: { PATH: process.env.PATH } });
   await run([
-    ...input({ ...cover, seek: coverStart }), '-vf', `trim=end=${coverEnd},${vertical},reverse`,
+    ...input({ ...cover, seek: coverStart }), '-vf', `trim=end=0.4,select='eq(n,0)+lte(t,${coverEnd})',${vertical},reverse`,
     '-frames:v', '1', '-threads', '1', 'cover.png',
   ]);
   const filters = segments.flatMap(({ seconds, audio }, i) => [

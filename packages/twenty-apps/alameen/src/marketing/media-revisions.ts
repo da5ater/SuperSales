@@ -76,20 +76,26 @@ const sourceFiles = (edit: Edit, media: Asset[]) => {
   return files;
 };
 
-const inspectVideo = async (api: Api, asset: Asset) => {
+const fingerprint = async (api: Api, asset: Asset, probe?: ReturnType<typeof createMp4Probe>) => {
   const hash = createHash('sha256');
-  const probe = createMp4Probe();
   let size = 0;
   for await (const chunk of await api.download(asset.url) as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.length;
     if (size > FACEBOOK.maxVideoBytes) return null;
     hash.update(chunk);
-    probe.push(chunk);
+    probe?.push(chunk);
   }
+  return size ? hash.digest('hex') : null;
+};
+
+const inspectVideo = async (api: Api, asset: Asset) => {
+  const probe = createMp4Probe();
+  const sha256 = await fingerprint(api, asset, probe);
+  if (!sha256) return null;
   const info = probe.result();
   if (!info?.video || !info.durationSeconds) return null;
   if (asset.stage === 'EDITED' && videoFit(info.video.width, info.video.height, info.durationSeconds) !== 'REEL') return null;
-  return { sha256: hash.digest('hex'), duration: info.durationSeconds };
+  return { sha256, duration: info.durationSeconds };
 };
 
 const fitsFootage = async (api: Api, edit: Edit, media: Asset[]) => {
@@ -115,8 +121,8 @@ const distinctExport = async (api: Api, asset: Asset, media: Asset[], edit: Edit
   for (const shot of media) {
     if (shot.kind !== 'VIDEO' || shot.stage !== 'RAW') continue;
     if (shot.fileId === asset.fileId) return null;
-    const source = await inspectVideo(api, shot);
-    if (!source || source.sha256 === sha256) return null;
+    const source = await fingerprint(api, shot);
+    if (!source || source === sha256) return null;
   }
   return sha256;
 };

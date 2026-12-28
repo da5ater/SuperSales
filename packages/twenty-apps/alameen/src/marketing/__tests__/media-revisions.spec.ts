@@ -136,3 +136,11 @@ it('withholds the preview if another operator revises the cut during the byte ch
   });
   expect(await approvedExport(api, id)).toBeNull();
 });
+
+it('checks unrelated files for raw byte reuse without requiring them to be MP4', async () => {
+  db.readAll.mockResolvedValue([...library, row('other-format')]);
+  db.download.mockImplementation(async (url: string) =>
+    [url.endsWith('/other-format') ? Buffer.from('other format') : url.endsWith('/raw') ? original : edited]);
+  const cutId = await first();
+  expect(await request({ action: 'approve', cutId, sha256 })).toMatchObject({ state: { approved: cutId } });
+});
