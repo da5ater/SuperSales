@@ -25,6 +25,8 @@ const seal = (data: unknown[]) => {
   return createHmac('sha256', Buffer.from(key, 'hex')).update(payload).digest('hex');
 };
 
+export const inboxSeal = (campaignId: string, threads: unknown) => seal(['marketing-inbox', process.env.APPLICATION_ID, campaignId, threads]);
+
 export const reservationSeal = (version: string, reservation: string | null) => seal(['release', version, reservation]);
 
 const sign = ({ id, generation, slot }: Entry, source: Source, outcome: Outcome) =>

@@ -307,6 +307,7 @@ export const LOGIC_FUNCTION = {
   officeNightly: uid('logicFunction.officeNightly'),
   newListings: uid('logicFunction.newListings'),
   marketingReleases: uid('logicFunction.marketingReleases'),
+  marketingEnquiries: uid('logicFunction.marketingEnquiries'),
   marketingMedia: uid('logicFunction.marketingMedia'),
   marketingCampaigns: uid('logicFunction.marketingCampaigns'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),

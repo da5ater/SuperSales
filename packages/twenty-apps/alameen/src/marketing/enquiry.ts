@@ -67,7 +67,7 @@ export const receiveComment = (
     if (answer.text) turn.reply = answer.text;
   }
   if (!turn.reply) {
-    const question = topicOf(words) ?? words.trim();
+    const question = topicOf(words.replace('خمس سنين', '٥ سنين')) ?? words.trim();
     if (!previous?.turns.some((item) => item.privateQuestion === question)) turn.privateQuestion = question;
   }
   return { conversationId, buyerId, receipt, turns, status: turns.every((item) => item.reply) ? 'ANSWERED' : 'UNANSWERED' };
