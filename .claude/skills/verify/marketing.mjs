@@ -83,6 +83,7 @@ const openPropertyAndReturn = async (page, id, property, shot) => {
   await page.goBack();
   await page.waitForURL(board);
   await control(page, 'week-cards').waitFor();
+  assert.equal(await control(page, 'week').innerText(), 'الأسبوع ده (محدد)');
   await button.and(page.locator(':focus')).waitFor();
   const after = await button.evaluate(position);
   assert.ok(Math.abs(after.offset - before.offset) < 2 && Math.abs(after.top - before.top) < 2,
@@ -153,6 +154,7 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
     assert.deepEqual(listings.edges, [{ node: { status: 'WITHDRAWN' } }]);
     assert.deepEqual(marketingCampaigns.edges, [{ node: saved }]);
     assert.deepEqual(await effects(withdrawalId), baseline, 'the withdrawn listing produced a post, send or decision');
+    console.log('     withdrawal hid the listing and shoot, rejected create and update, and preserved the saved shoot');
   };
   const access = async (create, update) => {
     const { id } = update;
@@ -221,8 +223,11 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
 
         await menu(owner, 'التسويق').click();
         await control(owner, 'cards').waitFor();
+        assert.equal(await control(owner, 'all').innerText(), 'الكل (محدد)');
         await control(owner, 'week').press('Enter');
         await control(owner, 'week-cards').waitFor();
+        assert.equal(await control(owner, 'week').innerText(), 'الأسبوع ده (محدد)');
+        assert.equal(await control(owner, 'all').innerText(), 'الكل');
         await create(owner, shoot);
         const [saved] = await untilServer('the Downtown shoot', probes, (rows) => rows.length === 1);
         const { id } = saved;
@@ -234,6 +239,7 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         const retry = await route(path, request, 'owner');
         assert.equal(retry.ok, true);
         assert.deepEqual(await probes(), [saved]);
+        console.log('     create retry kept one shoot at revision 1');
         await openPropertyAndReturn(owner, id, listing.property, shot);
 
         const { listingId, revision, updatedAt } = retry.board.campaigns.find((campaign) => campaign.id === id);
@@ -284,6 +290,10 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         assert.notEqual(another.id, id);
         assert.equal(another.listingId, SAMPLE_LISTING);
         assert.deepEqual(rows.find((row) => row.id === id), edited);
+        await partner.goto(`${FRONT}/object/marketingCampaign/${another.id}`);
+        await checkCard(partner, another.id, { name: dad.name, dueDate: later, blocker: second }, 'خطة', 'حلّ العائق');
+        assert.equal(await partner.getByTestId(/^marketing-card-/).count(), 1);
+        await shot(partner, 'marketing-campaign-record');
         await owner.reload();
         await card(owner, another.id).waitFor();
         await card(owner, id).waitFor();
@@ -298,6 +308,7 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await control(owner, 'save').click();
         await control(owner, 'error').filter({ hasText: 'حد عدّل الحملة' }).waitFor();
         assert.deepEqual((await probes()).find((row) => row.id === id), { ...edited, stage: 'REVIEW' });
+        console.log('     stale save rejected, review preserved at revision 2');
         await control(owner, 'cancel').click();
         await control(owner, `stage-${id}`).filter({ hasText: 'مراجعة' }).waitFor();
         await control(owner, `edit-${id}`).click();
@@ -305,8 +316,10 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await control(owner, 'save').click();
         await untilSaved('marketingCampaigns', id, 'stage revision dueDate', { stage: 'SCHEDULED', revision: 3, dueDate: revisedDue });
         await control(owner, 'save').waitFor({ state: 'hidden' });
+        console.log('     fresh save scheduled the shoot at revision 3');
         await checkWithdrawal(shoot);
         assert.deepEqual(await effects(), baseline, 'planning changed the posts, sends or decisions');
+        console.log('     posts, media send count and decision count unchanged');
         assert.deepEqual(errors, [], 'browser errors in the Arabic sessions');
       } catch (error) {
         for (const [i, context] of contexts.entries()) {
@@ -326,6 +339,7 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await gql(`mutation { deleteListings(filter: ${listingFilter}) { id } }`);
         await removeEventsAbout([...ids, withdrawalId]);
         assert.equal((await gql(`{ listings(filter: ${listingFilter}) { totalCount } }`)).listings.totalCount, 0);
+        console.log('     cleanup verified no probe campaigns or withdrawal listing remain');
         for (const result of closed) if (result.status === 'rejected') throw result.reason;
       }
     },
@@ -340,7 +354,7 @@ export const group = {
     { glob: `${src}/marketing/*.ts`, why: 'planning, stages and this week in Cairo' },
     { glob: `${src}/{objects,fields,logic-functions,page-layouts}/marketing*.ts`, why: 'campaigns, the listing relation, route and board' },
     { glob: `${src}/page-layouts/{listing-record-page,today}.page-layout.ts`, why: 'the two embedded boards' },
-    { glob: `${src}/front-components/{marketing.front-component.tsx,app-route.ts,serialized-value.ts}`, why: 'card controls and saves' },
+    { glob: `${src}/front-components/{marketing.front-component.tsx,marketing-campaign.front-component.tsx,app-route.ts,serialized-value.ts}`, why: 'card controls and saves' },
     { glob: `${src}/pulse/{io,new-listings}.ts`, why: 'public listing covers' },
     { glob: `${src}/decisions/display.ts`, why: 'listing display helpers used by the cover reader' },
     { glob: `${src}/objects/{listing,property,media,post,media-send,decision-mark}.object.ts`, why: 'the flat, its photos and publication checks' },
