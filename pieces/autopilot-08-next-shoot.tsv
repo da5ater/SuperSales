@@ -11,3 +11,4 @@
 2026-12-28T20:54:58Z	autopilot-08-next-shoot	fix	end	initial	cloud	codex		check revised draft
 2026-12-28T21:05:20Z	autopilot-08-next-shoot	fix	start	types	cloud	codex		nullable route body and target library; confirm compiled SDK
 2026-12-28T21:08:38Z	autopilot-08-next-shoot	fix	end	types	cloud	codex		150 tests and 8 front tests passed, decision write registered
+2026-12-28T21:08:40Z	autopilot-08-next-shoot	review	start	integrated	cloud	codex		head=b9c7e69fbdb08d1f273efd2478f8f201d370c1ff
