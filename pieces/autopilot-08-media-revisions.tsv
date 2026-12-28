@@ -25,3 +25,4 @@
 2026-12-28T16:52:24Z	autopilot-08-media-revisions	review	start	v4	cloud	codex		head=b77dd020116af1ea4aefa37dc8f205dc90c4b026
 2026-12-28T16:52:26Z	autopilot-08-media-revisions	verify	start	scoped4	cloud	codex		head=b77dd020116af1ea4aefa37dc8f205dc90c4b026
 2026-12-28T16:53:26Z	autopilot-08-media-revisions	review	end	v4	cloud	codex		pass boundary journey head=b77dd020116af1ea4aefa37dc8f205dc90c4b026
+2026-12-28T16:53:28Z	autopilot-08-media-revisions	ci	skip		cloud	codex		draft jobs skipped; lead only promotion
