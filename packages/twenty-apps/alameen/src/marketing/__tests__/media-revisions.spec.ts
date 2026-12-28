@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import sharp from 'sharp';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type createApi } from 'src/jobs/api';
@@ -168,8 +169,9 @@ const prepare = async () => {
   const flat = { ...listing, askingPrice: { amountMicros: 2400000000000, currencyCode: 'EGP' }, dealType: 'SALE',
     status: 'AVAILABLE', updatedAt: card.updatedAt, downPaymentPercent: 30, installmentYears: 3, negotiable: true };
   const media = [...library, row(photoId, 'PHOTO', 'EDITED')];
+  const png = (background: string) => sharp({ create: { width: 2, height: 2, channels: 3, background } }).png().toBuffer();
   const bytes: Record<string, Buffer | Uint8Array> = {
-    raw: original, cut: edited, [photoId]: Buffer.from('ffd8ff000101', 'hex'), hall: Buffer.from('ffd8ff000102', 'hex'),
+    raw: original, cut: edited, [photoId]: await png('blue'), hall: await png('red'),
   };
   db.download.mockImplementation(async (url: string) => [bytes[new URL(url).pathname.slice(1)] ?? original]);
   db.readWhereIn.mockImplementation(async (plural, _fields, _field, ids, extra) => {
@@ -291,4 +293,61 @@ it('preserves the original reservation through rescheduling and ignores its rece
   expect(removed.entries).toHaveLength(0);
   expect(removed.cancellations[0].id).not.toBe(moved.cancellations[0].id);
   expect((await calendar({ action: 'list' })).cancellations).toEqual(removed.cancellations);
+});
+
+it('withholds a photo removed during a private source download', async () => {
+  const { media, bytes } = await prepare();
+  const saved = await save(1, photo);
+  db.download.mockImplementation(async (url: string) => {
+    if (url.endsWith('/hall')) media.splice(media.findIndex((asset) => asset.id === photoId), 1);
+    return [bytes[new URL(url).pathname.slice(1)] ?? original];
+  });
+  await expect(approve(saved)).rejects.toThrow('conflict');
+  expect((await calendar()).entries[0].url).toBeNull();
+});
+
+it('rejects a truncated JPEG even with a matching header', async () => {
+  const { bytes } = await prepare();
+  bytes[photoId] = Buffer.from('ffd8ff000101', 'hex');
+  expect((await calendar()).photos).toEqual([]);
+  await expect(save(1, photo)).rejects.toThrow('unavailable');
+});
+
+it('persists invalidation when another destination rejects a stale approval', async () => {
+  const { bytes } = await prepare();
+  const approved = await approve(await save(1, photo));
+  const draft = await save(approved.revision, { ...photo, account: 'another' });
+  const originalPhoto = bytes[photoId];
+  bytes[photoId] = bytes.hall;
+  await expect(approve(draft, 1)).rejects.toThrow('conflict');
+  bytes[photoId] = originalPhoto;
+  expect((await calendar()).entries[0].status).toBe('STALE');
+});
+
+it('retries a failed download without cancelling a reservation and stops on withdrawal even offline', async () => {
+  const { flat } = await prepare();
+  vi.stubEnv('RELEASE_TEST_SINK', 'pending');
+  const scheduled = await approve(await save(1, reel));
+  db.download.mockRejectedValueOnce(Error('offline'));
+  await expect(calendar()).rejects.toThrow('failed');
+  expect((await calendar()).entries).toEqual(scheduled.entries);
+  flat.status = 'WITHDRAWN';
+  db.download.mockRejectedValue(Error('offline'));
+  await expect(approve(scheduled)).rejects.toThrow('unavailable');
+  flat.status = 'AVAILABLE';
+  expect((await calendar({ action: 'list', pendingOnly: true })).cancellations).toHaveLength(1);
+});
+
+it('requires a new private source check when a raw alias arrives mid-download', async () => {
+  const { media, bytes } = await prepare();
+  const saved = await save(1, photo);
+  db.download.mockImplementation(async (url: string) => {
+    if (url.endsWith('/hall') && !bytes['new-photo']) {
+      media.push(row('new-photo', 'PHOTO'));
+      bytes['new-photo'] = bytes[photoId];
+    }
+    return [bytes[new URL(url).pathname.slice(1)] ?? original];
+  });
+  await expect(approve(saved)).rejects.toThrow('failed');
+  expect((await calendar()).photos).toEqual([]);
 });

@@ -4,8 +4,7 @@ import { validate as isUuid } from 'uuid';
 
 import { LISTING, MARKETING_CAMPAIGN } from 'src/ids';
 import { type createApi, guardOn, type Money } from 'src/jobs/api';
-import { type ApprovedExport } from 'src/marketing/media-contract';
-import { approvedExport, approvedPhotos, mayEditMedia } from 'src/marketing/media-revisions';
+import { approvedExport, type ApprovedMedia, mayEditMedia } from 'src/marketing/media-revisions';
 import { type Channel, type Release, type ReleaseCalendar, type ReleaseReply, type ReleaseRequest, type Slot } from 'src/marketing/release-contract';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 
@@ -26,10 +25,7 @@ type Listing = {
   id: string; propertyId: string | null; status: string; updatedAt: string; dealType: string;
   askingPrice: Money; downPaymentPercent: number | null; installmentYears: number | null; negotiable: boolean;
 };
-type Creative = {
-  reel: ApprovedExport | null;
-  photos: Awaited<ReturnType<typeof approvedPhotos>>;
-};
+type Creative = ApprovedMedia | { reel: null; photos: [] };
 type Change = Exclude<ReleaseRequest, { action: 'list' }>;
 
 const { object, field } = MARKETING_CAMPAIGN;
@@ -161,11 +157,10 @@ const apply = (request: Change, plan: Plan, listing: Listing | undefined, media:
   item.approval = { seal, reservation };
 };
 
-const creative = async (api: Api, card: Card): Promise<Creative> => {
-  const reel = await approvedExport(api, card.id);
-  if (!reel || reel.revision !== card.mediaRevision || reel.listingId !== card.listingId) return { reel: null, photos: [] };
-  const photos = await approvedPhotos(api, reel).catch(() => []);
-  return { reel, photos };
+const creative = async (api: Api, card: Card): Promise<ApprovedMedia | null> => {
+  const verified = await approvedExport(api, card.id, true);
+  if (!verified || verified.reel.revision !== card.mediaRevision || verified.reel.listingId !== card.listingId) return null;
+  return verified;
 };
 
 const readListing = async (api: Api, card: Card) => {
@@ -200,11 +195,12 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
       if (!request.campaignId && !plan.entries.length && !plan.cancellations.length) continue;
       const active = plan.entries.filter(({ approval }) => approval && approval !== 'STALE' && approval.reservation);
       if (pendingOnly && !active.length && !plan.cancellations.length) continue;
-      if (request.action !== 'list' && request.revision !== card.releaseRevision) return conflict;
       const before = JSON.stringify(plan);
-      const verified = pendingOnly && !active.length ? null : await creative(api, card);
-      const listing = await readListing(api, card);
-      const media = listing?.status === 'AVAILABLE' && verified ? verified : { reel: null, photos: [] };
+      let listing = await readListing(api, card);
+      const checkMedia = listing?.status === 'AVAILABLE' && (!pendingOnly || active.length > 0);
+      const verified = checkMedia ? await creative(api, card) : null;
+      if (checkMedia) listing = await readListing(api, card);
+      const media: Creative = listing?.status === 'AVAILABLE' && verified ? verified : { reel: null, photos: [] };
       plan.cancellations = plan.cancellations.filter(({ id }) => process.env.RELEASE_TEST_SINK !== 'confirmed:' + id);
       for (const item of pendingOnly ? active : plan.entries) {
         const { approval } = item;
@@ -215,10 +211,8 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
           item.generation++;
         }
       }
-      if (request.action !== 'list') {
-        const reason = apply(request, plan, listing, media);
-        if (reason) return { ok: false, reason };
-      }
+      const reason = request.action === 'list' ? undefined :
+        request.revision !== card.releaseRevision ? 'conflict' : apply(request, plan, listing, media);
 
       let revision = card.releaseRevision;
       if (JSON.stringify(plan) !== before) {
@@ -228,6 +222,7 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
         if (!await api.updateByValue('MarketingCampaign', 'MarketingCampaigns', [{ id: card.id, value }], (data) => data, guard)) return conflict;
       }
 
+      if (reason) return { ok: false, reason };
       if (pendingOnly && !plan.cancellations.length) continue;
       calendars.push({
         campaignId: card.id, name: card.name || '', revision, available: listing?.status === 'AVAILABLE',
