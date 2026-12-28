@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Project-local fallback for Nx children when the cloud image has no Yarn shim.
+set -eu
+root="$(cd "$(dirname "$0")/../../.." && pwd)"
+case "$PWD/" in
+  "$root/packages/twenty-apps/alameen/"*|"$root/packages/alameen-desktop/"*)
+    exec env YARN_IGNORE_PATH=1 corepack yarn "$@" ;;
+  "$root/"*)
+    exec node "$root/.yarn/releases/yarn-4.13.0.cjs" "$@" ;;
+  *) exec corepack yarn "$@" ;;
+esac

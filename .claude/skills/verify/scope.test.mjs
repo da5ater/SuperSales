@@ -1,6 +1,6 @@
 // Checks scope-map.mjs against the code, with no stack: node --test .claude/skills/verify/scope.test.mjs
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { test } from 'node:test';
@@ -124,7 +124,7 @@ test('changedFiles reads a range as given, and a base plus uncommitted work', ()
   const calls = [];
   const git = (args) => { calls.push(args.join(' ')); return args[0] === 'ls-files' ? 'new.ts\n' : 'a.ts\n'; };
   assert.deepEqual(changedFiles('x...y', git), ['a.ts']);
-  assert.deepEqual(calls, ['diff --name-only x...y']);
+  assert.deepEqual(calls, ['diff --name-only --no-renames x...y']);
   assert.deepEqual(changedFiles('origin/develop', git), ['a.ts', 'new.ts']);
 });
 
@@ -194,4 +194,35 @@ test('after a base merge, only groups both sides affect rerun', () => {
 test('mergeParents reads the piece and the merged-in parent, and refuses a plain commit', () => {
   assert.deepEqual(mergeParents('HEAD', () => 'm p1 p2\n'), ['p1', 'p2']);
   assert.throws(() => mergeParents('HEAD', () => 'c p1\n'), /not a merge/);
+});
+
+test('review all uncertain files together and retain mapped consumers in either order', () => {
+  const paths = ['unknown.ts', '.claude/skills/verify/api.mjs', '.claude/skills/verify/deals.mjs'];
+  for (const files of [paths, [...paths].reverse()]) {
+    const plan = selectGroups(files, RULES);
+    assert.equal(plan.unresolved.length, 2);
+    assert.ok(plan.groups.includes('deals'));
+    assert.ok(plan.full);
+  }
+});
+
+test('helpers with known consumers do not select every group', () => {
+  for (const [file, expected] of [['family-files', 'family-intake'], ['facebook-provider', 'connections']]) {
+    const plan = selectGroups([`.claude/skills/verify/${file}.mjs`], RULES);
+    assert.equal(plan.full, null);
+    assert.deepEqual(plan.groups, [expected]);
+  }
+  for (const name of ['person-merge', 'record-tabs', 'buyer-priority']) {
+    assert.ok(groupsOf('.claude/skills/verify/tabs.mjs').includes(name));
+  }
+  assert.ok(selectGroups(['.claude/skills/verify/new-helper.mjs'], RULES).full);
+});
+
+test('missing or empty selectors stop before stack health checks', () => {
+  for (const [args, error] of [[[], /Preview with/], [['--only'], /nonempty/]]) {
+    const result = spawnSync(process.execPath, ['.claude/skills/verify/verify.mjs', ...args], { encoding: 'utf8' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, error);
+    assert.doesNotMatch(result.stdout, /healthz/);
+  }
 });

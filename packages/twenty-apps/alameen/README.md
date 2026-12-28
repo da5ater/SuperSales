@@ -12,7 +12,8 @@ the root workspaces.
   take released versions only.
 - Never change a key passed to `uid()` in `src/ids.ts`, and never rename or remove a field in one version
   (add, migrate, then drop in a later version). `yarn test` snapshots every id and fails on a change.
-- Checks: `yarn lint`, `yarn typecheck`, `yarn test` (CI job `alameen-app`).
+- From the repo root, preview `node alameen/dev/app-tests.mjs origin/develop --plan`, then drop `--plan` to run the affected tests. Use the merge base for a branch that has fallen behind.
+  The `alameen-app` job keeps lint, types, imported tests and file-based contracts. Manual CI, unknown inputs and removed sources keep full unit coverage. Locally review uncertain inputs before running tests. Use `yarn test` in the app for an explicitly requested full run.
 - Vivia: `src/vivia/sayable.ts` says, for every field of Listing, Property, Media, Post and Listing Q&A,
   whether Vivia may say it. A new field on any of them fails `yarn typecheck` or `yarn test` until it is
   classified there. Anything that hands her data goes through `viviaQuery` and `buildViviaContext`

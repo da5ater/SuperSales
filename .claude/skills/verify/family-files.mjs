@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import sharp from 'sharp';
 
 export const transcript = 'شقة ١٢٠ متر بسعر ١٥٠٠٠٠٠ جنيه';
 
 export async function familyFiles(seed) {
+  const { default: sharp } = await import('sharp');
   const bytes = execFileSync('espeak-ng', ['-v', 'ar', '-s', String(145 + seed % 30), '--stdout', 'شقة مية وعشرين متر بسعر مليون ونص جنيه']);
   bytes.writeUInt32LE(bytes.length - 8, 4);
   bytes.writeUInt32LE(bytes.length - 44, 40);

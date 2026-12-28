@@ -37,8 +37,6 @@ if (!process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE && /VERSION_ID="26\./.test(re
 
 // Our own browser folder: `playwright install` prunes other revisions from the shared ~/.cache/ms-playwright.
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= `${process.env.HOME}/.cache/alameen-playwright`;
-// Imported after the line above: Playwright reads the browser folder when it loads.
-const { chromium } = await import('playwright');
 
 const ALLOWED_CONSOLE_ERRORS = [
   {
@@ -225,7 +223,8 @@ async function doctor() {
 // `--after-base-merge [<merge>]`. Prints why for the last two; `--plan` stops after that.
 function selectSteps(args) {
   const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-  const pickers = ['--only', '--changed', '--after-base-merge'].filter((flag) => args.includes(flag));
+  const pickers = ['--only', '--changed', '--after-base-merge', '--full'].filter((flag) => args.includes(flag));
+  if (!pickers.length) throw new Error('Preview with --changed --plan. Use --only for reviewed steps or --full for an explicit full run.');
   if (pickers.length > 1) {
     console.error(`FAIL: ${pickers.join(' and ')} pick steps different ways; use one`);
     process.exit(2);
@@ -233,6 +232,12 @@ function selectSteps(args) {
   const argument = (flag, fallback) => { const next = value(flag); return next && !next.startsWith('--') ? next : fallback; };
   const select = (range) => selectGroups(changedFiles(range), RULES, fileChecks(range));
   const run = (selection) => {
+    if (selection.full) {
+      const candidates = stepsFor(STEPS, selection.groups);
+      console.log(`Incomplete candidates: ${candidates.join(', ')}`);
+      if (args.includes('--plan')) console.log('Catalog upper bound only. Resolve the scope before running.');
+      else throw new Error('Review all shared or unmapped files first. Use --only with affected consumers and cleanup.');
+    }
     const names = selection.full ? STEPS.map((s) => s.name) : stepsFor(STEPS, selection.groups);
     console.log(`${names.length} of ${STEPS.length} steps: ${names.join(', ')}`);
     return STEPS.filter((s) => names.includes(s.name));
@@ -264,11 +269,12 @@ function selectSteps(args) {
     console.log('what the merge brought in:');
     for (const line of describePlan(brought, `${mine.slice(0, 9)}..${merge}`)) console.log(`  ${line}`);
     const selection = overlap(piece, brought, Object.keys(GROUPS));
-    console.log(selection.full ? 'both sides need the full pass' : `groups both sides affect: ${selection.groups.join(', ') || '(none): running sign-in only'}`);
+    console.log(selection.full ? 'both sides need scope review' : `groups both sides affect: ${selection.groups.join(', ') || '(none): running sign-in only'}`);
     return run(selection);
   }
   // --only a,b runs those steps in list order, e.g. --only sign-in,sidebar-order.
   const only = value('--only') ?? null;
+  if (args.includes('--only') && !only) throw new Error('--only requires a nonempty list of step names');
   const names = only?.split(',') ?? [];
   const selected = STEPS.filter((s) => !only || names.includes(s.name));
   if (!selected.length || selected.length !== (only ? names.length : STEPS.length)) {
@@ -282,14 +288,15 @@ async function main() {
   const args = process.argv.slice(2);
   // --plan needs no stack: it prints the selection and stops (--plan alone means --changed).
   if (args.includes('--plan')) {
-    const planned = selectSteps(['--changed', '--only', '--after-base-merge'].some((f) => args.includes(f)) ? args : [...args, '--changed']);
-    if (args.includes('--only')) console.log(`${planned.length} of ${STEPS.length} steps: ${planned.map((s) => s.name).join(', ')}`);
+    const planned = selectSteps(['--changed', '--only', '--after-base-merge', '--full'].some((f) => args.includes(f)) ? args : [...args, '--changed']);
+    if (args.includes('--only') || args.includes('--full')) console.log(`${planned.length} of ${STEPS.length} steps: ${planned.map((s) => s.name).join(', ')}`);
     return;
   }
-  await doctor();
-  if (args.includes('--doctor')) return;
+  if (args.includes('--doctor')) return doctor();
   const selected = selectSteps(args);
+  await doctor();
   mkdirSync(ART, { recursive: true });
+  const { chromium } = await import('playwright');
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();

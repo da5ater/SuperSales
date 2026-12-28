@@ -19,10 +19,10 @@ export const globToRegExp = (glob) => {
 // core.quotepath=off: git would print a non-ASCII path (an Arabic note name) quoted and escaped, which no row matches.
 export const changedFiles = (base, git = (args) => execFileSync('git', ['-c', 'core.quotepath=off', ...args], { encoding: 'utf8' })) => {
   const lines = (out) => out.split('\n').filter(Boolean);
-  if (base.includes('..')) return lines(git(['diff', '--name-only', base]));
+  if (base.includes('..')) return lines(git(['diff', '--name-only', '--no-renames', base]));
   return [...new Set([
-    ...lines(git(['diff', '--name-only', `${base}...HEAD`])),
-    ...lines(git(['diff', '--name-only', 'HEAD'])),
+    ...lines(git(['diff', '--name-only', '--no-renames', `${base}...HEAD`])),
+    ...lines(git(['diff', '--name-only', '--no-renames', 'HEAD'])),
     ...lines(git(['ls-files', '--others', '--exclude-standard'])),
   ])].sort();
 };
@@ -69,12 +69,16 @@ export const fileChecks = (base, git = (args) => execFileSync('git', args, { enc
 export const selectGroups = (files, rules, checks = {}) => {
   const compiled = rules.map((rule) => ({ ...rule, re: globToRegExp(rule.glob) }));
   const mapped = [];
+  const unresolved = [];
   for (const file of files) {
     const added = compiled.filter((r) => r.adds && r.re.test(file));
     if (added.length) mapped.push({ file, groups: [...new Set(added.flatMap((r) => r.groups))], why: added.map((r) => r.why).join('; ') });
     const rule = compiled.find((r) => !r.adds && r.re.test(file));
     if (!rule && added.length) continue;
-    if (!rule) return { full: { file, why: 'unmapped' }, mapped, groups: [] };
+    if (!rule) {
+      unresolved.push({ file, why: 'unmapped' });
+      continue;
+    }
     if (rule.ignoreKeys && checks.sameIgnoring?.(file, rule.ignoreKeys)) {
       mapped.push({ file, groups: [], why: `only ${rule.ignoreKeys.join(', ')} changed` });
       continue;
@@ -87,10 +91,14 @@ export const selectGroups = (files, rules, checks = {}) => {
       mapped.push({ file, groups: [], why: 'only registers step modules; each module maps on its own row' });
       continue;
     }
-    if (rule.groups.includes(ALL)) return { full: { file, why: `shared (${rule.why})` }, mapped, groups: [] };
+    if (rule.groups.includes(ALL)) {
+      unresolved.push({ file, why: `shared (${rule.why})` });
+      continue;
+    }
     mapped.push({ file, groups: rule.groups, why: rule.why });
   }
-  return { full: null, mapped, groups: [...new Set(mapped.flatMap((m) => m.groups))] };
+  const groups = [...new Set(mapped.flatMap((m) => m.groups))];
+  return unresolved.length ? { full: unresolved[0], unresolved, mapped, groups } : { full: null, mapped, groups };
 };
 
 // The steps of `groups` in list order, with `sign-in` always first; a step carries its group.
@@ -100,7 +108,8 @@ export const stepsFor = (steps, groups, signIn = 'sign-in') =>
 export const describePlan = (selection, base) => {
   const lines = [];
   if (selection.full) {
-    lines.push(`full pass: ${selection.full.file} is ${selection.full.why === 'unmapped' ? 'unmapped' : selection.full.why}`);
+    for (const { file, why } of selection.unresolved ?? [selection.full]) lines.push(`review scope: ${file} is ${why}`);
+    lines.push(`known groups (incomplete): ${selection.groups.join(', ') || 'none'}`);
     return lines;
   }
   lines.push(`changed vs ${base}: ${selection.mapped.length} file(s)`);
