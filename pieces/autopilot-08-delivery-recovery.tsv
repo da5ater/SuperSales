@@ -6,3 +6,4 @@
 2026-12-28T18:24:33Z	autopilot-08-delivery-recovery	design	end	d268	cloud	codex		version key and frozen evidence
 2026-12-28T18:24:35Z	autopilot-08-delivery-recovery	build	start	b268	cloud	codex		staged stack and implementation
 2026-12-28T18:32:17Z	autopilot-08-delivery-recovery	build	end	b268	cloud	codex		assembly 21cea2499d ready for review
+2026-12-28T18:32:19Z	autopilot-08-delivery-recovery	review	start	r1	cloud	codex		independent delivery UI and live lanes
