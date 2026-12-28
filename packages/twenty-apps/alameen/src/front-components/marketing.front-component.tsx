@@ -8,6 +8,7 @@ import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { uid } from 'src/ids';
 import { ReleasePanel } from 'src/marketing/release-calendar';
 import { CutResults } from 'src/marketing/results-panel';
+import { ShootPanel } from 'src/marketing/shoot-panel';
 import { MediaRevisions } from 'src/marketing/media-revisions-panel';
 import { type CampaignDraft, editCampaign, newCampaign, visibleCampaigns } from 'src/marketing/board';
 import {
@@ -262,6 +263,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {!campaignId && t('الأسبوع من السبت للجمعة بتوقيت القاهرة. ', 'Saturday to Friday in Cairo. ')}
         {t('تغيير المرحلة مش موافقة ومش بينشر حاجة.', 'Changing stage never approves or publishes anything.')}
       </span>
+      {!listingId && !campaignId && <ShootPanel board={board} refresh={refresh} />}
       {!listingId && <ReleasePanel view="pending" campaignId={campaignId} refresh={refreshId} />}
       {!draft && failure}
       {draft?.action === 'create' && <div style={panel}>{editor}</div>}

@@ -11,7 +11,7 @@ import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 const CAMPAIGN_UPDATED_AT = '743a8e26-e41d-5632-9b5a-1bad4bcb052e';
 const { object, field } = MARKETING_CAMPAIGN;
 const fields = [field.listing, field.assigneeId, field.dueDate, field.blocker, field.stage, field.revision];
-const mayPlan = (viewer: ViewerAccess) =>
+export const mayPlan = (viewer: ViewerAccess) =>
   mayRead(viewer, [object, LISTING.object, MEDIA.object], [
     ...fields.map((field) => ({ object, field })),
     { object, field: CAMPAIGN_UPDATED_AT },

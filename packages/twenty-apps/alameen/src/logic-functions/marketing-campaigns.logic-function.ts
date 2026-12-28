@@ -5,11 +5,16 @@ import { LOGIC_FUNCTION } from 'src/ids';
 import { createApi } from 'src/jobs/api';
 import { campaigns } from 'src/marketing/campaigns';
 import { type CampaignRequest } from 'src/marketing/contract';
+import type { ShootRequest } from 'src/marketing/shoot-contract';
+import { shoots } from 'src/marketing/shoots';
 import { readViewerAccess } from 'src/roles/viewer';
 
-const handler = async (event: RoutePayload<CampaignRequest>) => {
+const handler = async (event: RoutePayload<CampaignRequest | ShootRequest>) => {
   const api = createApi();
-  return campaigns(api, await readViewerAccess(api), event.body);
+  const viewer = await readViewerAccess(api);
+  const body = event.body;
+  if (!body || body.action === "list" || body.action === "create" || body.action === "update") return campaigns(api, viewer, body);
+  return shoots(api, viewer, body);
 };
 
 export default defineLogicFunction({

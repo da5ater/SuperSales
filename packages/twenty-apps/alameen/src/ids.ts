@@ -195,6 +195,7 @@ export const OPS_EVENT = objectIds('opsEvent', [
 // A person's skip or snooze of one decision, written only by the decisions queue (src/decisions).
 export const DECISION_MARK = objectIds('decisionMark', [...DEFAULT, 'action', 'until', 'version']);
 export const RELEASE_PLAN = objectIds('releasePlan', [...DEFAULT, 'version']);
+export const SHOOT_DECISION = objectIds('shootDecision', [...DEFAULT, 'version']);
 // A call, WhatsApp chat or meeting with a Person: what came of it and which script, offer and funnel we used.
 export const CALL = objectIds('call', [
   ...DEFAULT,
@@ -856,6 +857,7 @@ export const APP_OBJECTS = {
   deal: DEAL,
   dealPayment: DEAL_PAYMENT,
   releasePlan: RELEASE_PLAN,
+  shootDecision: SHOOT_DECISION,
   listingSeen: LISTING_SEEN,
   marketingCampaign: MARKETING_CAMPAIGN,
   media: MEDIA,

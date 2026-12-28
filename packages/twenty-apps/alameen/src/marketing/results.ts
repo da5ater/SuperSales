@@ -23,7 +23,7 @@ type Card = {
   mediaHistory?: { cuts: { id: string; subtitle: string }[] } | null;
 };
 
-const allowed = (viewer: ViewerAccess) => {
+export const mayReadResults = (viewer: ViewerAccess) => {
   const read = (object: string, ...fields: string[]) => viewer.canRead(object)
     && fields.every((field) => viewer.canReadField(object, field));
   const event = OPS_EVENT.field;
@@ -55,7 +55,7 @@ const conflict = { ok: false, reason: 'conflict' } as const;
 export const results = async (
   api: ReturnType<typeof createApi>, viewer: ViewerAccess, request: ResultsRequest, now = new Date(),
 ): Promise<ResultsReply> => {
-  if (!allowed(viewer)) return { ok: false, reason: 'forbidden' };
+  if (!mayReadResults(viewer)) return { ok: false, reason: 'forbidden' };
   const { campaignId, action } = request;
   if (!isUuid(campaignId) || (action !== 'results' && action !== 'metrics')) return invalid;
   try {

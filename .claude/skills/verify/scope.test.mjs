@@ -90,7 +90,7 @@ test('Marketing shares Back with decisions and the sidebar with make-it-ours', (
   for (const [file, groups] of [
     [back, ['decisions', 'marketing']],
     [`${src}/navigation-menu-items/marketing.navigation-menu-item.ts`, ['make-it-ours', 'marketing']],
-    [`${src}/logic-functions/marketing-campaigns.logic-function.ts`, ['marketing']],
+    [`${src}/logic-functions/marketing-campaigns.logic-function.ts`, ['marketing', 'next-shoot']],
   ]) {
     const selection = selectGroups([file], RULES);
     assert.equal(selection.full, null, file);
@@ -113,7 +113,8 @@ test('the inventory probe runs reports and its shared app files also run commiss
   for (const file of ['jobs/inventory-gap.ts', 'jobs/inventory-gap-read.ts', 'front-components/inventory-gap.tsx']) {
     const selection = selectGroups([`packages/twenty-apps/alameen/src/${file}`], RULES);
     assert.equal(selection.full, null, file);
-    assert.deepEqual(selection.groups.sort(), ['commission', 'reports'], file);
+    const expected = file.startsWith('jobs/') ? ['commission', 'marketing', 'next-shoot', 'reports'] : ['commission', 'reports'];
+    assert.deepEqual(selection.groups.sort(), expected, file);
   }
 });
 
