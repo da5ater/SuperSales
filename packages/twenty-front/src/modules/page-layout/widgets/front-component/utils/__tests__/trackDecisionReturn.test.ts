@@ -77,6 +77,35 @@ describe('trackDecisionReturn', () => {
     cleanup();
   });
 
+  it('restores this week before focusing the same campaign for a property', async () => {
+    const { container, rows } = queue();
+    const week = button('marketing-week');
+    const first = button('marketing-property-first');
+    const second = button('marketing-property-second');
+    rows.replaceChildren(first, second);
+    container.prepend(week);
+    rows.dataset.testid = 'marketing-week-cards';
+    container.scrollTop = 310;
+    const leave = mount(container, false);
+    second.click();
+    leave();
+
+    rows.dataset.testid = 'marketing-cards';
+    container.scrollTop = 0;
+    const filter = jest.fn();
+    week.onclick = filter;
+    const cleanup = mount(container);
+    await Promise.resolve();
+    expect(filter).toHaveBeenCalledTimes(1);
+    expect(container.scrollTop).toBe(0);
+
+    rows.dataset.testid = 'marketing-week-cards';
+    await Promise.resolve();
+    expect(document.activeElement).toBe(second);
+    expect(container.scrollTop).toBe(310);
+    cleanup();
+  });
+
   it('restores scroll without focusing another decision when the opener is gone', async () => {
     const { container, rows, second } = queue(true);
     second.remove();
