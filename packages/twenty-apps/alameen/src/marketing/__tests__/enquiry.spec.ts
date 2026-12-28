@@ -37,7 +37,7 @@ const receive = (previous: Enquiry | null, comment = price, facts = context): En
 it('keeps one public reply on replay and one private clarification for repeated missing terms', () => {
   const answered = receive(null);
   expect(receive(answered)).toMatchObject({
-    status: 'ANSWERED', receipt, turns: [{ reply: 'السعر المطلوب ٢٬٠٠٠٬٠٠٠ جنيه.' }],
+    status: 'ANSWERED', receipt, turns: [{ receivedAt: now.toISOString(), repliedAt: now.toISOString(), reply: 'السعر المطلوب ٢٬٠٠٠٬٠٠٠ جنيه.' }],
   });
   const pending = receive(answered, terms);
   const again = receive(pending, { ...terms, messageId: '3', words: 'ينفع تقسيط على 5 سنين؟' });

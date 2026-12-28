@@ -10,7 +10,7 @@ export type ChatwootComment = {
   words: string;
 };
 
-type Turn = { messageId: string; words: string; reply?: string; privateQuestion?: string };
+type Turn = { receivedAt?: string; repliedAt?: string; messageId: string; words: string; reply?: string; privateQuestion?: string };
 export type Enquiry = {
   conversationId: string;
   buyerId: string;
@@ -56,7 +56,7 @@ export const receiveComment = (
   }
   if (previous?.turns.some((turn) => turn.messageId === messageId)) return previous;
 
-  const turn: Turn = { messageId, words };
+  const turn: Turn = { messageId, words, receivedAt: now.toISOString() };
   const turns = [...(previous?.turns ?? []), turn];
   if (previous && previous.status !== 'ANSWERED' && previous.status !== 'UNANSWERED') return { ...previous, turns };
 
@@ -64,7 +64,10 @@ export const receiveComment = (
   if (repliesAllowed && caption) {
     const answer = pageAnswer(words, listing, caption, evidence, now,
       [receipt.campaignId, receipt.version, conversationId, messageId]);
-    if (answer.text) turn.reply = answer.text;
+    if (answer.text) {
+      turn.reply = answer.text;
+      turn.repliedAt = now.toISOString();
+    }
   }
   if (!turn.reply) {
     const question = topicOf(pageQuestion(words)) ?? words.trim();
