@@ -1,1 +1,2 @@
 2026-12-28T14:00:50Z	fix-prove-build-reuse	intake	point	reuse	laptop	codex		Avoid rebuilding after generator formatting when inputs and artifacts agree. Preserve current head verification.
+2026-12-28T14:00:54Z	fix-prove-build-reuse	design	point	reuse	laptop	codex		Give each target a generator-aware source key, check build outputs and exercise real invalidations.
