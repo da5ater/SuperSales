@@ -1,0 +1,34 @@
+2026-12-28T15:06:24Z	autopilot-08-release-plan	intake	start		laptop	codex		
+2026-12-28T15:06:24Z	autopilot-08-release-plan	handoff	skip		laptop	codex		explicit opt out
+2026-12-28T15:06:24Z	autopilot-08-release-plan	intake	end		laptop	codex		271 pinned develop
+2026-12-28T15:06:24Z	autopilot-08-release-plan	design	start		laptop	codex		
+2026-12-28T15:07:26Z	autopilot-08-release-plan	decision	point		cloud	codex		How to handle missing comparable data?|Explicit manual rates and preview on monthly report|0
+2026-12-28T15:07:26Z	autopilot-08-release-plan	design	end		cloud	codex		pure model and bilingual worksheet
+2026-12-28T15:07:26Z	autopilot-08-release-plan	build	start		cloud	codex		
+2026-12-28T15:12:54Z	autopilot-08-release-plan	decision	point		cloud	codex		Shared acceptance|Role-gated record for each Cairo month, preserve Partner edit|0
+2026-12-28T15:12:54Z	autopilot-08-release-plan	decision	point		cloud	codex		Calendar|Dated slots A + partial measurements and formula from B|0
+2026-12-28T15:12:54Z	autopilot-08-release-plan	incident	point		cloud	codex		selftest and initial intake/handoff/design events auto-labelled laptop on cloud; explicit AP_ENV=cloud set for subsequent events
+2026-12-28T15:17:56Z	autopilot-08-release-plan	review	start	swarm1	cloud	codex		
+2026-12-28T15:17:56Z	autopilot-08-release-plan	fix	start	money	cloud	codex		fractional cash subtraction precision from receipt
+2026-12-28T15:17:57Z	autopilot-08-release-plan	fix	end	money	cloud	codex		focused regression passed
+2026-12-28T15:18:36Z	autopilot-08-release-plan	fix	start	metadata	cloud	codex		add manifest identity and metadata translations
+2026-12-28T15:19:20Z	autopilot-08-release-plan	fix	start	revisions	cloud	codex		coverage revision should retain evidence; surface deleted-record recovery
+2026-12-28T15:19:40Z	autopilot-08-release-plan	fix	end	revisions	cloud	codex		route tests pass, independent and installed checks pending
+2026-12-28T15:21:10Z	autopilot-08-release-plan	review	end	swarm1	cloud	codex		issues receipt precision, retention, role and metadata fixed for retest
+2026-12-28T15:21:10Z	autopilot-08-release-plan	review	start	swarm2	cloud	codex		
+2026-12-28T15:22:57Z	autopilot-08-release-plan	fix	end	metadata	cloud	codex		app checks passed
+2026-12-28T15:22:57Z	autopilot-08-release-plan	build	end		cloud	codex		affected checks
+2026-12-28T15:23:15Z	autopilot-08-release-plan	review	end	swarm2	cloud	codex		pass domain and access 5bc4a99
+2026-12-28T15:27:15Z	autopilot-08-release-plan	verify	start	scoped	cloud	codex		live signed-in then scoped 14 steps
+2026-12-28T15:27:35Z	autopilot-08-release-plan	catchup	start		cloud	codex		Downtown
+2026-12-28T15:27:35Z	autopilot-08-release-plan	ci	skip		cloud	codex		4 draft checks skipped by GitHub; lead only promotion
+2026-12-28T15:30:28Z	autopilot-08-release-plan	verify	end	scoped	cloud	codex		failed RTL subtraction reversed 5bc4a99
+2026-12-28T15:30:29Z	autopilot-08-release-plan	fix	start	rtl	cloud	codex		isolate arithmetic
+2026-12-28T15:30:45Z	autopilot-08-release-plan	decision	point		cloud	codex		RTL arithmetic|Keep Arabic currency outside LTR formula|0
+2026-12-28T15:30:45Z	autopilot-08-release-plan	fix	end	rtl	cloud	codex		recheck on installed UI
+2026-12-28T15:30:45Z	autopilot-08-release-plan	review	start	swarm3	cloud	codex		RTL change
+2026-12-28T15:31:52Z	autopilot-08-release-plan	review	end	swarm3	cloud	codex		PASS /root/logic and /root/access 7972f84
+2026-12-28T15:33:54Z	autopilot-08-release-plan	verify	start	scoped2	cloud	codex		signed-in after local dev.2 installation 7972f84
+2026-12-28T15:35:35Z	autopilot-08-release-plan	incident	point		cloud	codex		Supplemental wait saw old zero-capacity shortfall before lag update. Correct calendar shown immediately after. Wait for deadline before asserting.
+2026-12-28T15:40:32Z	autopilot-08-release-plan	verify	end	scoped2	cloud	codex		pass scoped head=7972f84cdfc5e8f2455fd7e074b86169c7880680 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T15:40:32Z	autopilot-08-release-plan	catchup	end		cloud	codex		23 signed-in and 14 scoped, evidence preserved for lead post-merge
