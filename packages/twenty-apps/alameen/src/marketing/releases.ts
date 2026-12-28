@@ -120,7 +120,7 @@ const apply = (request: Change, plan: Plan, listing: Listing | undefined, media:
   if (item && corrupt.has(item)) return 'conflict';
   const approval = item?.approval;
   const delivery = approval && approval !== 'STALE' && 'source' in approval ? approval : null;
-  if (request.action === 'reconcile' && item && delivery) return deliver(request, item, delivery, plan, null);
+  if (request.action === 'reconcile' && item && delivery) return deliver(request, item, delivery, plan);
   if (delivery && frozen(delivery)) return 'conflict';
   if (request.action === 'cancel') {
     if (!item) return 'conflict';
@@ -147,11 +147,11 @@ const apply = (request: Change, plan: Plan, listing: Listing | undefined, media:
   if (!item) return 'invalid';
   const seen = preview(item, listing, media);
   if (!seen || request.version !== seen.source.version || plan.cancellations.some((row) => row.entryId === item.id)) return 'conflict';
-  const due = instant(item.slot.cairo);
-  if (request.action !== 'approve') return delivery ? deliver(request, item, delivery, plan, due) : 'conflict';
+  if (request.action !== 'approve') return delivery ? deliver(request, item, delivery, plan) : 'conflict';
   if (approval && approval !== 'STALE') return 'conflict';
+  const due = instant(item.slot.cairo);
   if (!due || due.getTime() <= Date.now()) return 'invalid';
-  return approveDelivery(item, seen.source);
+  return approveDelivery(item, seen.source, due);
 };
 
 const creative = async (api: Api, card: Card): Promise<ApprovedMedia | null> => {
@@ -218,7 +218,7 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
           if ('source' in approval) {
             if (seen.source.version === approval.source.version) continue;
           } else if (approval.seal && reservationSeal(seen.source.version, approval.reservation) === approval.seal) {
-            if (!approval.reservation) approveDelivery(item, seen.source, true);
+            if (!approval.reservation) approveDelivery(item, seen.source, null);
             continue;
           }
         }

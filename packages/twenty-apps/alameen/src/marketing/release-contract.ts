@@ -10,6 +10,8 @@ export type Slot = {
 };
 export type ReleaseReceipt = {
   id: string;
+  postId?: string;
+  integrationId?: string;
   acceptedAt: string;
   link: string | null;
   version: string;
