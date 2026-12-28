@@ -2,6 +2,7 @@ import { defineLogicFunction } from 'twenty-sdk/define';
 import { type RoutePayload } from 'twenty-sdk/logic-function';
 
 import { CALL, DEAL, DEAL_PAYMENT, LOGIC_FUNCTION } from 'src/ids';
+import { monthlyRelease, type ReleaseChange } from 'src/jobs/accepted-release';
 import { amount, createApi, egpAmount, type Money } from 'src/jobs/api';
 import { canMeasureFunnel, readFunnel } from 'src/jobs/buyer-observations';
 import { collectionPeriods, type CollectionDeal } from 'src/jobs/collection-gap';
@@ -31,11 +32,15 @@ const FIELDS = [
 const MONEY = '{ amountMicros currencyCode }';
 const COLLECTION_FIELDS = [DEAL.field.name, DEAL.field.updatedAt, DEAL.field.collectionDueDate, DEAL.field.collectionFollowUpDate];
 
-const handler = async (event?: RoutePayload<CollectionChange>) => {
+const handler = async (event?: RoutePayload<CollectionChange | ReleaseChange>) => {
+  const body = event?.body;
+  const accept = body && typeof body === 'object' && 'acceptRelease' in body ? body : undefined;
+  const edit = body && typeof body === 'object' && 'change' in body ? body : undefined;
+  if (accept && edit) return { saved: false };
   const api = createApi();
   const viewer = await readViewerAccess(api);
   if (!mayRead(viewer, OBJECTS, FIELDS)) {
-    return event?.body?.change ? { saved: false } : { report: null, inventoryGap: null };
+    return accept || edit ? { saved: false } : { report: null, inventoryGap: null };
   }
   const showCollections = COLLECTION_FIELDS.every((field) => viewer.canReadField(DEAL.object, field));
   const extra = showCollections ? ' name updatedAt collectionDueDate collectionFollowUpDate' : '';
@@ -68,8 +73,8 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
     canEditDue: viewer.canUpdateField(DEAL.object, DEAL.field.collectionDueDate),
     canEditFollowUp: viewer.canUpdateField(DEAL.object, DEAL.field.collectionFollowUpDate),
   }) : null;
-  if (event?.body?.change) {
-    return { saved: collections !== null && await saveCollectionDate(api, viewer, event.body, collections) };
+  if (edit) {
+    return { saved: Boolean(edit.change) && collections !== null && await saveCollectionDate(api, viewer, edit, collections) };
   }
   const monthOutcomes: Record<string, number> = {};
   const todayOutcomes: Record<string, number> = {};
@@ -88,10 +93,15 @@ const handler = async (event?: RoutePayload<CollectionChange>) => {
     monthOutcomes,
     todayOutcomes,
   });
-  return {
-    report: { ...report, collections },
-    inventoryGap: await readInventoryGap(api, viewer, now, report.worksheet.gap),
-  };
+  if (accept) {
+    const release = await monthlyRelease(api, viewer, report, accept);
+    return release ? { saved: true, release } : { saved: false };
+  }
+  const [release, inventoryGap] = await Promise.all([
+    monthlyRelease(api, viewer, report),
+    readInventoryGap(api, viewer, now, report.worksheet.gap),
+  ]);
+  return { report: { ...report, collections }, release, inventoryGap };
 };
 
 export default defineLogicFunction({
