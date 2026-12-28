@@ -89,6 +89,7 @@ FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc348
 RUN apk add --no-cache \
     'curl>=8.19.0-r0' \
     'nghttp2-libs>=1.69.0-r0' \
+    ffmpeg font-dejavu \
     'postgresql18-client>=18.4-r0' \
     jq
 

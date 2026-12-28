@@ -9,7 +9,7 @@ import { OURS, workspaceApi } from './api.mjs';
 import { callKey, expectDecision, expectNoDecision, openToday } from './today.mjs';
 
 // The workspace menu, top to bottom, as make-it-ours and the app's menu items leave it.
-const MENU = ['Today', 'Events', 'Properties', 'Listings', 'Requests', 'People', 'Calls', 'Offices', 'Proposals', 'Viewings', 'Deals', 'Variables', 'Tasks', 'Group posts', 'Areas', 'Sightings', 'Market', 'Money', 'Funnel', 'Dashboards'];
+const MENU = ['Today', 'Events', 'Properties', 'Listings', 'Marketing', 'Requests', 'People', 'Calls', 'Offices', 'Proposals', 'Viewings', 'Deals', 'Variables', 'Tasks', 'Group posts', 'Areas', 'Sightings', 'Market', 'Money', 'Funnel', 'Dashboards'];
 const MENU_GONE = ['Opportunities', 'Companies', 'People', 'Tasks', 'Notes', 'Workflows'];
 // The offices table: our columns, and none of Twenty's sales fields.
 const OFFICE_COLUMNS = ['Name', 'Type', 'Area', 'Relationship', 'Phone numbers', 'Facebook Page', 'Posts observed for this office', 'People linked to this office'];

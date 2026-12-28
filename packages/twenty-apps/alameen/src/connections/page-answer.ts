@@ -18,13 +18,18 @@ export const pageMapping = (
 
 export type Review = { message: string; reviewKey?: string; canTakeOver?: boolean; source?: string; text?: string; parent?: string; revision?: string; receipt?: string };
 
+export const pageQuestion = (words: string) => {
+  const question = words.trim().replace(/[؟?]$/, '').trim();
+  return /^ينفع تقسيط (على )?(خمس|٥|5) سنين$/.test(question) ? prompts.terms : question;
+};
+
 export const pageAnswer = (
   words: string, listing: Listing, caption: string | null, evidence: Evidence[], now: Date, identity: string[],
 ): Review => {
   if (!listing.propertyId || listing.status !== 'AVAILABLE') return { message: 'راجع ربط العقار وحالة العرض المتاح' };
   if (!(new Date(listing.lastConfirmedAt) > staleBefore(now) && new Date(listing.lastConfirmedAt) <= now)) return { message: 'التأكيد قديم أو ناقص، أكّد العرض تاني' };
   if (!listing.viviaReady && !repliesEnabled(listing)) return { message: 'كمّل بيانات العرض أو فعّل الردود المحدودة' };
-  const question = words.trim().replace(/[؟?]$/, '').trim();
+  const question = pageQuestion(words);
   let text: string;
   let source: string;
   if (question === 'بكام') {
@@ -40,7 +45,7 @@ export const pageAnswer = (
   } else if (question === 'لسه متاحة') {
     text = 'أيوه، لسه متاحة.';
     source = 'حالة العرض متاح';
-  } else if (/^ينفع تقسيط (على )?(خمس|٥|5) سنين$/.test(question)) {
+  } else if (question === prompts.terms) {
     const terms = evidence.map((item) => approved(item, listing, listing.propertyId, now)).filter((item) => item?.question === prompts.terms);
     if (terms.length !== 1 || !terms[0]) return { message: 'مدة التقسيط مش مؤكدة، راجع واعتمد إجابة الخمس سنين' };
     text = terms[0].answer;

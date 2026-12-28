@@ -69,6 +69,7 @@ export const LISTING_SAYABILITY = {
   viewings: 'PRIVATE',
   // Which of our users opened the listing (B17): internal, never something to tell a buyer.
   seenBy: 'PRIVATE',
+  marketingCampaigns: 'PRIVATE',
   // Which buyers we proposed the listing to and what they said (#65): other buyers' business.
   proposals: 'PRIVATE',
   // Which offices we shared the listing with and their split (#73): office business, never for a buyer.

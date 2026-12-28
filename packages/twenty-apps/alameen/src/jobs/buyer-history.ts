@@ -72,6 +72,9 @@ export const resolveBuyer = (byId: Map<string, HistoryPerson>, merges: Map<strin
     return null;
   };
 
+export const isPickerReceipt = (time: number) =>
+  Number.isFinite(time) && new Date(time).toISOString().endsWith('T12:00:00.000Z');
+
 export const buyerHistory = (
   people: HistoryPerson[],
   observations: BuyerObservation[],
@@ -105,7 +108,7 @@ export const buyerHistory = (
     const buyer = keeper(row.buyerId);
     const time = Date.parse(row.occurredAt ?? '');
     const receipt = row.kind === 'receipt' || (row.kind === 'payment' && row.status === 'DISPUTED');
-    const pickerDate = receipt && Number.isFinite(time) && new Date(time).toISOString().endsWith('T12:00:00.000Z') && time < endOfDay;
+    const pickerDate = receipt && isPickerReceipt(time) && time < endOfDay;
     if (!buyer || (time > now.getTime() && !pickerDate && row.kind !== 'due') || (row.kind === 'attendance' && Date.parse(row.scheduledAt ?? '') > time)) {
       coverage.excluded++;
       continue;

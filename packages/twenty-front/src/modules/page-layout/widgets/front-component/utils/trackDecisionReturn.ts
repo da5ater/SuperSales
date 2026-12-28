@@ -4,6 +4,7 @@ type DecisionReturn = {
   memberId: string;
   ranked: boolean;
   dueOnly: boolean;
+  weekOnly: boolean;
   controlId: string;
   offsets: number[];
 };
@@ -43,7 +44,7 @@ export const trackDecisionReturn = (
       const button =
         event.target instanceof Element
           ? event.target.closest<HTMLButtonElement>(
-              'button[data-testid^="decision-edit-"]',
+              'button[data-testid^="decision-edit-"], button[data-testid^="marketing-property-"]',
             )
           : null;
       const controlId = button?.dataset.testid;
@@ -55,6 +56,7 @@ export const trackDecisionReturn = (
           memberId,
           ranked: !!button.closest('[data-testid="today-list"]'),
           dueOnly: !!container.querySelector('[data-testid="today-clear-due"]'),
+          weekOnly: !!button.closest('[data-testid="marketing-week-cards"]'),
           controlId,
           offsets: scrollParents(button).map((node) => node.scrollTop),
         };
@@ -79,7 +81,7 @@ export const trackDecisionReturn = (
   ) {
     lastEdit = undefined;
   } else if (edit?.widgetId === widgetId) {
-    const { controlId, offsets, ranked, dueOnly } = edit;
+    const { controlId, offsets, ranked, dueOnly, weekOnly } = edit;
     let waitingFor: string | undefined;
     const observer = new MutationObserver(restore);
     const timeout = window.setTimeout(stop, 30000);
@@ -109,10 +111,15 @@ export const trackDecisionReturn = (
 
     function restore() {
       const rows = container.querySelector<HTMLElement>(
-        '[data-testid="today-board"], [data-testid="today-list"]',
+        '[data-testid="today-board"], [data-testid="today-list"], ' +
+          '[data-testid="marketing-cards"], [data-testid="marketing-week-cards"]',
       );
       if (!rows) return;
 
+      if (weekOnly && rows.matches('[data-testid="marketing-cards"]')) {
+        select('marketing-week');
+        return;
+      }
       if (ranked && rows.matches('[data-testid="today-board"]')) {
         select('today-ranked');
         return;
