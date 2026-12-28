@@ -2,6 +2,7 @@ import { validate as isUuid } from 'uuid';
 
 import { type Api } from 'src/command-center/contract';
 import { LISTING, MARKETING_CAMPAIGN, MEDIA } from 'src/ids';
+import { guardOn } from 'src/jobs/api';
 import { type Campaign, type CampaignReply, type CampaignRequest, STAGES } from 'src/marketing/contract';
 import { readCoverUrls } from 'src/pulse/io';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
@@ -11,6 +12,7 @@ const fields = [field.listing, field.assigneeId, field.dueDate, field.blocker, f
 const mayPlan = (viewer: ViewerAccess) =>
   mayRead(viewer, [object, LISTING.object, MEDIA.object], [
     ...fields.map((field) => ({ object, field })),
+    { object, field: field.updatedAt },
     { object: LISTING.object, field: LISTING.field.status },
     { object: LISTING.object, field: LISTING.field.property },
     { object: MEDIA.object, field: MEDIA.field.thumbnail },
@@ -24,11 +26,14 @@ const isDay = (day: string) => {
 };
 
 const valid = (request: Change) =>
-  isUuid(request.id) && isUuid(request.assigneeId) &&
+  isUuid(request.id) && isUuid(request.listingId) && isUuid(request.assigneeId) &&
   isDay(request.dueDate) &&
   typeof request.blocker === 'string' && request.blocker.length <= 500 &&
-  (request.action === 'create' ? isUuid(request.listingId) :
-    request.action === 'update' && STAGES.includes(request.stage) && Number.isSafeInteger(request.revision) && request.revision > 0);
+  (request.action === 'create' || (
+    request.action === 'update' && STAGES.includes(request.stage) &&
+    Number.isSafeInteger(request.revision) && request.revision > 0 &&
+    typeof request.updatedAt === 'string' && new Date(request.updatedAt).toJSON() === request.updatedAt
+  ));
 
 type Listing = { id: string; name: string | null; propertyId: string | null };
 type Member = { id: string; name: { firstName: string | null; lastName: string | null } | null };
@@ -38,7 +43,7 @@ type Stored = Omit<Campaign, 'name' | 'assigneeId' | 'dueDate' | 'blocker'> & {
   dueDate: string | null;
   blocker: string | null;
 };
-const selection = 'id name listingId assigneeId dueDate blocker stage revision';
+const selection = 'id name listingId assigneeId dueDate blocker stage revision updatedAt';
 
 const save = async (api: Api, change: Change, listings: Map<string, Listing>) => {
   const { id, assigneeId, dueDate, blocker } = change;
@@ -64,11 +69,11 @@ const save = async (api: Api, change: Change, listings: Map<string, Listing>) =>
   }
 
   if (!current || !listings.has(current.listingId)) return 'unavailable';
-  if (current.revision !== change.revision) return 'conflict';
+  const { revision, listingId, updatedAt } = change;
+  if (current.revision !== revision || current.listingId !== listingId || current.updatedAt !== updatedAt) return 'conflict';
 
-  // Keep the revision the operator saw in the mutation too, in case the other brother just moved it.
-  const value = { ...assignment, stage: change.stage, revision: change.revision + 1 };
-  const guard = `revision: { eq: ${change.revision} } listingId: { eq: "${current.listingId}" }`;
+  const value = { ...assignment, stage: change.stage, revision: revision + 1 };
+  const guard = `revision: { eq: ${revision} } listingId: { eq: "${listingId}" } ${guardOn(updatedAt)}`;
   const written = await api.updateByValue('MarketingCampaign', 'MarketingCampaigns', [{ id, value }], (data) => data, guard);
   if (!written) return 'conflict';
 };

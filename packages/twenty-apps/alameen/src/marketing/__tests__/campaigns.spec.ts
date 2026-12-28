@@ -8,7 +8,10 @@ import { NO_ACCESS } from 'src/roles/viewer';
 const api = vi.hoisted(() => ({
   readAll: vi.fn(), readWhereIn: vi.fn(), createMany: vi.fn(), updateByValue: vi.fn(), access: vi.fn(),
 }));
-vi.mock('src/jobs/api', () => ({ createApi: () => api }));
+vi.mock('src/jobs/api', async (original) => ({
+  ...await original<typeof import('src/jobs/api')>(),
+  createApi: () => api,
+}));
 vi.mock('src/roles/viewer', async (original) => ({
   ...await original<typeof import('src/roles/viewer')>(),
   readViewerAccess: api.access,
@@ -23,7 +26,8 @@ const create = {
   action: 'create', id: '448aab7a-5444-4b69-969f-8eec7f0e5c5d', listingId: listing.id,
   assigneeId: member.id, dueDate: '2026-12-15', blocker: '',
 };
-const update = { ...create, action: 'update', stage: 'EDIT', revision: 1, blocker: 'مستنيين المفتاح' };
+const updatedAt = '2026-12-14T22:30:00.000Z';
+const update = { ...create, action: 'update', stage: 'EDIT', revision: 1, updatedAt, blocker: 'مستنيين المفتاح' };
 const cards = new Map<string, Campaign>();
 const viewer = { canRead: () => true, canReadField: () => true, canUpdateField: () => true };
 
@@ -48,7 +52,7 @@ beforeEach(() => {
     throw Error(plural);
   });
   api.createMany.mockImplementation(async (_type: string, _plural: string, [row]: Campaign[]) => {
-    cards.set(row.id, row);
+    cards.set(row.id, { ...row, updatedAt });
     return 1;
   });
   api.updateByValue.mockImplementation(async (
@@ -65,7 +69,7 @@ afterEach(() => vi.useRealTimers());
 
 it('recovers a lost create reply, resumes the same card and allows a second shoot for the listing', async () => {
   api.createMany.mockImplementationOnce(async (_type: string, _plural: string, [row]: Campaign[]) => {
-    cards.set(row.id, row);
+    cards.set(row.id, { ...row, updatedAt });
     throw Error('lost response');
   });
   const result = await request(create);
@@ -73,7 +77,7 @@ it('recovers a lost create reply, resumes the same card and allows a second shoo
     today: '2026-12-15',
     listings: [{ ...listing, thumbnail: '/flat.webp' }],
     members: [{ id: member.id, name: 'محمد أمين' }],
-    campaigns: [{ id: create.id, name: listing.name, stage: 'PLAN', revision: 1, blocker: '' }],
+    campaigns: [{ id: create.id, name: listing.name, stage: 'PLAN', revision: 1, updatedAt, blocker: '' }],
   } });
   expect(await request(create)).toEqual(result);
   expect(await request({ ...create, blocker: 'تغيير' })).toEqual({ ok: false, reason: 'conflict' });
@@ -95,10 +99,31 @@ it('moves only the campaign, preserves newer changes on retry and rejects a stal
   expect(api.updateByValue.mock.calls.map(([, plural]) => plural)).toEqual(Array(4).fill('MarketingCampaigns'));
 });
 
+it('preserves a native Twenty edit that did not increment the revision', async () => {
+  await request(create);
+  const nativeEdit = { ...cards.get(create.id)!, blocker: 'محتاجين تصريح', updatedAt: '2026-12-14T22:31:00.000Z' };
+  cards.set(create.id, nativeEdit);
+
+  expect(await request(update)).toEqual({ ok: false, reason: 'conflict' });
+  expect(cards.get(create.id)).toEqual(nativeEdit);
+  expect(api.updateByValue).not.toHaveBeenCalled();
+});
+
+it('rejects a draft opened for a different listing even if the version matches', async () => {
+  await request(create);
+  expect(await request({ ...update, listingId: otherId })).toEqual({ ok: false, reason: 'conflict' });
+  expect(api.updateByValue).not.toHaveBeenCalled();
+});
+
 it('reports a conflict when another edit wins between the read and the write', async () => {
   await request(create);
   api.updateByValue.mockResolvedValueOnce(0);
   expect(await request(update)).toEqual({ ok: false, reason: 'conflict' });
+  const guard = api.updateByValue.mock.calls[0][4];
+  expect(guard).toContain('revision: { eq: 1 }');
+  expect(guard).toContain(`listingId: { eq: "${listing.id}" }`);
+  expect(guard).toContain('updatedAt: { gte: "2026-12-14T22:30:00.000Z" }');
+  expect(guard).toContain('updatedAt: { lt: "2026-12-14T22:30:00.001Z" }');
 });
 
 it('does not report a successful create without a live matching card', async () => {
@@ -108,7 +133,7 @@ it('does not report a successful create without a live matching card', async () 
 
 it('keeps a partially filled Twenty card editable on the active listing', async () => {
   api.readWhereIn.mockResolvedValueOnce([{
-    id: create.id, listingId: listing.id, stage: 'PLAN', revision: 1,
+    id: create.id, listingId: listing.id, stage: 'PLAN', revision: 1, updatedAt,
     name: null, dueDate: null, assigneeId: null, blocker: null,
   }]);
   expect(await request({ action: 'list' })).toMatchObject({ ok: true, board: {
@@ -121,8 +146,18 @@ it('denies read and write before fetching records when the seat cannot edit ever
   expect(await request({ action: 'list' })).toEqual({ ok: false, reason: 'forbidden' });
   api.access.mockResolvedValueOnce({ ...viewer, canUpdateField: (_: string, id: string) => id !== MARKETING_CAMPAIGN.field.stage });
   expect(await request(create)).toEqual({ ok: false, reason: 'forbidden' });
+  api.access.mockResolvedValueOnce({ ...viewer, canReadField: (_: string, id: string) => id !== MARKETING_CAMPAIGN.field.updatedAt });
+  expect(await request(update)).toEqual({ ok: false, reason: 'forbidden' });
   expect(api.readAll).not.toHaveBeenCalled();
   expect(api.createMany).not.toHaveBeenCalled();
+});
+
+it('rejects malformed draft versions before reading campaigns', async () => {
+  for (const fields of [{ listingId: undefined }, { listingId: 'bad' }, { updatedAt: undefined }, { updatedAt: null },
+    { updatedAt: '2026-12-14' }, { updatedAt: '2026-02-29T00:00:00.000Z' }]) {
+    expect(await request({ ...update, ...fields })).toEqual({ ok: false, reason: 'invalid' });
+  }
+  expect(api.readAll).not.toHaveBeenCalled();
 });
 
 it('refuses foreign members, inactive listings, unknown stages and invalid dates', async () => {

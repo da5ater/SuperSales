@@ -6,7 +6,7 @@ import { type Campaign, type CampaignBoard } from 'src/marketing/contract';
 
 const flat: Campaign = {
   id: 'first', listingId: 'flat', name: 'بيع شقة وسط البلد (عينة)', assigneeId: 'brother', stage: 'PLAN',
-  dueDate: '2027-01-01', blocker: '', revision: 3,
+  dueDate: '2027-01-01', blocker: '', revision: 3, updatedAt: '2026-12-31T09:00:00.123Z',
 };
 
 const board: CampaignBoard = {
@@ -39,8 +39,9 @@ it('opens a separate create intent each time, prefilled from the listing and Cai
   expect(newCampaign(board.today, null)).toMatchObject({ listingId: '' });
 });
 
-it('submits the revision and assignment the operator saw without changing the listing', () => {
+it('submits the listing, version and assignment the operator saw', () => {
   expect(editCampaign(flat)).toEqual({
-    action: 'update', id: 'first', assigneeId: 'brother', dueDate: '2027-01-01', stage: 'PLAN', revision: 3, blocker: '',
+    action: 'update', id: 'first', listingId: 'flat', updatedAt: '2026-12-31T09:00:00.123Z',
+    assigneeId: 'brother', dueDate: '2027-01-01', stage: 'PLAN', revision: 3, blocker: '',
   });
 });

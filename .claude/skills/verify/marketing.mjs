@@ -199,7 +199,8 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         assert.deepEqual(await probes(), [saved]);
         await openPropertyAndReturn(owner, id, listing.property, shot);
 
-        const update = { action: 'update', id, ...shoot, revision: 1, stage: 'EDIT' };
+        const { listingId, revision, updatedAt } = retry.board.campaigns.find((campaign) => campaign.id === id);
+        const update = { action: 'update', id, ...shoot, listingId, revision, updatedAt, stage: 'EDIT' };
         await access(request, update);
         await menu(partner, 'اليوم').click();
         await partner.waitForURL(/\/page\//);
@@ -254,6 +255,12 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await control(owner, 'week-cards').waitFor();
         await card(owner, id).waitFor();
         assert.equal(await card(owner, another.id).count(), 0);
+        await control(owner, `edit-${id}`).click();
+        await control(owner, 'blocker').fill(first);
+        await gql(`mutation { updateMarketingCampaign(id: "${id}", data: { stage: REVIEW }) { id } }`);
+        await control(owner, 'save').click();
+        await control(owner, 'error').filter({ hasText: 'حد عدّل الحملة' }).waitFor();
+        assert.deepEqual((await probes()).find((row) => row.id === id), { ...edited, stage: 'REVIEW' });
         assert.deepEqual(await effects(), baseline, 'planning changed the posts, sends or decisions');
         assert.deepEqual(errors, [], 'browser errors in the Arabic sessions');
       } catch (error) {

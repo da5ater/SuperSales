@@ -17,6 +17,7 @@ export type Campaign = {
   blocker: string;
   stage: Stage;
   revision: number;
+  updatedAt: string;
 };
 
 export type CampaignListing = { id: string; name: string; propertyId: string | null; thumbnail: string | null };
@@ -28,11 +29,11 @@ export type CampaignBoard = {
   today: string;
 };
 
-type Assignment = Pick<Campaign, 'id' | 'assigneeId' | 'dueDate' | 'blocker'>;
+type Assignment = Pick<Campaign, 'id' | 'listingId' | 'assigneeId' | 'dueDate' | 'blocker'>;
 export type CampaignRequest =
   | { action: 'list' }
-  | ({ action: 'create'; listingId: string } & Assignment)
-  | ({ action: 'update'; stage: Stage; revision: number } & Assignment);
+  | ({ action: 'create' } & Assignment)
+  | ({ action: 'update' } & Assignment & Pick<Campaign, 'stage' | 'revision' | 'updatedAt'>);
 
 export type CampaignReply =
   | { ok: true; board: CampaignBoard }

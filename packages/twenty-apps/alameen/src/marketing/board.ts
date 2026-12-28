@@ -8,8 +8,8 @@ export const newCampaign = (today: string, listingId: string | null): CampaignDr
   action: 'create', id: v4(), listingId: listingId ?? '', assigneeId: '', dueDate: today, blocker: '',
 });
 
-export const editCampaign = ({ id, assigneeId, dueDate, blocker, stage, revision }: Campaign): CampaignDraft => ({
-  action: 'update', id, assigneeId, dueDate, blocker, stage, revision,
+export const editCampaign = ({ id, listingId, assigneeId, dueDate, blocker, stage, revision, updatedAt }: Campaign): CampaignDraft => ({
+  action: 'update', id, listingId, assigneeId, dueDate, blocker, stage, revision, updatedAt,
 });
 
 export const visibleCampaigns = (board: CampaignBoard, listingId: string | null, weekOnly: boolean) => {
