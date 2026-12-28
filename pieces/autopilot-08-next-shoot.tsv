@@ -4,3 +4,4 @@
 2026-12-28T20:46:49Z	autopilot-08-next-shoot	design	start		cloud	codex		single card and manual evidence
 2026-12-28T20:48:26Z	autopilot-08-next-shoot	decision	point		cloud	codex		How to measure qualified rates?|Require explicit matched audience attestations and a named source|0
 2026-12-28T20:48:28Z	autopilot-08-next-shoot	design	end		cloud	codex		rank verified outcomes; persist one draft; replay confirmed data
+2026-12-28T20:48:30Z	autopilot-08-next-shoot	build	start		cloud	codex		upgrade from pinned develop
