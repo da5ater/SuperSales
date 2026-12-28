@@ -239,7 +239,10 @@ export const ReleasePlan = ({ report, release }: { report: CollectionReport; rel
           {math && <div data-testid="release-math-detail">
             <div>{t('بنكمل بالقيمة الكاملة وبنقرّب كل عدد مطلوب لفوق في الآخر بس.', 'Carry full precision through the calculation. Round each action up only at the end.')}</div>
             <div>{t('الهدف ناقص الفعلي وخصم الصفقات الجارية والمصادر التانية بحد أدنى صفر', 'Target less actuals, pipeline and other sources, floored at zero')}
-              {' · '}<bdi dir="ltr">{report.target} − {worksheet.actual} − {draft.pipeline} − {draft.other} → {format(plan.marketing!)} {units}</bdi>
+              {' · '}<bdi dir="ltr" data-testid="release-allocation-math"
+                style={{ direction: 'ltr', unicodeBidi: 'isolate', display: 'inline-block', maxWidth: '100%' }}>
+                {format(report.target!)} − {format(worksheet.actual)} − {format(plan.pipeline)} − {format(plan.other)} → {format(plan.marketing!)}
+              </bdi>{' '}{units}
             </div>
             {plan.status === 'ready' && Object.entries({
               deals: [plan.marketing!, plan.commission], held: [plan.raw.deals, plan.factors.close],

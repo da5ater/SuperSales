@@ -92,7 +92,7 @@ export const releasePlan = (report: Report, draft: Assumptions, cohort?: ReelCoh
   const remainder = (gap ?? 0) - pipeline - other;
   const marketing = gap === 0 ? 0 : gap === null || !valid(pipeline) || !valid(other) ? null
     : remainder <= Number.EPSILON * (report.target ?? gap) * 2 ? 0 : remainder;
-  const base = { marketing, evidence };
+  const base = { marketing, evidence, pipeline, other };
   if (marketing === null) return { ...base, status: 'gap' } as const;
   if (marketing === 0) {
     const zero = { deals: 0, held: 0, qualified: 0, viewers: 0, releases: 0, shoots: 0 };
