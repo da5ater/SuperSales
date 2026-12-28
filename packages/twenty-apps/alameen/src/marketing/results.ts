@@ -2,6 +2,7 @@ import { validate as isUuid } from 'uuid';
 
 import { DEAL, DEAL_PAYMENT, LISTING, OPS_EVENT, PERSON_B64, VIEWING } from 'src/ids';
 import { type createApi, guardOn } from 'src/jobs/api';
+import { viewingUpdatedAt } from 'src/jobs/buyer-observations';
 import { cairoDayKey } from 'src/jobs/monthly-target';
 import { STANDARD } from 'src/make-it-ours/state';
 import type { Enquiry } from 'src/marketing/enquiry';
@@ -32,7 +33,7 @@ const allowed = (viewer: ViewerAccess) => {
   return canPlan(viewer) && read(LISTING.object, LISTING.field.property)
     && read(STANDARD.person.object, STANDARD.person.fields.name, PERSON_B64.mergedInto, '20202020-e01d-4144-9d44-789abcdefabc')
     && read(OPS_EVENT.object, event.eventType, event.actorId, event.listing, event.property, event.person, event.subjectId, event.occurredAt, event.payload)
-    && read(VIEWING.object, visit.listing, visit.property, visit.buyer, visit.status, visit.startsAt)
+    && read(VIEWING.object, visit.listing, visit.property, visit.buyer, visit.status, visit.startsAt, viewingUpdatedAt)
     && read(DEAL.object, deal.listing, deal.property, deal.buyer, deal.agreedAt, deal.stage, deal.partnerTermsHistory)
     && read(DEAL_PAYMENT.object, payment.deal, payment.purpose, payment.paidAt, payment.amount, payment.receiptHistory);
 };
@@ -65,6 +66,7 @@ export const results = async (
     if (!listing?.propertyId) return { ok: false, reason: 'unavailable' };
     const plan = card.releasePlan ?? { entries: [] };
     const receipts: ReleaseReceipt[] = [];
+    const photos = new Map<string, string>();
     let unknown = 0;
     for (const item of plan.entries) {
       const approval = item.approval;
@@ -73,7 +75,10 @@ export const results = async (
         unknown++;
         continue;
       }
-      if (item.slot.format !== 'REEL') continue;
+      if (item.slot.format !== 'REEL') {
+        photos.set(approval.source.version, approval.outcome.receipt.id);
+        continue;
+      }
       const receipt = { ...approval.source, ...approval.outcome.receipt };
       if (!cairoDayKey(receipt.acceptedAt) || receipts.some((row) => row.version === receipt.version)) {
         unknown++;
@@ -122,7 +127,8 @@ export const results = async (
     if (!inbox?.seal || inbox.seal !== inboxSeal(campaignId, inbox.threads)) {
       if (report.cuts.length) report.unknown++;
     } else if (inbox.threads.length) {
-      attribute(report, inbox.threads, listing.propertyId, await readSources(api, inbox.threads, listingId));
+      const threads = inbox.threads.filter(({ receipt }) => photos.get(receipt.version) !== receipt.id);
+      if (threads.length) attribute(report, threads, listing.propertyId, await readSources(api, threads, listingId));
     }
     for (const cut of report.cuts) {
       for (const { receipt } of cut.posts) {

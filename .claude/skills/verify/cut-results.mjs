@@ -35,8 +35,7 @@ async function confirm({ route, campaignId }, label) {
   return entry.receipt;
 }
 
-// The simulator accepts tomorrow's schedule. Replay those two deliveries in a completed window.
-async function seed({ campaignId, keyApp, approvalKey, gql }, receipts, add) {
+async function seedCompletedWindow({ campaignId, keyApp, approvalKey, gql }, receipts, add) {
   const seal = (parts) => {
     const json = JSON.stringify(parts, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);
@@ -82,7 +81,7 @@ async function seed({ campaignId, keyApp, approvalKey, gql }, receipts, add) {
         const id = appUid('marketing-viewing.' + buyerId);
         held.push(id);
         Object.assign(thread, { status: 'BOOKED', viewingId: id });
-        viewings.push({ id, name, buyerId, propertyId, listingId, status: 'DONE', startsAt: at('12') });
+        viewings.push({ id, name, buyerId, propertyId, listingId, status: 'DONE', startsAt: at('12'), createdAt: at('12') });
       }
     }
     return { receipt, buyers, held, views: index ? 8000 : 50000 };
@@ -162,6 +161,8 @@ async function exercise({ owner, partner, campaignId, route, record, shot }, { c
   for (const cut of cuts) {
     assert.equal(cutOf(report, cut).posts[0].observation, undefined);
     await field(prefix(cut) + '-edit').press('Enter');
+    const other = cut === b ? cuts[0] : b;
+    await field(prefix(other) + '-edit').and(owner.locator(':disabled')).waitFor();
     for (const [key, value] of Object.entries(metrics(cut))) await field('metrics-' + key).fill(String(value));
     await submit('metrics-save');
     await field(prefix(cut)).filter({ hasText: metrics(cut).source }).waitFor();
@@ -267,7 +268,7 @@ async function verify(env, context) {
     await approveSecond();
     const b = await confirm(context, 'B');
     for (const key of ['version', 'cutId', 'sha256', 'exportId', 'id']) assert.notEqual(a[key], b[key]);
-    await exercise(context, await seed(context, [a, b], add));
+    await exercise(context, await seedCompletedWindow(context, [a, b], add));
   } finally {
     await sink('');
     const checks = [];
@@ -294,7 +295,7 @@ export const group = {
   steps: cutResultsSteps,
   scope: [
     { glob: `${src}/marketing/{results*,release*,media-*,cut-*,render-cut,board,contract,enquiry,inbox-contract,inbox-panel}.{ts,tsx}`, why: 'cut evidence and signed release history' },
-    { glob: `${src}/jobs/{buyer-history,commission,deal-money,partner-terms,funnel-rates,monthly-plan,monthly-target,freshness}.ts`, why: 'buyer history, Cairo dates and receipt evidence' },
+    { glob: `${src}/jobs/{buyer-history,buyer-observations,collection-gap,commission,deal-money,partner-terms,funnel-rates,monthly-plan,monthly-target,freshness}.ts`, why: 'buyer history, Cairo dates and receipt evidence' },
     { glob: `${src}/{scripts/exposure,fields/person-stages,fields/property-types,fields/type-facts,connections/page-answer}.ts`, why: 'buyer stages and Page replies' },
     { glob: `${src}/vivia/{answer,limited-replies,checklist,context,media,readiness,sayable}.ts`, why: 'source of a signed reply' },
     { glob: `${src}/posts/{mp4-probe,specs}.ts`, why: 'approved media' },

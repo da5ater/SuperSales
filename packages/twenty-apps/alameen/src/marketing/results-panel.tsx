@@ -21,13 +21,13 @@ const primary = { ...button, background: '#126456', color: '#fff' };
 const date = (at: string) => new Date(at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', hour12: false });
 const inputValue = (event: unknown) => readSerializedValue(event) ?? '';
 
-const Post = ({ post, busy, save }: {
+const Post = ({ post, busy, editing, edit, save }: {
+  editing: boolean; edit: (show: boolean) => void;
   post: Cut['posts'][number]; busy: boolean; save: (metrics: Metrics | null) => Promise<boolean>;
 }) => {
   const { t, locale } = useOfficeLanguage();
   const { receipt, observation } = post;
   const metrics = observation?.metrics;
-  const [editing, edit] = useState(false);
   const keys = ['views', 'watchSeconds', 'retention', 'engagements'] as const;
   const labels = {
     views: t('المشاهدات', 'Views'), watchSeconds: t('وقت المشاهدة بالثواني', 'Watch seconds'),
@@ -157,6 +157,8 @@ const Summary = ({ id, paths, gaps, report }: { id: string; paths: Path[]; gaps:
 export const CutResults = ({ campaignId, onChange }: { campaignId: string; onChange: () => void }) => {
   const { t, dir } = useOfficeLanguage();
   const [open, show] = useState(false);
+  const [editing, setEditing] = useState<string>();
+  const locked = !!editing || busy;
   const [report, setReport] = useState<Results>();
   const [period, setPeriod] = useState<Period>({ startsOn: '', endsOn: '' });
   const [error, setError] = useState('');
@@ -173,6 +175,7 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
     if (!result?.ok) {
       setError(result?.reason === 'forbidden' ? t('حسابك مش مسموح له يشوف النتائج.', 'Results unavailable for this account.')
         : t('راجع الفترة وحدّث النتائج قبل ما تكمّل.', 'Check the dates and refresh the report.'));
+      setEditing(undefined);
       setReport(undefined);
       return false;
     }
@@ -185,7 +188,7 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
   const cuts = report?.cuts ?? [];
   return <div dir={dir} style={stack}>
     <div style={row}>
-      <button type="button" style={button} data-testid={'cut-results-' + campaignId} disabled={busy} aria-expanded={open}
+      <button type="button" style={button} data-testid={'cut-results-' + campaignId} disabled={locked} aria-expanded={open}
         onClick={() => {
           show(!open);
           if (!open) void load({ action: 'results', campaignId });
@@ -202,10 +205,10 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
           };
           return <label key={key} style={stack}>{key === 'startsOn' ? t('من', 'From') : t('لحد', 'Through')}
             <input style={control} dir="ltr" type="date" data-testid={'cuts-' + key} value={period[key]}
-              disabled={busy} onInput={update} onChange={update} />
+              disabled={locked} onInput={update} onChange={update} />
           </label>;
         })}
-        <button type="button" style={button} disabled={busy} data-testid="cuts-refresh"
+        <button type="button" style={button} disabled={locked} data-testid="cuts-refresh"
           onClick={() => void load({ action: 'results', campaignId, ...period })}>{t('حدّث النتائج', 'Refresh results')}</button>
       </div>
       {error && <span role="alert">{error}</span>}
@@ -217,8 +220,8 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
         </a>
         <span>{t('بنحسب المشتري مرة واحدة. الأولوية لأبعد مرحلة موثّقة ثم أول استفسار. المعاينة المرتبطة مباشرة، والربط المستنتج مساعد. الارتباط مش دليل على السببية.',
           'Each buyer counts once. The furthest verified step wins, then the first enquiry. Linked visits are direct. Inferred links are assisted. Attribution cannot establish causation.')}</span>
-        <span>{t('المشاهدات لكل منشور، مش عدد أشخاص. المعاينة بتاريخ الموعد المكتمل. الصفقات المقفولة بتاريخ الاتفاق، تاريخ الإقفال غير معروف.',
-          'Views are per post, not unique people. Attendance uses the completed appointment date. Closed deals use agreement dates. Close dates are unknown.')}</span>
+        <span>{t('المشاهدات لكل منشور، مش عدد أشخاص. الحضور بتاريخ تسجيله أو الموعد المكتمل لو مفيش سجل. الصفقات المقفولة بتاريخ الاتفاق، تاريخ الإقفال غير معروف.',
+          'Views are per post, not unique people. Attendance uses the recorded completion or, without a journal, the completed appointment date. Closed deals use agreement dates. Close dates are unknown.')}</span>
         {!!report.unknown && <strong role="status">{t('مصادر مش مؤكدة', 'Unverified sources')} · {report.unknown}</strong>}
         {!cuts.length && <span>{t('مفيش ريل بنشر مؤكّد.', 'No confirmed reel.')}</span>}
         {cuts.length > 0 && <>
@@ -231,7 +234,9 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
           const id = 'cut-' + posts[0].receipt.version;
           return <div key={cutId} style={panel} data-testid={id}>
             <strong>{t('النسخة', 'Cut')} {index + 1} · <bdi>{subtitle || cutId}</bdi></strong>
-            {posts.map((post) => <Post key={post.receipt.version + report.startsOn + report.endsOn + report.revision} post={post} busy={busy}
+            {posts.map((post) => <Post key={post.receipt.version + report.startsOn + report.endsOn} post={post}
+              editing={editing === post.receipt.version} edit={(show) => setEditing(show ? post.receipt.version : undefined)}
+              busy={busy || (!!editing && editing !== post.receipt.version)}
               save={(metrics) => load({ action: 'metrics', campaignId, version: post.receipt.version, revision: report.revision,
                 startsOn: report.startsOn, endsOn: report.endsOn, metrics })} />)}
             <Summary id={id} paths={paths} gaps={gaps} report={report} />
