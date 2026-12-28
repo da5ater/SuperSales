@@ -1,4 +1,5 @@
-export type Channel = 'FACEBOOK_PAGE' | 'INSTAGRAM' | 'TIKTOK' | 'FACEBOOK_GROUP' | 'WHATSAPP_STATUS' | 'MANUAL';
+export const channels = ['FACEBOOK_PAGE', 'INSTAGRAM', 'TIKTOK', 'FACEBOOK_GROUP', 'WHATSAPP_STATUS', 'MANUAL'] as const;
+export type Channel = typeof channels[number];
 export type Slot = {
   channel: Channel;
   account: string;
@@ -7,10 +8,28 @@ export type Slot = {
   copy: string;
   cairo: string;
 };
+export type ReleaseReceipt = {
+  id: string;
+  acceptedAt: string;
+  link: string | null;
+  version: string;
+  publisher: 'manual' | 'postiz-test';
+  campaignId: string;
+  listingId: string;
+  mediaRevision: number;
+  cutId: string;
+  exportId: string;
+  sha256: string;
+  channel: Channel;
+  account: string;
+};
 export type Release = Slot & {
   id: string;
   version: string;
-  status: 'UNVERIFIED' | 'REVIEW' | 'STALE' | 'STOPPED' | 'MANUAL' | 'DISCONNECTED' | 'SCHEDULED';
+  status: 'UNVERIFIED' | 'REVIEW' | 'STALE' | 'STOPPED' | 'MANUAL' | 'DISCONNECTED' | 'SCHEDULED'
+    | 'UNCERTAIN' | 'FAILED' | 'CANCELLED' | 'CONFIRMED';
+  simulated?: boolean;
+  receipt?: ReleaseReceipt;
   url: string | null;
 };
 export type ReleaseCalendar = {
@@ -29,8 +48,19 @@ export type ReleaseRequest =
   | ({ campaignId: string; revision: number } & (
     | { action: 'save'; id?: string; slot: Slot }
     | { action: 'cancel'; id: string }
-    | { action: 'approve'; id: string; version: string }
+    | { action: 'approve' | 'simulate' | 'retry' | 'reconcile'; id: string; version: string }
+    | { action: 'confirm'; id: string; version: string; link?: string }
   ));
 export type ReleaseReply =
   | { ok: true; calendars: ReleaseCalendar[] }
   | { ok: false; reason: 'forbidden' | 'invalid' | 'conflict' | 'failed' | 'unavailable' | 'setup' };
+
+export const validPostLink = (link: string): boolean => {
+  if (link.length > 2048 || !/^https:\/\/[^/\s\\]/i.test(link) || /[\s\\]/.test(link)) return false;
+  try {
+    const url = new URL(link);
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
+};
