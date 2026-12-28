@@ -6,3 +6,4 @@
 2026-12-28T20:48:28Z	autopilot-08-next-shoot	design	end		cloud	codex		rank verified outcomes; persist one draft; replay confirmed data
 2026-12-28T20:48:30Z	autopilot-08-next-shoot	build	start		cloud	codex		upgrade from pinned develop
 2026-12-28T20:54:51Z	autopilot-08-next-shoot	review	start	initial	cloud	codex		security and evidence
+2026-12-28T20:54:53Z	autopilot-08-next-shoot	review	end	initial	cloud	codex		changes requested: inference, retries, role checks
