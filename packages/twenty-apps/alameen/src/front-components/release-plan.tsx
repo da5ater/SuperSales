@@ -73,7 +73,7 @@ export const ReleasePlan = ({ report, release }: { report: CollectionReport; rel
       revision: state.revision,
       acceptRelease: {
         month, day, mode, target: report.target, gap, draft,
-        ...(plan.status === 'ready' && cohort && { cohort }),
+        ...(cohort && { cohort }),
       },
     };
     const result = await callRoute<{ saved: true; release: ReleaseState } | { saved: false }>('/monthly-target', change)
@@ -170,7 +170,7 @@ export const ReleasePlan = ({ report, release }: { report: CollectionReport; rel
         {t('نصيب التسويق من المتبقي', 'Marketing share of gap')} · <bdi data-testid="release-marketing">{format(plan.marketing)} {units}</bdi>
         {' · '}<bdi dir="ltr">{format(gap ? plan.marketing / gap * 100 : 0)}%</bdi>
       </strong>}
-      {plan.status !== 'covered' && <>
+      {(plan.status !== 'covered' || (gap > 0 && cohort)) && <>
         <div style={block}>
           <strong>{t('افتراضات قابلة للتعديل', 'Editable assumptions')}</strong>
           <span>{worksheet.custom ? t('بنبدأ من إدخال المكتب', 'Starts from office entries') : t('بنبدأ من افتراضات خطة المبيعات', 'Starts from sales plan defaults')}
@@ -271,11 +271,14 @@ export const ReleasePlan = ({ report, release }: { report: CollectionReport; rel
           </div>
         }
       </>}
+      {state.trashed && <div role="status" data-testid="release-trashed">
+        {t('خطة الشهر في المحذوفات. رجّعها وحدّث الهدف الشهري قبل الاعتماد.', 'Restore this month’s plan from Trash and refresh the monthly target before accepting.')}
+      </div>}
       {gap > 0 && state.canAccept && <div style={row}>
         {!editing ? <button type="button" style={button} data-testid="release-revise" onClick={() => setEditing(true)}>
           {t('عدّل الخطة', 'Revise plan')}
         </button> : <>
-          {(plan.status === 'ready' || plan.status === 'covered') &&
+          {(plan.status === 'ready' || (plan.status === 'covered' && plan.evidence.state !== 'invalid')) &&
             <button type="button" style={button} data-testid="release-accept" disabled={busy} onClick={() => void accept()}>
               {plan.status === 'ready' && plan.calendar.missingReleases
                 ? t('اعتمد المواعيد المتاحة بس للمكتب', 'Accept available dates only for the office')
@@ -287,8 +290,8 @@ export const ReleasePlan = ({ report, release }: { report: CollectionReport; rel
         </>}
         {busy && <span role="status" data-testid="release-saving">{t('بحفظ الخطة...', 'Saving plan…')}</span>}
         {status === 'conflict' && <span role="alert" data-testid="release-conflict">
-          {t('متحفظتش. ممكن حد عدّل الخطة أو الهدف اتغيّر. حدّث الهدف الشهري وراجع الخطة تاني.',
-            'Plan not saved. The plan or target may have changed. Refresh the monthly target and review again.')}
+          {t('متحفظتش. حدّث الهدف الشهري وراجع الخطة. لو اتحذفت، اطلب من المسؤول يرجّعها.',
+            'Plan not saved. Refresh the monthly target and review again. If the plan was deleted, ask an admin to restore it.')}
         </span>}
         {status === 'failed' && <span role="alert" data-testid="release-failed">
           {t('مقدرتش أتأكد من الحفظ. حدّث الهدف الشهري واتأكد قبل المحاولة تاني.', 'Save unconfirmed. Refresh the monthly target and check before retrying.')}

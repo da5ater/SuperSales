@@ -12,7 +12,7 @@ vi.mock('src/jobs/api', async (original) => ({
 vi.mock('src/roles/viewer', async (original) => ({
   ...await original<typeof import('src/roles/viewer')>(),
   readViewerAccess: async () => ({
-    canRead: () => true,
+    canRead: () => true, canSoftDelete: () => true,
     canReadField: (_: string, field: string) => field !== state.hidden,
     canUpdateField: () => !state.locked,
   }),
@@ -72,6 +72,14 @@ describe('shared monthly release acceptance', () => {
     expect(await post()).toMatchObject({ release: { accepted: null, revision: '' } });
   });
 
+  it('requires explicit restoration before replacing a trashed plan', async () => {
+    state.readAll.mockImplementation(async (table: string, _: string, filter: string) =>
+      table === 'releasePlans' && filter.includes('deletedAt') ? [{ version: JSON.stringify(accepted), deletedAt: '2026-12-10' }] : []);
+    expect(await post()).toMatchObject({ release: { accepted: null, canAccept: false, trashed: true } });
+    expect(await submit()).toEqual({ saved: false });
+    expect(state.createMany).not.toHaveBeenCalled();
+  });
+
   it('retains the comparable source when measured rates replace missing assumptions', async () => {
     const cohort = { source: 'Page · Reels', start: '2026-10-01', end: '2026-10-31', through: '2026-11-30',
       releases: '10', viewers: '5000', qualified: '100', held: '30', deals: '3' };
@@ -112,6 +120,8 @@ describe('shared monthly release acceptance', () => {
 
   it('requires the report and release field permissions independently', async () => {
     state.hidden = DEAL.field.stage;
+    expect(await submit()).toEqual({ saved: false });
+    state.hidden = RELEASE_PLAN.field.name;
     expect(await submit()).toEqual({ saved: false });
     state.hidden = RELEASE_PLAN.field.version;
     expect(await post()).toMatchObject({ report: { target: 60000 }, release: { canAccept: false, accepted: null } });

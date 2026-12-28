@@ -1,5 +1,5 @@
 import { RELEASE_PLAN, uid } from 'src/ids';
-import { type createApi, isPermissionDenied } from 'src/jobs/api';
+import { type createApi, isPermissionDenied, WITH_DELETED } from 'src/jobs/api';
 import { MAX_TARGET, type MonthlyTarget } from 'src/jobs/monthly-target';
 import { type Assumptions, type ReelCohort, releaseDefaults, releasePlan } from 'src/jobs/release-plan';
 import { type ViewerAccess } from 'src/roles/viewer';
@@ -14,12 +14,13 @@ export type AcceptedRelease = {
   draft: Assumptions;
   cohort?: ReelCohort;
 };
-export type ReleaseState = { accepted: AcceptedRelease | null; canAccept: boolean; revision: string };
+export type ReleaseState = { accepted: AcceptedRelease | null; canAccept: boolean; revision: string; trashed?: boolean };
 export type ReleaseChange = { acceptRelease: AcceptedRelease; revision: string };
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'createMany' | 'updateByValueIds'>;
-type Row = { version: string | null };
-const fields = [RELEASE_PLAN.field.name, RELEASE_PLAN.field.version];
+type Row = { version: string | null; deletedAt?: string | null };
+// The SDK stubs the default name identifier inside bundled logic functions.
+const fields = ['ff7b0a8c-56b6-575b-8462-596e82f2407f', RELEASE_PLAN.field.version];
 const cohortKeys: (keyof ReelCohort)[] = ['source', 'start', 'end', 'through', 'deals', 'held', 'qualified', 'viewers', 'releases'];
 const bounded = (values: Record<string, string>, keys: string[]) =>
   values && typeof values === 'object' && !Array.isArray(values) && Object.keys(values).length === keys.length
@@ -38,8 +39,9 @@ const validateAcceptedRelease = (report: MonthlyTarget, value: AcceptedRelease):
   return { month, day, mode, target, gap, draft, ...(cohort && { cohort }) };
 };
 
-const readRow = async (api: Api, id: string) =>
-  (await api.readAll<Row>('releasePlans', 'version', `{ id: { eq: "${id}" } }`))[0];
+const readRow = async (api: Api, id: string, includeTrash = false) =>
+  (await api.readAll<Row>('releasePlans', includeTrash ? 'version deletedAt' : 'version',
+    `{ id: { eq: "${id}" } ${includeTrash ? WITH_DELETED : ''} }`))[0];
 
 const parse = (report: MonthlyTarget, row?: Row): AcceptedRelease | null => {
   if (!row?.version) return null;
@@ -60,7 +62,8 @@ export const monthlyRelease = async (api: Api, viewer: ViewerAccess, report: Mon
   if (change && !canAccept) return null;
   const id = uid('releasePlan.' + report.month);
   try {
-    const row = await readRow(api, id);
+    const row = await readRow(api, id, viewer.canSoftDelete?.(object));
+    if (row?.deletedAt) return change ? null : { ...hidden, trashed: true };
     if (row?.version && row.version.length > 8192) return change ? null : hidden;
     if (!change) return { accepted: parse(report, row), canAccept, revision: revision(row) };
     if (change.revision !== revision(row)) return null;
