@@ -12,3 +12,4 @@
 2026-12-28T22:44:10Z	batch-08	design	end	union	cloud	codex		one campaign refresh callback
 2026-12-28T22:44:52Z	batch-08	build	end	assemble	cloud	codex		head=ea669c0bd9f372a38f593b2801845e30ddeb6d31
 2026-12-28T22:44:54Z	batch-08	review	start	static	cloud	codex		
+2026-12-28T22:46:05Z	batch-08	fix	start	union1	cloud	codex		scope import failure and dirty brief unmount
