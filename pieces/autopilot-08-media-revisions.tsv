@@ -11,3 +11,4 @@
 2026-12-28T16:21:59Z	autopilot-08-media-revisions	fix	start	f1	cloud	codex		refresh board after writes; relink same video after photo-only change
 2026-12-28T16:25:08Z	autopilot-08-media-revisions	fix	end	f1	cloud	codex		five model tests two renders pass; board installed regression queued
 2026-12-28T16:25:10Z	autopilot-08-media-revisions	review	start	v2	cloud	codex		head=07231f7e28e7d1f869c04f4bac3d6381f57025d3
+2026-12-28T16:25:12Z	autopilot-08-media-revisions	verify	start	scoped	cloud	codex		head=07231f7e28e7d1f869c04f4bac3d6381f57025d3
