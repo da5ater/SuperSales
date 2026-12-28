@@ -9,3 +9,4 @@
 2026-12-28T15:13:00Z	autopilot-08-media-trial	review	start	report	cloud	codex		
 2026-12-28T15:13:01Z	autopilot-08-media-trial	verify	start	docs	cloud	codex		
 2026-12-28T15:14:16Z	autopilot-08-media-trial	review	end	report	cloud	codex		failed source revocation did not invalidate session
+2026-12-28T15:14:18Z	autopilot-08-media-trial	verify	end	docs	cloud	codex		failed review correction before sign-in
