@@ -222,6 +222,21 @@ it('invalidates the moved Reel and manual photo on a price change, then preserve
   expect((await calendar()).cancellations).toEqual([]);
 });
 
+it.each([false, true])('signals only persisted list changes with pendingOnly=%s', async (pendingOnly) => {
+  const { flat } = await prepare();
+  const approved = await approve(await save(1, photo));
+  const list = () => releases(api, viewer, { action: 'list', campaignId: id, pendingOnly });
+  db.updateByValue.mockClear();
+  expect(await list()).toMatchObject({ ok: true, changed: false });
+  flat.askingPrice.amountMicros++;
+  const changed = await list();
+  expect(changed).toMatchObject({ ok: true, changed: true, calendars: pendingOnly ? [] : [
+    { revision: approved.revision + 1, entries: [{ status: 'STALE' }] },
+  ] });
+  expect(await list()).toMatchObject({ ok: true, changed: false });
+  expect(db.updateByValue).toHaveBeenCalledTimes(1);
+});
+
 it('never revives approval when a raw alias or replaced file is restored', async () => {
   const { bytes, media } = await prepare();
   const scheduled = await approve(await save(1, photo));

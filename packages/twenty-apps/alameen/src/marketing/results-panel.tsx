@@ -23,8 +23,9 @@ const inputValue = (event: unknown) => readSerializedValue(event) ?? '';
 
 const cairoDay = (at: string) => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Africa/Cairo' });
 
-const Post = ({ post, report, busy, editing, edit, save }: {
+const Post = ({ post, report, busy, editing, edit, save, needsRefresh }: {
   report: Results;
+  needsRefresh: boolean;
   editing: boolean; edit: (show: boolean) => void;
   post: Cut['posts'][number]; busy: boolean; save: (metrics: Metrics | null) => Promise<boolean>;
 }) => {
@@ -76,7 +77,10 @@ const Post = ({ post, report, busy, editing, edit, save }: {
       {blocked || (!editing && <button type="button" style={button} data-testid={id + '-edit'} disabled={busy}
         onClick={() => { latest.current = initial(); change(latest.current); edit(true); }}>{t('سجّل أرقام الفترة', 'Enter period metrics')}</button>)}
     </div>
-    {editing && <span>{t('سيب الرقم اللي مش متاح فاضي. الصفر معناه إنك قسته.', 'Leave missing measures blank. Zero is a measured value.')}</span>}
+    {editing && (needsRefresh
+      ? <span role="alert">{t('الحملة اتغيّرت. حدّث النتائج فوق وراجع الأرقام المحفوظة قبل ما تحاول تاني.',
+        'The campaign changed. Refresh results above and check the saved metrics before trying again.')}</span>
+      : <span>{t('سيب الرقم اللي مش متاح فاضي. الصفر معناه إنك قسته.', 'Leave missing measures blank. Zero is a measured value.')}</span>)}
     {editing && <div style={row}>
       {(['source', ...keys] as const).map((key) => {
         const update = (event: unknown) => {
@@ -90,10 +94,10 @@ const Post = ({ post, report, busy, editing, edit, save }: {
             value={draft[key]} disabled={busy} onInput={update} onChange={update} />
         </label>;
       })}
-      <button type="button" style={primary} data-testid="metrics-save" disabled={!valid || busy}
+      <button type="button" style={primary} data-testid="metrics-save" disabled={!valid || busy || needsRefresh}
         onClick={() => void submit(values())}>{t('احفظ الأرقام', 'Save metrics')}</button>
       <button type="button" style={button} disabled={busy} onClick={() => edit(false)}>{t('إلغاء', 'Cancel')}</button>
-      {metrics && <button type="button" style={button} data-testid="metrics-remove" disabled={busy}
+      {metrics && <button type="button" style={button} data-testid="metrics-remove" disabled={busy || needsRefresh}
         onClick={() => void submit(null)}>{t('احذف مصدر الفترة', 'Remove period source')}</button>}
     </div>}
   </div>;
@@ -168,6 +172,7 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
   const { t, dir } = useOfficeLanguage();
   const [open, show] = useState(false);
   const [editing, setEditing] = useState<string>();
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const [report, setReport] = useState<Results>();
   const [period, setPeriod] = useState<Period>({ startsOn: '', endsOn: '' });
   const [error, setError] = useState('');
@@ -184,6 +189,14 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
     pending.current = false;
     setBusy(false);
     if (!result?.ok) {
+      if (request.action === 'metrics' && result?.reason === 'conflict') {
+        setNeedsRefresh(true);
+        return false;
+      }
+      if (needsRefresh && result?.reason !== 'forbidden' && result?.reason !== 'unavailable') {
+        setError(t('مقدرناش نحدّث النتائج. حاول تاني.', 'Could not refresh results. Try again.'));
+        return false;
+      }
       if (request.action === 'metrics' && (!result || result.reason === 'failed' || result.reason === 'invalid')) {
         setError(result?.reason === 'invalid'
           ? t('راجع المصدر والأرقام وحاول تاني.', 'Check the source and metrics, then try again.')
@@ -193,10 +206,16 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
       setError(result?.reason === 'forbidden' ? t('حسابك مش مسموح له يشوف النتائج.', 'Results unavailable for this account.')
         : t('راجع الفترة وحدّث النتائج قبل ما تكمّل.', 'Check the dates and refresh the report.'));
       setEditing(undefined);
+      setNeedsRefresh(false);
       setReport(undefined);
       return false;
     }
     const { startsOn, endsOn } = result.results;
+    setNeedsRefresh(false);
+    if (editing && !result.results.cuts.some((cut) => cut.posts.some((post) => post.receipt.version === editing))) {
+      setEditing(undefined);
+      setError(t('المنشور ده مبقاش متاح.', 'This post is no longer available.'));
+    }
     setPeriod({ startsOn, endsOn });
     setReport(result.results);
     if (request.action === 'metrics') onChange();
@@ -225,7 +244,7 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
               disabled={locked} onInput={update} onChange={update} />
           </label>;
         })}
-        <button type="button" style={button} disabled={locked} data-testid="cuts-refresh"
+        <button type="button" style={button} disabled={busy || (!!editing && !needsRefresh)} data-testid="cuts-refresh"
           onClick={() => void load({ action: 'results', campaignId, ...period })}>{t('حدّث النتائج', 'Refresh results')}</button>
       </div>
       {error && <span role="alert">{error}</span>}
@@ -252,7 +271,8 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
           return <div key={cutId} style={panel} data-testid={id}>
             <strong>{t('النسخة', 'Cut')} {index + 1} · <bdi>{subtitle || cutId}</bdi></strong>
             {posts.map((post) => <Post key={post.receipt.version + report.startsOn + report.endsOn} post={post} report={report}
-              editing={editing === post.receipt.version} edit={(show) => setEditing(show ? post.receipt.version : undefined)}
+              editing={editing === post.receipt.version} needsRefresh={needsRefresh}
+              edit={(show) => { setNeedsRefresh(false); setEditing(show ? post.receipt.version : undefined); }}
               busy={busy || (!!editing && editing !== post.receipt.version)}
               save={(metrics) => load({ action: 'metrics', campaignId, version: post.receipt.version, revision: report.revision,
                 startsOn: report.startsOn, endsOn: report.endsOn, metrics })} />)}

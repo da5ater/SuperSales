@@ -22,10 +22,11 @@ const preview = { width: 140, maxWidth: '100%', maxHeight: 235, objectFit: 'cont
 
 type Failure = Extract<ReleaseReply, { ok: false }>['reason'];
 type Edit = { id?: string; slot: Slot };
+export type ReleaseListView = 'calendar' | 'pending';
 type Place =
-  | { view: 'calendar'; campaignId: string; today: string; onChange: () => void }
+  | { view: 'calendar'; campaignId: string; today: string; onChange: (source?: ReleaseListView) => void }
   | { view: 'today' }
-  | { view: 'pending'; campaignId?: string };
+  | { view: 'pending'; campaignId?: string; onChange: (source?: ReleaseListView) => void };
 
 const useLabels = () => {
   const { dir, t } = useOfficeLanguage();
@@ -69,7 +70,7 @@ const Preview = ({ format, url, failed }: { format: Slot['format']; url: string;
 
 const Editor = ({ calendar, draft, busy, change, save, discard }: {
   calendar: ReleaseCalendar; draft: Edit; busy: boolean;
-  change: (patch: Partial<Slot>) => void; save?: () => void; discard: () => void;
+  change: (patch: Partial<Slot>) => void; save: () => void; discard: () => void;
 }) => {
   const { t, channels, formats } = useLabels();
   const { slot } = draft;
@@ -127,7 +128,7 @@ const Editor = ({ calendar, draft, busy, change, save, discard }: {
       : t('تقدر تخطّط دلوقتي. اعتمد التصدير قبل المراجعة.', 'Plan now. Approve the export before review.')}</span>}
     <span>{t('كل تعديل محتاج موافقة جديدة من اليوم.', 'Every edit needs fresh approval in Today.')}</span>
     <div style={row}>
-      <button type="button" style={valid && save ? primary : button} data-testid="release-save" disabled={busy || !valid || !save}
+      <button type="button" style={valid ? primary : button} data-testid="release-save" disabled={busy || !valid}
         onClick={save}>{t('احفظ الموعد', 'Save schedule')}</button>
       <button type="button" style={button} data-testid="release-discard" disabled={busy} onClick={discard}>
         {t('تجاهل التعديل', 'Discard changes')}
@@ -211,6 +212,9 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     const reply = await callRoute<ReleaseReply>('/marketing-releases', request).catch(() => null);
     pending.current = false;
     setBusy(false);
+    if (reply?.changed && place.view !== 'today') {
+      place.onChange(request.action === 'list' ? place.view : undefined);
+    }
     if (!reply?.ok) {
       if (reply?.reason === 'forbidden' || reply?.reason === 'unavailable') {
         setCalendars([]);
@@ -224,10 +228,10 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     if (request.action === 'list' || planner) setCalendars(reply.calendars);
     else setCalendars((previous) => previous.map((calendar) =>
       reply.calendars.find((updated) => updated.campaignId === calendar.campaignId) ?? calendar));
-    if (planner && request.action !== 'list') place.onChange();
   };
   const refresh = () => void send({ action: 'list', campaignId, pendingOnly });
   useEffect(() => {
+    // Keep edits pinned to the revision they started on. Saving checks it on the server.
     if (open && refreshDue && !busy && !current.current) refresh();
   }, [open, refreshDue, busy, draft, place.refresh]);
   const errors = {
@@ -246,7 +250,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
   </div>;
   if (pendingOnly && !failure && !calendars.some((calendar) => calendar.cancellations.length || calendar.entries.length)) return null;
   const stale = !!failure && failure !== 'invalid';
-  const discardOnRefresh = !!draft && (stale || refreshDue);
+  const discardOnRefresh = !!draft && stale;
   const locked = busy || !!draft || stale || refreshDue;
   const close = () => {
     setOpen(false);
@@ -266,7 +270,6 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     </div>
     {busy && <span role="status">{t('براجع الجدول…', 'Checking calendar…')}</span>}
     {failure && <span role="alert" data-testid="release-error">{errors[failure]}</span>}
-    {draft && refreshDue && !failure && <span role="alert">{errors.conflict}</span>}
     {!busy && !failure && !calendars.length && <span>{t('مفيش مواعيد للنشر.', 'No scheduled posts.')}</span>}
     {calendars.map((calendar) => {
       const { campaignId, revision, name } = calendar;
@@ -298,7 +301,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
             change={(patch) => {
               if (current.current && !pending.current) setDraft({ ...current.current, slot: { ...current.current.slot, ...patch } });
             }}
-            save={refreshDue ? undefined : () => {
+            save={() => {
               if (current.current) void send({ action: 'save', campaignId, revision, ...current.current });
             }}
             discard={() => setDraft()} />}

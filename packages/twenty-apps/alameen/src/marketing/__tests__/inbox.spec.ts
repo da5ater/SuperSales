@@ -26,7 +26,7 @@ const fixture = () => {
   const listing = { id: uid('flat'), name: 'وسط البلد', status: 'AVAILABLE', propertyId: uid('property'), property: { propertyType: 'APARTMENT' },
     updatedAt, lastConfirmedAt: updatedAt, viviaReady: true, askingPrice: { amountMicros: '2000000000000', currencyCode: 'EGP' } };
   const card = { id: campaignId, listingId: listing.id, updatedAt, releaseRevision: 1, releasePlan: {} };
-  vi.mocked(releases).mockImplementation(async () => ({ ok: true, calendars: [{
+  vi.mocked(releases).mockImplementation(async () => ({ ok: true, changed: false, calendars: [{
     campaignId, name: 'وسط البلد', available: true, revision: card.releaseRevision, terms: '', reel: null, photos: [], cancellations: [],
     entries: [{ id: 'entry', channel: 'FACEBOOK_PAGE', account: price.account, copy: 'السعر المعلن: 2000000 جنيه', format: 'REEL',
       photoId: null, cairo: '', version, status: 'CONFIRMED', url: '/cut', receipt: { id: price.post, channel: 'FACEBOOK_PAGE',

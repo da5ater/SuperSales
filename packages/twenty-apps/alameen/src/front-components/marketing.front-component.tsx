@@ -7,7 +7,7 @@ import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { uid } from 'src/ids';
 import { ShootBrief } from 'src/marketing/brief/ShootBrief';
-import { ReleasePanel } from 'src/marketing/release-calendar';
+import { type ReleaseListView, ReleasePanel } from 'src/marketing/release-calendar';
 import { CutResults } from 'src/marketing/results-panel';
 import { ShootPanel } from 'src/marketing/shoot-panel';
 import { MediaRevisions } from 'src/marketing/media-revisions-panel';
@@ -47,7 +47,8 @@ const useLabels = () => {
 };
 
 const CampaignCard = ({ board, campaign, locked, editing, onEdit, onCampaignChange, refreshId, dirty, setDirty }: {
-  board: CampaignBoard; campaign: Campaign; locked: boolean; editing: boolean; onEdit: () => void; onCampaignChange: () => void;
+  board: CampaignBoard; campaign: Campaign; locked: boolean; editing: boolean; onEdit: () => void;
+  onCampaignChange: (source?: ReleaseListView) => void;
   refreshId: number; dirty: boolean; setDirty: (dirty: boolean) => void;
 }) => {
   const { t, stage, next } = useLabels();
@@ -178,6 +179,12 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
     setDirtyBrief(activeBrief.current);
   };
   const [refreshId, setRefreshId] = useState(0);
+  const [warningsId, setWarningsId] = useState(0);
+  const invalidateReleases = (source?: ReleaseListView) => {
+    // The list that persisted a change already has its latest results.
+    if (source !== 'calendar') setRefreshId((n) => n + 1);
+    if (source !== 'pending') setWarningsId((n) => n + 1);
+  };
   const [week, setWeek] = useState(false);
   const [draft, renderDraft] = useState<CampaignDraft | null>(null);
   // The worker can receive Save before React renders the last input event.
@@ -205,7 +212,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
       }
       return;
     }
-    setRefreshId((n) => n + 1);
+    if (request.action !== 'list') invalidateReleases();
     if (request.action === 'list' && activeBrief.current) {
       needsRefresh.current = true;
       return;
@@ -215,18 +222,20 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
     setBoard(reply.board);
   };
 
-  const refresh = (mode?: 'discardDraft') => {
+  const refreshBoard = (mode?: 'discardDraft') => {
     if (activeBrief.current || (activeDraft.current && mode !== 'discardDraft') || pending.current) {
       needsRefresh.current = true;
-      // Release warnings still need to reflect changes to media.
-      setRefreshId((n) => n + 1);
       return;
     }
     needsRefresh.current = false;
     void send({ action: 'list' });
   };
+  const refresh = (source?: ReleaseListView) => {
+    invalidateReleases(source);
+    refreshBoard();
+  };
   useEffect(() => {
-    if (needsRefresh.current && !dirtyBrief && !draft && !busy) refresh();
+    if (needsRefresh.current && !dirtyBrief && !draft && !busy) refreshBoard();
   }, [dirtyBrief, draft, busy]);
 
   const messages = {
@@ -266,8 +275,10 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
       save={() => { if (activeDraft.current) void send(activeDraft.current); }}
       cancel={() => {
         if (pending.current) return;
-        if (error && error !== 'invalid') refresh('discardDraft');
-        else {
+        if (error && error !== 'invalid') {
+          invalidateReleases();
+          refreshBoard('discardDraft');
+        } else {
           setDraft(null);
           setError(null);
         }
@@ -294,7 +305,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {t('تغيير المرحلة مش موافقة ومش بينشر حاجة.', 'Changing stage never approves or publishes anything.')}
       </span>
       {!listingId && !campaignId && <ShootPanel board={board} refresh={refresh} />}
-      {!listingId && <ReleasePanel view="pending" campaignId={campaignId} refresh={refreshId} />}
+      {!listingId && <ReleasePanel view="pending" campaignId={campaignId} refresh={warningsId} onChange={refresh} />}
       {!draft && failure}
       {draft?.action === 'create' && <div style={panel}>{editor}</div>}
       <div style={stack} data-testid={week ? 'marketing-week-cards' : 'marketing-cards'}>

@@ -182,6 +182,8 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
     if ((request.action !== 'save' || request.id !== undefined) && !isUuid(request.id)) return invalid;
   }
   const pendingOnly = request.action === 'list' && request.pendingOnly;
+  // A list can retire approvals, including on cards omitted from pending results.
+  let changed = false;
   try {
     const fields = 'id name listingId updatedAt mediaRevision releasePlan releaseRevision';
     const cards = request.campaignId ? await api.readWhereIn<Card>('marketingCampaigns', fields, 'id', [request.campaignId])
@@ -234,10 +236,11 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
         const value = { releasePlan: plan, releaseRevision: ++revision };
         const linked = card.listingId ? `listingId: { eq: "${card.listingId}" }` : 'listingId: { is: NULL }';
         const guard = `${linked} releaseRevision: { eq: ${card.releaseRevision} } mediaRevision: { eq: ${card.mediaRevision} } ${guardOn(card.updatedAt)}`;
-        if (!await api.updateByValue('MarketingCampaign', 'MarketingCampaigns', [{ id: card.id, value }], (data) => data, guard)) return conflict;
+        if (!await api.updateByValue('MarketingCampaign', 'MarketingCampaigns', [{ id: card.id, value }], (data) => data, guard)) return { ...conflict, changed };
+        changed = true;
       }
 
-      if (reason) return { ok: false, reason };
+      if (reason) return { ok: false, reason, changed };
       const entries = (pendingOnly ? toCheck : plan.entries).map((item) => describe(item, plan, listing, media, unverified, corrupt.has(item)))
         .filter(({ status, lastStatus }) => !pendingOnly || ['UNCERTAIN', 'FAILED', 'MANUAL', 'DISCONNECTED'].includes(lastStatus ?? status));
       if (pendingOnly && !entries.length && !plan.cancellations.length) continue;
@@ -250,8 +253,8 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
         cancellations: plan.cancellations.map(({ id, channel, account, cairo }) => ({ id, channel, account, cairo })),
       });
     }
-    return { ok: true, calendars };
+    return { ok: true, calendars, changed };
   } catch {
-    return { ok: false, reason: 'failed' };
+    return { ok: false, reason: 'failed', changed };
   }
 };

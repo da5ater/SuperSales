@@ -56,8 +56,8 @@ export type ReleaseRequest =
     | { action: 'confirm'; id: string; version: string; link?: string }
   ));
 export type ReleaseReply =
-  | { ok: true; calendars: ReleaseCalendar[] }
-  | { ok: false; reason: 'forbidden' | 'invalid' | 'conflict' | 'failed' | 'unavailable' | 'setup' };
+  | { ok: true; calendars: ReleaseCalendar[]; changed: boolean }
+  | { ok: false; changed?: boolean; reason: 'forbidden' | 'invalid' | 'conflict' | 'failed' | 'unavailable' | 'setup' };
 
 export const validPostLink = (link: string): boolean => {
   if (link.length > 2048 || !/^https:\/\/[^/\s\\]/i.test(link) || /[\s\\]/.test(link)) return false;
