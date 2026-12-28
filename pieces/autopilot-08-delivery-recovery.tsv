@@ -4,3 +4,4 @@
 2026-12-28T18:21:42Z	autopilot-08-delivery-recovery	design	start	d268	cloud	codex		arena
 2026-12-28T18:24:31Z	autopilot-08-delivery-recovery	decision	point		cloud	codex		Recovery storage|Atomic simulated acceptance and outcome under calendar revision guard|0
 2026-12-28T18:24:33Z	autopilot-08-delivery-recovery	design	end	d268	cloud	codex		version key and frozen evidence
+2026-12-28T18:24:35Z	autopilot-08-delivery-recovery	build	start	b268	cloud	codex		staged stack and implementation
