@@ -59,7 +59,8 @@ beforeEach(() => {
     _type: string, _plural: string, [change]: { id: string; value: Campaign }[], data: (value: Campaign) => Partial<Campaign>, guard: string,
   ) => {
     const current = cards.get(change.id);
-    if (!current || !guard.includes(`revision: { eq: ${current.revision} }`)) return 0;
+    if (!current || !guard.includes(`revision: { eq: ${current.revision} }`) ||
+      !guard.includes(`updatedAt: { gte: "${current.updatedAt}" }`)) return 0;
     cards.set(change.id, { ...current, ...data(change.value) });
     return 1;
   });
@@ -106,7 +107,8 @@ it('preserves a native Twenty edit that did not increment the revision', async (
 
   expect(await request(update)).toEqual({ ok: false, reason: 'conflict' });
   expect(cards.get(create.id)).toEqual(nativeEdit);
-  expect(api.updateByValue).not.toHaveBeenCalled();
+  expect(api.updateByValue).toHaveBeenCalledOnce();
+  expect(await request({ ...update, updatedAt: nativeEdit.updatedAt })).toMatchObject({ ok: true });
 });
 
 it('rejects a draft opened for a different listing even if the version matches', async () => {

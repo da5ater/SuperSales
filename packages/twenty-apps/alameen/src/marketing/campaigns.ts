@@ -70,7 +70,7 @@ const save = async (api: Api, change: Change, listings: Map<string, Listing>) =>
 
   if (!current || !listings.has(current.listingId)) return 'unavailable';
   const { revision, listingId, updatedAt } = change;
-  if (current.revision !== revision || current.listingId !== listingId || current.updatedAt !== updatedAt) return 'conflict';
+  if (current.revision !== revision || current.listingId !== listingId) return 'conflict';
 
   const value = { ...assignment, stage: change.stage, revision: revision + 1 };
   const guard = `revision: { eq: ${revision} } listingId: { eq: "${listingId}" } ${guardOn(updatedAt)}`;

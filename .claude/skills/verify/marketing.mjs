@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -99,6 +100,7 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
   const first = `مستنيين المفتاح ${run}`;
   const second = `تصوير تاني ${run}`;
   const ids = new Set();
+  const withdrawalId = randomUUID();
   const probes = async () => {
     const markers = `{ blocker: { in: ${JSON.stringify([first, second])} } }`;
     const filter = ids.size ? `{ or: [${markers}, { id: { in: ${JSON.stringify([...ids])} } }] }` : markers;
@@ -107,15 +109,50 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
     } }`);
     return marketingCampaigns.edges.map(({ node }) => ({ ...node, blocker: node.blocker ?? '' }));
   };
-  const effects = async () => {
+  const effects = async (listingId = SAMPLE_LISTING) => {
     const { posts, mediaSends, decisionMarks } = await gql(`{
-      posts(filter: { listingId: { eq: "${SAMPLE_LISTING}" } }, orderBy: [{ id: AscNullsLast }]) {
+      posts(filter: { listingId: { eq: "${listingId}" } }, orderBy: [{ id: AscNullsLast }]) {
         totalCount edges { node { id status externalPostId postedAt } }
       }
       mediaSends { totalCount }
       decisionMarks { totalCount }
     }`);
     return { posts, mediaSends, decisionMarks };
+  };
+  const checkWithdrawal = async (shoot) => {
+    await gql(`mutation { createListing(data: {
+      id: "${withdrawalId}", name: "عرض تجربة سحب ${run}", dealType: SALE, status: AVAILABLE
+    }) { id } }`);
+    const baseline = await effects(withdrawalId);
+    assert.equal(baseline.posts.totalCount, 0);
+    const request = { action: 'create', id: randomUUID(), listingId: withdrawalId, ...shoot };
+    ids.add(request.id);
+    const created = await route(path, request, 'owner');
+    assert.ok(created.ok, `could not create the withdrawal probe: ${created.reason}`);
+    const saved = created.board.campaigns.find((row) => row.id === request.id);
+    assert.equal(saved.stage, 'PLAN');
+    const { updateListing } = await gql(`mutation { updateListing(id: "${withdrawalId}", data: { status: WITHDRAWN }) { status } }`);
+    assert.equal(updateListing.status, 'WITHDRAWN');
+
+    const update = { ...request, action: 'update', stage: 'SCHEDULED', revision: saved.revision, updatedAt: saved.updatedAt };
+    const another = { ...request, id: randomUUID() };
+    ids.add(another.id);
+    for (const change of [update, another]) {
+      assert.deepEqual(await route(path, change, 'owner'), { ok: false, reason: 'unavailable' });
+    }
+    const latest = await route(path, { action: 'list' }, 'owner');
+    assert.ok(latest.ok);
+    assert.ok(!latest.board.listings.some((row) => row.id === withdrawalId));
+    assert.ok(!latest.board.campaigns.some((row) => row.listingId === withdrawalId));
+    const { marketingCampaigns, listings } = await gql(`{
+      marketingCampaigns(filter: { listingId: { eq: "${withdrawalId}" } }) {
+        edges { node { id name listingId assigneeId dueDate blocker stage revision updatedAt } }
+      }
+      listings(filter: { id: { eq: "${withdrawalId}" } }) { edges { node { status } } }
+    }`);
+    assert.deepEqual(listings.edges, [{ node: { status: 'WITHDRAWN' } }]);
+    assert.deepEqual(marketingCampaigns.edges, [{ node: saved }]);
+    assert.deepEqual(await effects(withdrawalId), baseline, 'the withdrawn listing produced a post, send or decision');
   };
   const access = async (create, update) => {
     const { id } = update;
@@ -261,6 +298,14 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await control(owner, 'save').click();
         await control(owner, 'error').filter({ hasText: 'حد عدّل الحملة' }).waitFor();
         assert.deepEqual((await probes()).find((row) => row.id === id), { ...edited, stage: 'REVIEW' });
+        await control(owner, 'cancel').click();
+        await control(owner, `stage-${id}`).filter({ hasText: 'مراجعة' }).waitFor();
+        await control(owner, `edit-${id}`).click();
+        await control(owner, 'stage').selectOption('SCHEDULED');
+        await control(owner, 'save').click();
+        await untilSaved('marketingCampaigns', id, 'stage revision dueDate', { stage: 'SCHEDULED', revision: 3, dueDate: revisedDue });
+        await control(owner, 'save').waitFor({ state: 'hidden' });
+        await checkWithdrawal(shoot);
         assert.deepEqual(await effects(), baseline, 'planning changed the posts, sends or decisions');
         assert.deepEqual(errors, [], 'browser errors in the Arabic sessions');
       } catch (error) {
@@ -275,9 +320,12 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         if (ids.size) {
           const filter = `{ id: { in: ${JSON.stringify([...ids])} } }`;
           await gql(`mutation { deleteMarketingCampaigns(filter: ${filter}) { id } }`);
-          await removeEventsAbout([...ids]);
           assert.equal((await gql(`{ marketingCampaigns(filter: ${filter}) { totalCount } }`)).marketingCampaigns.totalCount, 0);
         }
+        const listingFilter = `{ id: { eq: "${withdrawalId}" } }`;
+        await gql(`mutation { deleteListings(filter: ${listingFilter}) { id } }`);
+        await removeEventsAbout([...ids, withdrawalId]);
+        assert.equal((await gql(`{ listings(filter: ${listingFilter}) { totalCount } }`)).listings.totalCount, 0);
         for (const result of closed) if (result.status === 'rejected') throw result.reason;
       }
     },
