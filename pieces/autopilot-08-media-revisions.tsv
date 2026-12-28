@@ -15,3 +15,4 @@
 2026-12-28T16:27:26Z	autopilot-08-media-revisions	review	end	v2	cloud	codex		unrelated WebM and cover timestamp
 2026-12-28T16:27:28Z	autopilot-08-media-revisions	fix	start	f2	cloud	codex		separate hashing and select cover by decoded timestamps
 2026-12-28T16:27:44Z	autopilot-08-media-revisions	fix	end	f2	cloud	codex		6 revision and 3 render tests passed
+2026-12-28T16:27:47Z	autopilot-08-media-revisions	review	start	v3	cloud	codex		head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
