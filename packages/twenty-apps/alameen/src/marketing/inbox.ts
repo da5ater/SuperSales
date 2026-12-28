@@ -159,7 +159,7 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
     if (!await api.updateByValue('MarketingCampaign', 'MarketingCampaigns', [{ id: campaignId, value }], (data) => data, guard)) return conflict;
   }
   const held = new Set(threads.filter((thread) => thread.status === 'HELD').map((thread) => thread.viewingId));
-  return { ok: true, threads, held: held.size, ...(next && { updatedFrom: calendar.revision }) };
+  return { ok: true, threads, held: held.size, revision: calendar.revision + (next ? 1 : 0), ...(next && { updatedFrom: calendar.revision }) };
 };
 
 export const inbox = async (api: Api, viewer: ViewerAccess, actor: string | null, request?: InboxRequest | null): Promise<InboxReply> => {

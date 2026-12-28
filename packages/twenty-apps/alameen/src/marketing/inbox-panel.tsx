@@ -13,7 +13,9 @@ const button = {
   border, borderRadius: 6, minHeight: 40, padding: '6px 10px',
 } as const;
 
-export const PostInbox = ({ receipt, locked, onSaved }: { receipt: ReleaseReceipt; locked: boolean; onSaved: (revision: number) => void }) => {
+export const PostInbox = ({ receipt, locked, revision, onChange }: {
+  receipt: ReleaseReceipt; locked: boolean; revision: number; onChange: () => void;
+}) => {
   const { t, dir } = useOfficeLanguage();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,8 @@ export const PostInbox = ({ receipt, locked, onSaved }: { receipt: ReleaseReceip
     pending.current = true;
     setBusy(true);
     const reply = await callRoute<InboxReply>('/marketing-enquiries', request).catch(() => null);
-    if (reply?.ok && reply.updatedFrom !== undefined) onSaved(reply.updatedFrom);
+    // Reading the inbox can retire other approvals, even without a new message.
+    if (!reply?.ok || reply.revision !== revision) onChange();
     setResult(reply ?? { ok: false, reason: 'failed' });
     setBusy(false);
     pending.current = false;

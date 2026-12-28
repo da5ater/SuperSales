@@ -20,4 +20,4 @@ export type Thread = {
 
 export type InboxReply =
   | { ok: false; reason: 'forbidden' | 'invalid' | 'conflict' | 'failed' | 'unresolved' }
-  | { ok: true; updatedFrom?: number; held: number; threads: Thread[] };
+  | { ok: true; revision: number; updatedFrom?: number; held: number; threads: Thread[] };

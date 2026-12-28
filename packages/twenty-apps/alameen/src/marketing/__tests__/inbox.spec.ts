@@ -93,3 +93,16 @@ it('rejects unauthorized, unlinked and tampered events and hides changed prices'
   vi.stubEnv('RELEASE_TEST_SINK', '');
   expect(await run(price)).toEqual({ ok: false, reason: 'forbidden' });
 });
+
+it('reports the release revision even when a calendar read retires approval without a thread write', async () => {
+  const { run, card } = fixture();
+  const list = vi.mocked(releases).getMockImplementation();
+  if (!list) throw new Error('Missing release fixture');
+  vi.mocked(releases).mockImplementationOnce(async (...args) => {
+    card.releaseRevision++;
+    return { ...await list(...args), changed: true };
+  });
+  const reply = await run({ ...target, action: 'list' });
+  expect(reply).toMatchObject({ ok: true, revision: 2, threads: [] });
+  expect(reply).not.toHaveProperty('updatedFrom');
+});

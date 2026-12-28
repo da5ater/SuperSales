@@ -204,7 +204,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
   const planner = place.view === 'calendar';
   const campaignId = place.view === 'today' ? undefined : place.campaignId;
   const pendingOnly = place.view === 'pending';
-  const send = async (request: ReleaseRequest) => {
+  const send = async (request: ReleaseRequest, explicitRefresh = false) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -212,7 +212,8 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     const reply = await callRoute<ReleaseReply>('/marketing-releases', request).catch(() => null);
     pending.current = false;
     setBusy(false);
-    if (reply?.changed && place.view !== 'today') {
+    // A manual refresh can observe another operator's write. Automatic lists must not echo each other.
+    if ((reply?.changed || explicitRefresh) && place.view !== 'today') {
       place.onChange(request.action === 'list' ? place.view : undefined);
     }
     if (!reply?.ok) {
@@ -229,7 +230,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     else setCalendars((previous) => previous.map((calendar) =>
       reply.calendars.find((updated) => updated.campaignId === calendar.campaignId) ?? calendar));
   };
-  const refresh = () => void send({ action: 'list', campaignId, pendingOnly });
+  const refresh = (explicit = false) => void send({ action: 'list', campaignId, pendingOnly }, explicit);
   useEffect(() => {
     // Keep edits pinned to the revision they started on. Saving checks it on the server.
     if (open && refreshDue && !busy && !current.current) refresh();
@@ -263,7 +264,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     <div style={row}>
       <strong>{pendingOnly ? t('نشر محتاج متابعة', 'Releases needing attention') : title}</strong>
       <button type="button" style={button} data-testid={pendingOnly ? 'release-warnings-refresh' : 'release-refresh'}
-        disabled={busy || (!!draft && !discardOnRefresh)} onClick={refresh}>
+        disabled={busy || (!!draft && !discardOnRefresh)} onClick={() => refresh(true)}>
         {discardOnRefresh ? t('تجاهل التعديل وحدّث الجدول', 'Discard and refresh calendar') : t('حدّث الجدول', 'Refresh calendar')}
       </button>
       {!pendingOnly && <button type="button" style={button} disabled={busy || !!draft} onClick={close}>{t('إغلاق', 'Close')}</button>}
@@ -334,11 +335,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                         ? t('افتح المنشور', 'Open post') : t('رابط الاختبار', 'Test link')} ↗</a>}
                   </div>}
                   {planner && status === 'CONFIRMED' && channel === 'FACEBOOK_PAGE' && receipt?.publisher === 'postiz-test' &&
-                    <PostInbox key={receipt.version} receipt={receipt} locked={locked} onSaved={(previous) => {
-                      setCalendars((cards) => cards.map((card) => card.campaignId === campaignId && card.revision === previous
-                        ? { ...card, revision: previous + 1 } : card));
-                      place.onChange();
-                    }} />}
+                    <PostInbox key={receipt.version} receipt={receipt} locked={locked} revision={revision} onChange={() => place.onChange()} />}
                   {active && manual && !missing && version && <ManualPost key={version} url={url} copy={copy}
                     locked={locked} confirm={(link) => void send({ action: 'confirm', ...identity, link: link || undefined })} />}
                   {active && status !== 'UNVERIFIED' && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}
