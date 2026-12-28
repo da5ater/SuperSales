@@ -1,3 +1,4 @@
 2026-12-28T14:57:13Z	batch-08	intake	start	batch08	laptop	codex		Full send cloud Batch 08 #346
 2026-12-28T14:57:16Z	batch-08	handoff	skip		laptop	codex		User requested no handoff for Batch 08
 2026-12-28T14:57:19Z	batch-08	intake	end	batch08	laptop	codex		Matched ten pinned sources and five journeys against develop
+2026-12-28T14:57:23Z	batch-08	decision	point		laptop	codex		Cloud rejected explicit medium effort|Use provider effort default with assigned model|0
