@@ -89,7 +89,7 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved, setDirty }:
     });
   };
   const disabled = locked || busy;
-  const stale = error === 'conflict';
+  const stale = error !== null;
   const messages = {
     conflict: t('الخطة أو بيانات العرض اتغيّرت. راجع آخر نسخة قبل الحفظ.', 'Brief or listing changed. Reload before saving.'),
     unavailable: t('العرض مش متاح', 'Listing unavailable'),
@@ -206,7 +206,7 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved, setDirty }:
         }}>{t('احفظ الخطة', 'Save brief')}</button>
       {saved && <span role="status" data-testid="shoot-saved">{t('اتحفظت الخطة', 'Brief saved')}</span>}
       {alert}
-      {error && <button type="button" style={button} disabled={disabled} onClick={read}>{t('سيب تعديلاتك وافتح آخر نسخة', 'Discard changes and reload')}</button>}
+      {error && <button type="button" data-testid="shoot-reload" style={button} disabled={disabled} onClick={read}>{t('سيب تعديلاتك وافتح آخر نسخة', 'Discard changes and reload')}</button>}
     </div>
   </div></>;
 };

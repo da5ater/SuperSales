@@ -25,6 +25,15 @@ export const checkShootBrief = async ({ owner, partner, id, route, shot, gql, re
       assert.deepEqual(await request(seat, body), { ok: false, reason: 'forbidden' });
     }
   }
+  const field = (page, key) => page.getByTestId('marketing-card-' + id).getByTestId('shoot-' + key);
+  const open = async (page) => {
+    await field(page, 'brief-' + id).press('Enter');
+    await field(page, 'hook1').waitFor();
+    assert.equal(await field(page, 'hook1').evaluate((el) => getComputedStyle(el).direction), 'rtl');
+  };
+  const input = (key) => field(owner, key);
+  await open(owner);
+  assert.equal(await input('hook1').inputValue(), '');
   const question = randomUUID();
   const filter = `{ id: { eq: "${question}" } }`;
   try {
@@ -34,6 +43,16 @@ export const checkShootBrief = async ({ owner, partner, id, route, shot, gql, re
     const changed = await read('owner');
     assert.ok(changed.evidence.asked.includes('floor'));
     assert.deepEqual(await request('owner', stale), { ok: false, reason: 'conflict' });
+    await input('price').click();
+    await input('error').filter({ hasText: 'اتغيّرت' }).waitFor();
+    assert.equal(await input('price').count(), 0);
+    await owner.route('**/s/shoot-brief', (intercept) => intercept.fulfill({
+      json: { ok: false, reason: 'failed' },
+    }), { times: 1 });
+    await input('reload').click();
+    await input('error').filter({ hasText: 'مقدرناش' }).waitFor();
+    assert.equal(await input('price').count(), 0);
+    console.log('     changed evidence hidden on reveal and after a simulated failed reload');
   } finally {
     await gql(`mutation { deleteListingQuestions(filter: ${filter}) { id } }`);
     await removeEventsAbout([question]);
@@ -41,14 +60,8 @@ export const checkShootBrief = async ({ owner, partner, id, route, shot, gql, re
   }
   assert.deepEqual(await read('owner'), before);
   console.log('     new buyer question invalidated a stale save, private answer excluded, temporary question removed');
-  const field = (page, key) => page.getByTestId('marketing-card-' + id).getByTestId('shoot-' + key);
-  const open = async (page) => {
-    await field(page, 'brief-' + id).press('Enter');
-    await field(page, 'hook1').waitFor();
-    assert.equal(await field(page, 'hook1').evaluate((el) => getComputedStyle(el).direction), 'rtl');
-  };
-  const input = (key) => field(owner, key);
-  await open(owner);
+  await input('reload').click();
+  await input('price').waitFor();
   assert.equal(await input('hook1').inputValue(), '');
   const manual = 'تعالى نبدأ من باب الشقة وناخد لفة سوا.';
   await input('script').fill(manual);
@@ -110,6 +123,8 @@ export const checkShootBrief = async ({ owner, partner, id, route, shot, gql, re
   assert.equal(await field(partner, 'script').inputValue(), manual);
   assert.match(await field(partner, 'revision').innerText(), /2$/);
   await shot(partner, 'shoot-brief-shared');
+  await field(partner, 'hook1').scrollIntoViewIfNeeded();
+  await shot(partner, 'shoot-brief-hooks');
   await field(partner, 'hook2').press('Escape');
   await field(partner, 'hook2').waitFor({ state: 'hidden' });
   assert.deepEqual(await read('owner'), saved);
