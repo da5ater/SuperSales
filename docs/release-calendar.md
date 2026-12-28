@@ -79,3 +79,31 @@ Keep Instagram disconnected without an authorized integration. Keep
 [TikTok manual](https://developers.tiktok.com/doc/content-sharing-guidelines/)
 unless an eligible integration passes review. Never expose the source
 library to meet a provider's HTTPS media requirement.
+
+## Recover a delivery
+
+Open the campaign or Today. Refresh after the other operator acts. Each
+row has its own approval. A disconnected account can use the manual path.
+Open the approved file to save it, copy the text, and check the destination.
+Only confirm after posting. Include an HTTPS post link when available.
+Neither a reminder nor opening the file records a delivery.
+
+For a disposable rehearsal, set `RELEASE_TEST_SINK` to `recovery` before
+approving Facebook Page `test-page-268` and Instagram `test-instagram-268`.
+Add a group or WhatsApp Status on the same campaign. Advance each test
+destination to its due time with its simulation button. Reopen the campaign.
+Check the Facebook receipt, then simulate reconnecting and retry Instagram.
+The group or Status stays open. Clear the setting after the rehearsal.
+
+The local Postiz double records acceptance and a lost acknowledgement in
+one guarded campaign update. A lookup needs one matching signed acceptance.
+An unknown result cannot be edited, cancelled or retried. Only the simulated
+connection rejection allows retry. No network request leaves this double.
+A real integration would need durable control of dispatch across systems.
+
+For attribution, read the authenticated `/marketing-releases` list response.
+Use only `CONFIRMED` entries and their `receipt`. Deduplicate by campaign
+and `receipt.version`, the exact approved destination. Keep the receipt ID,
+publisher, channel, account, time, link and frozen listing, cut, media
+revision, export and digest. Never count `postiz-test` as real publication.
+A manual receipt records a person's confirmation.
