@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { OURS, TEST, untilServer, workspaceApi } from './api.mjs';
 import { SAMPLE_LISTING } from './listing-media.mjs';
+import { checkShootBrief } from './shoot-brief.mjs';
 import { openTab } from './tabs.mjs';
 
 const flat = 'بيع شقة وسط البلد (عينة)';
@@ -141,6 +142,9 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
     for (const change of [update, another]) {
       assert.deepEqual(await route(path, change, 'owner'), { ok: false, reason: 'unavailable' });
     }
+    assert.deepEqual(await route('/shoot-brief', {
+      action: 'read', campaignId: request.id, listingId: withdrawalId,
+    }, 'owner'), { ok: false, reason: 'unavailable' });
     const latest = await route(path, { action: 'list' }, 'owner');
     assert.ok(latest.ok);
     assert.ok(!latest.board.listings.some((row) => row.id === withdrawalId));
@@ -250,6 +254,13 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await partner.reload();
         await openTab(partner, 'التسويق', { shows: card(partner, id) });
         await checkCard(partner, id, { ...shoot, name: dad.name }, 'خطة', 'حلّ العائق');
+        const plan = card(partner, id);
+        await plan.getByTestId('shoot-brief-' + id).press('Enter');
+        const blank = plan.getByTestId('shoot-hook1');
+        assert.equal(await blank.inputValue(), '');
+        await blank.press('Escape');
+        await blank.waitFor({ state: 'hidden' });
+        console.log('     Today opened the same campaign with an empty manual brief');
         const edit = control(partner, `edit-${id}`);
         await edit.press('Enter');
         const blocker = control(partner, 'blocker');
@@ -282,6 +293,9 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await partner.goto(`${FRONT}/object/listing/${SAMPLE_LISTING}`);
         await openTab(partner, 'التسويق', { shows: card(partner, id) });
         await checkCard(partner, id, editing, 'مونتاج', 'جهّز المونتاج');
+        await checkShootBrief({ owner, partner, id, route, shot, gql, removeEventsAbout });
+        assert.deepEqual(await probes(), [edited]);
+        assert.deepEqual(await effects(), baseline, 'drafting the brief changed posts, sends or decisions');
         const later = offsetDate(board.today, 14);
         await create(partner, { ...shoot, dueDate: later, blocker: second }, true);
         const rows = await untilServer('two distinct shoots', probes, (rows) => rows.length === 2);
@@ -350,6 +364,10 @@ const src = 'packages/twenty-apps/alameen/src';
 export const group = {
   name: 'marketing', order: 231, steps: marketingSteps,
   scope: [
+    { glob: '.claude/skills/verify/shoot-brief.mjs', why: 'exercise the same Downtown campaign and its cleanup' },
+    { glob: `${src}/marketing/brief/*`, why: 'brief editor, suggestions and persistence' },
+    { glob: `${src}/logic-functions/shoot-brief.logic-function.ts`, why: 'authenticated brief reads and saves' },
+    { glob: `${src}/{vivia/answer,fields/type-facts,jobs/freshness}.ts`, why: 'recognized questions and current evidence' },
     { glob: '.claude/skills/verify/tabs.mjs', why: 'open Marketing on Today and the listing' },
     { glob: `${src}/marketing/*.ts`, why: 'planning, stages and this week in Cairo' },
     { glob: `${src}/{objects,fields,logic-functions,page-layouts}/marketing*.ts`, why: 'campaigns, the listing relation, route and board' },

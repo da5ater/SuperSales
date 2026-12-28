@@ -6,6 +6,7 @@ import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { uid } from 'src/ids';
+import { ShootBrief } from 'src/marketing/brief/ShootBrief';
 import { type CampaignDraft, editCampaign, newCampaign, visibleCampaigns } from 'src/marketing/board';
 import {
   type Campaign, type CampaignBoard, type CampaignReply, type CampaignRequest, STAGE_LABEL, STAGES,
@@ -41,8 +42,9 @@ const useLabels = () => {
   };
 };
 
-const CampaignCard = ({ board, campaign, locked, onEdit }: {
-  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void;
+const CampaignCard = ({ board, campaign, locked, onEdit, onSaved, dirty, setDirty }: {
+  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void; onSaved: () => void;
+  dirty: boolean; setDirty: (dirty: boolean) => void;
 }) => {
   const { t, stage, next } = useLabels();
   const [details, setDetails] = useState(false);
@@ -79,6 +81,8 @@ const CampaignCard = ({ board, campaign, locked, onEdit }: {
           onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'property', objectRecordId: propertyId })}>
           {t('افتح العقار', 'Open property')}
         </button>}
+        <ShootBrief key={campaign.listingId} campaignId={id} listingId={campaign.listingId} locked={locked && !dirty}
+          setDirty={setDirty} onSaved={onSaved} />
         <button type="button" style={button} aria-expanded={details} data-testid={`marketing-details-${id}`}
           onClick={() => setDetails(!details)}>{t('تفاصيل تقنية', 'Technical details')}</button>
       </div>
@@ -155,6 +159,7 @@ const Editor = ({ draft, board, listingId, change, save, cancel, busy, error }: 
 export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | null; campaignId?: string }) => {
   const { t, dir } = useOfficeLanguage();
   const [board, setBoard] = useState<CampaignBoard>();
+  const [dirtyBrief, setDirtyBrief] = useState<string | null>(null);
   const [week, setWeek] = useState(false);
   const [draft, renderDraft] = useState<CampaignDraft | null>(null);
   // The worker can receive Save before React renders the last input event.
@@ -201,7 +206,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
   };
   if (error === 'forbidden') return <div style={{ direction: dir }} data-testid="marketing-forbidden">{messages.forbidden}</div>;
   const failure = error && <div role="alert" data-testid="marketing-error">{messages[error]}</div>;
-  const locked = busy || !!draft;
+  const locked = busy || !!draft || !!dirtyBrief;
   const open = (next: CampaignDraft) => {
     if (activeDraft.current || pending.current) return;
     setError(null);
@@ -260,7 +265,9 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {!campaigns.length && <span>{empty}</span>}
         {campaigns.map((campaign) => (
           <div key={campaign.id} style={panel} data-testid={`marketing-card-${campaign.id}`}>
-            <CampaignCard board={board} campaign={campaign} locked={locked} onEdit={() => open(editCampaign(campaign))} />
+            <CampaignCard board={board} campaign={campaign} locked={locked} dirty={dirtyBrief === campaign.id}
+              setDirty={(dirty) => setDirtyBrief((id) => dirty ? campaign.id : id === campaign.id ? null : id)}
+              onEdit={() => open(editCampaign(campaign))} onSaved={() => { if (!activeDraft.current) refresh(); }} />
             {draft?.action === 'update' && draft.id === campaign.id && editor}
           </div>
         ))}
