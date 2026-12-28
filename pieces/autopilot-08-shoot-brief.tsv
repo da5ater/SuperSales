@@ -10,3 +10,4 @@
 2026-12-28T16:31:36Z	autopilot-08-shoot-brief	review	end	initial	cloud	codex		issues found stale checks and edits
 2026-12-28T16:31:38Z	autopilot-08-shoot-brief	review	start	refresh	cloud	codex		head=8beab7e59c8647ffb00f4f1eff38864a743ab7aa
 2026-12-28T16:32:56Z	autopilot-08-shoot-brief	fix	end	facts	cloud	codex		118 checks pass, refresh flagged failed reload after conflict
+2026-12-28T16:32:58Z	autopilot-08-shoot-brief	review	end	refresh	cloud	codex		failed reload can restore old source display
