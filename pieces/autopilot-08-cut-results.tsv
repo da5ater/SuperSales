@@ -10,3 +10,4 @@
 2026-12-28T20:14:39Z	autopilot-08-cut-results	build	end	staged	cloud	codex		staged installation passed after built-in auth retry; draft 387
 2026-12-28T20:14:41Z	autopilot-08-cut-results	review	start	r1	cloud	codex		Independent code test and live lanes
 2026-12-28T20:14:43Z	autopilot-08-cut-results	verify	start	scoped	cloud	codex		27 steps with two sign-ins
+2026-12-28T20:15:21Z	autopilot-08-cut-results	fix	start	evidence1	cloud	codex		Review found time of DONE can differ from booking date, editor state loss
