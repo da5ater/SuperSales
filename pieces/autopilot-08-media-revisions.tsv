@@ -28,3 +28,4 @@
 2026-12-28T16:53:28Z	autopilot-08-media-revisions	ci	skip		cloud	codex		draft jobs skipped; lead only promotion
 2026-12-28T16:53:31Z	autopilot-08-media-revisions	catchup	skip		cloud	codex		evidence retained for lead after landing
 2026-12-28T17:02:59Z	autopilot-08-media-revisions	verify	end	scoped4	cloud	codex		pass scoped head=b77dd020116af1ea4aefa37dc8f205dc90c4b026 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T17:04:45Z	autopilot-08-media-revisions	ready	point		laptop	codex		pr=382 head=b77dd020116af1ea4aefa37dc8f205dc90c4b026
