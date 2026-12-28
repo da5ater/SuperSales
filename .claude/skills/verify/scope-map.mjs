@@ -388,3 +388,12 @@ for (const glob of [
   `${SRC}/vivia/{answer,question-review,question-visibility,limited-replies,update-guards,checklist,context,media,readiness,sayable}.ts`,
   `${SRC}/{connections/page-answer,jobs/freshness,fields/type-facts,fields/property-types}.ts`,
 ]) RULES.push({ glob, groups: ['marketing', 'post-enquiry'], adds: true, why: 'the campaign inbox checks current Page facts and records private questions' });
+
+RULES.push(
+  { glob: `${SRC}/marketing/{results-panel.tsx,results-contract.ts}`, groups: ['media-revisions'], adds: true, why: 'comparison on the media card' },
+  { glob: `${SRC}/marketing/{results,results-contract,results-evidence,enquiry}.ts`, groups: ['release-calendar'], adds: true, why: 'results on the release route' },
+  { glob: `${SRC}/jobs/{buyer-history,commission,deal-money,partner-terms,funnel-rates,monthly-plan,monthly-target}.ts`, groups: ['marketing', 'release-calendar'], adds: true, why: 'campaign results read buyer and commission history' },
+  { glob: `${SRC}/{fields/person-stages,scripts/exposure}.ts`, groups: ['marketing', 'release-calendar'], adds: true, why: 'buyer milestones in cut results' },
+  { glob: `${SRC}/{connections/page-answer,jobs/freshness,fields/type-facts,fields/property-types}.ts`, groups: ['release-calendar'], adds: true, why: 'enquiry evidence on the release route' },
+  { glob: `${SRC}/vivia/{answer,limited-replies,checklist,context,media,readiness,sayable}.ts`, groups: ['release-calendar'], adds: true, why: 'enquiry evidence on the release route' },
+);
