@@ -70,7 +70,9 @@
         "{projectRoot}/src/*/index.ts",
         "{projectRoot}/package.json"
       ],
-      "options": { "command": "tsx {projectRoot}/scripts/generateBarrels.ts" }
+      "options": {
+        "command": "node --import tsx {projectRoot}/scripts/generateBarrels.ts"
+      }
     },
     "typecheck": {},
     "test": {},

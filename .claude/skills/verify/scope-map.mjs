@@ -1,6 +1,6 @@
 // What `verify.mjs --changed` runs: each changed path's first matching row gives the step groups it can affect.
 // Groups are `people` and the modules groups.mjs finds (one per features/*.md). `'*'` means the full pass, for code every
-// group stands on. A path no row matches also means the full pass, so a new file is never silently skipped.
+// group stands on. Unmapped or shared files require review before the verifier starts.
 //
 // How the rows were made: each feature's step file says which objects it writes and reads, which jobs it runs,
 // which pages and views it opens and which decisions it waits for on اليوم; a row names the app files those
@@ -9,6 +9,7 @@
 // Which feature a row serves, in short: L listings, O make-it-ours, LD leads, OF offered, EV events, DC decisions,
 // BR brokers, LL lead-lifecycle, DL deals, FE fee, VR variables, VW views, RP reports, LM listing-media, PS posts, PU pulse,
 // SG stage-gaps, BW buyers-waiting, NU nurture, RF referrals, BM buyer-money, WA whatsapp, GP group-posts, SP splits, RN running, HL health.
+import { readFileSync } from 'node:fs';
 import { MODULES } from './groups.mjs';
 
 const L = 'listings';
@@ -90,6 +91,26 @@ const row = (glob, groups, why) => ({
   why,
 });
 
+// Follow local verifier imports too. A shared helper can acquire consumers without changing its own file.
+// Only narrow helpers explicitly declared by a module. An unknown file still needs review.
+const consumers = new Map();
+const visit = (file, name) => {
+  if (!consumers.has(file)) consumers.set(file, new Set());
+  const names = consumers.get(file);
+  if (names.has(name)) return;
+  names.add(name);
+  const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+  for (const [, dependency] of source.matchAll(/(?:from\s*|import\s*\(?\s*)['"]\.\/([\w-]+\.mjs)['"]/g)) {
+    visit(dependency, name);
+  }
+};
+for (const { name, file } of MODULES) visit(file, name);
+const helperRows = [...consumers].map(([file, names]) => {
+  const glob = `${VERIFY}/${file}`;
+  const declared = MODULES.some((m) => m.scope?.some((item) => item.glob === glob));
+  return { ...row(glob, [...names], 'verifier modules importing this file'), adds: !declared };
+});
+
 export const RULES = [
   row(`${SRC}/fields/viewing-{slot-key,partner-operator-id,tour-revision}.field.ts`, [OF, BM, DC, DL, RP, FE], 'joint tour assignment and slot protection'),
   row(`${SRC}/fields/call-{callback-due-at,manual-takeover}.field.ts`, [LL, OF, BM, DC, LD], 'callback deadline on the call and customer'),
@@ -126,7 +147,9 @@ export const RULES = [
   row(`${VERIFY}/tabs.mjs`, [L, OF, VW, BM, SP, SG], 'the record-tab helpers those step files import'),
   row(`${VERIFY}/listing-media.mjs`, [LM, PS, 'trust', 'record-tabs'], 'its steps and the posts, trust and record tab checks that import it'),
   // Each step module registered in groups.mjs runs its own group.
+  row(`${VERIFY}/new-record.mjs`, ['people'], 'the inline people steps and imported consumers'),
   row(`${VERIFY}/report-inventory.mjs`, [RP], 'inventory comparison in the monthly report'),
+  ...helperRows,
   ...MODULES.map((m) => row(`${VERIFY}/${m.file}`, [m.name], 'its own steps')),
   row(`${VERIFY}/**`, [ALL], 'a verify file this map does not know: treat it as shared'),
   row('.claude/**', [], 'agent config and other skills'),

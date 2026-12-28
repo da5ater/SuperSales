@@ -28,6 +28,7 @@ jobs:
       base: ${{ steps.base.outputs.base }}
       root: ${{ steps.scope.outputs.root }}
       app: ${{ steps.scope.outputs.app }}
+      app_changes: ${{ steps.scope.outputs.app_changes }}
       desktop: ${{ steps.scope.outputs.desktop }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -59,15 +60,14 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.base }}
         run: |
-          changed=$(git diff --name-only "$BASE" HEAD)
+          changed=$(git diff --name-only --no-renames "$BASE" HEAD)
           # A manual run checks everything.
           [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && changed=.github/
           reach() { if echo "$changed" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
           outside=$(echo "$changed" | grep -Ev '^(packages/twenty-apps/alameen/|packages/alameen-desktop/|alameen/|\.claude/)|\.md$' || true)
           echo "root=$([ -n "$outside" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          reach app '^(\.github/|packages/twenty-apps/alameen/|packages/twenty-server/src/engine/core-modules/i18n/alameen\.json$)'
+          node alameen/dev/app-tests.mjs "$BASE" --ci-scope >> "$GITHUB_OUTPUT"
           reach desktop '^(\.github/|packages/alameen-desktop/|\.nvmrc$)'
-          cat "$GITHUB_OUTPUT"
   checks:
     needs: scope
     if: needs.scope.outputs.root == 'true'
@@ -128,5 +128,9 @@ jobs:
         run: yarn lint
       - name: Typecheck
         run: yarn typecheck
-      - name: Unit tests (manifest builds; ids unchanged, Arabic and English labels)
-        run: yarn test
+      - name: Unit tests and manifest contracts
+        env:
+          APP_CHANGES: ${{ needs.scope.outputs.app_changes }}
+        run: |
+          node --test ../../../alameen/dev/app-tests.test.mjs
+          node ../../../alameen/dev/app-tests.mjs CI

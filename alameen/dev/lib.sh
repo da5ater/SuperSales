@@ -8,8 +8,9 @@ FRONT_DIR="$REPO_ROOT/packages/twenty-front"
 # The logins of the two workspaces. alameen/server/deploy.sh passes a box's own file (same shape, its own passwords).
 ACCOUNTS="${ALAMEEN_ACCOUNTS:-$DEV_DIR/accounts.json}"
 
-# Yarn 4 lives in ~/.local/bin on this machine; /tmp is a small RAM disk.
+# Let nested Nx commands find Yarn even on an image with only Corepack.
 export PATH="$HOME/.local/bin:$PATH"
+command -v yarn >/dev/null || export PATH="$DEV_DIR/bin:$PATH"
 export TMPDIR="${ALAMEEN_TMPDIR:-$HOME/.cache/alameen-tmp}"
 
 log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }

@@ -46,9 +46,9 @@ Read-only, creates no files or directories. Checks the server health endpoint, t
 
 ## Drive
 
-    node .claude/skills/verify/verify.mjs [--only <step>[,<step>...] | --changed [<base>]] [--plan]   # an unknown step name exits 2 and lists the names
+    node .claude/skills/verify/verify.mjs [--only <step>[,<step>...] | --changed [<base>] | --full] [--plan]   # an unknown step name exits 2 and lists the names
 
-A full pass is about 125 steps and takes 5 to 10 minutes (10 measured with other stacks running). Run it once, before merge, and use `--changed` while building and in fix rounds, so a piece that touched one or two features runs those features' steps and not all of them.
+Use the affected plan for development and landing. Preview it before setup. Run the full catalog only on explicit request or for a mandatory check.
 
 ### Run only what changed
 
@@ -58,16 +58,16 @@ Reads `git diff --name-only <base>...HEAD` plus uncommitted and untracked files 
 
 - A group is one feature: `people` (in `verify.mjs`) and every step module that registers itself (below), one `features/*.md` each. `--plan` with an unknown `--only` name lists every step.
 - In a fix round pass the commit you last ran green as `<base>` (`--changed <sha>`), or `--changed HEAD` for uncommitted work only; the default base re-selects the whole piece.
-- Full pass, saying `full pass: <file> is unmapped` or `is shared (<why>)`: any file no row of `scope-map.mjs` matches, anything under `packages/twenty-server` or `packages/twenty-front`, `alameen/dev` (seeds, up.sh, app.sh), the app's `package.json` beyond its `version`, `ids.ts` or the modules and `application.config.ts` when a line was removed, `make-it-ours/`, `roles/`, the shared helpers every view, index and job imports, `verify.mjs`, `groups.mjs` and `api.mjs`.
+- A shared or unmapped change prints every uncertain file and the known consumers. The full catalog is an upper bound. Automatic execution stops before setup. Inspect the diff, include the affected consumers, a failure case and cleanup, then preview and run that union with `--only`. Keep unresolved risk open.
 - Docs, unit tests and CI config only: it runs `sign-in` and says "no step group is affected".
 - A change to one step file runs that step's group. A version bump alone, an added id, app variable or module entry, and registering a new step module in `verify.mjs` are not changes to other features.
-- `--changed` is no gate: before merge run the whole thing with no flag, and if a change is wrongly narrow, widen the row, not the habit.
+- Correct a missing consumer in the map and add a regression case. Reuse matching proof and recheck the affected union on the actual landing revision.
 
 ### After merging develop in
 
     node .claude/skills/verify/verify.mjs --after-base-merge [<merge commit>]
 
-For a clean merge of develop into a piece whose verify was green before it. `<merge commit>` defaults to `HEAD` and must have two parents. It maps the piece's own changes (develop's parent to the merge) and what the merge brought in (the piece's parent to the merge) to groups as `--changed` does, and runs `sign-in` plus only the groups both sides affect; each side alone was verified already. A side that needs the full pass counts as every group; both sides full means the full pass. A merge that conflicted in code gets `--changed` and a fresh verifier instead. `--plan` prints the selection and stops.
+For a clean merge of develop into a piece whose verify was green before it. `<merge commit>` defaults to `HEAD` and must have two parents. It maps the piece's own changes (develop's parent to the merge) and what the merge brought in (the piece's parent to the merge) to groups as `--changed` does, and runs `sign-in` plus only the groups both sides affect; each side alone was verified already. A side that needs the full pass counts as every group; two uncertain sides need explicit scope review. A merge that conflicted in code gets `--changed` and a fresh verifier instead. `--plan` prints the selection and stops.
 
 
 A new feature adds one step module and edits no shared list. The module ends with

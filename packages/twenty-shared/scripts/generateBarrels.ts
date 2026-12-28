@@ -1,8 +1,7 @@
-import prettier from '@prettier/sync';
 import * as fs from 'fs';
 import { globSync } from 'glob';
 import path from 'path';
-import { type Options } from 'prettier';
+import prettier, { type Options } from 'prettier';
 import slash from 'slash';
 import ts from 'typescript';
 
@@ -19,14 +18,10 @@ const NX_PROJECT_CONFIGURATION_PATH = path.join(
   NX_PROJECT_CONFIGURATION_FILENAME,
 );
 
-const prettierConfigFile = prettier.resolveConfigFile();
-if (prettierConfigFile == null) {
-  throw new Error('Prettier config file not found');
-}
-const prettierConfiguration = prettier.resolveConfig(prettierConfigFile);
-const prettierFormat = (str: string, parser: Options['parser']) =>
+const prettierConfiguration = prettier.resolveConfig(PACKAGE_JSON_PATH);
+const prettierFormat = async (str: string, parser: Options['parser']) =>
   prettier.format(str, {
-    ...prettierConfiguration,
+    ...(await prettierConfiguration),
     parser,
   });
 type createTypeScriptFileArgs = {
@@ -34,7 +29,7 @@ type createTypeScriptFileArgs = {
   content: string;
   filename: string;
 };
-const createTypeScriptFile = ({
+const createTypeScriptFile = async ({
   content,
   path: filePath,
   filename,
@@ -49,7 +44,7 @@ const createTypeScriptFile = ({
  *                              |___/
  */
 `;
-  const formattedContent = prettierFormat(
+  const formattedContent = await prettierFormat(
     `${header}\n${content}\n`,
     'typescript',
   );
@@ -149,10 +144,10 @@ type WriteInJsonFileArgs = {
   content: JsonUpdate;
   file: string;
 };
-const updateJsonFile = ({ content, file }: WriteInJsonFileArgs) => {
+const updateJsonFile = async ({ content, file }: WriteInJsonFileArgs) => {
   const updatedJsonFile = JSON.stringify(content);
-  const formattedContent = prettier.format(updatedJsonFile, {
-    ...prettierConfiguration,
+  const formattedContent = await prettier.format(updatedJsonFile, {
+    ...(await prettierConfiguration),
     filepath: file,
   });
   fs.writeFileSync(file, formattedContent, 'utf-8');
@@ -162,7 +157,7 @@ const writeInPackageJson = (update: JsonUpdate) => {
   const rawJsonFile = fs.readFileSync(PACKAGE_JSON_PATH, 'utf-8');
   const initialJsonFile = JSON.parse(rawJsonFile);
 
-  updateJsonFile({
+  return updateJsonFile({
     file: PACKAGE_JSON_PATH,
     content: {
       ...initialJsonFile,
@@ -175,7 +170,7 @@ const updateNxProjectConfigurationBuildOutputs = (outputs: JsonUpdate) => {
   const rawJsonFile = fs.readFileSync(NX_PROJECT_CONFIGURATION_PATH, 'utf-8');
   const initialJsonFile = JSON.parse(rawJsonFile);
 
-  updateJsonFile({
+  return updateJsonFile({
     file: NX_PROJECT_CONFIGURATION_PATH,
     content: {
       ...initialJsonFile,
@@ -487,7 +482,11 @@ const retrieveExportsByBarrel = (barrelDirectories: string[]) => {
   });
 };
 
-const main = () => {
+const main = async () => {
+  if (!(await prettierConfiguration)) {
+    throw new Error('Prettier config file not found');
+  }
+
   const moduleDirectories = getSubDirectoryPaths(SRC_PATH);
   const exportsByBarrel = retrieveExportsByBarrel(moduleDirectories);
   const moduleIndexFiles = generateModuleIndexFiles(exportsByBarrel);
@@ -496,8 +495,15 @@ const main = () => {
   const nxBuildOutputsPath =
     computeProjectNxBuildOutputsPath(moduleDirectories);
 
-  updateNxProjectConfigurationBuildOutputs(nxBuildOutputsPath);
-  writeInPackageJson(packageJsonConfig);
-  moduleIndexFiles.forEach(createTypeScriptFile);
+  await updateNxProjectConfigurationBuildOutputs(nxBuildOutputsPath);
+  await writeInPackageJson(packageJsonConfig);
+  for (const file of moduleIndexFiles) {
+    await createTypeScriptFile(file);
+  }
 };
-main();
+void main().catch((error: unknown) => {
+  process.stderr.write(
+    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
+  process.exitCode = 1;
+});
