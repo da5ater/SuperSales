@@ -31,6 +31,19 @@ const clip = (seconds) => {
   }
 };
 
+const inspect = (bytes) => {
+  const dir = mkdtempSync(join(tmpdir(), 'verify-preview-'));
+  try {
+    const file = join(dir, 'preview.mp4');
+    writeFileSync(file, bytes);
+    return JSON.parse(execFileSync('ffprobe', [
+      '-loglevel', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration', '-of', 'json', file,
+    ]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 const session = async (browser, account, { FRONT, SERVER, zw }, errors) => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(20000);
@@ -189,9 +202,7 @@ export const mediaRevisionSteps = (env) => [{
       assert.equal(new URL(await field(tab, 'approved').getAttribute('src')).pathname, new URL(url).pathname);
       const bytes = await bytesAt(url);
       assert.equal(sha256(bytes), cut.sha256);
-      const probe = JSON.parse(execFileSync('ffprobe', [
-        '-loglevel', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration', '-of', 'json', 'pipe:0',
-      ], { input: bytes }));
+      const probe = inspect(bytes);
       const video = probe.streams.find((s) => s.codec_type === 'video');
       assert.equal(video.width * 16, video.height * 9);
       assert.ok(probe.streams.some((s) => s.codec_type === 'audio'));
