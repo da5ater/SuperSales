@@ -14,3 +14,4 @@
 2026-12-28T16:33:00Z	autopilot-08-shoot-brief	verify	start	trial	cloud	codex		head=8beab7e59c8647ffb00f4f1eff38864a743ab7aa installed board upgrade trial
 2026-12-28T16:38:16Z	autopilot-08-shoot-brief	verify	end	trial	cloud	codex		pass scoped head=8beab7e59c8647ffb00f4f1eff38864a743ab7aa base=e85d12bb068aed5c9523d81165e7da3a063a9e39
 2026-12-28T16:38:18Z	autopilot-08-shoot-brief	fix	start	reload	cloud	codex		suppress stale evidence after failed reload; prove via changed question and one simulated failure
+2026-12-28T16:39:32Z	autopilot-08-shoot-brief	build	end		cloud	codex		head=6dde90651a512373c9cf300e14673d4fcafaf39a
