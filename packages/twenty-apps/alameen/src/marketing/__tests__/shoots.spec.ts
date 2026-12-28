@@ -16,7 +16,7 @@ vi.mock('src/marketing/results', async (original) => ({
   ...await original<typeof import('src/marketing/results')>(), results: vi.fn(),
 }));
 
-const viewer = { canRead: () => true, canReadField: () => true, canUpdate: () => true, canUpdateField: () => true };
+const viewer = { canSoftDelete: () => true, canRead: () => true, canReadField: () => true, canUpdate: () => true, canUpdateField: () => true };
 const now = new Date('2026-12-03T10:00:00Z');
 const listingId = uid('flat');
 const candidate = {
@@ -34,10 +34,11 @@ const setup = async () => {
   const api = createApi();
   const rows: Record<string, unknown>[] = [];
   const cards = new Set<string>();
+  const trash = new Set<string>();
   vi.mocked(readShootInputs).mockResolvedValue({ goal, candidates: [candidate] });
   api.readAll = async <T>() => structuredClone(rows) as T[];
-  api.readWhereIn = async <T>(table: string) => (table === 'workspaceMembers' ? [{ id: uid('owner') }]
-    : table === 'marketingCampaigns' ? [...cards].map((id) => ({ id, listingId }))
+  api.readWhereIn = async <T>(table: string, _fields: string, _key: string, _values: readonly string[], extra?: string) => (table === 'workspaceMembers' ? [{ id: uid('owner') }]
+    : table === 'marketingCampaigns' ? [...cards, ...(extra ? trash : [])].map((id) => ({ id, listingId }))
     : [{ status: 'AVAILABLE', askingPrice: egpMoney(candidate.price) }]) as T[];
   api.createMany = async (_, __, data) => rows.push(...data);
   api.updateByValue = async (_, __, changes, serialize, guard) => {
@@ -57,7 +58,7 @@ const setup = async () => {
     test: { startsOn: '2026-12-03', endsOn: '2026-12-15', minimum: 500, audience: 'Local',
       channel: 'FACEBOOK_PAGE', account: 'Test', format: 'REEL' },
   };
-  return { run, api, rows, cards, launch };
+  return { run, api, rows, cards, trash, launch };
 };
 
 it('refuses stale and unavailable choices and keeps dismissal task-free', async () => {
@@ -115,4 +116,19 @@ it('allows an interrupted reservation to be rescheduled the next day', async () 
   expect(board.proposals[0].id).toBe(launch.id);
   ok(await shoots(api, viewer, { ...launch, test: { ...launch.test, startsOn: '2026-12-04' } }, tomorrow));
   expect(cards.size).toBe(1);
+});
+
+it('never overwrites a trashed experiment or its history with a new decision', async () => {
+  const { api, run, cards, rows, trash, launch } = await setup();
+  const experiment = ok(await run(launch)).board.experiments[0];
+  cards.clear();
+  trash.add(experiment.cardId);
+  const tomorrow = new Date('2026-12-04T12:00:00Z');
+  const dismiss = { action: 'dismiss', reason: 'Not now', id: launch.id } as const;
+  expect((await shoots(api, viewer, dismiss, tomorrow)).ok).toBe(false);
+  expect((await shoots(api, { ...viewer, canSoftDelete: () => false }, dismiss, tomorrow)).ok).toBe(false);
+  trash.clear();
+  rows[0].version = JSON.stringify({ ...experiment, history: [{ next: 'Collect' }] });
+  expect((await shoots(api, viewer, dismiss, tomorrow)).ok).toBe(false);
+  expect(rows[0].version).toContain('Collect');
 });

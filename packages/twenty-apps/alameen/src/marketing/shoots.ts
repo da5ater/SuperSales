@@ -1,7 +1,7 @@
 import { validate as isUuid } from 'uuid';
 
-import { SHOOT_DECISION, uid } from 'src/ids';
-import { type createApi, egpAmount, type Money } from 'src/jobs/api';
+import { MARKETING_CAMPAIGN, SHOOT_DECISION, uid } from 'src/ids';
+import { type createApi, egpAmount, type Money, WITH_DELETED } from 'src/jobs/api';
 import { cairoDayKey } from 'src/jobs/monthly-target';
 import { campaigns, mayPlan } from 'src/marketing/campaigns';
 import { channels } from 'src/marketing/release-contract';
@@ -96,7 +96,14 @@ export const shoots = async (api: Api, viewer: ViewerAccess, request: ShootReque
       startsOn: results?.startsOn, endsOn: results?.endsOn,
       id: uid(JSON.stringify(['shoot', today.slice(0, 7), data.listingId, data.updatedAt, data.price, data.campaignId, results?.revision])),
     }));
-    const interrupted = reserved.filter((entry) => !exists(entry) && all.some((choice) => choice.id === entry.id));
+    // A missing card may have been trashed. Never replace a recorded experiment, or
+    // treat hidden trash as an abandoned reservation when the seat cannot inspect it.
+    const missing = reserved.filter((entry) => !entry.history.length && !exists(entry) && all.some((choice) => choice.id === entry.id));
+    const canInspectTrash = viewer.canSoftDelete?.(MARKETING_CAMPAIGN.object);
+    const archived = missing.length && canInspectTrash
+      ? await api.readWhereIn<{ id: string }>('marketingCampaigns', 'id', 'id', missing.map((item) => item.cardId), WITH_DELETED)
+      : [];
+    const interrupted = missing.filter((entry) => canInspectTrash && !archived.some((card) => card.id === entry.cardId));
     const expired = new Set(interrupted.filter((entry) => entry.test.startsOn < today).map((entry) => entry.id));
     const pending = interrupted.filter((entry) => !expired.has(entry.id));
     const board = { goal, pending, proposals: all.filter((item) => !saved.has(item.id) || expired.has(item.id)), experiments };
@@ -122,6 +129,7 @@ export const shoots = async (api: Api, viewer: ViewerAccess, request: ShootReque
         sourceId: choice.campaignId, sourceCut: reserved.find((entry) => entry.id === id)?.sourceCut ?? choice.best, cardId: uid('shoot.card.' + id), history: [] };
     } else if (action !== 'dismiss' && action !== 'retire') return invalid;
     const version = JSON.stringify(experiment ?? { id, action, reason, listingId });
+    if (row && experiment && !item && !interrupted.some((entry) => entry.id === id)) return conflict;
     if (row && expired.has(id)) {
       // The original start date has passed without a card. Only one operator may revise the reservation.
       const written = await api.updateByValue('ShootDecision', 'ShootDecisions', [{ id, value: { version } }],
