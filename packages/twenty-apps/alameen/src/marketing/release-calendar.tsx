@@ -323,7 +323,9 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                         ? t('افتح المنشور', 'Open post') : t('رابط الاختبار', 'Test link')} ↗</a>}
                   </div>}
                   {planner && status === 'CONFIRMED' && channel === 'FACEBOOK_PAGE' && receipt?.publisher === 'postiz-test' &&
-                    <PostInbox key={receipt.version} receipt={receipt} locked={locked} />}
+                    <PostInbox key={receipt.version} receipt={receipt} locked={locked} onSaved={(previous) =>
+                      setCalendars((cards) => cards.map((card) => card.campaignId === campaignId && card.revision === previous
+                        ? { ...card, revision: previous + 1 } : card))} />}
                   {active && manual && !missing && version && <ManualPost key={version} url={url} copy={copy}
                     locked={locked} confirm={(link) => void send({ action: 'confirm', ...identity, link: link || undefined })} />}
                   {active && status !== 'UNVERIFIED' && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}

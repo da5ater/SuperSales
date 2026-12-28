@@ -84,6 +84,9 @@ async function replay(env, context, afterAttendance) {
       return press('open', 'list');
     };
     assert.equal((await open()).held, 0);
+    await field('unlinked').press('Enter');
+    await owner.getByRole('alert').filter({ hasText: 'مقدرناش نربط' }).waitFor();
+    assert.deepEqual((await press('refresh', 'list')).threads, []);
     await press('price', 'receive');
     const answered = await press('price', 'receive');
     assert.equal(answered.threads.length, 1);
@@ -115,7 +118,9 @@ async function replay(env, context, afterAttendance) {
     const waiters = (await questions()).flatMap((q) => JSON.parse(q.reviewState || '{}').waiters ?? []);
     assert.equal(waiters.filter((w) => w.person === first.buyerId).length, 1);
     await shot(owner, 'enquiry-private');
-    assert.equal((await press('transfer', 'transfer')).threads[0].mine, true);
+    assert.equal((await press('transfer', 'transfer')).threads[0].claimed, false);
+    assert.equal((await command('book')).ok, false);
+    assert.equal((await press('claim', 'claim')).threads[0].mine, true);
     assert.equal((await command('list', 'dad')).threads[0].mine, false);
     assert.equal((await command('book', 'dad')).ok, false);
     const booked = await press('book', 'book');
@@ -145,7 +150,8 @@ async function replay(env, context, afterAttendance) {
     assert.equal(other.people.totalCount, 0);
     assert.equal((await route(path, { ...event, post: receipt.postId }, 'owner')).reason, 'unresolved');
     await route(path, { ...event, conversation: { id: absent } }, 'owner');
-    await command('transfer', 'owner', absent);
+    await command('transfer', 'dad', absent);
+    await command('claim', 'owner', absent);
     await command('book', 'owner', absent);
     const missed = await command('no-show', 'owner', absent);
     assert.equal(missed.held, 1);

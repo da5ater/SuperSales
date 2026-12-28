@@ -13,7 +13,7 @@ const button = {
   border, borderRadius: 6, minHeight: 40, padding: '6px 10px',
 } as const;
 
-export const PostInbox = ({ receipt, locked }: { receipt: ReleaseReceipt; locked: boolean }) => {
+export const PostInbox = ({ receipt, locked, onSaved }: { receipt: ReleaseReceipt; locked: boolean; onSaved: (revision: number) => void }) => {
   const { t, dir } = useOfficeLanguage();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,15 +42,16 @@ export const PostInbox = ({ receipt, locked }: { receipt: ReleaseReceipt; locked
     pending.current = true;
     setBusy(true);
     const reply = await callRoute<InboxReply>('/marketing-enquiries', request).catch(() => null);
+    if (reply?.ok && reply.updatedFrom !== undefined) onSaved(reply.updatedFrom);
     setResult(reply ?? { ok: false, reason: 'failed' });
     setBusy(false);
     pending.current = false;
   };
   const refresh = () => void send({ ...identity, action: 'list' });
-  const simulate = (message: 'price' | 'terms') => void send({
+  const simulate = (message: 'price' | 'terms' | 'unlinked') => void send({
     ...identity, action: 'receive', simulated: true, event: 'message_created',
-    conversation: { id }, id: message, account, post: id,
-    content: message === 'price' ? 'بكام؟' : 'ينفع تقسيط على ٥ سنين؟',
+    conversation: { id }, id: message, account, post: message === 'unlinked' ? 'unlinked' : id,
+    content: message === 'terms' ? 'ينفع تقسيط على ٥ سنين؟' : 'بكام؟',
   });
   const disabled = locked || busy;
   return <div dir={dir} style={stack} onKeyDown={(event) => {
@@ -79,10 +80,12 @@ export const PostInbox = ({ receipt, locked }: { receipt: ReleaseReceipt; locked
             onClick={() => simulate('price')}>{t('حاكي تعليق عن السعر', 'Simulate a price comment')}</button>
           <button type="button" style={button} data-testid="inbox-terms" disabled={disabled}
             onClick={() => simulate('terms')}>{t('حاكي سؤال عن التقسيط', 'Simulate an installments question')}</button>
+          <button type="button" style={button} data-testid="inbox-unlinked" disabled={disabled}
+            onClick={() => simulate('unlinked')}>{t('جرّب منشور مش مربوط', 'Try an unlinked post')}</button>
         </div>
         {!result.threads.length && <span>{t('مفيش استفسارات لسه.', 'No enquiries yet.')}</span>}
-        {result.threads.map(({ conversationId, buyerId, buyer, listingId, listing, turns, status, mine }) => {
-          const change = (action: 'transfer' | 'book' | 'held' | 'no-show', title: string) =>
+        {result.threads.map(({ conversationId, buyerId, buyer, listingId, listing, turns, status, mine, claimed }) => {
+          const change = (action: 'transfer' | 'claim' | 'book' | 'held' | 'no-show', title: string) =>
             <button type="button" style={button} data-testid={'inbox-' + action} disabled={disabled}
               onClick={() => void send({ ...identity, action, conversationId })}>{title}</button>;
           return <div key={conversationId} style={{ ...stack, borderTop: border, paddingTop: 8 }} data-testid="inbox-thread">
@@ -104,6 +107,8 @@ export const PostInbox = ({ receipt, locked }: { receipt: ReleaseReceipt; locked
             </div>)}
             <div style={row}>
               {(status === 'ANSWERED' || status === 'UNANSWERED') && change('transfer', t('حوّل للمبيعات', 'Transfer to sales'))}
+              {!claimed && status === 'TRANSFERRED' && change('claim', t('استلم المحادثة', 'Take ownership'))}
+              {claimed && !mine && status === 'TRANSFERRED' && <span>{t('زميلك استلم المحادثة', 'Taken by a colleague')}</span>}
               {mine && status === 'TRANSFERRED' && change('book', t('احجز معاينة', 'Book viewing'))}
               {mine && status === 'BOOKED' && <>
                 {change('held', t('سجّل إن المعاينة اتعملت', 'Mark viewing held'))}

@@ -57,14 +57,18 @@ const fixture = () => {
 
 it('persists one simulated buyer and private waiter and reads attendance from the linked viewing', async () => {
   const { tables, run } = fixture();
-  await run(price);
+  expect(await run(price)).toMatchObject({ updatedFrom: 1 });
+  expect(await run(price)).not.toHaveProperty('updatedFrom');
   expect(await run(price)).toMatchObject({ ok: true, held: 0, threads: [{ turns: [{ reply: 'السعر المطلوب ٢٬٠٠٠٬٠٠٠ جنيه.' }] }] });
   expect(tables.people).toHaveLength(1);
   await run({ ...price, id: 'terms', content: prompts.terms });
-  await run({ ...price, id: 'terms-2', content: 'ينفع تقسيط على خمس سنين؟' });
+  await run({ ...price, id: 'terms-2', content: 'ينفع تقسيط خمس سنين؟' });
   expect(tables.listingQuestions).toHaveLength(1);
   expect(JSON.parse(String(tables.listingQuestions[0].reviewState)).waiters).toMatchObject([{ person: tables.people[0].id }]);
-  expect(await run({ ...target, action: 'transfer' })).toMatchObject({ threads: [{ status: 'TRANSFERRED', mine: true }] });
+  expect(await run({ ...target, action: 'transfer' }, 'other')).toMatchObject({ threads: [{ status: 'TRANSFERRED', claimed: false }] });
+  expect(await run({ ...target, action: 'book' })).toEqual({ ok: false, reason: 'conflict' });
+  expect(await run({ ...target, action: 'claim' })).toMatchObject({ threads: [{ mine: true }] });
+  expect(await run({ ...target, action: 'claim' }, 'other')).toEqual({ ok: false, reason: 'forbidden' });
   expect(await run({ ...target, action: 'book' }, 'other')).toEqual({ ok: false, reason: 'forbidden' });
   expect(await run({ ...target, action: 'book' })).toMatchObject({ held: 0, threads: [{ status: 'BOOKED' }] });
   expect(await run({ ...target, action: 'held' })).toMatchObject({ held: 1, threads: [{ status: 'HELD' }] });
@@ -80,6 +84,7 @@ it('rejects unauthorized, unlinked and tampered events and hides changed prices'
   expect(tables.people).toHaveLength(0);
   await run(price);
   listing.askingPrice.amountMicros = '1000000';
+  expect(await run({ ...target, action: 'list' })).toMatchObject({ threads: [{ status: 'UNANSWERED' }] });
   const result = await run({ ...price, id: 'changed' });
   expect(result).toMatchObject({ ok: true, threads: [{ status: 'UNANSWERED' }] });
   expect(JSON.stringify(result)).not.toContain('reply');

@@ -42,7 +42,7 @@ const allowed = (viewer: ViewerAccess) => canReviewQuestions(viewer) && canReadQ
 
 const run = async (api: Api, viewer: ViewerAccess, actor: string, request: InboxRequest): Promise<InboxReply> => {
   const { campaignId, version, action } = request;
-  if (!['list', 'receive', 'transfer', 'book', 'held', 'no-show'].includes(action)) return invalid;
+  if (!['list', 'receive', 'transfer', 'claim', 'book', 'held', 'no-show'].includes(action)) return invalid;
   if (!isUuid(campaignId) || typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)) return invalid;
   const conversationId = action === 'receive' ? request.conversation?.id : action === 'list' ? '' : request.conversationId;
   if (action !== 'list' && !identifier(conversationId)) return invalid;
@@ -96,7 +96,10 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
     if (!prior) return unresolved;
     if (prior.owner && prior.owner !== actor) return forbidden;
     if (action === 'transfer') {
-      if (!prior.owner) next = { ...transfer(prior), owner: actor };
+      if (prior.status === 'ANSWERED' || prior.status === 'UNANSWERED') next = transfer(prior);
+    } else if (action === 'claim') {
+      if (prior.status !== 'TRANSFERRED') return conflict;
+      if (!prior.owner) next = { ...prior, owner: actor };
     } else if (!prior.owner) return conflict;
     else if (action === 'book') {
       if (prior.status === 'TRANSFERRED') {
@@ -140,11 +143,13 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
     }
     if (action === 'book' && row === next && status !== 'BOOKED') return conflict;
     const turns = row.turns.map((turn) => {
+      if (turn.privateQuestion) return { ...turn, privateQuestion: turn.words };
       if (!turn.reply || (repliesAllowed && pageAnswer(turn.words, listing, entry.copy, evidence, now, []).text === turn.reply)) return turn;
       return { messageId: turn.messageId, words: turn.words };
     });
+    if (status === 'ANSWERED' && turns.some((turn) => !turn.reply)) status = 'UNANSWERED';
     threads.push({ conversationId: row.conversationId, buyerId: buyer.id, buyer: [buyer.name.firstName, buyer.name.lastName].join(' ').trim(),
-      listingId: listing.id, listing: listing.name, mine: row.owner === actor, status, turns, viewingId });
+      listingId: listing.id, listing: listing.name, claimed: !!row.owner, mine: row.owner === actor, status, turns, viewingId });
   }
   if (next) {
     const seal = inboxSeal(campaignId, all);
@@ -153,7 +158,8 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
     const guard = `listingId: { eq: "${listing.id}" } releaseRevision: { eq: ${calendar.revision} } ${guardOn(card.updatedAt)}`;
     if (!await api.updateByValue('MarketingCampaign', 'MarketingCampaigns', [{ id: campaignId, value }], (data) => data, guard)) return conflict;
   }
-  return { ok: true, threads, held: threads.filter((thread) => thread.status === 'HELD').length };
+  const held = new Set(threads.filter((thread) => thread.status === 'HELD').map((thread) => thread.viewingId));
+  return { ok: true, threads, held: held.size, ...(next && { updatedFrom: calendar.revision }) };
 };
 
 export const inbox = async (api: Api, viewer: ViewerAccess, actor: string | null, request?: InboxRequest | null): Promise<InboxReply> => {

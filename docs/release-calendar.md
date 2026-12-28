@@ -107,3 +107,33 @@ and `receipt.version`, the exact approved destination. Keep the receipt ID,
 publisher, channel, account, time, link and frozen listing, cut, media
 revision, export and digest. Never count `postiz-test` as real publication.
 A manual receipt records a person's confirmation.
+
+## Follow a simulated Page enquiry
+
+Use a disposable workspace with the recovery sink above. On the Downtown
+flat, enable limited Vivia replies or finish the checklist. Include this
+line in the approved Page copy only if it matches the current asking price.
+
+> السعر المعلن: 1800000 جنيه
+
+After recovering the test receipt, open **Post enquiries** in the campaign
+calendar. Simulate the price comment twice. Open the linked Twenty buyer
+and listing in their own tabs. Return to the conversation and ask about
+installments. An unapproved answer stays private on the listing. Transfer
+to sales. Either authorized operator can take ownership. The owner can
+book a test viewing and record attendance or
+a no-show. Choose **Back to post** to see the held count. Refresh to pick
+up another operator’s changes.
+
+The signed-in simulator accepts a Chatwoot-style `message_created` event
+on `/marketing-enquiries`. It never registers a webhook or sends a reply.
+Use the exact campaign ID, receipt version, Page account and published
+receipt ID. The Postiz reservation ID cannot identify the published post.
+Manual confirmations remain separate. Unmatched events return
+`unresolved` and create no buyer or viewing.
+
+Each signed thread lives under `releasePlan.inbox` on the campaign. For
+reports, use the authenticated list action with `campaignId` and `version`.
+It checks the confirmed receipt and the current Twenty buyer and viewing.
+Only a matching `DONE` visit earns credit. Treat the entire test path as
+simulated activity. The rehearsal writes disposable records in Twenty.
