@@ -112,7 +112,7 @@ const helperRows = [...consumers].map(([file, names]) => {
 });
 
 export const RULES = [
-  row(`${SRC}/marketing/{release-calendar.tsx,release-week.ts,release-contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections', 'family-intake', 'media-revisions'], 'release previews in Today and on campaign cards'),
+  row(`${SRC}/marketing/{release-calendar.tsx,release-week.ts,release-contract.ts,inbox-panel.tsx,inbox-contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections', 'family-intake', 'media-revisions'], 'release previews in Today and on campaign cards'),
   row(`${SRC}/fields/viewing-{slot-key,partner-operator-id,tour-revision}.field.ts`, [OF, BM, DC, DL, RP, FE], 'joint tour assignment and slot protection'),
   row(`${SRC}/fields/call-{callback-due-at,manual-takeover}.field.ts`, [LL, OF, BM, DC, LD], 'callback deadline on the call and customer'),
   row(`${SRC}/front-components/{property-widget-labels.tsx,report-language.ts,use-office-language.ts}`, [ALL], 'localized copy shared across office screens'),
@@ -383,3 +383,8 @@ export const RULES = [
 // A step module's own `scope` rows (groups.mjs): files that can affect its group, added to what the rows above give.
 // A new feature puts the files only it reads there, so it edits no line of this map.
 RULES.push(...MODULES.flatMap((m) => (m.scope ?? []).map(({ glob, why }) => ({ glob, groups: [m.name], why, adds: true }))));
+
+for (const glob of [
+  `${SRC}/vivia/{answer,question-review,question-visibility,limited-replies,update-guards,checklist,context,media,readiness,sayable}.ts`,
+  `${SRC}/{connections/page-answer,jobs/freshness,fields/type-facts,fields/property-types}.ts`,
+]) RULES.push({ glob, groups: ['marketing', 'post-enquiry'], adds: true, why: 'the campaign inbox checks current Page facts and records private questions' });
