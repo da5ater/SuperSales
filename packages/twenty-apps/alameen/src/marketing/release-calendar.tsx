@@ -62,14 +62,14 @@ const useLabels = () => {
 const Preview = ({ format, url, failed }: { format: Slot['format']; url: string; failed?: () => void }) => {
   const { t } = useOfficeLanguage();
   return format === 'REEL'
-    ? <video data-testid="release-preview" aria-label={t('معاينة الريل', 'Reel preview')}
+    ? <video data-testid="release-preview" onError={failed} aria-label={t('معاينة الريل', 'Reel preview')}
         controls preload="metadata" src={url} style={preview} />
     : <img data-testid="release-preview" onError={failed} alt={t('صورة المنشور', 'Post photo')} src={url} style={preview} />;
 };
 
 const Editor = ({ calendar, draft, busy, change, save, discard }: {
   calendar: ReleaseCalendar; draft: Edit; busy: boolean;
-  change: (patch: Partial<Slot>) => void; save: () => void; discard: () => void;
+  change: (patch: Partial<Slot>) => void; save?: () => void; discard: () => void;
 }) => {
   const { t, channels, formats } = useLabels();
   const { slot } = draft;
@@ -127,7 +127,7 @@ const Editor = ({ calendar, draft, busy, change, save, discard }: {
       : t('تقدر تخطّط دلوقتي. اعتمد التصدير قبل المراجعة.', 'Plan now. Approve the export before review.')}</span>}
     <span>{t('كل تعديل محتاج موافقة جديدة من اليوم.', 'Every edit needs fresh approval in Today.')}</span>
     <div style={row}>
-      <button type="button" style={valid ? primary : button} data-testid="release-save" disabled={busy || !valid}
+      <button type="button" style={valid && save ? primary : button} data-testid="release-save" disabled={busy || !valid || !save}
         onClick={save}>{t('احفظ الموعد', 'Save schedule')}</button>
       <button type="button" style={button} data-testid="release-discard" disabled={busy} onClick={discard}>
         {t('تجاهل التعديل', 'Discard changes')}
@@ -186,6 +186,8 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     ? t('آخر حالة مسجّلة', 'Last recorded status') + ' · ' + statuses[lastStatus] + ' · ' + statuses[status]
     : statuses[status];
   const [open, setOpen] = useState(place.view === 'pending');
+  const [requestedRefresh, setRequestedRefresh] = useState<number>();
+  const refreshDue = requestedRefresh !== place.refresh;
   const [calendars, setCalendars] = useState<ReleaseCalendar[]>([]);
   const [failure, setFailure] = useState<Failure>();
   const [broken, setBroken] = useState<Record<string, string>>({});
@@ -205,6 +207,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
+    if (request.action === 'list') setRequestedRefresh(place.refresh);
     const reply = await callRoute<ReleaseReply>('/marketing-releases', request).catch(() => null);
     pending.current = false;
     setBusy(false);
@@ -224,7 +227,9 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     if (planner && request.action !== 'list') place.onChange();
   };
   const refresh = () => void send({ action: 'list', campaignId, pendingOnly });
-  useEffect(() => { if (open && !current.current) refresh(); }, [open, place.refresh]);
+  useEffect(() => {
+    if (open && refreshDue && !busy && !current.current) refresh();
+  }, [open, refreshDue, busy, draft, place.refresh]);
   const errors = {
     failed: t('مقدرناش نتأكد من آخر حالة. حدّث الجدول.', 'Could not confirm the latest state. Refresh the calendar.'),
     forbidden: t('الجدول مش متاح لحسابك.', 'Your account cannot access the calendar.'),
@@ -241,9 +246,11 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
   </div>;
   if (pendingOnly && !failure && !calendars.some((calendar) => calendar.cancellations.length || calendar.entries.length)) return null;
   const stale = !!failure && failure !== 'invalid';
-  const locked = busy || !!draft || stale;
+  const discardOnRefresh = !!draft && (stale || refreshDue);
+  const locked = busy || !!draft || stale || refreshDue;
   const close = () => {
     setOpen(false);
+    setRequestedRefresh(undefined);
     setCalendars([]);
     setDraft();
   };
@@ -252,13 +259,14 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     <div style={row}>
       <strong>{pendingOnly ? t('نشر محتاج متابعة', 'Releases needing attention') : title}</strong>
       <button type="button" style={button} data-testid={pendingOnly ? 'release-warnings-refresh' : 'release-refresh'}
-        disabled={busy || (!!draft && !stale)} onClick={refresh}>
-        {draft && stale ? t('تجاهل التعديل وحدّث الجدول', 'Discard and refresh calendar') : t('حدّث الجدول', 'Refresh calendar')}
+        disabled={busy || (!!draft && !discardOnRefresh)} onClick={refresh}>
+        {discardOnRefresh ? t('تجاهل التعديل وحدّث الجدول', 'Discard and refresh calendar') : t('حدّث الجدول', 'Refresh calendar')}
       </button>
       {!pendingOnly && <button type="button" style={button} disabled={busy || !!draft} onClick={close}>{t('إغلاق', 'Close')}</button>}
     </div>
     {busy && <span role="status">{t('براجع الجدول…', 'Checking calendar…')}</span>}
     {failure && <span role="alert" data-testid="release-error">{errors[failure]}</span>}
+    {draft && refreshDue && !failure && <span role="alert">{errors.conflict}</span>}
     {!busy && !failure && !calendars.length && <span>{t('مفيش مواعيد للنشر.', 'No scheduled posts.')}</span>}
     {calendars.map((calendar) => {
       const { campaignId, revision, name } = calendar;
@@ -290,7 +298,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
             change={(patch) => {
               if (current.current && !pending.current) setDraft({ ...current.current, slot: { ...current.current.slot, ...patch } });
             }}
-            save={() => {
+            save={refreshDue ? undefined : () => {
               if (current.current) void send({ action: 'save', campaignId, revision, ...current.current });
             }}
             discard={() => setDraft()} />}
@@ -323,9 +331,11 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                         ? t('افتح المنشور', 'Open post') : t('رابط الاختبار', 'Test link')} ↗</a>}
                   </div>}
                   {planner && status === 'CONFIRMED' && channel === 'FACEBOOK_PAGE' && receipt?.publisher === 'postiz-test' &&
-                    <PostInbox key={receipt.version} receipt={receipt} locked={locked} onSaved={(previous) =>
+                    <PostInbox key={receipt.version} receipt={receipt} locked={locked} onSaved={(previous) => {
                       setCalendars((cards) => cards.map((card) => card.campaignId === campaignId && card.revision === previous
-                        ? { ...card, revision: previous + 1 } : card))} />}
+                        ? { ...card, revision: previous + 1 } : card));
+                      place.onChange();
+                    }} />}
                   {active && manual && !missing && version && <ManualPost key={version} url={url} copy={copy}
                     locked={locked} confirm={(link) => void send({ action: 'confirm', ...identity, link: link || undefined })} />}
                   {active && status !== 'UNVERIFIED' && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}

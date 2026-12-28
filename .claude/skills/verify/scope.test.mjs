@@ -88,6 +88,7 @@ test('Marketing shares Back with decisions and the sidebar with make-it-ours', (
   const src = 'packages/twenty-apps/alameen/src';
   const back = 'packages/twenty-front/src/modules/page-layout/widgets/front-component/utils/trackDecisionReturn.ts';
   for (const [file, groups] of [
+    [`${src}/marketing/brief/ShootBrief.tsx`, ['cut-results', 'marketing', 'media-revisions', 'next-shoot']],
     [back, ['decisions', 'marketing']],
     [`${src}/navigation-menu-items/marketing.navigation-menu-item.ts`, ['make-it-ours', 'marketing']],
     [`${src}/logic-functions/marketing-campaigns.logic-function.ts`, ['marketing', 'next-shoot']],

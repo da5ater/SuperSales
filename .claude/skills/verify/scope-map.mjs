@@ -404,6 +404,8 @@ for (const glob of [
 ]) RULES.push({ glob, groups: ['marketing', 'next-shoot'], adds: true, why: 'shoots use the current gap, pipeline and unmet wishes' });
 
 RULES.push(
+  { glob: `${SRC}/marketing/brief/{ShootBrief.tsx,draft.ts}`, groups: ['next-shoot', 'cut-results', 'media-revisions'], adds: true, why: 'the brief editor shares the campaign card' },
+  { glob: `${SRC}/{vivia/answer,fields/type-facts,fields/property-types,jobs/freshness}.ts`, groups: ['media-revisions'], adds: true, why: 'the brief on the media card reads current listing facts' },
   { glob: `${SRC}/marketing/{shoot-panel.tsx,shoot-contract.ts}`, groups: ['cut-results', 'media-revisions'], adds: true, why: 'the experiment panel shares the campaign board' },
   { glob: `${SRC}/jobs/monthly-overview.ts`, groups: [RP, 'commission', 'marketing', 'next-shoot'], adds: true, why: 'shared monthly report and accepted plan' },
 );

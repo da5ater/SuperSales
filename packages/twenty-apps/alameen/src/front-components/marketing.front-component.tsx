@@ -46,8 +46,8 @@ const useLabels = () => {
   };
 };
 
-const CampaignCard = ({ board, campaign, locked, onEdit, onCampaignChange, refreshId, dirty, setDirty }: {
-  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void; onCampaignChange: () => void;
+const CampaignCard = ({ board, campaign, locked, editing, onEdit, onCampaignChange, refreshId, dirty, setDirty }: {
+  board: CampaignBoard; campaign: Campaign; locked: boolean; editing: boolean; onEdit: () => void; onCampaignChange: () => void;
   refreshId: number; dirty: boolean; setDirty: (dirty: boolean) => void;
 }) => {
   const { t, stage, next } = useLabels();
@@ -93,9 +93,11 @@ const CampaignCard = ({ board, campaign, locked, onEdit, onCampaignChange, refre
       {details && <div data-testid={`marketing-technical-${id}`}>
         {t('رقم الحملة', 'Campaign ID')} · <bdi>{id}</bdi> · {t('الإصدار', 'Revision')} {campaign.revision}
       </div>}
-      <MediaRevisions campaignId={id} onChange={onCampaignChange} />
-      <ReleasePanel view="calendar" campaignId={id} today={board.today} refresh={refreshId} onChange={onCampaignChange} />
-      <CutResults campaignId={id} onChange={onCampaignChange} />
+      <fieldset disabled={editing} style={{ ...stack, margin: 0, padding: 0, border: 0 }}>
+        <MediaRevisions campaignId={id} onChange={onCampaignChange} />
+        <ReleasePanel view="calendar" campaignId={id} today={board.today} refresh={refreshId} onChange={onCampaignChange} />
+        <CutResults campaignId={id} onChange={onCampaignChange} />
+      </fieldset>
     </>
   );
 };
@@ -167,6 +169,14 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
   const { t, dir } = useOfficeLanguage();
   const [board, setBoard] = useState<CampaignBoard>();
   const [dirtyBrief, setDirtyBrief] = useState<string | null>(null);
+  // Child requests can finish with callbacks from before the first brief edit.
+  const activeBrief = useRef<string | null>(null);
+  const needsRefresh = useRef(true);
+  const markBrief = (id: string, dirty: boolean) => {
+    if (!dirty && activeBrief.current !== id) return;
+    activeBrief.current = dirty ? id : null;
+    setDirtyBrief(activeBrief.current);
+  };
   const [refreshId, setRefreshId] = useState(0);
   const [week, setWeek] = useState(false);
   const [draft, renderDraft] = useState<CampaignDraft | null>(null);
@@ -195,14 +205,29 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
       }
       return;
     }
+    setRefreshId((n) => n + 1);
+    if (request.action === 'list' && activeBrief.current) {
+      needsRefresh.current = true;
+      return;
+    }
     setError(null);
     setDraft(null);
     setBoard(reply.board);
-    setRefreshId((n) => n + 1);
   };
 
-  const refresh = () => void send({ action: 'list' });
-  useEffect(refresh, []);
+  const refresh = (mode?: 'discardDraft') => {
+    if (activeBrief.current || (activeDraft.current && mode !== 'discardDraft') || pending.current) {
+      needsRefresh.current = true;
+      // Release warnings still need to reflect changes to media.
+      setRefreshId((n) => n + 1);
+      return;
+    }
+    needsRefresh.current = false;
+    void send({ action: 'list' });
+  };
+  useEffect(() => {
+    if (needsRefresh.current && !dirtyBrief && !draft && !busy) refresh();
+  }, [dirtyBrief, draft, busy]);
 
   const messages = {
     forbidden: t('التسويق مش متاح ليك', 'You do not have access to marketing'),
@@ -217,11 +242,11 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
   const failure = error && <div role="alert" data-testid="marketing-error">{messages[error]}</div>;
   const locked = busy || !!draft || !!dirtyBrief;
   const open = (next: CampaignDraft) => {
-    if (activeDraft.current || pending.current) return;
+    if (activeBrief.current || activeDraft.current || pending.current) return;
     setError(null);
     setDraft(next);
   };
-  const reload = <button type="button" style={button} disabled={locked} data-testid="marketing-refresh" onClick={refresh}>{t('تحديث', 'Refresh')}</button>;
+  const reload = <button type="button" style={button} disabled={locked} data-testid="marketing-refresh" onClick={() => refresh()}>{t('تحديث', 'Refresh')}</button>;
   if (!board) return <div style={{ ...panel, direction: dir }}>
     {error ? <>{failure}{reload}</> : <span role="status">{t('بحمّل الحملات…', 'Loading campaigns…')}</span>}
   </div>;
@@ -241,7 +266,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
       save={() => { if (activeDraft.current) void send(activeDraft.current); }}
       cancel={() => {
         if (pending.current) return;
-        if (error && error !== 'invalid') refresh();
+        if (error && error !== 'invalid') refresh('discardDraft');
         else {
           setDraft(null);
           setError(null);
@@ -268,7 +293,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {!campaignId && t('الأسبوع من السبت للجمعة بتوقيت القاهرة. ', 'Saturday to Friday in Cairo. ')}
         {t('تغيير المرحلة مش موافقة ومش بينشر حاجة.', 'Changing stage never approves or publishes anything.')}
       </span>
-      {!listingId && !campaignId && <ShootPanel board={board} refresh={() => { if (!activeDraft.current) refresh(); }} />}
+      {!listingId && !campaignId && <ShootPanel board={board} refresh={refresh} />}
       {!listingId && <ReleasePanel view="pending" campaignId={campaignId} refresh={refreshId} />}
       {!draft && failure}
       {draft?.action === 'create' && <div style={panel}>{editor}</div>}
@@ -278,9 +303,10 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {campaigns.map((campaign) => (
           <div key={campaign.id} style={panel} data-testid={`marketing-card-${campaign.id}`}>
             <CampaignCard refreshId={refreshId} board={board} campaign={campaign} locked={locked} dirty={dirtyBrief === campaign.id}
-              setDirty={(dirty) => setDirtyBrief((id) => dirty ? campaign.id : id === campaign.id ? null : id)}
+              editing={draft?.action === 'update' && draft.id === campaign.id}
+              setDirty={(dirty) => markBrief(campaign.id, dirty)}
               onEdit={() => open(editCampaign(campaign))}
-              onCampaignChange={() => { if (!activeDraft.current) refresh(); }} />
+              onCampaignChange={refresh} />
             {draft?.action === 'update' && draft.id === campaign.id && editor}
           </div>
         ))}

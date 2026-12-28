@@ -21,12 +21,22 @@ const primary = { ...button, background: '#126456', color: '#fff' };
 const date = (at: string) => new Date(at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', hour12: false });
 const inputValue = (event: unknown) => readSerializedValue(event) ?? '';
 
-const Post = ({ post, busy, editing, edit, save }: {
+const cairoDay = (at: string) => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Africa/Cairo' });
+
+const Post = ({ post, report, busy, editing, edit, save }: {
+  report: Results;
   editing: boolean; edit: (show: boolean) => void;
   post: Cut['posts'][number]; busy: boolean; save: (metrics: Metrics | null) => Promise<boolean>;
 }) => {
   const { t, locale } = useOfficeLanguage();
   const { receipt, observation } = post;
+  const blocked = report.startsOn > cairoDay(report.updatedAt)
+    ? t('الفترة لسه مبدأتش. حدّث النتائج لما تبدأ.', 'Refresh results when the period starts.')
+    : cairoDay(receipt.acceptedAt) > report.endsOn
+      ? t('المنشور اتنشر بعد نهاية الفترة. اختار فترة لاحقة.', 'This post was published after the period ended. Choose a later period.')
+      : Date.parse(receipt.acceptedAt) > Date.parse(report.updatedAt)
+        ? t('حدّث النتائج بعد وقت النشر.', 'Refresh results after the publication time.')
+        : '';
   const metrics = observation?.metrics;
   const keys = ['views', 'watchSeconds', 'retention', 'engagements'] as const;
   const labels = {
@@ -63,8 +73,8 @@ const Post = ({ post, busy, editing, edit, save }: {
     <div style={row}>
       {keys.map((key) => <span key={key} data-testid={id + '-' + key}>{labels[key]} · <strong>
         {metrics?.[key]?.toLocaleString(locale) ?? t('غير متاح', 'Missing')}</strong></span>)}
-      {!editing && <button type="button" style={button} data-testid={id + '-edit'} disabled={busy}
-        onClick={() => { latest.current = initial(); change(latest.current); edit(true); }}>{t('سجّل أرقام الفترة', 'Enter period metrics')}</button>}
+      {blocked || (!editing && <button type="button" style={button} data-testid={id + '-edit'} disabled={busy}
+        onClick={() => { latest.current = initial(); change(latest.current); edit(true); }}>{t('سجّل أرقام الفترة', 'Enter period metrics')}</button>)}
     </div>
     {editing && <span>{t('سيب الرقم اللي مش متاح فاضي. الصفر معناه إنك قسته.', 'Leave missing measures blank. Zero is a measured value.')}</span>}
     {editing && <div style={row}>
@@ -169,10 +179,17 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
     pending.current = true;
     setBusy(true);
     setError('');
-    const result = await callRoute<ResultsReply>('/marketing-releases', request).catch(() => null);
+    const result = await callRoute<ResultsReply>('/marketing-releases', request).catch((error: unknown) =>
+      error instanceof Error && ['401', '403'].includes(error.message) ? { ok: false, reason: 'forbidden' } as const : null);
     pending.current = false;
     setBusy(false);
     if (!result?.ok) {
+      if (request.action === 'metrics' && (!result || result.reason === 'failed' || result.reason === 'invalid')) {
+        setError(result?.reason === 'invalid'
+          ? t('راجع المصدر والأرقام وحاول تاني.', 'Check the source and metrics, then try again.')
+          : t('مقدرناش نتأكد من الحفظ. حاول تاني.', 'Could not confirm the save. Try again.'));
+        return false;
+      }
       setError(result?.reason === 'forbidden' ? t('حسابك مش مسموح له يشوف النتائج.', 'Results unavailable for this account.')
         : t('راجع الفترة وحدّث النتائج قبل ما تكمّل.', 'Check the dates and refresh the report.'));
       setEditing(undefined);
@@ -234,7 +251,7 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
           const id = 'cut-' + posts[0].receipt.version;
           return <div key={cutId} style={panel} data-testid={id}>
             <strong>{t('النسخة', 'Cut')} {index + 1} · <bdi>{subtitle || cutId}</bdi></strong>
-            {posts.map((post) => <Post key={post.receipt.version + report.startsOn + report.endsOn} post={post}
+            {posts.map((post) => <Post key={post.receipt.version + report.startsOn + report.endsOn} post={post} report={report}
               editing={editing === post.receipt.version} edit={(show) => setEditing(show ? post.receipt.version : undefined)}
               busy={busy || (!!editing && editing !== post.receipt.version)}
               save={(metrics) => load({ action: 'metrics', campaignId, version: post.receipt.version, revision: report.revision,
