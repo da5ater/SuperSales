@@ -4,3 +4,4 @@
 2026-12-28T17:13:18Z	autopilot-08-release-calendar	design	start	plan	cloud	codex		arena
 2026-12-28T17:15:18Z	autopilot-08-release-calendar	decision	point		cloud	codex		Where to approve?|Today review, inert calendar, disconnected by default|0
 2026-12-28T17:15:20Z	autopilot-08-release-calendar	design	end	plan	cloud	codex		per-entry versions
+2026-12-28T17:15:23Z	autopilot-08-release-calendar	build	start	calendar	cloud	codex		isolated writers and integrated checks
