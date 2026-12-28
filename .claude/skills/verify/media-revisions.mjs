@@ -267,9 +267,12 @@ export const mediaRevisionSteps = (env, calendar) => [{
         await owner.waitForFunction((id) => document.querySelector(`[data-testid="media-source-${id}"]`).currentTime > 0.2, first);
         await video.press('Space');
         const pick = field(owner, `frame-${first}`);
+        const selected = (await pick.locator('bdi').innerText()).split(' ')[0];
+        assert.ok(Number(selected) > 0);
         await pick.click();
-        assert.ok(Number(await field(owner, 'cover').inputValue()) > 0);
-        console.log('     Played and paused source, selected a frame as cover');
+        await owner.waitForFunction((time) => document.querySelector('[data-testid="media-cover"]')?.value === time,
+          selected, { timeout: 5000 });
+        console.log('     Played and paused source, selected cover at', selected);
       } else console.log('     H.264 playback unavailable in this browser. Checking cover entry by time.');
       await input.fill('ملغي');
       await input.clear();

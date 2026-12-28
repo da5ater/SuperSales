@@ -1,22 +1,17 @@
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { validate as isUuid } from 'uuid';
 
 import { LISTING, MARKETING_CAMPAIGN } from 'src/ids';
 import { type createApi, guardOn, type Money } from 'src/jobs/api';
 import { approvedExport, type ApprovedMedia, mayEditMedia } from 'src/marketing/media-revisions';
-import { type Channel, type Release, type ReleaseCalendar, type ReleaseReply, type ReleaseRequest, type Slot } from 'src/marketing/release-contract';
+import { channels, type Release, type ReleaseCalendar, type ReleaseReply, type ReleaseRequest, type Slot } from 'src/marketing/release-contract';
+import { type Acceptance, approveDelivery, cancelDelivery, deliver, type Entry, frozen, reservationSeal, trusted } from 'src/marketing/release-delivery';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 
 type Api = ReturnType<typeof createApi>;
-type Entry = {
-  id: string;
-  generation: number;
-  slot: Slot;
-  approval: null | 'STALE' | { seal: string; reservation: string | null };
-};
 type Cancellation = ReleaseCalendar['cancellations'][number] & { entryId: string };
-type Plan = { entries: Entry[]; cancellations: Cancellation[] };
+type Plan = { entries: Entry[]; cancellations: Cancellation[]; acceptances?: Acceptance[] };
 type Card = {
   id: string; name: string; listingId: string | null; updatedAt: string;
   mediaRevision: number; releaseRevision: number; releasePlan: Plan | null;
@@ -38,11 +33,6 @@ const canPlan = (viewer: ViewerAccess) =>
     ...listingFields.map((field) => ({ object: LISTING.object, field })),
   ]) && planFields.every((id) => viewer.canUpdateField(object, id));
 
-const channels: Record<Channel, 'manual' | 'disconnected'> = {
-  FACEBOOK_PAGE: 'disconnected', INSTAGRAM: 'disconnected',
-  TIKTOK: 'manual', FACEBOOK_GROUP: 'manual', WHATSAPP_STATUS: 'manual', MANUAL: 'manual',
-};
-
 const clock = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
@@ -58,7 +48,7 @@ const validText = (text: string, limit: number) => typeof text === 'string' && t
 const cleanSlot = (input: Slot) => {
   if (!input) return null;
   const { channel, account, format, photoId, copy, cairo } = input;
-  if (typeof channel !== 'string' || !Object.prototype.hasOwnProperty.call(channels, channel) ||
+  if (!channels.includes(channel) ||
     !validText(account, 160) || !validText(copy, 2200) || (instant(cairo)?.getTime() ?? 0) <= Date.now() ||
     !(format === 'REEL' ? photoId === null : format === 'PHOTO' && channel !== 'TIKTOK' && isUuid(photoId))) return null;
   return { channel, account: account.trim(), format, photoId, copy, cairo };
@@ -89,45 +79,53 @@ const preview = (item: Entry, listing: Listing | undefined, media: Creative) => 
     slot.copy, slot.cairo, instant(slot.cairo), slot.photoId, photo?.fileId, asset.sha256,
     reel.revision, reel.cutId, reel.exportId, reel.sha256,
   ])).digest('hex');
-  return { version, url: asset.url };
-};
-
-const sign = (version: string, reservation: string | null) => {
-  const key = process.env.MEDIA_APPROVAL_KEY;
-  if (!key || !/^[a-f0-9]{64}$/i.test(key)) return null;
-  return createHmac('sha256', Buffer.from(key, 'hex')).update(JSON.stringify(['release', version, reservation])).digest('hex');
+  const source = {
+    version, channel: slot.channel, account: slot.account, campaignId: reel.campaignId, listingId: listing.id,
+    mediaRevision: reel.revision, cutId: reel.cutId, exportId: slot.photoId ?? reel.exportId, sha256: asset.sha256,
+  };
+  return { source, url: asset.url };
 };
 
 const retire = (plan: Plan, item: Entry) => {
   if (!item.approval || item.approval === 'STALE') return;
-  const { reservation } = item.approval;
+  const reservation = 'reservation' in item.approval && item.approval.reservation;
   const { account, channel, cairo } = item.slot;
   if (reservation) plan.cancellations.push({ id: reservation, entryId: item.id, account, channel, cairo });
   item.approval = 'STALE';
 };
 
-const testReservation = (slot: Slot) =>
-  process.env.RELEASE_TEST_SINK === 'pending' && slot.channel === 'FACEBOOK_PAGE' && slot.account === 'test-page-267'
-    ? randomUUID() : null;
-
-const describe = (item: Entry, plan: Plan, listing: Listing | undefined, media: Creative): Release => {
+const describe = (item: Entry, plan: Plan, listing: Listing | undefined, media: Creative, unverified: boolean, corrupt: boolean): Release => {
   const { approval, slot, id } = item;
+  const { channel, account, format, photoId, copy, cairo } = slot;
+  const base = { id, channel, account, format, photoId, copy, cairo, version: '', url: null };
+  if (corrupt) return { ...base, status: 'STALE' };
   const current = preview(item, listing, media);
+  if (approval && approval !== 'STALE' && 'source' in approval) {
+    const { source, outcome } = approval;
+    if (unverified && !frozen(approval)) return { ...base, status: 'UNVERIFIED', lastStatus: outcome.status };
+    const url = current?.source.version === source.version && outcome.status !== 'CANCELLED' ? current.url : null;
+    return {
+      ...base, status: outcome.status, version: source.version, url,
+      ...(source.publisher === 'postiz-test' && { simulated: true }),
+      ...(outcome.status === 'CONFIRMED' && { receipt: { ...source, ...outcome.receipt } }),
+    };
+  }
+  if (unverified) return { ...base, status: 'UNVERIFIED' };
   const blocked = plan.cancellations.some((pending) => pending.entryId === id);
-  const status = (): Release['status'] => {
-    if (listing?.status !== 'AVAILABLE') return 'STOPPED';
-    if (!approval) return 'REVIEW';
-    if (approval === 'STALE') return 'STALE';
-    if (approval.reservation) return 'SCHEDULED';
-    return channels[slot.channel] === 'manual' ? 'MANUAL' : 'DISCONNECTED';
-  };
-  return { ...slot, id, status: status(), version: blocked ? '' : current?.version ?? '', url: current?.url ?? null };
+  const status = listing?.status !== 'AVAILABLE' ? 'STOPPED' : !approval ? 'REVIEW' : approval === 'STALE' ? 'STALE' : 'SCHEDULED';
+  return { ...base, status, version: blocked ? '' : current?.source.version ?? '', url: current?.url ?? null };
 };
 
-const apply = (request: Change, plan: Plan, listing: Listing | undefined, media: Creative) => {
+const apply = (request: Change, plan: Plan, listing: Listing | undefined, media: Creative, corrupt: Set<Entry>) => {
   const item = plan.entries.find((row) => row.id === request.id);
+  if (item && corrupt.has(item)) return 'conflict';
+  const approval = item?.approval;
+  const delivery = approval && approval !== 'STALE' && 'source' in approval ? approval : null;
+  if (request.action === 'reconcile' && item && delivery) return deliver(request, item, delivery, plan);
+  if (delivery && frozen(delivery)) return 'conflict';
   if (request.action === 'cancel') {
     if (!item) return 'conflict';
+    if (delivery) return cancelDelivery(item, delivery);
     retire(plan, item);
     plan.entries = plan.entries.filter((row) => row !== item);
     return;
@@ -147,14 +145,14 @@ const apply = (request: Change, plan: Plan, listing: Listing | undefined, media:
     item.generation++;
     return;
   }
-  if (request.action !== 'approve' || !item) return 'invalid';
-  const { version, status } = describe(item, plan, listing, media);
-  if (!version || version !== request.version || !['REVIEW', 'STALE'].includes(status)) return 'conflict';
-  if ((instant(item.slot.cairo)?.getTime() ?? 0) <= Date.now()) return 'invalid';
-  const reservation = testReservation(item.slot);
-  const seal = sign(version, reservation);
-  if (!seal) return 'setup';
-  item.approval = { seal, reservation };
+  if (!item) return 'invalid';
+  const seen = preview(item, listing, media);
+  if (!seen || request.version !== seen.source.version || plan.cancellations.some((row) => row.entryId === item.id)) return 'conflict';
+  if (request.action !== 'approve') return delivery ? deliver(request, item, delivery, plan) : 'conflict';
+  if (approval && approval !== 'STALE') return 'conflict';
+  const due = instant(item.slot.cairo);
+  if (!due || due.getTime() <= Date.now()) return 'invalid';
+  return approveDelivery(item, seen.source, due);
 };
 
 const creative = async (api: Api, card: Card): Promise<ApprovedMedia | null> => {
@@ -193,30 +191,43 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
     for (const card of cards) {
       const plan = card.releasePlan ?? { entries: [], cancellations: [] };
       if (!request.campaignId && !plan.entries.length && !plan.cancellations.length) continue;
-      const active = plan.entries.filter(({ approval }) => approval && approval !== 'STALE' && approval.reservation);
-      if (pendingOnly && !active.length && !plan.cancellations.length) continue;
+      const toCheck = pendingOnly ? plan.entries.filter(({ approval }) => approval && approval !== 'STALE' &&
+        (!('source' in approval) || !frozen(approval) || approval.outcome.status === 'UNCERTAIN')) : plan.entries;
+      if (pendingOnly && !toCheck.length && !plan.cancellations.length) continue;
       const before = JSON.stringify(plan);
       let listing = await readListing(api, card);
       let verified: ApprovedMedia | null | undefined;
-      if (listing?.status === 'AVAILABLE' && request.action !== 'cancel' && (!pendingOnly || active.length > 0)) {
-        verified = request.action === 'list' ? await creative(api, card).catch(() => undefined) : await creative(api, card);
+      if (listing?.status === 'AVAILABLE' && request.action !== 'cancel' && (!pendingOnly || toCheck.length > 0)) {
+        verified = request.action === 'list' || request.action === 'reconcile'
+          ? await creative(api, card).catch(() => undefined) : await creative(api, card);
         listing = await readListing(api, card);
       }
       const unverified = listing?.status === 'AVAILABLE' && verified === undefined;
       const media: Creative = listing?.status === 'AVAILABLE' && verified ? verified : { reel: null, photos: [] };
       plan.cancellations = plan.cancellations.filter(({ id }) => process.env.RELEASE_TEST_SINK !== 'confirmed:' + id);
-      const toCheck = pendingOnly ? active : plan.entries;
-      for (const item of unverified ? [] : toCheck) {
+      const corrupt = new Set<Entry>();
+      for (const item of toCheck) {
         const { approval } = item;
         if (!approval || approval === 'STALE') continue;
-        const seen = preview(item, listing, media);
-        if (!seen || !approval.seal || sign(seen.version, approval.reservation) !== approval.seal) {
-          retire(plan, item);
-          item.generation++;
+        if ('source' in approval) {
+          if (!trusted(item, approval, card.id)) corrupt.add(item);
+          if (corrupt.has(item) || frozen(approval)) continue;
         }
+        if (unverified) continue;
+        const seen = preview(item, listing, media);
+        if (seen) {
+          if ('source' in approval) {
+            if (seen.source.version === approval.source.version) continue;
+          } else if (approval.seal && reservationSeal(seen.source.version, approval.reservation) === approval.seal) {
+            if (!approval.reservation) approveDelivery(item, seen.source, null);
+            continue;
+          }
+        }
+        retire(plan, item);
+        item.generation++;
       }
       const reason = request.action === 'list' ? undefined :
-        request.revision !== card.releaseRevision ? 'conflict' : apply(request, plan, listing, media);
+        request.revision !== card.releaseRevision ? 'conflict' : apply(request, plan, listing, media, corrupt);
 
       let revision = card.releaseRevision;
       if (JSON.stringify(plan) !== before) {
@@ -227,15 +238,15 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
       }
 
       if (reason) return { ok: false, reason };
-      if (pendingOnly && !plan.cancellations.length) continue;
+      const entries = (pendingOnly ? toCheck : plan.entries).map((item) => describe(item, plan, listing, media, unverified, corrupt.has(item)))
+        .filter(({ status, lastStatus }) => !pendingOnly || ['UNCERTAIN', 'FAILED', 'MANUAL', 'DISCONNECTED'].includes(lastStatus ?? status));
+      if (pendingOnly && !entries.length && !plan.cancellations.length) continue;
       calendars.push({
         campaignId: card.id, name: card.name || '', revision, available: listing?.status === 'AVAILABLE',
         terms: listing ? terms(listing, !!viewer.locale?.startsWith('en')) : '',
         reel: pendingOnly ? null : media.reel?.url ?? null,
         photos: pendingOnly ? [] : media.photos.map(({ id, name, url }) => ({ id, name, url })),
-        entries: pendingOnly ? [] : plan.entries.map((item): Release => unverified
-          ? { ...item.slot, id: item.id, status: 'UNVERIFIED', url: null, version: '' }
-          : describe(item, plan, listing, media)),
+        entries,
         cancellations: plan.cancellations.map(({ id, channel, account, cairo }) => ({ id, channel, account, cairo })),
       });
     }

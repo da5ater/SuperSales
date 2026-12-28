@@ -398,3 +398,116 @@ it('cancels offline without loading files and keeps the reservation visible unti
   vi.stubEnv('RELEASE_TEST_SINK', 'confirmed:' + cancelled.cancellations[0].id);
   expect((await calendar()).cancellations).toHaveLength(0);
 });
+
+const recovery = async () => {
+  const fixture = await prepare();
+  vi.stubEnv('RELEASE_TEST_SINK', 'recovery');
+  const page = await approve(await save(1, { ...reel, account: 'test-page-268' }));
+  const instagram = await approve(await save(page.revision, {
+    ...reel, channel: 'INSTAGRAM', account: 'test-instagram-268',
+  }), 1);
+  const week = await approve(await save(instagram.revision, { ...photo, channel: 'WHATSAPP_STATUS' }), 2);
+  return { ...fixture, week };
+};
+
+const deliver = ({ revision, entries }: ReleaseCalendar, index: number,
+  action: 'simulate' | 'retry' | 'reconcile' | 'confirm', link?: string) =>
+  calendar({ action, campaignId: id, revision, id: entries[index].id, version: entries[index].version, link });
+
+it('keeps failed and manual warnings visible while media verification is offline', async () => {
+  const { week } = await recovery();
+  const failed = await deliver(week, 1, 'simulate');
+  db.download.mockRejectedValueOnce(Error('offline'));
+  const pending = await calendar({ action: 'list', pendingOnly: true });
+  expect(pending.entries).toMatchObject([
+    { id: failed.entries[1].id, status: 'UNVERIFIED', lastStatus: 'FAILED', url: null, version: '' },
+    { id: failed.entries[2].id, status: 'UNVERIFIED', lastStatus: 'MANUAL', url: null, version: '' },
+  ]);
+  expect((await calendar()).entries.map((entry) => entry.status)).toEqual(['SCHEDULED', 'FAILED', 'MANUAL']);
+});
+
+it('reconciles accepted work once and retries only a rejection, without closing a manual task', async () => {
+  const { week, flat } = await recovery();
+  const lost = await deliver(week, 0, 'simulate');
+  const failed = await deliver(lost, 1, 'simulate');
+  expect(failed.entries.map((e) => e.status)).toEqual(['UNCERTAIN', 'FAILED', 'MANUAL']);
+  for (const action of ['retry', 'simulate', 'confirm'] as const) {
+    await expect(deliver(failed, 0, action)).rejects.toThrow();
+  }
+  const found = await deliver(await calendar(), 0, 'reconcile');
+  const page = found.entries[0].receipt;
+  expect(page).toMatchObject({
+    publisher: 'postiz-test', version: week.entries[0].version, campaignId: id, listingId: flat.id,
+    channel: 'FACEBOOK_PAGE', account: 'test-page-268', exportId: 'cut', sha256, mediaRevision: card.mediaRevision,
+  });
+  const retried = await deliver(found, 1, 'retry');
+  expect(retried.entries.map((e) => e.status)).toEqual(['CONFIRMED', 'CONFIRMED', 'MANUAL']);
+  expect(retried.entries[0].receipt).toEqual(page);
+  expect(retried.entries[1].receipt?.id).not.toBe(page?.id);
+  await expect(deliver(retried, 1, 'retry')).rejects.toThrow();
+  await expect(deliver(retried, 0, 'reconcile')).rejects.toThrow();
+  await expect(deliver(retried, 2, 'confirm', 'javascript:alert(1)')).rejects.toThrow();
+  const link = 'https://manual.invalid/status/1';
+  const confirmed = await deliver(retried, 2, 'confirm', link);
+  expect(confirmed.entries[2].receipt).toMatchObject({ link, publisher: 'manual', exportId: photoId });
+  flat.status = 'WITHDRAWN';
+  expect((await calendar()).entries.map((e) => e.receipt)).toEqual(confirmed.entries.map((e) => e.receipt));
+});
+
+it('keeps an unknown acceptance recoverable after withdrawal while blocking stale sends and manual proof', async () => {
+  const { week, flat } = await recovery();
+  const failed = await deliver(await deliver(week, 0, 'simulate'), 1, 'simulate');
+  flat.askingPrice.amountMicros++;
+  await expect(deliver(failed, 1, 'retry')).rejects.toThrow();
+  flat.status = 'WITHDRAWN';
+  const stopped = await calendar();
+  await expect(deliver(stopped, 2, 'confirm')).rejects.toThrow();
+  const found = await deliver(stopped, 0, 'reconcile');
+  expect(found.entries[0].receipt?.version).toBe(week.entries[0].version);
+  expect(found.entries.slice(1).every((e) => !e.receipt)).toBe(true);
+});
+
+it('rejects the wrong approval, a replaced export, and delivery attempts by a restricted seat', async () => {
+  const { week, bytes } = await recovery();
+  const command = { action: 'simulate', campaignId: id, revision: week.revision,
+    id: week.entries[0].id, version: week.entries[0].version } as const;
+  expect(await releases(api, NO_ACCESS, command)).toEqual({ ok: false, reason: 'forbidden' });
+  await expect(calendar({ ...command, version: week.entries[1].version })).rejects.toThrow();
+  bytes.cut = clip(5);
+  await expect(calendar(command)).rejects.toThrow();
+  expect((await calendar()).entries.every((e) => !e.receipt)).toBe(true);
+});
+
+it.each(['TIKTOK', 'FACEBOOK_GROUP', 'MANUAL'] as const)('keeps %s manual until explicit confirmation', async (channel) => {
+  await prepare();
+  vi.stubEnv('RELEASE_TEST_SINK', 'recovery');
+  const task = await approve(await save(1, { ...reel, channel, account: 'test-page-268' }));
+  expect(task.entries[0]).toMatchObject({ status: 'MANUAL', copy: reel.copy, url: 'https://private.test/cut' });
+  await expect(deliver(task, 0, 'simulate')).rejects.toThrow();
+  expect((await deliver(task, 0, 'confirm')).entries[0].receipt).toMatchObject({ publisher: 'manual', link: null });
+});
+
+it('keeps an unknown result locked without exactly one authentic acceptance', async () => {
+  const { week } = await recovery();
+  const lost = await deliver(week, 0, 'simulate');
+  const { releasePlan } = card as typeof card & {
+    releasePlan: { acceptances: { id: string }[] };
+  };
+  const [accepted] = releasePlan.acceptances;
+  for (const records of [[], [accepted, accepted], [{ ...accepted, id: 'wrong' }]]) {
+    releasePlan.acceptances = records;
+    await expect(deliver(lost, 0, 'reconcile')).rejects.toThrow();
+    await expect(deliver(lost, 0, 'retry')).rejects.toThrow();
+    expect((await calendar()).entries[0].status).toBe('UNCERTAIN');
+  }
+});
+
+it('keeps a disconnected Page manual even if a test sink later appears', async () => {
+  await prepare();
+  const task = await approve(await save(1, { ...reel, account: 'test-page-268' }));
+  vi.stubEnv('RELEASE_TEST_SINK', 'recovery');
+  await expect(deliver(task, 0, 'simulate')).rejects.toThrow();
+  const confirmed = await deliver(task, 0, 'confirm');
+  expect(confirmed.entries[0].receipt?.publisher).toBe('manual');
+  await expect(deliver(confirmed, 0, 'confirm')).rejects.toThrow();
+});
