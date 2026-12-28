@@ -258,7 +258,7 @@ describe('alameen manifest', () => {
 
   it('keeps listing work tabs visible and groups activity under all details', () => {
     const tabs = manifest.pageLayouts?.find((layout) => layout.objectUniversalIdentifier === LISTING.object)?.tabs;
-    expect(tabs?.map((tab) => tab.title)).toEqual(['الرئيسية', 'البوست', 'فيفيا', 'الترشيحات', 'المشاركات', 'كل التفاصيل']);
+    expect(tabs?.map((tab) => tab.title)).toEqual(['الرئيسية', 'البوست', 'فيفيا', 'الترشيحات', 'المشاركات', 'التسويق', 'كل التفاصيل']);
     const details = tabs?.find((tab) => tab.title === 'كل التفاصيل');
     expect(details?.universalIdentifier).toBe(uid('pageLayout.listing.tab.details'));
     expect(details?.layoutMode).toBe('VERTICAL_LIST');
@@ -772,6 +772,13 @@ describe('roles', () => {
         expect([row.canSoftDeleteObjectRecords, row.canDestroyObjectRecords], `${seat} ${row.objectUniversalIdentifier}`).toEqual([false, false]);
       }
     }
+  });
+
+  it('lets the partner plan campaigns while keeping them private from both sales seats', () => {
+    const campaign = APP_OBJECTS.marketingCampaign.object;
+    expect(access('partner', campaign)).toBe('edit');
+    expect(access('salesperson', campaign)).toBe('none');
+    expect(access('outsider', campaign)).toBe('none');
   });
 
   it('keeps the money objects from the salesperson and gives them to the partner', () => {
