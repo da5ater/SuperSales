@@ -2,3 +2,4 @@
 2026-12-28T13:41:59Z	fix-lean-affected-checks	design	point	close377	laptop	codex		Verified affected scope, plan guards and isolation for approved tooling revision
 2026-12-28T13:42:03Z	fix-lean-affected-checks	build	point	close377	laptop	codex		Checked existing 16-file commit and 55 output hashes. No new code for this landing.
 2026-12-28T13:42:08Z	fix-lean-affected-checks	review	point	close377	laptop	codex		Independent reviewer approved corrected consumer mapping and CLI changes. Manual review and merge authorized for 8b585873cbf1f5064743006a5f5d9500e853b280.
+2026-12-28T13:42:11Z	fix-lean-affected-checks	verify	start	close377	laptop	codex		Pinned tooling and live sign-in, family intake, negative controls and cleanup on an isolated stack
