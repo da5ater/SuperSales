@@ -441,6 +441,7 @@ exports[`alameen manifest > keeps every universalIdentifier (a changed one drops
   ".frontComponents/health-front-component 3196622b-cbe9-53cb-995c-3860356104a0",
   ".frontComponents/listing-buyers-waiting-front-component 51116adf-749e-5f3d-922a-37335319fc1f",
   ".frontComponents/listing-gallery-front-component e67d04a2-1e25-5434-adce-dfe7bb3c964e",
+  ".frontComponents/marketing-campaign-front-component 1a10f1b3-9882-511e-86e2-04758d1a1ef2",
   ".frontComponents/marketing-front-component b3115482-8ea6-503f-bebc-47e80a1ee65d",
   ".frontComponents/monthly-target-front-component 2245148d-6ca0-5680-aa7b-cada89fa0267",
   ".frontComponents/new-listings-front-component 5e182acd-6b8d-5834-9cc2-613999a0aea0",

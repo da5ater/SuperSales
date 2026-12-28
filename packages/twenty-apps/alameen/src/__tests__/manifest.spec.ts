@@ -278,7 +278,7 @@ describe('alameen manifest', () => {
   // A record page's fields widgets show only the visible fields of the views they name (every field when one
   // names none), so a field left out of all of them, or a page pointing at another view, never shows. A page
   // may split its fields over several tabs, one fields widget each (the Property page, B16).
-  it('shows record fields except the legacy area gap, which stays off the owner call', () => {
+  it('shows record fields except the legacy area gap and uses the campaign card for marketing', () => {
     const missing: string[] = [];
 
     for (const object of manifest.objects) {
@@ -287,6 +287,14 @@ describe('alameen manifest', () => {
       );
       const widgets = page?.tabs?.flatMap((tab) => tab.widgets ?? []).filter((w) => w.type === 'FIELDS') ?? [];
 
+      if (object.universalIdentifier === APP_OBJECTS.marketingCampaign.object) {
+        expect(widgets).toEqual([]);
+        expect(page?.tabs?.[0].widgets).toMatchObject([
+          { type: 'FRONT_COMPONENT', configuration: { frontComponentUniversalIdentifier: uid('frontComponent.marketingCampaign') } },
+          { type: 'FIELD', configuration: { fieldMetadataId: APP_OBJECTS.marketingCampaign.field.listing } },
+        ]);
+        continue;
+      }
       if (!widgets.length) {
         missing.push(`${object.nameSingular}: no record page with a fields widget`);
         continue;

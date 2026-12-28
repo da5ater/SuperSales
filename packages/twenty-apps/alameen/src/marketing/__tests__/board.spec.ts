@@ -31,6 +31,11 @@ it('resumes all campaigns for just this listing, including two in the same week'
   expect(visibleCampaigns(board, 'other-flat', false).map(({ id }) => id)).toEqual(['other']);
 });
 
+it('shows only the selected campaign on its record page, even when the listing has several', () => {
+  expect(visibleCampaigns(board, null, false, flat.id)).toEqual([flat]);
+  expect(visibleCampaigns(board, null, false, 'unavailable')).toEqual([]);
+});
+
 it('opens a separate create intent each time, prefilled from the listing and Cairo day', () => {
   const draft = newCampaign(board.today, 'flat');
   expect(draft).toMatchObject({ action: 'create', listingId: 'flat', dueDate: '2026-12-31' });

@@ -12,7 +12,9 @@ export const editCampaign = ({ id, listingId, assigneeId, dueDate, blocker, stag
   action: 'update', id, listingId, assigneeId, dueDate, blocker, stage, revision, updatedAt,
 });
 
-export const visibleCampaigns = (board: CampaignBoard, listingId: string | null, weekOnly: boolean) => {
+export const visibleCampaigns = (board: CampaignBoard, listingId: string | null, weekOnly: boolean, campaignId?: string) => {
+  if (campaignId) return board.campaigns.filter((campaign) => campaign.id === campaignId);
+
   // Cairo dates arrive without a time. Count calendar days from Saturday, including across DST changes.
   const today = new Date(board.today);
   const saturday = today.getTime() - ((today.getUTCDay() + 1) % 7) * 86_400_000;

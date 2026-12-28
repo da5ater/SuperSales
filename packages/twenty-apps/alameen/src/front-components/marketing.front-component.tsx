@@ -46,7 +46,6 @@ const CampaignCard = ({ board, campaign, locked, onEdit }: {
 }) => {
   const { t, stage, next } = useLabels();
   const [details, setDetails] = useState(false);
-  const [broken, setBroken] = useState<string>();
   const { id, dueDate, blocker } = campaign;
   const listing = board.listings.find((item) => item.id === campaign.listingId);
   const owner = board.members.find((member) => member.id === campaign.assigneeId);
@@ -56,8 +55,8 @@ const CampaignCard = ({ board, campaign, locked, onEdit }: {
   return (
     <>
       <div style={row}>
-        {listing?.thumbnail && listing.thumbnail !== broken
-          ? <img style={photo} data-testid={`marketing-thumbnail-${id}`} src={listing.thumbnail} alt={name} onError={() => setBroken(listing.thumbnail ?? undefined)} />
+        {listing?.thumbnail
+          ? <img style={photo} data-testid={`marketing-thumbnail-${id}`} src={listing.thumbnail} alt={t('صورة العرض', 'Listing photo')} />
           : <span style={{ ...photo, display: 'grid', placeItems: 'center' }}>{t('من غير صورة', 'No photo')}</span>}
         <div style={{ ...stack, flex: '1 1 240px' }}>
           <div style={row}>
@@ -131,12 +130,12 @@ const Editor = ({ draft, board, listingId, change, save, cancel, busy, error }: 
           </select>
         </label>
         <label style={label}>{t('الموعد بتوقيت القاهرة', 'Due date in Cairo')}
-          <input style={field} type="date" dir="ltr" data-testid="marketing-due" disabled={disabled} value={draft.dueDate}
+          <input style={{ ...field, direction: 'ltr' }} type="date" data-testid="marketing-due" disabled={disabled} value={draft.dueDate}
             onInput={input('dueDate')} onChange={input('dueDate')} />
         </label>
       </div>
       <label style={stack}>{t('العائق (اختياري)', 'Blocker (optional)')}
-        <input style={field} type="text" data-testid="marketing-blocker" maxLength={500} disabled={disabled}
+        <input style={field} type="text" data-testid="marketing-blocker" disabled={disabled}
           value={draft.blocker} onInput={input('blocker')} onChange={input('blocker')} />
       </label>
       {draft.blocker.length > 500 && <span role="alert">{t('اكتب العائق في ٥٠٠ حرف بالكتير', 'Keep the blocker to 500 characters')}</span>}
@@ -153,7 +152,7 @@ const Editor = ({ draft, board, listingId, change, save, cancel, busy, error }: 
   );
 };
 
-const Board = ({ listingId }: { listingId: string | null }) => {
+export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | null; campaignId?: string }) => {
   const { t, dir } = useOfficeLanguage();
   const [board, setBoard] = useState<CampaignBoard>();
   const [week, setWeek] = useState(false);
@@ -200,7 +199,7 @@ const Board = ({ listingId }: { listingId: string | null }) => {
       ? t('مقدرناش نتأكد من الحفظ. جرّب تاني بنفس البيانات.', 'Save not confirmed. Retry with the same details.')
       : t('مقدرناش نحمّل الحملات. جرّب تحديث.', 'Could not load campaigns. Try refreshing.'),
   };
-  if (error === 'forbidden') return <div dir={dir} data-testid="marketing-forbidden">{messages.forbidden}</div>;
+  if (error === 'forbidden') return <div style={{ direction: dir }} data-testid="marketing-forbidden">{messages.forbidden}</div>;
   const failure = error && <div role="alert" data-testid="marketing-error">{messages[error]}</div>;
   const locked = busy || !!draft;
   const open = (next: CampaignDraft) => {
@@ -209,12 +208,16 @@ const Board = ({ listingId }: { listingId: string | null }) => {
     setDraft(next);
   };
   const reload = <button type="button" style={button} disabled={locked} data-testid="marketing-refresh" onClick={refresh}>{t('تحديث', 'Refresh')}</button>;
-  if (!board) return <div dir={dir} style={panel}>
+  if (!board) return <div style={{ ...panel, direction: dir }}>
     {error ? <>{failure}{reload}</> : <span role="status">{t('بحمّل الحملات…', 'Loading campaigns…')}</span>}
   </div>;
 
-  const campaigns = visibleCampaigns(board, listingId, week);
-  const canCreate = listingId ? board.listings.some((item) => item.id === listingId) : !!board.listings.length;
+  const campaigns = visibleCampaigns(board, listingId, week, campaignId);
+  const selected = t(' (محدد)', ' (selected)');
+  const canCreate = !campaignId && (listingId ? board.listings.some((item) => item.id === listingId) : !!board.listings.length);
+  const empty = campaignId ? t('الحملة مش متاحة للتسويق', 'Campaign unavailable')
+    : !canCreate ? t('مفيش عرض متاح للتسويق', 'No active listing available for marketing')
+    : week ? t('مفيش حملات الأسبوع ده', 'No campaigns this week') : t('مفيش حملات لسه', 'No campaigns yet');
   const editor = draft && <>
     {failure}
     <Editor board={board} draft={draft} listingId={listingId} busy={busy} error={error}
@@ -233,26 +236,28 @@ const Board = ({ listingId }: { listingId: string | null }) => {
   </>;
 
   return (
-    <div dir={dir} style={{ ...stack, direction: dir, padding: 12, gap: 14, overflowWrap: 'anywhere' }}>
+    <div style={{ ...stack, direction: dir, padding: 12, gap: 14, overflowWrap: 'anywhere' }}>
       <div style={{ ...row, justifyContent: 'space-between' }}>
-        <div role="group" aria-label={t('موعد الحملة', 'Campaign due date')} style={row}>
+        {!campaignId && <div role="group" aria-label={t('موعد الحملة', 'Campaign due date')} style={row}>
           <button type="button" style={!week ? primary : button} disabled={locked} data-testid="marketing-all"
-            aria-pressed={!week} onClick={() => setWeek(false)}>{t('الكل', 'All')}</button>
+            onClick={() => setWeek(false)}>{t('الكل', 'All')}{!week && selected}</button>
           <button type="button" style={week ? primary : button} disabled={locked} data-testid="marketing-week"
-            aria-pressed={week} onClick={() => setWeek(true)}>{t('الأسبوع ده', 'This week')}</button>
-        </div>
+            onClick={() => setWeek(true)}>{t('الأسبوع ده', 'This week')}{week && selected}</button>
+        </div>}
         <div style={row}>
           {reload}
           {canCreate && <button type="button" style={primary} disabled={locked} data-testid="marketing-new"
             onClick={() => open(newCampaign(board.today, listingId))}>{t('حملة جديدة', 'New campaign')}</button>}
         </div>
       </div>
-      <span>{t('الأسبوع من السبت للجمعة بتوقيت القاهرة. تغيير المرحلة مش موافقة ومش بينشر حاجة.', 'Saturday to Friday in Cairo. Changing stage never approves or publishes anything.')}</span>
+      <span>
+        {!campaignId && t('الأسبوع من السبت للجمعة بتوقيت القاهرة. ', 'Saturday to Friday in Cairo. ')}
+        {t('تغيير المرحلة مش موافقة ومش بينشر حاجة.', 'Changing stage never approves or publishes anything.')}
+      </span>
       {!draft && failure}
       {draft?.action === 'create' && <div style={panel}>{editor}</div>}
       <div style={stack} data-testid={week ? 'marketing-week-cards' : 'marketing-cards'}>
-        {!canCreate ? <span>{t('مفيش عرض متاح للتسويق', 'No active listing available for marketing')}</span>
-          : !campaigns.length && <span>{week ? t('مفيش حملات الأسبوع ده', 'No campaigns this week') : t('مفيش حملات لسه', 'No campaigns yet')}</span>}
+        {!campaigns.length && <span>{empty}</span>}
         {campaigns.map((campaign) => (
           <div key={campaign.id} style={panel} data-testid={`marketing-card-${campaign.id}`}>
             <CampaignCard board={board} campaign={campaign} locked={locked} onEdit={() => open(editCampaign(campaign))} />
@@ -266,7 +271,7 @@ const Board = ({ listingId }: { listingId: string | null }) => {
 
 const Marketing = () => {
   const listingId = useRecordId();
-  return <Board key={listingId} listingId={listingId} />;
+  return <MarketingBoard key={listingId} listingId={listingId} />;
 };
 
 export default defineFrontComponent({
