@@ -27,3 +27,4 @@
 2026-12-28T21:55:35Z	autopilot-08-next-shoot	catchup	point		cloud	codex		272:1,3,7,11,13 private rendered evidence, role and restore logs. Lead ledger retained.
 2026-12-28T21:55:37Z	autopilot-08-next-shoot	ci	skip		cloud	codex		draft 4 skipped, lead owns CI
 2026-12-28T21:57:37Z	autopilot-08-next-shoot	fix	start	viewport	cloud	codex		Lead requested visible stale price and withdrawn feedback directly at active actions
+2026-12-28T21:59:43Z	autopilot-08-next-shoot	review	start	viewport	cloud	codex		head=0df596111005ff9c646f32892e70681dd1c044b7
