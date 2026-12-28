@@ -1343,6 +1343,10 @@
     "لو متعلّم الشغلانات واقفة لحد ما حد يرجعها. مثال: متعلّم وقت صيانة فيسبوك": "Select to pause jobs until manually resumed",
     "موقوف": "Paused"
   },
+  "3acf34b6-1f9f-5a68-a06a-8b11ad60c75a": {
+    "خطة التصوير": "Shoot brief",
+    "مسوّدة الفريق المحفوظة من بطاقة الحملة. مثال: اللقطات ونص الريل": "Team draft saved from the campaign card, including shots and Reel script"
+  },
   "3ad6d170-9b54-5640-99f4-28555ae68089": {
     "البيانات": "Details"
   },
@@ -3169,6 +3173,10 @@
   },
   "89ba03fc-4ee4-5c80-8807-8c39e9ca5401": {
     "النشاط": "Activity"
+  },
+  "89ff9223-20b8-5fed-9790-ad2a6d59eae4": {
+    "نسخة خطة التصوير": "Shoot brief revision",
+    "رقم بيزيد مع حفظ خطة التصوير عشان نحافظ على تعديل كل واحد. مثال: ٢": "Increases with each save to protect both operators’ edits"
   },
   "8a2813de-c5a2-5680-a6a0-2c92b40da491": {
     "CallVariable متغير في مكالمة": "Call variable"

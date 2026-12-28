@@ -254,6 +254,13 @@ export const marketingSteps = ({ FRONT, SERVER, DEV, shot, zw }) => {
         await partner.reload();
         await openTab(partner, 'التسويق', { shows: card(partner, id) });
         await checkCard(partner, id, { ...shoot, name: dad.name }, 'خطة', 'حلّ العائق');
+        const plan = card(partner, id);
+        await plan.getByTestId('shoot-brief-' + id).press('Enter');
+        const blank = plan.getByTestId('shoot-hook1');
+        assert.equal(await blank.inputValue(), '');
+        await blank.press('Escape');
+        await blank.waitFor({ state: 'hidden' });
+        console.log('     Today opened the same campaign with an empty manual brief');
         const edit = control(partner, `edit-${id}`);
         await edit.press('Enter');
         const blocker = control(partner, 'blocker');

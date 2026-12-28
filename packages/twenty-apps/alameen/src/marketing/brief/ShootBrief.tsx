@@ -1,5 +1,4 @@
-import { useRef, useState } from 'react';
-import { AppPath, navigate } from 'twenty-sdk/front-component';
+import { useEffect, useRef, useState } from 'react';
 
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
@@ -19,8 +18,9 @@ const field = {
 const button = { ...field, cursor: 'pointer' };
 type Failure = Extract<BriefReply, { ok: false }>['reason'];
 
-export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
+export const ShootBrief = ({ campaignId, listingId, locked, onSaved, setDirty }: {
   campaignId: string; listingId: string; locked: boolean; onSaved: () => void;
+  setDirty: (dirty: boolean) => void;
 }) => {
   const { t, locale } = useOfficeLanguage();
   const [brief, render] = useState<Brief | null>(null);
@@ -31,36 +31,45 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
   const [source, showSource] = useState(false);
   const [terms, showTerms] = useState(false);
   const pending = useRef(false);
+  useEffect(() => () => { pending.current = false; }, []);
   const setBrief = (next: Brief | null) => {
     active.current = next;
     render(next);
   };
   const change = (update: (draft: Draft) => Draft) => {
     if (!active.current || pending.current) return;
+    setDirty(true);
     setBrief({ ...active.current, draft: update(active.current.draft) });
     setSaved(false);
   };
-  const send = async (request: BriefRequest, suggest?: (draft: Draft) => Draft) => {
+  const send = async (request: BriefRequest, update?: (draft: Draft) => Draft) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
     const result = await callRoute<BriefReply>('/shoot-brief', request).catch(() => null);
+    if (!pending.current) return;
     pending.current = false;
     setBusy(false);
     setSaved(false);
     if (!result?.ok) {
       setError(result?.reason ?? 'failed');
-      if (result?.reason === 'forbidden' || result?.reason === 'unavailable') setBrief(null);
+      if (result?.reason === 'forbidden' || result?.reason === 'unavailable') {
+        setDirty(false);
+        setBrief(null);
+      }
       return;
     }
     const current = active.current;
-    if (suggest && current) {
+    if (update && current) {
       if (current.revision !== result.revision || current.evidenceKey !== result.evidenceKey) {
         setError('conflict');
         return;
       }
-      setBrief({ ...result, draft: suggest(current.draft) });
+      const draft = update(current.draft);
+      if (draft !== current.draft) setDirty(true);
+      setBrief({ ...result, draft });
     } else {
+      setDirty(false);
       setBrief(result);
     }
     setError(null);
@@ -70,8 +79,15 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
     }
   };
   const read = () => void send({ action: 'read', campaignId, listingId });
-  const suggestFromSource = (update: (draft: Draft) => Draft) =>
+  const withCurrentSource = (update: (draft: Draft) => Draft) =>
     void send({ action: 'read', campaignId, listingId }, update);
+  const reveal = (visible: boolean, show: (value: boolean) => void) => {
+    if (visible) show(false);
+    else withCurrentSource((draft) => {
+      show(true);
+      return draft;
+    });
+  };
   const disabled = locked || busy;
   const stale = error === 'conflict';
   const messages = {
@@ -82,11 +98,20 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
     failed: t('مقدرناش نأكد النتيجة. جرّب تاني.', 'Could not confirm the result. Try again.'),
   };
   const alert = error && <span role="alert" data-testid="shoot-error">{messages[error]}</span>;
-  if (!brief) return <>
-    <button type="button" style={button} disabled={disabled} data-testid={`shoot-brief-${campaignId}`} onClick={read}>
-      {busy ? t('بفتح الخطة…', 'Opening…') : t('خطة التصوير', 'Shoot brief')}
-    </button>{alert}
-  </>;
+  const close = () => {
+    if (pending.current) return;
+    setDirty(false);
+    setBrief(null);
+    showTerms(false);
+    showSource(false);
+    setError(null);
+  };
+  const opener = <button type="button" style={button} disabled={disabled} data-testid={`shoot-brief-${campaignId}`}
+    aria-expanded={!!brief} onClick={brief ? close : read}>
+    {brief ? t('اقفل خطة التصوير من غير حفظ', 'Close brief without saving')
+      : busy ? t('بفتح الخطة…', 'Opening…') : t('خطة التصوير', 'Shoot brief')}
+  </button>;
+  if (!brief) return <>{opener}{alert}</>;
 
   const { draft, evidence } = brief;
   const { price, confirmedAt, asked } = evidence;
@@ -107,42 +132,32 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
     t('تفصيلة بتجاوب على سؤال', 'Detail addressing a question') + (asked.length ? ' · ' + asked.map((topic) => topicShots[topic]).join(' · ') : ''),
     t('لقطة غلاف من تصويرنا من غير علامة مائية', 'Original cover shot without a watermark'),
   ];
-  const close = () => {
-    if (pending.current) return;
-    setBrief(null);
-    showTerms(false);
-    showSource(false);
-    setError(null);
-  };
-  return <div onKeyDown={(event) => { if (event.key === 'Escape') close(); }} style={{ ...stack, flexBasis: '100%', paddingBlock: 8 }}>
+  return <>{opener}<div className="restore-disclosure-focus" onKeyDown={(event) => { if (event.key === 'Escape') close(); }} style={{ ...stack, flexBasis: '100%', paddingBlock: 8 }}>
     <div style={row}>
       <strong>{t('خطة التصوير', 'Shoot brief')}</strong>
       <span data-testid="shoot-revision">{t('نسخة الخطة', 'Brief revision')} {brief.revision}</span>
       <span>{t('مسوّدة داخلية بس. مفيش نشر أو إرسال.', 'Private draft only. Nothing is sent or published.')}</span>
-      <button type="button" style={button} disabled={disabled} onClick={close}>
-        {t('اقفل من غير حفظ', 'Close without saving')}
-      </button>
     </div>
     {!stale && <div style={row}>
-      <button type="button" style={button} data-testid="shoot-price" aria-expanded={source} onClick={() => showSource(!source)}>
+      <button type="button" style={button} data-testid="shoot-price" aria-expanded={source} disabled={disabled} onClick={() => reveal(source, showSource)}>
         {t('مصدر السعر', 'Price source')} · {price ?? t('أكد السعر المطلوب', 'Confirm asking price')}
       </button>
-      {source && <button type="button" style={button} data-testid="shoot-listing" onClick={() => void navigate(AppPath.RecordShowPage, {
-        objectNameSingular: 'listing', objectRecordId: listingId,
-      })}>{t('السعر المطلوب في العرض', 'Asking price on the listing')}
-        {confirmedAt && t(' · آخر تأكيد ', ' · Confirmed ') + new Date(confirmedAt).toLocaleDateString(locale, { timeZone: 'Africa/Cairo' })}</button>}
-      <button type="button" style={button} data-testid="shoot-terms" onClick={() => showTerms(!terms)}>{t('ينفع تقسيط؟', 'Are installments available?')}</button>
+      {source && <a href={`/object/listing/${listingId}`} target="_blank" rel="noopener noreferrer" data-testid="shoot-listing">
+        {t('السعر المطلوب في العرض', 'Asking price on the listing')}
+        {confirmedAt && t(' · آخر تأكيد ', ' · Confirmed ') + new Date(confirmedAt).toLocaleDateString(locale, { timeZone: 'Africa/Cairo' })}
+      </a>}
+      <button type="button" style={button} data-testid="shoot-terms" disabled={disabled} onClick={() => reveal(terms, showTerms)}>{t('ينفع تقسيط؟', 'Are installments available?')}</button>
       {terms && <span data-testid="shoot-terms-answer">{evidence.terms
-        ? <button type="button" style={button} onClick={() => void navigate(AppPath.RecordShowPage, {
-          objectNameSingular: 'listingQuestion', objectRecordId: evidence.terms!.id,
-        })}>{t('مصدر الإجابة المعتمدة · ', 'Approved answer source · ')}{evidence.terms.answer}</button>
+        ? <a href={`/object/listingQuestion/${evidence.terms.id}`} target="_blank" rel="noopener noreferrer">
+          {t('مصدر الإجابة المعتمدة · ', 'Approved answer source · ')}{evidence.terms.answer}
+        </a>
         : t('محتاج تأكيد من المالك · هل التقسيط على خمس سنين متاح؟', 'Confirm with the owner whether five-year installments are available.')}</span>}
     </div>}
     {!stale && asked.length > 0 && <span>{t('أسئلة المشترين على العرض', 'Questions on this listing')} · {asked.map((topic) => topic === 'terms' ? 'طريقة الدفع إيه؟' : prompts[topic]).join(' ')}</span>}
     <div style={row}>{shots.map((shot, index) => (
       <button key={index} type="button" style={button} aria-pressed={draft.shots[index]} disabled={disabled} data-testid={`shoot-shot-${index}`}
         onClick={() => change((d) => ({ ...d, shots: d.shots.map((done, i) => i === index ? !done : done) }))}>
-        {draft.shots[index] ? '✓ ' : '□ '}{shot}
+        {draft.shots[index] ? t('✓ اتصوّرت · ', 'Done · ') : t('لسه · ', 'Pending · ')}{shot}
       </button>
     ))}</div>
     <div style={row}>
@@ -159,7 +174,7 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
       <button type="button" style={button} data-testid="shoot-suggestions" aria-pressed={draft.suggestions} disabled={disabled || stale}
         onClick={() => draft.suggestions
           ? change((d) => toggleSuggestions(d, evidence))
-          : suggestFromSource((d) => toggleSuggestions(d, evidence))}>
+          : withCurrentSource((d) => toggleSuggestions(d, evidence))}>
         {draft.suggestions ? t('وقف الاقتراحات وكمّل يدوي', 'Turn suggestions off') : t('اقترح نصوص محلية من غير ذكاء اصطناعي', 'Suggest local copy without AI')}
       </button>
     </div>
@@ -175,7 +190,7 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
             disabled={disabled} onInput={input} onChange={input} />
         </label>
         {hook && draft.suggestions && <button type="button" style={button} disabled={disabled || stale || draft.edited.includes(hook)}
-          data-testid={`shoot-regenerate-${hook}`} onClick={() => suggestFromSource((d) => regenerate(d, evidence, hook))}>
+          data-testid={`shoot-regenerate-${hook}`} onClick={() => withCurrentSource((d) => regenerate(d, evidence, hook))}>
           {draft.edited.includes(hook) ? t('تعديلك محفوظ من التغيير', 'Your edit is protected') : t('اقترح بداية تانية', 'Suggest another opening')}
         </button>}
         {key === 'page' && draft.page && !stale && price && <span>{t('سطر السعر من العرض', 'Price line from listing')} · {price}</span>}
@@ -193,5 +208,5 @@ export const ShootBrief = ({ campaignId, listingId, locked, onSaved }: {
       {alert}
       {error && <button type="button" style={button} disabled={disabled} onClick={read}>{t('سيب تعديلاتك وافتح آخر نسخة', 'Discard changes and reload')}</button>}
     </div>
-  </div>;
+  </div></>;
 };

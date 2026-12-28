@@ -21,7 +21,7 @@ const open = async () => {
 const propertyId = 'flat';
 const now = Date.now();
 const listing = {
-  id: listingId, propertyId, status: 'AVAILABLE', lastConfirmedAt: new Date(now - 1000).toISOString(),
+  id: listingId, propertyId, property: { id: propertyId, deletedAt: null }, status: 'AVAILABLE', lastConfirmedAt: new Date(now - 1000).toISOString(),
   askingPrice: { amountMicros: '2000000000000', currencyCode: 'EGP' }, installmentYears: 5,
   owner: 'private-owner', bottomPrice: 'private-floor',
 };
@@ -119,4 +119,25 @@ it('rechecks price, withdrawal and a racing write before accepting saved work', 
   expect(api.updateByValue).not.toHaveBeenCalled();
   api.updateByValue.mockResolvedValueOnce(0);
   expect(await request(save)).toEqual({ ok: false, reason: 'conflict' });
+});
+
+it('removes price and approved terms when the linked property is trashed', async () => {
+  const proof = { id: 'terms', listingId, propertyId, source: 'owner', topic: 'terms', decision: 'yes', from: now - 1000, until: now - 1000 + approvalWindow };
+  const removed = { ...listing, property: { id: propertyId, deletedAt: new Date().toISOString() } };
+  api.readAll.mockResolvedValueOnce([card]).mockResolvedValueOnce([removed])
+    .mockResolvedValueOnce([{ ...question, answerApproval: JSON.stringify(proof) }]);
+  expect((await open()).evidence).toMatchObject({ price: null, terms: null });
+});
+
+it('reopens the buyer shot when a new topic appears, preserving the other checks', async () => {
+  const first = await open();
+  const draft = { ...first.draft, shots: [true, true, true, true] };
+  expect(await request({ ...first, action: 'save', draft })).toMatchObject({ ok: true });
+  expect((await open()).draft.shots).toEqual(draft.shots);
+  questions.push({ ...question, question: prompts.floor });
+  try {
+    expect((await open()).draft.shots).toEqual([true, true, false, true]);
+  } finally {
+    questions.pop();
+  }
 });

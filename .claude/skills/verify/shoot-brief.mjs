@@ -72,6 +72,15 @@ export const checkShootBrief = async ({ owner, partner, id, route, shot, gql, re
   assert.match(await input('price').innerText(), /مصدر السعر.*١٬٨٠٠٬٠٠٠/);
   await input('price').click();
   assert.match(await input('listing').innerText(), /السعر المطلوب في العرض.*آخر تأكيد/);
+  const [listing] = await Promise.all([owner.waitForEvent('popup'), input('listing').click()]);
+  try {
+    await listing.waitForURL((url) => url.pathname.endsWith('/object/listing/' + SAMPLE_LISTING));
+    await listing.getByText('بيع شقة وسط البلد (عينة)', { exact: true }).first().waitFor();
+  } finally {
+    await listing.close();
+  }
+  assert.equal(await input('script').inputValue(), manual);
+  assert.ok(await owner.getByTestId('marketing-week').isDisabled());
   await shot(owner, 'shoot-brief-source');
   await input('terms').click();
   const answer = await input('terms-answer').innerText();
@@ -104,9 +113,6 @@ export const checkShootBrief = async ({ owner, partner, id, route, shot, gql, re
   await field(partner, 'hook2').press('Escape');
   await field(partner, 'hook2').waitFor({ state: 'hidden' });
   assert.deepEqual(await read('owner'), saved);
-  await input('listing').click();
-  await owner.waitForURL((url) => url.pathname.endsWith('/object/listing/' + SAMPLE_LISTING));
-  await owner.goBack();
-  await owner.getByTestId('marketing-card-' + id).waitFor();
+  await field(partner, 'brief-' + id).and(partner.locator(':focus')).waitFor();
   console.log('     Downtown manual script, three hooks, price source, open installments, edited and regenerated hooks, shared revision 2 with suggestions off, stale write and restricted roles refused');
 };
