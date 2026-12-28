@@ -84,7 +84,8 @@ it('uses a confirmed cut and its signed observation window after a second, empty
   const candidate = (await readShootInputs(api, viewer, now))?.candidates[0];
   expect(candidate?.campaignId).toBe(campaignId);
   expect(candidate?.results?.cuts[0].posts[0].observation).toEqual(data);
-  Object.assign(entry.approval, { seal: "forged" });
+  if (!entry.approval || typeof entry.approval !== 'object' || !('source' in entry.approval)) throw Error('Missing receipt');
+  entry.approval.seal = 'forged';
   expect((await readShootInputs(api, viewer, now))?.candidates[0].results).toBeNull();
 });
 
