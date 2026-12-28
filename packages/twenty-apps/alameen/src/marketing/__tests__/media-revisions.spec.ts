@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type createApi } from 'src/jobs/api';
 import { type Edit, type MediaRequest, type MediaState } from 'src/marketing/media-contract';
 import { approvedExport, mediaRevisions } from 'src/marketing/media-revisions';
+import { type ReleaseCalendar, type ReleaseRequest, type Slot } from 'src/marketing/release-contract';
+import { releases } from 'src/marketing/releases';
 import { movie } from 'src/posts/__tests__/mp4';
 import { NO_ACCESS } from 'src/roles/viewer';
 
@@ -143,4 +145,150 @@ it('checks unrelated files for raw byte reuse without requiring them to be MP4',
     [url.endsWith('/other-format') ? Buffer.from('other format') : url.endsWith('/raw') ? original : edited]);
   const cutId = await first();
   expect(await request({ action: 'approve', cutId, sha256 })).toMatchObject({ state: { approved: cutId } });
+});
+
+const photoId = 'ba3c98ff-c845-4251-a3f7-7f17fa7f8c2f';
+const reel: Slot = {
+  channel: 'FACEBOOK_PAGE', account: 'test-page-267', copy: 'شقة وسط البلد', format: 'REEL', photoId: null, cairo: '2036-02-20T19:00',
+};
+const photo: Slot = { ...reel, channel: 'MANUAL', account: 'مجموعة وسط البلد', format: 'PHOTO', photoId };
+const calendar = async (request: ReleaseRequest = { action: 'list', campaignId: id }) => {
+  const reply = await releases(api, viewer, request);
+  if (!reply.ok) throw Error(reply.reason);
+  return reply.calendars[0];
+};
+const save = (revision: number, slot: Slot, entryId?: string) =>
+  calendar({ action: 'save', campaignId: id, revision, slot, id: entryId });
+const approve = ({ revision, entries }: ReleaseCalendar, index = 0) =>
+  calendar({ action: 'approve', campaignId: id, revision, id: entries[index].id, version: entries[index].version });
+
+const prepare = async () => {
+  vi.stubEnv('APPLICATION_ID', 'downtown');
+  vi.stubEnv('RELEASE_TEST_SINK', '');
+  const flat = { ...listing, askingPrice: { amountMicros: 2400000000000, currencyCode: 'EGP' }, dealType: 'SALE',
+    status: 'AVAILABLE', updatedAt: card.updatedAt, downPaymentPercent: 30, installmentYears: 3, negotiable: true };
+  const media = [...library, row(photoId, 'PHOTO', 'EDITED')];
+  const bytes: Record<string, Buffer | Uint8Array> = {
+    raw: original, cut: edited, [photoId]: Buffer.from('ffd8ff000101', 'hex'), hall: Buffer.from('ffd8ff000102', 'hex'),
+  };
+  db.download.mockImplementation(async (url: string) => [bytes[new URL(url).pathname.slice(1)] ?? original]);
+  db.readWhereIn.mockImplementation(async (plural, _fields, _field, ids, extra) => {
+    if (plural === 'marketingCampaigns') return ids.includes(id) ? structuredClone([card]) : [];
+    return extra && flat.status !== 'AVAILABLE' ? [] : [flat];
+  });
+  db.readAll.mockImplementation(async (plural) => plural === 'marketingCampaigns' ? structuredClone([card]) : media);
+  Object.assign(card, { releaseRevision: 1 });
+  await request({ action: 'save', edit: { ...edit, photos: ['hall', photoId] } });
+  await request({ action: 'export', mediaId: 'cut' });
+  await request({ action: 'approve', cutId: (await state()).selected!, sha256 });
+  return { flat, bytes, media };
+};
+
+it('invalidates the moved Reel and manual photo on a price change, then preserves the remote cancellation after withdrawal', async () => {
+  const { flat } = await prepare();
+  const first = await approve(await save(1, reel));
+  expect(first.entries[0]).toMatchObject({ ...reel, status: 'DISCONNECTED' });
+  const week = await approve(await save(first.revision, photo), 1);
+  const moved = await save(week.revision, { ...reel, cairo: '2036-02-22T19:00' }, week.entries[0].id);
+  expect(moved.entries.map((entry) => entry.status)).toEqual(['STALE', 'MANUAL']);
+  await expect(approve(week)).rejects.toThrow('conflict');
+  const reviewed = await approve(moved);
+  flat.askingPrice.amountMicros = 2600000000000;
+  const changed = await calendar();
+  expect(changed.terms).toContain('2600000 EGP');
+  expect(changed.entries.map((entry) => entry.status)).toEqual(['STALE', 'STALE']);
+  expect(changed.entries[0].version).not.toBe(reviewed.entries[0].version);
+  await expect(approve({ ...reviewed, revision: changed.revision })).rejects.toThrow('conflict');
+  vi.stubEnv('RELEASE_TEST_SINK', 'pending');
+  const scheduled = await approve(changed);
+  expect(scheduled.entries[0].status).toBe('SCHEDULED');
+  await expect(approve(changed)).rejects.toThrow('conflict');
+  flat.status = 'WITHDRAWN';
+  const warnings = await calendar({ action: 'list', pendingOnly: true });
+  expect(warnings.cancellations).toMatchObject([{ account: reel.account, cairo: '2036-02-22T19:00' }]);
+  vi.stubEnv('RELEASE_TEST_SINK', 'confirmed:expired');
+  const stopped = await calendar({ action: 'list' });
+  expect(stopped.cancellations).toEqual(warnings.cancellations);
+  expect(stopped.entries.map((entry) => entry.status)).toEqual(['STOPPED', 'STOPPED']);
+  expect(stopped.entries.every((entry) => !entry.url)).toBe(true);
+  await expect(approve(stopped)).rejects.toThrow('unavailable');
+  vi.stubEnv('RELEASE_TEST_SINK', 'confirmed:' + stopped.cancellations[0].id);
+  expect((await calendar()).cancellations).toEqual([]);
+  vi.stubEnv('RELEASE_TEST_SINK', '');
+  flat.status = 'AVAILABLE';
+  expect((await calendar()).entries[0].status).toBe('STALE');
+  expect((await calendar()).cancellations).toEqual([]);
+});
+
+it('never revives approval when a raw alias or replaced file is restored', async () => {
+  const { bytes, media } = await prepare();
+  const scheduled = await approve(await save(1, photo));
+  expect(scheduled.entries[0].status).toBe('MANUAL');
+  const saved = bytes[photoId];
+  bytes[photoId] = bytes.hall;
+  expect((await calendar()).photos).toEqual([]);
+  bytes[photoId] = saved;
+  const stale = await calendar();
+  expect(stale.entries[0]).toMatchObject({ status: 'STALE', url: 'https://private.test/' + photoId });
+  const corrected = await approve(stale);
+  bytes[photoId] = Buffer.from('ffd8ff000103', 'hex');
+  await expect(approve(corrected)).rejects.toThrow('conflict');
+  expect((await calendar()).entries[0].status).toBe('STALE');
+  bytes.raw = edited;
+  expect(await approvedExport(api, id)).toBeNull();
+  bytes.raw = original;
+  media[0] = { ...media[0], file: [{ fileId: 'different', url: 'https://private.test/raw' }] };
+  expect(await approvedExport(api, id)).toBeNull();
+});
+
+it('protects edits and approvals from another workspace, stale writes, and inaccessible roles', async () => {
+  await prepare();
+  const saved = await save(1, reel);
+  const approved = await approve(saved);
+  vi.stubEnv('APPLICATION_ID', 'another');
+  const stale = await calendar();
+  expect(stale.entries[0].status).toBe('STALE');
+  await expect(approve({ ...approved, revision: stale.revision })).rejects.toThrow('conflict');
+  db.updateByValue.mockResolvedValueOnce(0);
+  await expect(save(stale.revision, reel)).rejects.toThrow('conflict');
+  db.readWhereIn.mockClear();
+  for (const role of [NO_ACCESS, { ...viewer, canUpdateField: () => false }, { ...viewer, canReadField: () => false }]) {
+    expect(await releases(api, role, { action: 'list', campaignId: id })).toEqual({ ok: false, reason: 'forbidden' });
+  }
+  expect(db.readWhereIn).not.toHaveBeenCalled();
+});
+
+it('keeps disconnected planning available while rejecting invalid Cairo times and unsupported photos', async () => {
+  await prepare();
+  vi.stubEnv('MEDIA_APPROVAL_KEY', '');
+  const plan = await save(1, { ...reel, channel: 'TIKTOK' });
+  expect(plan.entries[0]).toMatchObject({ version: '', url: null, status: 'REVIEW' });
+  await expect(approve(plan)).rejects.toThrow('conflict');
+  for (const slot of [photo, { ...reel, cairo: '2036-04-25T00:30' }, { ...reel, cairo: '2036-10-30T23:30' },
+    { ...reel, cairo: '2036-02-31T19:00' }, { ...reel, account: '  ' }, { ...reel, cairo: '2020-01-01T00:00' }]) {
+    await expect(save(plan.revision, slot)).rejects.toThrow();
+  }
+  const cancelled = await calendar({ campaignId: id, action: 'cancel', revision: plan.revision, id: plan.entries[0].id });
+  expect(cancelled.entries).toEqual([]);
+  expect(cancelled.cancellations).toEqual([]);
+});
+
+it('preserves the original reservation through rescheduling and ignores its receipt on a later cancellation', async () => {
+  await prepare();
+  vi.stubEnv('RELEASE_TEST_SINK', 'pending');
+  const scheduled = await approve(await save(1, reel));
+  const moved = await save(scheduled.revision, { ...reel, copy: 'مراجعة السعر' }, scheduled.entries[0].id);
+  expect(moved.entries[0].version).toBe('');
+  expect(moved.cancellations).toHaveLength(1);
+  await expect(approve(moved)).rejects.toThrow('conflict');
+  const old = 'confirmed:' + moved.cancellations[0].id;
+  vi.stubEnv('RELEASE_TEST_SINK', old);
+  const ready = await calendar();
+  vi.stubEnv('RELEASE_TEST_SINK', 'pending');
+  const corrected = await approve(ready);
+  vi.stubEnv('RELEASE_TEST_SINK', old);
+  const removed = await calendar({ action: 'cancel', campaignId: id, id: corrected.entries[0].id, revision: corrected.revision });
+  expect(removed.entries).toHaveLength(0);
+  expect(removed.cancellations[0].id).not.toBe(moved.cancellations[0].id);
+  expect((await calendar({ action: 'list' })).cancellations).toEqual(removed.cancellations);
 });
