@@ -1,0 +1,95 @@
+name: Disposable media peer check
+on:
+  push:
+    branches: [autopilot/08-media-trial]
+    paths: [.github/workflows/media-trial.yml]
+permissions: {}
+jobs:
+  peers:
+    runs-on: windows-2025
+    timeout-minutes: 7
+    steps:
+      - name: Pair two local Syncthing processes
+        shell: python
+        run: |
+          import copy, hashlib, os, subprocess as sp, time, wave
+          import xml.etree.ElementTree as xml
+          from pathlib import Path
+          from urllib.request import urlretrieve
+          from zipfile import ZipFile
+
+          def download(url, digest):
+              path = Path(url.split('/')[-1])
+              urlretrieve(url, path)
+              assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+              return path
+
+          alpine = download('https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-minirootfs-3.21.3-x86_64.tar.gz',
+                            '1a694899e406ce55d32334c47ac0b2efb6c06d7e878102d1840892ad44cd5239')
+          release = 'https://github.com/syncthing/syncthing/releases/download/v1.29.5/syncthing-'
+          linux = download(release+'linux-amd64-v1.29.5.tar.gz','b05cb12f6f58309612194cf1126b5ac090525e2c40e6bd64cc59b347dccbe441')
+          win = download(release+'windows-amd64-v1.29.5.zip','5c7347c6c32b39654e9f60772135eeaa76438a9d627ffb0fb41fe15f8aecfd0d')
+          ZipFile(win).extractall()
+          sp.run(['wsl','--import','Trial262',str(Path('distro').absolute()),str(alpine.absolute()),'--version','1'],check=True)
+          wsl = ['wsl','-d','Trial262','--exec']
+          procs = []
+          try:
+              sp.run(wsl+['uname','-srm'],check=True)
+              sp.run(wsl+['tar','-xzf',linux.name,'-C','/root'],check=True)
+              peers = [wsl+['/root/'+linux.name[:-7]+'/syncthing'],[str(next(Path('.').glob('*/syncthing.exe')).absolute())]]
+              homes = ['lin','win']
+              paths = [sp.check_output(wsl+['pwd'],text=True).strip(),str(Path.cwd())]
+              docs = []
+              for cmd,home in zip(peers,homes):
+                  sp.run(cmd+['--version'],check=True)
+                  sp.run(cmd+['generate','--home='+home,'--no-default-folder'],stdout=sp.DEVNULL,check=True)
+                  docs.append(xml.parse(home+'/config.xml'))
+                  Path(home+'-share/.stfolder').mkdir(parents=True)
+              ids = [doc.find('device').get('id') for doc in docs]
+              for i,doc in enumerate(docs):
+                  root = doc.getroot()
+                  root.find('gui/address').text = '127.0.0.1:'+str(28364+i)
+                  options = root.find('options')
+                  for key in 'globalAnnounceEnabled localAnnounceEnabled relaysEnabled natEnabled startBrowser crashReportingEnabled'.split():
+                      options.find(key).text = 'false'
+                  options.find('urAccepted').text = '-1'
+                  options.find('listenAddress').text = 'tcp://127.0.0.1:'+str(28144+i)
+                  peer = copy.deepcopy(docs[1-i].find('device'))
+                  peer.find('address').text = 'tcp://127.0.0.1:'+str(28145-i)
+                  root.append(peer)
+                  folder = copy.deepcopy(root.find('defaults/folder'))
+                  folder.attrib.update(id='shoot',path=paths[i]+'/'+homes[i]+'-share',rescanIntervalS='2',fsWatcherEnabled='false',ignorePerms='true')
+                  folder.remove(folder.find('device'))
+                  for device in ids:
+                      xml.SubElement(folder,'device',id=device)
+                  root.append(folder)
+                  doc.write(homes[i]+'/config.xml')
+              source = Path('lin-share/001.wav')
+              target = Path('win-share/001.wav')
+              with wave.open(str(source),'wb') as f:
+                  f.setparams((1,2,48000,0,'NONE','NONE'))
+                  f.writeframes(bytes(960000))
+              raw = source.read_bytes()
+              def until(test):
+                  for _ in range(300):
+                      if any(p.poll() is not None for p in procs):
+                          raise RuntimeError('peer exited')
+                      if test():
+                          return
+                      time.sleep(.2)
+                  raise TimeoutError('peer did not converge')
+              start = time.monotonic()
+              for cmd,home in zip(peers,homes):
+                  procs.append(sp.Popen(cmd+['serve','--home='+home,'--no-restart','--no-upgrade','--no-browser'],stdout=sp.DEVNULL))
+              until(lambda: target.exists() and target.read_bytes()==raw)
+              print('Linux to Windows',len(raw),hashlib.sha256(raw).hexdigest(),time.monotonic()-start)
+              target.unlink()
+              until(lambda: not source.exists())
+              print('Windows deletion reached Linux')
+              source.write_bytes(raw)
+              until(lambda: target.exists() and target.read_bytes()==raw)
+              print('Restored exact bytes on Windows')
+          finally:
+              for p in procs:
+                  p.terminate()
+              sp.run(['wsl','--unregister','Trial262'],check=True)
