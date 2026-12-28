@@ -91,11 +91,15 @@ export const shoots = async (api: Api, viewer: ViewerAccess, request: ShootReque
     const experiments = reserved.filter(exists);
     const ranked = rankShoots(candidates, goal.marketing ?? goal.gap, goal.heldRate);
     const all = ranked.map(({ results, score: _score, ...data }): Proposal => ({
-      ...data, startsOn: results?.startsOn, endsOn: results?.endsOn,
+      ...data,
+      bestLabel: results?.cuts[0]?.cutId === data.best?.cutId ? 'A' : 'B',
+      startsOn: results?.startsOn, endsOn: results?.endsOn,
       id: uid(JSON.stringify(['shoot', today.slice(0, 7), data.listingId, data.updatedAt, data.price, data.campaignId, results?.revision])),
     }));
-    const pending = reserved.filter((entry) => !exists(entry) && all.some((choice) => choice.id === entry.id));
-    const board = { goal, pending, proposals: all.filter((item) => !saved.has(item.id)), experiments };
+    const interrupted = reserved.filter((entry) => !exists(entry) && all.some((choice) => choice.id === entry.id));
+    const expired = new Set(interrupted.filter((entry) => entry.test.startsOn < today).map((entry) => entry.id));
+    const pending = interrupted.filter((entry) => !expired.has(entry.id));
+    const board = { goal, pending, proposals: all.filter((item) => !saved.has(item.id) || expired.has(item.id)), experiments };
     if (request.action === 'suggest') return { ok: true, board };
     const row = saved.get(request.id);
     const item = experiments.find((entry) => entry.id === request.id);
@@ -115,10 +119,15 @@ export const shoots = async (api: Api, viewer: ViewerAccess, request: ShootReque
       const [owner] = await api.readWhereIn('workspaceMembers', 'id', 'id', [assigneeId]);
       if (!owner) return invalid;
       experiment = { id, action, reason, method, assigneeId, hook, test, name, listingId, price,
-        sourceId: choice.campaignId, sourceCut: choice.best, cardId: uid('shoot.card.' + id), history: [] };
+        sourceId: choice.campaignId, sourceCut: reserved.find((entry) => entry.id === id)?.sourceCut ?? choice.best, cardId: uid('shoot.card.' + id), history: [] };
     } else if (action !== 'dismiss' && action !== 'retire') return invalid;
     const version = JSON.stringify(experiment ?? { id, action, reason, listingId });
-    if (row && row.version !== version) return conflict;
+    if (row && expired.has(id)) {
+      // The original start date has passed without a card. Only one operator may revise the reservation.
+      const written = await api.updateByValue('ShootDecision', 'ShootDecisions', [{ id, value: { version } }],
+        (data) => data, textRevision('version', row.version));
+      if (!written) return conflict;
+    } else if (row && row.version !== version) return conflict;
     if (!row) {
       try {
         if (await api.createMany('ShootDecision', 'ShootDecisions', [{ id, name, version }]) !== 1) return conflict;

@@ -42,6 +42,7 @@ const OpenCard = ({ id, title }: { id: string; title: string }) =>
 const Plan = ({ choice, board, send, busy }: { choice: Proposal; board: CampaignBoard; send: Send; busy: boolean }) => {
   const { t } = useOfficeLanguage();
   const { best, other, id } = choice;
+  const bestLabel = choice.bestLabel ?? 'B';
   const { input, props, latest, form } = useFields({
     action: 'recut', owner: board.members[0]?.id ?? '', account: best?.account ?? '', channel: best?.channel ?? 'FACEBOOK_PAGE',
     start: board.today, end: new Date(Date.parse(board.today) + 13 * 86400000).toISOString().slice(0, 10), minimum: '500',
@@ -62,9 +63,9 @@ const Plan = ({ choice, board, send, busy }: { choice: Proposal; board: Campaign
       {choice.campaignId && <OpenCard id={choice.campaignId} title={t('افتح الحملة وراجع نتائج النسختين', 'Open the source campaign and inspect results')} />}
       {best && <span>{choice.startsOn} — {choice.endsOn} · {best.channel} · {best.account} · Reel</span>}
       {[other, best].map((cut, index) => cut && <div key={cut.version}>
-        <bdi>{index ? 'B' : 'A'} · {cut.version.slice(0, 8)}</bdi> · {cut.views ?? '—'} {t('مشاهدة', 'views')} · {cut.qualified} {t('مؤهل', 'qualified')} {cut.inferred && t('(فيه ربط تقديري)', '(includes inferred links)')} · {cut.held} {t('معاينة فعلية', 'held')} · {cut.closed} {t('صفقة حالتها مقفولة', 'currently closed deals')}
+        <bdi>{index ? bestLabel : bestLabel === 'B' ? 'A' : 'B'} · {cut.version.slice(0, 8)}</bdi> · {cut.views ?? '—'} {t('مشاهدة', 'views')} · {cut.qualified} {t('مؤهل', 'qualified')} {cut.inferred && t('(فيه ربط تقديري)', '(includes inferred links)')} · {cut.held} {t('معاينة فعلية', 'held')} · {cut.closed} {t('صفقة حالتها مقفولة', 'currently closed deals')}
       </div>)}
-      {other && best && <strong>{t('بنرتّب بالمعاينات وبعدين المؤهلين، مش بالمشاهدات. جرّب افتتاحية جديدة على B.', 'We rank by held viewings then qualified buyers, not views. Test a new opening on B.')}</strong>}
+      {other && best && <strong>{t('بنرتّب بالمعاينات وبعدين المؤهلين، مش بالمشاهدات. جرّب افتتاحية جديدة على', 'Ranked by held viewings, then qualified conversations. Try a new opening on')} {bestLabel}</strong>}
       <span>{choice.focus === 'held' ? t('ركّز على حجز معاينة. افتح بسؤال المشتري عن المعاينة.', 'Focus on visits. Open with a buyer question about viewing.')
         : choice.focus === 'qualified' ? t('ابدأ بسؤال عن السعر عشان تفرز الطلب.', 'Open with a price question to qualify interest.')
           : t('اجمع محادثات ومعاينات من نسختين على نفس الحساب.', 'Collect conversations and held visits for two cuts on one account.')}</span>
@@ -94,6 +95,20 @@ const Plan = ({ choice, board, send, busy }: { choice: Proposal; board: Campaign
   </div>;
 };
 
+const englishReason: Record<string, string> = {
+  'استنى لحد ما فترة المتابعة تخلص.': 'Wait for the observation window to close.',
+  'راجع فترة المتابعة المتفق عليها.': 'Check the agreed observation window.',
+  'سجّل مصدر وعدد المشاهدين المؤهلين لكل نسخة. المشاهدات مش عدد أشخاص.': 'Provide a source and a unique eligible audience count for each cut. Views may include repeat visits.',
+  'راجع النسختين والجمهور ونوع المحتوى والحساب والقناة.': 'Check the cuts, audience, format, account and channel.',
+  'أكّد تطابق الجمهور وتغيير الافتتاحية بس واربط التأهيل بالعرض مباشرة.': 'Confirm a matched audience, distinct edits and only a hook change. Link qualifications to this listing.',
+  'كمّل مصادر النتائج والمحادثات والمعاينات للنسختين.': 'Complete the source records for both cuts, conversations and held visits.',
+  'راجع عدد المؤهلين والحد الأدنى لكل نسخة.': 'Check the eligible viewer counts and minimum per cut.',
+  'المعاينات الفعلية لكل مشاهد مؤهل قلت.': 'Held visits per eligible viewer declined.',
+  'نفس معدل المحادثات المؤهلة للنسختين.': 'Both cuts had the same qualified conversation rate.',
+  'معدل المحادثات المؤهلة زاد من غير تراجع في معدل المعاينات. ده مش إثبات للسبب.': 'The qualified rate improved and the viewing rate held up. This does not establish causation.',
+  'معدل المحادثات المؤهلة قل.': 'The qualified conversation rate declined.',
+};
+
 const ReplayPanel = ({ item, send, busy }: { item: Experiment; send: Send; busy: boolean }) => {
   const { t } = useOfficeLanguage();
   const [reply, set] = useState<Success>();
@@ -119,7 +134,7 @@ const ReplayPanel = ({ item, send, busy }: { item: Experiment; send: Send; busy:
     <span><bdi>{item.reason}</bdi> · {test.audience} · {test.channel} · {test.account} · Reel · {test.startsOn} — {test.endsOn} · ≥ {test.minimum}</span>
     <button style={button} disabled={busy} data-testid="shoot-replay" onClick={() => void replay('replay')}>{t('راجع نتيجة التجربة', 'Replay results')}</button>
     {outcome && <div data-testid="shoot-verdict" role="status">
-      <strong>{outcome.verdict === 'improve' ? t('تحسّن', 'Improve') : outcome.verdict === 'stop' ? t('وقّف', 'Stop') : t('غير حاسمة', 'Inconclusive')}</strong> · {outcome.reason}
+      <strong>{outcome.verdict === 'improve' ? t('تحسّن', 'Improve') : outcome.verdict === 'stop' ? t('وقّف', 'Stop') : t('غير حاسمة', 'Inconclusive')}</strong> · {t(outcome.reason, englishReason[outcome.reason] ?? outcome.reason)}
       {[outcome.controlRate, outcome.variantRate].map((rate, i) => rate !== undefined && <div key={i}>{i ? 'B' : 'A'} · <bdi>{i ? outcome.variant?.qualified : outcome.control?.qualified}/{i ? outcome.variantEligible : outcome.controlEligible} ({(rate * 100).toFixed(2)}%)</bdi> · {t('معاينات', 'Held')} <bdi>{i ? outcome.variant?.held : outcome.control?.held}/{i ? outcome.variantEligible : outcome.controlEligible}</bdi></div>)}
     </div>}
     {reply && <>

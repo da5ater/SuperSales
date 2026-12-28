@@ -104,3 +104,15 @@ it('blocks denied reads of stored history and stale replay decisions', async () 
   expect(ok(await run(record)).board.experiments[0].history[0].outcome.verdict).toBe('inconclusive');
   expect((await run(record)).ok).toBe(false);
 });
+
+it('allows an interrupted reservation to be rescheduled the next day', async () => {
+  const { run, api, launch, cards } = await setup();
+  vi.mocked(campaigns).mockResolvedValueOnce({ ok: false, reason: 'failed' });
+  expect((await run(launch)).ok).toBe(false);
+  const tomorrow = new Date('2026-12-04T12:00:00Z');
+  const { board } = ok(await shoots(api, viewer, { action: 'suggest' }, tomorrow));
+  expect(board.pending).toEqual([]);
+  expect(board.proposals[0].id).toBe(launch.id);
+  ok(await shoots(api, viewer, { ...launch, test: { ...launch.test, startsOn: '2026-12-04' } }, tomorrow));
+  expect(cards.size).toBe(1);
+});

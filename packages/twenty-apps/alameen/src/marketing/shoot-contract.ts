@@ -30,7 +30,7 @@ export type ShootInputs = {
 
 export type Proposal = Omit<ShootListing, 'results'> & {
   id: string; focus: 'held' | 'qualified' | 'collect'; uncertain: boolean;
-  best?: ShootCut; other?: ShootCut; startsOn?: string; endsOn?: string;
+  bestLabel?: string; best?: ShootCut; other?: ShootCut; startsOn?: string; endsOn?: string;
 };
 type Choice = { reason: string; id: string };
 export type Launch = Choice & {
