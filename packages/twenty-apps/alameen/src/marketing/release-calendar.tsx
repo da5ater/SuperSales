@@ -139,14 +139,19 @@ const ManualPost = ({ url, copy, locked, confirm }: {
   url: string; copy: string; locked: boolean; confirm: (link: string) => void;
 }) => {
   const { t } = useOfficeLanguage();
-  const [link, setLink] = useState('');
+  const [link, renderLink] = useState('');
+  const current = useRef('');
+  const setLink = (value: string) => {
+    current.current = value;
+    renderLink(value);
+  };
   const [notice, setNotice] = useState('');
   const input = (event: unknown) => setLink(readSerializedValue(event) ?? link);
   const valid = !link.trim() || validPostLink(link.trim());
   const copyText = async () => {
     try {
       await copyToClipboard(copy);
-      setNotice(t('النص اتنسخ', 'Post copied'));
+      setNotice('');
     } catch {
       setNotice(t('مقدرناش ننسخ النص. حدده وانسخه بنفسك.', 'Select the post text and copy it manually.'));
     }
@@ -167,7 +172,10 @@ const ManualPost = ({ url, copy, locked, confirm }: {
     </label>
     {!valid && <span role="alert">{t('اكتب رابط HTTPS من غير بيانات دخول أو سيبه فاضي.', 'Enter an HTTPS link without credentials or leave it blank.')}</span>}
     <button type="button" style={primary} data-testid="release-confirm" disabled={locked || !valid}
-      onClick={() => confirm(link.trim())}>{t('بأكّد إني نشرت النسخة دي يدويًا على الحساب ده', 'I confirm I posted this version manually to this account')}</button>
+      onClick={() => {
+        const value = current.current.trim();
+        if (!value || validPostLink(value)) confirm(value);
+      }}>{t('بأكّد إني نشرت النسخة دي يدويًا على الحساب ده', 'I confirm I posted this version manually to this account')}</button>
   </div>;
 };
 

@@ -166,6 +166,10 @@ const calendar = async ({ owner, partner, record, campaignId, keyApp, gql, route
       assert.ok(href === approved, task.channel + ' links to the wrong export');
       await field(item, 'confirm').waitFor();
     }
+    await partner.bringToFront();
+    await partner.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(partner.url()).origin });
+    await field(row(today, group), 'copy-text').press('Enter');
+    await partner.waitForFunction(async (text) => (await navigator.clipboard.readText()) === text, copy);
     const link = 'https://group.invalid/posts/268';
     const input = field(row(today, group), 'link');
     const disabled = field(row(today, group), 'confirm').and(partner.locator(':disabled'));
@@ -193,7 +197,7 @@ const calendar = async ({ owner, partner, record, campaignId, keyApp, gql, route
       assert.equal(await field(item, 'retry').count(), 0);
     }
     console.log('     Downtown receipts', JSON.stringify(receipts, [
-      'id', 'publisher', 'version', 'campaignId', 'listingId', 'mediaRevision', 'cutId',
+      'id', 'postId', 'integrationId', 'publisher', 'version', 'campaignId', 'listingId', 'mediaRevision', 'cutId',
       'exportId', 'sha256', 'channel', 'account', 'acceptedAt', 'link',
     ]));
     const cancelled = await act(owner, tiktok, 'cancel');
