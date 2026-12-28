@@ -2,3 +2,4 @@
 2026-12-28T14:00:54Z	fix-prove-build-reuse	design	point	reuse	laptop	codex		Give each target a generator-aware source key, check build outputs and exercise real invalidations.
 2026-12-28T14:00:58Z	fix-prove-build-reuse	build	start	reuse	laptop	codex		Implement and test per-target reuse in the stack and shared build workflow.
 2026-12-28T14:11:13Z	fix-prove-build-reuse	build	end	reuse	laptop	codex		head=664f5493bba934fcb7a2f01496e381caf8405c95 Build plans, proof checks and targeted CI.
+2026-12-28T14:11:16Z	fix-prove-build-reuse	review	point	reuse	laptop	codex		Independent review requested fixes for missing dependencies, environment and CI. Addressed and approved at 664f5493bba934fcb7a2f01496e381caf8405c95.
