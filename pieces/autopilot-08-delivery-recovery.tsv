@@ -15,3 +15,4 @@
 2026-12-28T18:50:45Z	autopilot-08-delivery-recovery	fix	start	cover	cloud	codex		Wait for the actual selected cover to render
 2026-12-28T18:51:46Z	autopilot-08-delivery-recovery	fix	end	cover	cloud	codex		exact frame assertion and scope checks pass on f92a193874
 2026-12-28T18:51:49Z	autopilot-08-delivery-recovery	verify	start	live2	cloud	codex		fresh scoped run updated frame proof
+2026-12-28T18:56:38Z	autopilot-08-delivery-recovery	review	end	r1	cloud	codex		pass head=f92a193874f1986762d360b1b0255918f01e9198 independent backend UI installed
