@@ -11,3 +11,4 @@
 2026-12-28T15:14:16Z	autopilot-08-media-trial	review	end	report	cloud	codex		failed source revocation did not invalidate session
 2026-12-28T15:14:18Z	autopilot-08-media-trial	verify	end	docs	cloud	codex		failed review correction before sign-in
 2026-12-28T15:14:20Z	autopilot-08-media-trial	fix	start	sessions	cloud	codex		Separate device removal from session invalidation
+2026-12-28T15:15:13Z	autopilot-08-media-trial	fix	end	sessions	cloud	codex		separate revoke and JSON reload passed
