@@ -11,3 +11,4 @@
 2026-12-28T13:58:28Z	fix-lean-affected-checks	verify	start	format377	laptop	codex		Check the new head against affected generators and isolated sign-in, family intake and cleanup
 2026-12-28T14:04:19Z	fix-lean-affected-checks	ci	point	format377	laptop	codex		All four jobs passed on 48ebd0f6d28ecb624776c2140397dc0cc6593895 in GitHub Actions run 52309526071. No unresolved review threads.
 2026-12-28T14:05:28Z	fix-lean-affected-checks	verify	end	format377	laptop	codex		pass head=48ebd0f6d28ecb624776c2140397dc0cc6593895 base=8da59495f2d63116d455a852d59965d1fb9cb0a9 Both generator success and failure, formatting, lint, types, all 55 output hashes, signed-in family intake with roles and cleanup, receipt and logs checked.
+2026-12-28T14:05:38Z	fix-lean-affected-checks	merge	point		laptop	codex		pr=377 head=48ebd0f6d28ecb624776c2140397dc0cc6593895
