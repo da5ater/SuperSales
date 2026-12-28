@@ -45,6 +45,7 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   deal: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   dealPayment: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   releasePlan: { salesperson: 'none', partner: 'edit', outsider: 'none' },
+  shootDecision: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   dealVariable: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   variable: both('read'),
   callVariable: both('read'),

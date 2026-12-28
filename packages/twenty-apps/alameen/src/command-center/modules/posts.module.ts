@@ -46,6 +46,7 @@ export const posts = defineModule({
   },
   writes: [
     'marketingCampaign.*', // Manual planning on the board.
+    'shootDecision.*', // Manual decisions and experiment follow-up.
     'listing.postUpload', // post-upload
     'media.*', // post-upload: one media per uploaded file
     'media.post',

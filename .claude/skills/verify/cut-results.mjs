@@ -244,7 +244,7 @@ async function exercise({ owner, partner, campaignId, route, record, shot }, { c
   await shot(owner, 'cut-results-missing');
 }
 
-async function verify(env, context) {
+async function verify(env, context, check) {
   const { gql, metadata, keyApp, approveSecond } = context;
   const { removeEventsAbout } = workspaceApi(env);
   const sink = (value) => metadata(OURS,
@@ -268,7 +268,7 @@ async function verify(env, context) {
     await approveSecond();
     const b = await confirm(context, 'B');
     for (const key of ['version', 'cutId', 'sha256', 'exportId', 'id']) assert.notEqual(a[key], b[key]);
-    await exercise(context, await seedCompletedWindow(context, [a, b], add));
+    await check(context, await seedCompletedWindow(context, [a, b], add));
   } finally {
     await sink('');
     const checks = [];
@@ -286,7 +286,9 @@ async function verify(env, context) {
   }
 }
 
-export const cutResultsSteps = (env) => mediaRevisionSteps(env, (context) => verify(env, context))
+export const withCompletedCuts = (env, check) => mediaRevisionSteps(env, (context) => verify(env, context, check));
+
+export const cutResultsSteps = (env) => withCompletedCuts(env, exercise)
   .map((step) => ({ ...step, name: 'cut-results' }));
 
 const src = 'packages/twenty-apps/alameen/src';

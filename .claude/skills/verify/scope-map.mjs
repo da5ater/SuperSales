@@ -397,3 +397,13 @@ RULES.push(
   { glob: `${SRC}/{connections/page-answer,jobs/freshness,fields/type-facts,fields/property-types}.ts`, groups: ['release-calendar'], adds: true, why: 'enquiry evidence on the release route' },
   { glob: `${SRC}/vivia/{answer,limited-replies,checklist,context,media,readiness,sayable}.ts`, groups: ['release-calendar'], adds: true, why: 'enquiry evidence on the release route' },
 );
+
+for (const glob of [
+  `${SRC}/jobs/{accepted-release,inventory-gap,inventory-gap-read,market,match,match-run,proposals,release-plan,save-collection-date}.ts`,
+  `${SRC}/{command-center/crm/events,command-center/crm/labels,fields/person-buyer-stage.field,fields/person-seller-stage.field}.ts`,
+]) RULES.push({ glob, groups: ['marketing', 'next-shoot'], adds: true, why: 'shoots use the current gap, pipeline and unmet wishes' });
+
+RULES.push(
+  { glob: `${SRC}/marketing/{shoot-panel.tsx,shoot-contract.ts}`, groups: ['cut-results', 'media-revisions'], adds: true, why: 'the experiment panel shares the campaign board' },
+  { glob: `${SRC}/jobs/monthly-overview.ts`, groups: [RP, 'commission', 'marketing', 'next-shoot'], adds: true, why: 'shared monthly report and accepted plan' },
+);
