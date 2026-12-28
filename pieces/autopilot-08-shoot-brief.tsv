@@ -18,3 +18,4 @@
 2026-12-28T16:39:34Z	autopilot-08-shoot-brief	review	start	final	cloud	codex		head=6dde90651a512373c9cf300e14673d4fcafaf39a
 2026-12-28T16:39:36Z	autopilot-08-shoot-brief	verify	start	scoped	cloud	codex		head=6dde90651a512373c9cf300e14673d4fcafaf39a base=e85d12bb068aed5c9523d81165e7da3a063a9e39
 2026-12-28T16:40:04Z	autopilot-08-shoot-brief	review	end	final	cloud	codex		independent UX and security passed head=6dde90651a512373c9cf300e14673d4fcafaf39a
+2026-12-28T16:40:06Z	autopilot-08-shoot-brief	ci	skip		cloud	codex		draft checks skipped; desktop lead only
