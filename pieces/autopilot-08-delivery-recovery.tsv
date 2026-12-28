@@ -13,3 +13,4 @@
 2026-12-28T18:46:45Z	autopilot-08-delivery-recovery	verify	start	live1	cloud	codex		independent installed recovery and consumers
 2026-12-28T18:50:42Z	autopilot-08-delivery-recovery	verify	end	live1	cloud	codex		failed calendar passed media-revisions immediate cover assertion after remote click
 2026-12-28T18:50:45Z	autopilot-08-delivery-recovery	fix	start	cover	cloud	codex		Wait for the actual selected cover to render
+2026-12-28T18:51:46Z	autopilot-08-delivery-recovery	fix	end	cover	cloud	codex		exact frame assertion and scope checks pass on f92a193874
