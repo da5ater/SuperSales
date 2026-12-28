@@ -1,0 +1,36 @@
+2026-12-28T15:05:48Z	autopilot-08-campaign-board	intake	start	pin	cloud	codex		
+2026-12-28T15:05:48Z	autopilot-08-campaign-board	handoff	skip		cloud	codex		explicit opt out
+2026-12-28T15:05:48Z	autopilot-08-campaign-board	design	start	arena	cloud	codex		
+2026-12-28T15:08:28Z	autopilot-08-campaign-board	intake	end	pin	cloud	codex		pass
+2026-12-28T15:08:28Z	autopilot-08-campaign-board	decision	point		cloud	codex		campaign identity|one UUID per create intent; Admin and Partner edit|0
+2026-12-28T15:08:28Z	autopilot-08-campaign-board	design	end	arena	cloud	codex		consensus
+2026-12-28T15:08:28Z	autopilot-08-campaign-board	build	start	feature	cloud	codex		
+2026-12-28T15:21:31Z	autopilot-08-campaign-board	review	start	swarm	cloud	codex		
+2026-12-28T15:22:11Z	autopilot-08-campaign-board	fix	start	privacy	cloud	codex		test assumes new listing fields public
+2026-12-28T15:23:09Z	autopilot-08-campaign-board	fix	end	privacy	cloud	codex		pass
+2026-12-28T15:23:31Z	autopilot-08-campaign-board	fix	start	stale	cloud	codex		native edit keeps revision, guard observed updatedAt
+2026-12-28T15:23:57Z	autopilot-08-campaign-board	fix	start	accessible	cloud	codex		remote renderer drops aria-pressed, native fields reveal revision
+2026-12-28T15:31:59Z	autopilot-08-campaign-board	verify	start	pilot	cloud	codex		installed two-session Downtown
+2026-12-28T15:33:22Z	autopilot-08-campaign-board	verify	end	pilot	cloud	codex		pass scoped head=c949e3e480f47bb220d9e7c98e685e0aefac93f6 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T15:36:05Z	autopilot-08-campaign-board	fix	start	runtime	cloud	codex		bundles stub SDK default field generation, simulated field restriction missed
+2026-12-28T15:39:16Z	autopilot-08-campaign-board	verify	start	guard-live	cloud	codex		same-revision stale native edit and withdrawal
+2026-12-28T15:39:16Z	autopilot-08-campaign-board	decision	point		cloud	codex		metadata field proxy|manifest ID constrained to timestamp on campaign only|0
+2026-12-28T15:40:46Z	autopilot-08-campaign-board	verify	end	guard-live	cloud	codex		pass scoped head=72245258d20dbc04306847ede477dcb3903ae363 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T15:40:46Z	autopilot-08-campaign-board	fix	end	accessible	cloud	codex		pass
+2026-12-28T15:40:46Z	autopilot-08-campaign-board	fix	end	stale	cloud	codex		pass
+2026-12-28T15:40:56Z	autopilot-08-campaign-board	fix	end	runtime	cloud	codex		pass
+2026-12-28T15:41:17Z	autopilot-08-campaign-board	review	end	swarm	cloud	codex		code pass 279e6460; live pending
+2026-12-28T15:44:29Z	autopilot-08-campaign-board	build	end	feature	cloud	codex		pass
+2026-12-28T15:44:29Z	autopilot-08-campaign-board	verify	start	scoped	cloud	codex		25 targeted steps, independent /root/live
+2026-12-28T15:44:53Z	autopilot-08-campaign-board	catchup	start	evidence	cloud	codex		retain private evidence, no ledger until merged
+2026-12-28T15:44:53Z	autopilot-08-campaign-board	ci	skip		cloud	codex		four draft jobs skipped; lead owns promotion
+2026-12-28T15:46:48Z	autopilot-08-campaign-board	verify	end	scoped	cloud	codex		failed selector omitted listings-board fixture for today-side-widgets
+2026-12-28T15:46:48Z	autopilot-08-campaign-board	fix	start	selector	cloud	codex		include listings-board for widget probes
+2026-12-28T15:48:25Z	autopilot-08-campaign-board	fix	end	selector	cloud	codex		preflight confirmed and cleanup pass
+2026-12-28T15:48:25Z	autopilot-08-campaign-board	verify	start	scoped2	cloud	codex		26 checks includes listing fixtures
+2026-12-28T15:54:35Z	autopilot-08-campaign-board	verify	end	scoped2	cloud	codex		failed missing roles-agent-no-bottom-price before history
+2026-12-28T15:54:35Z	autopilot-08-campaign-board	fix	start	role_fixture	cloud	codex		add role price history setter
+2026-12-28T15:54:36Z	autopilot-08-campaign-board	fix	end	role_fixture	cloud	codex		plan and preflight
+2026-12-28T15:54:36Z	autopilot-08-campaign-board	verify	start	scoped3	cloud	codex		27 steps
+2026-12-28T15:59:58Z	autopilot-08-campaign-board	verify	end	scoped3	cloud	codex		pass scoped head=279e6460ccb5dc444fac53ed36e17ef5e386d337 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T15:59:58Z	autopilot-08-campaign-board	catchup	end	evidence	cloud	codex		captured for lead, ledger after merge
