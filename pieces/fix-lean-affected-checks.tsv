@@ -5,3 +5,4 @@
 2026-12-28T13:42:11Z	fix-lean-affected-checks	verify	start	close377	laptop	codex		Pinned tooling and live sign-in, family intake, negative controls and cleanup on an isolated stack
 2026-12-28T13:42:15Z	fix-lean-affected-checks	handoff	skip	close377	laptop	codex		Tooling-only change. No user-facing feature or handoff requested.
 2026-12-28T13:51:42Z	fix-lean-affected-checks	verify	end	close377	laptop	codex		pass head=8b585873cbf1f5064743006a5f5d9500e853b280 base=8da59495f2d63116d455a852d59965d1fb9cb0a9 Live sign-in and family intake with cleanup passed, plus focused planner, consumer, generator, type and lint evidence.
+2026-12-28T13:51:50Z	fix-lean-affected-checks	ready	point		laptop	codex		pr=377 head=8b585873cbf1f5064743006a5f5d9500e853b280
