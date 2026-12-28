@@ -6,3 +6,4 @@
 2026-12-28T15:02:50Z	batch-08	incident	point	cloud-recovered	laptop	codex		Live cloud history reconciled. Three independent owners confirmed running.
 2026-12-28T22:41:06Z	batch-08	intake	start	b08	cloud	codex		
 2026-12-28T22:41:08Z	batch-08	handoff	skip		cloud	codex		explicit orchestration opt-out
+2026-12-28T22:41:41Z	batch-08	intake	end	b08	cloud	codex		pinned
