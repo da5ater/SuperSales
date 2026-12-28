@@ -19,3 +19,4 @@
 2026-12-28T16:27:49Z	autopilot-08-media-revisions	verify	end	scoped	cloud	codex		failed superseded before install head=07231f7e28e7d1f869c04f4bac3d6381f57025d3
 2026-12-28T16:27:52Z	autopilot-08-media-revisions	verify	start	scoped3	cloud	codex		head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
 2026-12-28T16:29:16Z	autopilot-08-media-revisions	review	end	v3	cloud	codex		pass boundary journey head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
+2026-12-28T16:50:14Z	autopilot-08-media-revisions	verify	end	scoped3	cloud	codex		failed ffprobe EPIPE head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
