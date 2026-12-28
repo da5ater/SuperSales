@@ -25,3 +25,4 @@
 2026-12-28T21:39:36Z	autopilot-08-next-shoot	verify	start	installed1	cloud	codex		
 2026-12-28T21:55:32Z	autopilot-08-next-shoot	verify	end	installed1	cloud	codex		pass scoped head=a02bb832afbc5731e350cb7fc1e3c87fbab2f71e
 2026-12-28T21:55:35Z	autopilot-08-next-shoot	catchup	point		cloud	codex		272:1,3,7,11,13 private rendered evidence, role and restore logs. Lead ledger retained.
+2026-12-28T21:55:37Z	autopilot-08-next-shoot	ci	skip		cloud	codex		draft 4 skipped, lead owns CI
