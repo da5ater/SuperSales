@@ -62,7 +62,7 @@ it('persists one simulated buyer and private waiter and reads attendance from th
   expect(await run(price)).toMatchObject({ ok: true, held: 0, threads: [{ turns: [{ reply: 'السعر المطلوب ٢٬٠٠٠٬٠٠٠ جنيه.' }] }] });
   expect(tables.people).toHaveLength(1);
   await run({ ...price, id: 'terms', content: prompts.terms });
-  await run({ ...price, id: 'terms-2', content: 'ينفع تقسيط خمس سنين؟' });
+  await run({ ...price, id: 'terms-2', content: ' ينفع تقسيط خمس سنين ؟ ' });
   expect(tables.listingQuestions).toHaveLength(1);
   expect(JSON.parse(String(tables.listingQuestions[0].reviewState)).waiters).toMatchObject([{ person: tables.people[0].id }]);
   expect(await run({ ...target, action: 'transfer' }, 'other')).toMatchObject({ threads: [{ status: 'TRANSFERRED', claimed: false }] });

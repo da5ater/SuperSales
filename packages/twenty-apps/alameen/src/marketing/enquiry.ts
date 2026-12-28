@@ -1,4 +1,4 @@
-import { type Evidence, type Listing, pageAnswer } from 'src/connections/page-answer';
+import { type Evidence, type Listing, pageAnswer, pageQuestion } from 'src/connections/page-answer';
 import type { ReleaseCalendar, ReleaseReceipt } from 'src/marketing/release-contract';
 import { topicOf } from 'src/vivia/answer';
 
@@ -67,7 +67,7 @@ export const receiveComment = (
     if (answer.text) turn.reply = answer.text;
   }
   if (!turn.reply) {
-    const question = topicOf(words.replace(/^ينفع تقسيط (على )?(خمس|٥|5) سنين([؟?]?)$/, 'ينفع تقسيط على ٥ سنين$3')) ?? words.trim();
+    const question = topicOf(pageQuestion(words)) ?? words.trim();
     if (!previous?.turns.some((item) => item.privateQuestion === question)) turn.privateQuestion = question;
   }
   return { conversationId, buyerId, receipt, turns, status: turns.every((item) => item.reply) ? 'ANSWERED' : 'UNANSWERED' };
