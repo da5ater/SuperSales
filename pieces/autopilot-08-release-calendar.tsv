@@ -11,3 +11,4 @@
 2026-12-28T17:25:12Z	autopilot-08-release-calendar	fix	end	r1	cloud	codex		21 focused pass, re-review and manifest pending
 2026-12-28T17:34:00Z	autopilot-08-release-calendar	build	end	calendar	cloud	codex		types pass, 1253 app tests, 8 front, scope 23
 2026-12-28T17:34:03Z	autopilot-08-release-calendar	review	start	r1	cloud	codex		current head and installed review
+2026-12-28T17:35:35Z	autopilot-08-release-calendar	review	end	r1	cloud	codex		failed: explicit cancellation blocked by unavailable photo
