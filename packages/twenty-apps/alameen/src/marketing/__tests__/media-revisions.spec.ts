@@ -414,6 +414,18 @@ const deliver = ({ revision, entries }: ReleaseCalendar, index: number,
   action: 'simulate' | 'retry' | 'reconcile' | 'confirm', link?: string) =>
   calendar({ action, campaignId: id, revision, id: entries[index].id, version: entries[index].version, link });
 
+it('keeps failed and manual warnings visible while media verification is offline', async () => {
+  const { week } = await recovery();
+  const failed = await deliver(week, 1, 'simulate');
+  db.download.mockRejectedValueOnce(Error('offline'));
+  const pending = await calendar({ action: 'list', pendingOnly: true });
+  expect(pending.entries).toMatchObject([
+    { id: failed.entries[1].id, status: 'UNVERIFIED', lastStatus: 'FAILED', url: null, version: '' },
+    { id: failed.entries[2].id, status: 'UNVERIFIED', lastStatus: 'MANUAL', url: null, version: '' },
+  ]);
+  expect((await calendar()).entries.map((entry) => entry.status)).toEqual(['SCHEDULED', 'FAILED', 'MANUAL']);
+});
+
 it('reconciles accepted work once and retries only a rejection, without closing a manual task', async () => {
   const { week, flat } = await recovery();
   const lost = await deliver(week, 0, 'simulate');

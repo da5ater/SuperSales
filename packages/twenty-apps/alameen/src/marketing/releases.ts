@@ -100,8 +100,9 @@ const describe = (item: Entry, plan: Plan, listing: Listing | undefined, media: 
   const base = { id, channel, account, format, photoId, copy, cairo, version: '', url: null };
   if (corrupt) return { ...base, status: 'STALE' };
   const current = preview(item, listing, media);
-  if (approval && approval !== 'STALE' && 'source' in approval && (frozen(approval) || !unverified)) {
+  if (approval && approval !== 'STALE' && 'source' in approval) {
     const { source, outcome } = approval;
+    if (unverified && !frozen(approval)) return { ...base, status: 'UNVERIFIED', lastStatus: outcome.status };
     const url = current?.source.version === source.version && outcome.status !== 'CANCELLED' ? current.url : null;
     return {
       ...base, status: outcome.status, version: source.version, url,
@@ -238,7 +239,7 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
 
       if (reason) return { ok: false, reason };
       const entries = (pendingOnly ? toCheck : plan.entries).map((item) => describe(item, plan, listing, media, unverified, corrupt.has(item)))
-        .filter(({ status }) => !pendingOnly || ['UNCERTAIN', 'FAILED', 'MANUAL', 'DISCONNECTED'].includes(status));
+        .filter(({ status, lastStatus }) => !pendingOnly || ['UNCERTAIN', 'FAILED', 'MANUAL', 'DISCONNECTED'].includes(lastStatus ?? status));
       if (pendingOnly && !entries.length && !plan.cancellations.length) continue;
       calendars.push({
         campaignId: card.id, name: card.name || '', revision, available: listing?.status === 'AVAILABLE',

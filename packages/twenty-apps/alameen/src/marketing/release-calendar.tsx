@@ -181,6 +181,9 @@ const ManualPost = ({ url, copy, locked, confirm }: {
 
 export const ReleasePanel = (place: Place & { refresh: number }) => {
   const { t, dir, channels, formats, statuses, actions } = useLabels();
+  const statusLabel = ({ status, lastStatus }: Release) => lastStatus
+    ? t('آخر حالة مسجّلة', 'Last recorded status') + ' · ' + statuses[lastStatus] + ' · ' + statuses[status]
+    : statuses[status];
   const [open, setOpen] = useState(place.view === 'pending');
   const [calendars, setCalendars] = useState<ReleaseCalendar[]>([]);
   const [failure, setFailure] = useState<Failure>();
@@ -265,11 +268,13 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
             {' · '}{channels[cancel.channel]} · <bdi>{cancel.account}</bdi> · <bdi>{cancel.cairo.replace('T', ' ')}</bdi> {t('القاهرة', 'Cairo')}
           </strong>)}
         </div>}
-        {pendingOnly && calendar.entries.map(({ id, channel, account, cairo, status }) =>
-          <div key={id} role="status" data-testid={`release-warning-${id}`}>
-            <strong>{statuses[status]}</strong> · <bdi>{name}</bdi> · {channels[channel]} · <bdi>{account}</bdi>
+        {pendingOnly && calendar.entries.map((entry) => {
+          const { id, channel, account, cairo } = entry;
+          return <div key={id} role="status" data-testid={`release-warning-${id}`}>
+            <strong>{statusLabel(entry)}</strong> · <bdi>{name}</bdi> · {channels[channel]} · <bdi>{account}</bdi>
             {' · '}<bdi>{cairo.replace('T', ' ')}</bdi> {t('القاهرة', 'Cairo')}
-          </div>)}
+          </div>;
+        })}
         {!pendingOnly && <>
           <div style={row}>
             <strong><bdi>{name}</bdi></strong>
@@ -309,7 +314,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                   <bdi style={{ whiteSpace: 'pre-wrap' }}>{copy}</bdi>
                   <strong role="status" data-testid="release-status">{receipt?.publisher === 'postiz-test'
                     ? t('تم تأكيد الاختبار فقط · مفيش نشر فعلي', 'Test confirmed · Nothing published')
-                    : statuses[status]}</strong>
+                    : statusLabel(entry)}</strong>
                   {receipt && <div style={row} data-testid="release-receipt">
                     <span>{t('الإيصال', 'Receipt')} · <bdi>{receipt.id}</bdi></span>
                     {receipt.link && validPostLink(receipt.link) && <a data-testid="release-post-link" href={receipt.link}
@@ -326,7 +331,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                         {actions[action]}
                       </button>}
                     {planner && active && <>
-                      <button type="button" style={button} data-testid="release-edit" disabled={locked}
+                      <button type="button" style={button} data-testid="release-edit" disabled={locked || status === 'UNVERIFIED'}
                         onClick={() => setDraft({ id, slot: { channel, account, format, photoId, cairo, copy } })}>
                         {t('عدّل أو انقل الموعد', 'Edit or move')}
                       </button>

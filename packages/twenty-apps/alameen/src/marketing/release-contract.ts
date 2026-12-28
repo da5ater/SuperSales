@@ -25,15 +25,17 @@ export type ReleaseReceipt = {
   channel: Channel;
   account: string;
 };
+type DeliveryStatus = 'MANUAL' | 'DISCONNECTED' | 'SCHEDULED' | 'UNCERTAIN' | 'FAILED' | 'CANCELLED' | 'CONFIRMED';
 export type Release = Slot & {
   id: string;
   version: string;
-  status: 'UNVERIFIED' | 'REVIEW' | 'STALE' | 'STOPPED' | 'MANUAL' | 'DISCONNECTED' | 'SCHEDULED'
-    | 'UNCERTAIN' | 'FAILED' | 'CANCELLED' | 'CONFIRMED';
   simulated?: boolean;
   receipt?: ReleaseReceipt;
   url: string | null;
-};
+} & (
+  | { status: 'UNVERIFIED'; lastStatus?: DeliveryStatus }
+  | { status: 'REVIEW' | 'STALE' | 'STOPPED' | DeliveryStatus; lastStatus?: never }
+);
 export type ReleaseCalendar = {
   campaignId: string;
   name: string;
