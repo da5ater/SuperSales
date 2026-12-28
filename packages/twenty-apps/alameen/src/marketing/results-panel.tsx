@@ -158,11 +158,11 @@ export const CutResults = ({ campaignId, onChange }: { campaignId: string; onCha
   const { t, dir } = useOfficeLanguage();
   const [open, show] = useState(false);
   const [editing, setEditing] = useState<string>();
-  const locked = !!editing || busy;
   const [report, setReport] = useState<Results>();
   const [period, setPeriod] = useState<Period>({ startsOn: '', endsOn: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const locked = !!editing || busy;
   const pending = useRef(false);
   const load = async (request: ResultsRequest) => {
     if (pending.current) return false;
