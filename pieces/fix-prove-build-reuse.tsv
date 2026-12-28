@@ -6,3 +6,4 @@
 2026-12-28T14:11:20Z	fix-prove-build-reuse	verify	start	reuse	laptop	codex		Replay actual formatter regression, damage and behavior, CI packaging, isolated startup and signed-in probe
 2026-12-28T14:14:45Z	fix-prove-build-reuse	verify	end	reuse	laptop	codex		pass head=664f5493bba934fcb7a2f01496e381caf8405c95 base=a6116f0ecc12a82cd9a5e59d01d2fa9400394726 Six tests, actionlint, 55 identical outputs and both real targets reused. Packaged and restored both archives with simulated transport in a fresh checkout. Signed in and removed disposable stack.
 2026-12-28T14:14:49Z	fix-prove-build-reuse	handoff	skip	reuse	laptop	codex		Tooling only, no product UI changes.
+2026-12-28T14:23:36Z	fix-prove-build-reuse	ready	point		laptop	codex		pr=378 head=664f5493bba934fcb7a2f01496e381caf8405c95
