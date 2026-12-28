@@ -12,7 +12,7 @@ jobs:
       - name: Pair two local Syncthing processes
         shell: python
         run: |
-          import copy, hashlib, os, subprocess as sp, time, wave
+          import copy, hashlib, subprocess as sp, time
           import xml.etree.ElementTree as xml
           from pathlib import Path
           from urllib.request import urlretrieve
@@ -64,11 +64,19 @@ jobs:
                       xml.SubElement(folder,'device',id=device)
                   root.append(folder)
                   doc.write(homes[i]+'/config.xml')
-              source = Path('lin-share/001.wav')
-              target = Path('win-share/001.wav')
-              with wave.open(str(source),'wb') as f:
-                  f.setparams((1,2,48000,0,'NONE','NONE'))
-                  f.writeframes(bytes(960000))
+              wheel = download('https://files.pythonhosted.org/packages/2c/c6/fa760e12a2483469e2bf5058c5faff664acf66cadb4df2ad6205b016a73d/imageio_ffmpeg-0.6.0-py3-none-win_amd64.whl',
+                               '02fa47c83703c37df6bfe4896aab339013f62bf02c5ebf2dce6da56af04ffc0a')
+              ZipFile(wheel).extractall()
+              ffmpeg = next(Path('imageio_ffmpeg/binaries').glob('ffmpeg*.exe'))
+              source = Path('lin-share/001.mp4')
+              target = Path('win-share/001.mp4')
+              sp.run([str(ffmpeg),'-loglevel','error','-f','lavfi','-i','testsrc2=size=640x360:rate=25','-t','12',
+                      '-c:v','libx264','-threads','1','-preset','veryfast','-metadata','title=PRIVATE','-an',str(source)],check=True)
+              sub = Path('lin-share/sub.srt')
+              edit = Path('win-share/sub.srt')
+              first = '1\n00:00:00,000 --> 00:00:02,000\nوسط البلد\n'.encode()
+              second = first.replace('وسط'.encode(),'شقة وسط'.encode())
+              sub.write_bytes(first)
               raw = source.read_bytes()
               def until(test):
                   for _ in range(300):
@@ -83,13 +91,20 @@ jobs:
                   procs.append(sp.Popen(cmd+['serve','--home='+home,'--no-restart','--no-upgrade','--no-browser'],stdout=sp.DEVNULL))
               until(lambda: target.exists() and target.read_bytes()==raw)
               print('Linux to Windows',len(raw),hashlib.sha256(raw).hexdigest(),time.monotonic()-start)
+              until(lambda: edit.exists() and edit.read_bytes()==first)
+              edit.write_bytes(second)
+              until(lambda: sub.read_bytes()==second)
+              assert source.read_bytes()==raw
+              print('Windows subtitle correction reached Linux with original intact')
               target.unlink()
               until(lambda: not source.exists())
               print('Windows deletion reached Linux')
               source.write_bytes(raw)
               until(lambda: target.exists() and target.read_bytes()==raw)
+              assert edit.read_bytes()==second and sub.read_bytes()==second
               print('Restored exact bytes on Windows')
           finally:
               for p in procs:
-                  p.terminate()
+                  if p.poll() is None:
+                      sp.run(['taskkill','/PID',str(p.pid),'/T','/F'],stdout=sp.DEVNULL)
               sp.run(['wsl','--unregister','Trial262'],check=True)
