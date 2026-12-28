@@ -7,6 +7,12 @@ export default defineApplication({
   displayName: 'عقارات الأمين',
   description: 'سوق عقارات دسوق: العقارات والظهورات والعروض والمناطق',
   applicationVariables: {
+    RELEASE_TEST_SINK: {
+      universalIdentifier: uid('applicationVariable.releaseTestSink'),
+      description: 'محاكاة إلغاء النشر لحساب الاختبار فقط. سيبه فاضي في الاستخدام العادي',
+      isSecret: false,
+      value: '',
+    },
     MEDIA_APPROVAL_KEY: {
       universalIdentifier: uid('applicationVariable.mediaApprovalKey'),
       description: 'مفتاح سري لتأكيد اعتماد ملفات المونتاج. استخدم ٣٢ بايت عشوائية بترميز سداسي عشري',

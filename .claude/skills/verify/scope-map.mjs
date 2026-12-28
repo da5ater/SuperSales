@@ -112,6 +112,7 @@ const helperRows = [...consumers].map(([file, names]) => {
 });
 
 export const RULES = [
+  row(`${SRC}/marketing/{release-calendar.tsx,release-week.ts,release-contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections', 'family-intake', 'media-revisions'], 'release previews in Today and on campaign cards'),
   row(`${SRC}/fields/viewing-{slot-key,partner-operator-id,tour-revision}.field.ts`, [OF, BM, DC, DL, RP, FE], 'joint tour assignment and slot protection'),
   row(`${SRC}/fields/call-{callback-due-at,manual-takeover}.field.ts`, [LL, OF, BM, DC, LD], 'callback deadline on the call and customer'),
   row(`${SRC}/front-components/{property-widget-labels.tsx,report-language.ts,use-office-language.ts}`, [ALL], 'localized copy shared across office screens'),

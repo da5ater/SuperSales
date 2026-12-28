@@ -67,8 +67,8 @@ const session = async (browser, account, { FRONT, SERVER, zw }, errors) => {
   return page;
 };
 
-export const mediaRevisionSteps = (env) => [{
-  name: 'media-revisions',
+export const mediaRevisionSteps = (env, calendar) => [{
+  name: calendar ? 'release-calendar' : 'media-revisions',
   async run({ page }) {
     const { SERVER, DEV, FRONT, shot } = env;
     const { graphql, route, signIn, metadata, removeEventsAbout, untilSaved } = workspaceApi(env);
@@ -221,17 +221,37 @@ export const mediaRevisionSteps = (env) => [{
     try {
       await prepare();
       const first = await fixture('Downtown A', raw, 4);
+      const owner = await session(page.context().browser(), accounts.owner, env, errors);
+      tabs.push(owner);
+      const partner = await session(page.context().browser(), accounts.dad, env, errors);
+      tabs.push(partner);
+      const record = `${FRONT}/object/marketingCampaign/${campaignId}`;
+      if (calendar) {
+        const photo = await fixture('صورة جاهزة', png([...randomBytes(3)]), null, 'EDITED');
+        const video = await fixture('Reel', external, 3, 'EDITED');
+        const edit = { shots: [first], photos: [photo], start: 0, end: 3, cover: 1, subtitle: correction };
+        const saved = await request('save', { revision: (await list()).revision, edit });
+        assert.ok(saved.ok, saved.reason);
+        const linked = await request('export', { revision: saved.state.revision, mediaId: video });
+        assert.ok(linked.ok, linked.reason);
+        await setKey(randomBytes(32).toString('hex'));
+        changedKey = true;
+        await untilServer('disposable media approval', async () => {
+          const result = await request('approve', { ...params(linked.state), sha256: sha256(external) });
+          if (result.reason === 'setup') return false;
+          assert.ok(result.ok && result.state.approved, result.reason);
+          return true;
+        }, Boolean);
+        await calendar({ owner, partner, record, campaignId, keyApp, gql, route, metadata, shot, photo, SERVER });
+        assert.deepEqual(errors, []);
+        return;
+      }
       const second = await fixture('Downtown B', clip(4), 4);
       const kitchen = await fixture('المطبخ', png([...randomBytes(3)]));
       const hall = await fixture('الصالة', png([...randomBytes(3)]));
       const imported = await fixture('Returned', external, 3, 'EDITED');
       await untilSaved('medias', first, 'checksum', { checksum: sha256(raw) });
       await untilSaved('medias', imported, 'checksum', { checksum: sha256(external) });
-      const owner = await session(page.context().browser(), accounts.owner, env, errors);
-      tabs.push(owner);
-      const partner = await session(page.context().browser(), accounts.dad, env, errors);
-      tabs.push(partner);
-      const record = `${FRONT}/object/marketingCampaign/${campaignId}`;
       await owner.goto(record);
       await open(owner);
       const input = field(owner, 'subtitle');
