@@ -8,3 +8,4 @@
 2026-12-28T15:12:57Z	autopilot-08-media-trial	build	end	trial	cloud	codex		Offline trial complete
 2026-12-28T15:13:00Z	autopilot-08-media-trial	review	start	report	cloud	codex		
 2026-12-28T15:13:01Z	autopilot-08-media-trial	verify	start	docs	cloud	codex		
+2026-12-28T15:14:16Z	autopilot-08-media-trial	review	end	report	cloud	codex		failed source revocation did not invalidate session
