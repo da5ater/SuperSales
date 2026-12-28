@@ -7,6 +7,7 @@ import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { uid } from 'src/ids';
 import { ShootBrief } from 'src/marketing/brief/ShootBrief';
+import { MediaRevisions } from 'src/marketing/media-revisions-panel';
 import { type CampaignDraft, editCampaign, newCampaign, visibleCampaigns } from 'src/marketing/board';
 import {
   type Campaign, type CampaignBoard, type CampaignReply, type CampaignRequest, STAGE_LABEL, STAGES,
@@ -42,8 +43,8 @@ const useLabels = () => {
   };
 };
 
-const CampaignCard = ({ board, campaign, locked, onEdit, onSaved, dirty, setDirty }: {
-  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void; onSaved: () => void;
+const CampaignCard = ({ board, campaign, locked, onEdit, onCampaignChange, dirty, setDirty }: {
+  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void; onCampaignChange: () => void;
   dirty: boolean; setDirty: (dirty: boolean) => void;
 }) => {
   const { t, stage, next } = useLabels();
@@ -82,13 +83,14 @@ const CampaignCard = ({ board, campaign, locked, onEdit, onSaved, dirty, setDirt
           {t('افتح العقار', 'Open property')}
         </button>}
         <ShootBrief key={campaign.listingId} campaignId={id} listingId={campaign.listingId} locked={locked && !dirty}
-          setDirty={setDirty} onSaved={onSaved} />
+          setDirty={setDirty} onSaved={onCampaignChange} />
         <button type="button" style={button} aria-expanded={details} data-testid={`marketing-details-${id}`}
           onClick={() => setDetails(!details)}>{t('تفاصيل تقنية', 'Technical details')}</button>
       </div>
       {details && <div data-testid={`marketing-technical-${id}`}>
         {t('رقم الحملة', 'Campaign ID')} · <bdi>{id}</bdi> · {t('الإصدار', 'Revision')} {campaign.revision}
       </div>}
+      <MediaRevisions campaignId={id} onChange={onCampaignChange} />
     </>
   );
 };
@@ -267,7 +269,8 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
           <div key={campaign.id} style={panel} data-testid={`marketing-card-${campaign.id}`}>
             <CampaignCard board={board} campaign={campaign} locked={locked} dirty={dirtyBrief === campaign.id}
               setDirty={(dirty) => setDirtyBrief((id) => dirty ? campaign.id : id === campaign.id ? null : id)}
-              onEdit={() => open(editCampaign(campaign))} onSaved={() => { if (!activeDraft.current) refresh(); }} />
+              onEdit={() => open(editCampaign(campaign))}
+              onCampaignChange={() => { if (!activeDraft.current) refresh(); }} />
             {draft?.action === 'update' && draft.id === campaign.id && editor}
           </div>
         ))}
