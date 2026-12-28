@@ -12,3 +12,4 @@
 2026-12-28T18:35:43Z	autopilot-08-delivery-recovery	fix	end	offline	cloud	codex		lastStatus visible without export or retry; three targeted tests passed
 2026-12-28T18:46:45Z	autopilot-08-delivery-recovery	verify	start	live1	cloud	codex		independent installed recovery and consumers
 2026-12-28T18:50:42Z	autopilot-08-delivery-recovery	verify	end	live1	cloud	codex		failed calendar passed media-revisions immediate cover assertion after remote click
+2026-12-28T18:50:45Z	autopilot-08-delivery-recovery	fix	start	cover	cloud	codex		Wait for the actual selected cover to render
