@@ -13,7 +13,8 @@ const handler = async (event: RoutePayload<CampaignRequest | ShootRequest>) => {
   const api = createApi();
   const viewer = await readViewerAccess(api);
   const body = event.body;
-  if (!body || body.action === "list" || body.action === "create" || body.action === "update") return campaigns(api, viewer, body);
+  if (!body || body.action === 'list' || body.action === 'create' || body.action === 'update') return campaigns(api, viewer, body);
+  if (!['suggest', 'accept', 'dismiss', 'retire', 'replay', 'record'].includes(body.action)) return { ok: false, reason: 'invalid' } as const;
   return shoots(api, viewer, body);
 };
 

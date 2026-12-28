@@ -84,7 +84,7 @@ it('uses a confirmed cut and its signed observation window after a second, empty
   const candidate = (await readShootInputs(api, viewer, now))?.candidates[0];
   expect(candidate?.campaignId).toBe(campaignId);
   expect(candidate?.results?.cuts[0].posts[0].observation).toEqual(data);
-  approval.seal = 'forged';
+  Object.assign(entry.approval, { seal: "forged" });
   expect((await readShootInputs(api, viewer, now))?.candidates[0].results).toBeNull();
 });
 

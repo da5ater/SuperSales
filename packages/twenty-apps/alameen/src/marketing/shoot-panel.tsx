@@ -112,7 +112,7 @@ const englishReason: Record<string, string> = {
 const ReplayPanel = ({ item, send, busy }: { item: Experiment; send: Send; busy: boolean }) => {
   const { t } = useOfficeLanguage();
   const [reply, set] = useState<Success>();
-  const previous = item.history.at(-1)?.evidence;
+  const previous = item.history[item.history.length - 1]?.evidence;
   const { input, props, latest } = useFields(previous ? {
     source: previous.source, control: previous.controlVersion, variant: previous.variantVersion,
     a: String(previous.controlEligible), b: String(previous.variantEligible), matched: previous.matched ? 'yes' : '',
@@ -125,7 +125,7 @@ const ReplayPanel = ({ item, send, busy }: { item: Experiment; send: Send; busy:
         controlEligible: Number(f.a), variantEligible: Number(f.b), matched: f.matched === 'yes' } : undefined });
     if (result) set(result);
   };
-  const outcome = reply?.outcome ?? history.at(-1)?.outcome;
+  const outcome = reply?.outcome ?? history[history.length - 1]?.outcome;
   return <div style={panel}>
     <strong><bdi>{item.name}</bdi> · <bdi>{item.hook}</bdi></strong>
     <span>{item.method === 'reuse' ? t('إعادة استخدام', 'Reuse') : t('مونتاج جديد', 'Recut')} · {item.sourceCut?.version.slice(0, 8)}</span>

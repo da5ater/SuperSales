@@ -107,12 +107,20 @@ async function check(env, context, { cuts }) {
   const { graphql, removeEventsAbout } = workspaceApi(env);
   const listing = async () => (await gql(`{ listing(filter:{id:{eq:"${SAMPLE_LISTING}"}}) {
     status askingPrice { amountMicros currencyCode } } }`)).listing;
-  const update = (data) => gql('mutation($id:UUID!, $data:ListingUpdateInput!) { updateListing(id:$id, data:$data) { id } }',
-    { id: SAMPLE_LISTING, data });
+  const priceWrites = new Map();
+  const update = async (data) => {
+    const { updateListing } = await gql('mutation($id:UUID!, $data:ListingUpdateInput!) { updateListing(id:$id, data:$data) { id updatedAt } }',
+      { id: SAMPLE_LISTING, data });
+    if (data.askingPrice && Number(data.askingPrice.amountMicros) !== price) {
+      price = Number(data.askingPrice.amountMicros);
+      priceWrites.set(Date.parse(updateListing.updatedAt), price / 1e6);
+    }
+  };
   const effects = () => gql('{ tasks { totalCount } posts { totalCount } mediaSends { totalCount } }');
   const campaigns = async () => (await gql(`{ marketingCampaigns(filter:{listingId:{in:${JSON.stringify([SAMPLE_LISTING, house])}}}) {
     edges { node { id listingId stage } } } }`)).marketingCampaigns.edges.map((edge) => edge.node);
   const before = await listing();
+  let price = Number(before.askingPrice.amountMicros);
   assert.equal(before.status, 'AVAILABLE');
   const originals = (await campaigns()).map((row) => row.id);
   const drafts = async () => (await campaigns()).filter((row) => !originals.includes(row.id));
@@ -175,7 +183,9 @@ async function check(env, context, { cuts }) {
       const { result, request } = await submit(owner, 'accept');
       assert.ok(result.ok, result.reason);
       for (const seat of ['agent', 'outsider']) assert.equal((await route(routeName, request, seat)).reason, 'forbidden');
-      await route(routeName, request, 'dad');
+      const retry = await route(routeName, request, 'dad');
+      assert.ok(retry.ok, retry.reason);
+      assert.equal(retry.board.experiments[0].cardId, result.board.experiments[0].cardId);
       const saved = await drafts();
       assert.equal(saved.length, 1);
       const [draft] = saved;
@@ -238,6 +248,17 @@ async function check(env, context, { cuts }) {
     if (cards.length) await gql(`mutation { deleteMarketingCampaigns(filter:${ids(cards)}) { id } }`);
     if (keys.length) await gql(`mutation { destroyShootDecisions(filter:${ids(keys)}) { id } }`);
     await removeEventsAbout([...cards, ...keys]);
+    if (priceWrites.size) {
+      const changes = async () => {
+        const { opsEvents } = await gql(`{ opsEvents(filter:{ listingId:{eq:"${SAMPLE_LISTING}"} eventType:{eq:"crm.listing.price_changed"} }) {
+          edges { node { id occurredAt payload } } } }`);
+        return opsEvents.edges.map(({ node }) => node).filter((event) =>
+          priceWrites.has(Date.parse(event.occurredAt)) && priceWrites.get(Date.parse(event.occurredAt)) === event.payload.to.amount);
+      };
+      const events = await untilServer('trial price changes', changes, (rows) => rows.length === priceWrites.size);
+      await gql(`mutation { deleteOpsEvents(filter:${ids(events.map((event) => event.id))}) { id } }`);
+      assert.deepEqual(await changes(), []);
+    }
     assert.deepEqual(await drafts(), []);
     assert.deepEqual(await decisions(), []);
     console.log('     Restored sample, removed trial campaigns and release plan.');

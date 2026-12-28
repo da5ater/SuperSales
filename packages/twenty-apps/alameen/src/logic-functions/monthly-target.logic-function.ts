@@ -10,7 +10,7 @@ import { readViewerAccess } from 'src/roles/viewer';
 
 const handler = async (event?: RoutePayload<CollectionChange | ReleaseChange>) => {
   const api = createApi();
-  return monthlyOverview(api, await readViewerAccess(api), new Date(), event?.body);
+  return monthlyOverview(api, await readViewerAccess(api), new Date(), event?.body ?? undefined);
 };
 
 export default defineLogicFunction({
