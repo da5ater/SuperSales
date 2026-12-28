@@ -21,6 +21,7 @@ Maintained source of what to verify. One file per user-facing feature; each says
 - [listing-media.md](listing-media.md) - what Vivia answers from: a Listing's photos by shot, videos, posts, Q&A, and the sayable/private boundary. Driven by `listing-media.mjs`.
 - [marketing.md](marketing.md) - التسويق from the board, Today and a listing. Two Arabic sessions plan and edit one shared shoot. Driven by `marketing.mjs`.
 - [media-revisions.md](media-revisions.md) - private footage, subtitle and cover changes, exact export approval, and recovery. Driven by `media-revisions.mjs`.
+- [release-calendar.md](release-calendar.md) - weekly planning, Today approvals and withdrawal with a simulated provider.
 - [posts.md](posts.md) - the post helper: files dropped on a listing become checked media and draft posts on اليوم, published to the Facebook Page in one click. Driven by `posts.mjs` against a stand-in Graph API.
 - [group-posts.md](group-posts.md) - the Facebook groups: posts in through /s/group-posts, sorted by the AI provider or the local rules, a request becomes a Wish with no buyer and a nudge with a drafted reply on اليوم. Driven by `group-posts.mjs`.
 - [group-replies.md](group-replies.md) - ردود الجروبات in shadow mode: the reply agent decides once per request post what it would send (by the group's reply mode, in working hours, capped), رد الوكيل on اليوم to mark it right, the kill switch, and the watcher's checkpoint pausing it. Driven by `group-replies.mjs`.
