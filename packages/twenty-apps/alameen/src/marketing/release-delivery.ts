@@ -26,6 +26,7 @@ const seal = (data: unknown[]) => {
 };
 
 export const inboxSeal = (campaignId: string, threads: unknown) => seal(['marketing-inbox', process.env.APPLICATION_ID, campaignId, threads]);
+export const metricsSeal = (campaignId: string, observation: unknown) => seal(['marketing-metrics', process.env.APPLICATION_ID, campaignId, observation]);
 
 export const reservationSeal = (version: string, reservation: string | null) => seal(['release', version, reservation]);
 

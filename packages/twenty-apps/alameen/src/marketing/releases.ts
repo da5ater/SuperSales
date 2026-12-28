@@ -27,7 +27,7 @@ const { object, field } = MARKETING_CAMPAIGN;
 const planFields = [field.releaseRevision, field.releasePlan];
 const listingFields = [LISTING.field.dealType, LISTING.field.askingPrice, LISTING.field.downPaymentPercent,
   LISTING.field.installmentYears, LISTING.field.negotiable, '58efa20b-8496-5a5d-ba8f-503ebfa7f9d6'];
-const canPlan = (viewer: ViewerAccess) =>
+export const canPlan = (viewer: ViewerAccess) =>
   mayEditMedia(viewer) && mayRead(viewer, [object, LISTING.object], [
     ...[...planFields, 'f7431109-6bd6-59ad-8bfe-e941042331cc', '743a8e26-e41d-5632-9b5a-1bad4bcb052e'].map((field) => ({ object, field })),
     ...listingFields.map((field) => ({ object: LISTING.object, field })),

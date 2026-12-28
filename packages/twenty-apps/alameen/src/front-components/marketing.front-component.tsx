@@ -8,6 +8,7 @@ import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { uid } from 'src/ids';
 import { ShootBrief } from 'src/marketing/brief/ShootBrief';
 import { ReleasePanel } from 'src/marketing/release-calendar';
+import { CutResults } from 'src/marketing/results-panel';
 import { MediaRevisions } from 'src/marketing/media-revisions-panel';
 import { type CampaignDraft, editCampaign, newCampaign, visibleCampaigns } from 'src/marketing/board';
 import {
@@ -93,6 +94,7 @@ const CampaignCard = ({ board, campaign, locked, onEdit, onCampaignChange, refre
       </div>}
       <MediaRevisions campaignId={id} onChange={onCampaignChange} />
       <ReleasePanel view="calendar" campaignId={id} today={board.today} refresh={refreshId} onChange={onCampaignChange} />
+      <CutResults campaignId={id} onChange={onCampaignChange} />
     </>
   );
 };
@@ -270,6 +272,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
       {draft?.action === 'create' && <div style={panel}>{editor}</div>}
       <div style={stack} data-testid={week ? 'marketing-week-cards' : 'marketing-cards'}>
         {!campaigns.length && <span>{empty}</span>}
+        {!campaigns.length && campaignId && <CutResults campaignId={campaignId} onChange={refresh} />}
         {campaigns.map((campaign) => (
           <div key={campaign.id} style={panel} data-testid={`marketing-card-${campaign.id}`}>
             <CampaignCard refreshId={refreshId} board={board} campaign={campaign} locked={locked} dirty={dirtyBrief === campaign.id}

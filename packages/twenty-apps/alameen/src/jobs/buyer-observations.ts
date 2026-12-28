@@ -57,7 +57,7 @@ export const paymentObservations = (buyerId: string, payment: Payment, through =
   return rows;
 };
 
-type ViewingEvent = Extract<EventRow, { eventType: 'crm.viewing.created' | 'crm.viewing.status' }>;
+export type ViewingEvent = Extract<EventRow, { eventType: 'crm.viewing.created' | 'crm.viewing.status' }>;
 
 const viewingObservation = (viewing: Viewing, buyerId: string, through: number | null, event?: ViewingEvent): BuyerObservation => {
   const { status, startsAt } = event?.payload ?? viewing;
@@ -72,86 +72,17 @@ const viewingObservation = (viewing: Viewing, buyerId: string, through: number |
   };
 };
 
-const viewingUpdatedAt = 'e24b072a-d2f6-541e-b88e-7da046521e46';
-const personDeletedAt = '20202020-e01d-4144-9d44-789abcdefabc';
-const amountFields = '{ amountMicros currencyCode }';
-
-const funnelAccess = (viewer: ViewerAccess) => {
-  const readable = (object: string, ...fields: string[]) =>
-    viewer.canRead(object) && fields.every((id) => viewer.canReadField(object, id));
-  const sources = readable(STANDARD.person.object, STANDARD.person.fields.name, PERSON.buyerStage, PERSON.sellerStage, PERSON_B64.mergedInto, personDeletedAt)
-    && readable(CALL.object, CALL.field.person, CALL.field.calledAt, CALL.field.outcome);
-
-  const scripts = readable(CALL.object, uid('call.scriptEvidence')) && readable(VARIABLE.object, uid('variable.scriptDraft'), uid('variable.scriptRevision'));
-  const visits = readable(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status, viewingUpdatedAt);
-  const journal = readable(OPS_EVENT.object, OPS_EVENT.field.eventType, OPS_EVENT.field.subjectId, OPS_EVENT.field.actorId, OPS_EVENT.field.person, OPS_EVENT.field.occurredAt, OPS_EVENT.field.payload);
-  const dealAccess = readable(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.agreedAt);
-  const due = dealAccess && viewer.canReadField(DEAL.object, DEAL.field.collectionDueDate);
-  const link = DEAL_VARIABLE.field;
-  const canReadLinks = scripts && dealAccess && readable(DEAL_VARIABLE.object, link.deal, link.variable, link.shown, link.name);
-  const terms = dealAccess && readable(DEAL.object, DEAL.field.buyerExpected, DEAL.field.sellerExpected);
-  const paymentAccess = dealAccess && viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory)
-    && readable(DEAL_PAYMENT.object, DEAL_PAYMENT.field.deal, DEAL_PAYMENT.field.purpose,
-      DEAL_PAYMENT.field.paidAt, DEAL_PAYMENT.field.amount, DEAL_PAYMENT.field.receiptHistory);
-  return { sources, visits, journal, dealAccess, due, terms, paymentAccess, scripts, canReadLinks };
-};
-
-export const canMeasureFunnel = (viewer: ViewerAccess): boolean => {
-  const { sources, visits, journal, dealAccess } = funnelAccess(viewer);
-  return sources && visits && journal && dealAccess;
-};
-
-export const readFunnel = async (
-  api: Pick<Api, 'readAll' | 'readWhereIn'>, viewer: ViewerAccess, now: Date,
-): Promise<{ rates: FunnelRates | null; history: BuyerHistory | null }> => {
-  const { sources, visits, journal, dealAccess, due, terms, paymentAccess, scripts, canReadLinks } = funnelAccess(viewer);
-  if (!sources) return { rates: null, history: null };
-  const eventTypes = types.filter((type) => visits || !type.startsWith('viewing.')).map((type) => `crm.${type}`);
-  const payoutHistory = paymentAccess ? ' partnerTermsHistory' : '';
-  const expected = terms ? `buyerExpected ${amountFields} sellerExpected ${amountFields}` : '';
-  const [people, calls, events, viewings, deals, payments] = await Promise.all([
-    api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
-    api.readAll<Call>('calls', 'id personId calledAt outcome' + (scripts ? ' scriptEvidence' : '')),
-    journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId actorId personId occurredAt payload', 'eventType', eventTypes) : [],
-    visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
-    dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}${payoutHistory}${due ? ' collectionDueDate' : ''}`) : [],
-    paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields} receiptHistory`) : [],
-  ]);
-
+export const viewingObservations = (
+  viewings: Viewing[], events: Iterable<ViewingEvent>, keeper: ReturnType<typeof resolveBuyer>, journalThrough: number | null,
+): BuyerObservation[] => {
   const observations: BuyerObservation[] = [];
-  const merges = new Map<string, string>();
   const visitEvents = new Map<string, ViewingEvent[]>();
-  const distinctEvents = new Map(events.map((event) => [event.id, event]));
-  for (const event of distinctEvents.values()) {
-    if (event.eventType !== 'crm.person.merged' || event.payload?.v !== 1 || !event.subjectId || !event.id) continue;
-    if (!(Date.parse(event.occurredAt ?? '') <= now.getTime())) continue;
-    merges.set(event.payload.duplicateId, event.subjectId);
+  for (const event of events) {
+    const { viewingId } = event.payload;
+    const rows = visitEvents.get(viewingId) ?? [];
+    rows.push(event);
+    visitEvents.set(viewingId, rows);
   }
-  const keepers = new Set(merges.values());
-  for (const person of people) {
-    if (person.mergedIntoId) keepers.add(person.mergedIntoId);
-  }
-  for (const event of distinctEvents.values()) {
-    const { subjectId: buyerId, occurredAt, id } = event;
-    if (event.payload?.v !== 1 || !buyerId || !id || event.eventType === 'crm.person.merged') continue;
-    if (event.eventType === 'crm.lead.stage_changed') {
-      const { side, from, to } = event.payload;
-      if (side !== 'buyer' || from === to) continue;
-      // Merges fill an empty keeper stage without a member. A retry can finish the merge long after that edit.
-      const possibleCopy = !from && !event.actorId && keepers.has(buyerId);
-      observations.push({
-        buyerId, entity: 'person', entityId: buyerId, evidenceId: id, occurredAt, kind: 'stage',
-        from, status: to ?? 'CLEARED', provenance: possibleCopy ? 'unknown' : 'recorded',
-      });
-    } else {
-      if (Date.parse(occurredAt ?? '') > now.getTime()) continue;
-      const { viewingId } = event.payload;
-      const rows = visitEvents.get(viewingId) ?? [];
-      rows.push(event);
-      visitEvents.set(viewingId, rows);
-    }
-  }
-  const keeper = resolveBuyer(new Map(people.map((person) => [person.id, person])), merges);
   const eventTime = (row: ViewingEvent) => {
     const time = Date.parse(row.occurredAt ?? '');
     return Number.isFinite(time) ? time : Infinity;
@@ -166,7 +97,7 @@ export const readFunnel = async (
     let latest: ViewingEvent['payload'] | undefined;
     let booked = false;
     const lastEdit = Date.parse(viewing.updatedAt ?? '');
-    let through: number | null = journal && Number.isFinite(lastEdit) ? Math.min(lastEdit, now.getTime()) : null;
+    let through: number | null = journalThrough !== null && Number.isFinite(lastEdit) ? Math.min(lastEdit, journalThrough) : null;
     for (const event of rows) {
       const payload = event.payload;
       if (payload.buyerId === null || keeper(event.personId ?? event.subjectId) !== currentBuyer) {
@@ -217,6 +148,87 @@ export const readFunnel = async (
     if (snapshot.kind === 'booking' && booked) snapshot.kind = 'viewing';
     observations.push(snapshot);
   }
+  return observations;
+};
+
+export const viewingUpdatedAt = 'e24b072a-d2f6-541e-b88e-7da046521e46';
+const personDeletedAt = '20202020-e01d-4144-9d44-789abcdefabc';
+const amountFields = '{ amountMicros currencyCode }';
+
+const funnelAccess = (viewer: ViewerAccess) => {
+  const readable = (object: string, ...fields: string[]) =>
+    viewer.canRead(object) && fields.every((id) => viewer.canReadField(object, id));
+  const sources = readable(STANDARD.person.object, STANDARD.person.fields.name, PERSON.buyerStage, PERSON.sellerStage, PERSON_B64.mergedInto, personDeletedAt)
+    && readable(CALL.object, CALL.field.person, CALL.field.calledAt, CALL.field.outcome);
+
+  const scripts = readable(CALL.object, uid('call.scriptEvidence')) && readable(VARIABLE.object, uid('variable.scriptDraft'), uid('variable.scriptRevision'));
+  const visits = readable(VIEWING.object, VIEWING.field.buyer, VIEWING.field.startsAt, VIEWING.field.status, viewingUpdatedAt);
+  const journal = readable(OPS_EVENT.object, OPS_EVENT.field.eventType, OPS_EVENT.field.subjectId, OPS_EVENT.field.actorId, OPS_EVENT.field.person, OPS_EVENT.field.occurredAt, OPS_EVENT.field.payload);
+  const dealAccess = readable(DEAL.object, DEAL.field.buyer, DEAL.field.stage, DEAL.field.agreedAt);
+  const due = dealAccess && viewer.canReadField(DEAL.object, DEAL.field.collectionDueDate);
+  const link = DEAL_VARIABLE.field;
+  const canReadLinks = scripts && dealAccess && readable(DEAL_VARIABLE.object, link.deal, link.variable, link.shown, link.name);
+  const terms = dealAccess && readable(DEAL.object, DEAL.field.buyerExpected, DEAL.field.sellerExpected);
+  const paymentAccess = dealAccess && viewer.canReadField(DEAL.object, DEAL.field.partnerTermsHistory)
+    && readable(DEAL_PAYMENT.object, DEAL_PAYMENT.field.deal, DEAL_PAYMENT.field.purpose,
+      DEAL_PAYMENT.field.paidAt, DEAL_PAYMENT.field.amount, DEAL_PAYMENT.field.receiptHistory);
+  return { sources, visits, journal, dealAccess, due, terms, paymentAccess, scripts, canReadLinks };
+};
+
+export const canMeasureFunnel = (viewer: ViewerAccess): boolean => {
+  const { sources, visits, journal, dealAccess } = funnelAccess(viewer);
+  return sources && visits && journal && dealAccess;
+};
+
+export const readFunnel = async (
+  api: Pick<Api, 'readAll' | 'readWhereIn'>, viewer: ViewerAccess, now: Date,
+): Promise<{ rates: FunnelRates | null; history: BuyerHistory | null }> => {
+  const { sources, visits, journal, dealAccess, due, terms, paymentAccess, scripts, canReadLinks } = funnelAccess(viewer);
+  if (!sources) return { rates: null, history: null };
+  const eventTypes = types.filter((type) => visits || !type.startsWith('viewing.')).map((type) => `crm.${type}`);
+  const payoutHistory = paymentAccess ? ' partnerTermsHistory' : '';
+  const expected = terms ? `buyerExpected ${amountFields} sellerExpected ${amountFields}` : '';
+  const [people, calls, events, viewings, deals, payments] = await Promise.all([
+    api.readAll<Person>('people', 'id name { firstName lastName } buyerStage sellerStage mergedIntoId deletedAt', `{ ${WITH_DELETED} }`),
+    api.readAll<Call>('calls', 'id personId calledAt outcome' + (scripts ? ' scriptEvidence' : '')),
+    journal ? api.readWhereIn<EventRow>('opsEvents', 'id eventType subjectId actorId personId occurredAt payload', 'eventType', eventTypes) : [],
+    visits ? api.readAll<Viewing>('viewings', 'id buyerId status startsAt updatedAt') : [],
+    dealAccess ? api.readAll<Deal>('deals', `id buyerId stage agreedAt ${expected}${payoutHistory}${due ? ' collectionDueDate' : ''}`) : [],
+    paymentAccess ? api.readAll<Payment>('dealPayments', `id dealId purpose paidAt amount ${amountFields} receiptHistory`) : [],
+  ]);
+
+  const observations: BuyerObservation[] = [];
+  const merges = new Map<string, string>();
+  const viewingEvents: ViewingEvent[] = [];
+  const distinctEvents = new Map(events.map((event) => [event.id, event]));
+  for (const event of distinctEvents.values()) {
+    if (event.eventType !== 'crm.person.merged' || event.payload?.v !== 1 || !event.subjectId || !event.id) continue;
+    if (!(Date.parse(event.occurredAt ?? '') <= now.getTime())) continue;
+    merges.set(event.payload.duplicateId, event.subjectId);
+  }
+  const keepers = new Set(merges.values());
+  for (const person of people) {
+    if (person.mergedIntoId) keepers.add(person.mergedIntoId);
+  }
+  for (const event of distinctEvents.values()) {
+    const { subjectId: buyerId, occurredAt, id } = event;
+    if (event.payload?.v !== 1 || !buyerId || !id || event.eventType === 'crm.person.merged') continue;
+    if (event.eventType === 'crm.lead.stage_changed') {
+      const { side, from, to } = event.payload;
+      if (side !== 'buyer' || from === to) continue;
+      // Merges fill an empty keeper stage without a member. A retry can finish the merge long after that edit.
+      const possibleCopy = !from && !event.actorId && keepers.has(buyerId);
+      observations.push({
+        buyerId, entity: 'person', entityId: buyerId, evidenceId: id, occurredAt, kind: 'stage',
+        from, status: to ?? 'CLEARED', provenance: possibleCopy ? 'unknown' : 'recorded',
+      });
+    } else {
+      if (Date.parse(occurredAt ?? '') > now.getTime()) continue;
+      viewingEvents.push(event);
+    }
+  }
+  const keeper = resolveBuyer(new Map(people.map((person) => [person.id, person])), merges);
+  for (const row of viewingObservations(viewings, viewingEvents, keeper, journal ? now.getTime() : null)) observations.push(row);
   const linkIds = canReadLinks ? calls.filter((call) => call.scriptEvidence).map((call) => scriptLinkId(call.id)) : [];
   const links = linkIds.length ? await api.readWhereIn<ScriptLink>('dealVariables', 'id name dealId variableId shown', 'id', linkIds) : [];
   const byId = new Map(links.map((row) => [row.id, row]));

@@ -228,21 +228,26 @@ export const mediaRevisionSteps = (env, calendar) => [{
       const record = `${FRONT}/object/marketingCampaign/${campaignId}`;
       if (calendar) {
         const photo = await fixture('صورة جاهزة', png([...randomBytes(3)]), null, 'EDITED');
-        const video = await fixture('Reel', external, 3, 'EDITED');
-        const edit = { shots: [first], photos: [photo], start: 0, end: 3, cover: 1, subtitle: correction };
-        const saved = await request('save', { revision: (await list()).revision, edit });
-        assert.ok(saved.ok, saved.reason);
-        const linked = await request('export', { revision: saved.state.revision, mediaId: video });
-        assert.ok(linked.ok, linked.reason);
-        await setKey(randomBytes(32).toString('hex'));
+        const approvalKey = randomBytes(32);
+        await setKey(approvalKey.toString('hex'));
         changedKey = true;
-        await untilServer('disposable media approval', async () => {
-          const result = await request('approve', { ...params(linked.state), sha256: sha256(external) });
-          if (result.reason === 'setup') return false;
-          assert.ok(result.ok && result.state.approved, result.reason);
-          return true;
-        }, Boolean);
-        await calendar({ owner, partner, record, campaignId, keyApp, gql, route, metadata, shot, photo, SERVER });
+        const approveCut = async (bytes, subtitle) => {
+          const video = await fixture('Reel', bytes, 3, 'EDITED');
+          const edit = { shots: [first], photos: [photo], start: 0, end: 3, cover: 1, subtitle };
+          const saved = await request('save', { revision: (await list()).revision, edit });
+          assert.ok(saved.ok, saved.reason);
+          const linked = await request('export', { revision: saved.state.revision, mediaId: video });
+          assert.ok(linked.ok, linked.reason);
+          await untilServer('disposable media approval', async () => {
+            const result = await request('approve', { ...params(linked.state), sha256: sha256(bytes) });
+            if (result.reason === 'setup') return false;
+            assert.ok(result.ok && result.state.approved, result.reason);
+            return true;
+          }, Boolean);
+        };
+        await approveCut(external, correction);
+        const approveSecond = () => approveCut(clip(3), 'جولة في شقة وسط البلد');
+        await calendar({ owner, partner, record, campaignId, keyApp, gql, route, metadata, shot, photo, SERVER, approveSecond, approvalKey });
         assert.deepEqual(errors, []);
         return;
       }
