@@ -14,3 +14,4 @@
 2026-12-28T22:44:54Z	batch-08	review	start	static	cloud	codex		
 2026-12-28T22:46:05Z	batch-08	fix	start	union1	cloud	codex		scope import failure and dirty brief unmount
 2026-12-28T22:50:05Z	batch-08	review	end	static	cloud	codex		issues before corrections
+2026-12-28T22:50:07Z	batch-08	fix	end	union1	cloud	codex		head=93844e52dab2d89f06c3af4884423fd238690a7c scoped review pending
