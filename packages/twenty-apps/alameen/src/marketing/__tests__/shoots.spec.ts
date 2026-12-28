@@ -66,6 +66,10 @@ it('refuses stale and unavailable choices and keeps dismissal task-free', async 
   for (const candidates of [[], [{ ...candidate, price: 1900000 }]]) {
     vi.mocked(readShootInputs).mockResolvedValueOnce({ goal, candidates });
     expect(await run(launch)).toEqual({ ok: false, reason: 'conflict' });
+    vi.mocked(readShootInputs).mockResolvedValueOnce({ goal, candidates });
+    expect(await run({ ...launch, expected: { listingId, price: candidate.price } })).toEqual({
+      ok: false, reason: 'conflict', stale: candidates.length ? 'price' : 'unavailable',
+    });
   }
   expect(rows).toHaveLength(0);
   expect(ok(await run({ action: 'dismiss', id: launch.id, reason: 'Wait' })).board.proposals).toEqual([]);

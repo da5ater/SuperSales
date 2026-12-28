@@ -41,9 +41,9 @@ export type Experiment = Launch & {
   name: string; listingId: string; sourceId: string | null; sourceCut?: ShootCut; cardId: string; price: number;
   history: { at: string; outcome: Replay; evidence?: AudienceEvidence; next: string }[];
 };
-export type ShootRequest = { action: 'suggest' } | Launch | Skip
+export type ShootRequest = { action: 'suggest' } | (Launch & { expected?: { listingId: string; price: number | null } }) | Skip
   | { action: 'replay' | 'record'; id: string; evidence?: AudienceEvidence; next?: string; reviewed?: string; revision: number };
 export type ShootBoard = { goal: ShootInputs['goal']; proposals: Proposal[]; pending: Experiment[]; experiments: Experiment[] };
 export type ShootReply =
-  | { ok: false; reason: 'forbidden' | 'conflict' | 'invalid' | 'failed' }
+  | { ok: false; reason: 'forbidden' | 'conflict' | 'invalid' | 'failed'; stale?: 'price' | 'unavailable' }
   | { ok: true; board: ShootBoard; reviewed?: string; outcome?: Replay; versions?: { version: string; label: string }[] };

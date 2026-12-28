@@ -167,18 +167,45 @@ async function check(env, context, { cuts }) {
         assert.equal(await field('start').inputValue(), board.today);
         assert.ok((await field('end').inputValue()) > board.today);
       };
-      for (const data of [{ askingPrice: { amountMicros: 1950000000000, currencyCode: 'EGP' } }, { status: 'WITHDRAWN' }]) {
-        await fill();
-        await update(data);
-        assert.equal((await submit(owner, 'accept')).result.reason, 'conflict');
-        await field('error').waitFor();
-        await shot(owner, data.status ? 'next-shoot-withdrawn' : 'next-shoot-price');
-        assert.deepEqual(await drafts(), []);
-        assert.deepEqual(await decisions(), []);
-        await update(before);
+      const desktop = owner.viewportSize();
+      const reopen = async () => {
         await owner.reload();
         assert.ok((await submit(owner, 'open', 'suggest')).result.ok);
+      };
+      for (const viewport of [desktop, { width: 390, height: 844 }]) {
+        if (viewport !== desktop) {
+          await owner.setViewportSize(viewport);
+          await reopen();
+        }
+        for (const data of [{ askingPrice: { amountMicros: 1950000000000, currencyCode: 'EGP' } }, { status: 'WITHDRAWN' }]) {
+          await fill();
+          await update(data);
+          assert.equal((await submit(owner, 'accept')).result.reason, 'conflict');
+          const alert = field('error');
+          await alert.waitFor();
+          // Measure the first response before any focus, scroll or screenshot. Include clipping ancestors.
+          const visible = await alert.evaluate((node) => new Promise((resolve) => {
+            const observer = new IntersectionObserver(([entry]) => {
+              observer.disconnect();
+              const { top, bottom, width } = entry.boundingClientRect;
+              resolve({ top, bottom, width, ratio: entry.intersectionRatio, text: node.innerText, role: node.getAttribute('role') });
+            });
+            observer.observe(node);
+          }));
+          console.log('     First keyboard rejection', viewport, visible);
+          assert.equal(visible.role, 'alert');
+          assert.match(visible.text, data.status ? /العرض مش متاح/ : /السعر اتغيّر/);
+          assert.ok(visible.width > 0 && visible.bottom > visible.top && visible.ratio >= 0.99);
+          assert.equal(await field('hook').inputValue(), hook);
+          await shot(owner, 'next-shoot-' + (data.status ? 'withdrawn' : 'price') + '-' + viewport.width);
+          assert.deepEqual(await drafts(), []);
+          assert.deepEqual(await decisions(), []);
+          await update(before);
+          await reopen();
+        }
       }
+      await owner.setViewportSize(desktop);
+      await reopen();
       await fill();
       const { result, request } = await submit(owner, 'accept');
       assert.ok(result.ok, result.reason);

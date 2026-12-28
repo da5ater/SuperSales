@@ -115,7 +115,16 @@ export const shoots = async (api: Api, viewer: ViewerAccess, request: ShootReque
     }
     if (!('reason' in request) || !text(request.reason)) return invalid;
     const choice = all.find(({ id }) => id === request.id);
-    if (!choice) return conflict;
+    if (!choice) {
+      // The client's snapshot can only explain a rejection. It never authorizes a write.
+      if (request.action === 'accept' && request.expected) {
+        const { listingId, price } = request.expected;
+        const current = candidates.find((entry) => entry.listingId === listingId);
+        if (!current) return { ...conflict, stale: 'unavailable' };
+        if (current.price !== price) return { ...conflict, stale: 'price' };
+      }
+      return conflict;
+    }
     const { name, listingId, price, id } = choice;
     const { reason, action } = request;
     let experiment: Experiment | undefined;
