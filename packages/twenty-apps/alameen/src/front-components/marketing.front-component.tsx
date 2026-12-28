@@ -260,7 +260,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {!campaignId && t('الأسبوع من السبت للجمعة بتوقيت القاهرة. ', 'Saturday to Friday in Cairo. ')}
         {t('تغيير المرحلة مش موافقة ومش بينشر حاجة.', 'Changing stage never approves or publishes anything.')}
       </span>
-      {!listingId && !campaignId && <ReleasePanel view="pending" refresh={refreshId} />}
+      {!listingId && <ReleasePanel view="pending" campaignId={campaignId} refresh={refreshId} />}
       {!draft && failure}
       {draft?.action === 'create' && <div style={panel}>{editor}</div>}
       <div style={stack} data-testid={week ? 'marketing-week-cards' : 'marketing-cards'}>

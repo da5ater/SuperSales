@@ -23,7 +23,7 @@ type Edit = { id?: string; slot: Slot };
 type Place =
   | { view: 'calendar'; campaignId: string; today: string; onChange: () => void }
   | { view: 'today' }
-  | { view: 'pending' };
+  | { view: 'pending'; campaignId?: string };
 
 const useLabels = () => {
   const { dir, t } = useOfficeLanguage();
@@ -47,12 +47,12 @@ const useLabels = () => {
   return { dir, t, channels, formats, statuses };
 };
 
-const Preview = ({ format, url }: { format: Slot['format']; url: string }) => {
+const Preview = ({ format, url, failed }: { format: Slot['format']; url: string; failed?: () => void }) => {
   const { t } = useOfficeLanguage();
   return format === 'REEL'
     ? <video data-testid="release-preview" aria-label={t('معاينة الريل', 'Reel preview')}
         controls preload="metadata" src={url} style={preview} />
-    : <img data-testid="release-preview" alt={t('صورة المنشور', 'Post photo')} src={url} style={preview} />;
+    : <img data-testid="release-preview" onError={failed} alt={t('صورة المنشور', 'Post photo')} src={url} style={preview} />;
 };
 
 const Editor = ({ calendar, draft, busy, change, save, discard }: {
@@ -129,6 +129,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
   const [open, setOpen] = useState(place.view === 'pending');
   const [calendars, setCalendars] = useState<ReleaseCalendar[]>([]);
   const [failure, setFailure] = useState<Failure>();
+  const [broken, setBroken] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [draft, renderDraft] = useState<Edit>();
@@ -139,7 +140,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     setFailure(undefined);
   };
   const planner = place.view === 'calendar';
-  const campaignId = planner ? place.campaignId : undefined;
+  const campaignId = place.view === 'today' ? undefined : place.campaignId;
   const pendingOnly = place.view === 'pending';
   const send = async (request: ReleaseRequest) => {
     if (pending.current) return;
@@ -157,6 +158,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
       return;
     }
     setDraft();
+    if (request.action === 'list') setBroken({});
     if (request.action === 'list' || planner) setCalendars(reply.calendars);
     else setCalendars((previous) => previous.map((calendar) =>
       reply.calendars.find((updated) => updated.campaignId === calendar.campaignId) ?? calendar));
@@ -230,17 +232,18 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
             <strong>{t('أسبوع السبت', 'Week of Saturday')} <bdi>{week}</bdi></strong>
             {entries.map((entry) => {
               const { id, channel, account, format, photoId, cairo, copy, version, status, url } = entry;
+              const missing = !url || broken[id] === url;
               const active = calendar.available && status !== 'STOPPED';
               const needsReview = status === 'REVIEW' || status === 'STALE';
               return <div key={id} data-testid={`release-row-${id}`} style={{ ...row, borderTop: border, paddingTop: 8 }}>
-                {active && url && <Preview key={version || url} format={format} url={url} />}
+                {active && !missing && <Preview key={url} format={format} url={url} failed={() => setBroken((old) => ({ ...old, [id]: url }))} />}
                 <div style={label}>
                   <strong><bdi>{cairo.replace('T', ' ')}</bdi> {t('بتوقيت القاهرة', 'Cairo time')}</strong>
                   <span>{channels[channel]} · <bdi>{account}</bdi> · {formats[format]}</span>
                   {!planner && <bdi data-testid="release-terms">{calendar.terms}</bdi>}
                   <bdi style={{ whiteSpace: 'pre-wrap' }}>{copy}</bdi>
                   <strong role="status" data-testid="release-status">{statuses[status]}</strong>
-                  {active && !url && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}
+                  {active && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}
                   <div style={row}>
                     {planner && active && <>
                       <button type="button" style={button} data-testid="release-edit" disabled={locked}
@@ -252,7 +255,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                         {t('إلغاء الموعد', 'Cancel post')}
                       </button>
                     </>}
-                    {!planner && active && needsReview && url && version && <button type="button" style={primary}
+                    {!planner && active && needsReview && !missing && version && <button type="button" style={primary}
                       disabled={locked} data-testid="release-approve"
                       onClick={() => void send({ action: 'approve', campaignId, revision, id, version })}>
                       {t('اعتمد النسخة والموعد للحساب ده', 'Approve this version, account and time')}

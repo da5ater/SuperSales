@@ -54,7 +54,9 @@ const calendar = async ({ owner, partner, record, campaignId, keyApp, gql, route
     assert.equal(entry.format, format);
     assert.equal(entry.channel, channel);
     assert.equal(entry.photoId, format === 'PHOTO' ? photo : null);
-    await field(row(owner, entry.id), 'preview').waitFor();
+    const preview = field(row(owner, entry.id), 'preview');
+    await preview.waitFor();
+    if (format === 'PHOTO') await preview.evaluate((image) => image.decode());
     return entry.id;
   };
   const move = async (id, hour) => {
@@ -116,12 +118,18 @@ const calendar = async ({ owner, partner, record, campaignId, keyApp, gql, route
     const pending = field(today, 'pending-' + stopped.cancellations[0].id);
     await pending.waitFor();
     await shot(partner, 'release-withdrawn');
+    await owner.reload();
+    const warning = field(field(owner, 'warnings'), 'pending-' + stopped.cancellations[0].id);
+    await warning.waitFor();
+    await shot(owner, 'release-campaign-warning');
     await sink('confirmed:' + randomUUID());
     assert.equal((await read('dad')).cancellations.length, 1);
     await sink('confirmed:' + stopped.cancellations[0].id);
     await untilServer('matching cancellation', async () => (await read()).cancellations.length, (count) => count === 0);
     await refresh(partner);
     await pending.waitFor({ state: 'hidden' });
+    await click(owner, field(owner, 'warnings-refresh'), 'list');
+    await warning.waitFor({ state: 'hidden' });
     console.log('     Manual photo and Reel moved. Both stopped. Only matching sink receipt cleared cancellation.');
   } finally {
     if (edited) await update(before);
