@@ -7,3 +7,4 @@
 2026-12-28T19:59:55Z	autopilot-08-cut-results	build	start	staged	cloud	codex		Warm staged installation
 2026-12-28T20:02:16Z	autopilot-08-cut-results	decision	point		cloud	codex		How to present deals without closure timestamp|Current CLOSED status for agreements in cohort. Disclose missing closure timestamp.|0
 2026-12-28T20:02:19Z	autopilot-08-cut-results	decision	point		cloud	codex		How to compare date windows|Use same explicit dates across all cuts. Separate missing and immature evidence.|0
+2026-12-28T20:14:39Z	autopilot-08-cut-results	build	end	staged	cloud	codex		staged installation passed after built-in auth retry; draft 387
