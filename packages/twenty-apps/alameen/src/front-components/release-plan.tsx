@@ -57,7 +57,7 @@ export const ReleasePlan = ({ report, release }: { report: CollectionReport; rel
   const locked = !editing || busy;
   const plan = releasePlan(report, draft, cohort);
   const previous = saved && releasePlan({
-    ...report, day: saved.day, worksheet: { ...worksheet, gap: saved.gap, mode: saved.mode },
+    ...report, target: saved.target, day: saved.day, worksheet: { ...worksheet, gap: saved.gap, mode: saved.mode },
   }, saved.draft, saved.cohort);
   const cancel = () => {
     if (busy || !editing) return;

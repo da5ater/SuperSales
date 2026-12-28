@@ -1,7 +1,7 @@
 import { type CollectionReport } from 'src/jobs/collection-gap';
 import { MAX_TARGET, type Rate } from 'src/jobs/monthly-plan';
 
-type Report = Pick<CollectionReport, 'month' | 'day' | 'days' | 'worksheet'>;
+type Report = Pick<CollectionReport, 'month' | 'day' | 'days' | 'target' | 'worksheet'>;
 export type Stage = 'close' | 'held' | 'qualified' | 'viewers';
 export type Assumptions = Record<Stage | 'commission' | 'pipeline' | 'other' | 'yield' | 'capacity' | 'lag', string>;
 
@@ -91,7 +91,7 @@ export const releasePlan = (report: Report, draft: Assumptions, cohort?: ReelCoh
   const valid = (value: number) => cash ? value >= 0 && value <= MAX_TARGET : count(value);
   const remainder = (gap ?? 0) - pipeline - other;
   const marketing = gap === 0 ? 0 : gap === null || !valid(pipeline) || !valid(other) ? null
-    : remainder <= Number.EPSILON * gap * 2 ? 0 : remainder;
+    : remainder <= Number.EPSILON * (report.target ?? gap) * 2 ? 0 : remainder;
   const base = { marketing, evidence };
   if (marketing === null) return { ...base, status: 'gap' } as const;
   if (marketing === 0) {

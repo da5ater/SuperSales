@@ -33,7 +33,7 @@ const validateAcceptedRelease = (report: MonthlyTarget, value: AcceptedRelease):
     || !bounded(value.draft, Object.keys(releaseDefaults(report)))
     || (value.cohort !== undefined && !bounded(value.cohort, cohortKeys))) return null;
   const { month, day, mode, target, gap, draft, cohort } = value;
-  const plan = releasePlan({ ...report, day, worksheet: { ...report.worksheet, gap, mode } }, draft, cohort);
+  const plan = releasePlan({ ...report, target, day, worksheet: { ...report.worksheet, gap, mode } }, draft, cohort);
   if (plan.evidence.state === 'invalid' || (plan.status !== 'ready' && plan.status !== 'covered')) return null;
   return { month, day, mode, target, gap, draft, ...(cohort && { cohort }) };
 };

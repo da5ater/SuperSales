@@ -53,6 +53,12 @@ describe('Downtown flat · monthly release plan', () => {
   });
 
   it('does not create a phantom shoot from fractional EGP or reduce large exact counts', () => {
+    const paid = monthlyTargetReport({
+      target: 60_000, targetInvalid: false, month: cairoMonth(new Date('2027-02-06T12:00:00Z')),
+      payments: [{ paidAt: '2027-02-02', amount: 57_999.99 }], deals: [], todayOutcomes: {}, monthOutcomes: {},
+    });
+    expect(releasePlan(paid, { ...inputs, pipeline: '2000.01' })).toMatchObject({ status: 'covered' });
+    expect(releasePlan(paid, { ...inputs, pipeline: '2000' })).toMatchObject({ actions: { shoots: 1 } });
     expect(releasePlan(month, { ...inputs, pipeline: '59999.99', other: '0.01' })).toMatchObject({ status: 'covered' });
     expect(releasePlan(month, { ...inputs, held: '100', qualified: '0.000000000001', viewers: '1' }))
       .toMatchObject({ actions: { viewers: 2_000_000_000_000_000 } });
