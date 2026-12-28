@@ -9,3 +9,4 @@
 2026-12-28T16:20:25Z	autopilot-08-media-revisions	review	start	v1	cloud	codex		head=b093c236461cacdac3f98c4ab791792a3c8554d1
 2026-12-28T16:21:56Z	autopilot-08-media-revisions	review	end	v1	cloud	codex		findings board timestamp and photo-only reuse
 2026-12-28T16:21:59Z	autopilot-08-media-revisions	fix	start	f1	cloud	codex		refresh board after writes; relink same video after photo-only change
+2026-12-28T16:25:08Z	autopilot-08-media-revisions	fix	end	f1	cloud	codex		five model tests two renders pass; board installed regression queued
