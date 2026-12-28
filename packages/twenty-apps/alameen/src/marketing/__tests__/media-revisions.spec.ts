@@ -351,3 +351,29 @@ it('requires a new private source check when a raw alias arrives mid-download', 
   await expect(approve(saved)).rejects.toThrow('failed');
   expect((await calendar()).photos).toEqual([]);
 });
+
+it.each([
+  ['another account', { ...reel, account: 'another-page' }],
+  ['Instagram', { ...reel, channel: 'INSTAGRAM' }],
+  ['another caption', { ...reel, copy: 'شقة للبيع' }],
+  ['manual photo', photo],
+] as const)('requires a fresh preview for %s even at the latest calendar revision', async (_, destination) => {
+  await prepare();
+  const original = await approve(await save(1, reel));
+  const updated = await save(original.revision, destination, original.entries[0].id);
+  expect(updated.entries[0].status).toBe('STALE');
+  expect(updated.entries[0].version).not.toBe(original.entries[0].version);
+  await expect(approve({ ...original, revision: updated.revision })).rejects.toThrow('conflict');
+  expect((await approve(updated)).entries[0].status).toBe(destination.format === 'PHOTO' ? 'MANUAL' : 'DISCONNECTED');
+});
+
+it('invalidates an unchanged destination when an editor restores the same cut', async () => {
+  await prepare();
+  const plan = await approve(await save(1, reel));
+  const cutId = (await state()).selected!;
+  expect(await request({ action: 'restore', cutId })).toMatchObject({ ok: true });
+  expect(await request({ action: 'approve', cutId, sha256 })).toMatchObject({ ok: true });
+  const changed = await calendar();
+  expect(changed.entries[0].status).toBe('STALE');
+  await expect(approve({ ...plan, revision: changed.revision })).rejects.toThrow('conflict');
+});
