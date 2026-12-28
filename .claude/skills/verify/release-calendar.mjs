@@ -295,7 +295,7 @@ export const releaseCalendarSteps = (env) => mediaRevisionSteps(env, calendar);
 export const group = {
   name: 'release-calendar', order: 0, steps: releaseCalendarSteps,
   scope: [
-    { glob: `${src}/marketing/{release*,media-contract,media-revisions,render-cut,contract}.{ts,tsx}`, why: 'release approval and media identity' },
+    { glob: `${src}/marketing/{release*,inbox-panel,inbox-contract,media-contract,media-revisions,render-cut,contract}.{ts,tsx}`, why: 'release approval and media identity' },
     { glob: `${src}/front-components/{app-route,serialized-value}.ts`, why: 'calendar and Today input and requests' },
     { glob: `${src}/{posts/specs,posts/mp4-probe,media/shots}.ts`, why: 'media validation' },
     { glob: `${src}/logic-functions/marketing-releases.logic-function.ts`, why: 'release endpoint' },

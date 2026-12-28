@@ -16,6 +16,7 @@ type Listing = { property?: { propertyType: string } | null; buyers: Buyer[]; id
 type Question = { id: string; listingId: string; question: string; answer: string; askedById?: string;
   updatedAt: string; reviewState: string; answerApproval: string };
 type Inbound = { channel: string; conversationId: string; personId: string; messageId: string; policy: () => Promise<InboundPolicy> };
+type PageSource = Omit<Inbound, 'policy'> & { channel: 'page-test' };
 type Waiter = { token: string; viewingId?: string; evidence?: string; conversation: string; label: string; person?: string; sources: string[]; ownerName?: string; words: string[]; owner?: string; acceptedAt?: string; resolvedAt?: string; resolution?: string };
 type Review = { revision: string; waiters: Waiter[]; evidence?: string; reviewer?: string; at?: string;
   status?: 'approved' | 'withdrawn' | 'conflict' | 'expired' };
@@ -64,7 +65,7 @@ const board = (listing: Listing, rows: Question[], actor: string, now: Date, rep
 });
 
 
-async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, id: unknown, input: unknown, clock: () => Date, actorName: string, inbound?: Inbound, retries = 2): Promise<Board | { error: string }> {
+async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, id: unknown, input: unknown, clock: () => Date, actorName: string, inbound?: Inbound | PageSource, retries = 2): Promise<Board | { error: string }> {
   if (!actor || !canReviewQuestions(viewer)) return { error: 'معندكش صلاحية لمراجعة الأسئلة.' };
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || !input || typeof input !== 'object') return invalid;
   const cmd = input as Command;
@@ -122,6 +123,11 @@ async function runReview(api: Api, viewer: ViewerAccess, actor: string | null, i
         waiter.sources = [buyer.id];
         if (waiter.resolvedAt) Object.assign(waiter, { resolvedAt: undefined, resolution: undefined, owner: actor, ownerName: actorName, acceptedAt: now.toISOString() });
       }
+    } else if (inbound && !('policy' in inbound)) {
+      if (!asking || !words) return invalid;
+      if (waiter) return board(listing, rows, actor, now);
+      review.waiters.push({ token: randomUUID(), conversation, person: inbound.personId, words: [words],
+        label: 'تعليق صفحة تجريبي', sources: [inbound.messageId], owner: actor, acceptedAt: now.toISOString() });
     } else if (cmd.op === 'resolve' && (!topic || waiter?.viewingId)) {
       if (!waiter?.owner || waiter.resolvedAt || cmd.version !== version(row) ||
           typeof cmd.resolution !== 'string' || !cmd.resolution.trim() || cmd.resolution.length > 500 ||
@@ -204,3 +210,8 @@ export async function inboundQuestion(api: Api, viewer: ViewerAccess, owner: { i
   const pending = result.rows.find((q) => q.id === result.pendingId);
   return { reply: result.reply, pending: pending && { id: pending.id, version: result.pendingToken } };
 }
+
+export const recordPageQuestion = async (api: Api, viewer: ViewerAccess, actor: string, listingId: string, source: PageSource, words: string) => {
+  const result = await runReview(api, viewer, actor, listingId, { op: 'ask', words }, () => new Date(), '', source);
+  return !('error' in result);
+};

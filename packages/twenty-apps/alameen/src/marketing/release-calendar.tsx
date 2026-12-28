@@ -4,6 +4,7 @@ import { copyToClipboard } from 'twenty-sdk/front-component';
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
+import { PostInbox } from 'src/marketing/inbox-panel';
 import { type Channel, type Release, type ReleaseCalendar, type ReleaseReply, type ReleaseRequest, type Slot, validPostLink } from 'src/marketing/release-contract';
 import { releaseWeeks } from 'src/marketing/release-week';
 
@@ -321,6 +322,10 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                       target="_blank" rel="noopener noreferrer">{receipt.publisher === 'manual'
                         ? t('افتح المنشور', 'Open post') : t('رابط الاختبار', 'Test link')} ↗</a>}
                   </div>}
+                  {planner && status === 'CONFIRMED' && channel === 'FACEBOOK_PAGE' && receipt?.publisher === 'postiz-test' &&
+                    <PostInbox key={receipt.version} receipt={receipt} locked={locked} onSaved={(previous) =>
+                      setCalendars((cards) => cards.map((card) => card.campaignId === campaignId && card.revision === previous
+                        ? { ...card, revision: previous + 1 } : card))} />}
                   {active && manual && !missing && version && <ManualPost key={version} url={url} copy={copy}
                     locked={locked} confirm={(link) => void send({ action: 'confirm', ...identity, link: link || undefined })} />}
                   {active && status !== 'UNVERIFIED' && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}
