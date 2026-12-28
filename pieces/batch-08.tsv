@@ -5,3 +5,4 @@
 2026-12-28T14:57:42Z	batch-08	incident	point	cloud-control	laptop	codex		Cloud host disconnected, no owner confirmation. No repeat before reconciliation.
 2026-12-28T15:02:50Z	batch-08	incident	point	cloud-recovered	laptop	codex		Live cloud history reconciled. Three independent owners confirmed running.
 2026-12-28T22:41:06Z	batch-08	intake	start	b08	cloud	codex		
+2026-12-28T22:41:08Z	batch-08	handoff	skip		cloud	codex		explicit orchestration opt-out
