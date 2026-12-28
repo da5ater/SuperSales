@@ -2,6 +2,7 @@ import { definePageLayout, PageLayoutTabLayoutMode, STANDARD_OBJECT_UNIVERSAL_ID
 
 import { DEAL, DECISIONS_FRONT_COMPONENT, HEALTH_FRONT_COMPONENT, LISTING, NEW_LISTINGS_FRONT_COMPONENT, OPS_EVENT, RUNNING_NOW_FRONT_COMPONENT, TODAY, TODAY_QUOTA_FRONT_COMPONENT, uid, VIEWING } from 'src/ids';
 import { chart, idField, selectFilter } from 'src/page-layouts/charts';
+import { marketingTab } from 'src/page-layouts/marketing-tab';
 import { PULSE_VIEW } from 'src/views/pulse.view';
 import { TODAY_CALLS_VIEW } from 'src/views/today-calls.view';
 import { TODAY_VIEWINGS_VIEW } from 'src/views/today-viewings.view';
@@ -114,5 +115,6 @@ export default definePageLayout({
         },
       ],
     },
+    marketingTab('pageLayout.today', 2),
   ],
 });
