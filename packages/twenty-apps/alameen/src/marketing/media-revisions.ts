@@ -26,7 +26,7 @@ type MediaRow = Omit<Asset, 'fileId' | 'url'> & {
 const fields = MARKETING_CAMPAIGN.field;
 const mediaFields = [MEDIA.field.kind, MEDIA.field.file, MEDIA.field.name, MEDIA.field.stage, MEDIA.field.visibility,
   MEDIA.field.listing, MEDIA.field.property, MEDIA.field.durationSeconds, MEDIA_B99.post];
-const allowed = (viewer: ViewerAccess) =>
+export const mayEditMedia = (viewer: ViewerAccess) =>
   mayRead(viewer, [MARKETING_CAMPAIGN.object, MEDIA.object, LISTING.object], [
     ...[fields.listing, fields.mediaHistory, fields.mediaRevision].map((field) => ({ object: MARKETING_CAMPAIGN.object, field })),
     ...mediaFields.map((field) => ({ object: MEDIA.object, field })),
@@ -150,11 +150,11 @@ const approved = async (api: Api, { card, history, media }: Library): Promise<Ap
   const cut = history.cuts.find(({ id }) => id === history.selected);
   if (!history.approval || !cut?.sha256 || seal(card, cut) !== history.approval) return null;
   const asset = exported(cut, media);
-  if (!asset || (await inspectVideo(api, asset))?.sha256 !== cut.sha256) return null;
+  if (!asset || !original(cut, media) || await distinctExport(api, asset, media, cut) !== cut.sha256) return null;
   const fresh = await load(api, card.id);
   const current = fresh?.history.cuts.find(({ id }) => id === fresh.history.selected);
   if (!fresh || !current || fresh.history.approval !== history.approval ||
-    seal(fresh.card, current) !== history.approval || !exported(current, fresh.media)) return null;
+    seal(fresh.card, current) !== history.approval || !original(current, fresh.media) || !exported(current, fresh.media)) return null;
   return {
     campaignId: card.id, listingId: card.listingId, revision: card.mediaRevision,
     cutId: cut.id, exportId: asset.id, sha256: cut.sha256, url: asset.url,
@@ -168,6 +168,44 @@ export const approvedExport = async (api: Api, campaignId: string): Promise<Appr
   } catch {
     return null;
   }
+};
+
+const imageDigest = async (api: Api, photo: Asset) => {
+  const hash = createHash('sha256');
+  let header = Buffer.alloc(0);
+  let size = 0;
+  for await (const chunk of await api.download(photo.url) as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > FACEBOOK.maxPhotoBytes) return null;
+    if (header.length < 12) header = Buffer.concat([header, chunk.subarray(0, 12 - header.length)]);
+    hash.update(chunk);
+  }
+  return /^(ffd8ff|89504e470d0a1a0a|474946383[79]61|52494646.{8}57454250)/.test(header.toString('hex')) ? hash.digest('hex') : null;
+};
+
+export const approvedPhotos = async (api: Api, preview: ApprovedExport) => {
+  const library = await load(api, preview.campaignId);
+  if (!library || library.card.mediaRevision !== preview.revision || library.card.listingId !== preview.listingId) return [];
+  const { history, card, media } = library;
+  const cut = history.cuts.find(({ id }) => id === history.selected);
+  if (!cut || cut.id !== preview.cutId || !history.approval || history.approval !== seal(card, cut) || !original(cut, media)) return [];
+  const selected = media.filter((item) => item.kind === 'PHOTO' && item.stage === 'EDITED' && cut.photos.includes(item.id));
+  if (!selected.length) return [];
+  const privateFiles = new Set<string>();
+  for (const source of media) {
+    if (source.kind !== 'PHOTO' || source.stage !== 'RAW') continue;
+    const hash = await fingerprint(api, source);
+    if (!hash) return [];
+    privateFiles.add(source.fileId);
+    privateFiles.add(hash);
+  }
+  const photos = [];
+  for (const asset of selected) {
+    const { id, fileId, name, url } = asset;
+    const sha256 = await imageDigest(api, asset);
+    if (sha256 && !privateFiles.has(fileId) && !privateFiles.has(sha256)) photos.push({ id, fileId, name, url, sha256 });
+  }
+  return photos;
 };
 
 const state = async (api: Api, library: Library): Promise<MediaReply> => {
@@ -185,7 +223,7 @@ const unavailable = { ok: false, reason: 'unavailable' } as const;
 const forbidden = { ok: false, reason: 'forbidden' } as const;
 
 export const mediaRevisions = async (api: Api, viewer: ViewerAccess, request?: MediaRequest | null): Promise<MediaReply> => {
-  if (!allowed(viewer)) return forbidden;
+  if (!mayEditMedia(viewer)) return forbidden;
   if (!request || !isUuid(request.campaignId)) return invalid;
   try {
     if (request.action === 'preview') {

@@ -309,6 +309,10 @@
     "العرض": "Listing",
     "العرض اللي اتفتح. مثال: عرض شقة شارع الجيش ١٢٠ م": "Listing opened"
   },
+  "0e4dcb3a-0c58-5dc2-b315-3d34b059ef57": {
+    "نسخة خطة النشر": "Release plan version",
+    "رقم بيزيد مع كل تعديل في خطة النشر. مثال: ٤": "Increases each time the release plan changes"
+  },
   "0e4fe5d3-f17a-5fb1-b64b-ca900a2dced7": {
     "تاريخ التسجيل": "Created at"
   },
@@ -578,6 +582,10 @@
   "1b0a0fa0-179f-5bd2-adb4-d02aa2ffebe6": {
     "تعليقات الصفحة tied to the PageComment": "Related Page comments"
   },
+  "1b201f7b-b692-586d-a993-2a8354da40de": {
+    "خطة النشر": "Release plan",
+    "مواعيد كل حساب واعتماداته وطلبات الإلغاء. مثال: ريل يوم السبت": "Account schedules, approvals and cancellation requests"
+  },
   "1bca4e24-c17b-5723-a750-a645579087f1": {
     "متغيرات الصفقات tied to the DealVariable": "Related deal variables"
   },
@@ -614,6 +622,9 @@
   },
   "1da711ac-4086-54a2-ae07-cb622a1081fe": {
     "المهام": "Tasks"
+  },
+  "1dfb87c1-ce6f-59e1-8ee0-806c05e8b46c": {
+    "محاكاة إلغاء النشر لحساب الاختبار فقط. سيبه فاضي في الاستخدام العادي": "Simulate cancellations for the test account only. Leave blank for normal use"
   },
   "1e419cb5-72e2-5e15-873a-ffc51ec6f95e": {
     "Match مطابقة": "Match"
