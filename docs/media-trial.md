@@ -48,9 +48,10 @@ file. The following Arabic prompts describe what to do at each step.
    receipt. A different Page also failed the approval check.
    **التصدير المعتمد ناقص أو مختلف. رجّع نفس النسخة وأعد المحاولة.**
 3. Withdrawal blocked the old job and preview. We changed “وسط البلد” to
-   “شقة وسط البلد” and selected the new cut. After session renewal the reviewer
-   could open only the current preview and export. Stale sessions and damaged
-   previews failed. Rolling back selected the first cut with a new approval
+   “شقة وسط البلد” and selected the new cut. In a separate access test we reloaded
+   the selection and preview index from JSON and renewed the session.
+   The reviewer could open only the current preview and export. The expired
+   session failed on both. A damaged preview also failed. Rolling back selected the first cut with a new approval
    number. Neither old job became valid again. Both edits and the source survived.
    **اتسحبت الموافقة. راجع النسخة ووافق من جديد.**
 
@@ -84,9 +85,11 @@ was zero by design. Each timing below is one observation.
   deletion on one host. A separate failure domain still needs testing.
   **الأصل اتمسح من الجهازين. استرجعه من النسخة الاحتياطية وراجع البصمة.**
 * We removed the offline peer. Its reconnect stayed pending and a new file
-  never arrived. Its old copy remained readable. The simulated lost laptop
-  also lost service access but retained cached bytes. Revoke sessions and
-  pairing on every peer, rotate exposed credentials, restore on a replacement
+  never arrived. Its old copy remained readable. In the lost-laptop simulation,
+  removing the device blocked source reads. Its active session could still
+  read the preview and export until we revoked the session separately.
+  Cached bytes remained. Revoke sessions and remove the device from every
+  peer, rotate exposed credentials, restore on a replacement
   and require disk encryption before pairing. Revocation cannot erase copies.
   **الجهاز مفقود. أوقف وصوله واسترجع الأصل على جهاز موثوق.**
 
@@ -134,7 +137,7 @@ FFmpeg. Peer sync ran separately and was never required for preview. Local
 source storage plus backup took under 12 ms in every run. The ranges overlap.
 These timings cannot rank network services. Counts cover payload only.
 Including export recovery, the revised cut, its preview and rollback reads,
-the separate fault replay counted 2,485,298 vs 1,481,530 bytes in and
+the fault replay before the extra session checks counted 2,485,298 vs 1,481,530 bytes in and
 2,002,703 bytes out each, excluding injected corruption and backup.
 
 ## When would pairing pay?
