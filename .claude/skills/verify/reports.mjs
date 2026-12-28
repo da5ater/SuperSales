@@ -488,6 +488,44 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await shot(page, 'reports-post-report');
       },
     },
+    {
+      name: 'reports-release-plan',
+      async run({ page }) {
+        const before = await route('/monthly-target');
+        assert.equal(before.release.accepted, null, 'Use a disposable workspace with no accepted plan');
+        const target = before.report.collected + 60_000;
+        await setTarget(String(target));
+        await openReport(page, 'Money', 'Outstanding commission');
+        const control = (id) => page.getByTestId('release-' + id);
+        const result = async (step, value) => {
+          const field = control('result-' + step);
+          await field.filter({ hasText: new RegExp('^' + value + '$') }).waitFor();
+        };
+        await control('plan').scrollIntoViewIfNeeded();
+        for (const [field, value] of Object.entries({
+          pipeline: '0', other: '0', commission: '30000', close: '10', held: '30',
+          qualified: '2', viewers: '500', yield: '3', capacity: '3', lag: '0',
+        })) await control(field).fill(value);
+        for (const [step, value] of Object.entries({ deals: 2, held: 20, qualified: 67, releases: 7, shoots: 3 })) {
+          await result(step, value);
+        }
+        await control('math').press('Enter');
+        await control('math-detail').waitFor();
+        const calendar = await control('calendar').innerText();
+        await control('viewers').fill('1000');
+        await result('releases', 4);
+        await result('shoots', 2);
+        assert.notEqual(await control('calendar').innerText(), calendar);
+        await control('capacity').fill('0');
+        await control('shortfall').waitFor();
+        await control('pipeline').fill('40000');
+        await control('other').fill('20000');
+        await result('shoots', 0);
+        const after = await route('/monthly-target');
+        assert.equal(after.release.revision, before.release.revision);
+        await shot(page, 'reports-release-plan');
+      },
+    },
     inventory.step,
     {
       name: 'cleanup-reports',
@@ -501,4 +539,13 @@ export const reportsSteps = ({ FRONT, SERVER, DEV, shot }) => {
 };
 
 // Registers this module's steps with verify.mjs (groups.mjs).
-export const group = { name: 'reports', order: 140, steps: reportsSteps };
+export const group = {
+  name: 'reports', order: 140, steps: reportsSteps,
+  scope: [
+    { glob: 'packages/twenty-apps/alameen/src/jobs/{release-plan,accepted-release}.ts', why: 'weekly plan and shared acceptance' },
+    { glob: 'packages/twenty-apps/alameen/src/front-components/release-plan.tsx', why: 'marketing worksheet on Money' },
+    { glob: 'packages/twenty-apps/alameen/src/vivia/update-guards.ts', why: 'guards accepted plan revisions' },
+    { glob: 'packages/twenty-apps/alameen/src/page-layouts/release-plan-record-page.page-layout.ts', why: 'plan record layout' },
+    { glob: 'packages/twenty-apps/alameen/src/objects/release-plan.object.ts', why: 'accepted monthly plans' },
+  ],
+};

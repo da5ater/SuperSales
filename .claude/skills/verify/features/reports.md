@@ -66,6 +66,12 @@ Steps live in `reports.mjs`.
   Both buyers have a match and the area drops out of Today’s sourcing recommendation.
 - `cleanup-reports` trashes the probes and puts MONTHLY_TARGET back.
 
+### Weekly marketing plan
+
+On Money, open the monthly target. Deduct only expected commitments that are still outstanding this month. Enter the eligible audience conversion, incremental viewers per release and releases per shoot. Compare the unrounded math and the Cairo calendar before accepting. An accepted estimate never schedules or publishes content.
+
+`reports-release-plan` sets the target to the collected commission plus EGP 60,000. It checks the seven releases and three shoots, revises the audience estimate, exhausts capacity and covers the gap with other sources. Previewing must leave the saved plan unchanged. Include `cleanup-reports` to restore the original target.
+
 ## Buyer history sample
 
 On a fresh dev stack, open Funnel (القمع). In `reports-funnel-sample`, هالة (عينة) has an answered call, a recorded move from Contacted (اتواصل) to Qualified (مؤهل) and a completed flat viewing. سلمى (عينة) has the booked land video viewing and the closed land sale. Her EGP 10,000 and the seller’s EGP 30,000 are commission. The EGP 100,000 deposit is separate.
