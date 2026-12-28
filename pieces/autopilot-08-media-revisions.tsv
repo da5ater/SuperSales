@@ -16,3 +16,4 @@
 2026-12-28T16:27:28Z	autopilot-08-media-revisions	fix	start	f2	cloud	codex		separate hashing and select cover by decoded timestamps
 2026-12-28T16:27:44Z	autopilot-08-media-revisions	fix	end	f2	cloud	codex		6 revision and 3 render tests passed
 2026-12-28T16:27:47Z	autopilot-08-media-revisions	review	start	v3	cloud	codex		head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
+2026-12-28T16:27:49Z	autopilot-08-media-revisions	verify	end	scoped	cloud	codex		failed superseded before install head=07231f7e28e7d1f869c04f4bac3d6381f57025d3
