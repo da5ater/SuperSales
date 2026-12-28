@@ -1,3 +1,4 @@
 2026-12-28T18:21:28Z	autopilot-08-delivery-recovery	intake	start	i268	cloud	codex		268 staged calendar
 2026-12-28T18:21:30Z	autopilot-08-delivery-recovery	handoff	skip		cloud	codex		No handoff per batch
 2026-12-28T18:21:40Z	autopilot-08-delivery-recovery	intake	end	i268	cloud	codex		pins-ok
+2026-12-28T18:21:42Z	autopilot-08-delivery-recovery	design	start	d268	cloud	codex		arena
