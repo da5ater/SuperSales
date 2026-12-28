@@ -352,6 +352,10 @@
     "مكتب تاني": "Another office",
     "يافطة": "Sign"
   },
+  "1036dde5-d54c-52fe-9dfd-e64ea6080130": {
+    "سجل التعديلات، بيتكتب من كارت الحملة. مثال: الترجمة والغلاف لكل نسخة": "Edit history from the campaign card, including subtitles and covers",
+    "نسخ المونتاج": "Edits"
+  },
   "103901ac-1bd4-5696-9506-ff2b66f89105": {
     "الملفات": "Files"
   },
@@ -1009,6 +1013,10 @@
   "2a2c43c5-66bf-532a-aa41-7a50d71f1052": {
     "جروبات": "Groups",
     "محسوب: متكتبش فيه. جروبات الفيسبوك المختلفة اللي نزل فيها في آخر سنة. مثال: ٣": "Distinct Facebook groups posted in over the past year. Do not edit"
+  },
+  "2a4139e2-0cfa-5f89-8a74-fba7790086bd": {
+    "رقم بيزيد مع كل حفظ أو اعتماد للمونتاج. مثال: ٣": "Increases when saving or approving an edit",
+    "رقم تعديل المونتاج": "Media revision"
   },
   "2a9cae28-f2c2-5d98-8374-f4f59985f15c": {
     "المهام": "Tasks"
@@ -3724,6 +3732,9 @@
     "كل قد إيه المالك بيرفع البوست بتاعه. مثال: كل أسبوع": "How often the owner reposts",
     "كل يوم": "Daily",
     "نادراً": "Rarely"
+  },
+  "a07bf290-35b6-5c04-aab6-c0fe79bc71bd": {
+    "مفتاح سري لتأكيد اعتماد ملفات المونتاج. استخدم ٣٢ بايت عشوائية بترميز سداسي عشري": "Secret key for export approvals. Use 32 random bytes encoded as hex"
   },
   "a09112e6-abe4-5f9d-b25c-16aa231f8221": {
     "عقارات مختلفة": "Distinct properties",

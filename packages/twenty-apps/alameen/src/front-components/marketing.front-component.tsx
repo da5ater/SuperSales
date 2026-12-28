@@ -6,6 +6,7 @@ import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { uid } from 'src/ids';
+import { MediaRevisions } from 'src/marketing/media-revisions-panel';
 import { type CampaignDraft, editCampaign, newCampaign, visibleCampaigns } from 'src/marketing/board';
 import {
   type Campaign, type CampaignBoard, type CampaignReply, type CampaignRequest, STAGE_LABEL, STAGES,
@@ -85,6 +86,7 @@ const CampaignCard = ({ board, campaign, locked, onEdit }: {
       {details && <div data-testid={`marketing-technical-${id}`}>
         {t('رقم الحملة', 'Campaign ID')} · <bdi>{id}</bdi> · {t('الإصدار', 'Revision')} {campaign.revision}
       </div>}
+      <MediaRevisions campaignId={id} />
     </>
   );
 };

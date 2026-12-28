@@ -36,7 +36,8 @@ export type MediaRequest = { campaignId: string } & (
   | { action: 'list' }
   | { action: 'save'; revision: number; edit: Edit }
   | { action: 'export'; revision: number; mediaId: string }
-  | { action: 'preview' | 'render' | 'restore' | 'approve'; revision: number; cutId: string }
+  | { action: 'approve'; sha256: string; revision: number; cutId: string }
+  | { action: 'preview' | 'render' | 'restore'; revision: number; cutId: string }
 );
 
 export type ApprovedExport = {

@@ -7,6 +7,11 @@ export default defineApplication({
   displayName: 'عقارات الأمين',
   description: 'سوق عقارات دسوق: العقارات والظهورات والعروض والمناطق',
   applicationVariables: {
+    MEDIA_APPROVAL_KEY: {
+      universalIdentifier: uid('applicationVariable.mediaApprovalKey'),
+      description: 'مفتاح سري لتأكيد اعتماد ملفات المونتاج. استخدم ٣٢ بايت عشوائية بترميز سداسي عشري',
+      isSecret: true,
+    },
     // Read by listing-freshness. Set per workspace in Settings; an upgrade keeps the value set there.
     CALL_ASSIGNEE_EMAIL: {
       universalIdentifier: uid('applicationVariable.callAssigneeEmail'),

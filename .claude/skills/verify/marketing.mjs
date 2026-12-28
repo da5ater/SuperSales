@@ -351,13 +351,13 @@ export const group = {
   name: 'marketing', order: 231, steps: marketingSteps,
   scope: [
     { glob: '.claude/skills/verify/tabs.mjs', why: 'open Marketing on Today and the listing' },
-    { glob: `${src}/marketing/*.ts`, why: 'planning, stages and this week in Cairo' },
+    { glob: `${src}/marketing/*.{ts,tsx}`, why: 'planning, stages and this week in Cairo' },
     { glob: `${src}/{objects,fields,logic-functions,page-layouts}/marketing*.ts`, why: 'campaigns, the listing relation, route and board' },
     { glob: `${src}/page-layouts/{listing-record-page,today}.page-layout.ts`, why: 'the two embedded boards' },
     { glob: `${src}/front-components/{marketing.front-component.tsx,marketing-campaign.front-component.tsx,app-route.ts,serialized-value.ts}`, why: 'card controls and saves' },
     { glob: `${src}/pulse/{io,new-listings}.ts`, why: 'public listing covers' },
     { glob: `${src}/decisions/display.ts`, why: 'listing display helpers used by the cover reader' },
     { glob: `${src}/objects/{listing,property,media,post,media-send,decision-mark}.object.ts`, why: 'the flat, its photos and publication checks' },
-    { glob: `${src}/{media/shots,posts/channels}.ts`, why: 'photo and post options' },
+    { glob: `${src}/{media/shots,posts/channels,posts/mp4-probe,posts/specs}.ts`, why: 'photo and post options' },
   ],
 };
