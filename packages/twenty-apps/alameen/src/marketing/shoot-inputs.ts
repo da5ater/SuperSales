@@ -3,14 +3,14 @@ import { type createApi, egpAmount, type Money } from 'src/jobs/api';
 import type { InventoryGap } from 'src/jobs/inventory-gap';
 import { monthlyOverview } from 'src/jobs/monthly-overview';
 import { releasePlan } from 'src/jobs/release-plan';
-import { type Entry, metricsSeal, trusted } from 'src/marketing/release-delivery';
+import type { Enquiry } from 'src/marketing/enquiry';
+import { type Entry, inboxSeal, metricsSeal, trusted } from 'src/marketing/release-delivery';
 import { canPlan } from 'src/marketing/releases';
 import { results } from 'src/marketing/results';
 import { type Observation, type Results, summarize } from 'src/marketing/results-contract';
+import type { ShootInputs, ShootListing } from 'src/marketing/shoot-contract';
 import { newestAt } from 'src/pulse/new-listings';
 import type { ViewerAccess } from 'src/roles/viewer';
-
-import type { ShootInputs, ShootListing } from 'src/marketing/shoot-contract';
 
 type Listing = {
   id: string; name: string | null; status: string; askingPrice: Money;
@@ -18,7 +18,7 @@ type Listing = {
 };
 type Campaign = {
   id: string; listingId: string;
-  releasePlan: { entries: Entry[]; observations?: { data: Observation; seal: string }[] } | null;
+  releasePlan: { entries: Entry[]; inbox?: { threads: Enquiry[]; seal: string }; observations?: { data: Observation; seal: string }[] } | null;
 };
 
 const localDemand = (inventory: InventoryGap | null, listingId: string) => {
@@ -27,6 +27,15 @@ const localDemand = (inventory: InventoryGap | null, listingId: string) => {
   return inventory.buyers.filter((buyer) => !buyer.matchIds.length && buyer.wishes.some((wish) =>
     wish.dealType === home.dealType && wish.areaIds.includes(home.areaId)
     && (!wish.propertyTypes.length || wish.propertyTypes.includes(home.propertyType)))).length;
+};
+
+// Only aggregate signed turns that #270 attributed in the selected period. Never return buyer text.
+const priceQuestions = (campaign: Campaign | undefined, evidence: Results | null) => {
+  const inbox = campaign?.releasePlan?.inbox;
+  if (!campaign || !inbox?.seal || !evidence || evidence.unknown || inbox.seal !== inboxSeal(campaign.id, inbox.threads)) return null;
+  const ids = new Set(evidence.cuts.flatMap((cut) => cut.paths.flatMap((path) => path.records.enquiries.map((event) => event.id))));
+  return inbox.threads.filter((thread) => thread.turns.some((turn) => turn.messageId && ids.has(turn.messageId)
+    && /بكام|السعر|سعرها|التمن|الثمن|price|how much/i.test(turn.words))).length;
 };
 
 const latestCampaigns = (cards: Campaign[]) => {
@@ -64,6 +73,7 @@ export const readShootInputs = async (
   const plan = accepted && accepted.target === report.target && accepted.mode === mode
     ? releasePlan(report, accepted.draft, accepted.cohort) : null;
   const goal = {
+    ...(plan?.status === 'ready' && { required: plan.actions, heldRate: plan.factors.held }),
     gap, mode, marketing: plan?.marketing ?? null,
     shoots: plan?.status === 'ready' || plan?.status === 'covered' ? plan.actions.shoots : null,
   };
@@ -90,6 +100,7 @@ export const readShootInputs = async (
       listingId, updatedAt, available: true, name: listing.name || '', campaignId: card?.id ?? null, results: evidence,
       price: price && price > 0 && Number.isFinite(price) ? price : null,
       ageDays: since === null ? null : Math.floor((now.getTime() - since) / 86400000),
+      priceQuestions: priceQuestions(cards.find((row) => row.id === card?.id), evidence),
       demand: localDemand(inventoryGap ?? null, listingId),
       questions: evidence && !evidence.unknown && evidence.cuts.length
         && !evidence.cuts.some((cut) => cut.gaps.some((gap) => gap.step === 'enquiries'))

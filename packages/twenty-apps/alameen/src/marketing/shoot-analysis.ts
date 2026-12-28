@@ -13,10 +13,20 @@ const posts = (results: Results) => results.cuts.flatMap((cut) => cut.posts.map(
   const posted = cairoDayKey(receipt.acceptedAt);
   const observed = observation && observation.version === version && observation.startsOn === results.startsOn
     && observation.endsOn === results.endsOn && observation.metrics.source.trim() ? observation : undefined;
+  // A repeat event cannot qualify two threads. Count separate conversations with separate evidence.
+  const events = new Set<string>();
+  const qualified = new Set<string>();
+  for (const path of paths) {
+    const event = path.records.qualified[0];
+    if (event && !events.has(event.id)) {
+      events.add(event.id);
+      qualified.add(path.conversationId);
+    }
+  }
   const summary: ShootCut = {
-    inferred: summarize(paths, 'qualified').rows.some((row) => !row.direct),
+    inferred: paths.some((path) => path.records.qualified.some((event) => event.inferred)),
     version, cutId, channel, account, views: observed?.metrics.views ?? null,
-    qualified: summarize(paths, 'qualified').value, held: summarize(paths, 'held').value, closed: summarize(paths, 'closed').value,
+    qualified: qualified.size, held: summarize(paths, 'held').value, closed: summarize(paths, 'closed').value,
   };
   const incomplete = !observed || !posted || posted < results.startsOn || posted > results.endsOn
     || (cairoDayKey(observed.updatedAt) ?? '') <= results.endsOn
@@ -30,7 +40,7 @@ const comparable = (a: Post, b: Post) => a.campaignId === b.campaignId && a.summ
   && a.summary.channel === b.summary.channel && a.summary.account === b.summary.account;
 
 type Priority = { score: number; focus: 'held' | 'qualified' | 'collect'; best?: ShootCut; other?: ShootCut; uncertain: boolean };
-export const rankShoots = <T extends ShootCandidate>(candidates: T[], gap: number | null): (T & Priority)[] => {
+export const rankShoots = <T extends ShootCandidate>(candidates: T[], gap: number | null, heldRate = 1): (T & Priority)[] => {
   if (gap !== null && gap <= 0) return [];
   return candidates.filter((row) => row.available).map((row): T & Priority => {
     const { results, ageDays, demand, questions } = row;
@@ -43,11 +53,12 @@ export const rankShoots = <T extends ShootCandidate>(candidates: T[], gap: numbe
     const thin = !leader || leader.incomplete || results?.immature || !!results?.unknown;
     const stalled = !thin && (ageDays ?? 0) >= 30 && (best?.views ?? 0) >= 1000 && !best?.held;
     const demandPoints = Math.min(10, demand ?? 0) + Math.min(5, questions ?? 0);
-    const drop = best && best.qualified > best.held;
+    // Compare visits against the accepted plan's conversion assumption when available.
+    const drop = best && best.qualified * heldRate > best.held;
     const score = demandPoints + (thin ? 0 : (other && best?.qualified ? 20 : 0) + (stalled ? 10 : 0) + (drop ? 5 : 0));
     return {
       ...row, score, best, other, focus: thin ? 'collect' : drop ? 'held' : 'qualified',
-      uncertain: !!thin || !other || gap === null || demand === null || questions === null || ageDays === null,
+      uncertain: !!thin || !!best?.inferred || !!other?.inferred || !other || gap === null || demand === null || questions === null || ageDays === null,
     };
   }).sort((a, b) => b.score - a.score || a.listingId.localeCompare(b.listingId));
 };
@@ -78,7 +89,7 @@ export const replayShoot = (results: Results, test: ShootTest, evidence?: Audien
   }
   const controlRate = control.qualified / controlEligible;
   const variantRate = variant.qualified / variantEligible;
-  const rates = { control, variant, controlRate, variantRate };
+  const rates = { control, variant, controlRate, variantRate, controlEligible, variantEligible };
   if (variant.held / variantEligible < control.held / controlEligible) {
     return { ...rates, verdict: 'stop', reason: 'المعاينات الفعلية لكل مشاهد مؤهل قلت.' };
   }

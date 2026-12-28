@@ -89,7 +89,7 @@ export const shoots = async (api: Api, viewer: ViewerAccess, request: ShootReque
     const cards = await api.readWhereIn<{ id: string; listingId: string }>('marketingCampaigns', 'id listingId', 'id', reserved.map((item) => item.cardId));
     const exists = (item: Experiment) => cards.some((card) => card.id === item.cardId && card.listingId === item.listingId);
     const experiments = reserved.filter(exists);
-    const ranked = rankShoots(candidates, goal.marketing ?? goal.gap);
+    const ranked = rankShoots(candidates, goal.marketing ?? goal.gap, goal.heldRate);
     const all = ranked.map(({ results, score: _score, ...data }): Proposal => ({
       ...data, startsOn: results?.startsOn, endsOn: results?.endsOn,
       id: uid(JSON.stringify(['shoot', today.slice(0, 7), data.listingId, data.updatedAt, data.price, data.campaignId, results?.revision])),
@@ -115,7 +115,7 @@ export const shoots = async (api: Api, viewer: ViewerAccess, request: ShootReque
       const [owner] = await api.readWhereIn('workspaceMembers', 'id', 'id', [assigneeId]);
       if (!owner) return invalid;
       experiment = { id, action, reason, method, assigneeId, hook, test, name, listingId, price,
-        sourceId: choice.campaignId, cardId: uid('shoot.card.' + id), history: [] };
+        sourceId: choice.campaignId, sourceCut: choice.best, cardId: uid('shoot.card.' + id), history: [] };
     } else if (action !== 'dismiss' && action !== 'retire') return invalid;
     const version = JSON.stringify(experiment ?? { id, action, reason, listingId });
     if (row && row.version !== version) return conflict;

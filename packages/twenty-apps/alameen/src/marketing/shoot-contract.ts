@@ -15,16 +15,16 @@ export type AudienceEvidence = {
 
 export type Replay = {
   verdict: 'improve' | 'stop' | 'inconclusive'; reason: string;
-  control?: ShootCut; variant?: ShootCut; controlRate?: number; variantRate?: number;
+  control?: ShootCut; variant?: ShootCut; controlEligible?: number; variantEligible?: number; controlRate?: number; variantRate?: number;
 };
 export type ShootListing = {
   listingId: string; name: string; updatedAt: string; price: number | null; available: boolean;
-  ageDays: number | null; demand: number | null; questions: number | null;
+  ageDays: number | null; demand: number | null; questions: number | null; priceQuestions: number | null;
   campaignId: string | null; results: Results | null;
 };
 
 export type ShootInputs = {
-  goal: { gap: number | null; mode: 'cash' | 'deals'; marketing: number | null; shoots: number | null };
+  goal: { gap: number | null; mode: 'cash' | 'deals'; marketing: number | null; shoots: number | null; required?: { deals: number; held: number; qualified: number; releases: number }; heldRate?: number };
   candidates: ShootListing[];
 };
 
@@ -38,7 +38,7 @@ export type Launch = Choice & {
 };
 type Skip = Choice & { action: 'dismiss' | 'retire' };
 export type Experiment = Launch & {
-  name: string; listingId: string; sourceId: string | null; cardId: string; price: number;
+  name: string; listingId: string; sourceId: string | null; sourceCut?: ShootCut; cardId: string; price: number;
   history: { at: string; outcome: Replay; evidence?: AudienceEvidence; next: string }[];
 };
 export type ShootRequest = { action: 'suggest' } | Launch | Skip

@@ -129,7 +129,10 @@ async function check(env, context, { cuts }) {
         assert.equal((await route(routeName, { action: 'suggest' }, seat)).reason, 'forbidden');
       }
       const initial = await open(owner);
-      assert.deepEqual(initial.goal, { gap: 60000, marketing: 60000, mode: 'cash', shoots: 3 });
+      const { required, heldRate, ...goal } = initial.goal;
+      assert.deepEqual(goal, { gap: 60000, marketing: 60000, mode: 'cash', shoots: 3 });
+      assert.equal(heldRate, 0.3);
+      assert.deepEqual([required.deals, required.held, required.qualified, required.releases], [2, 20, 67, 7]);
       const [proposal] = initial.proposals;
       assert.equal(proposal.listingId, SAMPLE_LISTING);
       assert.equal(proposal.best.version, cuts[1].receipt.version);

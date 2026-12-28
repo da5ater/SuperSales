@@ -156,3 +156,17 @@ it('requires distinct assets, matched audiences and directly linked qualificatio
   results.cuts[1].posts[0].receipt.sha256 = 'A';
   expect(replayShoot(results, test, evidence).verdict).toBe('inconclusive');
 });
+
+it('counts distinct qualified conversations while deduplicating events for one buyer', () => {
+  const results = report();
+  const paths = results.cuts[1].paths;
+  paths[1].buyerId = paths[0].buyerId;
+  expect(replayShoot(results, test, evidence).variantRate).toBe(0.019);
+  paths[1].records.qualified = paths[0].records.qualified;
+  expect(replayShoot(results, test, evidence).variantRate).toBe(0.018);
+});
+
+it('compares the observed viewing drop with the office assumption', () => {
+  expect(rankShoots([flat()], 60000, 0.3)[0].focus).toBe('qualified');
+  expect(rankShoots([flat()], 60000, 0.4)[0].focus).toBe('held');
+});

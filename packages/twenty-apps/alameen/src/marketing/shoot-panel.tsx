@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 
+import { AppPath, navigate } from 'twenty-sdk/front-component';
+
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
@@ -34,6 +36,9 @@ const useFields = (initial: Record<string, string>) => {
   return { input, props, form, latest };
 };
 
+const OpenCard = ({ id, title }: { id: string; title: string }) =>
+  <button style={button} onClick={() => void navigate(AppPath.RecordShowPage, { objectNameSingular: 'marketingCampaign', objectRecordId: id })}>{title}</button>;
+
 const Plan = ({ choice, board, send, busy }: { choice: Proposal; board: CampaignBoard; send: Send; busy: boolean }) => {
   const { t } = useOfficeLanguage();
   const { best, other, id } = choice;
@@ -53,6 +58,8 @@ const Plan = ({ choice, board, send, busy }: { choice: Proposal; board: Campaign
     <div style={stack} data-testid="shoot-evidence">
       <strong><bdi>{choice.name}</bdi> · {choice.price ?? '—'} {t('جنيه', 'EGP')}</strong>
       <span>{t('العمر بالأيام', 'Days listed')} {choice.ageDays ?? '—'} · {t('طلب مش متغطّي في المنطقة', 'Unmet area demand')} {choice.demand ?? '—'} · {t('مشترين سألوا', 'Enquirers')} {choice.questions ?? '—'}</span>
+      {!!choice.priceQuestions && <span>{t('أسئلة عن السعر', 'Price questions')} · {choice.priceQuestions} · {t('جرّب تبدأ بسؤال «بكام؟»', 'Try opening with “How much?”')}</span>}
+      {choice.campaignId && <OpenCard id={choice.campaignId} title={t('افتح الحملة وراجع نتائج النسختين', 'Open the source campaign and inspect results')} />}
       {best && <span>{choice.startsOn} — {choice.endsOn} · {best.channel} · {best.account} · Reel</span>}
       {[other, best].map((cut, index) => cut && <div key={cut.version}>
         <bdi>{index ? 'B' : 'A'} · {cut.version.slice(0, 8)}</bdi> · {cut.views ?? '—'} {t('مشاهدة', 'views')} · {cut.qualified} {t('مؤهل', 'qualified')} {cut.inferred && t('(فيه ربط تقديري)', '(includes inferred links)')} · {cut.held} {t('معاينة فعلية', 'held')} · {cut.closed} {t('صفقة حالتها مقفولة', 'currently closed deals')}
@@ -90,7 +97,11 @@ const Plan = ({ choice, board, send, busy }: { choice: Proposal; board: Campaign
 const ReplayPanel = ({ item, send, busy }: { item: Experiment; send: Send; busy: boolean }) => {
   const { t } = useOfficeLanguage();
   const [reply, set] = useState<Success>();
-  const { input, props, latest } = useFields({});
+  const previous = item.history.at(-1)?.evidence;
+  const { input, props, latest } = useFields(previous ? {
+    source: previous.source, control: previous.controlVersion, variant: previous.variantVersion,
+    a: String(previous.controlEligible), b: String(previous.variantEligible), matched: previous.matched ? 'yes' : '',
+  } : {});
   const { test, history } = item;
   const replay = async (action: 'record' | 'replay') => {
     const f = latest.current;
@@ -102,11 +113,14 @@ const ReplayPanel = ({ item, send, busy }: { item: Experiment; send: Send; busy:
   const outcome = reply?.outcome ?? history.at(-1)?.outcome;
   return <div style={panel}>
     <strong><bdi>{item.name}</bdi> · <bdi>{item.hook}</bdi></strong>
-    <span>{item.reason} · {test.audience} · {test.channel} · {test.account} · Reel · {test.startsOn} — {test.endsOn} · ≥ {test.minimum}</span>
+    <span>{item.method === 'reuse' ? t('إعادة استخدام', 'Reuse') : t('مونتاج جديد', 'Recut')} · {item.sourceCut?.version.slice(0, 8)}</span>
+    {item.sourceId && <OpenCard id={item.sourceId} title={t('الحملة الأصلية', 'Source campaign')} />}
+    <OpenCard id={item.cardId} title={t('افتح مسودة التجربة', 'Open experiment card')} />
+    <span><bdi>{item.reason}</bdi> · {test.audience} · {test.channel} · {test.account} · Reel · {test.startsOn} — {test.endsOn} · ≥ {test.minimum}</span>
     <button style={button} disabled={busy} data-testid="shoot-replay" onClick={() => void replay('replay')}>{t('راجع نتيجة التجربة', 'Replay results')}</button>
     {outcome && <div data-testid="shoot-verdict" role="status">
       <strong>{outcome.verdict === 'improve' ? t('تحسّن', 'Improve') : outcome.verdict === 'stop' ? t('وقّف', 'Stop') : t('غير حاسمة', 'Inconclusive')}</strong> · {outcome.reason}
-      {[outcome.controlRate, outcome.variantRate].map((rate, i) => rate !== undefined && <div key={i}>{i ? 'B' : 'A'} · {(rate * 100).toFixed(2)}% · {i ? outcome.variant?.held : outcome.control?.held} {t('معاينة', 'held')}</div>)}
+      {[outcome.controlRate, outcome.variantRate].map((rate, i) => rate !== undefined && <div key={i}>{i ? 'B' : 'A'} · <bdi>{i ? outcome.variant?.qualified : outcome.control?.qualified}/{i ? outcome.variantEligible : outcome.controlEligible} ({(rate * 100).toFixed(2)}%)</bdi> · {t('معاينات', 'Held')} <bdi>{i ? outcome.variant?.held : outcome.control?.held}/{i ? outcome.variantEligible : outcome.controlEligible}</bdi></div>)}
     </div>}
     {reply && <>
       {!!reply.versions?.length && <>
@@ -151,6 +165,7 @@ export const ShootPanel = ({ board, refresh }: { board: CampaignBoard; refresh: 
     {error && <span role="alert" data-testid="shoot-error">{t('راجع المدخلات والسعر والتوافر، وافتح الاقتراح من جديد.', 'Check inputs, price and availability. Reopen the suggestion.')}</span>}
     {data && <>
       <strong>{t('باقي الهدف', 'Goal gap')} {data.goal.gap ?? '—'} {data.goal.mode === 'cash' ? t('جنيه', 'EGP') : t('صفقة', 'deals')} · {t('نصيب التسويق', 'Marketing share')} {data.goal.marketing ?? '—'} · {t('تصويرات', 'Shoots')} {data.goal.shoots ?? '—'}</strong>
+      {data.goal.required && <span>{t('حسب خطة النشر', 'Release plan')} · {data.goal.required.deals} {t('صفقة', 'deals')} · {data.goal.required.held} {t('معاينة', 'visits')} · {data.goal.required.qualified} {t('محادثة مؤهلة', 'qualified conversations')} · {data.goal.required.releases} {t('منشورات', 'releases')}</span>}
       <span>{t('ترتيب بقواعد ثابتة من غير ذكاء اصطناعي. اختار يدوي لو حابب.', 'Rules only. AI is offline. Choose manually at any time.')}</span>
       {choice ? <>
         <label>{t('الأولوية أو اختيار يدوي', 'Priority or manual choice')} <select style={control} data-testid="shoot-listing" value={choice.listingId} onChange={(event) => choose(value(event))}>
