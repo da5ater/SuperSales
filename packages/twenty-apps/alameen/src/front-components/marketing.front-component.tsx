@@ -6,6 +6,7 @@ import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { uid } from 'src/ids';
+import { ReleasePanel } from 'src/marketing/release-calendar';
 import { MediaRevisions } from 'src/marketing/media-revisions-panel';
 import { type CampaignDraft, editCampaign, newCampaign, visibleCampaigns } from 'src/marketing/board';
 import {
@@ -42,8 +43,8 @@ const useLabels = () => {
   };
 };
 
-const CampaignCard = ({ board, campaign, locked, onEdit, onMediaChange }: {
-  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void; onMediaChange: () => void;
+const CampaignCard = ({ board, campaign, locked, onEdit, onMediaChange, refreshId }: {
+  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void; onMediaChange: () => void; refreshId: number;
 }) => {
   const { t, stage, next } = useLabels();
   const [details, setDetails] = useState(false);
@@ -87,6 +88,7 @@ const CampaignCard = ({ board, campaign, locked, onEdit, onMediaChange }: {
         {t('رقم الحملة', 'Campaign ID')} · <bdi>{id}</bdi> · {t('الإصدار', 'Revision')} {campaign.revision}
       </div>}
       <MediaRevisions campaignId={id} onChange={onMediaChange} />
+      <ReleasePanel view="calendar" campaignId={id} today={board.today} refresh={refreshId} onChange={onMediaChange} />
     </>
   );
 };
@@ -157,6 +159,7 @@ const Editor = ({ draft, board, listingId, change, save, cancel, busy, error }: 
 export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | null; campaignId?: string }) => {
   const { t, dir } = useOfficeLanguage();
   const [board, setBoard] = useState<CampaignBoard>();
+  const [refreshId, setRefreshId] = useState(0);
   const [week, setWeek] = useState(false);
   const [draft, renderDraft] = useState<CampaignDraft | null>(null);
   // The worker can receive Save before React renders the last input event.
@@ -187,6 +190,7 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
     setError(null);
     setDraft(null);
     setBoard(reply.board);
+    setRefreshId((n) => n + 1);
   };
 
   const refresh = () => void send({ action: 'list' });
@@ -256,13 +260,14 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {!campaignId && t('الأسبوع من السبت للجمعة بتوقيت القاهرة. ', 'Saturday to Friday in Cairo. ')}
         {t('تغيير المرحلة مش موافقة ومش بينشر حاجة.', 'Changing stage never approves or publishes anything.')}
       </span>
+      {!listingId && !campaignId && <ReleasePanel view="pending" refresh={refreshId} />}
       {!draft && failure}
       {draft?.action === 'create' && <div style={panel}>{editor}</div>}
       <div style={stack} data-testid={week ? 'marketing-week-cards' : 'marketing-cards'}>
         {!campaigns.length && <span>{empty}</span>}
         {campaigns.map((campaign) => (
           <div key={campaign.id} style={panel} data-testid={`marketing-card-${campaign.id}`}>
-            <CampaignCard board={board} campaign={campaign} locked={locked} onEdit={() => open(editCampaign(campaign))}
+            <CampaignCard refreshId={refreshId} board={board} campaign={campaign} locked={locked} onEdit={() => open(editCampaign(campaign))}
               onMediaChange={() => { if (!activeDraft.current) refresh(); }} />
             {draft?.action === 'update' && draft.id === campaign.id && editor}
           </div>
