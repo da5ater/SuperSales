@@ -143,6 +143,24 @@ it('keeps a partially filled Twenty card editable on the active listing', async 
   } });
 });
 
+it('denies a hidden timestamp when the logic bundle stubs default field IDs', async () => {
+  vi.resetModules();
+  vi.doMock('twenty-sdk/define', async (original) => ({
+    ...await original<typeof import('twenty-sdk/define')>(),
+    generateDefaultFieldUniversalIdentifier: () => new Proxy(() => undefined, {}),
+  }));
+  try {
+    const { default: bundled } = await import('src/logic-functions/marketing-campaigns.logic-function');
+    api.access.mockResolvedValueOnce({ ...viewer, canReadField: (_: string, id: string) => id !== MARKETING_CAMPAIGN.field.updatedAt });
+    const event = { body: { action: 'list' } } as Parameters<typeof bundled.config.handler>[0];
+    expect(await bundled.config.handler(event)).toEqual({ ok: false, reason: 'forbidden' });
+    expect(api.readAll).not.toHaveBeenCalled();
+  } finally {
+    vi.doUnmock('twenty-sdk/define');
+    vi.resetModules();
+  }
+});
+
 it('denies read and write before fetching records when the seat cannot edit every campaign field', async () => {
   api.access.mockResolvedValueOnce(NO_ACCESS);
   expect(await request({ action: 'list' })).toEqual({ ok: false, reason: 'forbidden' });
