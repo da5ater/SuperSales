@@ -14,3 +14,4 @@
 2026-12-28T17:35:35Z	autopilot-08-release-calendar	review	end	r1	cloud	codex		failed: explicit cancellation blocked by unavailable photo
 2026-12-28T17:35:37Z	autopilot-08-release-calendar	fix	start	r2	cloud	codex		cancel without downloads; unverified preview state
 2026-12-28T17:37:42Z	autopilot-08-release-calendar	fix	end	r2	cloud	codex		22 tests passed, offline cancellation, no unverifiable approvals
+2026-12-28T17:37:44Z	autopilot-08-release-calendar	review	start	r2	cloud	codex		independent risk and live lanes
