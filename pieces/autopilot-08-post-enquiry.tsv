@@ -9,3 +9,4 @@
 2026-12-28T19:18:48Z	autopilot-08-post-enquiry	incident	point		cloud	codex		Yarn app shim unavailable. Using pinned vendored CLI
 2026-12-28T19:19:12Z	autopilot-08-post-enquiry	fix	start	revision	cloud	codex		Stale calendar and answer status
 2026-12-28T19:30:40Z	autopilot-08-post-enquiry	build	end	inbox	cloud	codex		types lint and 173 app tests passed
+2026-12-28T19:30:42Z	autopilot-08-post-enquiry	fix	end	revision	cloud	codex		Revision sync, status, ownership and normalized terms tests pass
