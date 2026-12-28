@@ -13,3 +13,4 @@
 2026-12-28T21:08:38Z	autopilot-08-next-shoot	fix	end	types	cloud	codex		150 tests and 8 front tests passed, decision write registered
 2026-12-28T21:08:40Z	autopilot-08-next-shoot	review	start	integrated	cloud	codex		head=b9c7e69fbdb08d1f273efd2478f8f201d370c1ff
 2026-12-28T21:10:13Z	autopilot-08-next-shoot	review	end	integrated	cloud	codex		changes requested: archive may look like an interrupted decision
+2026-12-28T21:10:16Z	autopilot-08-next-shoot	fix	start	archive	cloud	codex		protect archived cards and recorded evidence
