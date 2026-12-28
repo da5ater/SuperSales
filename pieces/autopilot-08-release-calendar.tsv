@@ -8,3 +8,4 @@
 2026-12-28T17:20:49Z	autopilot-08-release-calendar	review	start	code	cloud	codex		calendar permissions and interaction review
 2026-12-28T17:22:06Z	autopilot-08-release-calendar	review	end	code	cloud	codex		failed invalidations, photo lifecycle and record visibility
 2026-12-28T17:22:09Z	autopilot-08-release-calendar	fix	start	r1	cloud	codex		persist retirements, validate assets, preserve record visibility
+2026-12-28T17:25:12Z	autopilot-08-release-calendar	fix	end	r1	cloud	codex		21 focused pass, re-review and manifest pending
