@@ -23,3 +23,4 @@
 2026-12-28T16:50:17Z	autopilot-08-media-revisions	fix	start	f3	cloud	codex		ffprobe file input for browser export
 2026-12-28T16:52:22Z	autopilot-08-media-revisions	fix	end	f3	cloud	codex		ffprobe file tested, supplemental live pass
 2026-12-28T16:52:24Z	autopilot-08-media-revisions	review	start	v4	cloud	codex		head=b77dd020116af1ea4aefa37dc8f205dc90c4b026
+2026-12-28T16:52:26Z	autopilot-08-media-revisions	verify	start	scoped4	cloud	codex		head=b77dd020116af1ea4aefa37dc8f205dc90c4b026
