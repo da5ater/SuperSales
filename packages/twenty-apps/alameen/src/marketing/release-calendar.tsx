@@ -36,6 +36,7 @@ const useLabels = () => {
     MANUAL: t('وجهة يدوية', 'Manual destination'),
   };
   const statuses: Record<Release['status'], string> = {
+    UNVERIFIED: t('لسّه متأكدناش من الملفات. حدّث الجدول للمراجعة. تقدر تلغي الموعد دلوقتي.', 'Media not verified. Refresh to review. You can still cancel from the calendar.'),
     REVIEW: t('محتاج موافقة من اليوم', 'Needs approval in Today'),
     STALE: t('النسخة اتغيّرت. محتاج موافقة جديدة من اليوم.', 'Changed. Needs fresh approval in Today.'),
     STOPPED: t('متوقّف', 'Stopped'),
@@ -243,7 +244,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                   {!planner && <bdi data-testid="release-terms">{calendar.terms}</bdi>}
                   <bdi style={{ whiteSpace: 'pre-wrap' }}>{copy}</bdi>
                   <strong role="status" data-testid="release-status">{statuses[status]}</strong>
-                  {active && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}
+                  {active && status !== 'UNVERIFIED' && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}
                   <div style={row}>
                     {planner && active && <>
                       <button type="button" style={button} data-testid="release-edit" disabled={locked}

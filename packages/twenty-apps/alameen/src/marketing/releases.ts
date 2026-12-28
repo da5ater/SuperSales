@@ -197,12 +197,16 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
       if (pendingOnly && !active.length && !plan.cancellations.length) continue;
       const before = JSON.stringify(plan);
       let listing = await readListing(api, card);
-      const checkMedia = listing?.status === 'AVAILABLE' && (!pendingOnly || active.length > 0);
-      const verified = checkMedia ? await creative(api, card) : null;
-      if (checkMedia) listing = await readListing(api, card);
+      let verified: ApprovedMedia | null | undefined;
+      if (listing?.status === 'AVAILABLE' && request.action !== 'cancel' && (!pendingOnly || active.length > 0)) {
+        verified = request.action === 'list' ? await creative(api, card).catch(() => undefined) : await creative(api, card);
+        listing = await readListing(api, card);
+      }
+      const unverified = listing?.status === 'AVAILABLE' && verified === undefined;
       const media: Creative = listing?.status === 'AVAILABLE' && verified ? verified : { reel: null, photos: [] };
       plan.cancellations = plan.cancellations.filter(({ id }) => process.env.RELEASE_TEST_SINK !== 'confirmed:' + id);
-      for (const item of pendingOnly ? active : plan.entries) {
+      const toCheck = pendingOnly ? active : plan.entries;
+      for (const item of unverified ? [] : toCheck) {
         const { approval } = item;
         if (!approval || approval === 'STALE') continue;
         const seen = preview(item, listing, media);
@@ -229,7 +233,9 @@ export const releases = async (api: Api, viewer: ViewerAccess, request?: Release
         terms: listing ? terms(listing, !!viewer.locale?.startsWith('en')) : '',
         reel: pendingOnly ? null : media.reel?.url ?? null,
         photos: pendingOnly ? [] : media.photos.map(({ id, name, url }) => ({ id, name, url })),
-        entries: pendingOnly ? [] : plan.entries.map((item) => describe(item, plan, listing, media)),
+        entries: pendingOnly ? [] : plan.entries.map((item): Release => unverified
+          ? { ...item.slot, id: item.id, status: 'UNVERIFIED', url: null, version: '' }
+          : describe(item, plan, listing, media)),
         cancellations: plan.cancellations.map(({ id, channel, account, cairo }) => ({ id, channel, account, cairo })),
       });
     }

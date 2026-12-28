@@ -329,7 +329,9 @@ it('retries a failed download without cancelling a reservation and stops on with
   vi.stubEnv('RELEASE_TEST_SINK', 'pending');
   const scheduled = await approve(await save(1, reel));
   db.download.mockRejectedValueOnce(Error('offline'));
-  await expect(calendar()).rejects.toThrow('failed');
+  const offline = await calendar();
+  expect(offline.entries[0]).toMatchObject({ status: 'UNVERIFIED', url: null, version: '' });
+  expect(offline.revision).toBe(scheduled.revision);
   expect((await calendar()).entries).toEqual(scheduled.entries);
   flat.status = 'WITHDRAWN';
   db.download.mockRejectedValue(Error('offline'));
@@ -376,4 +378,23 @@ it('invalidates an unchanged destination when an editor restores the same cut', 
   const changed = await calendar();
   expect(changed.entries[0].status).toBe('STALE');
   await expect(approve({ ...plan, revision: changed.revision })).rejects.toThrow('conflict');
+});
+
+it('cancels offline without loading files and keeps the reservation visible until acknowledged', async () => {
+  await prepare();
+  vi.stubEnv('RELEASE_TEST_SINK', 'pending');
+  const scheduled = await approve(await save(1, reel));
+  const both = await approve(await save(scheduled.revision, photo), 1);
+  db.download.mockClear().mockRejectedValue(Error('offline'));
+  const cancelled = await calendar({ action: 'cancel', campaignId: id, revision: both.revision, id: both.entries[0].id });
+  expect(db.download).not.toHaveBeenCalled();
+  expect(cancelled.cancellations).toMatchObject([{ account: reel.account, cairo: reel.cairo }]);
+  const offline = await calendar({ action: 'list' });
+  expect(offline.cancellations).toEqual(cancelled.cancellations);
+  expect(offline.entries).toMatchObject([{ id: both.entries[1].id, status: 'UNVERIFIED', url: null, version: '' }]);
+  expect(offline.photos).toEqual([]);
+  expect(offline.reel).toBeNull();
+  await expect(approve(offline)).rejects.toThrow('failed');
+  vi.stubEnv('RELEASE_TEST_SINK', 'confirmed:' + cancelled.cancellations[0].id);
+  expect((await calendar()).cancellations).toHaveLength(0);
 });

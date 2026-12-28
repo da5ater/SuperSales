@@ -10,7 +10,7 @@ export type Slot = {
 export type Release = Slot & {
   id: string;
   version: string;
-  status: 'REVIEW' | 'STALE' | 'STOPPED' | 'MANUAL' | 'DISCONNECTED' | 'SCHEDULED';
+  status: 'UNVERIFIED' | 'REVIEW' | 'STALE' | 'STOPPED' | 'MANUAL' | 'DISCONNECTED' | 'SCHEDULED';
   url: string | null;
 };
 export type ReleaseCalendar = {
