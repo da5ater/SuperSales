@@ -7,3 +7,4 @@
 2026-12-28T19:13:20Z	autopilot-08-post-enquiry	decision	point		cloud	codex		Which source owns attendance?|Read the linked Twenty viewing on each refresh|0
 2026-12-28T19:18:46Z	autopilot-08-post-enquiry	review	start	swarm269	cloud	codex		Reviewing integrated enquiry diff
 2026-12-28T19:18:48Z	autopilot-08-post-enquiry	incident	point		cloud	codex		Yarn app shim unavailable. Using pinned vendored CLI
+2026-12-28T19:19:12Z	autopilot-08-post-enquiry	fix	start	revision	cloud	codex		Stale calendar and answer status
