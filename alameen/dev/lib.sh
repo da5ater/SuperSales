@@ -144,34 +144,18 @@ stop_service() {
   rm -f "$(pidfile "$1")"
 }
 
-# Source stamp of one build: everything the build reads, and nothing that depends on where the worktree lives.
-#  - the tree of packages/, tracked changes and the contents of untracked files, leaving out the sibling app that
-#    build does not use (front never reads server, server never reads front) and packages/twenty-apps, which
-#    neither build reads (no nx project there, none in either build's dependency graph). Our alameen app lives
-#    there and ships through alameen/dev/app.sh, not through these builds. packages/alameen-desktop is left out
-#    for the same reason: a standalone package (its own package.json and yarn.lock), in no nx graph.
-#  - the root files that decide what gets installed and how nx and tsc build: package.json, yarn.lock, nx.json,
-#    tsconfig.base.json, .yarnrc.yml, .nvmrc and .yarn/patches.
-#  - the node major version and CPU architecture (major only: CI, cloud sessions and laptops run different 24.x
-#    patches, and the shared builds from CI must match all of them).
-#  - for the front, the active lines of packages/twenty-front/.env without REACT_APP_PORT and REACT_APP_SERVER_BASE_URL
-#    (up.sh's set_env can glue REACT_APP_PORT onto the example's last comment line, so comments are left out too): vite exposes
-#    REACT_APP_* only through import.meta.env, which no source reads (the server URL arrives at run time through
-#    serve-front.mjs), so a port block does not change the build; VITE_BUILD_SOURCEMAP and IS_DEBUG_MODE do.
-# The shared build cache (build-cache.sh) keys on this: equal stamps must mean equal build output.
+# The same dependency-free key and output check run in worktrees and Shared builds.
 src_stamp() {
-  local skip="twenty-front"; [ "$1" = front ] && skip="twenty-server"
-  local spec=(packages ":(exclude)packages/$skip" ":(exclude)packages/twenty-apps" ":(exclude)packages/alameen-desktop")
-  { git -C "$REPO_ROOT" ls-tree HEAD packages/ | grep -Ev "[[:space:]]packages/($skip|twenty-apps|alameen-desktop)$"
-    git -C "$REPO_ROOT" diff HEAD -- "${spec[@]}"
-    git -C "$REPO_ROOT" ls-files -o --exclude-standard -z -- "${spec[@]}" | (cd "$REPO_ROOT" && xargs -0 -r sha1sum)
-    (cd "$REPO_ROOT" && for f in package.json yarn.lock nx.json tsconfig.base.json .yarnrc.yml .nvmrc .yarn/patches/*; do
-      [ -f "$f" ] && sha1sum "$f"; done)
-    echo "node $(node -v | cut -d. -f1) $(uname -m)"
-    if [ "$1" = front ]; then grep -E '^[A-Z_]+=' "$FRONT_DIR/.env" 2>/dev/null | grep -Ev '^REACT_APP_(PORT|SERVER_BASE_URL)=' || true; fi; } | sha1sum | cut -d' ' -f1
+  (cd "$REPO_ROOT" && node --disable-warning=ExperimentalWarning "$DEV_DIR/build-key.mjs" "$1")
+}
+build_proof() {
+  local main="$SERVER_OUT"; [ "$1" = front ] && main="$FRONT_OUT"
+  node "$DEV_DIR/build-proof.mjs" "$2" "$3" "$4" "$5" "${main#"$REPO_ROOT"/}"
 }
 stale_build() {
-  [ -f "$2" ] && [ "$(cat "$RUN_DIR/$1.stamp" 2>/dev/null)" = "$(src_stamp "$1")" ] && return 1
+  local stamp
+  stamp="$(src_stamp "$1")" || return 0
+  build_proof "$1" check "$REPO_ROOT" "$stamp" "$RUN_DIR/$1.stamp" >/dev/null && return 1
   return 0
 }
 SERVER_OUT="$SERVER_DIR/dist/main.js"
