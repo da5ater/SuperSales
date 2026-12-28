@@ -7,3 +7,4 @@
 2026-12-28T16:15:27Z	autopilot-08-shoot-brief	decision	point		cloud	codex		How should assistance work without approved model inputs?|Local suggestions from approved facts and manually selected recording cue|0
 2026-12-28T16:25:16Z	autopilot-08-shoot-brief	review	start	initial	cloud	codex		draft 383 head=324972ae29d056a1e01e255cf1867d3dd6fc3588
 2026-12-28T16:27:10Z	autopilot-08-shoot-brief	fix	start	facts	cloud	codex		metadata translations and stale sources during editing, preserve manual draft
+2026-12-28T16:31:36Z	autopilot-08-shoot-brief	review	end	initial	cloud	codex		issues found stale checks and edits
