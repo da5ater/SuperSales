@@ -8,3 +8,4 @@
 2026-12-28T20:54:51Z	autopilot-08-next-shoot	review	start	initial	cloud	codex		security and evidence
 2026-12-28T20:54:53Z	autopilot-08-next-shoot	review	end	initial	cloud	codex		changes requested: inference, retries, role checks
 2026-12-28T20:54:55Z	autopilot-08-next-shoot	fix	start	initial	cloud	codex		guard inference, verify evidence and retry intent
+2026-12-28T20:54:58Z	autopilot-08-next-shoot	fix	end	initial	cloud	codex		check revised draft
