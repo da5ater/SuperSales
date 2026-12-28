@@ -3,3 +3,4 @@
 2026-12-28T14:57:19Z	batch-08	intake	end	batch08	laptop	codex		Matched ten pinned sources and five journeys against develop
 2026-12-28T14:57:23Z	batch-08	decision	point		laptop	codex		Cloud rejected explicit medium effort|Use provider effort default with assigned model|0
 2026-12-28T14:57:42Z	batch-08	incident	point	cloud-control	laptop	codex		Cloud host disconnected, no owner confirmation. No repeat before reconciliation.
+2026-12-28T15:02:50Z	batch-08	incident	point	cloud-recovered	laptop	codex		Live cloud history reconciled. Three independent owners confirmed running.
