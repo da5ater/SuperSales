@@ -33,3 +33,4 @@
 2026-12-28T22:14:54Z	autopilot-08-next-shoot	verify	start	installed2	cloud	codex		head=0df596111005ff9c646f32892e70681dd1c044b7
 2026-12-28T22:31:14Z	autopilot-08-next-shoot	verify	end	installed2	cloud	codex		pass scoped head=0df596111005ff9c646f32892e70681dd1c044b7
 2026-12-28T22:31:16Z	autopilot-08-next-shoot	catchup	point		cloud	codex		first response role alert visible both widths four full intersections, replay and no writes confirmed
+2026-12-28T22:31:18Z	autopilot-08-next-shoot	ci	skip		cloud	codex		4 skipped on corrected draft, pending lead
