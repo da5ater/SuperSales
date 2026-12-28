@@ -1,0 +1,81 @@
+# Scheduling a Downtown Reel
+
+Keep the calendar, exact approval and manual work in SuperSales. Use the
+[Postiz API](https://docs.postiz.com/public-api/posts/create) for a future
+connected publisher. The native calendar lets operators change a schedule
+outside the approval flow. The trial found no reason to maintain a fork.
+
+This release plans work without contacting a provider. Leave
+`RELEASE_TEST_SINK` empty. For approval, configure the workspace's
+`MEDIA_APPROVAL_KEY` with 32 random bytes as 64 hexadecimal characters.
+Open the campaign, approve the cut in Footage and cuts, then open the release
+calendar. For a photo, include an edited image in the approved cut. Choose
+the exact account, copy and Cairo time. Review each entry in Today. A
+manual task still needs a person to publish it. A disconnected account has
+no remote reservation. A board move does neither.
+
+On each review SuperSales checks the listing, export bytes, source files,
+cut revision and destination. A listing update conservatively invalidates
+approval, including an edit that later restores the original price. Reload
+the calendar or refresh Today after changes by the other operator. If the
+listing is withdrawn, existing approvals stop working. The board and Today
+show outstanding cancellation requests until a matching confirmation
+arrives. The local double simulates this exchange. A connected publisher
+must independently check the current state before dispatch.
+
+## Experiment for #259
+
+We ran the prebuilt Postiz service from
+`ghcr.io/gitroomhq/postiz-app:v2.31.0` on Linux amd64, digest
+`sha256:acdd19e75a4fcd1d07156d62b7d8e051c15b05288f8ca7a5bab8f16b421ddce1`.
+It ran separately on an internal network without a default route. Postgres
+16, Redis 7, Temporal dev server and the Postiz backend, worker and web UI
+ran locally. The organization, two Page accounts, MP4, Graph responses and
+analytics were synthetic. No real Page received a request.
+
+We entered the Arabic Downtown copy and clip once via the public API.
+Both paths used the same scheduled item. Counts below describe
+one attempt per path and cannot estimate a general error rate.
+
+| Operation | API client | Signed-in calendar |
+| --- | --- | --- |
+| Move on Downtown Page 1 | One date update from 11:00 to 13:00 UTC on Dec 29, 2026 | One drag from Dec 29 at 15:00 Cairo to Dec 30 at the same time |
+| Copy reentries / wrong accounts | 0 / 0 | 0 / 0 |
+| Application switches from the API client | 0 | 1 to open Postiz |
+| Read back | Same ID, Page and new time | Same ID and Page at 13:00 UTC on Dec 30 |
+| Recovery | Delete removed the item and terminated its workflow | The API confirmed the drag on the same record |
+
+A separate control reached the Graph sink once at its due time. Postiz
+reported publication. Its Facebook adapter used the videos endpoint.
+Actual classification as a Reel remains untested. The
+[public analytics API](https://docs.postiz.com/public-api/analytics/post)
+returned an empty array before delivery. Both analytics endpoints read
+18 fixture views afterwards. We did not inspect the rendered analytics
+panel.
+
+**A blind retry created two scheduled items.** Repeating an identical
+create request returned two different IDs. Both were cancelled before
+delivery and both Temporal workflows terminated. Keep a durable delivery
+key per approved destination and reconcile an unknown result before
+retrying. Schedule each destination separately because this version uses
+one date per create request and deletes a group together. Keep receipt
+recovery in #268.
+
+## Operating boundary
+
+The selected layers took 2.6 GiB. One snapshot of five service processes
+and a shell summed to 1,566,568 KiB RSS, including shared pages and excluding
+Postgres, Redis, Chromium and Docker. This is a development observation.
+The [production deployment](https://docs.postiz.com/self-host/installation/docker-compose)
+also needs Temporal persistence, backups, TLS, monitoring and upgrades.
+No hosting charge was measured. Review AGPL-3.0 obligations before modifying
+or hosting a modified service.
+
+Keep organization API keys server-side. A real Page requires a Meta app,
+OAuth, Page permissions and applicable app review. Check requested scopes
+for listing Pages, managing posts and engagement, reading engagement and
+insights, and business management. Grant only what the deployment needs.
+Keep Instagram disconnected without an authorized integration. Keep
+[TikTok manual](https://developers.tiktok.com/doc/content-sharing-guidelines/)
+unless an eligible integration passes review. Never expose the source
+library to meet a provider's HTTPS media requirement.
