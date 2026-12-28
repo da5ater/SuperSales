@@ -84,6 +84,23 @@ test('record navigation selects its own checks and preserves the full shared ren
   assert.ok(selectGroups([`${layout}/components/PageLayoutTabsRenderer.tsx`], RULES).full);
 });
 
+test('Marketing shares Back with decisions and the sidebar with make-it-ours', () => {
+  const src = 'packages/twenty-apps/alameen/src';
+  const back = 'packages/twenty-front/src/modules/page-layout/widgets/front-component/utils/trackDecisionReturn.ts';
+  for (const [file, groups] of [
+    [back, ['decisions', 'marketing']],
+    [`${src}/navigation-menu-items/marketing.navigation-menu-item.ts`, ['make-it-ours', 'marketing']],
+    [`${src}/logic-functions/marketing-campaigns.logic-function.ts`, ['marketing']],
+  ]) {
+    const selection = selectGroups([file], RULES);
+    assert.equal(selection.full, null, file);
+    assert.deepEqual(selection.groups.sort(), groups, file);
+  }
+  for (const name of ['listing-record-page', 'today']) {
+    assert.ok(selectGroups([`${src}/page-layouts/${name}.page-layout.ts`], RULES).groups.includes('marketing'));
+  }
+});
+
 test('docs only runs no group; a step file runs its group', () => {
   assert.deepEqual(selectGroups(['README.md', 'packages/twenty-docs/a/b.md'], RULES), { full: null, mapped: selectGroups(['README.md', 'packages/twenty-docs/a/b.md'], RULES).mapped, groups: [] });
   assert.deepEqual(selectGroups(['.claude/skills/verify/deals.mjs'], RULES).groups, ['deals']);

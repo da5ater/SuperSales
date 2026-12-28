@@ -337,6 +337,8 @@ export const RULES = [
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
 
   // Pages, menu.
+  row('packages/twenty-front/src/modules/page-layout/widgets/front-component/utils/trackDecisionReturn.ts', [DC, 'marketing'], 'Back restores the same control, filter and scroll'),
+  row(`${SRC}/navigation-menu-items/marketing.navigation-menu-item.ts`, [O, 'marketing'], 'the Marketing menu item'),
   row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN, VW, HL, RP], 'اليوم'),
   row(`${SRC}/page-layouts/market.page-layout.ts`, [VW, L], 'السوق'),
   row(`${SRC}/page-layouts/money.page-layout.ts`, [RP, RTL], 'الفلوس'),
