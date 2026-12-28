@@ -16,3 +16,4 @@
 2026-12-28T20:20:24Z	autopilot-08-cut-results	review	start	r2	cloud	codex		independent recheck head=3655028458e57d362e301a63a09e970ab94b610e
 2026-12-28T20:20:26Z	autopilot-08-cut-results	verify	start	scoped2	cloud	codex		27 steps with selector head=3655028458e57d362e301a63a09e970ab94b610e
 2026-12-28T20:20:51Z	autopilot-08-cut-results	review	end	r2	cloud	codex		pass audit synthetic + checks static head=3655028458e57d362e301a63a09e970ab94b610e
+2026-12-28T20:36:10Z	autopilot-08-cut-results	fix	end	evidence1	cloud	codex		pass 79 affected and 27 installed head=3655028458e57d362e301a63a09e970ab94b610e
