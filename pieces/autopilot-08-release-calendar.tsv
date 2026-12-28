@@ -6,3 +6,4 @@
 2026-12-28T17:15:20Z	autopilot-08-release-calendar	design	end	plan	cloud	codex		per-entry versions
 2026-12-28T17:15:23Z	autopilot-08-release-calendar	build	start	calendar	cloud	codex		isolated writers and integrated checks
 2026-12-28T17:20:49Z	autopilot-08-release-calendar	review	start	code	cloud	codex		calendar permissions and interaction review
+2026-12-28T17:22:06Z	autopilot-08-release-calendar	review	end	code	cloud	codex		failed invalidations, photo lifecycle and record visibility
