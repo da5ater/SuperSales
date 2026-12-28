@@ -9,3 +9,4 @@
 2026-12-28T18:32:19Z	autopilot-08-delivery-recovery	review	start	r1	cloud	codex		independent delivery UI and live lanes
 2026-12-28T18:32:21Z	autopilot-08-delivery-recovery	incident	point		cloud	codex		first build-end and review-start from local assembly worktree, repeated under delivery branch
 2026-12-28T18:33:46Z	autopilot-08-delivery-recovery	fix	start	offline	cloud	codex		signed warnings disappeared on transient media outage
+2026-12-28T18:35:43Z	autopilot-08-delivery-recovery	fix	end	offline	cloud	codex		lastStatus visible without export or retry; three targeted tests passed
