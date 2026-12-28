@@ -19,3 +19,4 @@
 2026-12-28T18:56:41Z	autopilot-08-delivery-recovery	verify	end	live2	cloud	codex		pass scoped head=f92a193874f1986762d360b1b0255918f01e9198 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
 2026-12-28T18:56:44Z	autopilot-08-delivery-recovery	ci	skip	draft	cloud	codex		four skipped draft jobs; lead only
 2026-12-28T18:56:46Z	autopilot-08-delivery-recovery	catchup	skip		cloud	codex		draft only, lead registers after merge
+2026-12-28T18:59:44Z	autopilot-08-delivery-recovery	ready	point		laptop	codex		pr=385 head=f92a193874f1986762d360b1b0255918f01e9198
