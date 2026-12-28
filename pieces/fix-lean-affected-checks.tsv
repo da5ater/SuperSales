@@ -7,3 +7,4 @@
 2026-12-28T13:51:42Z	fix-lean-affected-checks	verify	end	close377	laptop	codex		pass head=8b585873cbf1f5064743006a5f5d9500e853b280 base=8da59495f2d63116d455a852d59965d1fb9cb0a9 Live sign-in and family intake with cleanup passed, plus focused planner, consumer, generator, type and lint evidence.
 2026-12-28T13:51:50Z	fix-lean-affected-checks	ready	point		laptop	codex		pr=377 head=8b585873cbf1f5064743006a5f5d9500e853b280
 2026-12-28T13:58:20Z	fix-lean-affected-checks	fix	point	format377	laptop	codex		GitHub formatting failed on the generator error message. Applied oxfmt only. Both package lints and formatters passed. 55 generated outputs identical.
+2026-12-28T13:58:24Z	fix-lean-affected-checks	review	point	format377	laptop	codex		Independent reviewer and manual review approved 48ebd0f6d28ecb624776c2140397dc0cc6593895
