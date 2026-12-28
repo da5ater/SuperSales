@@ -20,7 +20,14 @@ const checked = (id: string) => {
 type Media = { listingId: string | null; sortOrder: number | null; createdAt: string; thumbnail: { url: string | null }[] | null };
 
 // The first public photo with a thumbnail of each listing: lowest sortOrder (none last), then the oldest.
-const coverUrls = (medias: readonly Media[]): Map<string, string> => {
+export const readCoverUrls = async (api: Api, listingIds: string[]): Promise<Map<string, string>> => {
+  const medias = await api.readWhereIn<Media>(
+    'medias',
+    'id listingId sortOrder createdAt thumbnail { url }',
+    'listingId',
+    listingIds,
+    'visibility: { eq: PUBLIC } kind: { eq: PHOTO }',
+  );
   const covers = new Map<string, string>();
   const order = (a: Media, b: Media) => (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity) || a.createdAt.localeCompare(b.createdAt);
   for (const media of [...medias].sort(order)) {
@@ -37,14 +44,7 @@ export const readNewCards = async (api: Api, userId: string, now: Date): Promise
   const ids = rows.map((row) => row.id);
   const seen = await api.readWhereIn<{ listingId: string }>('listingSeens', 'id listingId', 'listingId', ids, `userId: { eq: "${checked(userId)}" }`);
   const fresh = selectNew(rows, new Set(seen.map((row) => row.listingId)), now);
-  const medias = await api.readWhereIn<Media>(
-    'medias',
-    'id listingId sortOrder createdAt thumbnail { url }',
-    'listingId',
-    fresh.map((row) => row.id),
-    'visibility: { eq: PUBLIC } kind: { eq: PHOTO }',
-  );
-  const covers = coverUrls(medias);
+  const covers = await readCoverUrls(api, fresh.map((row) => row.id));
   return fresh.map((row) => toCard(row, covers.get(row.id) ?? null, now));
 };
 
