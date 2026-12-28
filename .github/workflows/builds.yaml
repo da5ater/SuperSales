@@ -2,7 +2,7 @@ name: Shared builds
 # Builds Twenty's server and front once per develop source stamp (alameen/dev/lib.sh src_stamp) and publishes each
 # as an artifact build-<name>-<stamp> in the build cache's own entry layout. alameen/dev/build-cache.sh fetches it
 # on a miss, so a fresh cloud session restores the builds instead of spending ~10 min on each. A push whose stamp
-# already has an artifact skips the build. The paths below are what src_stamp hashes, plus the two scripts that
+# already has an artifact skips the build. The paths below are what src_stamp hashes, plus the scripts that
 # package the entry and this file: a push that touches none of them keeps both stamps, so it does not start a
 # runner at all (56 of 63 develop pushes in early December 2026). Keep them in step with src_stamp.
 on:
@@ -19,6 +19,12 @@ on:
       - .yarnrc.yml
       - .nvmrc
       - '.yarn/patches/**'
+      - '.yarn/releases/**'
+      - '.prettier*'
+      - alameen/dev/build-key.mjs
+      - alameen/dev/build-proof.mjs
+      - alameen/dev/build-outputs.mjs
+      - .github/actions/yarn-install/action.yaml
       - alameen/dev/lib.sh
       - alameen/dev/build-cache.sh
       - .github/workflows/builds.yaml
@@ -77,8 +83,8 @@ jobs:
           stamp=${{ steps.stamp.outputs.stamp }}
           bash -c '. alameen/dev/lib.sh && ensure_dirs && cache_store ${{ matrix.name }} ${{ matrix.project }} '"$stamp"' "$REPO_ROOT/${{ matrix.main }}"'
           entry="$ALAMEEN_BUILD_CACHE/${{ matrix.name }}/$stamp"
-          test -f "$entry/outputs"
-          tar -C "$entry" -czf "$RUNNER_TEMP/build.tar.gz" outputs files
+          test -f "$entry/proof"
+          tar -C "$entry" -czf "$RUNNER_TEMP/build.tar.gz" proof files
           ls -lh "$RUNNER_TEMP/build.tar.gz"
       - if: steps.stamp.outputs.have == '0'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

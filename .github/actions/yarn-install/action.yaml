@@ -1,6 +1,8 @@
 name: Yarn Install
+description: Restore matching workspace dependencies or install them from the locked Yarn inputs.
 inputs:
   node-version:
+    description: Node.js version used to install workspace dependencies.
     required: false
     default: '24'
 
@@ -23,7 +25,7 @@ runs:
       shell: bash
       run: |
         echo "ACTION_SHELL=bash" >> "${GITHUB_OUTPUT}"
-        echo "CACHE_KEY_PREFIX=node_modules-cache-node-${{ inputs.node-version }}-${{ hashFiles('yarn.lock') }}"  >> "${GITHUB_OUTPUT}"
+        echo "CACHE_KEY_PREFIX=node_modules-cache-${{ runner.os }}-${{ runner.arch }}-node-${{ inputs.node-version }}-${{ hashFiles('yarn.lock', 'package.json', 'packages/*/package.json', '!packages/alameen-desktop/package.json', '.yarnrc.yml', '.yarn/patches/**', '.yarn/releases/**') }}"  >> "${GITHUB_OUTPUT}"
         echo 'PATH_TO_CACHE<<EOF' >> $GITHUB_OUTPUT
         echo "node_modules" >> $GITHUB_OUTPUT
         echo "packages/*/node_modules" >> $GITHUB_OUTPUT
@@ -42,10 +44,10 @@ runs:
     - name: Install Dependencies
       if: ${{ steps.cache-node-modules.outputs.cache-hit != 'true' && steps.cache-node-modules.outputs.cache-matched-key == '' }}
       shell: ${{ steps.globals.outputs.ACTION_SHELL }}
-      run: |
-        yarn config set enableHardenedMode true
-        yarn config set enableScripts false
-        yarn --immutable --check-cache
+      env:
+        YARN_ENABLE_HARDENED_MODE: 'true'
+        YARN_ENABLE_SCRIPTS: 'false'
+      run: yarn --immutable --check-cache
     # Fork PRs on pull_request already can't write to the base repo's cache (GitHub built-in).
     # The fork guard is defense-in-depth for pull_request_target, which does have write access.
     # Only develop saves: pull requests into develop restore develop's cache, and per-branch copies

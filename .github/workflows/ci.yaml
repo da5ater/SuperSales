@@ -68,6 +68,14 @@ jobs:
           echo "root=$([ -n "$outside" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           node alameen/dev/app-tests.mjs "$BASE" --ci-scope >> "$GITHUB_OUTPUT"
           reach desktop '^(\.github/|packages/alameen-desktop/|\.nvmrc$)'
+          reach builds '^(alameen/dev/(build-|lib\.sh|up\.sh)|\.github/workflows/builds\.yaml|packages/twenty-(shared|ui)/scripts/generateBarrels\.ts|\.nvmrc$)'
+      - if: steps.scope.outputs.builds == 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Verify build reuse without installing the application
+        if: steps.scope.outputs.builds == 'true' || github.event_name == 'workflow_dispatch'
+        run: node --test alameen/dev/build-cache.test.mjs
   checks:
     needs: scope
     if: needs.scope.outputs.root == 'true'

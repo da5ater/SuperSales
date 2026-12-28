@@ -1,8 +1,8 @@
 // Prints, one per line, the repo-relative paths that `nx build <project>` leaves behind (the project's own output
-// and the outputs of every project it depends on) and that exist now. build-cache.sh stores and restores these.
+// and the outputs of every project it depends on) even when a required directory is missing. build-cache.sh stores and restores these.
 // Usage: node build-outputs.mjs <repo-root> <nx-project>
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,13 +29,9 @@ const paths = new Set();
 for (const name of closure) {
   const { root: projectRoot, targets } = graph.nodes[name].data;
   const build = targets?.build;
-  // A build target that declares no outputs (twenty-server's) still leaves {projectRoot}/dist.
-  for (const out of build?.outputs?.length ? build.outputs : ['{projectRoot}/dist']) {
-    const path = out
-      .replace('{projectRoot}', projectRoot)
-      .replace('{workspaceRoot}/', '')
-      .replace('{options.outputPath}', build.options?.outputPath ?? '');
-    if (path && !path.includes('{') && existsSync(join(root, path))) paths.add(path.replace(/^\.\//, ''));
-  }
+  if (!build) continue;
+  // Nested subpackage outputs in shared and UI are historical. Their build
+  // emits one dist root. Never silently drop a missing dependency from proof.
+  paths.add(build.options?.outputPath ?? projectRoot + '/dist');
 }
 console.log([...paths].sort().join('\n'));

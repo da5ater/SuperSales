@@ -1,7 +1,7 @@
 # Shared build cache, sourced by lib.sh. One entry per package and source stamp:
 #   $ALAMEEN_BUILD_CACHE/<server|front>/<stamp>/     (default ~/.cache/alameen-builds)
 # holding every path build-outputs.mjs lists (the build's own output plus the dist folders of the projects it
-# builds first), laid out as in the repo, and an `outputs` file naming them. Every worktree on this machine shares
+# builds first), laid out as in the repo, and a receipt binding their paths and contents to the input key. Every worktree on this machine shares
 # the cache, so two worktrees whose source stamps match build once.
 #
 # Locking: one lock file per entry (<stamp>.lock). Storing takes it exclusive, restoring takes it shared, pruning
@@ -13,10 +13,10 @@ BUILD_CACHE_KEEP=3
 # cache_restore <name> <stamp>: copy a stored build into the repo, fetching it from CI first when this machine has
 # none. Returns 1 on a miss.
 cache_restore() {
-  local name="$1" stamp="$2" dir="$BUILD_CACHE/$1/$2" fd rc=1 p tmp
+  local name="$1" stamp="$2" dir="$BUILD_CACHE/$1/$2" fd rc=1 p tmp paths
   [ -d "$dir" ] || cache_fetch "$name" "$stamp" || return 1
   exec {fd}>>"$dir.lock" && flock -s "$fd" || return 1
-  if [ -f "$dir/outputs" ]; then
+  if paths="$(build_proof "$name" check "$dir/files" "$stamp" "$dir/proof")"; then
     rc=0
     while IFS= read -r p; do
       [ -n "$p" ] || continue
@@ -24,8 +24,10 @@ cache_restore() {
       tmp="$REPO_ROOT/$p.reuse-$$"
       rm -rf "$tmp"
       cp -a --reflink=auto "$dir/files/$p" "$tmp" && rm -rf "$REPO_ROOT/$p" && mv "$tmp" "$REPO_ROOT/$p" || { rc=1; break; }
-    done <"$dir/outputs"
-    [ "$rc" = 0 ] && touch "$dir"
+    done <<<"$paths"
+    if [ "$rc" = 0 ]; then
+      cp "$dir/proof" "$RUN_DIR/$name.stamp" && touch "$dir" || rc=1
+    fi
   fi
   exec {fd}>&-
   return $rc
@@ -50,7 +52,7 @@ cache_fetch() {
   tmp="$base/.tmp-$stamp-$$"
   rm -rf "$tmp"; mkdir -p "$tmp"
   if gh api "repos/$BUILD_REPO/actions/artifacts/$id/zip" >"$tmp.zip" 2>/dev/null \
-     && unzip -p "$tmp.zip" build.tar.gz | tar -xz --no-same-owner -C "$tmp" && [ -f "$tmp/outputs" ] && [ -d "$tmp/files" ]; then
+     && unzip -p "$tmp.zip" build.tar.gz | tar -xz --no-same-owner -C "$tmp" && [ -f "$tmp/proof" ] && [ -d "$tmp/files" ]; then
     rm -f "$tmp.zip"
     exec {fd}>>"$base/$stamp.lock" && flock -x "$fd" || { rm -rf "$tmp"; return 1; }
     [ -d "$base/$stamp" ] || mv "$tmp" "$base/$stamp"
@@ -66,16 +68,19 @@ cache_fetch() {
 cache_store() {
   local name="$1" project="$2" stamp="$3" main="${4#"$REPO_ROOT"/}" base="$BUILD_CACHE/$1" fd tmp paths dir
   dir="$base/$stamp"
+  [ "$(src_stamp "$name")" = "$stamp" ] || die "inputs changed while building $name"
   mkdir -p "$base"
   paths="$(node "$DEV_DIR/build-outputs.mjs" "$REPO_ROOT" "$project")" || { log "build cache: could not list $name outputs, not storing"; return 0; }
   [ -n "$paths" ] || { log "build cache: $name build left no outputs, not storing"; return 0; }
+  printf '%s\n' "$paths" | build_proof "$name" save "$REPO_ROOT" "$stamp" "$RUN_DIR/$name.stamp" \
+    || { log "build cache: could not verify $name outputs, not storing"; return 0; }
   exec {fd}>>"$dir.lock" && flock -x "$fd" || return 0
   # A build just ran, so it replaces any entry with this stamp (that is what --rebuild asks for).
   tmp="$base/.tmp-$stamp-$$"
   rm -rf "$tmp"; mkdir -p "$tmp/files"
   if (cd "$REPO_ROOT" && printf '%s\n' "$paths" | xargs -d '\n' cp -a --reflink=auto --parents -t "$tmp/files"); then
     [ -e "$tmp/files/$main" ] || { rm -rf "$tmp"; log "build cache: the $name build left no $main, not storing"; exec {fd}>&-; return 0; }
-    printf '%s\n' "$paths" >"$tmp/outputs"
+    cp "$RUN_DIR/$name.stamp" "$tmp/proof"
     rm -rf "$dir"; mv "$tmp" "$dir"
     log "stored $name build $stamp in $base"
   else

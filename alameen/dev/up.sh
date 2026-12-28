@@ -57,14 +57,12 @@ node_run() {
 build() {
   local stamp; stamp="$(src_stamp "$1")"
   if ! $REBUILD && cache_restore "$1" "$stamp"; then
-    echo "$stamp" > "$RUN_DIR/$1.stamp"
     log "reused $1 build $stamp"
     return 0
   fi
   log "building $1 (first build takes minutes)"
   (cd "$REPO_ROOT" && npx nx build "$2" --skip-nx-cache >"$RUN_DIR/build-$1.log" 2>&1) \
     || { tail -n 30 "$RUN_DIR/build-$1.log" >&2; die "$1 build failed (log: $RUN_DIR/build-$1.log)"; }
-  echo "$stamp" > "$RUN_DIR/$1.stamp"
   cache_store "$1" "$2" "$stamp" "$([ "$1" = server ] && echo "$SERVER_OUT" || echo "$FRONT_OUT")"
 }
 if $REBUILD || stale_build server "$SERVER_OUT"; then
@@ -94,6 +92,11 @@ if $REBUILD || stale_build front "$FRONT_OUT"; then
 else
   log "front build is current"
 fi
+
+# Both targets install shared dependencies. Check the final pair before serving.
+for target in server front; do
+  stale_build "$target" && die "missing or changed $target outputs after setup"
+done
 
 psql_count() { dc exec -T db psql -U postgres -d default -tAc "$1" 2>/dev/null || echo 0; }
 init_step() {
