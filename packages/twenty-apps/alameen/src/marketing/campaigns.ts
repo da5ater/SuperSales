@@ -8,7 +8,7 @@ import { readCoverUrls } from 'src/pulse/io';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
 
 // The SDK stubs default field IDs with proxies in logic bundles. Use the manifest ID for permission checks.
-const CAMPAIGN_UPDATED_AT = '743a8e26-e41d-5632-9b5a-1bad4bcb052e';
+export const CAMPAIGN_UPDATED_AT = '743a8e26-e41d-5632-9b5a-1bad4bcb052e';
 const { object, field } = MARKETING_CAMPAIGN;
 const fields = [field.listing, field.assigneeId, field.dueDate, field.blocker, field.stage, field.revision];
 const mayPlan = (viewer: ViewerAccess) =>

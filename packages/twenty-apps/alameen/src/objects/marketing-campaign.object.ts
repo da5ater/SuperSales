@@ -62,6 +62,18 @@ export default defineObject({
       defaultValue: 1,
       universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
     },
+    nullable(F.shootBrief, 'shootBrief', FieldType.TEXT, 'خطة التصوير', 'IconMovie', 'مسوّدة الفريق المحفوظة من بطاقة الحملة. مثال: اللقطات ونص الريل'),
+    {
+      universalIdentifier: F.briefRevision,
+      name: 'briefRevision',
+      type: FieldType.NUMBER,
+      label: 'نسخة خطة التصوير',
+      icon: 'IconVersions',
+      description: 'رقم بيزيد مع حفظ خطة التصوير عشان نحافظ على تعديل كل واحد. مثال: ٢',
+      isNullable: false,
+      defaultValue: 0,
+      universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
+    },
     ...arabicDefaultFields(F),
   ],
 });

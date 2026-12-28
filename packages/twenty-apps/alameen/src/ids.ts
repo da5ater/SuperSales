@@ -307,6 +307,7 @@ export const LOGIC_FUNCTION = {
   officeNightly: uid('logicFunction.officeNightly'),
   newListings: uid('logicFunction.newListings'),
   marketingCampaigns: uid('logicFunction.marketingCampaigns'),
+  shootBrief: uid('logicFunction.shootBrief'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
   buyerPriority: uid('logicFunction.buyerPriority'),
   contactPermission: uid('logicFunction.contactPermission'),
@@ -356,7 +357,7 @@ export const PROPERTY_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.prope
 export const LISTING_SEEN = objectIds('listingSeen', [...DEFAULT, 'listing', 'userId', 'seenAt']);
 
 export const MARKETING_CAMPAIGN = objectIds('marketingCampaign', [
-  ...DEFAULT, 'listing', 'assigneeId', 'dueDate', 'blocker', 'stage', 'revision',
+  ...DEFAULT, 'listing', 'assigneeId', 'dueDate', 'blocker', 'stage', 'revision', 'shootBrief', 'briefRevision',
 ]);
 
 // Fields we add to Twenty's own Person object.
