@@ -42,8 +42,8 @@ const useLabels = () => {
   };
 };
 
-const CampaignCard = ({ board, campaign, locked, onEdit }: {
-  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void;
+const CampaignCard = ({ board, campaign, locked, onEdit, onMediaChange }: {
+  board: CampaignBoard; campaign: Campaign; locked: boolean; onEdit: () => void; onMediaChange: () => void;
 }) => {
   const { t, stage, next } = useLabels();
   const [details, setDetails] = useState(false);
@@ -86,7 +86,7 @@ const CampaignCard = ({ board, campaign, locked, onEdit }: {
       {details && <div data-testid={`marketing-technical-${id}`}>
         {t('رقم الحملة', 'Campaign ID')} · <bdi>{id}</bdi> · {t('الإصدار', 'Revision')} {campaign.revision}
       </div>}
-      <MediaRevisions campaignId={id} />
+      <MediaRevisions campaignId={id} onChange={onMediaChange} />
     </>
   );
 };
@@ -262,7 +262,8 @@ export const MarketingBoard = ({ listingId, campaignId }: { listingId: string | 
         {!campaigns.length && <span>{empty}</span>}
         {campaigns.map((campaign) => (
           <div key={campaign.id} style={panel} data-testid={`marketing-card-${campaign.id}`}>
-            <CampaignCard board={board} campaign={campaign} locked={locked} onEdit={() => open(editCampaign(campaign))} />
+            <CampaignCard board={board} campaign={campaign} locked={locked} onEdit={() => open(editCampaign(campaign))}
+              onMediaChange={() => { if (!activeDraft.current) refresh(); }} />
             {draft?.action === 'update' && draft.id === campaign.id && editor}
           </div>
         ))}

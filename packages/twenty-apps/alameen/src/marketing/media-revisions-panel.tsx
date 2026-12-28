@@ -16,7 +16,7 @@ const primary = { ...button, color: 'white', background: '#126456' };
 const video = { width: '100%', maxWidth: 240, maxHeight: 360, borderRadius: 8, background: '#111' };
 type Failure = Extract<MediaReply, { ok: false }>['reason'];
 
-export const MediaRevisions = ({ campaignId }: { campaignId: string }) => {
+export const MediaRevisions = ({ campaignId, onChange }: { campaignId: string; onChange: () => void }) => {
   const { t, dir } = useOfficeLanguage();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<MediaState>();
@@ -51,6 +51,7 @@ export const MediaRevisions = ({ campaignId }: { campaignId: string }) => {
     } else if ('preview' in reply) {
       setPreview(reply.preview);
     } else {
+      if (request.action !== 'list') onChange();
       setState(reply.state);
       setDraft(reply.state.selected ? undefined : draftFor());
     }

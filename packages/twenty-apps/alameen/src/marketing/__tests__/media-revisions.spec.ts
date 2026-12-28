@@ -99,7 +99,7 @@ it('denies strangers, unsupported shots, raw imports, missing approval keys and 
   expect(db.readWhereIn).not.toHaveBeenCalled();
   db.readAll.mockResolvedValueOnce([...library, { ...row('other'), listingId: 'elsewhere' }, { ...row('post'), postId: 'draft' }]);
   expect((await state()).media.map((asset) => asset.id)).toEqual(library.map((asset) => asset.id));
-  for (const bad of [{ cover: edit.end }, { shots: ['cut'] }, { photos: ['raw'] }, { shots: ['raw', 'raw'] }]) {
+  for (const bad of [{ cover: edit.end }, { start: 83, end: 91, cover: 90 }, { shots: ['cut'] }, { photos: ['raw'] }, { shots: ['raw', 'raw'] }]) {
     expect(await request({ action: 'save', edit: { ...edit, ...bad } })).toMatchObject({ ok: false });
   }
   const cutId = await first();
@@ -110,5 +110,29 @@ it('denies strangers, unsupported shots, raw imports, missing approval keys and 
   expect(await request({ action: 'restore', cutId })).toEqual({ ok: false, reason: 'conflict' });
   vi.stubEnv('MEDIA_APPROVAL_KEY', '');
   expect(await request({ action: 'approve', cutId, sha256 })).toEqual({ ok: false, reason: 'setup' });
+  expect(await approvedExport(api, id)).toBeNull();
+});
+
+it('reuses the exact export after reordering photos but requires a new approval', async () => {
+  const originalId = await first();
+  await request({ action: 'approve', cutId: originalId, sha256 });
+  await request({ action: 'save', edit: { ...edit, photos: ['door', 'hall'] } });
+  const id = (await state()).selected!;
+  expect(id).not.toBe(originalId);
+  expect(await request({ action: 'export', mediaId: 'cut' })).toMatchObject({
+    state: { approved: null, cuts: [{ exportId: 'cut' }, { exportId: 'cut', parentId: originalId }] },
+  });
+  expect(await request({ action: 'approve', cutId: id, sha256 })).toMatchObject({ state: { approved: id } });
+  await request({ action: 'save', edit: { ...edit, subtitle: 'تغيير' } });
+  expect(await request({ action: 'export', mediaId: 'cut' })).toMatchObject({ ok: false });
+});
+
+it('withholds the preview if another operator revises the cut during the byte check', async () => {
+  const cutId = await first();
+  await request({ action: 'approve', cutId, sha256 });
+  db.download.mockImplementationOnce(async () => {
+    await request({ action: 'save', edit: { ...edit, cover: 2 } });
+    return [edited];
+  });
   expect(await approvedExport(api, id)).toBeNull();
 });

@@ -259,6 +259,11 @@ export const mediaRevisionSteps = (env) => [{
       const approved = (await untilServer('the approval key to take effect',
         () => act(owner, 'approve', 'approve', true), Boolean)).state;
       await denied({ ...params(approved), sha256: active(approved).sha256 });
+      await owner.getByTestId(`marketing-edit-${campaignId}`).click();
+      await owner.getByTestId('marketing-stage').selectOption('EDIT');
+      await owner.getByTestId('marketing-save').click();
+      await untilSaved('marketingCampaigns', campaignId, 'stage', { stage: 'EDIT' });
+      await owner.getByTestId('marketing-save').waitFor({ state: 'hidden' });
       const old = await preview(owner, approved);
       await act(owner, 'refresh', 'list');
       const source = (await list()).media.find((asset) => asset.id === first);

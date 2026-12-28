@@ -7,13 +7,13 @@ import { type Asset } from 'src/marketing/media-contract';
 import { createRenderedMedia } from 'src/marketing/render-cut';
 import { createMp4Probe } from 'src/posts/mp4-probe';
 
-const edit = { shots: ['red', 'blue'], photos: [], start: 0.5, end: 3.5, cover: 2.5, subtitle: 'شقة في وسط البلد' };
+const edit = { shots: ['red', 'blue'], photos: [], start: 0.5, end: 4, cover: 3.99, subtitle: 'شقة في وسط البلد' };
 const shots: Asset[] = ['blue', 'red'].map((id) => ({ id, name: id, fileId: id, url: id, kind: 'VIDEO', stage: 'RAW', durationSeconds: 2 }));
 
 it('rejects invalid timing, control sequences and shots outside the library before downloading', async () => {
   const download = vi.fn();
   const api = { download } as unknown as Api;
-  for (const change of [{ cover: 3.5 }, { end: Infinity }, { start: -1 }, { subtitle: '{\\p1}' }, { shots: ['other'] }]) {
+  for (const change of [{ cover: 4 }, { end: Infinity }, { start: -1 }, { subtitle: '{\\p1}' }, { shots: ['other'] }]) {
     await expect(createRenderedMedia(api, 'listing', { ...edit, ...change }, shots)).rejects.toThrow();
   }
   expect(download).not.toHaveBeenCalled();
@@ -44,7 +44,7 @@ it.skipIf(spawnSync('ffmpeg', ['-version']).error)('trims in shot order, burns c
   })]);
   const probe = createMp4Probe();
   probe.push(bytes);
-  expect(probe.result()).toMatchObject({ video: { width: 720, height: 1280 }, audio: { codec: 'mp4a' }, durationSeconds: 3 });
+  expect(probe.result()).toMatchObject({ video: { width: 720, height: 1280 }, audio: { codec: 'mp4a' }, durationSeconds: 3.5 });
   const frame = (time: number) => ffmpeg(['-i', 'pipe:0', '-ss', String(time), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24'], bytes);
   expect(frame(0)[2]).toBeGreaterThan(220);
   const first = frame(0.5);

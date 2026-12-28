@@ -72,6 +72,15 @@ Dialogue: 0,0:00:00.00,0:01:31.00,Default,,0,0,0,,${subtitle}
     '-ss', seek.toFixed(6), '-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0', '-threads', '1', '-i', file,
   ];
   const vertical = 'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,format=yuv420p';
+  const coverStart = Math.max(0, cover.seek - 0.2);
+  const coverEnd = (cover.seek - coverStart + 0.00001).toFixed(6);
+  const run = (args: string[]) => promisify(execFile)('ffmpeg', [
+    '-nostdin', '-v', 'error', '-xerror', ...args,
+  ], { cwd: dir, signal, killSignal: 'SIGKILL', env: { PATH: process.env.PATH } });
+  await run([
+    ...input({ ...cover, seek: coverStart }), '-vf', `trim=end=${coverEnd},${vertical},reverse`,
+    '-frames:v', '1', '-threads', '1', 'cover.png',
+  ]);
   const filters = segments.flatMap(({ seconds, audio }, i) => [
     `[${i}:v]trim=duration=${seconds.toFixed(6)},setpts=PTS-STARTPTS,fps=30,${vertical}[v${i}]`,
     (audio ? `[${i}:a]aresample=48000,aformat=channel_layouts=stereo,apad` : 'anullsrc=r=48000:cl=stereo') +
@@ -79,16 +88,16 @@ Dialogue: 0,0:00:00.00,0:01:31.00,Default,,0,0,0,,${subtitle}
   ]);
   filters.push(
     segments.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${segments.length}:v=1:a=1[cut][sound]`,
-    `[${segments.length}:v]trim=end_frame=1,setpts=PTS-STARTPTS,${vertical}[cover]`,
+    `[${segments.length}:v]format=yuv420p[cover]`,
     "[cut][cover]overlay=enable='lt(t,0.01)',ass=caption.ass[out]",
   );
-  await promisify(execFile)('ffmpeg', [
-    '-nostdin', '-v', 'error', '-xerror', ...segments.flatMap(input), ...input(cover),
+  await run([
+    ...segments.flatMap(input), '-i', 'cover.png',
     '-filter_complex_threads', '2', '-filter_complex', filters.join(';'), '-map', '[out]', '-map', '[sound]',
     '-map_metadata', '-1', '-map_chapters', '-1', '-t', (edit.end - edit.start).toFixed(6),
     '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '20', '-maxrate', '6M', '-bufsize', '6M',
     '-r', '30', '-c:a', 'aac', '-movflags', '+faststart', 'cut.mp4',
-  ], { cwd: dir, signal, killSignal: 'SIGKILL', env: { PATH: process.env.PATH } });
+  ]);
   return readFile(join(dir, 'cut.mp4'));
 };
 

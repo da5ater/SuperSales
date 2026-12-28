@@ -76,21 +76,31 @@ const sourceFiles = (edit: Edit, media: Asset[]) => {
   return files;
 };
 
-const digest = async (api: Api, asset: Asset) => {
+const inspectVideo = async (api: Api, asset: Asset) => {
   const hash = createHash('sha256');
-  const probe = asset.stage === 'EDITED' ? createMp4Probe() : null;
+  const probe = createMp4Probe();
   let size = 0;
   for await (const chunk of await api.download(asset.url) as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.length;
     if (size > FACEBOOK.maxVideoBytes) return null;
     hash.update(chunk);
-    probe?.push(chunk);
+    probe.push(chunk);
   }
-  if (probe) {
-    const info = probe.result();
-    if (!info?.video || !info.durationSeconds || videoFit(info.video.width, info.video.height, info.durationSeconds) !== 'REEL') return null;
+  const info = probe.result();
+  if (!info?.video || !info.durationSeconds) return null;
+  if (asset.stage === 'EDITED' && videoFit(info.video.width, info.video.height, info.durationSeconds) !== 'REEL') return null;
+  return { sha256: hash.digest('hex'), duration: info.durationSeconds };
+};
+
+const fitsFootage = async (api: Api, edit: Edit, media: Asset[]) => {
+  let duration = 0;
+  for (const id of edit.shots) {
+    const asset = media.find((item) => item.id === id);
+    const info = asset && await inspectVideo(api, asset);
+    if (!info) return false;
+    duration += info.duration;
   }
-  return size ? hash.digest('hex') : null;
+  return edit.end <= duration;
 };
 
 const original = (cut: Version, media: Asset[]) => {
@@ -98,20 +108,25 @@ const original = (cut: Version, media: Asset[]) => {
   return files && JSON.stringify(files) === JSON.stringify(cut.sourceFiles);
 };
 
-const distinctExport = async (api: Api, asset: Asset, media: Asset[]) => {
-  const sha256 = await digest(api, asset);
-  if (!sha256) return null;
+const distinctExport = async (api: Api, asset: Asset, media: Asset[], edit: Edit) => {
+  const video = await inspectVideo(api, asset);
+  if (!video || Math.abs(video.duration - (edit.end - edit.start)) > 0.1) return null;
+  const { sha256 } = video;
   for (const shot of media) {
     if (shot.kind !== 'VIDEO' || shot.stage !== 'RAW') continue;
     if (shot.fileId === asset.fileId) return null;
-    const source = await digest(api, shot);
-    if (!source || source === sha256) return null;
+    const source = await inspectVideo(api, shot);
+    if (!source || source.sha256 === sha256) return null;
   }
   return sha256;
 };
 
 const exported = (cut: Version, media: Asset[]) => media.find((item) =>
   item.id === cut.exportId && item.fileId === cut.exportFile && item.stage === 'EDITED' && item.kind === 'VIDEO');
+
+const videoInputs = (cut: Version) => JSON.stringify([
+  cut.shots, cut.sourceFiles.slice(0, cut.shots.length), cut.start, cut.end, cut.cover, cut.subtitle,
+]);
 
 const approvalPayload = (card: Card, cut: Version) => JSON.stringify([
   process.env.APPLICATION_ID, card.id, card.listingId, card.mediaRevision,
@@ -129,7 +144,11 @@ const approved = async (api: Api, { card, history, media }: Library): Promise<Ap
   const cut = history.cuts.find(({ id }) => id === history.selected);
   if (!history.approval || !cut?.sha256 || seal(card, cut) !== history.approval) return null;
   const asset = exported(cut, media);
-  if (!asset || await digest(api, asset) !== cut.sha256) return null;
+  if (!asset || (await inspectVideo(api, asset))?.sha256 !== cut.sha256) return null;
+  const fresh = await load(api, card.id);
+  const current = fresh?.history.cuts.find(({ id }) => id === fresh.history.selected);
+  if (!fresh || !current || fresh.history.approval !== history.approval ||
+    seal(fresh.card, current) !== history.approval || !exported(current, fresh.media)) return null;
   return {
     campaignId: card.id, listingId: card.listingId, revision: card.mediaRevision,
     cutId: cut.id, exportId: asset.id, sha256: cut.sha256, url: asset.url,
@@ -178,7 +197,7 @@ export const mediaRevisions = async (api: Api, viewer: ViewerAccess, request?: M
     const cuts = [...history.cuts];
     if (request.action === 'save') {
       const files = sourceFiles(request.edit, library.media);
-      if (!files) return invalid;
+      if (!files || !await fitsFootage(api, request.edit, library.media)) return invalid;
       const { shots, photos, start, end, cover, subtitle } = request.edit;
       selected = { id: randomUUID(), parentId: history.selected, shots, photos, start, end, cover, subtitle,
         sourceFiles: files, exportId: null, exportFile: null, sha256: null };
@@ -189,7 +208,7 @@ export const mediaRevisions = async (api: Api, viewer: ViewerAccess, request?: M
     } else if (request.action === 'approve') {
       if (!selected || selected.id !== request.cutId || !selected.sha256 || request.sha256 !== selected.sha256) return invalid;
       const asset = exported(selected, library.media);
-      if (!asset || !original(selected, library.media) || await distinctExport(api, asset, library.media) !== selected.sha256) return unavailable;
+      if (!asset || !original(selected, library.media) || await distinctExport(api, asset, library.media, selected) !== selected.sha256) return unavailable;
       approval = seal({ ...card, mediaRevision: revision }, selected);
       if (!approval) return { ok: false, reason: process.env.MEDIA_APPROVAL_KEY ? 'invalid' : 'setup' };
     } else if (request.action === 'export' || request.action === 'render') {
@@ -206,10 +225,12 @@ export const mediaRevisions = async (api: Api, viewer: ViewerAccess, request?: M
       }
       const asset = library.media.find((item) => item.id === mediaId && item.stage === 'EDITED' && item.kind === 'VIDEO');
       if (!asset) return invalid;
-      const sha256 = await distinctExport(api, asset, library.media);
+      const sha256 = await distinctExport(api, asset, library.media, selected);
       if (!sha256) return invalid;
       if (sha256 === selected.sha256) return await state(api, library);
-      if (cuts.some((cut) => cut.sha256 === sha256)) return conflict;
+      const existing = cuts.find((cut) => cut.sha256 === sha256);
+      if (existing && (existing.exportFile !== asset.fileId || existing.exportId !== mediaId ||
+        videoInputs(existing) !== videoInputs(selected))) return conflict;
       if (selected.exportId) {
         selected = { ...selected, id: randomUUID(), parentId: selected.id };
         cuts.push(selected);
