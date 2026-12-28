@@ -20,3 +20,4 @@
 2026-12-28T16:27:52Z	autopilot-08-media-revisions	verify	start	scoped3	cloud	codex		head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
 2026-12-28T16:29:16Z	autopilot-08-media-revisions	review	end	v3	cloud	codex		pass boundary journey head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
 2026-12-28T16:50:14Z	autopilot-08-media-revisions	verify	end	scoped3	cloud	codex		failed ffprobe EPIPE head=5e450c1fbda640c12ef360c3fafec8bdc621eb8a
+2026-12-28T16:50:17Z	autopilot-08-media-revisions	fix	start	f3	cloud	codex		ffprobe file input for browser export
