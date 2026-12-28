@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { copyToClipboard } from 'twenty-sdk/front-component';
 
 import { callRoute } from 'src/front-components/app-route';
 import { readSerializedValue } from 'src/front-components/serialized-value';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
-import type { Channel, Release, ReleaseCalendar, ReleaseReply, ReleaseRequest, Slot } from 'src/marketing/release-contract';
+import { type Channel, type Release, type ReleaseCalendar, type ReleaseReply, type ReleaseRequest, type Slot, validPostLink } from 'src/marketing/release-contract';
 import { releaseWeeks } from 'src/marketing/release-week';
 
 const stack = { display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 } as const;
@@ -43,9 +44,18 @@ const useLabels = () => {
     MANUAL: t('معتمد · مستني النشر اليدوي', 'Approved · Waiting for manual posting'),
     DISCONNECTED: t('معتمد · الحساب مش متوصل', 'Approved · Account disconnected'),
     SCHEDULED: t('مجدول في المحاكاة', 'Scheduled in simulation'),
+    UNCERTAIN: t('النشر التجريبي غير مؤكّد. راجع الإيصال قبل أي محاولة تانية.', 'Test delivery uncertain. Check the receipt before trying again.'),
+    FAILED: t('فشل الاختبار · صلاحية الاتصال خلصت', 'Test failed · Connection expired'),
+    CANCELLED: t('اتلغى', 'Cancelled'),
+    CONFIRMED: t('تم تأكيد النشر اليدوي', 'Manual posting confirmed'),
   };
   const formats = { REEL: t('ريل', 'Reel'), PHOTO: t('صورة', 'Photo') };
-  return { dir, t, channels, formats, statuses };
+  const actions = {
+    reconcile: t('راجع الإيصال من غير إعادة النشر', 'Check receipt without reposting'),
+    retry: t('حاكي إعادة الاتصال وجرّب تاني', 'Simulate reconnection and retry'),
+    simulate: t('قدّم ساعة الاختبار للموعد وحاكي النشر', 'Advance test clock to due time and simulate posting'),
+  };
+  return { dir, t, channels, formats, statuses, actions };
 };
 
 const Preview = ({ format, url, failed }: { format: Slot['format']; url: string; failed?: () => void }) => {
@@ -125,8 +135,44 @@ const Editor = ({ calendar, draft, busy, change, save, discard }: {
   </div>;
 };
 
+const ManualPost = ({ url, copy, locked, confirm }: {
+  url: string; copy: string; locked: boolean; confirm: (link: string) => void;
+}) => {
+  const { t } = useOfficeLanguage();
+  const [link, setLink] = useState('');
+  const [notice, setNotice] = useState('');
+  const input = (event: unknown) => setLink(readSerializedValue(event) ?? link);
+  const valid = !link.trim() || validPostLink(link.trim());
+  const copyText = async () => {
+    try {
+      await copyToClipboard(copy);
+      setNotice(t('النص اتنسخ', 'Post copied'));
+    } catch {
+      setNotice(t('مقدرناش ننسخ النص. حدده وانسخه بنفسك.', 'Select the post text and copy it manually.'));
+    }
+  };
+  return <div style={stack}>
+    <div style={row}>
+      {!locked && <a data-testid="release-export" href={url} download target="_blank" rel="noopener noreferrer">
+        {t('افتح الملف المعتمد عشان تحفظه ↗', 'Open approved file to save ↗')}
+      </a>}
+      <button type="button" style={button} data-testid="release-copy-text" disabled={locked}
+        onClick={() => void copyText()}>{t('انسخ النص', 'Copy post text')}</button>
+      {notice && <span role="status">{notice}</span>}
+    </div>
+    <label style={stack}>{t('رابط المنشور بعد النشر (اختياري)', 'Post link after publishing (optional)')}
+      <input data-testid="release-link" style={{ ...control, direction: 'ltr' }} type="url" placeholder="https://"
+        disabled={locked} value={link} onInput={input} onChange={input}
+        onKeyDown={(event) => { if (event.key === 'Escape') setLink(''); }} />
+    </label>
+    {!valid && <span role="alert">{t('اكتب رابط HTTPS من غير بيانات دخول أو سيبه فاضي.', 'Enter an HTTPS link without credentials or leave it blank.')}</span>}
+    <button type="button" style={primary} data-testid="release-confirm" disabled={locked || !valid}
+      onClick={() => confirm(link.trim())}>{t('بأكّد إني نشرت النسخة دي يدويًا على الحساب ده', 'I confirm I posted this version manually to this account')}</button>
+  </div>;
+};
+
 export const ReleasePanel = (place: Place & { refresh: number }) => {
-  const { t, dir, channels, formats, statuses } = useLabels();
+  const { t, dir, channels, formats, statuses, actions } = useLabels();
   const [open, setOpen] = useState(place.view === 'pending');
   const [calendars, setCalendars] = useState<ReleaseCalendar[]>([]);
   const [failure, setFailure] = useState<Failure>();
@@ -181,7 +227,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
     <button type="button" style={button} data-testid={planner ? `release-open-${campaignId}` : 'release-review'}
       aria-expanded={false} onClick={() => setOpen(true)}>{title}</button>
   </div>;
-  if (pendingOnly && !failure && !calendars.some((calendar) => calendar.cancellations.length)) return null;
+  if (pendingOnly && !failure && !calendars.some((calendar) => calendar.cancellations.length || calendar.entries.length)) return null;
   const stale = !!failure && failure !== 'invalid';
   const locked = busy || !!draft || stale;
   const close = () => {
@@ -192,7 +238,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
   return <div style={{ ...stack, direction: dir, overflowWrap: 'anywhere', border, padding: 10, borderRadius: 8 }}
     dir={dir} data-testid={planner ? 'release-calendar' : pendingOnly ? 'release-warnings' : 'release-today'}>
     <div style={row}>
-      <strong>{pendingOnly ? t('إلغاءات معلّقة', 'Pending cancellations') : title}</strong>
+      <strong>{pendingOnly ? t('نشر محتاج متابعة', 'Releases needing attention') : title}</strong>
       <button type="button" style={button} data-testid={pendingOnly ? 'release-warnings-refresh' : 'release-refresh'}
         disabled={busy || (!!draft && !stale)} onClick={refresh}>
         {draft && stale ? t('تجاهل التعديل وحدّث الجدول', 'Discard and refresh calendar') : t('حدّث الجدول', 'Refresh calendar')}
@@ -211,6 +257,11 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
             {' · '}{channels[cancel.channel]} · <bdi>{cancel.account}</bdi> · <bdi>{cancel.cairo.replace('T', ' ')}</bdi> {t('القاهرة', 'Cairo')}
           </strong>)}
         </div>}
+        {pendingOnly && calendar.entries.map(({ id, channel, account, cairo, status }) =>
+          <div key={id} role="status" data-testid={`release-warning-${id}`}>
+            <strong>{statuses[status]}</strong> · <bdi>{name}</bdi> · {channels[channel]} · <bdi>{account}</bdi>
+            {' · '}<bdi>{cairo.replace('T', ' ')}</bdi> {t('القاهرة', 'Cairo')}
+          </div>)}
         {!pendingOnly && <>
           <div style={row}>
             <strong><bdi>{name}</bdi></strong>
@@ -232,20 +283,40 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
           {releaseWeeks(calendar.entries).map(([week, entries]) => <div key={week} style={stack}>
             <strong>{t('أسبوع السبت', 'Week of Saturday')} <bdi>{week}</bdi></strong>
             {entries.map((entry) => {
-              const { id, channel, account, format, photoId, cairo, copy, version, status, url } = entry;
+              const { id, channel, account, format, photoId, cairo, copy, version, status, url, receipt } = entry;
+              const identity = { campaignId, revision, id, version };
               const missing = !url || broken[id] === url;
-              const active = calendar.available && status !== 'STOPPED';
+              const active = !stale && calendar.available && !['STOPPED', 'CANCELLED', 'CONFIRMED', 'UNCERTAIN'].includes(status);
+              const manual = status === 'MANUAL' || status === 'DISCONNECTED';
+              const action = status === 'UNCERTAIN' ? 'reconcile'
+                : status === 'FAILED' ? 'retry'
+                : status === 'SCHEDULED' && entry.simulated ? 'simulate' : null;
               const needsReview = status === 'REVIEW' || status === 'STALE';
               return <div key={id} data-testid={`release-row-${id}`} style={{ ...row, borderTop: border, paddingTop: 8 }}>
                 {active && !missing && <Preview key={url} format={format} url={url} failed={() => setBroken((old) => ({ ...old, [id]: url }))} />}
                 <div style={label}>
                   <strong><bdi>{cairo.replace('T', ' ')}</bdi> {t('بتوقيت القاهرة', 'Cairo time')}</strong>
                   <span>{channels[channel]} · <bdi>{account}</bdi> · {formats[format]}</span>
-                  {!planner && <bdi data-testid="release-terms">{calendar.terms}</bdi>}
+                  {!planner && active && <bdi data-testid="release-terms">{calendar.terms}</bdi>}
                   <bdi style={{ whiteSpace: 'pre-wrap' }}>{copy}</bdi>
-                  <strong role="status" data-testid="release-status">{statuses[status]}</strong>
+                  <strong role="status" data-testid="release-status">{receipt?.publisher === 'postiz-test'
+                    ? t('تم تأكيد الاختبار فقط · مفيش نشر فعلي', 'Test confirmed · Nothing published')
+                    : statuses[status]}</strong>
+                  {receipt && <div style={row} data-testid="release-receipt">
+                    <span>{t('الإيصال', 'Receipt')} · <bdi>{receipt.id}</bdi></span>
+                    {receipt.link && validPostLink(receipt.link) && <a data-testid="release-post-link" href={receipt.link}
+                      target="_blank" rel="noopener noreferrer">{receipt.publisher === 'manual'
+                        ? t('افتح المنشور', 'Open post') : t('رابط الاختبار', 'Test link')} ↗</a>}
+                  </div>}
+                  {active && manual && !missing && version && <ManualPost key={version} url={url} copy={copy}
+                    locked={locked} confirm={(link) => void send({ action: 'confirm', ...identity, link: link || undefined })} />}
                   {active && status !== 'UNVERIFIED' && missing && <span>{t('راجع التصدير والصورة في المونتاج.', 'Check the export or photo in Footage and cuts.')}</span>}
                   <div style={row}>
+                    {action && version && (action === 'reconcile' || (active && !missing)) &&
+                      <button type="button" style={primary} data-testid={`release-${action}`} disabled={locked}
+                        onClick={() => void send({ action, ...identity })}>
+                        {actions[action]}
+                      </button>}
                     {planner && active && <>
                       <button type="button" style={button} data-testid="release-edit" disabled={locked}
                         onClick={() => setDraft({ id, slot: { channel, account, format, photoId, cairo, copy } })}>
@@ -258,7 +329,7 @@ export const ReleasePanel = (place: Place & { refresh: number }) => {
                     </>}
                     {!planner && active && needsReview && !missing && version && <button type="button" style={primary}
                       disabled={locked} data-testid="release-approve"
-                      onClick={() => void send({ action: 'approve', campaignId, revision, id, version })}>
+                      onClick={() => void send({ action: 'approve', ...identity })}>
                       {t('اعتمد النسخة والموعد للحساب ده', 'Approve this version, account and time')}
                     </button>}
                   </div>
