@@ -1,3 +1,4 @@
+import { sameUpdate } from 'src/vivia/update-guards';
 import { type Api } from 'src/command-center/contract';
 import { createFacebook, facebookConfig, NOT_CONNECTED, type Published, type Upload } from 'src/posts/facebook';
 import { fileType, openFile } from 'src/posts/files';
@@ -80,10 +81,19 @@ export const handlePublish = async (
   const read = async () => (await api.readWhereIn<PostRow>('posts', 'id status updatedAt caption ' + TARGET_FIELDS, 'id', [postId]))[0];
   const post = await read();
   if (!post || post.status !== 'PUBLISHING') return log('skip');
+  const approvedAt = Date.parse(queued ? queued.updatedAt ?? '' : post.updatedAt);
+  if (!Number.isFinite(approvedAt) || Date.parse(post.updatedAt) !== approvedAt) return log('skip', { reason: 'superseded' });
+  // A media read may time out. Leave the approved revision untouched so its event can retry.
+  const readMedia = async () => (await api.readAll<MediaRow>('medias',
+    'id listingId kind createdAt updatedAt deletedAt shot stage visibility checksum file { fileId label extension url }',
+    `{ postId: { eq: ${JSON.stringify(postId)} } }`))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const media = await readMedia();
+
   // One run per publish: the first to stamp the post sends it. A replayed trigger or a second run finds the
   // stamp and sends nothing; the stamp goes when the post is a draft again.
   const claimed = await api.gql<{ updatePosts: { id: string }[] }>(
-    `mutation($data: PostUpdateInput!) { updatePosts(filter: { id: { eq: ${JSON.stringify(postId)} }, status: { eq: PUBLISHING }, publishStartedAt: { is: NULL } }, data: $data) { id } }`,
+    `mutation($data: PostUpdateInput!) { updatePosts(filter: { id: { eq: ${JSON.stringify(postId)} }, status: { eq: PUBLISHING }, publishStartedAt: { is: NULL } ${sameUpdate(post.updatedAt)} }, data: $data) { id } }`,
     { data: { publishStartedAt: new Date().toISOString() } },
   );
   if (!claimed.updatePosts.length) return log('skip', { reason: 'claimed by another run' });
@@ -94,23 +104,13 @@ export const handlePublish = async (
   };
 
   // Use the trigger timestamp, never the later claim stamp. An edit in the same millisecond is ambiguous.
-  const approvedAt = Date.parse(queued ? queued.updatedAt ?? '' : post.updatedAt);
   const eligible = (row: PostRow) => publishable(row) && (!row.listing || Date.parse(row.listing.updatedAt) < approvedAt);
-  if (!eligible(post) || (queued && (queued.listingId !== post.listingId || approvedAt !== Date.parse(post.updatedAt)))) {
+  if (!eligible(post) || (queued && queued.listingId !== post.listingId)) {
     return fail(CHECK_OFFER);
   }
   const config = facebookConfig(env);
   if (!config) return fail(NOT_CONNECTED);
 
-  // Nothing has gone to Facebook yet: an error here gives the claim back, so Twenty's retry of this trigger runs.
-  const readMedia = async () => (await api.readAll<MediaRow>('medias',
-    'id listingId kind createdAt updatedAt deletedAt shot stage visibility checksum file { fileId label extension url }',
-    `{ postId: { eq: ${JSON.stringify(postId)} } }`))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const media = await readMedia().catch(async (error: unknown) => {
-    await settle(api, postId, { publishStartedAt: null });
-    throw error;
-  });
   // Approval covers the selected edited uploads, including the office's as-yet internal files.
   // Never include documents, paper scans, raw footage or an attachment edited after that decision.
   const approved = (item: MediaRow) => item.listingId === post.listingId && item.deletedAt === null &&

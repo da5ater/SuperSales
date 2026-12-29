@@ -27,14 +27,15 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
   }),
 }));
 
-const click = { recordId: 'post-1', properties: { before: { status: 'DRAFT' }, after: { status: 'PUBLISHING', listingId: 'offer' } } };
+const updatedAt = '2026-12-29T01:00:00Z';
+const click = { recordId: 'post-1', properties: { before: { status: 'DRAFT' }, after: { status: 'PUBLISHING', listingId: 'offer', updatedAt } } };
 const run = (payload: object) => postPublish.config.handler(payload as Parameters<typeof postPublish.config.handler>[0]);
 
 describe('post-publish with النشر التلقائي off', () => {
   const sent: string[] = [];
   beforeEach(() => {
     sent.length = 0;
-    Object.assign(twenty, { autoPostingOff: true, post: { id: 'post-1', status: 'PUBLISHING', publishStartedAt: null }, writes: [] });
+    Object.assign(twenty, { autoPostingOff: true, post: { id: 'post-1', status: 'PUBLISHING', updatedAt, publishStartedAt: null }, writes: [] });
     vi.stubEnv('FB_PAGE_ID', '42');
     vi.stubEnv('FB_PAGE_TOKEN', 'tok');
     vi.stubEnv('FB_GRAPH_URL', 'http://graph.test');

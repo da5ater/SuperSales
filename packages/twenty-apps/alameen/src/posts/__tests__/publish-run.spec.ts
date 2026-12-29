@@ -208,13 +208,22 @@ describe('handlePublish', () => {
     expect(writes[0].data).toMatchObject({ status: 'PUBLISHED', externalPostId: '42_1', publishStartedAt: null });
   });
 
-  it('gives the claim back when it fails before sending anything, so a retry runs', async () => {
-    const { api, writes } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, []);
+  it('leaves the original approval retryable on a media timeout', async () => {
+    const { api } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
     (api.readAll as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('timeout'));
-    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({ id: '42_1' }));
+    await expect(handlePublish(api, 'post-1', ENV, graphFetch, approval)).rejects.toThrow('timeout');
+    expect(api.gql).not.toHaveBeenCalled();
+    expect(graphCalls).toEqual([]);
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'published' });
+    expect(graphCalls.filter(url => url.endsWith('/feed'))).toHaveLength(1);
+  });
 
-    await expect(handlePublish(api, 'post-1', ENV, graphFetch)).rejects.toThrow('timeout');
-    expect(writes).toEqual([expect.objectContaining({ data: { publishStartedAt: null } })]);
+  it('never claims or cancels a newer approval on a stale trigger', async () => {
+    const { api } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, []);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, { ...approval, updatedAt: before })).toMatchObject({ outcome: 'skip' });
+    expect(api.gql).not.toHaveBeenCalled();
     expect(graphCalls).toEqual([]);
   });
 
