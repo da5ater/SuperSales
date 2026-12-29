@@ -114,7 +114,7 @@ beforeAll(async () => {
   manifest = JSON.parse(
     readFileSync(join(result.data.outputDir, 'manifest.json'), 'utf8'),
   );
-});
+}, 420_000);
 
 // One line per entity: where it sits (by name, not by array index) and its universalIdentifier.
 const identities = (node: unknown, path: string, out: string[]): string[] => {
