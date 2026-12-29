@@ -102,7 +102,7 @@ describe('draftDetail', () => {
 
   it('lists the shape, every Facebook problem, a stale warning and the last error', () => {
     const detail = draftDetail({ postType: 'REEL', status: 'PUBLISHING', publishError: 'فيسبوك: x' }, [
-      { id: 'v', postId: 'p', kind: 'VIDEO', durationSeconds: 30, specIssues: 'الفريمات 15 في الثانية: لازم من 24 لـ 60' },
+      { id: 'v', postId: 'p', updatedAt: '2026-12-10T10:45:00Z', kind: 'VIDEO', durationSeconds: 30, specIssues: 'الفريمات 15 في الثانية: لازم من 24 لـ 60' },
     ]);
     expect(detail).toBe('ريل 30 ثانية · ⚠️ الفريمات 15 في الثانية: لازم من 24 لـ 60 · ⚠️ النشر وقف في النص: بص على الصفحة قبل ما تنشر تاني · ❌ فيسبوك: x');
   });

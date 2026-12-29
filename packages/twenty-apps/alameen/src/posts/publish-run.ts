@@ -88,7 +88,10 @@ export const handlePublish = async (
     'id listingId kind createdAt updatedAt deletedAt shot stage visibility checksum file { fileId label extension url }',
     `{ postId: { eq: ${JSON.stringify(postId)} } }`))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const media = await readMedia();
+  // Use the trigger timestamp, never the later claim stamp. An edit in the same millisecond is ambiguous.
+  const eligible = (row: PostRow) => publishable(row) && (!row.listing || Date.parse(row.listing.updatedAt) < approvedAt);
+  const validTarget = eligible(post) && (!queued || queued.listingId === post.listingId);
+  const media = validTarget ? await readMedia() : [];
 
   // One run per publish: the first to stamp the post sends it. A replayed trigger or a second run finds the
   // stamp and sends nothing; the stamp goes when the post is a draft again.
@@ -103,9 +106,7 @@ export const handlePublish = async (
     return log('failed', { reason });
   };
 
-  // Use the trigger timestamp, never the later claim stamp. An edit in the same millisecond is ambiguous.
-  const eligible = (row: PostRow) => publishable(row) && (!row.listing || Date.parse(row.listing.updatedAt) < approvedAt);
-  if (!eligible(post) || (queued && queued.listingId !== post.listingId)) {
+  if (!validTarget) {
     return fail(CHECK_OFFER);
   }
   const config = facebookConfig(env);
