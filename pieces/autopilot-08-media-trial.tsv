@@ -19,3 +19,4 @@
 2026-12-28T15:15:59Z	autopilot-08-media-trial	catchup	end	evidence	cloud	codex		Research notes retained for lead ledger after merge
 2026-12-28T15:21:01Z	autopilot-08-media-trial	verify	end	corrected	cloud	codex		pass head=9a46c44b6d571773beedd44a62327648a765eaf1
 2026-12-28T15:22:19Z	autopilot-08-media-trial	ready	point		laptop	codex		pr=379 head=9a46c44b6d571773beedd44a62327648a765eaf1
+2026-12-29T02:17:20Z	autopilot-08-media-trial	merge	point		laptop	codex		pr=389 head=38f9092b24fcc32a05aff628200133e3fd9f73c9
