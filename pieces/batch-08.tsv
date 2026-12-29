@@ -32,3 +32,9 @@
 2026-12-29T00:42:36Z	batch-08	review	end	current3	cloud	codex		pass head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 reviewers /root/contract352 /root/ui352 /root/live352 52 sources and five journeys
 2026-12-29T00:42:36Z	batch-08	verify	end	scoped	cloud	codex		pass scoped head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
 2026-12-29T00:46:24Z	batch-08	ready	point		laptop	codex		pr=389 head=46eee334ae21e5a5f32a050e32edbb55d9c3d403
+2026-12-29T00:56:31Z	batch-08	fix	start	manifest389	cloud	codex		52419616547 attempts 1 and 2 hook at 109
+2026-12-29T01:00:01Z	batch-08	fix	end	manifest389	cloud	codex		head=38f9092b24fcc32a05aff628200133e3fd9f73c9 only beforeAll SDK appBuild timeout. /root/manifest389 PASS. default CI invocation 1339 passed 1 installed-only skip, 45 manifest 156280 ms
+2026-12-29T01:01:06Z	batch-08	verify	start	scoped	cloud	codex		head=38f9092b24fcc32a05aff628200133e3fd9f73c9 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-29T01:01:06Z	batch-08	review	start	current38	cloud	codex		
+2026-12-29T02:11:24Z	batch-08	review	end	current38	cloud	codex		pass head=38f9092b24fcc32a05aff628200133e3fd9f73c9 reviewers /root/manifest389 /root/contract352 /root/live38 52 references and five fresh journeys
+2026-12-29T02:11:24Z	batch-08	verify	end	scoped	cloud	codex		pass scoped head=38f9092b24fcc32a05aff628200133e3fd9f73c9 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
