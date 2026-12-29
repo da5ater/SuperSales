@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 
 import { blankIntent, cheaper, results, suitable, type Command, type Intent, type LogCall, type Option } from 'src/decisions/call-session';
 import { callRoute } from 'src/front-components/app-route';
@@ -127,7 +127,10 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
   const wish = requests.find((w) => w.id === wishId);
   const intent = drafts[wishId] ?? blankIntent(wishId);
   const current = wish?.matches.find((m) => m.listingId === intent.listingId);
-  const alternatives = wish && current ? cheaper(wish, current) : [];
+  const [checked, setChecked] = useState<Option>();
+  const onMatch = useCallback(() => setChecked(current), [current]);
+  const verified = checked === current && !sending && !error;
+  const alternatives = wish && current && verified ? cheaper(wish, current) : [];
   const update = (change: Partial<Intent>) => setDrafts((all) => ({
     ...all, [wishId]: { ...(all[wishId] ?? blankIntent(wishId)), ...change },
   }));
@@ -135,6 +138,7 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
     if (lock.current) return;
     lock.current = true;
     setSending(true);
+    if (price) setChecked(undefined);
     setError('');
     setMessage('');
     try {
@@ -237,7 +241,7 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
         {person.sellFirstLead && <a href={'/object/person/' + person.sellFirstLead.id} target="_blank" rel="noopener noreferrer">{t('افتح بيانات البائع ·', 'Open seller record ·')} <bdi>{person.sellFirstLead.name.firstName} {person.sellFirstLead.name.lastName}</bdi> ↗</a>}</div>
       <div style={row}>{requests.map((w) => <button key={w.id} type="button" style={wishId === w.id ? primary : button}
         aria-pressed={wishId === w.id} data-testid={'call-request-' + w.id} disabled={busy}
-        onClick={() => { choose(w.id); setPrice(false); }}>{wishId === w.id && '✓ '}<bdi>{w.name || w.areas.join(' · ') || t('طلب', 'Request')}</bdi></button>)}</div>
+        onClick={() => { if (wishId !== w.id) { choose(w.id); setPrice(true); setChecked(undefined); } }}>{wishId === w.id && '✓ '}<bdi>{w.name || w.areas.join(' · ') || t('طلب', 'Request')}</bdi></button>)}</div>
       {drafts[''] && <button type="button" style={button} onClick={() => choose('')}>{t('ملاحظة عامة للمكالمة', 'General call note')}</button>}
       {invalid.map((draft) => <div role="alert" key={draft.wishId}>
         {t('الطلب أو العقار اتغيّر.', 'The request or property changed.')} <bdi>{draft.note}</bdi>
@@ -269,22 +273,28 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
     {error && <div role="alert">{widgetLabel(error, en)}</div>}
     {message && <div role="status">{message}</div>}
     <div style={row}>{wish?.matches.map((m) => m.listingId && <button key={m.id} type="button" data-testid={'call-listing-' + m.listingId}
-      style={current?.id === m.id ? primary : button} disabled={busy} onClick={() => { update({ listingId: m.listingId ?? '' }); setPrice(false); }}>
-      {current?.id === m.id && '✓ '}<bdi>{m.name}</bdi> · {money(m.total)}</button>)}</div>
+      style={current?.id === m.id ? primary : button} disabled={busy} onClick={() => { if (current !== m || !price) setChecked(undefined); update({ listingId: m.listingId ?? '' }); setPrice(!m.conflictingDealType); }}>
+      {current?.id === m.id && '✓ '}<bdi>{m.name}</bdi>{((!price && verified) || current?.id !== m.id) && <> · {money(m.total)}</>}</button>)}</div>
     {current?.listingId && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', flexDirection: side ? 'row' : 'column' }}>
       <div style={{ flex: side ? '1 1 260px' : undefined, minWidth: 0 }}>
-        {compareOption(current)}
+        {current.conflictingDealType || !price ? (verified || current.conflictingDealType) && compareOption(current) : sending
+          ? <div role="status">{t('بنراجع العرض…', 'Checking the offer…')}</div>
+          : !error && <Price onMatch={onMatch} key={current.listingId + context.token} id={current.listingId} refreshCall={() => void submit({})}
+            question={context.openQuestions.find((q) => q.listingId === current.listingId)?.question}
+            expected={{ dealType: wish?.dealType, propertyId: current.propertyId, total: current.total }} />}
         <div style={row}>{stop(current)}
-          <button type="button" style={button} data-testid="call-price" aria-expanded={price} onClick={() => setPrice(!price)}>{price ? t('اقفل السعر', 'Hide price') : t('ليه السعر ده؟', 'Why this price?')}</button>
+          {!current.conflictingDealType && <button type="button" style={button} data-testid="call-price" aria-expanded={price} onClick={() => { if (!price) setChecked(undefined); setPrice(!price); }}>{price ? t('اقفل ملخص المكالمة', 'Hide call brief') : t('ملخص المكالمة', 'Call brief')}</button>}
           <button type="button" style={button} data-testid="call-layout" aria-pressed={side} onClick={() => setSide(!side)}>{side ? t('البدائل تحت العرض', 'Show alternatives below listing') : t('البدائل جنب العرض', 'Show alternatives beside listing')}</button>
         </div>
-        {price && <Price key={current.listingId} id={current.listingId} />}
+        {verified && price && !current.conflictingDealType && <details><summary style={{ cursor: 'pointer' }}>{t('المطابقة وتسجيل العرض', 'Match and record offer')}</summary>{compareOption(current)}</details>}
       </div>
       <div data-testid={side ? 'call-side' : 'call-inline'} style={{ ...box, flex: side ? '1 1 230px' : undefined, maxHeight: side ? '52vh' : undefined, overflowY: side ? 'auto' : undefined }}>
+        {verified ? <>
         <strong>{t('بدائل أرخص من مطابقات المكتب المتاحة', 'Cheaper matches among available office listings')}</strong>
         {!alternatives.length && <div>{t('مفيش بديل أرخص مطابق بالسعر المعروف في الطلب ده.', 'No cheaper match with a known price for this request.')}</div>}
         {alternatives.map((m) => <div key={m.id}>{compareOption(m)}
           <div>{t('أرخص بـ', 'Cheaper by')} {money(Number(current.total) - Number(m.total))}</div>{stop(m)}</div>)}
+        </> : wish?.matches.filter((m) => m.id !== current.id).map((m) => <div key={m.id}>{stop(m)}</div>)}
       </div>
     </div>}
     {context.canLog && <div style={box}>
