@@ -7,8 +7,11 @@ import { type ViewerAccess } from 'src/roles/viewer';
 type Named = { id: string; name: string | null };
 type Link = { primaryLinkUrl: string | null } | null;
 export type Contact = { id: string; name: { firstName: string | null; lastName: string | null } | null };
-type Recorded = { createdBy?: { name: string | null } | null };
+type Recorded = { createdBy?: { name: string | null; source?: string | null } | null };
 type Listing = Named & Recorded & {
+  downPaymentPercent?: number | null;
+  installmentYears?: number | null;
+  negotiable?: boolean;
   sourcedBy?: Contact | null;
   owner?: Contact | null;
   propertyId: string | null;
@@ -78,9 +81,12 @@ export const readSources = async (api: Api, viewer: ViewerAccess, id: unknown) =
   const contact = '{ id name { firstName lastName } }';
   const listing = (await allowed(viewer, LISTING.object, () =>
     api.readWhereIn<Listing>('listings', `id name propertyId status listedAt lastConfirmedAt dealType askingPrice ${money}
+      ${listingField(LISTING.field.downPaymentPercent) ? 'downPaymentPercent' : ''}
+      ${listingField(LISTING.field.installmentYears) ? 'installmentYears' : ''}
+      ${listingField(LISTING.field.negotiable) ? 'negotiable' : ''}
       ${names && listingField(LISTING.field.sourcedBy) ? 'sourcedBy ' + contact : ''}
       ${names && listingField(LISTING.field.owner) ? 'owner ' + contact : ''}
-      ${listingField(LISTING.field.createdBy) ? 'createdBy { name }' : ''}`, 'id', [id])))?.[0];
+      ${listingField(LISTING.field.createdBy) ? 'createdBy { name source }' : ''}`, 'id', [id])))?.[0];
   if (!listing) return null;
   const home = listing.propertyId ? (await allowed(viewer, PROPERTY.object, () =>
     api.readWhereIn<Home>('properties', homeFields, 'id', [listing.propertyId!])))?.[0] : null;

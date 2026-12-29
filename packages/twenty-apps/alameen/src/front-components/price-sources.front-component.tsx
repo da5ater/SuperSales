@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { useRecordId } from 'twenty-sdk/front-component';
 
+import { Difference, PriceHelp, SavedType, SourceSwitch, SpokenAnswer, Terms } from 'src/front-components/buyer-brief';
 import { FINISHINGS } from 'src/fields/finishings';
 import { callRoute } from 'src/front-components/app-route';
 import { AreaReference, OwnerAnswer } from 'src/front-components/price-explanation';
 import { widgetLabel } from 'src/front-components/property-widget-labels';
 import { useOfficeLanguage } from 'src/front-components/use-office-language';
 import { PRICE_SOURCES_FRONT_COMPONENT } from 'src/ids';
-import { egpAmount } from 'src/jobs/api';
+import { amount, type Amount } from 'src/jobs/api';
+import { callBrief } from 'src/pricing/brief';
 import { type Comparisons, type Group } from 'src/pricing/comparisons';
 import { calculation, exact as exactPrice, mapTarget, safeUrl, unitLabel } from 'src/pricing/display';
 import { type Contact, type Original, type Sources } from 'src/pricing/read';
@@ -24,11 +26,12 @@ const exact = (price: Parameters<typeof exactPrice>[0], en: boolean) => {
 const finishes: Record<string, string> = Object.fromEntries(FINISHINGS.map(([key, label]) => [key, label]));
 const row = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 const button = { cursor: 'pointer', border: '1px solid #99c2bd', background: '#edf8f7', color: '#124942', borderRadius: 6, padding: '6px 10px', fontSize: 14 };
+const amountStyle = { display: 'block', fontSize: 'clamp(16px, 1.1em, 20px)', marginBlock: 4 };
 const section = { borderTop: '1px solid #94a3b866', paddingBlock: 8 };
 
 const usePriceLabels = () => {
   const { en, t, dir, locale } = useOfficeLanguage();
-  const date = (value: string | null) => value
+  const date = (value: string | null) => value && Number.isFinite(Date.parse(value))
     ? new Date(value).toLocaleDateString(locale, { timeZone: 'Africa/Cairo' })
     : t('التاريخ مش مسجّل', 'Date not recorded');
   const source: Record<string, string> = {
@@ -41,7 +44,10 @@ const usePriceLabels = () => {
   const restricted = t('مش متاح بصلاحياتك', 'unavailable with your permissions');
   const unknown = t('مش معروف', 'Unknown');
   const recorder = (actor: Sources['listing']['createdBy']) =>
-    actor === undefined ? restricted : actor?.name?.trim() || unknown;
+    actor === undefined ? restricted
+      : actor?.source === 'IMPORT' ? t('استيراد · اسم الشخص مش معروف', 'Imported · person unknown')
+      : actor?.source && actor.source !== 'MANUAL' ? t('تسجيل آلي · اسم الشخص مش معروف', 'Recorded automatically · person unknown')
+      : actor?.name?.trim() || unknown;
   return { en, t, dir, date, source, stage, restricted, unknown, recorder };
 };
 
@@ -49,7 +55,7 @@ const RecordLink = ({ kind, id, name }: { kind: string; id: string; name: string
   const { t } = useOfficeLanguage();
   return (
     <a href={`/object/${kind}/${id}`} target="_blank" rel="noopener noreferrer">
-      <bdi>{name || t('افتح السجل', 'Open record')}</bdi> ↗
+      <bdi>{name || t('افتح السجل', 'Open record')}</bdi>
     </a>
   );
 };
@@ -252,8 +258,8 @@ const ComparisonPanel = ({ result, area, sale, filter, setFilter }: {
 
 type Card = { sources: Sources; reference?: Reference | null; comparisons?: Comparisons | null };
 
-export const Summary = ({ data, reload, comparisons, reference, loading, failed }: {
-  data: Sources; reference?: Reference | null; reload: () => void; comparisons?: Comparisons | null; loading: boolean; failed: boolean;
+export const Summary = ({ question, data, reload, comparisons, reference }: {
+  question?: string; data: Sources; reference?: Reference | null; reload: () => void; comparisons?: Comparisons | null;
 }) => {
   const { en, t, dir, date, recorder } = usePriceLabels();
   const status: Record<string, string> = {
@@ -265,9 +271,17 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
   const [expanded, setExpanded] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const { listing, home, area } = data;
-  const ask = egpAmount(listing.askingPrice);
-  const delta = ask !== null && ask > 0 && reference?.total && reference.total > 0 ? ask - reference.total : null;
-  const valuation = comparisons && !comparisons.unavailable ? comparisons.valuation : null;
+  const [areaSelected, setAreaSelected] = useState(false);
+  const brief = callBrief(data, reference, comparisons);
+  const { signed, signedIssue, signedDelta, areaDelta, ask, valuation } = brief;
+  const showArea = !signed || (areaSelected && areaDelta !== null);
+  const delta = showArea ? areaDelta : signedDelta;
+  const issues = {
+    restricted: t('راجع العقد مع حد عنده صلاحية.', 'Ask someone with access to check the contract.'),
+    missing: t('مفيش عقد موقّع مرتبط بالعرض.', 'No signed contract linked to this offer.'),
+    conflict: t('راجع ربط العقود بالعقار والعرض قبل المقارنة.', 'Check the contract links to the property and offer before comparing.'),
+    price: t('راجع المبلغ والعملة في العقد.', 'Check the amount and currency on the contract.'),
+  };
   return (
     <div
       dir={dir}
@@ -286,45 +300,79 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
         }
       }}
     >
-      <div>{t('العرض (إعلاننا) ·', 'Listing (our ad) ·')} <strong><bdi>{listing.name || t('من غير اسم', 'Unnamed')}</bdi></strong> · {listing.dealType === 'SALE' ? t('بيع', 'Sale') : t('إيجار شهري', 'Monthly rent')}</div>
-      <div data-testid="listing-attribution" style={{ overflowWrap: 'anywhere' }}>
-        <div>{t('مين جاب العرض للمكتب؟', 'Who brought the listing to the office?')} <PersonLink person={listing.sourcedBy} /></div>
-        <div>{t('مالك العقار ·', 'Property owner ·')} <PersonLink person={listing.owner} /></div>
-        <div>{t('سجّل العرض ·', 'Listing recorded by ·')} <bdi>{recorder(listing.createdBy)}</bdi></div>
+      <div data-testid="buyer-brief">
+        <SpokenAnswer question={question} listing={listing} brief={brief} />
+        <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 20, rowGap: 10, marginBlock: 12 }}>
+          <div style={{ flex: '1.3 1 305px', minWidth: 0 }}>
+            {signed && areaDelta !== null && <SourceSwitch area={showArea} change={(next) => { setAreaSelected(next); setAuditOpen(false); }} />}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', paddingBlock: 8, borderBlock: '1px solid #94a3b899' }}>
+              <button ref={toggle} type="button" data-testid="price-toggle" aria-expanded={expanded}
+                style={{ ...button, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', fontSize: 'inherit', lineHeight: 'inherit', background: '#eaf6f3', border: 0, textAlign: 'start', overflowWrap: 'anywhere' }}
+                onClick={() => { setAuditOpen(false); setExpanded(!expanded); }}>
+                <div style={{ minHeight: '3.2em' }}>{t('السعر المطلوب في العرض', 'Listing asking price')}</div>
+                <strong style={amountStyle}>{exact(listing.askingPrice, en)}</strong>
+                <div>{date(listing.lastConfirmedAt)}</div>
+                {expanded ? t('رجوع للعرض', 'Back to listing') : t('ليه السعر ده؟', 'Why this price?')}
+              </button>
+              <div style={{ padding: '6px 10px', borderInlineStart: '1px solid #94a3b8' }}>
+                {!showArea && signed ? <>
+                  <div style={{ minHeight: '3.2em' }}>{t('المبلغ في العقد', 'Signed amount')}</div>
+                  <strong style={amountStyle}>{exact(signed.soldPrice, en)}</strong>
+                  <div>{date(signed.agreedAt)}</div>
+                  <a data-testid="signed-evidence" href={'/object/deal/' + signed.id} target="_blank" rel="noopener noreferrer">{t('افتح العقد الموقّع', 'Open signed deal')}</a>
+                </> : reference?.total && reference.total > 0 && listing.dealType === 'SALE' ? <>
+                  <div style={{ minHeight: '3.2em' }}>{t('مرجع المساحة', 'Area reference')}</div>
+                  <strong style={amountStyle}>{reference.total.toLocaleString('en-US')} {t('جنيه', 'EGP')}</strong>
+                  {area?.id && <RecordLink kind="area" id={area.id} name={area.name || t('المنطقة', 'Area')} />}
+                </> : valuation?.range ? <>
+                  <div style={{ minHeight: '3.2em' }}>{t('بيوع مشابهة', 'Comparable sales')}</div>
+                  <strong data-testid="brief-range" style={amountStyle}>
+                    <bdi dir="ltr">{valuation.range.low.toLocaleString('en-US')}–{valuation.range.high.toLocaleString('en-US')}</bdi> {t('جنيه', 'EGP')}
+                  </strong>
+                  {t('عدد العقارات التانية · ', 'Other properties · ')}{valuation.points.length}
+                </> : t('مفيش مبلغ للمقارنة. راجع المصدر والصلاحيات.', 'No comparison amount. Check the source and your access.')}
+              </div>
+            </div>
+            {delta !== null && <Difference delta={delta} area={showArea} />}
+            {signedIssue && <div>{issues[signedIssue]}</div>}
+            {reference && (reference.total !== null || expanded || !valuation?.range) && <div hidden={!showArea} style={{ display: showArea ? 'block' : 'none' }}>
+              <AreaReference reference={reference} size={home?.sizeM2 ?? null}
+                open={auditOpen} onToggle={() => { setAreaSelected(true); setAuditOpen(!auditOpen); }} toggle={areaToggle} />
+            </div>}
+            {valuation && <OwnerAnswer evidence={valuation} ask={ask} size={home?.sizeM2 ?? null} expanded={expanded} />}
+            {comparisons && !comparisons.unavailable && !comparisons.restricted && comparisons.subject > 0 &&
+              <div>{t('سجلات العقار ده مع العرض · ', 'Records for this property including the offer · ')}{comparisons.subject + 1}{t('، مفيش واحد منها يتحسب كبيع لعقار تاني.', '. None counts as a sale of another property.')}</div>}
+            {!valuation && listing.dealType === 'SALE' && <div>{t('النطاق مش متاح. راجع المنطقة وصلاحيات أسعار البيع.', 'Range unavailable. Check the area and access to sale prices.')}</div>}
+          </div>
+          <div style={{ flex: '1 1 232px', minWidth: 0 }}>
+            <strong>{t('العقار', 'Property')}</strong>
+            {home ? <>
+              <div><RecordLink kind="property" {...home} /></div>
+              <SavedType home={home} />
+              <bdi>{[area?.name, home.street].filter(Boolean).join(t('، ', ', ')) || t('الموقع مش متاح', 'Location unavailable')}</bdi>
+              <div>{home.sizeM2 && home.sizeM2 > 0 ? t(home.sizeM2 + ' م²', home.sizeM2 + ' m²') : t('المساحة مش مسجّلة', 'Size not recorded')}
+                {home.finishing && finishes[home.finishing] && ' · ' + widgetLabel(finishes[home.finishing], en)}</div>
+            </> : listing.propertyId ? t(' · العقار مش متاح', ' · Property unavailable') : t(' · لسه مش مربوط بعقار', ' · No property linked yet')}
+            <div style={section}>
+              <strong>{listing.dealType === 'SALE' ? t('عرض بيع', 'Sale offer') : t('عرض إيجار شهري', 'Monthly rental offer')}</strong>
+              <div><RecordLink kind="listing" {...listing} /></div>
+              {t('الحالة المسجّلة · ', 'Saved status · ')}{status[listing.status] || t('مش معروف', 'Unknown')}
+              <div>{t('آخر تأكيد · ', 'Last confirmed · ')}{date(listing.lastConfirmedAt)}</div>
+              <Terms listing={listing} />
+            </div>
+            <div data-testid="listing-attribution" style={section}>
+              <div>{t('مين جاب العرض للمكتب؟', 'Introduced by ·')} <PersonLink person={listing.sourcedBy} /></div>
+              <div>{t('مالك العقار ·', 'Property owner ·')} <PersonLink person={listing.owner} /></div>
+              <div>{t('سجّل العرض ·', 'Listing recorded by ·')} <bdi>{recorder(listing.createdBy)}</bdi></div>
+            </div>
+          </div>
+        </div>
+        <div style={row}>
+          <button type="button" style={{ ...button, minHeight: 44 }} onClick={reload}>{t('تحديث', 'Refresh')}</button>
+          {t('بعد أي تعديل حدّث العرض قبل ما تقول السعر.', 'Refresh after edits before quoting.')}
+        </div>
+        <PriceHelp />
       </div>
-      <div style={row}>
-        {t('العقار (المكان على الطبيعة) ·', 'Property (physical location) ·')} {home ? (
-          <>
-            <RecordLink kind="property" {...home} />
-            <bdi>{[area?.name, home.street].filter(Boolean).join(t('، ', ', ')) || t('الموقع مش متاح', 'Location unavailable')}</bdi>
-            <strong>{home.sizeM2 && home.sizeM2 > 0 ? t(`${home.sizeM2} م²`, `${home.sizeM2} m²`) : t('المساحة مش مسجّلة', 'Size not recorded')}</strong>
-          </>
-        ) : listing.propertyId ? t('العقار مش متاح', 'Property unavailable') : t('لسه مش مربوط بعقار', 'No property linked yet')}
-      </div>
-      <div style={row}>
-        <button ref={toggle} type="button" style={button} data-testid="price-toggle" aria-expanded={expanded}
-          onClick={() => {
-            if (!expanded && comparisons === undefined && !loading) reload();
-            setAuditOpen(false);
-            setExpanded(!expanded);
-          }}>
-          {t('السعر المطلوب في العرض ·', 'Listing asking price ·')} <strong>{exact(listing.askingPrice, en)}</strong> · {expanded ? t('رجوع للعرض', 'Back to listing') : t('ليه السعر ده؟', 'Why this price?')}
-        </button>
-        <button type="button" style={button} disabled={loading} onClick={() => { setAuditOpen(false); reload(); }}>{t('تحديث', 'Refresh')}</button>
-      </div>
-      <div>{t('الأسعار والمصادر وقت آخر تحديث. لو عدّلت العرض، اضغط تحديث قبل ما تقول السعر للعميل.', 'Prices and sources reflect the last refresh. Refresh after editing the listing before quoting a price to the customer.')}</div>
-      <div>{t('التوفر ·', 'Availability ·')} {status[listing.status] || t('مش معروف', 'Unknown')} {t('· آخر تأكيد', '· Last confirmed')} {date(listing.lastConfirmedAt)}</div>
-      {failed && <div role="alert">{t('التحديث ما تمّش. البيانات القديمة ممكن تكون اتغيّرت، جرّب تحديث تاني.', 'Refresh failed. Details may have changed. Try refreshing again.')}</div>}
-      {loading && <div role="status">{t('بنراجع السجلات…', 'Checking records…')}</div>}
-      {!loading && !failed && valuation && <OwnerAnswer evidence={valuation} ask={egpAmount(listing.askingPrice)} size={home?.sizeM2 ?? null} expanded={expanded} />}
-      {!expanded && !valuation && <div>{t('تقدير السوق · مفيش نطاق متاح. افتح السعر لمراجعة العقارات المشابهة.', 'Market estimate · No range available. Open the price to review similar properties.')}</div>}
-      {!loading && !failed && delta !== null && <div data-testid="price-difference">
-        {t('فرق المطلوب عن مرجع المساحة ·', 'Asking price vs. reference for this size ·')} <strong style={{ background: delta > 0 ? '#fff4df' : '#e5faf4', color: delta > 0 ? '#8a350a' : '#07564a' }}>
-          <bdi dir="ltr">{delta > 0 ? '+' : ''}{delta.toLocaleString('en-US')}</bdi> {t('جنيه ·', 'EGP ·')} {delta > 0 ? t('أعلى', 'higher') : delta < 0 ? t('أقل', 'lower') : t('مساوي', 'equal')}
-        </strong> {t('· مش سعر بيع مؤكد', '· Sale price unconfirmed')}
-      </div>}
-      {!loading && !failed && reference && <AreaReference reference={reference} size={home?.sizeM2 ?? null}
-        open={auditOpen} onToggle={() => setAuditOpen(!auditOpen)} toggle={areaToggle} />}
       {expanded && (
         <>
           {comparisons && <ComparisonPanel filter={filter} setFilter={setFilter} result={comparisons} area={area?.name ?? null} sale={listing.dealType === 'SALE'} />}
@@ -337,32 +385,43 @@ export const Summary = ({ data, reload, comparisons, reference, loading, failed 
   );
 };
 
-export const Load = ({ id }: { id: string }) => {
+export const Load = ({ id, refreshCall, expected, question, onMatch }: {
+  onMatch?: () => void;
+  question?: string;
+  id: string;
+  refreshCall?: () => void;
+  expected?: { dealType?: string; propertyId: string | null; total: Amount };
+}) => {
   const { t, dir } = useOfficeLanguage();
   const [data, setData] = useState<Card | null>();
-  const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const reload = () => { setLoading(true); setFailed(false); setAttempt((n) => n + 1); };
+  const reload = () => { setData(undefined); setFailed(false); setAttempt((n) => n + 1); };
   useEffect(() => {
     let active = true;
     callRoute<Card | { sources: null }>('/price-sources', { listingId: id, compare: true })
-      .catch(async () => {
-        if (active) setFailed(true);
-        return callRoute<Card | { sources: null }>('/price-sources', { listingId: id, compare: false });
-      })
       .then((response) => { if (active) setData(response.sources ? response : null); })
       .catch(() => {
         if (!active) return;
         setFailed(true);
-        setData((previous) => previous ?? null);
-      })
-      .finally(() => { if (active) setLoading(false); });
+        setData(null);
+      });
     return () => { active = false; };
   }, [id, attempt]);
-  if (data === undefined) return <div dir={dir} style={{ direction: dir }}>{t('بنحمّل الأسعار…', 'Loading prices…')}</div>;
-  if (!data) return <div dir={dir} style={{ direction: dir }}>{t('الأسعار مش متاحة دلوقتي.', 'Prices are currently unavailable.')} <button type="button" onClick={reload}>{t('جرّب تاني', 'Try again')}</button></div>;
-  return <Summary data={data.sources} comparisons={data.comparisons} reference={data.reference} loading={loading} failed={failed} reload={reload} />;
+  const listing = data?.sources.listing;
+  const price = amount(listing?.askingPrice ?? null);
+  const total = typeof price === 'number' && price <= 0 ? null : price;
+  const matches = listing && listing.id === id && (!expected ||
+    (expected.dealType === listing.dealType && expected.propertyId === listing.propertyId && expected.total === total));
+  useEffect(() => {
+    if (matches) onMatch?.();
+  }, [matches, onMatch]);
+  if (data === undefined) return <div dir={dir} style={{ direction: dir }} role="status">{t('بنحمّل الأسعار…', 'Loading prices…')}</div>;
+  if (!data) return <div role="alert" dir={dir} style={{ direction: dir }}>{failed ? t('تعذر تحديث العرض. راجع الاتصال قبل ما تقول السعر.', 'Refresh failed. Check the connection before quoting.') : t('الأسعار مش متاحة دلوقتي.', 'Prices are currently unavailable.')} <button type="button" onClick={refreshCall ?? reload}>{t('جرّب تاني', 'Try again')}</button></div>;
+  if (!matches) {
+    return <div role="alert">{t('العرض اتغيّر. حدّث بيانات المكالمة قبل ما تقول السعر.', 'The offer changed. Refresh the call before quoting.')} <button type="button" onClick={refreshCall ?? reload}>{t('تحديث', 'Refresh')}</button></div>;
+  }
+  return <Summary question={question} data={data.sources} comparisons={data.comparisons} reference={data.reference} reload={refreshCall ?? reload} />;
 };
 
 const PriceSources = () => {
