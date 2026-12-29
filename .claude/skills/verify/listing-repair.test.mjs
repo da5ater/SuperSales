@@ -821,3 +821,22 @@ test('an offer needs fresh confirmation, fees stay with the wish and a closed re
   assert.equal(find('call-save').disabled, false);
   assert.equal(find('viewing-book'), null);
 });
+
+test('a concurrent floor save keeps the progressive draft cancellable and reveals the saved value', async (t) => {
+  const { click, save, document, calls } = await openReview(t, [
+    queue('13/16'), checked(), { ok: false, reason: 'changed' }, checked(4),
+  ]);
+  const field = key => document.querySelector('[data-testid="repair-' + key + '"]');
+  await click('الناقص سؤال بسؤال');
+  assert.equal(field('rooms'), null);
+  await save('floor', '٠');
+  await click('راجع تاني');
+  assert.match(document.body.textContent, /القيمة اتغيّرت/);
+  assert.equal(field('floor').value, '٠');
+  assert.equal(field('save').disabled, true);
+  await click('إلغاء');
+  assert.equal(field('floor').value, '4');
+  assert.equal(field('rooms').disabled, false);
+  assert.equal(field('progressive').disabled, false);
+  assert.equal(calls.filter(([, body]) => body.action === 'save').length, 1);
+});

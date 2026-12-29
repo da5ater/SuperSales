@@ -157,6 +157,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           refresh?.();
         } else {
           const changed = current.propertyType !== original.propertyType || current[draft.field] !== original[draft.field];
+          if (changed) setProgressive(false);
           setRecovery(changed ? 'conflict' : null);
           setFailed(true);
           setMessage(changed ? t('القيمة اتغيّرت. الغِ التعديل عشان تشوف القيمة الجديدة.', 'The value changed. Cancel the edit to see the new value.') : t('التعديل لسه مش ظاهر. تقدر تحفظ تاني.', 'Your change is not visible yet. You can save again.'));
