@@ -1,3 +1,5 @@
+import { uid } from 'src/ids';
+import { staleBefore } from 'src/jobs/freshness';
 import { sameUpdate } from 'src/vivia/update-guards';
 import { type Api } from 'src/command-center/contract';
 import { createFacebook, facebookConfig, NOT_CONNECTED, type Published, type Upload } from 'src/posts/facebook';
@@ -16,20 +18,40 @@ export const STALE_PUBLISHING_MS = (PUBLISH_TIMEOUT_SECONDS + 5 * 60) * 1000;
 export type PublishTarget = {
   postType: string;
   listingId: string | null;
-  listing: { id: string; propertyId: string | null; status: string; deletedAt: string | null; updatedAt: string } | null;
+  listing: { id: string; propertyId: string | null; status: string; deletedAt: string | null; updatedAt: string;
+    lastConfirmedAt: string | null; property: { id: string; deletedAt: string | null } | null } | null;
 };
-export const TARGET_FIELDS = 'postType listingId listing { id propertyId status deletedAt updatedAt }';
+export const OFFER_FIELDS = 'id propertyId status deletedAt updatedAt lastConfirmedAt property { id deletedAt }';
+const TARGET_FIELDS = `postType listingId listing { ${OFFER_FIELDS} }`;
 export const CHECK_OFFER = 'راجع ربط العقار وحالة العرض المتاح';
 
 // Standalone market notes are text only. A missing or hidden relation on an offer is never a market note.
-export const publishable = ({ postType, listingId, listing }: PublishTarget) =>
-  listingId === null ? listing === null && postType === 'TEXT' :
-    !!listingId && listing?.id === listingId && !!listing.propertyId && listing.deletedAt === null && listing.status === 'AVAILABLE';
+export const publishable = ({ postType, listingId, listing }: PublishTarget, now: Date) => {
+  if (listingId === null) return listing === null && postType === 'TEXT';
+  const confirmed = Date.parse(listing?.lastConfirmedAt ?? '');
+  return !!listingId && listing?.id === listingId && !!listing.propertyId && listing.deletedAt === null &&
+    listing.property?.id === listing.propertyId && listing.property.deletedAt === null &&
+    listing.status === 'AVAILABLE' && confirmed > +staleBefore(now) && confirmed <= +now;
+};
 
-type PostRow = PublishTarget & { id: string; updatedAt: string; status: string; caption: string | null };
-type MediaRow = { id: string; listingId: string | null; kind: string; createdAt: string; updatedAt: string;
+type PostRow = PublishTarget & { id: string; updatedAt: string; status: string; caption: string | null; publishError: string | null };
+export type ReviewedMedia = {
+  id: string; listingId: string | null; kind: string; updatedAt: string;
   shot: string | null; deletedAt: string | null; stage: string; visibility: string; checksum: string | null;
-  file: { fileId: string; label: string; extension?: string | null; url?: string | null }[] | null };
+  file: { fileId: string; label: string; extension?: string | null; url?: string | null }[] | null;
+};
+type MediaRow = ReviewedMedia & { createdAt: string };
+export const MEDIA_FIELDS = 'id listingId kind updatedAt deletedAt shot stage visibility checksum';
+
+// Stable across signing a fresh file URL, claiming the job, and clearing a prior error.
+export const publishRevision = (post: PublishTarget & { id: string; caption: string | null }, media: readonly ReviewedMedia[]) =>
+  uid(JSON.stringify([
+    post.id, post.postType, post.caption, post.listingId, post.listing?.propertyId, post.listing?.lastConfirmedAt,
+    [...media].sort((a, b) => a.id.localeCompare(b.id)).map(m => [
+      m.id, m.listingId, m.updatedAt, m.kind, m.stage, m.visibility, m.shot, m.deletedAt, m.checksum,
+      m.file?.map(f => [f.fileId, f.label, f.extension]),
+    ]),
+  ]));
 
 export const isPublishStart = (before: string | undefined, after: string | undefined) => before === 'DRAFT' && after === 'PUBLISHING';
 
@@ -78,18 +100,18 @@ export const handlePublish = async (
     return summary;
   };
 
-  const read = async () => (await api.readWhereIn<PostRow>('posts', 'id status updatedAt caption ' + TARGET_FIELDS, 'id', [postId]))[0];
+  const read = async () => (await api.readWhereIn<PostRow>('posts', 'id status updatedAt caption publishError ' + TARGET_FIELDS, 'id', [postId]))[0];
   const post = await read();
   if (!post || post.status !== 'PUBLISHING') return log('skip');
   const approvedAt = Date.parse(queued ? queued.updatedAt ?? '' : post.updatedAt);
   if (!Number.isFinite(approvedAt) || Date.parse(post.updatedAt) !== approvedAt) return log('skip', { reason: 'superseded' });
   // A media read may time out. Leave the approved revision untouched so its event can retry.
   const readMedia = async () => (await api.readAll<MediaRow>('medias',
-    'id listingId kind createdAt updatedAt deletedAt shot stage visibility checksum file { fileId label extension url }',
+    `${MEDIA_FIELDS} createdAt file { fileId label extension url }`,
     `{ postId: { eq: ${JSON.stringify(postId)} } }`))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   // Use the trigger timestamp, never the later claim stamp. An edit in the same millisecond is ambiguous.
-  const eligible = (row: PostRow) => publishable(row) && (!row.listing || Date.parse(row.listing.updatedAt) < approvedAt);
+  const eligible = (row: PostRow) => publishable(row, new Date()) && (!row.listing || Date.parse(row.listing.updatedAt) < approvedAt);
   const validTarget = eligible(post) && (!queued || queued.listingId === post.listingId);
   const media = validTarget ? await readMedia() : [];
 
@@ -106,7 +128,10 @@ export const handlePublish = async (
     return log('failed', { reason });
   };
 
-  if (!validTarget) {
+  // The queued approval binds the exact post, linked property and files the operator saw.
+  const reviewed = (row: PostRow, files: MediaRow[]) => row.publishError === post.publishError &&
+    row.publishError?.startsWith(`review:${publishRevision(row, files)}:`);
+  if (!validTarget || !reviewed(post, media)) {
     return fail(CHECK_OFFER);
   }
   const config = facebookConfig(env);
@@ -126,14 +151,7 @@ export const handlePublish = async (
   const recheck = async () => {
     const [live, files] = await Promise.all([read(), readMedia()]);
     if (!live || live.id !== postId || live.status !== 'PUBLISHING' || !eligible(live) ||
-        live.listingId !== post.listingId || live.listing?.propertyId !== post.listing?.propertyId ||
-        live.postType !== post.postType || live.caption !== post.caption ||
-        files.length !== media.length || !files.every((item, index) => {
-          const original = media[index];
-          return approved(item) && item.id === original.id && item.updatedAt === original.updatedAt &&
-            item.file?.[0].fileId === original.file?.[0].fileId && item.checksum === original.checksum &&
-            item.kind === original.kind && item.visibility === original.visibility;
-        })) throw new Error(CHECK_OFFER);
+        !reviewed(live, files) || !files.every(approved)) throw new Error(CHECK_OFFER);
   };
   // File transfers may take minutes. Recheck even between an unpublished upload and its final feed post.
   const facebook = createFacebook(config, async (url, init) => {

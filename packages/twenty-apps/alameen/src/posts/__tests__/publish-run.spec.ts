@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type Api } from 'src/command-center/contract';
 import { NOT_CONNECTED } from 'src/posts/facebook';
-import { handlePublish, isPublishStart, openSized, PUBLISH_TIMEOUT_SECONDS, STALE_PUBLISHING_MS } from 'src/posts/publish-run';
+import { publishRevision, handlePublish, isPublishStart, openSized, PUBLISH_TIMEOUT_SECONDS, STALE_PUBLISHING_MS } from 'src/posts/publish-run';
 
 const approval = { listingId: 'offer', updatedAt: '2026-12-10T11:00:00Z' };
 const before = '2026-12-10T10:45:00Z';
@@ -11,16 +11,19 @@ const ENV = { FB_PAGE_ID: '42', FB_PAGE_TOKEN: 'tok', FB_GRAPH_URL: 'http://grap
 
 // A post and its files as Twenty holds them, and every write the run makes.
 const fakeApi = (post: { status: string; postType: string; caption?: string }, media: { id: string; kind: string; stage?: string; shot?: string; updatedAt?: string; visibility?: string }[], claimed = true) => {
-  const listing = { id: 'offer', propertyId: 'property', status: 'AVAILABLE', deletedAt: null, updatedAt: before };
+  const listing = { id: 'offer', propertyId: 'property', status: 'AVAILABLE', deletedAt: null, updatedAt: before,
+    lastConfirmedAt: new Date(Date.now() - 86400000).toISOString(), property: { id: 'property', deletedAt: null } };
   const target = post.postType === 'TEXT' ? { listingId: null, listing: null } : { listingId: listing.id, listing };
   const writes: { query: string; data: unknown }[] = [];
   const mediaWrites: unknown[] = [];
+  const files = () => media.map((m, index) => ({ listingId: target.listingId, deletedAt: null, updatedAt: before,
+    visibility: 'INTERNAL', checksum: m.id, shot: null, stage: 'EDITED', ...m, createdAt: `2026-12-10T10:0${index}:00Z`,
+    file: [{ fileId: m.id, label: `${m.id}.${m.kind === 'VIDEO' ? 'mp4' : 'jpg'}`, url: `http://server.test/file/${m.id}?token=t` }] }));
+  const row = { id: 'post-1', caption: 'كلام', updatedAt: approval.updatedAt, ...target, ...post };
+  const publishError = `review:${publishRevision(row, files())}:stamp`;
   const api = {
-    readWhereIn: vi.fn(async () => [{ id: 'post-1', caption: 'كلام', updatedAt: approval.updatedAt, ...target, listing: target.listing && { ...target.listing }, ...post }]),
-    readAll: vi.fn(async () =>
-      media.map((m, index) => ({ listingId: target.listingId, deletedAt: null, updatedAt: before,
-        visibility: 'INTERNAL', checksum: m.id, shot: null, stage: 'EDITED', ...m, createdAt: `2026-12-10T10:0${index}:00Z`, file: [{ fileId: m.id, label: `${m.id}.${m.kind === 'VIDEO' ? 'mp4' : 'jpg'}`, url: `http://server.test/file/${m.id}?token=t` }] })),
-    ),
+    readWhereIn: vi.fn(async () => [{ ...row, publishError }]),
+    readAll: vi.fn(async () => files()),
     gql: vi.fn(async (query: string, variables: { data: unknown }) => {
       // The run's claim on the post, then its settling write.
       if (query.includes('publishStartedAt: { is: NULL }')) return { updatePosts: claimed ? [{ id: 'post-1' }] : [] };
@@ -110,6 +113,30 @@ describe('handlePublish', () => {
     });
     expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'published', flipError: expect.any(String) });
     expect(mediaWrites).toEqual([]);
+  });
+
+  it.each([
+    { lastConfirmedAt: new Date(Date.now() - 31 * 86400000).toISOString() },
+    { lastConfirmedAt: new Date(Date.now() + 86400000).toISOString() },
+    { property: { id: 'property', deletedAt: before } }, { property: null }, { deletedAt: before },
+  ])('refuses stale, future or deleted targets before reading files: %o', async (change) => {
+    const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'm', kind: 'PHOTO' }]);
+    Object.assign(listing, change);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });
+    expect(api.readAll).not.toHaveBeenCalled();
+    expect(graphCalls).toEqual([]);
+  });
+
+  it.each(['relink', 'replacement', 'revocation'])('rejects %s between review and trigger even before the queue timestamp', async change => {
+    const photo = { id: 'm', kind: 'PHOTO', visibility: 'PUBLIC' };
+    const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [photo]);
+    if (change === 'relink') listing.propertyId = listing.property.id = 'elsewhere';
+    else if (change === 'replacement') photo.id = 'replacement';
+    else photo.visibility = 'INTERNAL';
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([]);
   });
 
   it('never uploads for a withdrawn offer', async () => {
