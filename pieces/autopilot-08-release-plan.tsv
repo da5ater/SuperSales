@@ -33,3 +33,4 @@
 2026-12-28T15:40:32Z	autopilot-08-release-plan	verify	end	scoped2	cloud	codex		pass scoped head=7972f84cdfc5e8f2455fd7e074b86169c7880680 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
 2026-12-28T15:40:32Z	autopilot-08-release-plan	catchup	end		cloud	codex		23 signed-in and 14 scoped, evidence preserved for lead post-merge
 2026-12-28T15:42:01Z	autopilot-08-release-plan	ready	point		laptop	codex		pr=381 head=7972f84cdfc5e8f2455fd7e074b86169c7880680
+2026-12-29T02:17:36Z	autopilot-08-release-plan	merge	point		laptop	codex		pr=389 head=38f9092b24fcc32a05aff628200133e3fd9f73c9
