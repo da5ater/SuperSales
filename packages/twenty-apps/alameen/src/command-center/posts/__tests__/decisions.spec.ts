@@ -10,7 +10,7 @@ const NOW = new Date('2026-12-10T12:00:00Z');
 // The post as approve reads it (a draft, or a publish stale or still running) and every status it writes.
 // `taken`: another click already moved the stale post, so the guarded move back to DRAFT finds nothing.
 const fakeApi = (status: string, stale: boolean, media = [{ id: 'm1' }], taken = false, postType = 'PHOTO') => {
-  const listing = { id: 'offer', propertyId: 'property', status: 'AVAILABLE', deletedAt: null, property: { id: 'property', deletedAt: null }, lastConfirmedAt: NOW.toISOString() };
+  const listing = { id: 'offer', updatedAt: '2026-12-10T10:00:00Z', propertyId: 'property', status: 'AVAILABLE', deletedAt: null, property: { id: 'property', updatedAt: '2026-12-10T09:00:00Z', deletedAt: null }, lastConfirmedAt: NOW.toISOString() };
   const target = postType === 'TEXT' ? { listingId: null, listing: null } : { listingId: listing.id, listing };
   const moves: string[] = [];
   const api = {
@@ -54,6 +54,18 @@ describe('post.ready approve', () => {
     const { api, moves } = fakeApi('DRAFT', false, media);
     const [seen] = await POSTS_DECISIONS['post.ready'].read(api, NOW);
     media[0].updatedAt = '2026-12-10T10:50:00Z';
+    expect(await approve(api, 'post-1', NOW, seen)).not.toBe(true);
+    expect(moves).toEqual([]);
+  });
+
+  it.each(['asking price', 'size'])('requires a fresh review after an edit to %s', async field => {
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    const { api, moves, listing } = fakeApi('DRAFT', false);
+    const [seen] = await POSTS_DECISIONS['post.ready'].read(api, NOW);
+    const updatedAt = '2026-12-10T10:50:00Z';
+    if (field === 'asking price') Object.assign(listing, { updatedAt, askingPrice: { amountMicros: '5000000', currencyCode: 'EGP' } });
+    else Object.assign(listing.property, { updatedAt, sizeM2: 95 });
     expect(await approve(api, 'post-1', NOW, seen)).not.toBe(true);
     expect(moves).toEqual([]);
   });

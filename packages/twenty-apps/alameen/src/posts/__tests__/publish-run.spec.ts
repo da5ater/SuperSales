@@ -12,7 +12,7 @@ const ENV = { FB_PAGE_ID: '42', FB_PAGE_TOKEN: 'tok', FB_GRAPH_URL: 'http://grap
 // A post and its files as Twenty holds them, and every write the run makes.
 const fakeApi = (post: { status: string; postType: string; caption?: string }, media: { id: string; kind: string; stage?: string; shot?: string; updatedAt?: string; visibility?: string }[], claimed = true) => {
   const listing = { id: 'offer', propertyId: 'property', status: 'AVAILABLE', deletedAt: null, updatedAt: before,
-    lastConfirmedAt: new Date(Date.now() - 86400000).toISOString(), property: { id: 'property', deletedAt: null } };
+    lastConfirmedAt: new Date(Date.now() - 86400000).toISOString(), property: { id: 'property', updatedAt: before, deletedAt: null } };
   const target = post.postType === 'TEXT' ? { listingId: null, listing: null } : { listingId: listing.id, listing };
   const writes: { query: string; data: unknown }[] = [];
   const mediaWrites: unknown[] = [];
@@ -128,11 +128,13 @@ describe('handlePublish', () => {
     expect(graphCalls).toEqual([]);
   });
 
-  it.each(['relink', 'replacement', 'revocation'])('rejects %s between review and trigger even before the queue timestamp', async change => {
+  it.each(['relink', 'replacement', 'revocation', 'price edit', 'property edit'])('rejects %s between review and trigger even before the queue timestamp', async change => {
     const photo = { id: 'm', kind: 'PHOTO', visibility: 'PUBLIC' };
     const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [photo]);
     if (change === 'relink') listing.propertyId = listing.property.id = 'elsewhere';
     else if (change === 'replacement') photo.id = 'replacement';
+    else if (change === 'price edit') listing.updatedAt = '2026-12-10T10:59:58Z';
+    else if (change === 'property edit') listing.property.updatedAt = after;
     else photo.visibility = 'INTERNAL';
     const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
     expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });

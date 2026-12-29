@@ -19,9 +19,9 @@ export type PublishTarget = {
   postType: string;
   listingId: string | null;
   listing: { id: string; propertyId: string | null; status: string; deletedAt: string | null; updatedAt: string;
-    lastConfirmedAt: string | null; property: { id: string; deletedAt: string | null } | null } | null;
+    lastConfirmedAt: string | null; property: { id: string; updatedAt: string; deletedAt: string | null } | null } | null;
 };
-export const OFFER_FIELDS = 'id propertyId status deletedAt updatedAt lastConfirmedAt property { id deletedAt }';
+export const OFFER_FIELDS = 'id propertyId status deletedAt updatedAt lastConfirmedAt property { id deletedAt updatedAt }';
 const TARGET_FIELDS = `postType listingId listing { ${OFFER_FIELDS} }`;
 export const CHECK_OFFER = 'راجع ربط العقار وحالة العرض المتاح';
 
@@ -31,6 +31,7 @@ export const publishable = ({ postType, listingId, listing }: PublishTarget, now
   const confirmed = Date.parse(listing?.lastConfirmedAt ?? '');
   return !!listingId && listing?.id === listingId && !!listing.propertyId && listing.deletedAt === null &&
     listing.property?.id === listing.propertyId && listing.property.deletedAt === null &&
+    Number.isFinite(Date.parse(listing.updatedAt)) && Number.isFinite(Date.parse(listing.property.updatedAt)) &&
     listing.status === 'AVAILABLE' && confirmed > +staleBefore(now) && confirmed <= +now;
 };
 
@@ -47,6 +48,7 @@ export const MEDIA_FIELDS = 'id listingId kind updatedAt deletedAt shot stage vi
 export const publishRevision = (post: PublishTarget & { id: string; caption: string | null }, media: readonly ReviewedMedia[]) =>
   uid(JSON.stringify([
     post.id, post.postType, post.caption, post.listingId, post.listing?.propertyId, post.listing?.lastConfirmedAt,
+    post.listing?.updatedAt, post.listing?.property?.updatedAt,
     [...media].sort((a, b) => a.id.localeCompare(b.id)).map(m => [
       m.id, m.listingId, m.updatedAt, m.kind, m.stage, m.visibility, m.shot, m.deletedAt, m.checksum,
       m.file?.map(f => [f.fileId, f.label, f.extension]),
