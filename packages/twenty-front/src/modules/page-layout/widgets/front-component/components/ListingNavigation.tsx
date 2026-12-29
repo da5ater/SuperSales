@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import {
   useBlocker,
   useLocation,
@@ -64,7 +64,7 @@ export const ListingNavigation = ({
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
 
-  const previewOrigin = useRef<string | undefined>(undefined);
+  const [previewOrigin, setPreviewOrigin] = useState<string>();
 
   useEffect(() => {
     const root = container.current;
@@ -73,8 +73,8 @@ export const ListingNavigation = ({
     const { pathname, search, hash, state, key } = location;
     const preview = state?.repairPreview;
     const tracked = preview?.widgetId === widgetId;
-    const returning = action === 'POP' && previewOrigin.current === key;
-    previewOrigin.current = tracked ? preview.fromKey : undefined;
+    let returning = action === 'POP' && previewOrigin === key;
+    if (tracked) setPreviewOrigin(preview.fromKey);
 
     const focus = (element?: HTMLElement | null) => {
       element?.focus({ preventScroll: true });
@@ -117,7 +117,12 @@ export const ListingNavigation = ({
       const toggle = close();
       if (!toggle) {
         if (wasOpen) {
-          focus(root.querySelector('[data-testid="repair-preview-open"]'));
+          const opener = root.querySelector<HTMLButtonElement>(
+            '[data-testid="repair-preview-open"]',
+          );
+          if (opener?.disabled) return;
+          focus(opener);
+          if (!tracked) setPreviewOrigin(undefined);
           if (tracked) {
             moving = true;
             navigate(-1);
@@ -126,7 +131,13 @@ export const ListingNavigation = ({
         wasOpen = false;
         return;
       }
-      if (wasOpen || toggle.disabled) return;
+      if (toggle.disabled) return;
+      if (returning) {
+        returning = false;
+        toggle.click();
+        return;
+      }
+      if (wasOpen) return;
       wasOpen = true;
       focus(
         root.querySelector<HTMLElement>(
@@ -154,7 +165,7 @@ export const ListingNavigation = ({
       subtree: true,
       attributeFilter: ['data-testid', 'disabled'],
     });
-    if (returning && wasOpen) close()?.click();
+    if (returning && wasOpen) sync();
     root.addEventListener('click', jump, true);
     root.addEventListener('keydown', escape, true);
     return () => {
@@ -162,7 +173,7 @@ export const ListingNavigation = ({
       root.removeEventListener('click', jump, true);
       root.removeEventListener('keydown', escape, true);
     };
-  }, [action, container, location, navigate, widgetId]);
+  }, [action, container, location, navigate, previewOrigin, widgetId]);
 
   useEffect(() => {
     const root = container.current;

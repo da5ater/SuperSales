@@ -35,6 +35,7 @@ const script = buildSync({
         <div data-testid={expanded ? 'repair-preview' : undefined}>
           <button data-testid={expanded ? 'repair-preview-close' : 'repair-preview-open'}
             onClick={() => setExpanded(!expanded)}>video</button>
+          {expanded && window.clip && <video tabIndex={0} controls data-testid="repair-preview-player" />}
           {expanded && <button data-testid="repair-preview-upload">Upload edited video</button>}
         </div>
       </div>;
@@ -322,9 +323,10 @@ for (const path of ['/object/listing/one#preview', '/page/today#preview']) {
     }
     find('repair-rooms').value = '٣';
     for (const method of ['back', 'Escape']) {
+      window.clip = method === 'Escape';
       await click('repair-preview-open');
       await wait(() => history.state.idx === start + 1);
-      assert.equal(document.activeElement, find('repair-preview-upload'));
+      assert.equal(document.activeElement, find(window.clip ? 'repair-preview-player' : 'repair-preview-upload'));
       if (method === 'back') await traverse('back');
       else await press(document.activeElement, 'Escape');
       await wait(() => history.state.idx === start && find('repair-preview-open'));
