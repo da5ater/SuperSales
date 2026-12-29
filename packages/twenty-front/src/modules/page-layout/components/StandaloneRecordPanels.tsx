@@ -140,6 +140,10 @@ export const StandaloneRecordPanels = ({
     )
       return;
 
+    // The filename suppresses native mouse focus. Keep Escape off the draft
+    // while the media panel loads its Open button.
+    if (mediaId && opener.href) anchor.focus({ preventScroll: true });
+
     const layer = { fromKey: key, objectNameSingular, recordId, opener };
     const layers = nested ? [...shown.layers, layer] : [layer];
     navigate(
@@ -203,8 +207,20 @@ export const StandaloneRecordPanels = ({
         : undefined,
     );
     const top = target?.at(-1);
-    if (ownsStack && matches && initialPanelKey === key && top) {
-      setReturnTo({ key, opener: { openRecordId: top.recordId } });
+    const mediaLink =
+      top?.objectNameSingular === 'media' &&
+      active instanceof HTMLAnchorElement &&
+      active.href === top.opener.href;
+    if (
+      matches &&
+      top &&
+      ((ownsStack && initialPanelKey === key) || mediaLink)
+    ) {
+      setReturnTo({
+        key,
+        opener: { openRecordId: top.recordId },
+        entryFocus: mediaLink ? active : undefined,
+      });
     } else if (
       ownsStack &&
       shown?.leaving !== 'replaced' &&
