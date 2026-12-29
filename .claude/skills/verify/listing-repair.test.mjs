@@ -82,7 +82,10 @@ async function openReview(t, replies, expand = true) {
       return () => {};
     }, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
-    enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
+    enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async (...args) => {
+      if (window.onNavigate) return window.onNavigate(...args);
+      throw new Error('denied');
+    },
     callRoute: async (path, body) => {
       if (path === '/price-sources') {
         calls.push([path, body]);
@@ -888,4 +891,32 @@ test('an untitled internal video still offers review', async (t) => {
   assert.ok(button('راجع الفيديو المتعدل'));
   assert.match(document.body.textContent, /فيديو من غير اسم/);
   assert.doesNotMatch(document.body.textContent, /مفيش فيديو متعدل/);
+});
+
+test('Today routes media back to each question separately for the same offer', async (t) => {
+  const list = queue('15/16');
+  for (const id of ['question-a', 'question-b']) {
+    list.items.push({ ...list.items[0], key: 'listing.question:' + id, type: 'listing.question', recordId: id });
+  }
+  list.total = list.items.length;
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { internalClip: 'Garden 13 · VIDEO', viviaMissing: ['EDITED_VIDEO'] });
+  const options = { ...sample, options: { items: [{ id: 'video', name: sample.checklist.internalClip, usable: true }] } };
+  const { act, window, document, calls } = await openReview(t, [list, sample, sample, sample, options, options, options], false);
+  const find = (id, root = document) => root.querySelector('[data-testid="' + id + '"]');
+  const rows = ['one', 'question-a', 'question-b'];
+  for (const id of rows) await act(() => find('decision-repair-' + id).click());
+  let opener;
+  window.onNavigate = (_path, _params, _query, { state }) => {
+    opener = find(state.repairControl, find('listing-repair-' + state.repairListingId));
+  };
+  for (const id of rows) {
+    const row = find('decision-repair-' + id).closest('[data-testid^="decision-"]:not(button)');
+    await act(() => find('repair-preview-open', row).click());
+    const review = find('repair-review-video', row);
+    await act(() => review.click());
+    assert.equal(opener, review);
+  }
+  const requests = calls.filter(([path]) => path === '/listing-repair');
+  assert.deepEqual(requests.map(([, body]) => body.listingId), Array(6).fill('one'));
 });
