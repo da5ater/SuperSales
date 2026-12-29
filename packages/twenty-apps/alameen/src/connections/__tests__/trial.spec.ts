@@ -8,10 +8,14 @@ import { sessionAction, trialHealth, trialOrigin } from 'src/connections/trial';
 import { uid } from 'src/ids';
 import { answers, approvalWindow, prompts } from 'src/vivia/answer';
 
-const listing = (): Listing => ({
-  id: randomUUID(), propertyId: randomUUID(), status: 'AVAILABLE', lastConfirmedAt: new Date().toISOString(), updatedAt: '1',
-  viviaReady: true, limitedReplies: null, installmentYears: null, askingPrice: { amountMicros: '1500000000000', currencyCode: 'EGP' },
-});
+const listing = (): Listing => {
+  const id = randomUUID();
+  const propertyId = randomUUID();
+  return {
+    id, propertyId, property: { id: propertyId, deletedAt: null }, status: 'AVAILABLE', lastConfirmedAt: new Date().toISOString(), updatedAt: '1',
+    limitedReplies: `on:${id}:${propertyId}:${randomUUID()}`, installmentYears: null, askingPrice: { amountMicros: '1500000000000', currencyCode: 'EGP' },
+  };
+};
 const caption = 'السعر المعلن: 1500000 جنيه';
 const page = '700100200300';
 const parent = '456_789';
@@ -212,6 +216,24 @@ describe('local Page trial', () => {
     expect(ask('بكام؟ عنوان ورقم المالك').text).toBeUndefined();
     l.lastConfirmedAt = '2000-01-01';
     expect(ask('بكام؟').message).toContain('قديم');
+  });
+  it('holds a complete offer without a live grant even after an operator approved a draft', async () => {
+    const { run, issue, post, stand, api } = await fixture();
+    const { revision } = await run();
+    expect(revision).toBeTruthy();
+    const update = api.updateByValue;
+    api.updateByValue = async (...args) => {
+      const count = await update(...args);
+      Object.assign(post.listing, { viviaReady: true, limitedReplies: 'off:paused' });
+      return count;
+    };
+    expect((await issue(revision)).receipt).toBeUndefined();
+    expect(stand.trial.access.posts).toBe(0);
+    for (const change of [{ limitedReplies: null }, { status: 'WITHDRAWN' }, { property: null },
+      { property: { id: post.listing.propertyId, deletedAt: new Date().toISOString() } }]) {
+      Object.assign(post.listing, listing(), change);
+      expect(pageAnswer('بكام؟', post.listing, caption, [], new Date(), []).text).toBeUndefined();
+    }
   });
   it('races two approvals, then replays one nested receipt', async () => {
     const { run, issue, stand } = await fixture();

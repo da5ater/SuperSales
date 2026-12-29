@@ -1,4 +1,18 @@
-import type { InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
+// The channel supplies live decisions, never flags from a request body. A group post or outbound
+// draft cannot enter this path. Re-evaluate on each use, including after an operator takeover.
+export type InboundPolicy = {
+  direction: 'inbound' | 'outbound';
+  audience: 'direct' | 'group';
+  channelAllowed: boolean;
+  consent: boolean;
+  optedOut: boolean;
+  humanTakeover: boolean;
+  paused: boolean;
+};
+
+export const allowsInbound = (policy: InboundPolicy) =>
+  policy.direction === 'inbound' && policy.audience === 'direct' && policy.channelAllowed === true && policy.consent === true &&
+  policy.optedOut === false && policy.humanTakeover === false && policy.paused === false;
 
 type Target = { workspaceId: string; listingId: string; propertyId: string; revision: string };
 type Choice = 'confirmed' | 'paused' | 'withdrawn';
@@ -41,7 +55,12 @@ export const changeOfferPolicy = (
   }
 };
 
-type Facts = Pick<NonNullable<Awaited<ReturnType<typeof limitedReplyFacts>>>, 'sizeM2' | 'floor' | 'askingPrice' | 'videoIds'>;
+type Facts = {
+  sizeM2: number | null;
+  floor: number | null;
+  askingPrice: { amountMicros: number; currencyCode: string } | null;
+  videoIds: readonly string[];
+};
 type Claim = { field: 'sizeM2' | 'floor' | 'askingPrice' } | { field: 'video'; id: string };
 type ReplyContext = Offer & InboundPolicy & {
   available: boolean;
@@ -61,8 +80,7 @@ export const decideOfferClaim = (expected: Target, live: ReplyContext, claim: Cl
   if (live.unambiguous !== true) return 'ambiguous';
   if (live.fresh !== true) return 'expired';
   if (live.alreadySent !== false) return 'duplicate';
-  if (live.direction !== 'inbound' || live.audience !== 'direct' || live.channelAllowed !== true ||
-      live.consent !== true || live.optedOut !== false || live.humanTakeover !== false || live.paused !== false) return 'restricted';
+  if (!allowsInbound(live)) return 'restricted';
   const facts = live.permittedFacts;
   if (!facts) return 'no-grant';
   switch (claim.field) {

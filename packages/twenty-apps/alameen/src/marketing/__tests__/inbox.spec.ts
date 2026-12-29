@@ -23,7 +23,8 @@ const fixture = () => {
   vi.stubEnv('RELEASE_TEST_SINK', 'recovery');
   vi.stubEnv('MEDIA_APPROVAL_KEY', 'ab'.repeat(32));
   const updatedAt = new Date().toISOString();
-  const listing = { id: uid('flat'), name: 'وسط البلد', status: 'AVAILABLE', propertyId: uid('property'), property: { propertyType: 'APARTMENT' },
+  const listing = { id: uid('flat'), name: 'وسط البلد', status: 'AVAILABLE', propertyId: uid('property'), property: { propertyType: 'APARTMENT', id: uid('property'), deletedAt: null },
+    limitedReplies: `on:${uid('flat')}:${uid('property')}:11111111-1111-4111-8111-111111111111`,
     updatedAt, lastConfirmedAt: updatedAt, viviaReady: true, askingPrice: { amountMicros: '2000000000000', currencyCode: 'EGP' } };
   const card = { id: campaignId, listingId: listing.id, updatedAt, releaseRevision: 1, releasePlan: {} };
   vi.mocked(releases).mockImplementation(async () => ({ ok: true, changed: false, calendars: [{
@@ -75,6 +76,18 @@ it('persists one simulated buyer and private waiter and reads attendance from th
   expect(await run({ ...target, action: 'no-show' })).toEqual({ ok: false, reason: 'conflict' });
   tables.viewings[0].buyerId = 'other';
   expect(await run({ ...target, action: 'list' })).toMatchObject({ held: 0, threads: [{ status: 'UNRESOLVED' }] });
+});
+
+it('does not save a stale answer if permission changes while creating a buyer', async () => {
+  const { run, api, listing, card } = fixture();
+  const create = api.createMany;
+  api.createMany = async (...args) => {
+    listing.limitedReplies = 'off:paused';
+    return create(...args);
+  };
+  expect(await run(price)).toEqual({ ok: false, reason: 'conflict' });
+  expect(card.releaseRevision).toBe(1);
+  expect(await run(price)).toMatchObject({ threads: [{ status: 'UNANSWERED' }] });
 });
 
 it('rejects unauthorized, unlinked and tampered events and hides changed prices', async () => {

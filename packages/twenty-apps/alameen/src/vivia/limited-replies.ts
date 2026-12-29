@@ -1,3 +1,5 @@
+import { allowsInbound, type InboundPolicy } from 'src/vivia/offer-reply-policy';
+export type { InboundPolicy } from 'src/vivia/offer-reply-policy';
 import { typeFacts } from 'src/fields/type-facts';
 import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
@@ -19,22 +21,6 @@ export const repliesEnabled = ({ id, propertyId, limitedReplies }: Permission) =
     /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(limitedReplies.slice(prefix.length));
 };
 
-// The channel supplies live decisions, never flags from a request body. A group post or outbound
-// draft cannot enter this path. Re-evaluate on each use, including after an operator takeover.
-export type InboundPolicy = {
-  direction: 'inbound' | 'outbound';
-  audience: 'direct' | 'group';
-  channelAllowed: boolean;
-  consent: boolean;
-  optedOut: boolean;
-  humanTakeover: boolean;
-  paused: boolean;
-};
-
-const allowed = (policy: InboundPolicy) =>
-  policy.direction === 'inbound' && policy.audience === 'direct' && policy.channelAllowed === true && policy.consent === true &&
-  policy.optedOut === false && policy.humanTakeover === false && policy.paused === false;
-
 // Twenty returns a null nested area unless the property selection includes deletedAt.
 const query = `query LimitedReplyFacts($id: UUID!) {
   listing(filter: { id: { eq: $id } }) {
@@ -53,7 +39,7 @@ type Preview = { viewer: ViewerAccess; revision: string | null };
 type Policy = (() => Promise<InboundPolicy>) | Preview;
 
 const eligible = async (policy: Policy) => {
-  if (typeof policy === 'function') return allowed(await policy());
+  if (typeof policy === 'function') return allowsInbound(await policy());
   const { viewer } = policy;
   return mayRead(viewer, [LISTING.object, PROPERTY.object, MEDIA.object, OPS_SWITCH.object]) &&
     viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies) &&
@@ -78,6 +64,7 @@ export const limitedReplyFacts = async (
       listing.propertyId !== grant.propertyId || !listing.property || listing.property.id !== grant.propertyId ||
       listing.property.deletedAt !== null || listing.status !== 'AVAILABLE') return null;
 
+  if (!await eligible(policy)) return null;
   const now = clock();
   const context = buildViviaContext({ listing, property: listing.property, media, posts: [], questions: listingQuestions?.edges.map(({ node }) => node) ?? [] }, now);
   if (context.readiness.missing.includes('CONFIRMED') || new Date(listing.lastConfirmedAt) > now) return null;
@@ -93,7 +80,7 @@ export const limitedReplyFacts = async (
     area: area?.name?.trim() || null,
     floor: validFact('floor', property?.floor) ? property.floor : null,
     rooms: validFact('rooms', property?.rooms) ? property.rooms : null,
-    sizeM2: typeof property?.sizeM2 === 'number' && property.sizeM2 > 0 ? property.sizeM2 : null,
+    sizeM2: typeof property?.sizeM2 === 'number' && Number.isFinite(property.sizeM2) && property.sizeM2 > 0 ? property.sizeM2 : null,
     finishing: property?.finishing ?? null,
     licenceStatus: property?.licenceStatus ?? null,
     videoIds: context.media.filter((item) => typeof item.id === 'string' && item.kind === 'VIDEO' && (item.stage === 'EDITED' || item.stage === 'PUBLISHED')).map((item) => item.id),

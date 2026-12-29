@@ -96,6 +96,14 @@ describe('limited inbound facts', () => {
     })).toBeNull();
   });
 
+  it('rejects takeover while fetching facts and non-finite sizes', async () => {
+    const { facts, property } = fixture();
+    let checks = 0;
+    expect(await facts(async () => ({ ...policy, humanTakeover: ++checks === 3 }))).toBeNull();
+    property.sizeM2 = Infinity;
+    expect(await facts()).toMatchObject({ sizeM2: null });
+  });
+
   it('checks the current video after the channel policy returns', async () => {
     const { facts, video } = fixture();
     let checks = 0;

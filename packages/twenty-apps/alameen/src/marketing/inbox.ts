@@ -36,7 +36,7 @@ const identifier = (id: string) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,1
 const allowed = (viewer: ViewerAccess) => canReviewQuestions(viewer) && canReadQuestionBuyers(viewer) &&
   viewer.canReadField(STANDARD.person.object, STANDARD.person.fields.name) &&
   viewer.canUpdateField(STANDARD.person.object, STANDARD.person.fields.name) &&
-  [LISTING.field.name, LISTING.field.lastConfirmedAt, LISTING_B9.viviaReady].every((field) => viewer.canReadField(LISTING.object, field)) &&
+  [LISTING.field.name, LISTING.field.lastConfirmedAt, LISTING_B9.limitedReplies].every((field) => viewer.canReadField(LISTING.object, field)) &&
   [VIEWING.field.name, VIEWING.field.buyer, VIEWING.field.listing, VIEWING.field.property, VIEWING.field.startsAt,
     VIEWING.field.status].every((field) => viewer.canUpdateField(VIEWING.object, field));
 
@@ -66,9 +66,10 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
   const current = () => all.filter((row) => row.receipt.version === version);
   if (current().some((row) => row.receipt.id !== receipt.id || row.receipt.listingId !== receipt.listingId)) return conflict;
   const prior = current().find((row) => row.conversationId === conversationId);
-  const [listing] = await api.readWhereIn<Listing & { name: string }>('listings',
-    'id name propertyId status updatedAt lastConfirmedAt viviaReady limitedReplies installmentYears askingPrice { amountMicros currencyCode }',
+  const readOffer = () => api.readWhereIn<Listing & { name: string }>('listings',
+    'id name propertyId status updatedAt lastConfirmedAt property { id deletedAt } limitedReplies installmentYears askingPrice { amountMicros currencyCode }',
     'id', [receipt.listingId]);
+  const [listing] = await readOffer();
   if (!listing || !listing.propertyId || listing.id !== receipt.listingId) return unresolved;
   const evidence = await api.readWhereIn<Evidence>('listingQuestions', 'id listingId question answer answerApproval',
     'listingId', [listing.id], 'answerApproval: { is: NOT_NULL }');
@@ -150,6 +151,15 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
     if (status === 'ANSWERED' && turns.some((turn) => !turn.reply)) status = 'UNANSWERED';
     threads.push({ conversationId: row.conversationId, buyerId: buyer.id, buyer: [buyer.name.firstName, buyer.name.lastName].join(' ').trim(),
       listingId: listing.id, listing: listing.name, claimed: !!row.owner, mine: row.owner === actor, status, turns, viewingId });
+  }
+  // Buyer creation and question review can race a pause, withdrawal or relink.
+  // Revalidate before recording a simulated reply or exposing one on a reload.
+  if (threads.some(thread => thread.turns.some(turn => turn.reply))) {
+    const [live] = await readOffer();
+    if (!live || live.id !== listing.id || live.updatedAt !== listing.updatedAt ||
+        live.limitedReplies !== listing.limitedReplies || live.propertyId !== listing.propertyId ||
+        live.property?.id !== listing.propertyId || live.property.deletedAt !== null || live.status !== 'AVAILABLE' ||
+        await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return conflict;
   }
   if (next) {
     const seal = inboxSeal(campaignId, all);

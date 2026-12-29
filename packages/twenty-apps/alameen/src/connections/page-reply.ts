@@ -83,7 +83,7 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   }
   const draft = async (): Promise<Review> => {
     if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { message: 'فيفيا متوقفة، راجع مفتاح التشغيل' };
-    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status updatedAt caption listing { id name propertyId status updatedAt viviaReady limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
+    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status updatedAt caption listing { id name propertyId status updatedAt property { id deletedAt } limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
       'externalPostId', [q.postKey], 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }');
     const post = posts[0];
     if (posts.length !== 1 || post.externalPostId !== q.postKey || post.status !== 'PUBLISHED' || post.channel !== 'FB_PAGE' || !post.listing) return { message: 'راجع ربط البوست المنشور بعرض واحد' };
