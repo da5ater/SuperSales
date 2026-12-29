@@ -1,0 +1,44 @@
+2026-12-29T18:34:49Z	repair-09-missing-actions	intake	start	pin	laptop	codex		
+2026-12-29T18:34:49Z	repair-09-missing-actions	handoff	skip		laptop	codex		Explicit NO HANDOFF
+2026-12-29T18:34:49Z	repair-09-missing-actions	intake	end	pin	laptop	codex		verified
+2026-12-29T18:34:49Z	repair-09-missing-actions	design	start	arena	laptop	codex		
+2026-12-29T18:49:35Z	repair-09-missing-actions	design	end	arena	cloud	codex		superseded
+2026-12-29T18:49:36Z	repair-09-missing-actions	intake	start	refresh	cloud	codex		ui=yes
+2026-12-29T18:49:36Z	repair-09-missing-actions	intake	end	refresh	cloud	codex		ui=yes
+2026-12-29T18:49:36Z	repair-09-missing-actions	design	start	arena-597a614ada068c6a7145	cloud	codex		ui=yes
+2026-12-29T18:53:18Z	repair-09-missing-actions	design	end	arena-597a614ada068c6a7145	cloud	codex		arena=3/3 base=C proof=e89e51d1570a8393b5e83a4b55da277a23148b3064ac562f5d030f4d55e7c0bf
+2026-12-29T18:53:18Z	repair-09-missing-actions	build	start	controls	cloud	codex		
+2026-12-29T19:01:09Z	repair-09-missing-actions	build	end	controls	cloud	codex		draft #395 db884b41e3ee1df63ceeede16324e8c908905674
+2026-12-29T19:01:09Z	repair-09-missing-actions	review	start	initial	cloud	codex		
+2026-12-29T19:01:09Z	repair-09-missing-actions	review	end	initial	cloud	codex		failed Conflict hidden, return row, disabled focus
+2026-12-29T19:01:09Z	repair-09-missing-actions	fix	start	return	cloud	codex		
+2026-12-29T19:02:41Z	repair-09-missing-actions	review	start	corrected	cloud	codex		
+2026-12-29T19:04:27Z	repair-09-missing-actions	review	end	corrected	cloud	codex		failed earlier missing fact and unnamed internal file
+2026-12-29T19:04:27Z	repair-09-missing-actions	fix	end	return	cloud	codex		original three regressions verified
+2026-12-29T19:04:27Z	repair-09-missing-actions	fix	start	retained	cloud	codex		
+2026-12-29T19:04:43Z	repair-09-missing-actions	review	start	retained	cloud	codex		
+2026-12-29T19:06:03Z	repair-09-missing-actions	review	end	retained	cloud	codex		pass head=454186202a0fe23ef47f77e2cbac53bf9cbf1615
+2026-12-29T19:06:04Z	repair-09-missing-actions	fix	end	retained	cloud	codex		pass focused regressions
+2026-12-29T19:06:04Z	repair-09-missing-actions	verify	start	installed	cloud	codex		
+2026-12-29T19:30:06Z	repair-09-missing-actions	verify	end	installed	cloud	codex		failed Nested Escape dismisses both layers head=454186202a0fe23ef47f77e2cbac53bf9cbf1615
+2026-12-29T19:30:07Z	repair-09-missing-actions	fix	start	escape	cloud	codex		
+2026-12-29T19:30:38Z	repair-09-missing-actions	review	start	escape	cloud	codex		
+2026-12-29T19:32:34Z	repair-09-missing-actions	review	end	escape	cloud	codex		pass head=2d555864a6e93f113792e577248dc65c26b38ebf
+2026-12-29T19:32:34Z	repair-09-missing-actions	fix	end	escape	cloud	codex		focused regression passed
+2026-12-29T19:32:35Z	repair-09-missing-actions	verify	start	retest	cloud	codex		
+2026-12-29T19:50:48Z	repair-09-missing-actions	verify	end	retest	cloud	codex		superseded base #396 after desktop and Arabic partial; head=2d555864a6e93f113792e577248dc65c26b38ebf
+2026-12-29T19:50:48Z	repair-09-missing-actions	base	start	pr396	cloud	codex		
+2026-12-29T19:51:22Z	repair-09-missing-actions	base	end	pr396	cloud	codex		merged b855309f2ee786b1514bc0dc256f573e3e631e5c
+2026-12-29T19:51:22Z	repair-09-missing-actions	fix	start	member	cloud	codex		
+2026-12-29T19:52:33Z	repair-09-missing-actions	review	start	member	cloud	codex		
+2026-12-29T19:53:24Z	repair-09-missing-actions	fix	end	member	cloud	codex		20 question-review pass blank and mismatch
+2026-12-29T19:53:24Z	repair-09-missing-actions	verify	start	combined	cloud	codex		
+2026-12-29T19:55:57Z	repair-09-missing-actions	review	end	member	cloud	codex		failed Same offer under two Today decisions can restore wrong row
+2026-12-29T19:55:58Z	repair-09-missing-actions	verify	end	combined	cloud	codex		superseded same-offer focus finding before upgrade head=33d6fec9201ddc1aa0de10d4cf230763042bd79f
+2026-12-29T19:55:58Z	repair-09-missing-actions	fix	start	decision	cloud	codex		
+2026-12-29T19:57:05Z	repair-09-missing-actions	review	start	decision	cloud	codex		
+2026-12-29T19:58:24Z	repair-09-missing-actions	review	end	decision	cloud	codex		pass head=5fd8f4219f45e93baebaf297042d7b29f7338414
+2026-12-29T19:58:24Z	repair-09-missing-actions	fix	end	decision	cloud	codex		3 decision row regression passed
+2026-12-29T19:58:24Z	repair-09-missing-actions	verify	start	merged	cloud	codex		
+2026-12-29T19:58:37Z	repair-09-missing-actions	verify	end	combined	cloud	codex		superseded by merged before live head=33d6fec9201ddc1aa0de10d4cf230763042bd79f
+2026-12-29T20:17:39Z	repair-09-missing-actions	verify	end	merged	cloud	codex		pass scoped head=5fd8f4219f45e93baebaf297042d7b29f7338414 base=b855309f2ee786b1514bc0dc256f573e3e631e5c steps=sign-in,create-property,workspace-boundary,cleanup-listings,listing-tab-focus,record-tabs,decisions-ranking,cleanup-decisions,listing-vivia-tab,listing-gallery,vivia-context-boundary,listing-checklist,cleanup-listing-media,type-prompts,cleanup-type-prompts,roles-outsider-listing,roles-outsider-api,cleanup-roles
