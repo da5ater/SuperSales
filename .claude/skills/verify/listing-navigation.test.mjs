@@ -293,3 +293,21 @@ for (const method of ['Escape', 'click']) {
     assert.equal(document.activeElement?.dataset.testid, 'area-toggle');
   });
 }
+
+test('Back restores the area calculation even when the offer opens on a signed contract', async t => {
+  const { window, go, click, find, traverse } = await setup(t, '/prior');
+  const money = { amountMicros: 1800000000000, currencyCode: 'EGP' };
+  const { data, reference } = window.card;
+  Object.assign(data.listing, { id: 'offer', propertyId: 'flat', askingPrice: money });
+  data.home = { id: 'flat', sizeM2: 120, propertyType: 'APARTMENT' };
+  data.deals = [{ id: 'contract', stage: 'CONTRACT_SIGNED', soldPrice: money, listingId: 'offer', propertyId: 'flat' }];
+  reference.total = 1680000;
+  await go(listing);
+  await click('brief-area');
+  await click('area-toggle');
+  await go('/prior');
+  await traverse('back');
+  assert.ok(find('area-audit'));
+  assert.equal(find('brief-area').getAttribute('aria-pressed'), 'true');
+  assert.equal(find('area-audit').closest('[hidden]'), null);
+});

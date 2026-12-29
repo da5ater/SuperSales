@@ -32,7 +32,7 @@ export const OwnerAnswer = ({ evidence, ask, size, expanded }: {
         <strong>{t('اللي اتباع هنا بمواصفات قريبة كان في حدود', 'Comparable local sales suggest a range of')} {number(range.low)} {t('لـ', 'to')} {number(range.high)} {t('جنيه لمساحة زي دي.', 'EGP for this size.')}</strong>{' '}
         {gap === null ? t('محتاجين السعر المطلوب بالجنيه عشان نقارن.', 'Enter the asking price in EGP to compare.') : gap === 0 ? t('المطلوب جوّه النطاق.', 'The asking price is within range.') :
           <strong style={{ color: gap > 0 ? '#8a350a' : '#07564a', background: gap > 0 ? '#fff4df' : '#e5faf4' }}>
-            {t('المطلوب', 'The asking price is')} {gap > 0 ? t('أعلى من الحد الأعلى', 'above the upper limit') : t('أقل من الحد الأدنى', 'below the lower limit')} {t('بـ', 'by')} {number(Math.abs(gap))} {t('جنيه (', 'EGP (')}{signed(gap)}).
+            {t('المطلوب', 'Asking price')} {number(ask)} {t('جنيه', 'EGP')} {gap > 0 ? t('أعلى من الحد الأعلى', 'above the upper limit') : t('أقل من الحد الأدنى', 'below the lower limit')} {number(gap > 0 ? range.high : range.low)} {t('جنيه بـ', 'EGP by')} {number(Math.abs(gap))} {t('جنيه (', 'EGP (')}{signed(gap)}).
           </strong>}
       </div>}
     {expanded && <>
@@ -71,10 +71,10 @@ export const AreaReference = ({ reference, size, open, onToggle, toggle }: {
     </button>
     <div>{t('للمراجعة بس · ممكن يجمع إعلانات وصفقات وممكن يشمل نفس العقار. مش احتمال البيع.', 'For review only. The reference can include ads, deals and this property. It does not predict a sale.')}</div>
     {total !== null && <div>{t('مرجع المساحة ·', 'Reference for this size ·')} <bdi dir="ltr">{number(value)} × {number(size)} = {number(total)}</bdi> {t('جنيه', 'EGP')}</div>}
-    <div>{t('فرق المطلوب الحالي عن المرجع ·', 'Current asking price vs. reference ·')} {gap === null ? t('مش متاح', 'Unavailable') : <strong style={{ background: '#edf8f7', color: '#124942' }}>{signed(gap)}{t('٪', '%')} {gap > 0 ? t('أعلى', 'higher') : gap < 0 ? t('أقل', 'lower') : t('مساوي', 'equal')}</strong>}</div>
-    {storedGap !== gap && <div>{t('القائمة مستنية إعادة الحساب · الفرق المحفوظ', 'Pending recalculation · Saved difference')} {storedGap === null ? t('مش متاح', 'Unavailable') : <>{signed(storedGap)}{t('٪', '%')}</>}</div>}
-    <div>{queued ? t('في', 'In') : t('مش في', 'Outside')} {t('«أعلى من السوق» · لازم الفرق بعد التقريب يبقى ٢٠٫١٪ أو أكتر والعرض لسه ما اتباعش ولا اتسحب.', '“Above market” · The rounded difference must be at least 20.1% and the listing must be neither sold nor withdrawn.')}</div>
     {open && <div data-testid="area-audit" style={{ maxHeight: '36vh', overflowY: 'auto' }} tabIndex={0}>
+      <div>{t('فرق المطلوب الحالي عن المرجع ·', 'Current asking price vs. reference ·')} {gap === null ? t('مش متاح', 'Unavailable') : <strong style={{ background: '#edf8f7', color: '#124942' }}>{signed(gap)}{t('٪', '%')} {gap > 0 ? t('أعلى', 'higher') : gap < 0 ? t('أقل', 'lower') : t('مساوي', 'equal')}</strong>}</div>
+      {storedGap !== gap && <div>{t('القائمة مستنية إعادة الحساب · الفرق المحفوظ', 'Pending recalculation · Saved difference')} {storedGap === null ? t('مش متاح', 'Unavailable') : <>{signed(storedGap)}{t('٪', '%')}</>}</div>}
+      <div>{queued ? t('في', 'In') : t('مش في', 'Outside')} {t('«أعلى من السوق» · لازم الفرق بعد التقريب يبقى ٢٠٫١٪ أو أكتر والعرض لسه ما اتباعش ولا اتسحب.', '“Above market” · The rounded difference must be at least 20.1% and the listing must be neither sold nor withdrawn.')}</div>
       <div>{t('بناخد سعر المتر لكل سجل بيع مربوط بعقار خلال ١٨٠ يوم. الإجمالي بنقسمه على المساحة، والقيراط على ١٧٥. بنرتّب ونختار القيمة اللي في النص أو متوسط الاتنين اللي في النص.', 'We use the price per m² of each sale record linked to a property within 180 days. We divide totals by size and qirat prices by 175. We take the middle value or average the two middle values.')}</div>
       {edit && <div>
         {edit.writer ? <>{t('تعديل يدوي باسم', 'Manual edit by')} <bdi>{edit.writer}</bdi></> : t('الكاتب مش محدد', 'Unknown editor')} {t('· وقت بداية السجل المجمّع', '· Combined record started')} {timestamp(edit.at)} {t('بتوقيت القاهرة', 'Cairo time')}

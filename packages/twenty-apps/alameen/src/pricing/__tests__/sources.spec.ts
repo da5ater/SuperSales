@@ -48,14 +48,15 @@ describe('one flat on the owner call', () => {
     expect(fields('listings')).toContain('sourcedBy { id name { firstName lastName } }');
     expect(fields('listings')).toContain('owner { id name { firstName lastName } }');
     expect(fields('listings')).toContain('createdBy { name }');
+    for (const term of ['downPaymentPercent', 'installmentYears', 'negotiable']) expect(fields('listings')).toContain(term);
     expect(fields('sightings')).toContain('poster { id name { firstName lastName } }');
     expect(fields('sightings')).toContain('recordedAt');
     expect(fields('sightings')).toContain('createdBy { name }');
     expect(fields('groupPosts')).toContain('authorLink');
     api.read.mockClear();
-    const hidden = [LISTING.field.owner, SIGHTING.field.createdBy, GROUP_POST.field.authorLink];
+    const hidden = [LISTING.field.owner, LISTING.field.downPaymentPercent, LISTING.field.installmentYears, LISTING.field.negotiable, SIGHTING.field.createdBy, GROUP_POST.field.authorLink];
     await readSources(api, { ...admin, canReadField: (_, field) => !hidden.includes(field) }, id);
-    expect(fields('listings')).not.toContain('owner');
+    expect(fields('listings')).not.toMatch(/owner|downPaymentPercent|installmentYears|negotiable/);
     expect(fields('listings')).toContain('sourcedBy');
     expect(fields('sightings')).not.toContain('createdBy');
     expect(fields('groupPosts')).not.toContain('authorLink');

@@ -84,6 +84,10 @@ async function openReview(t, replies, expand = true) {
     defineFrontComponent: ({ component }) => component, uid: () => '',
     enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
     callRoute: async (path, body) => {
+      if (path === '/price-sources') {
+        calls.push([path, body]);
+        return { sources: null };
+      }
       if (path === '/family-intake') { window.familyReads = (window.familyReads ?? 0) + 1; return { ok: true, items: [] }; }
       if (path === '/type-questions') return { propertyId: 'flat', questions: [] };
       if (path === '/health') return { modules: [] };
@@ -689,6 +693,8 @@ test('a board call keeps both notes, selected flat and takeover across refresh, 
   assert.ok(calls.some(([path, body]) => path === '/decisions' && body.monthly === 'list' && body.personId === 'buyer'));
   await press('call-start');
   await press('call-listing-flat');
+  assert.ok(calls.some(([path, body]) => path === '/price-sources' && body.listingId === 'flat' && body.compare));
+  assert.match(find('call-panel').textContent, /الأسعار مش متاحة/);
   await press('call-stop-other');
   await type('call-note', 'المصعد');
   await press('call-request-land');

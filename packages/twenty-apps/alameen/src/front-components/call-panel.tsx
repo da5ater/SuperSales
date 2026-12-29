@@ -269,16 +269,20 @@ export const CallPanel = ({ initial, recordId, onClose, onBoard, compare }: Prop
     {error && <div role="alert">{widgetLabel(error, en)}</div>}
     {message && <div role="status">{message}</div>}
     <div style={row}>{wish?.matches.map((m) => m.listingId && <button key={m.id} type="button" data-testid={'call-listing-' + m.listingId}
-      style={current?.id === m.id ? primary : button} disabled={busy} onClick={() => { update({ listingId: m.listingId ?? '' }); setPrice(false); }}>
-      {current?.id === m.id && '✓ '}<bdi>{m.name}</bdi> · {money(m.total)}</button>)}</div>
+      style={current?.id === m.id ? primary : button} disabled={busy} onClick={() => { update({ listingId: m.listingId ?? '' }); setPrice(!m.conflictingDealType); }}>
+      {current?.id === m.id && '✓ '}<bdi>{m.name}</bdi>{(!price || current?.id !== m.id) && <> · {money(m.total)}</>}</button>)}</div>
     {current?.listingId && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', flexDirection: side ? 'row' : 'column' }}>
       <div style={{ flex: side ? '1 1 260px' : undefined, minWidth: 0 }}>
-        {compareOption(current)}
+        {current.conflictingDealType || !price ? compareOption(current) : sending
+          ? <div role="status">{t('بنراجع العرض…', 'Checking the offer…')}</div>
+          : !error && <Price key={current.listingId + context.token} id={current.listingId} refreshCall={() => void submit({})}
+            question={context.openQuestions.find((q) => q.listingId === current.listingId)?.question}
+            expected={{ dealType: wish?.dealType, propertyId: current.propertyId, total: current.total }} />}
         <div style={row}>{stop(current)}
-          <button type="button" style={button} data-testid="call-price" aria-expanded={price} onClick={() => setPrice(!price)}>{price ? t('اقفل السعر', 'Hide price') : t('ليه السعر ده؟', 'Why this price?')}</button>
+          {!current.conflictingDealType && <button type="button" style={button} data-testid="call-price" aria-expanded={price} onClick={() => setPrice(!price)}>{price ? t('اقفل ملخص المكالمة', 'Hide call brief') : t('ملخص المكالمة', 'Call brief')}</button>}
           <button type="button" style={button} data-testid="call-layout" aria-pressed={side} onClick={() => setSide(!side)}>{side ? t('البدائل تحت العرض', 'Show alternatives below listing') : t('البدائل جنب العرض', 'Show alternatives beside listing')}</button>
         </div>
-        {price && <Price key={current.listingId} id={current.listingId} />}
+        {price && !current.conflictingDealType && <details><summary style={{ cursor: 'pointer' }}>{t('المطابقة وتسجيل العرض', 'Match and record offer')}</summary>{compareOption(current)}</details>}
       </div>
       <div data-testid={side ? 'call-side' : 'call-inline'} style={{ ...box, flex: side ? '1 1 230px' : undefined, maxHeight: side ? '52vh' : undefined, overflowY: side ? 'auto' : undefined }}>
         <strong>{t('بدائل أرخص من مطابقات المكتب المتاحة', 'Cheaper matches among available office listings')}</strong>
