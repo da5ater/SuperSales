@@ -1,0 +1,75 @@
+2026-12-29T18:35:17Z	repair-09-reply-control	intake	start	prepare	laptop	codex		
+2026-12-29T18:35:17Z	repair-09-reply-control	handoff	skip		laptop	codex		Mohamed requested NO HANDOFF
+2026-12-29T18:35:17Z	repair-09-reply-control	intake	end	prepare	laptop	codex		private scope verified
+2026-12-29T18:35:17Z	repair-09-reply-control	design	start	prepare	laptop	codex		
+2026-12-29T18:35:54Z	repair-09-reply-control	decision	point		laptop	codex		Recovery policy|Recover paused without granting publication|0
+2026-12-29T18:35:54Z	repair-09-reply-control	design	end	prepare	laptop	codex		typed state machine, per claim, guarded live revision
+2026-12-29T18:35:54Z	repair-09-reply-control	build	start	prepare	laptop	codex		builder exclusive branch; consumers and audit read only
+2026-12-29T18:37:10Z	repair-09-reply-control	build	end	prepare	laptop	codex		head=dc134a2698587aee14fe493644d3ec65d7d1590d
+2026-12-29T18:37:10Z	repair-09-reply-control	review	start	prepare	laptop	codex		head=dc134a2698587aee14fe493644d3ec65d7d1590d
+2026-12-29T18:37:10Z	repair-09-reply-control	verify	start	prepare	laptop	codex		pure checks only
+2026-12-29T18:37:41Z	repair-09-reply-control	review	end	prepare	laptop	codex		independent policy pass head=dc134a2698587aee14fe493644d3ec65d7d1590d
+2026-12-29T18:37:41Z	repair-09-reply-control	verify	end	prepare	laptop	codex		incomplete: isolated checks passed; installed verification pending connect head=dc134a2698587aee14fe493644d3ec65d7d1590d
+2026-12-29T19:02:57Z	repair-09-reply-control	intake	start	connect	laptop	codex		ui=yes
+2026-12-29T19:02:57Z	repair-09-reply-control	decision	point		laptop	codex		Session effort unavailable|Use high for all three fresh candidates|0
+2026-12-29T19:02:57Z	repair-09-reply-control	intake	end	connect	laptop	codex		ui=yes
+2026-12-29T19:02:57Z	repair-09-reply-control	design	start	arena-94be57e8c24ab3f7019e	laptop	codex		ui=yes
+2026-12-29T19:08:47Z	repair-09-reply-control	design	end	arena-94be57e8c24ab3f7019e	laptop	codex		arena=3/3 base=B proof=a50df5cd84257c487d4ee17ee19c4482576fdeb81bec73d257dc8265f9ab5074
+2026-12-29T19:08:47Z	repair-09-reply-control	incident	point		laptop	codex		Parent #395 withdrawn. Integration and installed proof on hold, retain private work.
+2026-12-29T19:10:39Z	repair-09-reply-control	build	start	connect	laptop	codex		parent=454186202a0fe23ef47f77e2cbac53bf9cbf1615
+2026-12-29T19:16:09Z	repair-09-reply-control	review	start	connected1	laptop	codex		d6de98e
+2026-12-29T19:16:09Z	repair-09-reply-control	review	end	connected1	laptop	codex		changes required: queued relink, media and expired grant
+2026-12-29T19:16:09Z	repair-09-reply-control	fix	start	connect1	laptop	codex		guard approval and distinguish blocked grant
+2026-12-29T19:19:52Z	repair-09-reply-control	fix	end	connect1	laptop	codex		head=83d7a675d5ca217036be1ff9699188361eb497c6
+2026-12-29T19:19:52Z	repair-09-reply-control	review	start	connected2	laptop	codex		head=83d7a675d5ca217036be1ff9699188361eb497c6
+2026-12-29T19:19:52Z	repair-09-reply-control	review	end	connected2	laptop	codex		independent /root/audit pass 19:19:18Z head=83d7a675d5ca217036be1ff9699188361eb497c6
+2026-12-29T19:22:39Z	repair-09-reply-control	build	end	connect	laptop	codex		head=83d7a675d5ca217036be1ff9699188361eb497c6
+2026-12-29T19:22:39Z	repair-09-reply-control	verify	start	connected	laptop	codex		head=83d7a675d5ca217036be1ff9699188361eb497c6
+2026-12-29T19:40:41Z	repair-09-reply-control	verify	end	connected	laptop	codex		incomplete: superseded after manifest and upgrade pass head=83d7a675d5ca217036be1ff9699188361eb497c6
+2026-12-29T19:40:41Z	repair-09-reply-control	verify	start	refreshed	laptop	codex		head=32842a3c4fefb104a1d1de55b39d6f4990f7445b base=2d555864a6e93f113792e577248dc65c26b38ebf
+2026-12-29T19:40:42Z	repair-09-reply-control	review	start	shipped	laptop	codex		head=32842a3c4fefb104a1d1de55b39d6f4990f7445b independent outcome
+2026-12-29T19:43:35Z	repair-09-reply-control	fix	start	files	laptop	codex		Twenty returns volatile signed URLs in fileId projection
+2026-12-29T19:44:04Z	repair-09-reply-control	fix	end	files	laptop	codex		head=7816a34fd0e1af71fdd8bd10258139b0e976cd06
+2026-12-29T19:45:11Z	repair-09-reply-control	review	end	shipped	laptop	codex		pass head=32842a3c4fefb104a1d1de55b39d6f4990f7445b /root/outcome
+2026-12-29T19:45:11Z	repair-09-reply-control	verify	end	refreshed	laptop	codex		incomplete: signed URL probe fix head=32842a3c4fefb104a1d1de55b39d6f4990f7445b
+2026-12-29T19:45:11Z	repair-09-reply-control	verify	start	scoped	laptop	codex		head=7816a34fd0e1af71fdd8bd10258139b0e976cd06 base=2d555864a6e93f113792e577248dc65c26b38ebf
+2026-12-29T19:49:52Z	repair-09-reply-control	verify	end	scoped	laptop	codex		failed head=7816a34fd0e1af71fdd8bd10258139b0e976cd06 missing assignee name in listing-checklist
+2026-12-29T19:49:53Z	repair-09-reply-control	fix	start	member	laptop	codex		both signed-in users had workspace names only
+2026-12-29T19:50:05Z	repair-09-reply-control	review	start	member	laptop	codex		head=0bb80a9cce691fd139bed2cb92d6d89609467985
+2026-12-29T19:50:52Z	repair-09-reply-control	incident	point		laptop	codex		Lead holding new #395 after #396 landing. Stopped old-base launcher before manifest. Prior installed verifier cleanup complete.
+2026-12-29T19:51:30Z	repair-09-reply-control	review	end	member	laptop	codex		private only /root/audit pass head=0bb80a9cce691fd139bed2cb92d6d89609467985
+2026-12-29T19:51:30Z	repair-09-reply-control	fix	end	member	laptop	codex		deferred to #395 by lead. private only head=0bb80a9cce691fd139bed2cb92d6d89609467985
+2026-12-29T19:51:30Z	repair-09-reply-control	verify	start	other	laptop	codex		diagnostic only head=7816a34fd0e1af71fdd8bd10258139b0e976cd06 base=2d555864a6e93f113792e577248dc65c26b38ebf
+2026-12-29T19:54:08Z	repair-09-reply-control	build	start	current	laptop	codex		parent=33d6fec9201ddc1aa0de10d4cf230763042bd79f base=b855309f2ee786b1514bc0dc256f573e3e631e5c
+2026-12-29T19:54:33Z	repair-09-reply-control	build	end	current	laptop	codex		head=52e3e2b6cff00c5d4681a76230a3b203d4243d35
+2026-12-29T19:54:33Z	repair-09-reply-control	review	start	current	laptop	codex		head=52e3e2b6cff00c5d4681a76230a3b203d4243d35
+2026-12-29T19:56:27Z	repair-09-reply-control	verify	end	other	laptop	codex		failed page-comments. Nested property was null without listing deletedAt
+2026-12-29T19:56:27Z	repair-09-reply-control	review	end	current	laptop	codex		pass /root/audit head=52e3e2b6cff00c5d4681a76230a3b203d4243d35
+2026-12-29T19:56:27Z	repair-09-reply-control	fix	start	relation	laptop	codex		include listing deletedAt in post relation
+2026-12-29T19:58:06Z	repair-09-reply-control	fix	end	relation	laptop	codex		head=d49fd578acd120a4fb49169ed33c525344383c2b
+2026-12-29T19:58:06Z	repair-09-reply-control	review	start	relation	laptop	codex		head=d49fd578acd120a4fb49169ed33c525344383c2b
+2026-12-29T19:58:09Z	repair-09-reply-control	incident	point		laptop	codex		Parent Today focus fix pending. No new setup.
+2026-12-29T19:59:07Z	repair-09-reply-control	review	end	relation	laptop	codex		pass /root/audit head=d49fd578acd120a4fb49169ed33c525344383c2b
+2026-12-29T20:01:53Z	repair-09-reply-control	build	start	focus	laptop	codex		parent=5fd8f4219f45e93baebaf297042d7b29f7338414
+2026-12-29T20:02:14Z	repair-09-reply-control	build	end	focus	laptop	codex		head=af054e3f18d531e06410e3013b50a40a40dd4749
+2026-12-29T20:02:14Z	repair-09-reply-control	review	start	focus	laptop	codex		head=af054e3f18d531e06410e3013b50a40a40dd4749
+2026-12-29T20:03:01Z	repair-09-reply-control	verify	start	focus	laptop	codex		head=af054e3f18d531e06410e3013b50a40a40dd4749 base=b855309f2ee786b1514bc0dc256f573e3e631e5c
+2026-12-29T20:12:20Z	repair-09-reply-control	review	end	focus	laptop	codex		pass /root/audit head=af054e3f18d531e06410e3013b50a40a40dd4749 20:02:37-48Z
+2026-12-29T20:12:20Z	repair-09-reply-control	review	start	live	laptop	codex		head=af054e3f18d531e06410e3013b50a40a40dd4749 base=b855309f2ee786b1514bc0dc256f573e3e631e5c /root/outcome
+2026-12-29T20:16:56Z	repair-09-reply-control	review	end	live	laptop	codex		pass /root/outcome 20:12:22-20:16:07Z head=af054e3f18d531e06410e3013b50a40a40dd4749 base=b855309f2ee786b1514bc0dc256f573e3e631e5c
+2026-12-29T20:25:03Z	repair-09-reply-control	verify	end	focus	laptop	codex		pass scoped head=af054e3f18d531e06410e3013b50a40a40dd4749 base=b855309f2ee786b1514bc0dc256f573e3e631e5c
+2026-12-29T20:25:04Z	repair-09-reply-control	build	start	landed	laptop	codex		base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4
+2026-12-29T20:25:21Z	repair-09-reply-control	build	end	landed	laptop	codex		head=0d30abeb0cda5e606ed48a9b6e72a949b625f49e
+2026-12-29T20:25:21Z	repair-09-reply-control	review	start	refreshedreview	laptop	codex		head=0d30abeb0cda5e606ed48a9b6e72a949b625f49e base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4
+2026-12-29T20:25:21Z	repair-09-reply-control	verify	start	landed	laptop	codex		head=0d30abeb0cda5e606ed48a9b6e72a949b625f49e base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4
+2026-12-29T20:28:01Z	repair-09-reply-control	review	end	refreshedreview	laptop	codex		changes required /root/landed_review head=0d30abeb0cda5e606ed48a9b6e72a949b625f49e publishing, pause, evidence
+2026-12-29T20:28:01Z	repair-09-reply-control	fix	start	fresh	laptop	codex		guard current permission and marketing approval
+2026-12-29T20:29:35Z	repair-09-reply-control	decision	point		laptop	codex		Revocation authority|Require exact link snapshot including null for revocation only|0
+2026-12-29T20:33:49Z	repair-09-reply-control	fix	end	fresh	laptop	codex		head=6da3d1bf6d6ace7a2d56abf6bde96af12c8f46b9
+2026-12-29T20:33:49Z	repair-09-reply-control	review	start	corrections	laptop	codex		head=6da3d1bf6d6ace7a2d56abf6bde96af12c8f46b9
+2026-12-29T20:33:49Z	repair-09-reply-control	review	end	corrections	laptop	codex		pass /root/landed_review 20:33:08-11Z head=6da3d1bf6d6ace7a2d56abf6bde96af12c8f46b9
+2026-12-29T20:34:37Z	repair-09-reply-control	verify	end	landed	laptop	codex		incomplete: 21 steps passed, review required corrections head=0d30abeb0cda5e606ed48a9b6e72a949b625f49e base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4
+2026-12-29T20:34:37Z	repair-09-reply-control	verify	start	corrected	laptop	codex		head=6da3d1bf6d6ace7a2d56abf6bde96af12c8f46b9 base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4
+2026-12-29T20:53:36Z	repair-09-reply-control	review	start	final-live	laptop	codex		head=6da3d1bf6d6ace7a2d56abf6bde96af12c8f46b9 base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4 /root/landed_outcome
+2026-12-29T20:59:12Z	repair-09-reply-control	review	end	final-live	laptop	codex		pass /root/landed_outcome head=6da3d1bf6d6ace7a2d56abf6bde96af12c8f46b9 base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4
+2026-12-29T20:59:12Z	repair-09-reply-control	verify	end	corrected	laptop	codex		pass scoped head=6da3d1bf6d6ace7a2d56abf6bde96af12c8f46b9 base=c7ed42410f72e40e14b2eebc051f21b1fba8e4e4
