@@ -71,8 +71,9 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
     'id', [receipt.listingId]);
   const [listing] = await readOffer();
   if (!listing || !listing.propertyId || listing.id !== receipt.listingId) return unresolved;
-  const evidence = await api.readWhereIn<Evidence>('listingQuestions', 'id listingId question answer answerApproval',
+  const readEvidence = () => api.readWhereIn<Evidence>('listingQuestions', 'id listingId question answer answerApproval',
     'listingId', [listing.id], 'answerApproval: { is: NOT_NULL }');
+  const evidence = await readEvidence();
   const repliesAllowed = !!entry.url && calendar.available && !await offSwitch(api, switchesCovering(vivia, 'listingReadiness'));
   const now = new Date();
   let next: Conversation | undefined;
@@ -155,11 +156,19 @@ const run = async (api: Api, viewer: ViewerAccess, actor: string, request: Inbox
   // Buyer creation and question review can race a pause, withdrawal or relink.
   // Revalidate before recording a simulated reply or exposing one on a reload.
   if (threads.some(thread => thread.turns.some(turn => turn.reply))) {
-    const [live] = await readOffer();
+    const [[live], approvals, paused] = await Promise.all([
+      readOffer(), readEvidence(), offSwitch(api, switchesCovering(vivia, 'listingReadiness')),
+    ]);
     if (!live || live.id !== listing.id || live.updatedAt !== listing.updatedAt ||
         live.limitedReplies !== listing.limitedReplies || live.propertyId !== listing.propertyId ||
-        live.property?.id !== listing.propertyId || live.property.deletedAt !== null || live.status !== 'AVAILABLE' ||
-        await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return conflict;
+        live.property?.id !== listing.propertyId || live.property.deletedAt !== null || live.status !== 'AVAILABLE' || paused) return conflict;
+    // Approval can expire or be withdrawn without changing the listing revision.
+    const checkedAt = new Date();
+    for (const thread of threads) {
+      for (const turn of thread.turns) {
+        if (turn.reply && pageAnswer(turn.words, live, entry.copy, approvals, checkedAt, []).text !== turn.reply) return conflict;
+      }
+    }
   }
   if (next) {
     const seal = inboxSeal(campaignId, all);

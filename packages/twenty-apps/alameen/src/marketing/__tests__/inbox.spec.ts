@@ -6,7 +6,7 @@ import { inbox } from 'src/marketing/inbox';
 import type { InboxRequest } from 'src/marketing/inbox-contract';
 import { releases } from 'src/marketing/releases';
 import { NO_ACCESS } from 'src/roles/viewer';
-import { prompts } from 'src/vivia/answer';
+import { answers, approvalWindow, prompts } from 'src/vivia/answer';
 
 vi.mock('src/marketing/releases', () => ({ releases: vi.fn() }));
 afterEach(() => vi.unstubAllEnvs());
@@ -118,4 +118,29 @@ it('reports the release revision even when a calendar read retires approval with
   const reply = await run({ ...target, action: 'list' });
   expect(reply).toMatchObject({ ok: true, revision: 2, threads: [] });
   expect(reply).not.toHaveProperty('updatedFrom');
+});
+
+it.each(['withdrawn', 'expired', 'contradicted'])('rejects installment approval %s during buyer creation', async change => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const { run, api, listing, tables, card } = fixture();
+    const id = uid('terms');
+    const from = Date.now();
+    tables.listingQuestions.push({
+      id, listingId: listing.id, question: prompts.terms, answer: answers.terms.yes,
+      answerApproval: JSON.stringify({ id, listingId: listing.id, propertyId: listing.propertyId,
+        topic: 'terms', decision: 'yes', source: 'owner', from, until: from + approvalWindow }),
+    });
+    const create = api.createMany;
+    api.createMany = async (...args) => {
+      if (change === 'withdrawn') tables.listingQuestions[0].answerApproval = null;
+      if (change === 'expired') vi.setSystemTime(from + approvalWindow);
+      if (change === 'contradicted') Object.assign(listing, { installmentYears: 3 });
+      return create(...args);
+    };
+    expect(await run({ ...price, id: 'terms', content: prompts.terms })).toEqual({ ok: false, reason: 'conflict' });
+    expect(card.releaseRevision).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
