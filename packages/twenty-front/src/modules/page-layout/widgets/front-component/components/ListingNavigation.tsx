@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import {
   useBlocker,
   useLocation,
@@ -53,6 +53,25 @@ const readLayer = (summary: HTMLElement): Layer => {
 const depth = { closed: 0, price: 1, audit: 1, both: 2 };
 const hasPrice = (layer: Layer) => layer === 'price' || layer === 'both';
 
+const createCallTracker = () => {
+  let current:
+    | { summary: HTMLElement; request: Element | null; id: string }
+    | undefined;
+
+  return (summary: HTMLElement | null, request: Element | null = null) => {
+    if (!summary) {
+      current = undefined;
+      return;
+    }
+    if (current?.summary === summary && current.request === request) {
+      return { id: current.id, changed: false };
+    }
+
+    current = { summary, request, id: uuidv4() };
+    return { id: current.id, changed: true };
+  };
+};
+
 export const ListingNavigation = ({
   container,
   widgetId,
@@ -64,11 +83,7 @@ export const ListingNavigation = ({
   const navigate = useNavigate();
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
-  const call = useRef<{
-    summary: HTMLElement;
-    request: Element | null;
-    id: string;
-  } | null>(null);
+  const [trackCall] = useState(createCallTracker);
 
   const [previewOrigin, setPreviewOrigin] = useState<{
     fromKey: string;
@@ -257,29 +272,28 @@ export const ListingNavigation = ({
       if (navigating) return;
       const summary = root.querySelector<HTMLElement>(selector);
       if (!summary) {
-        call.current = null;
+        trackCall(null);
         return;
       }
 
       const shown = readLayer(summary);
       // Only the still-mounted call may replay its entries. Never put a
       // request, account identifier or draft in history.
-      if (!isListing) {
-        const request = root.querySelector(
-          '[data-testid^="call-request-"][aria-pressed="true"]',
-        );
-        if (
-          call.current?.summary !== summary ||
-          call.current.request !== request
-        ) {
-          call.current = { summary, request, id: uuidv4() };
-          // Two requests can share an offer and therefore the same DOM node.
-          from = shown;
-          restoring = shown !== 'closed';
-          waiting = undefined;
-        }
+      const call = isListing
+        ? undefined
+        : trackCall(
+            summary,
+            root.querySelector(
+              '[data-testid^="call-request-"][aria-pressed="true"]',
+            ),
+          );
+      if (call?.changed) {
+        // Two requests can share an offer and therefore the same DOM node.
+        from = shown;
+        restoring = shown !== 'closed';
+        waiting = undefined;
       }
-      const callId = isListing ? undefined : call.current?.id;
+      const callId = call?.id;
       const target: Layer =
         entry?.widgetId === widgetId &&
         entry.path === pathname &&
@@ -368,7 +382,7 @@ export const ListingNavigation = ({
       root.removeEventListener('pointerdown', interrupt, true);
       root.removeEventListener('keydown', interrupt, true);
     };
-  }, [action, container, location, navigate, widgetId]);
+  }, [action, container, location, navigate, trackCall, widgetId]);
 
   return dirty && container.current ? (
     <RepairGuardEffect container={container.current} />
