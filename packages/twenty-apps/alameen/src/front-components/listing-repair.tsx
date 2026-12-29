@@ -64,6 +64,8 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
     savedUnchecked: t('اتحفظ التعديل، بس المراجعة فشلت. راجع تاني.', 'Changes saved, but the review failed. Check again.'),
   };
   const [data, setData] = useState<Checklist | null>(null);
+  const [confirmation, setConfirmation] = useState<Checklist | null>(null);
+  const [withdrawKey, setWithdrawKey] = useState('cancel');
   const [progressive, setProgressive] = useState(false);
   const [draft, renderDraft] = useState<Draft | null>(null);
   const currentDraft = useRef<Draft | null>(null);
@@ -94,7 +96,7 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
   const openMedia = (id: string, repairControl: string) =>
     navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: id }, undefined, { state: { repairListingId: repairKey, repairControl } });
 
-  const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies' | 'options' | 'saveGap' | 'prepareMedia' | 'revokeMedia',
+  const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies' | 'withdrawOffer' | 'recoverOffer' | 'options' | 'saveGap' | 'prepareMedia' | 'revokeMedia',
     edit?: Draft, field?: ReadinessItem, choice?: GapOption | number | true) => {
     if (pending.current || (edit && recovery)) return;
     const value = edit && parseFact(edit.field, edit.text);
@@ -105,7 +107,9 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
         edit.field === 'propertyType' ? chooseType : t('اكتب لحد ٢٥٠ حرف.', 'Enter up to 250 characters.'));
       return;
     }
-    const permission = action === 'enableReplies' || action === 'revokeReplies';
+    const permission = action === 'enableReplies' || action === 'revokeReplies' || action === 'withdrawOffer' || action === 'recoverOffer';
+    if (permission && (data?.id !== listingId || (action === 'withdrawOffer' && confirmation !== data))) return;
+    setConfirmation(null);
     const writing = permission || action === 'save' || action === 'saveGap' || action === 'prepareMedia' || action === 'revokeMedia';
     pending.current = true;
     if (writing) onSaving?.(true);
@@ -117,11 +121,23 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
         listingId, action,
         ...(field && { field, propertyId: data?.propertyId, prior: typeof choice === 'object' ? choice.version ?? gap?.version : gap?.version,
           value: typeof choice === 'object' ? choice.id : choice }),
-        ...(permission && { prior: data?.limitedReplies, propertyId: data?.propertyId }),
+        ...(permission && {
+          prior: data?.limitedReplies, propertyId: data?.propertyId, replyScope: data?.replyScope,
+          updatedAt: data?.updatedAt, status: data?.status,
+        }),
+        ...(action === 'withdrawOffer' && { confirmedName: confirmation?.name, stopMarketingAndReplies: true }),
         ...(edit && { propertyId: data?.property?.id, propertyType: data?.property?.propertyType, field: edit.field, prior: data?.property?.[edit.field], value }),
       });
       if (!result.ok) {
         setFailed(true);
+        if (permission) {
+          setGap(null);
+          setData(null);
+          setMessage(result.reason === 'invalid'
+            ? t('راجع اسم العرض وأكّد السحب من جديد.', 'Check the offer name and confirm withdrawal again.')
+            : errors[result.reason]);
+          return;
+        }
         if (onWarning && (result.reason === 'savedRelinked' || result.reason === 'savedUnchecked')) {
           onWarning(errors[result.reason]);
           setMessage('');
@@ -195,7 +211,8 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
         return;
       }
       if (permission) {
-        setMessage(result.checklist.repliesEnabled ? t('✓ الردود المحدودة شغّالة.', '✓ Limited replies enabled.') : t('✓ اتلغى الإذن.', '✓ Permission revoked.'));
+        setMessage(t('اتحفظ اختيارك.', 'Choice saved.'));
+        if (action === 'withdrawOffer' || action === 'recoverOffer') refresh?.();
         return;
       }
       const saved = action === 'revokeMedia' ? t('✓ الفيديو داخلي تاني. ', '✓ Video is internal again. ') : action === 'saveGap' ? t('✓ اتحفظ. ', '✓ Saved. ') : result.saved ? t('✓ اتحفظ على العقار. ', '✓ Saved on property. ') : '';
@@ -270,10 +287,49 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
     setFailed(false);
   };
 
+  const full = { flexBasis: '100%' };
+  const divider = { borderTop: '1px solid #cbd5e1', paddingTop: 10 };
+  const withdrawn = data?.status === 'WITHDRAWN';
+  const confirming = !!data && confirmation === data;
+  const blocked = !property ? t('اربط العقار الأول.', 'Link the property first.')
+    : data?.status === 'UNCONFIRMED' ? t('أكد مع المالك وحدّث تاريخ التأكيد وحالة العرض لمتاح.', 'Confirm with the owner, update the confirmation date and mark the offer available.')
+    : data?.status === 'SOLD' ? t('العرض اتباع. راجع حالته مع المكتب.', 'This offer is sold. Check its status with the office.')
+    : data?.status === 'RESERVED' ? t('العرض محجوز. راجع حالته مع المكتب.', 'This offer is reserved. Check its status with the office.')
+    : data?.status !== 'AVAILABLE' ? t('راجع حالة العرض مع المكتب.', 'Check offer availability with the office.')
+    : !data?.confirmationFresh ? t('أكد العرض مع المالك وحدّث تاريخ التأكيد.', 'Confirm the offer with the owner and update the confirmation date.')
+    : !data.repliesEnabled && data.limitedReplies?.startsWith('on:') ? t('الربط اتغيّر. وقّف فيفيا وراجع العقار قبل تشغيلها.', 'The link changed. Pause Vivia and check the property before enabling replies again.') : null;
+  const granted = data?.limitedReplies?.startsWith('on:');
+  const activeReplies = data?.repliesEnabled && !blocked;
+  const dismiss = (key: string) => {
+    setWithdrawKey(key);
+    setConfirmation(null);
+  };
+
   return (
     <div dir={dir} data-testid={`listing-repair-${repairKey}`} style={{ direction: dir, display: 'flex', flexDirection: 'column', minWidth: 0, gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
-      <div style={row}>
-        {data?.name && <strong><bdi>{data.name}</bdi></strong>}
+      {data && <div style={{ ...row, lineHeight: 1.45 }}>
+        <strong style={{ ...full, fontSize: 18 }}><bdi>{data.name || listingId}</bdi></strong>
+        <strong role="status" style={full}>{withdrawn ? t('العرض اتسحب', 'Offer withdrawn')
+          : !data.canManageReplies ? t('إذن الرد', 'Reply permission')
+          : activeReplies ? t('بترد بالمعلومات المؤكدة', 'Replies with confirmed facts')
+          : granted ? t('الردود متعطلة مؤقتًا', 'Replies temporarily blocked') : t('فيفيا موقوفة', 'Vivia is paused')}</strong>
+        {withdrawn && <span>{t('التسويق والردود وقفوا للعرض ده بس. العقار والملفات والسجل محفوظين.', 'Marketing and replies stopped for this offer only. The property, files and history are intact.')}</span>}
+        {!data.canManageReplies ? <span>{t('اطلب من مسؤول المكتب يراجع إذن الرد وحالة العرض.', 'Ask an office administrator to review reply permission and offer status.')}</span>
+          : !withdrawn && <>
+            <span style={full}>{activeReplies
+              ? t('فيفيا بترد على الأسئلة الواردة بس بمعلومات عامة مؤكدة. مش بتبدأ محادثات.', 'Vivia answers incoming questions using only confirmed public facts. She never starts a conversation.')
+              : granted ? t('الإذن لسه موجود. الردود ممكن ترجع تلقائيًا لما السبب يزول. وقّف فيفيا لو عايزها تفضل موقوفة.', 'Permission is still saved. Replies may resume when the issue is resolved. Choose Pause Vivia to keep them off.')
+              : t('فيفيا مش هترد حتى لو كمّلت كل البيانات. لو شغّلتها، هترد على الأسئلة الواردة بس بمعلومات عامة مؤكدة.', 'Completing the checklist won’t turn replies on. When enabled, Vivia only answers incoming questions with confirmed public facts.')}</span>
+            {blocked && <strong style={full}>{blocked}</strong>}
+            {granted ?
+              <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('revokeReplies')}>{t('وقّف فيفيا', 'Pause Vivia')}</button> :
+              <button type="button" style={button} disabled={busy || editingValue || !!blocked} onClick={() => void request('enableReplies')}>{t('رد بالمعلومات المؤكدة', 'Reply with confirmed facts')}</button>}
+            <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>{applicable.includes('floor')
+            ? t('عاين الرد من غير إرسال: المساحة كام والدور كام؟', 'Preview without sending · What is the size and which floor is it on?')
+            : t('عاين الرد من غير إرسال: المساحة كام؟', 'Preview without sending · What is the size?')}</button>
+          </>}
+      </div>}
+      <div style={{ ...row, ...divider }}>
         <strong>{t('تقدم فيفيا', 'Vivia progress')}</strong>
         {data && <bdi dir="ltr">{widgetLabel(progressText(data.viviaProgress, missing, data.viviaReady, property?.propertyType), en)}</bdi>}
         {checkedAt && <span>{t('آخر مراجعة ·', 'Last review ·')} {checkedAt.toLocaleString(locale, { timeZone: 'Africa/Cairo' })}</span>}
@@ -282,20 +338,6 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
         {!(failed && draft) && <span role={failed ? 'alert' : 'status'}><bdi>{message}</bdi></span>}
       </div>
       {editingValue && !busy && !recovery && <span role="status">{t('احفظ التعديل أو الغيه الأول. زر Escape بيلغي التعديل.', 'Save or cancel the edit first. Press Escape to cancel.')}</span>}
-      {data?.canManageReplies && (
-        <div style={row}>
-          <strong>{data.repliesEnabled ? t('✓ الردود المحدودة مفعّلة', '✓ Limited replies enabled') : data.limitedReplies?.startsWith('on:') ? t('الإذن متوقف بسبب تغيير العقار', 'Permission paused because the property changed') : t('الردود المحدودة مقفولة', 'Limited replies disabled')}</strong>
-          <span>{t('للعرض ده بس، فيفيا ترد على اللي بيسأل بالمعلومات العامة المؤكدة بس. من غير ما تبدأ تواصل أو تغيّر التقدم.', 'For this listing, Vivia can answer questions using confirmed public information only. It will not initiate contact or change progress.')}</span>
-          {data.limitedReplies?.startsWith('on:') ? (
-            <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('revokeReplies')}>{t('إلغاء الردود المحدودة', 'Disable limited replies')}</button>
-          ) : (
-            <button type="button" style={button} disabled={busy || editingValue || !property} onClick={() => void request('enableReplies')}>{t('كمّل بردود محدودة', 'Continue with limited replies')}</button>
-          )}
-          <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>{applicable.includes('floor')
-            ? t('عاين الرد من غير إرسال: المساحة كام والدور كام؟', 'Preview without sending · What is the size and which floor is it on?')
-            : t('عاين الرد من غير إرسال: المساحة كام؟', 'Preview without sending · What is the size?')}</button>
-        </div>
-      )}
       {property && (
         <div style={row}>
           <strong>{t('تفاصيل العقار', 'Property details')}</strong>
@@ -453,6 +495,34 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
       </div>)}
       {identified && property?.propertyType && <TypeQuestions key={listingId + property.id + property.propertyType} propertyId={property.id} listingId={listingId} propertyType={property.propertyType} />}
       {data?.canManageReplies && <ListingQuestions propertyType={property?.propertyType} key={listingId + property?.id + property?.propertyType + data.limitedReplies} listingId={listingId} revision={data.limitedReplies} disabled={busy || editingValue} onSaving={onSaving} />}
+      {data?.canManageReplies && (withdrawn || data.status === 'AVAILABLE') && <div style={{ ...row, ...divider, lineHeight: 1.45 }}>
+        <strong style={full}>{t('تسويق العرض', 'Offer marketing')} · <bdi>{data.name || listingId}</bdi></strong>
+        {!data.canChangeStatus ? <span>{t('اطلب من مسؤول المكتب يغيّر حالة العرض.', 'Ask an office administrator to change the offer status.')}</span>
+          : !property || !data.name?.trim() ? <span>{t('راجع اسم العرض واربط العقار الأول.', 'Check the offer name and link the property first.')}</span>
+          : withdrawn ? <>
+            <span>{t('العرض هيرجع محتاج تأكيد، من غير نشر أو ردود. راجع المالك قبل ما تغيّر الحالة لمتاح.', 'Restoring leaves the offer unconfirmed, with no publishing or replies. Confirm with the owner before marking it available.')}</span>
+            <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('recoverOffer')}>{t('رجّع العرض وفيفيا موقوفة', 'Restore with Vivia paused')}</button>
+          </> : <>
+            <span style={full} role="status">{confirming
+              ? <>{t('تسحب ', 'Withdraw ')}<bdi>{data.name}</bdi>{t('؟ التسويق وردود فيفيا هيقفوا للعرض ده بس. العقار والملفات والسجل وأي عروض تانية هيفضلوا زي ما هم.', '? This stops marketing and Vivia’s replies for this offer only. The property, files, history and any other offers stay unchanged.')}</>
+              : t('العرض متاح للمكتب. إيقاف فيفيا مش بيسحبه. السحب بيوقف التسويق والردود للعرض ده بس.', 'This offer stays available when Vivia is paused. Withdrawal stops marketing and replies for this offer only.')}</span>
+            {/* Keep the focused button mounted when it becomes Cancel or Escape closes confirmation. */}
+            {(confirming ? [withdrawKey, withdrawKey === 'cancel' ? 'confirm' : 'cancel'] : [withdrawKey]).map(key => {
+              const confirm = confirming && key !== withdrawKey;
+              return <button key={key} type="button" disabled={busy || (editingValue && (!confirming || confirm))}
+                style={confirm ? { ...button, color: '#fff', background: '#a5211a', border: '1px solid #a5211a' }
+                  : confirming ? button : { ...button, color: '#991b1b', background: '#fff', border: '1px solid #ef9999' }}
+                onKeyDown={event => { if (event.key === 'Escape' && confirming && !busy) dismiss(key); }}
+                onClick={() => {
+                  if (!confirming) setConfirmation(data);
+                  else if (confirm) void request('withdrawOffer');
+                  else dismiss(key);
+                }}>
+                {!confirming ? t('اسحب العرض ده', 'Withdraw this offer') : confirm ? t('أكّد السحب', 'Confirm withdrawal') : t('إلغاء', 'Cancel')}
+              </button>;
+            })}
+          </>}
+      </div>}
     </div>
   );
 };

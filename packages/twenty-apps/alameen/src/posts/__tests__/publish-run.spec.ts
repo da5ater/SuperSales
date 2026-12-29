@@ -2,19 +2,28 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type Api } from 'src/command-center/contract';
 import { NOT_CONNECTED } from 'src/posts/facebook';
-import { handlePublish, isPublishStart, openSized, PUBLISH_TIMEOUT_SECONDS, STALE_PUBLISHING_MS } from 'src/posts/publish-run';
+import { publishRevision, handlePublish, isPublishStart, openSized, PUBLISH_TIMEOUT_SECONDS, STALE_PUBLISHING_MS } from 'src/posts/publish-run';
 
+const approval = { listingId: 'offer', updatedAt: '2026-12-10T11:00:00Z' };
+const before = '2026-12-10T10:45:00Z';
+const after = '2026-12-10T11:00:01Z';
 const ENV = { FB_PAGE_ID: '42', FB_PAGE_TOKEN: 'tok', FB_GRAPH_URL: 'http://graph.test' };
 
 // A post and its files as Twenty holds them, and every write the run makes.
-const fakeApi = (post: { status: string; postType: string; caption?: string }, media: { id: string; kind: string }[], claimed = true) => {
+const fakeApi = (post: { status: string; postType: string; caption?: string }, media: { id: string; kind: string; stage?: string; shot?: string; updatedAt?: string; visibility?: string }[], claimed = true) => {
+  const listing = { id: 'offer', propertyId: 'property', status: 'AVAILABLE', deletedAt: null, updatedAt: before,
+    lastConfirmedAt: new Date(Date.now() - 86400000).toISOString(), property: { id: 'property', updatedAt: before, deletedAt: null } };
+  const target = post.postType === 'TEXT' ? { listingId: null, listing: null } : { listingId: listing.id, listing };
   const writes: { query: string; data: unknown }[] = [];
   const mediaWrites: unknown[] = [];
+  const files = () => media.map((m, index) => ({ listingId: target.listingId, deletedAt: null, updatedAt: before,
+    visibility: 'INTERNAL', checksum: m.id, shot: null, stage: 'EDITED', ...m, createdAt: `2026-12-10T10:0${index}:00Z`,
+    file: [{ fileId: m.id, label: `${m.id}.${m.kind === 'VIDEO' ? 'mp4' : 'jpg'}`, url: `http://server.test/file/${m.id}?token=t` }] }));
+  const row = { id: 'post-1', caption: 'كلام', updatedAt: approval.updatedAt, ...target, ...post };
+  const publishError = `review:${publishRevision(row, files())}:stamp`;
   const api = {
-    readWhereIn: vi.fn(async () => [{ id: 'post-1', caption: 'كلام', ...post }]),
-    readAll: vi.fn(async () =>
-      media.map((m, index) => ({ ...m, createdAt: `2026-12-10T10:0${index}:00Z`, file: [{ label: `${m.id}.${m.kind === 'VIDEO' ? 'mp4' : 'jpg'}`, url: `http://server.test/file/${m.id}?token=t` }] })),
-    ),
+    readWhereIn: vi.fn(async () => [{ ...row, publishError }]),
+    readAll: vi.fn(async () => files()),
     gql: vi.fn(async (query: string, variables: { data: unknown }) => {
       // The run's claim on the post, then its settling write.
       if (query.includes('publishStartedAt: { is: NULL }')) return { updatePosts: claimed ? [{ id: 'post-1' }] : [] };
@@ -26,7 +35,7 @@ const fakeApi = (post: { status: string; postType: string; caption?: string }, m
       return changes.length;
     }),
   } as unknown as Api;
-  return { api, writes, mediaWrites };
+  return { api, writes, mediaWrites, listing };
 };
 
 // Twenty's file downloads (openFile uses the global fetch) and the Graph API on one fake.
@@ -50,6 +59,97 @@ afterEach(() => {
 });
 
 describe('handlePublish', () => {
+  it.each(['withdraw', 'relink'])('stops before the feed when an offer changes during upload: %s', async (change) => {
+    const { api, writes, mediaWrites, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    const { graphFetch, graphCalls } = fakeNetwork(() => {
+      if (change === 'withdraw') listing.status = 'WITHDRAWN';
+      else listing.propertyId = 'replacement';
+      return { id: 'ph' };
+    });
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([expect.stringMatching(/\/photos$/)]);
+    expect(writes[0].data).toMatchObject({ status: 'DRAFT' });
+    expect(mediaWrites).toEqual([]);
+  });
+
+  it('rejects an available offer relinked before the worker started', async () => {
+    const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    Object.assign(listing, { propertyId: 'replacement', updatedAt: after });
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([]);
+  });
+
+  it.each([{ shot: 'PAPERS' }, { stage: 'RAW' }, { visibility: 'PRIVATE' }, { updatedAt: after }, { updatedAt: approval.updatedAt }])(
+    'blocks an unsafe attachment before opening it: %o', async (change) => {
+      const { api, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO', ...change }]);
+      const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+      const download = vi.spyOn(globalThis, 'fetch');
+      expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });
+      expect(download).not.toHaveBeenCalled();
+      expect(graphCalls).toEqual([]);
+      expect(mediaWrites).toEqual([]);
+    },
+  );
+
+  it('stops a reel after the session starts when the edited file becomes internal', async () => {
+    const video = { id: 'v1', kind: 'VIDEO', visibility: 'PUBLIC' };
+    const { api, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'REEL' }, [video]);
+    const { graphFetch, graphCalls } = fakeNetwork(() => {
+      video.visibility = 'INTERNAL';
+      return { video_id: 'v', upload_url: 'http://graph.test/upload/v' };
+    });
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([expect.stringMatching(/video_reels$/)]);
+    expect(mediaWrites).toEqual([]);
+  });
+
+  it('records a completed post without exposing a replacement file', async () => {
+    const photo = { id: 'p1', kind: 'PHOTO', updatedAt: before };
+    const { api, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [photo]);
+    const { graphFetch } = fakeNetwork(url => {
+      if (url.endsWith('/feed')) photo.updatedAt = after;
+      return { id: 'ph' };
+    });
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'published', flipError: expect.any(String) });
+    expect(mediaWrites).toEqual([]);
+  });
+
+  it.each([
+    { lastConfirmedAt: new Date(Date.now() - 31 * 86400000).toISOString() },
+    { lastConfirmedAt: new Date(Date.now() + 86400000).toISOString() },
+    { property: { id: 'property', deletedAt: before } }, { property: null }, { deletedAt: before },
+  ])('refuses stale, future or deleted targets before reading files: %o', async (change) => {
+    const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'm', kind: 'PHOTO' }]);
+    Object.assign(listing, change);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });
+    expect(api.readAll).not.toHaveBeenCalled();
+    expect(graphCalls).toEqual([]);
+  });
+
+  it.each(['relink', 'replacement', 'revocation', 'price edit', 'property edit'])('rejects %s between review and trigger even before the queue timestamp', async change => {
+    const photo = { id: 'm', kind: 'PHOTO', visibility: 'PUBLIC' };
+    const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [photo]);
+    if (change === 'relink') listing.propertyId = listing.property.id = 'elsewhere';
+    else if (change === 'replacement') photo.id = 'replacement';
+    else if (change === 'price edit') listing.updatedAt = '2026-12-10T10:59:58Z';
+    else if (change === 'property edit') listing.property.updatedAt = after;
+    else photo.visibility = 'INTERNAL';
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([]);
+  });
+
+  it('never uploads for a withdrawn offer', async () => {
+    const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    listing.status = 'WITHDRAWN';
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([]);
+    expect(api.readAll).not.toHaveBeenCalled();
+  });
+
   it('posts the photos, records the link and makes the files published and public', async () => {
     const { api, writes, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'CAROUSEL' }, [{ id: 'p1', kind: 'PHOTO' }, { id: 'p2', kind: 'PHOTO' }]);
     const { graphFetch, graphCalls } = fakeNetwork((url) => (url.includes('/feed') ? { id: '42_1' } : url.includes('/photos') ? { id: 'ph' } : { permalink_url: 'https://www.facebook.com/42/posts/1' }));
@@ -137,13 +237,22 @@ describe('handlePublish', () => {
     expect(writes[0].data).toMatchObject({ status: 'PUBLISHED', externalPostId: '42_1', publishStartedAt: null });
   });
 
-  it('gives the claim back when it fails before sending anything, so a retry runs', async () => {
-    const { api, writes } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, []);
+  it('leaves the original approval retryable on a media timeout', async () => {
+    const { api } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
     (api.readAll as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('timeout'));
-    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({ id: '42_1' }));
+    await expect(handlePublish(api, 'post-1', ENV, graphFetch, approval)).rejects.toThrow('timeout');
+    expect(api.gql).not.toHaveBeenCalled();
+    expect(graphCalls).toEqual([]);
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, approval)).toMatchObject({ outcome: 'published' });
+    expect(graphCalls.filter(url => url.endsWith('/feed'))).toHaveLength(1);
+  });
 
-    await expect(handlePublish(api, 'post-1', ENV, graphFetch)).rejects.toThrow('timeout');
-    expect(writes).toEqual([expect.objectContaining({ data: { publishStartedAt: null } })]);
+  it('never claims or cancels a newer approval on a stale trigger', async () => {
+    const { api } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, []);
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch, { ...approval, updatedAt: before })).toMatchObject({ outcome: 'skip' });
+    expect(api.gql).not.toHaveBeenCalled();
     expect(graphCalls).toEqual([]);
   });
 

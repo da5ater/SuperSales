@@ -378,6 +378,68 @@ test('the video action offers only reviewed attachments and refreshes Today afte
   assert.equal(button('ناقص فيديو متعدل'), undefined);
 });
 
+test('Garden withdrawal names one offer, cancels locally and submits only the reviewed revision', async (t) => {
+  const sample = checked();
+  Object.assign(sample.checklist, {
+    id: 'one', name: 'Garden · بيع', status: 'AVAILABLE', propertyId: 'flat', updatedAt: 'revision-1', replyScope: 'member',
+    canManageReplies: true, canChangeStatus: true, confirmationFresh: true, limitedReplies: 'off:one', repliesEnabled: false,
+    viviaProgress: 13 / 16, viviaReady: false, viviaMissing: ['FLOOR', 'ROOMS', 'EDITED_VIDEO'],
+  });
+  const { click, button, document, calls, act, window } = await openReview(t, [
+    queue('13/16'), sample, { ok: false, reason: 'changed' },
+  ]);
+  assert.match(document.body.textContent, /فيفيا موقوفة/);
+  assert.ok(button('رد بالمعلومات المؤكدة'));
+  const reads = calls.length;
+  await click('اسحب العرض ده');
+  assert.match(button('أكّد السحب').parentElement.textContent, /Garden · بيع.*التسويق وردود فيفيا/);
+  await click('إلغاء');
+  assert.equal(button('أكّد السحب'), undefined);
+  await click('اسحب العرض ده');
+  const confirm = button('أكّد السحب');
+  await act(() => confirm.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(button('أكّد السحب'), undefined);
+  assert.equal(calls.length, reads);
+  await click('اسحب العرض ده');
+  await click('أكّد السحب');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[1])), {
+    listingId: 'one', action: 'withdrawOffer', prior: 'off:one', propertyId: 'flat', replyScope: 'member',
+    updatedAt: 'revision-1', status: 'AVAILABLE', confirmedName: 'Garden · بيع', stopMarketingAndReplies: true,
+  });
+  assert.equal(button('أكّد السحب'), undefined);
+  assert.match(document.body.textContent, /البيانات اتغيرت/);
+  assert.ok(button('راجع تاني'));
+});
+
+test('an expired grant is blocked until reconfirmation, distinct from an explicit pause', async (t) => {
+  const sample = checked();
+  Object.assign(sample.checklist, {
+    id: 'one', name: 'Garden', status: 'AVAILABLE', propertyId: 'flat', canManageReplies: true,
+    confirmationFresh: false, limitedReplies: 'on:one', repliesEnabled: true,
+  });
+  const { document, button } = await openReview(t, [queue('13/16'), sample]);
+  assert.match(document.body.textContent, /الردود متعطلة مؤقتًا/);
+  assert.match(document.body.textContent, /الردود ممكن ترجع تلقائيًا/);
+  assert.doesNotMatch(document.body.textContent, /فيفيا مش هترد حتى/);
+  assert.ok(button('وقّف فيفيا'));
+});
+
+test('a saved grant can be paused even after unlinking the property', async (t) => {
+  const sample = checked();
+  Object.assign(sample.checklist, { id: 'one', propertyId: null, property: null, status: 'AVAILABLE',
+    canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: false });
+  const { button } = await openReview(t, [queue('13/16'), sample]);
+  assert.equal(button('وقّف فيفيا').disabled, false);
+  assert.equal(button('رد بالمعلومات المؤكدة'), undefined);
+});
+
+test('a restricted seat cannot change permission or withdraw the offer', async (t) => {
+  const { button } = await openReview(t, [queue('13/16'), checked()]);
+  for (const action of ['رد بالمعلومات المؤكدة', 'وقّف فيفيا', 'اسحب العرض ده', 'رجّع العرض وفيفيا موقوفة']) {
+    assert.equal(button(action), undefined);
+  }
+});
+
 test('an operator asks and accepts twice from Today without losing the question source', async (t) => {
   const sample = checked();
   Object.assign(sample.checklist, { canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: true });

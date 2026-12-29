@@ -1,6 +1,7 @@
 // Steps for what Vivia answers from (features/listing-media.md): the sample flat listing's فيفيا tab, the
 // privacy boundary run against the stack, and the readiness checklist on a probe listing. The sample
 // (alameen/dev/seed.mjs) is only read; probes are named per run and removed by cleanup-listing-media.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -55,6 +56,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, runJob, removeEventsAbout, route } = workspaceApi({ SERVER, DEV });
   const run = Date.now();
   const probe = { property: `عقار فيفيا تجربة ${run}`, listing: `عرض فيفيا تجربة ${run}`, media: `ملف تجربة ${run}` };
+  const listingFilter = `{ name: { in: ${JSON.stringify([probe.listing, probe.listing + ' RENT'])} } }`;
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
   const token = () => execFileSync(join(DEV, 'workspace-key.sh'), [execFileSync(join(DEV, 'workspace-id.sh'), ['ours'], { encoding: 'utf8' }).trim()], { encoding: 'utf8' }).trim();
 
@@ -107,7 +109,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const readinessOf = async (id) =>
     (await graphql(OURS, `{ listing(filter: { id: { eq: "${id}" } }) { viviaReady viviaMissing } }`)).listing;
   const probeListingId = async () =>
-    (await graphql(OURS, `{ listings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { edges { node { id } } } }`)).listings.edges[0]?.node.id;
+    (await graphql(OURS, `{ listings(filter: ${listingFilter}) { edges { node { id } } } }`)).listings.edges[0]?.node.id;
   const openViviaTab = async (page, listingId) => {
     await page.goto(`${FRONT}/object/listing/${listingId}`);
     await page.reload();
@@ -124,7 +126,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const ids = async (plural, filter) =>
     (await graphql(OURS, `{ ${plural}(filter: ${filter}) { edges { node { id } } } }`))[plural].edges.map((e) => e.node.id);
   const removeProbes = async () => {
-    const listings = await ids('listings', `{ name: { eq: ${JSON.stringify(probe.listing)} } }`);
+    const listings = await ids('listings', listingFilter);
     const properties = await ids('properties', `{ name: { eq: ${JSON.stringify(probe.property)} } }`);
     const matches = listings.length ? await ids('matches', `{ listingId: { in: ${JSON.stringify(listings)} } }`) : [];
     await graphql(OURS, `mutation { deleteTasks(filter: { title: { like: ${JSON.stringify(`%${probe.media}%`)} } }) { id } }`);
@@ -132,7 +134,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
       and: [{ or: [{ deletedAt: { is: NULL } }, { deletedAt: { is: NOT_NULL } }] }] }) { id } }`);
     if (listings.length) await graphql(OURS, `mutation { deleteListingQuestions(filter: { listingId: { in: ${JSON.stringify(listings)} } }) { id } }`);
     if (matches.length) await graphql(OURS, `mutation { deleteMatches(filter: { id: { in: ${JSON.stringify(matches)} } }) { id } }`);
-    await graphql(OURS, `mutation { deleteListings(filter: { name: { eq: ${JSON.stringify(probe.listing)} } }) { id } }`);
+    await graphql(OURS, `mutation { deleteListings(filter: ${listingFilter}) { id } }`);
     await graphql(OURS, `mutation { deleteProperties(filter: { name: { eq: ${JSON.stringify(probe.property)} } }) { id } }`);
     await removeEventsAbout([...listings, ...properties, ...matches]);
   };
@@ -259,10 +261,25 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const panel = page.getByTestId(`listing-repair-${listing.id}`);
         await panel.getByText('13/16').waitFor({ state: 'visible' });
         const permission = async () => (await graphql(OURS, `{ listing(filter: { id: { eq: "${listing.id}" } }) {
-          limitedReplies viviaReady viviaProgress viviaMissing } }`)).listing;
+          status propertyId limitedReplies viviaReady viviaProgress viviaMissing } }`)).listing;
+        const button = (name) => panel.getByRole('button', { name, exact: true });
+        const state = (text) => panel.getByText(text, { exact: true }).waitFor({ state: 'visible' });
+        const repair = (body, account) => route('/listing-repair', { listingId: listing.id, ...body }, account);
+        const request = async (action) => {
+          const { checklist } = await repair({ action: 'read' });
+          const { updatedAt, replyScope, status, limitedReplies: prior, propertyId } = checklist;
+          assert.ok(replyScope && checklist.canManageReplies);
+          return { action, updatedAt, replyScope, status, prior, propertyId };
+        };
+        const initial = await permission();
+        const enableRequest = await request('enableReplies');
+        assert.equal((await repair(enableRequest, 'outsider')).reason, 'access');
+        // A second signed-in operator cannot replay the first operator's choice.
+        assert.equal((await repair(enableRequest, 'dad')).reason, 'changed');
+        assert.deepEqual(await permission(), initial);
         const toggle = async (enable) => {
-          await panel.getByRole('button', { name: enable ? 'Continue with limited replies' : 'Disable limited replies', exact: true }).click();
-          await panel.getByText(enable ? '✓ Limited replies enabled' : 'Limited replies disabled', { exact: true }).waitFor({ state: 'visible' });
+          await button(enable ? 'Reply with confirmed facts' : 'Pause Vivia').click();
+          await state(enable ? 'Replies with confirmed facts' : 'Vivia is paused');
           const row = await permission();
           if (!row.limitedReplies?.startsWith(enable ? 'on:' : 'off:') || row.viviaReady || row.viviaProgress !== 13 / 16 ||
               !missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO'])(row)) throw new Error('permission changed checklist or failed to persist');
@@ -329,6 +346,10 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await until('fresh confirmation', () => readinessOf(listing.id), missing(['FLOOR', 'ROOMS', 'EDITED_VIDEO']));
         await openViviaTab(page, listing.id);
         await toggle(false);
+        const paused = await permission();
+        assert.equal(paused.status, 'AVAILABLE');
+        assert.equal((await repair(enableRequest)).reason, 'changed');
+        assert.deepEqual(await permission(), paused);
 
         for (const [field, input, expected] of [['floor', '٠', '14/16'], ['rooms', '٣', '15/16']]) {
           await panel.getByTestId(`repair-${field}`).fill(input);
@@ -364,6 +385,11 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await visible(page, probe.listing, 'the probe listing\'s name');
         await visible(page, 'Missing items', 'the Missing items card');
         if (await page.getByText('Edited video missing', { exact: true }).count()) throw new Error('the page still shows Edited video missing on a ready listing');
+        await state('16/16');
+        await state('Vivia is paused');
+        assert.equal((await permission()).limitedReplies, paused.limitedReplies);
+        await panel.getByRole('button', { name: /Preview without sending/ }).click();
+        await panel.getByText('No reply available.').waitFor();
         await shot(page, 'listing-checklist-ready');
         await panel.getByTestId('repair-floor').fill('');
         await action('Clear value');
@@ -382,6 +408,71 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const again = await runJob('listing-readiness');
         if (again.written !== 0) throw new Error(`a second nightly readiness run wrote ${again.written} listing(s); it must write nothing`);
         if (!missing(['EDITED_VIDEO', 'CONFIRMED'])(await readinessOf(listing.id))) throw new Error('the nightly run changed the probe the triggers had settled');
+
+        await confirm(1);
+        await until('fresh confirmation before withdrawal', () => readinessOf(listing.id), missing(['EDITED_VIDEO']));
+        const { createListing: sibling } = await graphql(OURS, `mutation { createListing(data: {
+          name: ${JSON.stringify(probe.listing + ' RENT')}, propertyId: "${property.id}", dealType: RENT,
+          lastConfirmedAt: "${daysAgo(1)}" }) { id } }`);
+        const preserved = async () => {
+          const { rental, property: flat, medias } = await graphql(OURS, `{
+            rental: listing(filter: { id: { eq: "${sibling.id}" } }) { id propertyId status limitedReplies }
+            property(filter: { id: { eq: "${property.id}" } }) { id floor rooms sizeM2 }
+            medias(filter: { listingId: { eq: "${listing.id}" } }, orderBy: [{ id: AscNullsFirst }]) {
+              edges { node { id visibility stage file { fileId } } }
+            }
+          }`);
+          // Twenty adds short-lived signed URLs even to fileId projections.
+          // Compare persistent file identity and metadata without recording access URLs.
+          const files = medias.edges.map(({ node }) => ({
+            ...node, file: node.file.map(({ fileId, label, extension }) => ({ fileId, label, extension })),
+          }));
+          assert.ok(files.every(({ file }) => file.length && file.every(({ fileId }) => fileId)));
+          return { rental, flat, files,
+            history: (await questions()).sort((a, b) => a.id.localeCompare(b.id)) };
+        };
+        const original = await preserved();
+        assert.equal(original.rental.status, 'AVAILABLE');
+        assert.equal(original.flat.id, property.id);
+        assert.equal(original.files.length, 7);
+        assert.equal(original.files.find(file => file.id === video).visibility, 'INTERNAL');
+        assert.ok(original.history.length);
+        await openViviaTab(page, listing.id);
+        await state('Vivia is paused');
+        const beforeCancel = await permission();
+        await action('Withdraw this offer');
+        await button('Confirm withdrawal').waitFor();
+        await panel.getByRole('status').filter({ hasText: probe.listing }).filter({ hasText: 'This stops marketing' }).waitFor();
+        await shot(page, 'listing-withdraw-confirmation');
+        await action('Cancel');
+        await button('Confirm withdrawal').waitFor({ state: 'hidden' });
+        assert.deepEqual(await permission(), beforeCancel);
+        const withdraw = { ...await request('withdrawOffer'), confirmedName: probe.listing, stopMarketingAndReplies: true };
+        assert.equal((await repair(withdraw, 'outsider')).reason, 'access');
+        assert.equal((await repair({ ...withdraw, confirmedName: probe.listing + ' RENT' })).reason, 'changed');
+        assert.deepEqual(await permission(), beforeCancel);
+        await action('Withdraw this offer');
+        await action('Confirm withdrawal');
+        await state('Offer withdrawn');
+        await openViviaTab(page, listing.id);
+        await state('Offer withdrawn');
+        const withdrawn = await permission();
+        assert.equal(withdrawn.status, 'WITHDRAWN');
+        assert.equal(withdrawn.propertyId, property.id);
+        assert.match(withdrawn.limitedReplies, /^off:/);
+        assert.deepEqual(await preserved(), original);
+        await shot(page, 'listing-offer-withdrawn');
+        await action('Restore with Vivia paused');
+        await state('Vivia is paused');
+        await openViviaTab(page, listing.id);
+        await state('Vivia is paused');
+        const recovered = await permission();
+        assert.equal(recovered.status, 'UNCONFIRMED');
+        assert.match(recovered.limitedReplies, /^off:/);
+        assert.notEqual(recovered.limitedReplies, withdrawn.limitedReplies);
+        assert.equal((await repair(withdraw)).reason, 'changed');
+        assert.deepEqual(await preserved(), original);
+        await shot(page, 'listing-offer-restored');
       },
     },
     {

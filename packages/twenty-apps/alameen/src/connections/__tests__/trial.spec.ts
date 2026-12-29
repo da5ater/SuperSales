@@ -8,10 +8,14 @@ import { sessionAction, trialHealth, trialOrigin } from 'src/connections/trial';
 import { uid } from 'src/ids';
 import { answers, approvalWindow, prompts } from 'src/vivia/answer';
 
-const listing = (): Listing => ({
-  id: randomUUID(), propertyId: randomUUID(), status: 'AVAILABLE', lastConfirmedAt: new Date().toISOString(), updatedAt: '1',
-  viviaReady: true, limitedReplies: null, installmentYears: null, askingPrice: { amountMicros: '1500000000000', currencyCode: 'EGP' },
-});
+const listing = (): Listing & { deletedAt: string | null } => {
+  const id = randomUUID();
+  const propertyId = randomUUID();
+  return {
+    id, deletedAt: null, propertyId, property: { id: propertyId, deletedAt: null }, status: 'AVAILABLE', lastConfirmedAt: new Date().toISOString(), updatedAt: '1',
+    limitedReplies: `on:${id}:${propertyId}:${randomUUID()}`, installmentYears: null, askingPrice: { amountMicros: '1500000000000', currencyCode: 'EGP' },
+  };
+};
 const caption = 'السعر المعلن: 1500000 جنيه';
 const page = '700100200300';
 const parent = '456_789';
@@ -76,7 +80,10 @@ const fixture = async (consent?: string) => {
   const posts = [post];
   const control = { stop: false };
   const api = {
-    readWhereIn: async <T>(name: string) => (name === 'pageComments' ? [{ ...comment }] : name === 'posts' ? posts : []) as T[],
+    readWhereIn: async <T>(name: string, fields: string) => {
+      if (name === 'posts') expect(fields).toMatch(/listing \{[^{}]*deletedAt[^{}]*property \{ id deletedAt \}/);
+      return (name === 'pageComments' ? [{ ...comment }] : name === 'posts' ? posts : []) as T[];
+    },
     readAll: async <T>(_name: string, _fields: string, filter?: string) => (control.stop ? [{ id: filter?.match(/[a-f0-9-]{36}/)?.[0], off: true }] : []) as T[],
     updateByValue: async <T>(_name: string, _plural: string, changes: readonly { value: T }[], _data: unknown, guard = '') => {
       if (comment.replyState ? !guard.includes(JSON.stringify(comment.replyState)) : !guard.includes('NOT_NULL')) return 0;
@@ -212,6 +219,30 @@ describe('local Page trial', () => {
     expect(ask('بكام؟ عنوان ورقم المالك').text).toBeUndefined();
     l.lastConfirmedAt = '2000-01-01';
     expect(ask('بكام؟').message).toContain('قديم');
+  });
+  it('holds a complete offer without a live grant even after an operator approved a draft', async () => {
+    const { run, issue, post, stand, api } = await fixture();
+    const { revision } = await run();
+    expect(revision).toBeTruthy();
+    const update = api.updateByValue;
+    api.updateByValue = async (...args) => {
+      const count = await update(...args);
+      Object.assign(post.listing, { viviaReady: true, limitedReplies: 'off:paused' });
+      return count;
+    };
+    expect((await issue(revision)).receipt).toBeUndefined();
+    expect(stand.trial.access.posts).toBe(0);
+    for (const change of [{ limitedReplies: null }, { status: 'WITHDRAWN' }, { property: null },
+      { property: { id: post.listing.propertyId, deletedAt: new Date().toISOString() } }]) {
+      Object.assign(post.listing, listing(), change);
+      expect(pageAnswer('بكام؟', post.listing, caption, [], new Date(), []).text).toBeUndefined();
+    }
+  });
+  it('withholds the price when a published post still references a deleted offer', async () => {
+    const { post, run, stand } = await fixture();
+    post.listing.deletedAt = new Date().toISOString();
+    expect((await run()).text).toBeUndefined();
+    expect(stand.trial.access.posts).toBe(0);
   });
   it('races two approvals, then replays one nested receipt', async () => {
     const { run, issue, stand } = await fixture();

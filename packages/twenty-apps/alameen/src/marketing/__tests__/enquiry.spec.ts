@@ -21,7 +21,8 @@ const context = {
   buyerId: 'buyer', calendars: [calendar], evidence: [], now, repliesAllowed: true,
   listing: {
     id: 'flat', propertyId: 'property', status: 'AVAILABLE', updatedAt: now.toISOString(), lastConfirmedAt: now.toISOString(),
-    viviaReady: true, limitedReplies: null, installmentYears: null, askingPrice: { amountMicros: '2000000000000', currencyCode: 'EGP' },
+    property: { id: 'property', deletedAt: null }, viviaReady: true,
+    limitedReplies: 'on:flat:property:11111111-1111-4111-8111-111111111111', installmentYears: null, askingPrice: { amountMicros: '2000000000000', currencyCode: 'EGP' },
   },
 };
 const price = { account: 'page', post: 'published', conversationId: 'conversation', messageId: '1', words: 'بكام؟' };
@@ -63,6 +64,8 @@ it('withholds stale, changed and paused public answers', () => {
   for (const facts of [
     { ...context, calendars: [stale] },
     { ...context, repliesAllowed: false },
+    { ...context, listing: { ...context.listing, limitedReplies: 'off:paused' } },
+    { ...context, listing: { ...context.listing, propertyId: 'other' } },
     { ...context, listing: { ...context.listing, askingPrice: { currencyCode: 'EGP', amountMicros: '5000000' } } },
     { ...context, now: new Date('2027-01-01') },
   ]) expect(receive(null, price, facts).turns[0].reply).toBeUndefined();
