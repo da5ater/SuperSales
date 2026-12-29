@@ -337,7 +337,7 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
         <button type="button" style={button} disabled={busy || (editingValue && recovery !== 'verify')} onClick={() => void request(data && !recovery ? 'check' : 'read')}>{t('راجع تاني', 'Check again')}</button>
         {!(failed && draft) && <span role={failed ? 'alert' : 'status'}><bdi>{message}</bdi></span>}
       </div>
-      {editingValue && !busy && !recovery && <span role="status">{t('احفظ التعديل أو الغيه الأول. زر Escape بيلغي التعديل.', 'Save or cancel the edit first. Press Escape to cancel.')}</span>}
+      {editingValue && !recovery && <span role="status" style={{ visibility: busy ? 'hidden' : 'visible' }}>{t('احفظ التعديل أو الغيه الأول. زر Escape بيلغي التعديل.', 'Save or cancel the edit first. Press Escape to cancel.')}</span>}
       {property && (
         <div style={row}>
           <strong>{t('تفاصيل العقار', 'Property details')}</strong>
