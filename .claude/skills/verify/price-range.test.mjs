@@ -98,6 +98,12 @@ test('folded answer uses the nearest boundary and both explanations return to th
   assert.equal(find('owner-answer'), null);
 });
 
+test('a market range stays beside the ask when there is no signed or area amount', async (t) => {
+  const { find } = await render(t, [{ ...card, reference: null }]);
+  assert.match(find('brief-range').textContent, /1,440,000–1,920,000/);
+  assert.match(find('owner-answer').textContent, /2,100,000.*1,920,000.*180,000/);
+});
+
 test('thin evidence and unavailable sources never turn into a seller estimate', async (t) => {
   const { find, click } = await render(t, [{ ...card, comparisons: { ...card.comparisons,
     valuation: { points: [], effective: 0, range: null, confidence: 'insufficient' } }, reference: null }]);
@@ -172,7 +178,7 @@ test('the signed source is the linked contract, even with an identical office qu
   assert.match(find('area-reference').textContent, /14,583 جنيه للمتر × 120 م² = 1,749,960/);
   assert.match(find('price-difference').textContent, /\+50,040/);
   await click(find('brief-signed'));
-  assert.ok(find('area-reference').closest('[hidden]'));
+  assert.equal(find('area-reference').closest('[hidden]').style.display, 'none');
   await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'تحديث'));
   assert.ok(document.querySelector('[role=alert]'));
   assert.doesNotMatch(document.body.textContent, /1,800,000|1,750,000|50,000/);

@@ -680,7 +680,7 @@ const listingReply = (total) => ({ sources: {
 test('a board call keeps both notes, selected flat and takeover across refresh, failed save and guarded exit', async (t) => {
   const item = { ...queue('').items[0], key: 'buyer', open: { subject: 'person', id: 'buyer' }, line: 'هالة', type: 'followUp.due' };
   const flat = { id: 'flat', name: 'شقة', live: true, kind: 'listing', status: 'NEW', fit: 'EXACT', propertyId: 'home', listingId: 'flat', total: 1900000, date: '2026-01-01' };
-  const context = { token: 'same', person: { name: { firstName: 'هالة' } }, openQuestions: [], history: [], canLog: true, canSetFollowUp: true,
+  const context = { token: 'same', person: { name: { firstName: 'هالة' } }, openQuestions: [{ id: 'viewing', listingId: 'flat', question: 'ينفع نعاين شقة وسط البلد بعد العصر؟', sightings: [], visits: [] }], history: [], canLog: true, canSetFollowUp: true,
     requests: [{ id: 'cash', name: 'كاش', areas: [], propertyTypes: [], matches: [flat, { ...flat, id: 'other', listingId: 'other', propertyId: 'second', total: 1700000 }] },
       { id: 'land', name: 'أرض', areas: [], propertyTypes: [], matches: [] }] };
   const answer = { ok: true, context };
@@ -713,6 +713,7 @@ test('a board call keeps both notes, selected flat and takeover across refresh, 
   await type('call-note', 'مساحة الأرض');
   await press('call-takeover');
   await press('call-request-cash');
+  assert.match(find('brief-question').textContent, /تعاين/);
   await press('call-layout');
   assert.match(find('call-side').textContent, /200,000/);
   await act(async () => button('رجوع للوحة').click());

@@ -44,7 +44,10 @@ const usePriceLabels = () => {
   const restricted = t('مش متاح بصلاحياتك', 'unavailable with your permissions');
   const unknown = t('مش معروف', 'Unknown');
   const recorder = (actor: Sources['listing']['createdBy']) =>
-    actor === undefined ? restricted : actor?.name?.trim() || unknown;
+    actor === undefined ? restricted
+      : actor?.source === 'IMPORT' ? t('استيراد · اسم الشخص مش معروف', 'Imported · person unknown')
+      : actor?.source && actor.source !== 'MANUAL' ? t('تسجيل آلي · اسم الشخص مش معروف', 'Recorded automatically · person unknown')
+      : actor?.name?.trim() || unknown;
   return { en, t, dir, date, source, stage, restricted, unknown, recorder };
 };
 
@@ -52,7 +55,7 @@ const RecordLink = ({ kind, id, name }: { kind: string; id: string; name: string
   const { t } = useOfficeLanguage();
   return (
     <a href={`/object/${kind}/${id}`} target="_blank" rel="noopener noreferrer">
-      <bdi>{name || t('افتح السجل', 'Open record')}</bdi> ↗
+      <bdi>{name || t('افتح السجل', 'Open record')}</bdi>
     </a>
   );
 };
@@ -304,29 +307,35 @@ export const Summary = ({ question, data, reload, comparisons, reference }: {
             {signed && areaDelta !== null && <SourceSwitch area={showArea} change={(next) => { setAreaSelected(next); setAuditOpen(false); }} />}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', paddingBlock: 8, borderBlock: '1px solid #94a3b899' }}>
               <button ref={toggle} type="button" data-testid="price-toggle" aria-expanded={expanded}
-                style={{ ...button, background: '#eaf6f3', border: 0, textAlign: 'start', overflowWrap: 'anywhere' }}
+                style={{ ...button, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', fontSize: 'inherit', lineHeight: 'inherit', background: '#eaf6f3', border: 0, textAlign: 'start', overflowWrap: 'anywhere' }}
                 onClick={() => { setAuditOpen(false); setExpanded(!expanded); }}>
-                {t('السعر المطلوب في العرض', 'Listing asking price')}
+                <div style={{ minHeight: '3.2em' }}>{t('السعر المطلوب في العرض', 'Listing asking price')}</div>
                 <strong style={amountStyle}>{exact(listing.askingPrice, en)}</strong>
                 <div>{date(listing.lastConfirmedAt)}</div>
                 {expanded ? t('رجوع للعرض', 'Back to listing') : t('ليه السعر ده؟', 'Why this price?')}
               </button>
-              <div style={{ paddingInlineStart: 10, borderInlineStart: '1px solid #94a3b8' }}>
+              <div style={{ padding: '6px 10px', borderInlineStart: '1px solid #94a3b8' }}>
                 {!showArea && signed ? <>
-                  {t('المبلغ في العقد', 'Signed amount')}
+                  <div style={{ minHeight: '3.2em' }}>{t('المبلغ في العقد', 'Signed amount')}</div>
                   <strong style={amountStyle}>{exact(signed.soldPrice, en)}</strong>
                   <div>{date(signed.agreedAt)}</div>
-                  <a data-testid="signed-evidence" href={'/object/deal/' + signed.id} target="_blank" rel="noopener noreferrer">{t('افتح العقد الموقّع ↗', 'Open signed deal ↗')}</a>
+                  <a data-testid="signed-evidence" href={'/object/deal/' + signed.id} target="_blank" rel="noopener noreferrer">{t('افتح العقد الموقّع', 'Open signed deal')}</a>
                 </> : reference?.total && reference.total > 0 && listing.dealType === 'SALE' ? <>
-                  {t('مرجع المساحة', 'Area reference')}
+                  <div style={{ minHeight: '3.2em' }}>{t('مرجع المساحة', 'Area reference')}</div>
                   <strong style={amountStyle}>{reference.total.toLocaleString('en-US')} {t('جنيه', 'EGP')}</strong>
                   {area?.id && <RecordLink kind="area" id={area.id} name={area.name || t('المنطقة', 'Area')} />}
+                </> : valuation?.range ? <>
+                  <div style={{ minHeight: '3.2em' }}>{t('بيوع مشابهة', 'Comparable sales')}</div>
+                  <strong data-testid="brief-range" style={amountStyle}>
+                    <bdi dir="ltr">{valuation.range.low.toLocaleString('en-US')}–{valuation.range.high.toLocaleString('en-US')}</bdi> {t('جنيه', 'EGP')}
+                  </strong>
+                  {t('عدد العقارات التانية · ', 'Other properties · ')}{valuation.points.length}
                 </> : t('مفيش مبلغ للمقارنة. راجع المصدر والصلاحيات.', 'No comparison amount. Check the source and your access.')}
               </div>
             </div>
             {delta !== null && <Difference delta={delta} area={showArea} />}
             {signedIssue && <div>{issues[signedIssue]}</div>}
-            {reference && <div hidden={!showArea}>
+            {reference && (reference.total !== null || expanded || !valuation?.range) && <div hidden={!showArea} style={{ display: showArea ? 'block' : 'none' }}>
               <AreaReference reference={reference} size={home?.sizeM2 ?? null}
                 open={auditOpen} onToggle={() => { setAreaSelected(true); setAuditOpen(!auditOpen); }} toggle={areaToggle} />
             </div>}

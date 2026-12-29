@@ -23,7 +23,7 @@ export const SpokenAnswer = ({ listing, brief, question }: { question?: string; 
     property: t('راجع العقار المرتبط بالعرض ونوعه.', 'Check which property this offer covers and its saved type.'),
     price: t('اتأكد من السعر المطلوب والعملة مع المالك.', 'Confirm the asking amount and currency with the owner.'),
   };
-  const viewing = question && /\bviewing\b|معاين/i.test(question);
+  const viewing = question && /\bviewing\b|معاين|نعاين|أعاين|تعاين/i.test(question);
   const say = check === 'conflict' ? t('هتأكد من المالك إن العرض لسه متاح.', 'I’ll check with the owner whether this offer is still available.')
     : check || !ask ? t('هراجع تفاصيل العرض وأرجع لحضرتك.', 'I’ll check the offer and get back to you.')
     : rent ? t('الإيجار المطلوب ' + number(ask) + ' جنيه في الشهر.', 'The asking rent is EGP ' + number(ask) + ' per month.')

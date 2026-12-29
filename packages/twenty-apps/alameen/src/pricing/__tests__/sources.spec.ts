@@ -47,7 +47,7 @@ describe('one flat on the owner call', () => {
     await readSources(api, admin, id);
     expect(fields('listings')).toContain('sourcedBy { id name { firstName lastName } }');
     expect(fields('listings')).toContain('owner { id name { firstName lastName } }');
-    expect(fields('listings')).toContain('createdBy { name }');
+    expect(fields('listings')).toContain('createdBy { name source }');
     for (const term of ['downPaymentPercent', 'installmentYears', 'negotiable']) expect(fields('listings')).toContain(term);
     expect(fields('sightings')).toContain('poster { id name { firstName lastName } }');
     expect(fields('sightings')).toContain('recordedAt');

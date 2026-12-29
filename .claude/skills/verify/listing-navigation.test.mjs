@@ -132,6 +132,15 @@ test('a listing keeps identical names linked to the right roles and never guesse
   assert.match(find('price-history').textContent, /ناشر البوست الأصلي · مش معروف/);
 });
 
+test('an integration name is not a human recorder', async t => {
+  const { window, go, find } = await setup(t, '/prior');
+  window.card.data.listing.createdBy = { name: 'Integration key', source: 'API' };
+  await go(listing);
+  const text = find('listing-attribution').textContent;
+  assert.doesNotMatch(text, /Integration key/);
+  assert.match(text, /تسجيل آلي/);
+});
+
 test('browser Back and Forward follow the rendered price layers on the same URL', { timeout: 5000 }, async t => {
   const { document, find, click, traverse, history, window, router } = await setup(t, listing);
   const url = window.location.href;
