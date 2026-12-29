@@ -380,7 +380,9 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         };
         const controls: { key: string; text: ReactNode; click: () => void; clip?: GapOption }[] = [{
           key: opener,
-          text: (active ? t('إقفل', 'Close') : '○') + ' ' + widgetLabel(label, en) + (needsProperty ? t(' · اربط العقار الأول', ' · Link a property first') : ''),
+          text: video && data.internalClip
+            ? (active ? t('إقفل مراجعة الفيديو المتعدل', 'Close edited video review') : t('راجع الفيديو المتعدل', 'Review edited video'))
+            : (active ? t('إقفل', 'Close') : '○') + ' ' + widgetLabel(label, en) + (needsProperty ? t(' · اربط العقار الأول', ' · Link a property first') : ''),
           click: () => { if (active) closeGap('toggle'); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); },
         }];
         if (active) {

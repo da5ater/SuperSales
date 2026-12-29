@@ -355,7 +355,7 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         }
         if ((await mediaAction('outsider', 'options')).reason !== 'access') throw new Error('outsider saw media options');
         if ((await mediaAction('verify', 'options')).options?.canUpload !== true) throw new Error('admin cannot upload');
-        await panel.getByRole('button', { name: /Missing edited video/ }).click();
+        await panel.getByRole('button', { name: 'Review edited video', exact: true }).click();
         await panel.getByRole('button', { name: 'Make file public for Vivia' }).click();
         await until('the probe to be ready', () => readinessOf(listing.id), (r) => r.viviaReady === true && missing([])(r));
         await openViviaTab(page, listing.id);

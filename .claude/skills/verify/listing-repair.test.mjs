@@ -353,12 +353,16 @@ test('preview and Escape keep a floor draft and its original save guard', async 
 test('the video action offers only reviewed attachments and refreshes Today after saving', async (t) => {
   const sample = checked(0, 3);
   Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
-  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true, previewUrl: 'https://office.test/garden.mp4' }], version: 'one' };
+  sample.checklist.internalClip = 'Garden 13 · VIDEO';
+  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: sample.checklist.internalClip, usable: true, previewUrl: 'https://office.test/garden.mp4' }], version: 'one' };
   const ready = { ...sample, checklist: { ...sample.checklist, viviaProgress: 1, viviaReady: true, viviaMissing: [] } };
   const { click, document, button } = await openReview(t, [queue('15/16'), sample, { ...sample, options }, ready, queue('16/16')]);
-  await click('ناقص فيديو متعدل');
+  assert.equal(button('ناقص فيديو متعدل'), undefined);
+  assert.match(document.body.textContent, /Garden 13 · VIDEO/);
+  await click('راجع الفيديو المتعدل');
+  assert.ok(button('إقفل مراجعة الفيديو المتعدل'));
   assert.match(document.body.textContent, /محتاج ملف وبصمة/);
-  assert.ok(button('راجع جولة'));
+  assert.ok(button('راجع Garden 13 · VIDEO'));
   assert.equal(document.querySelector('video[controls]').src, 'https://office.test/garden.mp4');
   assert.match(document.body.textContent, /مفيش إرسال أو نشر/);
   assert.equal([...document.querySelectorAll('button')].filter((b) => b.textContent.includes('خلي الملف عام')).length, 1);
