@@ -235,6 +235,26 @@ describe('limited reply permission', () => {
     expect(listing).toMatchObject({ viviaReady: false, viviaMissing: [], viviaProgress: null });
   });
 
+  it('can revoke after unlinking but never grant, withdraw or replay against a different link', async () => {
+    const { run, listing, writes } = fixture();
+    const grant = await run(enable);
+    if (!grant.ok) throw new Error(grant.reason);
+    const prior = grant.checklist.limitedReplies;
+    Object.assign(listing, { propertyId: null });
+    const pause = { ...enable, action: 'revokeReplies', propertyId: null, prior };
+    for (const request of [{ ...pause, propertyId }, { ...pause, replyScope: 'foreign' },
+      { ...enable, propertyId: null, prior }, { ...withdraw, propertyId: null, prior }]) {
+      expect(await run(request)).toEqual({ ok: false, reason: 'changed' });
+    }
+    expect(writes).toHaveLength(1);
+    expect(await run(pause)).toMatchObject({ ok: true, checklist: { limitedReplies: expect.stringMatching(/^off:/) } });
+    expect(writes[1]).toEqual([listingId, expect.anything(), expect.stringContaining('propertyId: { is: NULL }')]);
+    listing.propertyId = propertyId;
+    expect(await run({ listingId, action: 'read' })).toMatchObject({ checklist: { repliesEnabled: false } });
+    expect(await run(pause)).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toHaveLength(2);
+  });
+
   it('rejects a first grant without a usable update time before any write', async () => {
     const { run, listing, writes } = fixture();
     listing.updatedAt = '';

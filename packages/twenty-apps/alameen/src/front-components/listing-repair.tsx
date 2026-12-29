@@ -322,7 +322,7 @@ export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSav
               : t('فيفيا مش هترد حتى لو كمّلت كل البيانات. لو شغّلتها، هترد على الأسئلة الواردة بس بمعلومات عامة مؤكدة.', 'Completing the checklist won’t turn replies on. When enabled, Vivia only answers incoming questions with confirmed public facts.')}</span>
             {blocked && <strong style={full}>{blocked}</strong>}
             {granted ?
-              <button type="button" style={button} disabled={busy || editingValue || !property} onClick={() => void request('revokeReplies')}>{t('وقّف فيفيا', 'Pause Vivia')}</button> :
+              <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('revokeReplies')}>{t('وقّف فيفيا', 'Pause Vivia')}</button> :
               <button type="button" style={button} disabled={busy || editingValue || !!blocked} onClick={() => void request('enableReplies')}>{t('رد بالمعلومات المؤكدة', 'Reply with confirmed facts')}</button>}
             <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>{applicable.includes('floor')
             ? t('عاين الرد من غير إرسال: المساحة كام والدور كام؟', 'Preview without sending · What is the size and which floor is it on?')

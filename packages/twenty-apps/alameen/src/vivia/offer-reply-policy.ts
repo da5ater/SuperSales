@@ -14,17 +14,18 @@ export const allowsInbound = (policy: InboundPolicy) =>
   policy.direction === 'inbound' && policy.audience === 'direct' && policy.channelAllowed === true && policy.consent === true &&
   policy.optedOut === false && policy.humanTakeover === false && policy.paused === false;
 
-type Target = { workspaceId: string; listingId: string; propertyId: string; revision: string };
+type Target = { workspaceId: string; listingId: string; propertyId: string | null; revision: string };
 type Choice = 'confirmed' | 'paused' | 'withdrawn';
 type Offer = Target & { choice: Choice | null };
 type Action =
   | { type: 'allow' | 'pause' | 'recover' | 'cancel' }
   | { type: 'withdraw'; confirmedName: string; stopMarketingAndReplies: true };
 
-const present = (value: string) => typeof value === 'string' && value.trim().length > 0;
+const present = (value: string | null) => typeof value === 'string' && value.trim().length > 0;
 
-const current = (expected: Target, live: Target) =>
-  (['workspaceId', 'listingId', 'propertyId', 'revision'] as const)
+const current = (expected: Target, live: Target, revoking = false) =>
+  expected.propertyId === live.propertyId && (present(live.propertyId) || (revoking && live.propertyId === null)) &&
+  (['workspaceId', 'listingId', 'revision'] as const)
     .every(key => present(expected[key]) && expected[key] === live[key]);
 
 // Return only the requested change. Recovery never authorizes publishing or replies.
@@ -33,7 +34,7 @@ export const changeOfferPolicy = (
 ) => {
   if (action.type === 'cancel') return { result: 'cancelled' } as const;
   if (live.canManage !== true) return { result: 'forbidden' } as const;
-  if (!current(expected, live)) return { result: 'stale' } as const;
+  if (!current(expected, live, action.type === 'pause')) return { result: 'stale' } as const;
   if (live.choice === 'withdrawn') {
     return action.type === 'recover' ? { result: 'change', choice: 'paused' } as const
       : { result: 'withdrawn' } as const;

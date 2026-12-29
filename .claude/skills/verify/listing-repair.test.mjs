@@ -424,6 +424,15 @@ test('an expired grant is blocked until reconfirmation, distinct from an explici
   assert.ok(button('وقّف فيفيا'));
 });
 
+test('a saved grant can be paused even after unlinking the property', async (t) => {
+  const sample = checked();
+  Object.assign(sample.checklist, { id: 'one', propertyId: null, property: null, status: 'AVAILABLE',
+    canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: false });
+  const { button } = await openReview(t, [queue('13/16'), sample]);
+  assert.equal(button('وقّف فيفيا').disabled, false);
+  assert.equal(button('رد بالمعلومات المؤكدة'), undefined);
+});
+
 test('a restricted seat cannot change permission or withdraw the offer', async (t) => {
   const { button } = await openReview(t, [queue('13/16'), checked()]);
   for (const action of ['رد بالمعلومات المؤكدة', 'وقّف فيفيا', 'اسحب العرض ده', 'رجّع العرض وفيفيا موقوفة']) {

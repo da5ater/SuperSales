@@ -113,9 +113,12 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
     const enable = action === 'enableReplies';
     const expected = prior === '' ? null : prior;
     const { propertyId, updatedAt, status, limitedReplies } = before;
-    if (!status || !propertyId || before.property?.id !== propertyId || !Number.isFinite(Date.parse(updatedAt)) ||
+    // Removing permission needs the exact current link snapshot, even if the office has detached the property.
+    if (!status || request.propertyId !== propertyId ||
+        (action !== 'revokeReplies' && (!propertyId || before.property?.id !== propertyId)) ||
+        !Number.isFinite(Date.parse(updatedAt)) ||
         request.status !== status || request.updatedAt !== updatedAt || expected !== limitedReplies ||
-        typeof request.replyScope !== 'string' || typeof request.propertyId !== 'string') return { ok: false, reason: 'changed' };
+        typeof request.replyScope !== 'string') return { ok: false, reason: 'changed' };
     if (withdraw && (typeof request.confirmedName !== 'string' || request.stopMarketingAndReplies !== true)) {
       return { ok: false, reason: 'invalid' };
     }
@@ -137,7 +140,8 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
     const value = decision.choice === 'confirmed' ? `on:${listingId}:${propertyId}:${randomUUID()}` : `off:${randomUUID()}`;
     const nextStatus = withdraw ? 'WITHDRAWN' : recover ? 'UNCONFIRMED' : status;
     const guard = `${sameUpdate(updatedAt)} ${textRevision('limitedReplies', limitedReplies)}` +
-      ` propertyId: { eq: "${propertyId}" } status: { eq: ${status} }` +
+      (propertyId === null ? ' propertyId: { is: NULL }' : ` propertyId: { eq: "${propertyId}" }`) +
+      ` status: { eq: ${status} }` +
       (withdraw ? ` name: { eq: ${JSON.stringify(before.name)} }` : '');
     try {
       const count = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value }],
