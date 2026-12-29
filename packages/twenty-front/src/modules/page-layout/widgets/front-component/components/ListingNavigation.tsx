@@ -5,6 +5,7 @@ import {
   useNavigate,
   useNavigationType,
 } from 'react-router-dom';
+import { v4 as uuidv4 } from 'uuid';
 
 const dirtyField = '[data-testid="repair-draft"] input';
 
@@ -52,6 +53,25 @@ const readLayer = (summary: HTMLElement): Layer => {
 const depth = { closed: 0, price: 1, audit: 1, both: 2 };
 const hasPrice = (layer: Layer) => layer === 'price' || layer === 'both';
 
+const createCallTracker = () => {
+  let current:
+    | { summary: HTMLElement; request: Element | null; id: string }
+    | undefined;
+
+  return (summary: HTMLElement | null, request: Element | null = null) => {
+    if (!summary) {
+      current = undefined;
+      return;
+    }
+    if (current?.summary === summary && current.request === request) {
+      return { id: current.id, changed: false };
+    }
+
+    current = { summary, request, id: uuidv4() };
+    return { id: current.id, changed: true };
+  };
+};
+
 export const ListingNavigation = ({
   container,
   widgetId,
@@ -63,6 +83,7 @@ export const ListingNavigation = ({
   const navigate = useNavigate();
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
+  const [trackCall] = useState(createCallTracker);
 
   const [previewOrigin, setPreviewOrigin] = useState<{
     fromKey: string;
@@ -227,31 +248,58 @@ export const ListingNavigation = ({
 
     const { pathname, search, hash, state } = location;
     const isListing = pathname.startsWith('/object/listing/');
-    if (!isListing && !pathname.startsWith('/page/')) {
+    if (
+      !isListing &&
+      !pathname.startsWith('/page/') &&
+      !pathname.startsWith('/object/person/')
+    ) {
       setDirty(false);
       return;
     }
 
     const entry = state?.listingExplanation;
-    const target: Layer =
-      entry?.widgetId === widgetId && entry.path === pathname
-        ? entry.layer
-        : 'closed';
-    const from = isListing && action === 'POP' ? readLayer(root) : 'closed';
-    let restoring = action === 'POP' && from !== target;
+    const selector = isListing
+      ? '[data-testid="price-sources"]'
+      : '[data-testid="call-panel"] [data-testid="price-sources"]';
+    const initial = root.querySelector<HTMLElement>(selector);
+    let from = action === 'POP' && initial ? readLayer(initial) : 'closed';
+    let restoring = action === 'POP';
     let waiting: Layer | undefined;
     let navigating = false;
 
     const sync = () => {
       setDirty(!!root.querySelector(dirtyField));
-      if (!isListing || navigating) return;
-      const summary = root.querySelector<HTMLElement>(
-        '[data-testid="price-sources"]',
-      );
-
-      if (!summary) return;
+      if (navigating) return;
+      const summary = root.querySelector<HTMLElement>(selector);
+      if (!summary) {
+        trackCall(null);
+        return;
+      }
 
       const shown = readLayer(summary);
+      // Only the still-mounted call may replay its entries. Never put a
+      // request, account identifier or draft in history.
+      const call = isListing
+        ? undefined
+        : trackCall(
+            summary,
+            root.querySelector(
+              '[data-testid^="call-request-"][aria-pressed="true"]',
+            ),
+          );
+      if (call?.changed) {
+        // Two requests can share an offer and therefore the same DOM node.
+        from = shown;
+        restoring = shown !== 'closed';
+        waiting = undefined;
+      }
+      const callId = call?.id;
+      const target: Layer =
+        entry?.widgetId === widgetId &&
+        entry.path === pathname &&
+        entry.callId === callId
+          ? entry.layer
+          : 'closed';
       const price = summary.querySelector<HTMLButtonElement>(
         '[data-testid="price-toggle"]',
       );
@@ -259,6 +307,7 @@ export const ListingNavigation = ({
         '[data-testid="area-toggle"]',
       );
 
+      if (restoring && from === target) restoring = false;
       if (restoring) {
         // The worker updates the host asynchronously. Wait for each toggle
         // before replaying the next one, without pushing another entry.
@@ -297,7 +346,12 @@ export const ListingNavigation = ({
             replace: depth[shown] === depth[target],
             state: {
               ...state,
-              listingExplanation: { widgetId, path: pathname, layer: shown },
+              listingExplanation: {
+                widgetId,
+                path: pathname,
+                layer: shown,
+                callId,
+              },
             },
           },
         );
@@ -316,7 +370,7 @@ export const ListingNavigation = ({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-testid'],
+      attributeFilter: ['data-testid', 'aria-pressed'],
     });
     let disposed = false;
     queueMicrotask(() => {
@@ -328,7 +382,7 @@ export const ListingNavigation = ({
       root.removeEventListener('pointerdown', interrupt, true);
       root.removeEventListener('keydown', interrupt, true);
     };
-  }, [action, container, location, navigate, widgetId]);
+  }, [action, container, location, navigate, trackCall, widgetId]);
 
   return dirty && container.current ? (
     <RepairGuardEffect container={container.current} />
