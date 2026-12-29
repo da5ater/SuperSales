@@ -18,3 +18,4 @@
 2026-12-29T21:52:43Z	repair-09-buyer-back	verify	end	revised	cloud	codex		pass scoped head=f75d9fa32805029be1aaa2d21cdb3d672a14f944 base=6dc480dcfc6d76396b591962c4070fbf59ee552d
 2026-12-29T21:52:43Z	repair-09-buyer-back	ci	skip		cloud	codex		Draft jobs skipped; lead owns promotion. head=f75d9fa32805029be1aaa2d21cdb3d672a14f944
 2026-12-29T21:52:43Z	repair-09-buyer-back	catchup	skip		cloud	codex		Lead only after merge; notes prepared
+2026-12-29T21:55:06Z	repair-09-buyer-back	ready	point		laptop	codex		pr=399 head=f75d9fa32805029be1aaa2d21cdb3d672a14f944
