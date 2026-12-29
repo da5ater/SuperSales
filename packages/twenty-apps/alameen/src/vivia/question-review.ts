@@ -10,6 +10,16 @@ import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 import { type InboundPolicy, limitedReplyFacts } from 'src/vivia/limited-replies';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'gql' | 'updateByValue' | 'createMany'>;
+type Name = { firstName: string; lastName: string };
+export type Reviewer = Name & { workspaceMember: { userWorkspaceId: string | null; name: Name } | null };
+
+// Invited users can have a name only on the membership in the current workspace.
+export const reviewerName = (user: Reviewer, actor: string | null) => {
+  const member = user.workspaceMember;
+  const fullName = (name: Name) => [name.firstName, name.lastName].join(' ').trim();
+  return (actor && member?.userWorkspaceId === actor && fullName(member.name)) || fullName(user);
+};
+
 type Buyer = { id: string; listingId: string; propertyId: string; buyerId: string; name: string; status: string };
 type Listing = { property?: { propertyType: string } | null; buyers: Buyer[]; id: string; propertyId: string; limitedReplies: string; ownerId?: string; sourcedById?: string;
   status: string; lastConfirmedAt: string; installmentYears: number | null };
