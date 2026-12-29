@@ -19,13 +19,14 @@ import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
 export const MinimalMetadataGater = ({ children }: React.PropsWithChildren) => {
   const isMinimalMetadataReady = useAtomStateValue(isMinimalMetadataReadyState);
-  const scope = useAtomStateValue(metadataScopeSelector);
+  const metadataScope = useAtomStateValue(metadataScopeSelector);
   const loadedMetadataScope = useAtomStateValue(loadedMetadataScopeState);
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
   const locale = currentWorkspaceMember?.locale ?? null;
   const { i18n } = useLingui();
   const isCatalogPending =
-    scope && i18n.locale !== (isValidLocale(locale) ? locale : SOURCE_LOCALE);
+    Boolean(metadataScope) &&
+    i18n.locale !== (isValidLocale(locale) ? locale : SOURCE_LOCALE);
   const location = useLocation();
 
   const { dateFormat, timeFormat, timeZone } = useDateTimeFormat();
@@ -43,7 +44,7 @@ export const MinimalMetadataGater = ({ children }: React.PropsWithChildren) => {
 
   const shouldShowLoader =
     (!isMinimalMetadataReady ||
-      scope !== loadedMetadataScope ||
+      metadataScope !== loadedMetadataScope ||
       isCatalogPending) &&
     !isOnExcludedPath;
 

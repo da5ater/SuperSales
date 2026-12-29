@@ -23,28 +23,28 @@ import { useErrorBoundary } from 'react-error-boundary';
 
 export const MinimalMetadataLoadEffect = () => {
   const store = useStore();
-  const scope = useAtomStateValue(metadataScopeSelector);
+  const metadataScope = useAtomStateValue(metadataScopeSelector);
   const metadataLoadedVersion = useAtomStateValue(metadataLoadedVersionState);
   const { loadMinimalMetadata } = useLoadMinimalMetadata();
   const { loadStaleMetadataEntities } = useLoadStaleMetadataEntities();
   const { showBoundary } = useErrorBoundary();
 
   useEffect(() => {
-    if (store.get(loadedMetadataScopeState.atom) !== scope) {
+    if (store.get(loadedMetadataScopeState.atom) !== metadataScope) {
       resetMetadataStore(store);
       store.set(loadedMetadataScopeState.atom, null);
-      if (scope) restoreMetadataSession(store, scope);
+      if (metadataScope) restoreMetadataSession(store, metadataScope);
     }
 
-    if (!scope) {
-      store.set(isMinimalMetadataReadyState.atom, scope === null);
+    if (!metadataScope) {
+      store.set(isMinimalMetadataReadyState.atom, metadataScope === null);
       return;
     }
 
     let cancelled = false;
     const isCurrent = () =>
       !cancelled &&
-      store.get(metadataScopeSelector.atom) === scope &&
+      store.get(metadataScopeSelector.atom) === metadataScope &&
       store.get(metadataLoadedVersionState.atom) === metadataLoadedVersion;
 
     const performLoad = async () => {
@@ -74,8 +74,8 @@ export const MinimalMetadataLoadEffect = () => {
         }
       }
 
-      saveMetadataSession(store, scope);
-      store.set(loadedMetadataScopeState.atom, scope);
+      saveMetadataSession(store, metadataScope);
+      store.set(loadedMetadataScopeState.atom, metadataScope);
       store.set(isMinimalMetadataReadyState.atom, true);
     };
 
@@ -87,7 +87,7 @@ export const MinimalMetadataLoadEffect = () => {
       cancelled = true;
     };
   }, [
-    scope,
+    metadataScope,
     metadataLoadedVersion,
     loadMinimalMetadata,
     loadStaleMetadataEntities,
