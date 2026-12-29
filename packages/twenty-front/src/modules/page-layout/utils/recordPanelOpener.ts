@@ -113,7 +113,11 @@ export const restoreRecordPanelOpener = (
   function restore() {
     const active = root.ownerDocument.activeElement;
     if ('openRecordId' in opener) {
-      if (active && active !== root.ownerDocument.body) {
+      if (
+        active &&
+        active !== root.ownerDocument.body &&
+        active !== entryFocus
+      ) {
         stop();
         return;
       }
