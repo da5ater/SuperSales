@@ -195,7 +195,7 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
           sizeM2: 150, rooms: 3, floor: 2, finishing: SUPER_LUX, licenceStatus: LICENSED }) { id } }`)).createProperty.id;
         made.listing = (await gql(`mutation { createListing(data: { name: ${JSON.stringify(probe.listing)}, propertyId: "${made.property}", dealType: SALE,
           askingPrice: { amountMicros: 1500000000000, currencyCode: "EGP" }, bottomPrice: { amountMicros: 999777000000, currencyCode: "EGP" },
-          negotiable: true }) { id } }`)).createListing.id;
+          lastConfirmedAt: "${new Date(Date.now() - 86400000).toISOString()}", negotiable: true }) { id } }`)).createListing.id;
         const files = makeFiles();
         made.files = files;
         await dropFiles(page, [...files.photos, files.reel, files.wide]);
@@ -391,7 +391,7 @@ export const postsSteps = ({ FRONT, SERVER, DEV, shot }) => {
         await row.getByRole('button', { name: 'Publish to page', exact: true }).click();
         await row.waitFor({ state: 'detached', timeout: 15000 });
         const published = await until('the note to be published', async () =>
-          (await gql(`{ post(filter: { id: { eq: "${first.postId}" } }) { status externalPostId publishError } }`)).post, (p) => p.status === 'PUBLISHED' || p.publishError);
+          (await gql(`{ post(filter: { id: { eq: "${first.postId}" } }) { status externalPostId publishError } }`)).post, (p) => p.status === 'PUBLISHED' || (p.status === 'DRAFT' && p.publishError));
         if (published.status !== 'PUBLISHED' || !published.externalPostId) throw new Error(`the published note reads ${JSON.stringify(published)}`);
         const calls = made.graph.calls.slice(before);
         if (calls.some((c) => c.path.endsWith(`/${PAGE_ID}/photos`))) throw new Error('publishing the note uploaded a photo');

@@ -98,7 +98,7 @@ const messages = new Map<string, string>([
   ['صفحة المكتب مش موجودة ضمن الصفحات اللي بتديرها. راجع صلاحياتك وابدأ من جديد.', 'Your office page is missing. Check your page permissions and start again.'],
   ['راجع ربط العقار وحالة العرض المتاح', 'Check the linked property and listing availability'],
   ['التأكيد قديم أو ناقص، أكّد العرض تاني', 'Confirmation is missing or outdated. Confirm the listing again.'],
-  ['كمّل بيانات العرض أو فعّل الردود المحدودة', 'Complete the listing details or enable limited replies'],
+  ['فيفيا موقوفة للعرض ده. راجع إذن الرد بالمعلومات المؤكدة.', 'Vivia is paused for this offer. Check permission to reply with confirmed facts.'],
   ['السعر مش معلن أو مختلف، راجع السعر المعلن في البوست', 'The price is missing or different. Check the advertised price in the post.'],
   ['السعر المطلوب مطابق للسعر المعلن في البوست', 'The asking price matches the advertised price'],
   ['حالة العرض متاح', 'The listing is available'],

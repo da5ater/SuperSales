@@ -22,7 +22,7 @@ export default defineLogicFunction({
       }`);
       return questionReview(api, viewer, actor, event.body.listingId, event.body.value, () => new Date(), reviewerName(currentUser, actor));
     }
-    return repairListing(api, viewer, event.body ?? {}, new Date());
+    return repairListing(api, viewer, event.body ?? {}, new Date(), userWorkspaceIdOfToken(process.env.TWENTY_APP_ACCESS_TOKEN));
   },
   httpRouteTriggerSettings: { path: '/listing-repair', httpMethod: 'POST', isAuthRequired: true },
 });

@@ -8,7 +8,9 @@ type TextFact = Exclude<TypeFact, NumericFact>;
 export type Property = { id: string; propertyType: (typeof PROPERTY_TYPES)[number][0] } &
   Record<NumericFact, number | null> & Record<TextFact, string | null>;
 export type Listing = { id: string; updatedAt: string; propertyId: string | null; limitedReplies: string | null; viviaCheckedAt: string | null; lastConfirmedAt: string | null; viviaReady: boolean; viviaMissing: ReadinessItem[]; viviaProgress: number | null };
-export type Checklist = Listing & { name?: string; publicClips?: GapOption[]; internalClip?: string | null; english?: boolean; property: Property | null; editable: Fact[]; canManageReplies: boolean; repliesEnabled: boolean };
+export type Checklist = Listing & {
+  status?: string; canChangeStatus?: boolean; replyScope?: string; confirmationFresh?: boolean;
+  name?: string; publicClips?: GapOption[]; internalClip?: string | null; english?: boolean; property: Property | null; editable: Fact[]; canManageReplies: boolean; repliesEnabled: boolean };
 export type GapOption = { id: string; name: string; version?: string; usable?: boolean; previewUrl?: string };
 export type RepairResult =
   | { ok: false; reason: 'invalid' | 'access' | 'changed' | 'paused' | 'permissionUnchecked' | 'savedRelinked' | 'savedUnchecked' }
