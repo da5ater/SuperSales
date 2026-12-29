@@ -297,6 +297,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
     : data?.status !== 'AVAILABLE' ? t('راجع حالة العرض مع المكتب.', 'Check offer availability with the office.')
     : !data?.confirmationFresh ? t('أكد العرض مع المالك وحدّث تاريخ التأكيد.', 'Confirm the offer with the owner and update the confirmation date.')
     : !data.repliesEnabled && data.limitedReplies?.startsWith('on:') ? t('الربط اتغيّر. وقّف فيفيا وراجع العقار قبل تشغيلها.', 'The link changed. Pause Vivia and check the property before enabling replies again.') : null;
+  const granted = data?.limitedReplies?.startsWith('on:');
   const activeReplies = data?.repliesEnabled && !blocked;
   const dismiss = (key: string) => {
     setWithdrawKey(key);
@@ -309,15 +310,17 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         <strong style={{ ...full, fontSize: 18 }}><bdi>{data.name || listingId}</bdi></strong>
         <strong role="status" style={full}>{withdrawn ? t('العرض اتسحب', 'Offer withdrawn')
           : !data.canManageReplies ? t('إذن الرد', 'Reply permission')
-          : activeReplies ? t('بترد بالمعلومات المؤكدة', 'Replies with confirmed facts') : t('فيفيا موقوفة', 'Vivia is paused')}</strong>
+          : activeReplies ? t('بترد بالمعلومات المؤكدة', 'Replies with confirmed facts')
+          : granted ? t('الردود متعطلة مؤقتًا', 'Replies temporarily blocked') : t('فيفيا موقوفة', 'Vivia is paused')}</strong>
         {withdrawn && <span>{t('التسويق والردود وقفوا للعرض ده بس. العقار والملفات والسجل محفوظين.', 'Marketing and replies stopped for this offer only. The property, files and history are intact.')}</span>}
         {!data.canManageReplies ? <span>{t('اطلب من مسؤول المكتب يراجع إذن الرد وحالة العرض.', 'Ask an office administrator to review reply permission and offer status.')}</span>
           : !withdrawn && <>
             <span style={full}>{activeReplies
               ? t('فيفيا بترد على الأسئلة الواردة بس بمعلومات عامة مؤكدة. مش بتبدأ محادثات.', 'Vivia answers incoming questions using only confirmed public facts. She never starts a conversation.')
+              : granted ? t('الإذن لسه موجود. الردود ممكن ترجع تلقائيًا لما السبب يزول. وقّف فيفيا لو عايزها تفضل موقوفة.', 'Permission is still saved. Replies may resume when the issue is resolved. Choose Pause Vivia to keep them off.')
               : t('فيفيا مش هترد حتى لو كمّلت كل البيانات. لو شغّلتها، هترد على الأسئلة الواردة بس بمعلومات عامة مؤكدة.', 'Completing the checklist won’t turn replies on. When enabled, Vivia only answers incoming questions with confirmed public facts.')}</span>
             {blocked && <strong style={full}>{blocked}</strong>}
-            {data.limitedReplies?.startsWith('on:') ?
+            {granted ?
               <button type="button" style={button} disabled={busy || editingValue || !property} onClick={() => void request('revokeReplies')}>{t('وقّف فيفيا', 'Pause Vivia')}</button> :
               <button type="button" style={button} disabled={busy || editingValue || !!blocked} onClick={() => void request('enableReplies')}>{t('رد بالمعلومات المؤكدة', 'Reply with confirmed facts')}</button>}
             <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('preview')}>{applicable.includes('floor')
@@ -501,7 +504,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           </> : <>
             <span style={full} role="status">{confirming
               ? <>{t('تسحب ', 'Withdraw ')}<bdi>{data.name}</bdi>{t('؟ التسويق وردود فيفيا هيقفوا للعرض ده بس. العقار والملفات والسجل وأي عروض تانية هيفضلوا زي ما هم.', '? This stops marketing and Vivia’s replies for this offer only. The property, files, history and any other offers stay unchanged.')}</>
-              : t('السحب بيوقف التسويق والردود للعرض ده بس.', 'Withdrawal stops marketing and replies for this offer only.')}</span>
+              : t('العرض متاح للمكتب. إيقاف فيفيا مش بيسحبه. السحب بيوقف التسويق والردود للعرض ده بس.', 'This offer stays available when Vivia is paused. Withdrawal stops marketing and replies for this offer only.')}</span>
             {/* Keep the focused button mounted when it becomes Cancel or Escape closes confirmation. */}
             {(confirming ? [withdrawKey, withdrawKey === 'cancel' ? 'confirm' : 'cancel'] : [withdrawKey]).map(key => {
               const confirm = confirming && key !== withdrawKey;

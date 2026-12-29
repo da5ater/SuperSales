@@ -1,5 +1,4 @@
 import { allowsInbound, type InboundPolicy } from 'src/vivia/offer-reply-policy';
-export type { InboundPolicy } from 'src/vivia/offer-reply-policy';
 import { typeFacts } from 'src/fields/type-facts';
 import { switchesCovering } from 'src/command-center/jobs';
 import { vivia } from 'src/command-center/modules/vivia.module';
@@ -10,6 +9,8 @@ import { offSwitch } from 'src/running/track';
 import { type Listing, validFact } from 'src/vivia/checklist';
 import { buildViviaContext, VIVIA_MEDIA_FILTER, type QuestionRow, type ViviaInput } from 'src/vivia/context';
 import { type MediaRow } from 'src/vivia/media';
+
+export type { InboundPolicy } from 'src/vivia/offer-reply-policy';
 
 type Permission = Pick<Listing, 'id' | 'limitedReplies' | 'propertyId'>;
 type Source = Permission & ViviaInput['listing'] & { property: ViviaInput['property'] };

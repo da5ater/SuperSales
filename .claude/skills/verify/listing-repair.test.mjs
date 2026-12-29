@@ -404,6 +404,19 @@ test('Garden withdrawal names one offer, cancels locally and submits only the re
   assert.ok(button('راجع تاني'));
 });
 
+test('an expired grant is blocked until reconfirmation, distinct from an explicit pause', async (t) => {
+  const sample = checked();
+  Object.assign(sample.checklist, {
+    id: 'one', name: 'Garden', status: 'AVAILABLE', propertyId: 'flat', canManageReplies: true,
+    confirmationFresh: false, limitedReplies: 'on:one', repliesEnabled: true,
+  });
+  const { document, button } = await openReview(t, [queue('13/16'), sample]);
+  assert.match(document.body.textContent, /الردود متعطلة مؤقتًا/);
+  assert.match(document.body.textContent, /الردود ممكن ترجع تلقائيًا/);
+  assert.doesNotMatch(document.body.textContent, /فيفيا مش هترد حتى/);
+  assert.ok(button('وقّف فيفيا'));
+});
+
 test('a restricted seat cannot change permission or withdraw the offer', async (t) => {
   const { button } = await openReview(t, [queue('13/16'), checked()]);
   for (const action of ['رد بالمعلومات المؤكدة', 'وقّف فيفيا', 'اسحب العرض ده', 'رجّع العرض وفيفيا موقوفة']) {
