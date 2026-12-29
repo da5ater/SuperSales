@@ -431,7 +431,6 @@ test('Back restores the area calculation even when the offer opens on a signed c
   assert.equal(find('area-audit').closest('[hidden]'), null);
 });
 
-
 for (const path of [today, '/object/person/hala']) {
   test(path + ' keeps the mounted call draft through price Back, Forward and Escape', { timeout: 5000 }, async t => {
     const { document, find, click, press, wait, traverse, history, window } = await setup(t, path + '?view=buyer#call');
@@ -486,3 +485,16 @@ for (const change of ['call-price', 'call-request-other', 'change-member']) {
     assert.equal(find('price-history'), null);
   });
 }
+
+test('switching requests with the same offer cannot inherit its nested disclosure', async t => {
+  const { click, find, history, traverse } = await setup(t, today + '#call');
+  await click('price-toggle');
+  await click('area-toggle');
+  const length = history.length;
+  await click('call-request-other');
+  assert.equal(find('area-audit'), null);
+  assert.equal(find('price-history'), null);
+  assert.equal(history.length, length);
+  await traverse('back');
+  assert.equal(find('price-history'), null);
+});

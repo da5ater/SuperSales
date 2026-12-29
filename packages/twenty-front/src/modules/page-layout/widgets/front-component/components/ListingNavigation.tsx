@@ -1,10 +1,11 @@
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   useBlocker,
   useLocation,
   useNavigate,
   useNavigationType,
 } from 'react-router-dom';
+import { v4 as uuidv4 } from 'uuid';
 
 const dirtyField = '[data-testid="repair-draft"] input';
 
@@ -63,6 +64,11 @@ export const ListingNavigation = ({
   const navigate = useNavigate();
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
+  const call = useRef<{
+    summary: HTMLElement;
+    request: Element | null;
+    id: string;
+  } | null>(null);
 
   const [previewOrigin, setPreviewOrigin] = useState<{
     fromKey: string;
@@ -227,31 +233,59 @@ export const ListingNavigation = ({
 
     const { pathname, search, hash, state } = location;
     const isListing = pathname.startsWith('/object/listing/');
-    if (!isListing && !pathname.startsWith('/page/')) {
+    if (
+      !isListing &&
+      !pathname.startsWith('/page/') &&
+      !pathname.startsWith('/object/person/')
+    ) {
       setDirty(false);
       return;
     }
 
     const entry = state?.listingExplanation;
-    const target: Layer =
-      entry?.widgetId === widgetId && entry.path === pathname
-        ? entry.layer
-        : 'closed';
-    const from = isListing && action === 'POP' ? readLayer(root) : 'closed';
-    let restoring = action === 'POP' && from !== target;
+    const selector = isListing
+      ? '[data-testid="price-sources"]'
+      : '[data-testid="call-panel"] [data-testid="price-sources"]';
+    const initial = root.querySelector<HTMLElement>(selector);
+    let from = action === 'POP' && initial ? readLayer(initial) : 'closed';
+    let restoring = action === 'POP';
     let waiting: Layer | undefined;
     let navigating = false;
 
     const sync = () => {
       setDirty(!!root.querySelector(dirtyField));
-      if (!isListing || navigating) return;
-      const summary = root.querySelector<HTMLElement>(
-        '[data-testid="price-sources"]',
-      );
-
-      if (!summary) return;
+      if (navigating) return;
+      const summary = root.querySelector<HTMLElement>(selector);
+      if (!summary) {
+        call.current = null;
+        return;
+      }
 
       const shown = readLayer(summary);
+      // Only the still-mounted call may replay its entries. Never put a
+      // request, account identifier or draft in history.
+      if (!isListing) {
+        const request = root.querySelector(
+          '[data-testid^="call-request-"][aria-pressed="true"]',
+        );
+        if (
+          call.current?.summary !== summary ||
+          call.current.request !== request
+        ) {
+          call.current = { summary, request, id: uuidv4() };
+          // Two requests can share an offer and therefore the same DOM node.
+          from = shown;
+          restoring = shown !== 'closed';
+          waiting = undefined;
+        }
+      }
+      const callId = isListing ? undefined : call.current?.id;
+      const target: Layer =
+        entry?.widgetId === widgetId &&
+        entry.path === pathname &&
+        entry.callId === callId
+          ? entry.layer
+          : 'closed';
       const price = summary.querySelector<HTMLButtonElement>(
         '[data-testid="price-toggle"]',
       );
@@ -259,6 +293,7 @@ export const ListingNavigation = ({
         '[data-testid="area-toggle"]',
       );
 
+      if (restoring && from === target) restoring = false;
       if (restoring) {
         // The worker updates the host asynchronously. Wait for each toggle
         // before replaying the next one, without pushing another entry.
@@ -297,7 +332,12 @@ export const ListingNavigation = ({
             replace: depth[shown] === depth[target],
             state: {
               ...state,
-              listingExplanation: { widgetId, path: pathname, layer: shown },
+              listingExplanation: {
+                widgetId,
+                path: pathname,
+                layer: shown,
+                callId,
+              },
             },
           },
         );
@@ -316,7 +356,7 @@ export const ListingNavigation = ({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-testid'],
+      attributeFilter: ['data-testid', 'aria-pressed'],
     });
     let disposed = false;
     queueMicrotask(() => {
