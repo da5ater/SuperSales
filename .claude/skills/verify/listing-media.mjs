@@ -422,7 +422,13 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
               edges { node { id visibility stage file { fileId } } }
             }
           }`);
-          return { rental, flat, files: medias.edges.map(({ node }) => node),
+          // Twenty adds short-lived signed URLs even to fileId projections.
+          // Compare persistent file identity and metadata without recording access URLs.
+          const files = medias.edges.map(({ node }) => ({
+            ...node, file: node.file.map(({ fileId, label, extension }) => ({ fileId, label, extension })),
+          }));
+          assert.ok(files.every(({ file }) => file.length && file.every(({ fileId }) => fileId)));
+          return { rental, flat, files,
             history: (await questions()).sort((a, b) => a.id.localeCompare(b.id)) };
         };
         const original = await preserved();
