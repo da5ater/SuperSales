@@ -31,3 +31,4 @@
 2026-12-28T23:14:31Z	batch-08	review	start	current3	cloud	codex		
 2026-12-29T00:42:36Z	batch-08	review	end	current3	cloud	codex		pass head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 reviewers /root/contract352 /root/ui352 /root/live352 52 sources and five journeys
 2026-12-29T00:42:36Z	batch-08	verify	end	scoped	cloud	codex		pass scoped head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-29T00:46:24Z	batch-08	ready	point		laptop	codex		pr=389 head=46eee334ae21e5a5f32a050e32edbb55d9c3d403
