@@ -114,7 +114,7 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
     const expected = prior === '' ? null : prior;
     const { propertyId, updatedAt, status, limitedReplies } = before;
     // Removing permission needs the exact current link snapshot, even if the office has detached the property.
-    if (!status || request.propertyId !== propertyId ||
+    if (!status || (request.propertyId !== null && typeof request.propertyId !== 'string') || request.propertyId !== propertyId ||
         (action !== 'revokeReplies' && (!propertyId || before.property?.id !== propertyId)) ||
         !Number.isFinite(Date.parse(updatedAt)) ||
         request.status !== status || request.updatedAt !== updatedAt || expected !== limitedReplies ||
