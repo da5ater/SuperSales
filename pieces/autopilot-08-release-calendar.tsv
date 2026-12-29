@@ -22,3 +22,4 @@
 2026-12-28T18:11:32Z	autopilot-08-release-calendar	catchup	end	evidence	cloud	codex		retained privately for lead ledger after merge
 2026-12-28T18:11:34Z	autopilot-08-release-calendar	ci	skip		cloud	codex		draft checks skipped by forge
 2026-12-28T18:13:39Z	autopilot-08-release-calendar	ready	point		laptop	codex		pr=384 head=de40737b8493818c3b9775b38874223a4cce320b
+2026-12-29T02:17:25Z	autopilot-08-release-calendar	merge	point		laptop	codex		pr=389 head=38f9092b24fcc32a05aff628200133e3fd9f73c9
