@@ -329,15 +329,38 @@ test('a host input without a controlled value preserves edits on rerender', asyn
   assert.equal(input.value, '5');
 });
 
+test('preview and Escape keep a floor draft and its original save guard', async (t) => {
+  const sample = checked();
+  sample.checklist.viviaMissing = ['FLOOR', 'ROOMS', 'EDITED_VIDEO'];
+  const options = { canUpload: true, items: [{ id: 'video', name: 'جولة', usable: true, previewUrl: 'https://office.test/garden.mp4' }] };
+  const { click, edit, document, window, act, calls, button } = await openReview(t, [
+    queue('13/16'), sample, { ...checked(4), options }, checked(0), queue('14/16'),
+  ]);
+  const input = await edit('floor', '٠');
+  await click('ناقص فيديو متعدل');
+  assert.equal(document.querySelector('video').src, 'https://office.test/garden.mp4');
+  assert.equal(button('خلي الملف عام').disabled, true);
+  assert.equal(button('ارفع فيديو متعدل').disabled, true);
+  const review = button('راجع جولة');
+  assert.equal(review.disabled, false);
+  await act(() => review.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(document.querySelector('video'), null);
+  assert.equal(input.value, '٠');
+  await click('حفظ');
+  assert.equal(calls.find(([, body]) => body.action === 'save')[1].prior, null);
+});
+
 test('the video action offers only reviewed attachments and refreshes Today after saving', async (t) => {
   const sample = checked(0, 3);
   Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
-  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true }], version: 'one' };
+  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true, previewUrl: 'https://office.test/garden.mp4' }], version: 'one' };
   const ready = { ...sample, checklist: { ...sample.checklist, viviaProgress: 1, viviaReady: true, viviaMissing: [] } };
   const { click, document, button } = await openReview(t, [queue('15/16'), sample, { ...sample, options }, ready, queue('16/16')]);
   await click('ناقص فيديو متعدل');
   assert.match(document.body.textContent, /محتاج ملف وبصمة/);
   assert.ok(button('راجع جولة'));
+  assert.equal(document.querySelector('video[controls]').src, 'https://office.test/garden.mp4');
+  assert.match(document.body.textContent, /مفيش إرسال أو نشر/);
   assert.equal([...document.querySelectorAll('button')].filter((b) => b.textContent.includes('خلي الملف عام')).length, 1);
   await click('خلي الملف عام');
   assert.match(document.body.textContent, /16\/16/);
@@ -347,18 +370,27 @@ test('the video action offers only reviewed attachments and refreshes Today afte
 test('an operator asks and accepts twice from Today without losing the question source', async (t) => {
   const sample = checked();
   Object.assign(sample.checklist, { canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: true });
-  const item = { id: 'q', version: '1', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
-  const pending = { rows: [item], pendingId: 'q', reply: 'الدور لسه مش متأكد عندي.' };
+  const item = { id: 'q', version: '1', topic: 'floor', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
+  const pending = { rows: [item], pendingId: 'q', pendingToken: 'q-token', reply: 'الدور لسه مش متأكد عندي.' };
   const accepted = { rows: [{ ...item, waiters: [{ conversation: 'one', words: [item.question], owner: 'محمود' }] }] };
-  const { click, button, document } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, accepted, pending, accepted]);
+  const { click, button, document, calls } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, pending, accepted, pending, accepted]);
   await click('راجع الأسئلة');
+  const accept = 'اطلب من المكتب تأكيد الدور';
+  await click('اسأل فيفيا');
+  assert.match(button(accept).closest('[role="status"]').textContent, /الدور كام؟/);
+  const beforeDecline = calls.length;
+  await click('رفض');
+  assert.equal(calls.length, beforeDecline);
+  assert.equal(button(accept), undefined);
+  assert.match(document.body.textContent, /مفيش متابعة جديدة ومفيش رسالة اتبعتت/);
   for (let i = 0; i < 2; i++) {
     await click('اسأل فيفيا');
     assert.match(document.body.textContent, /الدور لسه مش متأكد/);
-    await click('آه، اتأكد لي');
+    await click(accept);
+    assert.equal(calls.at(-1)[1].value.version, 'q-token');
     assert.ok(button('افتح مصدر السؤال'));
     assert.equal(document.body.textContent.match(/متابعة مفتوحة/g)?.length, 1);
-    assert.match(document.body.textContent, /المسؤول محمود/);
+    assert.match(document.body.textContent, /متابعة مفتوحة · الدور كام؟ · المسؤول محمود/);
   }
 });
 

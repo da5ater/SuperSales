@@ -1,12 +1,13 @@
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
 import { isNonEmptyString } from '@sniptt/guards';
 import { useLingui } from '@lingui/react/macro';
-import { useRef } from 'react';
+import { RecordPanelNavigationContext } from '@/page-layout/contexts/RecordPanelNavigationContext';
+import { useContext, useRef } from 'react';
 import {
   type FrontComponentExecutionContext,
   type FrontComponentHostCommunicationApi,
 } from 'twenty-front-component-renderer';
-import { type AppPath, type EnqueueSnackbarParams } from 'twenty-shared/types';
+import { AppPath, type EnqueueSnackbarParams } from 'twenty-shared/types';
 
 import { currentUserState } from '@/auth/states/currentUserState';
 import { useCommandMenuConfirmationModal } from '@/command-menu-item/confirmation-modal/hooks/useCommandMenuConfirmationModal';
@@ -42,6 +43,7 @@ export const useFrontComponentExecutionContext = ({
 } => {
   const currentUser = useAtomStateValue(currentUserState);
   const navigateApp = useNavigateApp();
+  const openPanel = useContext(RecordPanelNavigationContext);
   const { requestAccessTokenRefresh } = useRequestApplicationTokenRefresh({
     frontComponentId,
   });
@@ -72,6 +74,31 @@ export const useFrontComponentExecutionContext = ({
     queryParams,
     options,
   ) => {
+    const state = options?.state;
+    if (
+      openPanel &&
+      to === AppPath.RecordShowPage &&
+      params &&
+      'objectNameSingular' in params &&
+      params.objectNameSingular === 'media' &&
+      'objectRecordId' in params &&
+      typeof params.objectRecordId === 'string' &&
+      state &&
+      typeof state === 'object' &&
+      'repairListingId' in state &&
+      typeof state.repairListingId === 'string' &&
+      'repairControl' in state &&
+      typeof state.repairControl === 'string' &&
+      (state.repairControl === 'repair-preview-upload' ||
+        state.repairControl === 'repair-review-' + params.objectRecordId)
+    ) {
+      openPanel({
+        listingId: state.repairListingId,
+        control: state.repairControl,
+        mediaId: params.objectRecordId,
+      });
+      return;
+    }
     navigateApp(
       to as AppPath,
       params as Parameters<typeof navigateApp>[1],

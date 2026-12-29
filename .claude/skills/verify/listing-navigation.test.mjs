@@ -25,9 +25,28 @@ const script = buildSync({
       window.showSummary = () => setReady(true);
       return ready ? <Summary {...window.card} /> : null;
     };
+    const Preview = () => {
+      const [expanded, setExpanded] = React.useState(false);
+      return <div data-testid="listing-repair-example">
+        {['floor', 'rooms'].map(field => <label key={field}>
+          <button data-testid={'repair-jump-' + field}>{field}</button>
+          <input data-testid={'repair-' + field} />
+        </label>)}
+        <div data-testid={expanded ? 'repair-preview' : undefined}>
+          <button data-testid={expanded ? 'repair-preview-close' : 'repair-preview-open'}
+            onClick={() => setExpanded(!expanded)}>video</button>
+          {expanded && window.clip && <video tabIndex={0} controls data-testid="repair-preview-player" />}
+          {expanded && <button data-testid="repair-preview-upload">Upload edited video</button>}
+        </div>
+      </div>;
+    };
     const Widget = () => {
       const ref = useRef(null);
       const { pathname, hash } = useLocation();
+      if (hash === '#preview') return <section ref={ref}>
+        <ListingNavigation container={ref} widgetId="gallery" />
+        <Preview />
+      </section>;
       if (pathname === '/object/listing/tabs') return <>
         <Link to="#post" data-testid="post-tab">البوست</Link>
         <Link to="#vivia" data-testid="vivia-tab">فيفيا</Link>
@@ -291,5 +310,29 @@ for (const method of ['Escape', 'click']) {
     assert.equal(find('area-audit'), null);
     assert.ok(find('price-history'));
     assert.equal(document.activeElement?.dataset.testid, 'area-toggle');
+  });
+}
+
+for (const path of ['/object/listing/one#preview', '/page/today#preview']) {
+  test('repair jumps and returns on ' + path, { timeout: 5000 }, async t => {
+    const { document, find, click, press, wait, traverse, history, window } = await setup(t, path);
+    const start = history.state.idx;
+    for (const field of ['floor', 'rooms']) {
+      await click('repair-jump-' + field);
+      assert.equal(document.activeElement, find('repair-' + field));
+    }
+    find('repair-rooms').value = '٣';
+    for (const method of ['back', 'Escape']) {
+      window.clip = method === 'Escape';
+      await click('repair-preview-open');
+      await wait(() => history.state.idx === start + 1);
+      assert.equal(document.activeElement, find(window.clip ? 'repair-preview-player' : 'repair-preview-upload'));
+      if (method === 'back') await traverse('back');
+      else await press(document.activeElement, 'Escape');
+      await wait(() => history.state.idx === start && find('repair-preview-open'));
+      assert.equal(document.activeElement, find('repair-preview-open'));
+      assert.equal(find('repair-rooms').value, '٣');
+      assert.equal(window.location.pathname + window.location.hash, path);
+    }
   });
 }

@@ -50,7 +50,9 @@ function fixture(relink?: 'duringSwitch' | 'afterWrite') {
 describe('listing repair', () => {
   it('checks a blank score, saves ground and rooms, and reopens after expiry, clear and media changes', async () => {
     const { run, listing, property, media, writes } = fixture();
-    await run({ action: 'read', listingId });
+    expect(await run({ action: 'read', listingId })).toMatchObject({ checklist: {
+      viviaProgress: 13 / 16, viviaMissing: ['ROOMS', 'FLOOR', 'EDITED_VIDEO'], internalClip: null,
+    } });
     expect(writes).toEqual([]);
     await run();
     expect(listing.viviaProgress).toBe(13 / 16);
@@ -70,6 +72,10 @@ describe('listing repair', () => {
     await run({ ...floor, prior: 0, value: null });
     expect(listing).toMatchObject({ viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['FLOOR'] });
     media[5].visibility = 'INTERNAL';
+    Object.assign(media[5], { name: 'Garden 13 · VIDEO' });
+    expect(await run({ action: 'read', listingId })).toMatchObject({ checklist: {
+      internalClip: 'Garden 13 · VIDEO', viviaProgress: 14 / 16, viviaMissing: ['FLOOR', 'EDITED_VIDEO'],
+    } });
     listing.lastConfirmedAt = '2026-11-01T00:00:00Z';
     await run();
     expect(listing.viviaMissing).toEqual(['FLOOR', 'EDITED_VIDEO', 'CONFIRMED']);

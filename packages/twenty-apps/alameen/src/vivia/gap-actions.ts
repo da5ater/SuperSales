@@ -8,7 +8,24 @@ import { type MediaRow } from 'src/vivia/media';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readAll' | 'updateByValue' | 'gql'>;
 type Choice = { id: string; name: string };
-type Candidate = MediaRow & Choice & { updatedAt: string };
+export type Candidate = Choice & { updatedAt: string; file: { fileId: string; url?: string }[] | null } & MediaRow;
+
+const mediaFields = [MEDIA.field.visibility, MEDIA.field.kind, MEDIA.field.stage, MEDIA.field.file, MEDIA.field.listing, MEDIA.field.shot, MEDIA.field.name];
+export const canManageMedia = (viewer: ViewerAccess) =>
+  mediaFields.every((field) => viewer.canUpdateField(MEDIA.object, field) && viewer.canReadField(MEDIA.object, field)) &&
+  viewer.canReadField(MEDIA.object, MEDIA.field.checksum);
+
+export const isClip = (m: Candidate, listingId: string) => m.listingId === listingId && m.kind === 'VIDEO' &&
+  m.deletedAt === null && m.shot !== 'PAPERS' && ['EDITED', 'PUBLISHED'].includes(m.stage);
+const available = (m: Candidate) => !!m.checksum?.trim() && !!m.file?.length;
+const revision = (m: Candidate) => m.kind === 'VIDEO'
+  ? uid(JSON.stringify([m.id, m.listingId, m.updatedAt, m.visibility, m.stage, m.checksum, m.file?.map(f => f.fileId)]))
+  : m.updatedAt;
+export const mediaOption = (m: Candidate): GapOption => {
+  const url = m.kind === 'VIDEO' ? m.file?.[0]?.url : undefined;
+  return { id: m.id, name: m.name, version: revision(m), usable: available(m),
+    ...(url && /^https?:\/\//i.test(url) ? { previewUrl: url } : {}) };
+};
 type Request = { field?: unknown; value?: unknown; prior?: unknown; propertyId?: unknown; action?: unknown };
 type Result = RepairResult | 'saved';
 const linked = { AREA: 'area', SIZE: 'sizeM2', FINISHING: 'finishing', PAPERS: 'licenceStatus' } as const;
@@ -20,7 +37,9 @@ const invalid = { ok: false, reason: 'invalid' } as const;
 const toChoices = (rows: readonly (readonly [string, string, string])[]) => rows.map(([id, name]) => ({ id, name }));
 
 export const repairGap = async (api: Api, viewer: ViewerAccess, before: Checklist, request: Request, now: Date): Promise<Result> => {
-  const gap = (before.viviaMissing ?? []).find((item) => item === request.field);
+  const revoke = request.action === 'revokeMedia';
+  if (revoke && request.field !== 'EDITED_VIDEO') return invalid;
+  const gap = revoke ? 'EDITED_VIDEO' : (before.viviaMissing ?? []).find((item) => item === request.field);
   if (!gap || request.propertyId !== before.propertyId) return stale;
   const selecting = request.action === 'options';
   const options = (items: GapOption[], version: string, canUpload = false): RepairResult =>
@@ -31,19 +50,18 @@ export const repairGap = async (api: Api, viewer: ViewerAccess, before: Checklis
     const video = gap === 'EDITED_VIDEO';
     const shot = gap.startsWith('SHOT_') ? gap.slice(5) : null;
     const kind = video ? 'VIDEO' : 'PHOTO';
-    if (![MEDIA.field.visibility, MEDIA.field.kind, MEDIA.field.stage, MEDIA.field.file, MEDIA.field.listing, MEDIA.field.shot, MEDIA.field.name]
-      .every((field) => viewer.canUpdateField(MEDIA.object, field))) return denied;
+    const current = revoke ? 'PUBLIC' : 'INTERNAL';
+    if (!canManageMedia(viewer)) return denied;
     // UPLOAD_FILE is workspace-wide. Editing an already attached clip only needs
     // the existing media rights. Never prepare an upload the caller cannot finish.
     const canUpload = viewer.canUploadFiles === true;
     if (request.action === 'prepareMedia' && !canUpload) return denied;
-    const rows = await api.readAll<Candidate>('medias', 'id updatedAt name listingId visibility kind stage shot checksum deletedAt file { fileId }',
-      `{ listingId: { eq: "${before.id}" }, kind: { eq: ${kind} }, visibility: { eq: INTERNAL } }`);
-    const candidates = rows.filter((m) => m.listingId === before.id && m.kind === kind && m.visibility === 'INTERNAL' &&
-      m.deletedAt === null && m.shot !== 'PAPERS' && (!shot || shot === m.shot) && (!video || ['EDITED', 'PUBLISHED'].includes(m.stage)));
-    const available = (m: Candidate) => !!m.checksum?.trim() && !!m.file?.length;
+    const rows = await api.readAll<Candidate>('medias', `id updatedAt name listingId visibility kind stage shot checksum deletedAt file { fileId ${video && selecting ? 'url' : ''} }`,
+      `{ listingId: { eq: "${before.id}" }, kind: { eq: ${kind} }, visibility: { eq: ${current} } }`);
+    const candidates = rows.filter((m) => m.listingId === before.id && m.kind === kind && m.visibility === current &&
+      m.deletedAt === null && m.shot !== 'PAPERS' && (!shot || shot === m.shot) && (!video || isClip(m, before.id)));
     if (selecting) return options(candidates.filter((m) => canUpload || available(m))
-      .map((m) => ({ id: m.id, name: m.name, version: m.updatedAt, usable: available(m) })), '', canUpload);
+      .map(mediaOption), '', canUpload);
     if (request.action === 'prepareMedia') {
       const pending = candidates.find((m) => !m.file?.length);
       if (pending) return { ok: true, checklist: before, checked: false, saved: false, mediaId: pending.id };
@@ -52,10 +70,10 @@ export const repairGap = async (api: Api, viewer: ViewerAccess, before: Checklis
       const created = await api.gql<{ createMedia: { id: string } }>('mutation($data: MediaCreateInput!) { createMedia(data: $data) { id } }', { data });
       return { ok: true, checklist: before, checked: false, saved: false, mediaId: created.createMedia.id };
     }
-    const selected = candidates.find((m) => m.id === value && m.updatedAt === prior);
+    const selected = candidates.find((m) => m.id === value && revision(m) === prior);
     if (!selected || !available(selected)) return stale;
-    const guard = `listingId: { eq: "${before.id}" } visibility: { eq: INTERNAL } ${sameUpdate(selected.updatedAt)} kind: { eq: ${kind} } checksum: { eq: ${JSON.stringify(selected.checksum)} }`;
-    return await api.updateByValue('Media', 'Medias', [{ id: selected.id, value: 'PUBLIC' }], (visibility) => ({ visibility }), guard) === 1 ? 'saved' : stale;
+    const guard = `listingId: { eq: "${before.id}" } visibility: { eq: ${current} } ${sameUpdate(selected.updatedAt)} kind: { eq: ${kind} } ${video ? `stage: { eq: ${selected.stage} }` : ''} checksum: { eq: ${JSON.stringify(selected.checksum)} }`;
+    return await api.updateByValue('Media', 'Medias', [{ id: selected.id, value: revoke ? 'INTERNAL' : 'PUBLIC' }], (visibility) => ({ visibility }), guard) === 1 ? 'saved' : stale;
   }
 
   if (request.action === 'prepareMedia') return invalid;
