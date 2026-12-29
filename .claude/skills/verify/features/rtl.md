@@ -2,7 +2,7 @@
 
 Al-Amin is Arabic. The app opens in Arabic (`ar-SA`) for anyone who has not picked a language: the sign-in page included, whatever the browser's language (`packages/twenty-front/src/utils/i18n/alameenDefaultLocale.ts`). After sign-in the workspace member's own locale wins; English stays in Settings > Experience. `<html>` carries `lang` and `dir` (`rtl` for Arabic), written only by `dynamicActivate`.
 
-Accounts (`alameen/dev/accounts.json`): Mohamed and Dad are `ar-SA`; `verify@alameen.dev` (حساب الاختبار, Admin) is `en` and is the login every verify step uses, so the English selectors hold and no run changes Mohamed's or Dad's language. `seed.mjs` moves Mohamed and Dad to Arabic once per workspace (marker `alameen/dev/.run/arabic-default-<workspaceId>`), never again.
+New family members start in Arabic. The owner gets the default at workspace creation and Dad gets it when joining by invitation. Existing members keep their saved language even if the local run directory is lost. The separate verification account starts in English and restores its language after testing.
 
 Layout: a PostCSS plugin (`packages/twenty-front/alameen/logicalDirectionPostcssPlugin.ts`) rewrites physical left/right in our own CSS to logical properties at build time, so Twenty's source keeps its upstream shape. Direction icons (chevrons, arrows) flip in `src/alameen-rtl.css`. User-entered names render inside `<bdi>` (`OverflowingTextWithTooltip`), phone numbers stay left to right.
 
