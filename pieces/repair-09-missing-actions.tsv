@@ -43,3 +43,4 @@
 2026-12-29T19:58:37Z	repair-09-missing-actions	verify	end	combined	cloud	codex		superseded by merged before live head=33d6fec9201ddc1aa0de10d4cf230763042bd79f
 2026-12-29T20:17:39Z	repair-09-missing-actions	verify	end	merged	cloud	codex		pass scoped head=5fd8f4219f45e93baebaf297042d7b29f7338414 base=b855309f2ee786b1514bc0dc256f573e3e631e5c steps=sign-in,create-property,workspace-boundary,cleanup-listings,listing-tab-focus,record-tabs,decisions-ranking,cleanup-decisions,listing-vivia-tab,listing-gallery,vivia-context-boundary,listing-checklist,cleanup-listing-media,type-prompts,cleanup-type-prompts,roles-outsider-listing,roles-outsider-api,cleanup-roles
 2026-12-29T20:19:47Z	repair-09-missing-actions	ready	point		laptop	codex		pr=395 head=5fd8f4219f45e93baebaf297042d7b29f7338414
+2026-12-29T20:24:32Z	repair-09-missing-actions	merge	point		laptop	codex		pr=395 head=5fd8f4219f45e93baebaf297042d7b29f7338414
