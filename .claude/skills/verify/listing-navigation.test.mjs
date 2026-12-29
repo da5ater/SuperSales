@@ -35,6 +35,9 @@ const script = buildSync({
         <div data-testid={expanded ? 'repair-preview' : undefined}>
           <button data-testid={expanded ? 'repair-preview-close' : 'repair-preview-open'}
             onClick={() => setExpanded(!expanded)}>video</button>
+          {expanded && <button data-testid="repair-review-clip" onKeyDown={event => {
+            if (event.key === 'Escape') setExpanded(false);
+          }}>Review Garden 13</button>}
           {expanded && window.clip && <video tabIndex={0} controls data-testid="repair-preview-player" />}
           {expanded && <button disabled={window.lockUpload} data-testid="repair-preview-upload">Upload edited video</button>}
         </div>
@@ -362,4 +365,23 @@ test('an absent video with a draft focuses Close when Upload is disabled', async
   await click('repair-preview-open');
   assert.ok(find('repair-preview-upload').disabled);
   assert.ok(document.activeElement === find('repair-preview-close'));
+});
+
+test('Escape on the focused Review button dismisses only the native media panel', { timeout: 5000 }, async t => {
+  const { act, click, document, find, history, press, router, wait } = await setup(t, today + '#preview');
+  await click('repair-preview-open');
+  const start = history.state.idx;
+  const review = find('repair-review-clip');
+  review.focus();
+  const layer = { objectNameSingular: 'media', opener: { repair: { button: review.dataset.testid, listing: 'listing-repair-first' } } };
+  await act(async () => router.navigate(today + '#preview', {
+    state: { ...router.state.location.state, recordPanels: { layers: [layer] } },
+  }));
+  let globalEscapes = 0;
+  document.addEventListener('keydown', () => { globalEscapes++; });
+  await press(review, 'Escape');
+  assert.equal(globalEscapes, 0);
+  await wait(() => history.state.idx === start);
+  assert.ok(review.isConnected && document.activeElement === review);
+  assert.ok(find('repair-preview-close'));
 });
