@@ -15,3 +15,19 @@
 2026-12-28T22:46:05Z	batch-08	fix	start	union1	cloud	codex		scope import failure and dirty brief unmount
 2026-12-28T22:50:05Z	batch-08	review	end	static	cloud	codex		issues before corrections
 2026-12-28T22:50:07Z	batch-08	fix	end	union1	cloud	codex		head=93844e52dab2d89f06c3af4884423fd238690a7c scoped review pending
+2026-12-28T22:52:24Z	batch-08	review	start	current	cloud	codex		
+2026-12-28T22:52:24Z	batch-08	verify	start	scoped	cloud	codex		head=93844e52dab2d89f06c3af4884423fd238690a7c base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T22:54:33Z	batch-08	verify	end	scoped	cloud	codex		failed head=93844e52dab2d89f06c3af4884423fd238690a7c base=e85d12bb068aed5c9523d81165e7da3a063a9e39 stale release state reproduced before installed blocks
+2026-12-28T22:54:33Z	batch-08	review	end	current	cloud	codex		issues with refresh and stale edits
+2026-12-28T22:54:33Z	batch-08	fix	start	union2	cloud	codex		invalidate release state independently of board reload
+2026-12-28T22:57:09Z	batch-08	fix	end	union2	cloud	codex		head=35222a735b3559b0457b04e11bce0e73a21d2857 targeted regressions passed
+2026-12-28T22:58:01Z	batch-08	review	start	current2	cloud	codex		
+2026-12-28T22:58:01Z	batch-08	verify	start	scoped	cloud	codex		head=35222a735b3559b0457b04e11bce0e73a21d2857 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T23:00:53Z	batch-08	verify	end	scoped	cloud	codex		failed head=35222a735b3559b0457b04e11bce0e73a21d2857 base=e85d12bb068aed5c9523d81165e7da3a063a9e39 peer cancellation left manual export active before installed blocks
+2026-12-28T23:00:53Z	batch-08	review	end	current2	cloud	codex		issues peer refresh and inbox revision
+2026-12-28T23:00:53Z	batch-08	fix	start	union3	cloud	codex		invalidate stale calendar on explicit refresh and inbox revision
+2026-12-28T23:13:43Z	batch-08	fix	end	union3	cloud	codex		head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 109 tests, types, lint, inbox and peer cancellation harnesses pass
+2026-12-28T23:14:31Z	batch-08	verify	start	scoped	cloud	codex		head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
+2026-12-28T23:14:31Z	batch-08	review	start	current3	cloud	codex		
+2026-12-29T00:42:36Z	batch-08	review	end	current3	cloud	codex		pass head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 reviewers /root/contract352 /root/ui352 /root/live352 52 sources and five journeys
+2026-12-29T00:42:36Z	batch-08	verify	end	scoped	cloud	codex		pass scoped head=46eee334ae21e5a5f32a050e32edbb55d9c3d403 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
