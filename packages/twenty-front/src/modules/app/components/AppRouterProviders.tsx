@@ -2,7 +2,6 @@ import { AgentChatProvider } from '@/ai/components/AgentChatProvider';
 import { ApolloProvider } from '@/apollo/components/ApolloProvider';
 import { CommandMenuConfirmationModalManager } from '@/command-menu-item/confirmation-modal/components/CommandMenuConfirmationModalManager';
 import { MinimalMetadataGater } from '@/metadata-store/components/MinimalMetadataGater';
-import { IsMinimalMetadataReadyEffect } from '@/metadata-store/effect-components/IsMinimalMetadataReadyEffect';
 
 import { GotoHotkeysEffectsProvider } from '@/app/effect-components/GotoHotkeysEffectsProvider';
 import { PageChangeEffect } from '@/app/effect-components/PageChangeEffect';
@@ -46,10 +45,10 @@ export const AppRouterProviders = () => {
         <ClientConfigProviderEffect />
         <UserMetadataProviderInitialEffect />
         <MinimalMetadataLoadEffect />
-        <IsMinimalMetadataReadyEffect />
         <WorkspaceProviderEffect />
         <ClientConfigProvider>
           <CaptchaProvider>
+            <SignOutOnOtherTabSignOutEffect />
             <MinimalMetadataGater>
               <AuthProvider>
                 <ApolloCoreProvider>
@@ -81,7 +80,6 @@ export const AppRouterProviders = () => {
                         <MainContextStoreProvider />
                         <SupportChatEffect />
                         <PageChangeEffect />
-                        <SignOutOnOtherTabSignOutEffect />
                       </PreComputedChipGeneratorsProvider>
                     </SSEProvider>
                   </ApolloAdminProvider>

@@ -1,12 +1,11 @@
 import { styled } from '@linaria/react';
 
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { getDateFnsLocale } from '@/ui/field/display/utils/getDateFnsLocale';
 import { Select } from '@/ui/input/components/Select';
 import { useUpdateWorkspaceMemberSettings } from '@/settings/profile/hooks/useUpdateWorkspaceMemberSettings';
 
-import { useInvalidateMetadataStore } from '@/metadata-store/hooks/useInvalidateMetadataStore';
 import { useStore } from 'jotai';
 import { useLingui } from '@lingui/react/macro';
 import { enUS } from 'date-fns/locale';
@@ -14,7 +13,6 @@ import { APP_LOCALES } from 'twenty-shared/translations';
 import { isDefined } from 'twenty-shared/utils';
 import { dateLocaleState } from '~/localization/states/dateLocaleState';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
-import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 import { logError } from '~/utils/logError';
 
 const StyledContainer = styled.div`
@@ -26,52 +24,38 @@ const StyledContainer = styled.div`
 export const LocalePicker = () => {
   const { t } = useLingui();
   const store = useStore();
-  const [currentWorkspaceMember, setCurrentWorkspaceMember] = useAtomState(
-    currentWorkspaceMemberState,
-  );
+  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
   const { updateWorkspaceMemberSettings } = useUpdateWorkspaceMemberSettings();
-
-  const { invalidateMetadataStore } = useInvalidateMetadataStore();
-
-  const updateWorkspaceMember = async (changedFields: any) => {
-    if (!currentWorkspaceMember?.id) {
-      throw new Error('User is not logged in');
-    }
-
-    try {
-      await updateWorkspaceMemberSettings({
-        workspaceMemberId: currentWorkspaceMember.id,
-        update: changedFields,
-      });
-    } catch (error) {
-      logError(error);
-    }
-  };
 
   if (!isDefined(currentWorkspaceMember)) return;
 
   const handleLocaleChange = async (value: keyof typeof APP_LOCALES) => {
-    setCurrentWorkspaceMember({
-      ...currentWorkspaceMember,
-      ...{ locale: value },
-    });
-    await updateWorkspaceMember({ locale: value });
+    try {
+      await updateWorkspaceMemberSettings({
+        workspaceMemberId: currentWorkspaceMember.id,
+        update: { locale: value },
+      });
+    } catch (error) {
+      logError(error);
+      return;
+    }
 
     const dateFnsLocale = await getDateFnsLocale(value);
+    const member = store.get(currentWorkspaceMemberState.atom);
+    if (member?.id !== currentWorkspaceMember.id || member.locale !== value)
+      return;
     const newDateLocale = {
       locale: value,
       localeCatalog: dateFnsLocale || enUS,
     };
     store.set(dateLocaleState.atom, newDateLocale);
 
-    await dynamicActivate(value);
     try {
       localStorage.setItem('locale', value);
     } catch (error) {
       // oxlint-disable-next-line no-console
       console.log('Failed to save locale to localStorage:', error);
     }
-    invalidateMetadataStore();
   };
 
   const unsortedLocaleOptions: Array<{

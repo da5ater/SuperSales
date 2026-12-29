@@ -1,3 +1,11 @@
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { useLingui } from '@lingui/react/macro';
+import { SOURCE_LOCALE } from 'twenty-shared/translations';
+import { isValidLocale } from 'twenty-shared/utils';
+import {
+  loadedMetadataScopeState,
+  metadataScopeSelector,
+} from '@/metadata-store/states/metadataScopeSelector';
 import React from 'react';
 
 import { isMinimalMetadataReadyState } from '@/metadata-store/states/isMinimalMetadataReadyState';
@@ -11,6 +19,13 @@ import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
 export const MinimalMetadataGater = ({ children }: React.PropsWithChildren) => {
   const isMinimalMetadataReady = useAtomStateValue(isMinimalMetadataReadyState);
+  const scope = useAtomStateValue(metadataScopeSelector);
+  const loadedMetadataScope = useAtomStateValue(loadedMetadataScopeState);
+  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
+  const locale = currentWorkspaceMember?.locale ?? null;
+  const { i18n } = useLingui();
+  const isCatalogPending =
+    scope && i18n.locale !== (isValidLocale(locale) ? locale : SOURCE_LOCALE);
   const location = useLocation();
 
   const { dateFormat, timeFormat, timeZone } = useDateTimeFormat();
@@ -26,7 +41,11 @@ export const MinimalMetadataGater = ({ children }: React.PropsWithChildren) => {
     isMatchingLocation(location, AppPath.PlanRequiredSuccess) ||
     isMatchingLocation(location, AppPath.Authorize);
 
-  const shouldShowLoader = !isMinimalMetadataReady && !isOnExcludedPath;
+  const shouldShowLoader =
+    (!isMinimalMetadataReady ||
+      scope !== loadedMetadataScope ||
+      isCatalogPending) &&
+    !isOnExcludedPath;
 
   if (shouldShowLoader) {
     return <UserOrMetadataLoader />;

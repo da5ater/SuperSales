@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,10 +9,12 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
   const { graphql, removeEventsAbout } = workspaceApi({ SERVER, DEV });
   const { ours } = JSON.parse(readFileSync(join(DEV, 'accounts.json'), 'utf8'));
   const gql = (query) => graphql(OURS, query);
-  const preference = async ({ email }) => {
-    const { workspaceMembers } = await graphql(OURS, `{ workspaceMembers(filter: { userEmail: { eq: ${JSON.stringify(email)} } }) { edges { node { locale } } } }`);
-    return workspaceMembers.edges[0].node.locale;
+  const membership = async ({ email }) => {
+    const { workspaceMembers } = await graphql(OURS, `{ workspaceMembers(filter: { userEmail: { eq: ${JSON.stringify(email)} } }) { edges { node { id locale } } } }`);
+    assert.equal(workspaceMembers.edges.length, 1);
+    return workspaceMembers.edges[0].node;
   };
+  const preference = async (account) => (await membership(account)).locale;
   const visible = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
   const direction = async (element, locale) => {
     const actual = await untilServer('visible control direction', async () => {
@@ -25,6 +28,57 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
     await page.locator(`html[lang="${locale}"][dir="${dir}"]`).waitFor();
     if (!page.url().includes('/settings/')) {
       await visible(page, locale === 'en' ? 'Properties' : 'العقارات').waitFor();
+    }
+  };
+  const sharedDevice = async (page, ids) => {
+    const apartment = `${FRONT}/object/property/${ids.property}`;
+    const confirmMember = async (account, navigate) => {
+      const member = await membership(account);
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === '/metadata' && r.request().method() === 'POST' &&
+          r.request().postDataJSON()?.operationName === 'GetCurrentUser' && r.frame() === page.mainFrame()),
+        navigate(),
+      ]);
+      const { currentUser } = (await response.json()).data;
+      assert.equal(currentUser.currentWorkspace.id, ids.workspace);
+      assert.equal(currentUser.workspaceMember.id, member.id);
+      assert.equal(currentUser.workspaceMember.locale, member.locale);
+      assert.equal(currentUser.workspaceMember.userWorkspaceId, currentUser.currentUserWorkspace.id);
+      return member.locale;
+    };
+    const checkShell = async (locale) => {
+      await checkLanguage(page, locale);
+      const en = locale === 'en';
+      for (const label of [en ? 'Settings' : 'الإعدادات', en ? 'Today' : 'اليوم', en ? 'Money' : 'الفلوس']) {
+        await visible(page, label).waitFor();
+      }
+      assert.equal(await visible(page, en ? 'العقارات' : 'Properties').count(), 0);
+    };
+    const open = async (account, navigate) => {
+      const locale = await confirmMember(account, navigate);
+      await checkShell(locale);
+      await visible(page, 'شقة ١٢٠ متر - وسط البلد (عينة)').waitFor();
+      await visible(page, locale === 'en' ? 'Apartment' : 'شقة').waitFor();
+      return locale;
+    };
+    assert.equal(await preference(ours.owner), 'ar-SA', 'Shared-device check needs the Arabic fixture account');
+    assert.equal(await preference(ours.verify), 'en', 'Shared-device check needs the English fixture account');
+    let locale = await open(ours.verify, () => page.goto(apartment));
+    for (const account of [ours.owner, ours.verify]) {
+      await page.getByTestId('workspace-dropdown').click();
+      await page.locator('.tabler-icon-dots-vertical').filter({ visible: true }).last().click();
+      await visible(page, locale === 'en' ? 'Log out' : 'تسجيل الخروج').click();
+      await page.waitForURL((url) => url.pathname === '/welcome');
+      await page.goto(`${FRONT}/welcome?locale=en`);
+      await page.getByPlaceholder('Email').fill(account.email);
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByPlaceholder('Password').fill(account.password);
+      const signedInLocale = await confirmMember(account, () => page.getByRole('button', { name: 'Sign in', exact: true }).click());
+      await page.getByTestId('workspace-dropdown').waitFor();
+      await checkShell(signedInLocale);
+      await open(account, () => page.goto(apartment));
+      locale = await open(account, () => page.reload());
+      await shot(page, `shared-device-${locale}`);
     }
   };
   const change = async (page, locale) => {
@@ -49,6 +103,7 @@ export const personalLanguageSteps = ({ FRONT, SERVER, DEV, shot }) => {
       const ids = JSON.parse(execFileSync('node', [join(DEV, 'seed.mjs'), '--ids'], { encoding: 'utf8' }));
       const members = [ours.owner, ours.dad];
       const before = await Promise.all(members.map(preference));
+      await sharedDevice(page, ids);
       const created = new Map();
       const listingName = 'بيع';
       const postName = '١٢/١٠ عقارات · Sale: بيع ← ١٢، EGP · طلب في القاهرة';
