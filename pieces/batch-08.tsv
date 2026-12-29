@@ -40,3 +40,4 @@
 2026-12-29T02:11:24Z	batch-08	verify	end	scoped	cloud	codex		pass scoped head=38f9092b24fcc32a05aff628200133e3fd9f73c9 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
 2026-12-29T02:17:12Z	batch-08	merge	point		laptop	codex		pr=389 head=38f9092b24fcc32a05aff628200133e3fd9f73c9
 2026-12-29T02:34:24Z	batch-08	catchup	start	ledger	laptop	codex		five landed journeys no viewer
+2026-12-29T02:35:11Z	batch-08	catchup	end	ledger	laptop	codex		5 cards unseen 11 merged PRs passed no viewer
