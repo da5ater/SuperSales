@@ -84,7 +84,11 @@ export const FrontComponentWidgetRenderer = ({
       onKeyDown={isPageLayoutInEditMode ? undefined : handlePriceHistoryKeyDown}
     >
       {!isPageLayoutInEditMode && (
-        <ListingNavigation container={container} widgetId={widget.id} />
+        <ListingNavigation
+          key={memberId}
+          container={container}
+          widgetId={widget.id}
+        />
       )}
       <Suspense fallback={null}>
         <FrontComponentRenderer
