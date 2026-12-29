@@ -230,6 +230,7 @@ export const commissionSteps = ({ FRONT, SERVER, DEV, shot }) => {
 export const group = {
   name: 'commission', order: 141, steps: commissionSteps,
   scope: [
+    { glob: 'packages/twenty-apps/alameen/src/{jobs/release-plan.ts,jobs/accepted-release.ts,front-components/release-plan.tsx,vivia/update-guards.ts}', why: 'The release estimate reads the monthly commission gap on Money' },
     { glob: 'packages/twenty-apps/alameen/src/{front-components/referral-rewards.tsx,jobs/referral.ts}', why: 'The referral section renders alongside commissions' },
     { glob: 'packages/twenty-apps/alameen/src/{jobs/buyer-observations.ts,jobs/buyer-history.ts,front-components/buyer-history.tsx,logic-functions/funnel-rates.logic-function.ts}', why: 'Receipt changes on the buyer timeline' },
     { glob: 'packages/twenty-apps/alameen/src/jobs/phone.ts', why: 'Arabic digits in money inputs' },

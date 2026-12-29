@@ -112,6 +112,7 @@ const helperRows = [...consumers].map(([file, names]) => {
 });
 
 export const RULES = [
+  row(`${SRC}/marketing/{release-calendar.tsx,release-week.ts,release-contract.ts,inbox-panel.tsx,inbox-contract.ts}`, [O, LD, OF, DC, PS, PU, 'connections', 'family-intake', 'media-revisions'], 'release previews in Today and on campaign cards'),
   row(`${SRC}/fields/viewing-{slot-key,partner-operator-id,tour-revision}.field.ts`, [OF, BM, DC, DL, RP, FE], 'joint tour assignment and slot protection'),
   row(`${SRC}/fields/call-{callback-due-at,manual-takeover}.field.ts`, [LL, OF, BM, DC, LD], 'callback deadline on the call and customer'),
   row(`${SRC}/front-components/{property-widget-labels.tsx,report-language.ts,use-office-language.ts}`, [ALL], 'localized copy shared across office screens'),
@@ -337,6 +338,8 @@ export const RULES = [
   row(`${SRC}/views/{variables,variable-*,variables-*,calls-of-variable,call-variables,deals-of-variable,deal-variables}.view.ts`, [VR], 'variables'),
 
   // Pages, menu.
+  row('packages/twenty-front/src/modules/page-layout/widgets/front-component/utils/trackDecisionReturn.ts', [DC, 'marketing'], 'Back restores the same control, filter and scroll'),
+  row(`${SRC}/navigation-menu-items/marketing.navigation-menu-item.ts`, [O, 'marketing'], 'the Marketing menu item'),
   row(`${SRC}/page-layouts/today.page-layout.ts`, [O, LD, OF, DC, PS, PU, RN, VW, HL, RP], 'اليوم'),
   row(`${SRC}/page-layouts/market.page-layout.ts`, [VW, L], 'السوق'),
   row(`${SRC}/page-layouts/money.page-layout.ts`, [RP, RTL], 'الفلوس'),
@@ -380,3 +383,29 @@ export const RULES = [
 // A step module's own `scope` rows (groups.mjs): files that can affect its group, added to what the rows above give.
 // A new feature puts the files only it reads there, so it edits no line of this map.
 RULES.push(...MODULES.flatMap((m) => (m.scope ?? []).map(({ glob, why }) => ({ glob, groups: [m.name], why, adds: true }))));
+
+for (const glob of [
+  `${SRC}/vivia/{answer,question-review,question-visibility,limited-replies,update-guards,checklist,context,media,readiness,sayable}.ts`,
+  `${SRC}/{connections/page-answer,jobs/freshness,fields/type-facts,fields/property-types}.ts`,
+]) RULES.push({ glob, groups: ['marketing', 'post-enquiry'], adds: true, why: 'the campaign inbox checks current Page facts and records private questions' });
+
+RULES.push(
+  { glob: `${SRC}/marketing/{results-panel.tsx,results-contract.ts}`, groups: ['media-revisions'], adds: true, why: 'comparison on the media card' },
+  { glob: `${SRC}/marketing/{results,results-contract,results-evidence,enquiry}.ts`, groups: ['release-calendar'], adds: true, why: 'results on the release route' },
+  { glob: `${SRC}/jobs/{buyer-history,buyer-observations,collection-gap,commission,deal-money,partner-terms,funnel-rates,monthly-plan,monthly-target}.ts`, groups: ['marketing', 'release-calendar'], adds: true, why: 'campaign results read buyer and commission history' },
+  { glob: `${SRC}/{fields/person-stages,scripts/exposure}.ts`, groups: ['marketing', 'release-calendar'], adds: true, why: 'buyer milestones in cut results' },
+  { glob: `${SRC}/{connections/page-answer,jobs/freshness,fields/type-facts,fields/property-types}.ts`, groups: ['release-calendar'], adds: true, why: 'enquiry evidence on the release route' },
+  { glob: `${SRC}/vivia/{answer,limited-replies,checklist,context,media,readiness,sayable}.ts`, groups: ['release-calendar'], adds: true, why: 'enquiry evidence on the release route' },
+);
+
+for (const glob of [
+  `${SRC}/jobs/{accepted-release,inventory-gap,inventory-gap-read,market,match,match-run,proposals,release-plan,save-collection-date}.ts`,
+  `${SRC}/{command-center/crm/events,command-center/crm/labels,fields/person-buyer-stage.field,fields/person-seller-stage.field}.ts`,
+]) RULES.push({ glob, groups: ['marketing', 'next-shoot'], adds: true, why: 'shoots use the current gap, pipeline and unmet wishes' });
+
+RULES.push(
+  { glob: `${SRC}/marketing/brief/{ShootBrief.tsx,draft.ts}`, groups: ['next-shoot', 'cut-results', 'media-revisions'], adds: true, why: 'the brief editor shares the campaign card' },
+  { glob: `${SRC}/{vivia/answer,fields/type-facts,fields/property-types,jobs/freshness}.ts`, groups: ['media-revisions'], adds: true, why: 'the brief on the media card reads current listing facts' },
+  { glob: `${SRC}/marketing/{shoot-panel.tsx,shoot-contract.ts}`, groups: ['cut-results', 'media-revisions'], adds: true, why: 'the experiment panel shares the campaign board' },
+  { glob: `${SRC}/jobs/monthly-overview.ts`, groups: [RP, 'commission', 'marketing', 'next-shoot'], adds: true, why: 'shared monthly report and accepted plan' },
+);

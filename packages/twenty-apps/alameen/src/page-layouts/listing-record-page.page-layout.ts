@@ -11,6 +11,7 @@ import {
   SEEN_BY_FRONT_COMPONENT,
   uid,
 } from 'src/ids';
+import { marketingTab } from 'src/page-layouts/marketing-tab';
 import { canvasTab, fieldValue, frontComponent, listTab, recordPage, relationTable } from 'src/page-layouts/record-page';
 import { LISTING_FIELDS_VIEW } from 'src/views/listing-fields.view';
 import { LISTING_PHOTOS_VIEW } from 'src/views/listing-photos.view';
@@ -115,6 +116,7 @@ export default definePageLayout(listingPage(
           fieldDisplayMode: 'TABLE',
           viewId: SHARES_OF_LISTING_VIEW,
         }),
+        marketingTab(KEY, 180),
       ],
     },
   ),

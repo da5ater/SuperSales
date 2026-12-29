@@ -14,6 +14,7 @@ import { defineFrontComponent } from 'twenty-sdk/define';
 import { AppPath, copyToClipboard, enqueueSnackbar, navigate } from 'twenty-sdk/front-component';
 
 import { TrialSession } from 'src/front-components/trial-session';
+import { ReleasePanel } from 'src/marketing/release-calendar';
 import { FamilyIntake } from 'src/front-components/family-intake';
 import { ListingRepair } from 'src/front-components/listing-repair';
 import { accessToken, apiUrl, callRoute, refreshAccessToken } from 'src/front-components/app-route';
@@ -262,6 +263,7 @@ const Decisions = () => {
         <button type="button" style={styles.button} onClick={() => { if (!queue) setLoadFailed(false); void load(); }}>{t('حاول تاني', 'Try again')}</button>
       </div>}
       {!loadFailed && queue === null ? <span style={styles.muted}>{t('بحمّل القرارات...', 'Loading decisions…')}</span> : null}
+      <ReleasePanel view="today" refresh={familyRefresh} />
       <FamilyIntake refresh={familyRefresh} empty={queue?.items.length === 0} />
       {queue && <>
         <div style={styles.actions}>

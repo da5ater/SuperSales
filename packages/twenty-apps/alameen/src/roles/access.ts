@@ -30,6 +30,7 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   call: both('edit'),
   viewing: both('edit'),
   listingSeen: both('edit'),
+  marketingCampaign: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   // شغال دلوقتي on اليوم: its stream needs read; the routes write as the app (any signed-in member may press أوقف).
   jobRun: both('read'),
   // صحة الأقسام on اليوم: its stream needs read; the switch route writes (any signed-in member may flip, as may stop).
@@ -43,6 +44,8 @@ export const APP_OBJECT_ACCESS: Record<AppObjectKey, SeatAccess> = {
   mediaSend: both('none'),
   deal: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   dealPayment: { salesperson: 'none', partner: 'edit', outsider: 'none' },
+  releasePlan: { salesperson: 'none', partner: 'edit', outsider: 'none' },
+  shootDecision: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   dealVariable: { salesperson: 'none', partner: 'edit', outsider: 'none' },
   variable: both('read'),
   callVariable: both('read'),

@@ -13,6 +13,9 @@
   "00b222ac-b7b8-5e00-9aca-5c64bfe5ee81": {
     "OpsEvent حدث": "Event"
   },
+  "00b64acb-53b9-544b-ad6d-76347e0b3461": {
+    "آخر تعديل": "Updated at"
+  },
   "00ca8f66-3537-5cdb-97bf-f9861a68f482": {
     "المهام": "Tasks"
   },
@@ -65,6 +68,9 @@
   },
   "0270ec88-25c6-5681-adbf-556680eab328": {
     "العربون": "Deposit"
+  },
+  "02806b19-b5f6-52be-b371-c41a43d64b59": {
+    "الملاحظات": "Notes"
   },
   "02be63f6-ae12-5c16-bf49-4da1d6a7446f": {
     "آخر تعديل": "Updated at"
@@ -188,6 +194,9 @@
   "079690a1-2a73-5590-be64-0b8e0ea2cd12": {
     "الوسيط": "Agent"
   },
+  "07aac72d-cd67-543d-aeb0-ca0842d9ab25": {
+    "الملفات": "Files"
+  },
   "07be75d7-7fab-5ecb-a605-267eadb18276": {
     "أي ملاحظات عن العقار. مثال: الشقة في الدور التالت وقدامها حديقة": "Notes about this property",
     "ملاحظات": "Notes"
@@ -197,6 +206,9 @@
   },
   "07e52f12-cfe1-590f-9f7c-cc6472ea7239": {
     "FacebookConsent طلب ربط فيسبوك": "Facebook connection request"
+  },
+  "0809cbd0-6356-529d-af6c-a02ab8cf108d": {
+    "تاريخ الحذف": "Deleted at"
   },
   "080b4a13-cd22-515e-8f26-75181dd25231": {
     "صحة الأقسام": "Module health"
@@ -261,6 +273,9 @@
   "0b838c3f-5bcc-5cc8-942b-10ef288363d0": {
     "الرئيسية": "Overview"
   },
+  "0bf96dca-3fa0-5fa6-8312-38b1dd950656": {
+    "البيانات": "Details"
+  },
   "0c0a2184-ab50-51ca-b910-7823632b9545": {
     "الملاحظات": "Notes"
   },
@@ -302,6 +317,10 @@
   "0dfb3651-fe27-52d2-bfed-abeb8b6a414c": {
     "العرض": "Listing",
     "العرض اللي اتفتح. مثال: عرض شقة شارع الجيش ١٢٠ م": "Listing opened"
+  },
+  "0e4dcb3a-0c58-5dc2-b315-3d34b059ef57": {
+    "نسخة خطة النشر": "Release plan version",
+    "رقم بيزيد مع كل تعديل في خطة النشر. مثال: ٤": "Increases each time the release plan changes"
   },
   "0e4fe5d3-f17a-5fb1-b64b-ca900a2dced7": {
     "تاريخ التسجيل": "Created at"
@@ -345,6 +364,10 @@
     "صفقة لينا": "Our deal",
     "مكتب تاني": "Another office",
     "يافطة": "Sign"
+  },
+  "1036dde5-d54c-52fe-9dfd-e64ea6080130": {
+    "سجل التعديلات، بيتكتب من كارت الحملة. مثال: الترجمة والغلاف لكل نسخة": "Edit history from the campaign card, including subtitles and covers",
+    "نسخ المونتاج": "Edits"
   },
   "103901ac-1bd4-5696-9506-ff2b66f89105": {
     "الملفات": "Files"
@@ -427,6 +450,9 @@
   "140a0a77-6759-5fe7-8415-9dd8d4af4c1b": {
     "تاريخ الحذف": "Deleted at"
   },
+  "14729d7f-a5d9-53de-a6eb-2b0b2527880d": {
+    "حملات التسويق": "Marketing campaigns"
+  },
   "14ae030d-b239-5fde-934c-c3b97c0c411e": {
     "الدفعات": "Payments",
     "الدفعات اللي اتدفعت على الصفقة. مثال: عمولة المشتري ١٠٬٠٠٠ جنيه": "Payments made on this deal"
@@ -440,6 +466,9 @@
   "159704ae-6a48-57f8-998e-d1f6dc1fbe8e": {
     "نلغيه لو": "Drop if",
     "نلغيه لو حصل إيه. مثال: مفيش ولا مكالمة اتحولت لمعاد بعد ١٠ مكالمات": "Conditions for dropping this change"
+  },
+  "163f9fd1-5076-5d9b-bc81-019eb371694e": {
+    "الملفات": "Files"
   },
   "16528143-a1ca-5321-b7e5-45b93fdf4e2e": {
     "النشاط": "Activity"
@@ -481,6 +510,9 @@
   "17c667cd-9f58-52f5-9b87-8c4ce7b5f17b": {
     "اترشح له": "Proposed to",
     "العروض اللي اترشحت للمشتري. مثال: ترشيح عرض شقة شارع الجيش ١٢٠ م": "Listings proposed to the buyer"
+  },
+  "17d43b68-74c0-56ea-9ae6-32adaaf1d83b": {
+    "ReleasePlan خطة نشر": "Release plan"
   },
   "180e4604-6c2e-5f5c-8cf1-c13a55fbb6ce": {
     "الإحصائيات tied to the PostStat": "Related metrics"
@@ -550,6 +582,9 @@
   "1a52d2b5-abf5-55b1-a780-37fe838f7f8f": {
     "سجّله": "Created by"
   },
+  "1a89235a-dc26-510b-bf29-8ce9d20b1494": {
+    "خطط النشر tied to the ReleasePlan": "Related release plans"
+  },
   "1ae2c2af-0201-5eb3-99f5-69ffb2e034b0": {
     "إنستجرام": "Instagram",
     "البوست اتنزل فين. مثال: صفحة فيسبوك": "Where the post appeared",
@@ -559,8 +594,15 @@
     "حالة واتساب": "WhatsApp status",
     "صفحة فيسبوك": "Facebook Page"
   },
+  "1afd5d9e-5d07-5610-8a3f-8fe1e32f255c": {
+    "الملفات": "Files"
+  },
   "1b0a0fa0-179f-5bd2-adb4-d02aa2ffebe6": {
     "تعليقات الصفحة tied to the PageComment": "Related Page comments"
+  },
+  "1b201f7b-b692-586d-a993-2a8354da40de": {
+    "خطة النشر": "Release plan",
+    "مواعيد كل حساب واعتماداته وطلبات الإلغاء. مثال: ريل يوم السبت": "Account schedules, approvals and cancellation requests"
   },
   "1bca4e24-c17b-5723-a750-a645579087f1": {
     "متغيرات الصفقات tied to the DealVariable": "Related deal variables"
@@ -598,6 +640,9 @@
   },
   "1da711ac-4086-54a2-ae07-cb622a1081fe": {
     "المهام": "Tasks"
+  },
+  "1dfb87c1-ce6f-59e1-8ee0-806c05e8b46c": {
+    "محاكاة إلغاء النشر لحساب الاختبار فقط. سيبه فاضي في الاستخدام العادي": "Simulate cancellations for the test account only. Leave blank for normal use"
   },
   "1e419cb5-72e2-5e15-873a-ffc51ec6f95e": {
     "Match مطابقة": "Match"
@@ -763,6 +808,10 @@
   "2310239e-7dbc-5ef9-a165-63c4d9b548e4": {
     "صفحة المنطقة": "Area page"
   },
+  "232b3f97-de4c-57ac-98e8-9cfaf121706e": {
+    "العرض": "Listing",
+    "العرض اللي هنصوّره. مثال: بيع شقة وسط البلد": "The listing to photograph or film"
+  },
   "2353f34f-762f-5105-9468-f15fe6bf9857": {
     "حصة النهارده: the gap to this month's target, and today's share of the calls it takes, on اليوم": "Remaining monthly target and today’s share of calls"
   },
@@ -803,6 +852,9 @@
     "رابط صفحة المكتب على فيسبوك. مثال: facebook.com/maktab.alnoor": "Office Facebook Page URL",
     "صفحة الفيسبوك": "Facebook Page"
   },
+  "243c8027-6bfc-57c0-b488-288577372d1c": {
+    "ShootDecision قرار تصوير": "Shoot decision"
+  },
   "24706591-b6f6-5af4-bac9-8d38c07dcaea": {
     "المتغير": "Variable",
     "المتغير اللي كنا بنجربه. مثال: افتتاحية المكالمة الجديدة": "Variable being tested"
@@ -841,6 +893,9 @@
   },
   "25bff5ea-71ff-55af-88d2-3e8803125c0f": {
     "الملفات": "Files"
+  },
+  "25e3df3e-3d86-57a1-b586-908d891fa36f": {
+    "البيانات": "Details"
   },
   "26142fca-9e88-57a1-ab36-871849838d5d": {
     "طلب ربط فيسبوك": "Facebook connection request",
@@ -884,6 +939,9 @@
     "عميل قديم": "Past client",
     "مالك": "Owner",
     "نتابعه ليه": "Reason for follow-up"
+  },
+  "26e18852-47a4-515f-b1ad-3afea52d2ad8": {
+    "تاريخ الحذف": "Deleted at"
   },
   "2706a786-abdd-50a4-9b4f-e499639a8ca8": {
     "الدفعات": "Payments"
@@ -977,6 +1035,9 @@
   "29c9056f-88fa-5d66-9a09-28a169caa7c0": {
     "Deal صفقة": "Deal"
   },
+  "29ea2c43-33c2-5062-944a-e7b6a733075d": {
+    "النشاط": "Activity"
+  },
   "29f639ff-4a15-51ad-920e-1604cf8215b9": {
     "المنطقة": "Area",
     "المنطقة اللي الإعلان بيقول إن العقار فيها. مثال: التجمع الخامس": "Area stated in the ad"
@@ -993,6 +1054,10 @@
   "2a2c43c5-66bf-532a-aa41-7a50d71f1052": {
     "جروبات": "Groups",
     "محسوب: متكتبش فيه. جروبات الفيسبوك المختلفة اللي نزل فيها في آخر سنة. مثال: ٣": "Distinct Facebook groups posted in over the past year. Do not edit"
+  },
+  "2a4139e2-0cfa-5f89-8a74-fba7790086bd": {
+    "رقم بيزيد مع كل حفظ أو اعتماد للمونتاج. مثال: ٣": "Increases when saving or approving an edit",
+    "رقم تعديل المونتاج": "Media revision"
   },
   "2a9cae28-f2c2-5d98-8374-f4f59985f15c": {
     "المهام": "Tasks"
@@ -1038,6 +1103,9 @@
   "2d4ded37-8e7e-50ca-ba73-32e0acc210a0": {
     "سجّله": "Created by"
   },
+  "2d619b27-8c5c-5d9e-8bc5-c2ccce247124": {
+    "ReleasePlan خطة نشر": "Release plan"
+  },
   "2d6efb38-4890-5a85-b062-e3a54ff08a49": {
     "آخر من عدّل": "Updated by"
   },
@@ -1054,6 +1122,9 @@
     "الدفعات": "Payments",
     "دفعة": "Payment",
     "فلوس اتدفعت على صفقة: عمولة من المشتري أو البايع، أو عربون": "Commission or deposit paid on a deal"
+  },
+  "2dca306b-fa79-5941-ad83-5b089da8b49b": {
+    "آخر تعديل": "Updated at"
   },
   "2ded765e-b495-587c-9985-7df145a3cda6": {
     "النسخة والكلام اللي اتقال وقت المكالمة. مثال: عرض معاينة مجانية ومحاكاة واتساب": "Approved version, spoken words and simulated WhatsApp text at the time of the call",
@@ -1165,6 +1236,9 @@
   "3369315d-7fef-5605-abf9-963401961933": {
     "البايعين": "Sellers"
   },
+  "338f4cc2-d7cc-5531-b67e-9b1221d7696d": {
+    "آخر من عدّل": "Updated by"
+  },
   "33b5e30c-7dd6-5ac7-a4d8-b8c995179115": {
     "بوستاته في الجروبات": "Group posts"
   },
@@ -1217,6 +1291,9 @@
   "35d6c3eb-768a-507d-ba37-98456bc74fc4": {
     "عمولة المشتري %": "Buyer commission %",
     "عمولة المشتري بالنسبة من السعر (في المية). مثال: ١": "Buyer commission as a percentage of price"
+  },
+  "35f8aba6-c0f6-5ed2-a94a-f5a7da42a7f7": {
+    "المهام": "Tasks"
   },
   "3603d290-e613-5395-bc55-8d5bb114f313": {
     "الرئيسية": "Overview"
@@ -1280,11 +1357,20 @@
   "38874c55-50d8-5313-bce1-17862671d6fd": {
     "فيفيا": "Vivia"
   },
+  "38959ade-039f-5471-a4b0-b751f45512cd": {
+    "ReleasePlan خطة نشر": "Release plan"
+  },
+  "38978b76-1f37-57e0-baf6-45ac851995c3": {
+    "التسويق": "Marketing"
+  },
   "38a9c72d-31fb-5764-b28c-b777fde2b035": {
     "العقارات tied to the Property": "Related properties"
   },
   "38cda09b-701f-5837-92f8-77c0fec605d5": {
     "Group جروب": "Group"
+  },
+  "38ea14ed-385e-5b97-8761-2b6c264f4522": {
+    "آخر من عدّل": "Updated by"
   },
   "39032671-b803-5191-ab62-262104b013c1": {
     "العقارات": "Properties"
@@ -1317,6 +1403,10 @@
   "3a8ff740-d541-55ba-9cda-1c5585d351b2": {
     "لو متعلّم الشغلانات واقفة لحد ما حد يرجعها. مثال: متعلّم وقت صيانة فيسبوك": "Select to pause jobs until manually resumed",
     "موقوف": "Paused"
+  },
+  "3acf34b6-1f9f-5a68-a06a-8b11ad60c75a": {
+    "خطة التصوير": "Shoot brief",
+    "مسوّدة الفريق المحفوظة من بطاقة الحملة. مثال: اللقطات ونص الريل": "Team draft saved from the campaign card, including shots and Reel script"
   },
   "3ad6d170-9b54-5640-99f4-28555ae68089": {
     "البيانات": "Details"
@@ -1433,6 +1523,9 @@
   "3f4b3285-e661-5e20-ab72-f560ad313f39": {
     "الرئيسية": "Overview"
   },
+  "3f507f1e-1305-59c0-a38f-d0bbd99a5fc8": {
+    "المهام": "Tasks"
+  },
   "3f5d1aae-fe1e-544f-bf19-12001bceb667": {
     "تاريخ التسجيل": "Created at"
   },
@@ -1480,6 +1573,10 @@
   },
   "41d4d882-94bd-5540-9cc8-35e07adf1fe4": {
     "صفحة العقار": "Property page"
+  },
+  "42081e6b-ce55-50c8-a449-6b691f9e2d82": {
+    "تفاصيل القرار": "Decision details",
+    "السبب وفترة القياس من التسويق. مثال: تجربة افتتاحية جديدة": "Reason and observation window from Marketing, for example a new hook test"
   },
   "42531d61-7379-5a1d-918f-d856735f36cd": {
     "الجروبات tied to the Group": "Related groups"
@@ -1707,6 +1804,9 @@
   "4cfb57dc-aed0-52c3-9a3a-1de16ccfde3b": {
     "مشاهدات العروض tied to the ListingSeen": "Related listing views"
   },
+  "4d071c82-ab38-5dbb-9b04-4615651c7211": {
+    "الملاحظات": "Notes"
+  },
   "4d670c94-7ae0-5da5-83bf-94b9ddd08aec": {
     "أي حاجة تتفكر عن الظهور. مثال: صاحب الإعلان سمسار": "Notes about this sighting",
     "ملاحظات": "Notes"
@@ -1820,6 +1920,9 @@
   "51e81806-ed6d-56a3-8524-686c9aec48ba": {
     "Recompute the موثّق badge end date of a property's listings when its papers-checked date changes": "Recalculate when the Verified badge expires for each listing when the property’s document review date changes."
   },
+  "51f135fa-9a05-5ad5-b34b-5506c72c55b3": {
+    "التسويق": "Marketing"
+  },
   "51f9c81a-df0b-5ce5-af15-fe77857a4fa3": {
     "OpsSwitch مفتاح إيقاف": "Pause switch"
   },
@@ -1842,6 +1945,9 @@
   "52ee2039-d9db-5ba9-bd28-9bd197d0fee8": {
     "بدأ النشر": "Publishing started",
     "محسوب: وقت ما النشر بدأ. مثال: ١٥ ديسمبر ٥:٠٠ م": "Automatically recorded start of publishing"
+  },
+  "5300d1ac-9e03-5145-b944-272c6beba4ec": {
+    "الملفات": "Files"
   },
   "53180027-6b9c-5730-acc4-8bcc1573e2d3": {
     "المهام": "Tasks"
@@ -2044,12 +2150,24 @@
   "598781b1-60e6-5979-9cfe-2e605bf6c6c1": {
     "ListingSeen مشاهدة عرض": "Listing view"
   },
+  "5995a83e-f858-546f-abc6-7485a5992b1a": {
+    "خطة نشر": "Release plan",
+    "خطط النشر": "Release plans",
+    "الخطة اللي المكتب وافق عليها من الهدف الشهري": "The office release plan accepted from the monthly target"
+  },
+  "59ded095-5a2e-5f5e-bdc7-b2c0ccf243c6": {
+    "المهام": "Tasks"
+  },
   "5a7299da-efad-580a-a2d4-6fd163655be3": {
     "PostStat إحصائية": "Post metric"
   },
   "5a87bb31-3e16-5034-bb8a-de3b541d92b9": {
     "المتابعة الجاية": "Next follow-up",
     "الميعاد اللي نكلمه فيه تاني. مثال: ٢٠ ديسمبر": "When to contact this person again"
+  },
+  "5aaa6c65-3ef7-54bd-bd3b-73d387e988a7": {
+    "المعاد": "Due date",
+    "يوم تسليم الخطوة الجاية بتوقيت القاهرة. مثال: ١٥ ديسمبر": "Day the next step is due, in Cairo time"
   },
   "5ac8d74e-42a8-5967-80e5-5ce64e06eb5b": {
     "عروض ناقصها حاجة لفيفيا": "Listings missing Vivia requirements"
@@ -2076,6 +2194,9 @@
   },
   "5b82a540-20d0-5b4d-8152-38543fb2186e": {
     "الملاحظات": "Notes"
+  },
+  "5b940e6c-3f99-523d-81bf-4a1bd1155dcd": {
+    "خطط النشر tied to the ReleasePlan": "Related release plans"
   },
   "5ba67ee0-d8c3-5544-ae43-b23292d56546": {
     "المتغيرات tied to the Variable": "Related variables"
@@ -2200,6 +2321,9 @@
   "6158f399-f3fa-5f9a-82d3-3b2ebc20e7c7": {
     "Group جروب": "Group"
   },
+  "6165dc0d-cd3f-5fa6-aa15-9ab1cc55390f": {
+    "الرئيسية": "Home"
+  },
   "61711769-3ca5-52f2-a1f6-4a608fefbee6": {
     "البوستات": "Posts",
     "بوستات الجروب اللي قريناها. مثال: بوست «مطلوب شقة في دسوق»": "Posts read from this group"
@@ -2241,6 +2365,9 @@
   },
   "63cde1c2-3fb4-55ca-bd6b-048972a5b976": {
     "العرض": "Listing"
+  },
+  "642a4552-fd96-5043-9a2d-ed548a35f6f4": {
+    "حملات التسويق tied to the MarketingCampaign": "Related marketing campaigns"
   },
   "64323c72-464e-5529-b800-20c50ead0de9": {
     "آخر مرة الشغلانة قالت إنها لسه شغالة. مثال: ١٥ ديسمبر ٢:٠٥ ص": "Last signal that the job was running",
@@ -2452,6 +2579,9 @@
   "6b7795e6-d6ce-53f7-8357-4f2cf21f4900": {
     "مشترين سخنين": "Hot buyers"
   },
+  "6bb9dd32-fd1e-5dd2-8cec-64a8b0fbc182": {
+    "ShootDecision قرار تصوير": "Shoot decision"
+  },
   "6c3ccd5b-f41f-5edb-992d-005f5e47a718": {
     "الترشيحات": "Proposals"
   },
@@ -2513,6 +2643,9 @@
   },
   "6e46547a-adf4-594d-8079-9164d4234036": {
     "سأله": "Asked by"
+  },
+  "6e50b921-b0c8-5139-b294-9d8a9dc9e7e0": {
+    "MarketingCampaign حملة تسويق": "Marketing campaign"
   },
   "6e6e9975-19a5-55ee-b829-01ddab0f791a": {
     "الدفعات tied to the DealPayment": "Related payments"
@@ -2593,6 +2726,9 @@
     "سوق عقارات دسوق: العقارات والظهورات والعروض والمناطق": "Desouk real estate market, properties, sightings, listings and areas",
     "عقارات الأمين": "Al-Amin Real Estate"
   },
+  "72602775-1e5b-5a12-90ee-ed886b9627b2": {
+    "الملفات": "Files"
+  },
   "7272b8d3-6005-5c14-9805-b309d057f191": {
     "آخر تعديل": "Updated at"
   },
@@ -2622,11 +2758,20 @@
     "الميعاد": "Date and time",
     "ميعاد المعاينة. مثال: ١٥ ديسمبر ٤:٠٠ م": "Scheduled date and time"
   },
+  "732e83db-6e3b-5f07-9fdf-f0f293d9a656": {
+    "قرارات التصوير tied to the ShootDecision": "Related shoot decisions"
+  },
   "73e04735-814f-5a50-8e17-1800e552aeed": {
     "الهدف الشهري": "Monthly target"
   },
+  "74051c14-23a0-5762-87b3-948a88bf882a": {
+    "MarketingCampaign حملة تسويق": "Marketing campaign"
+  },
   "7419becd-3a32-5147-bf76-b1249051647c": {
     "الملفات": "Files"
+  },
+  "743a8e26-e41d-5632-9b5a-1bad4bcb052e": {
+    "آخر تعديل": "Updated at"
   },
   "745e6ce6-09ce-5ee5-80d5-40bc645b1304": {
     "تواصل شهري": "Monthly follow-up"
@@ -2660,8 +2805,14 @@
   "7509b873-c175-51c9-b66b-a98e551708ae": {
     "تاريخ الحذف": "Deleted at"
   },
+  "758754da-ae54-5337-9130-374a266c0057": {
+    "المهام": "Tasks"
+  },
   "75a0d5c6-bd18-5123-85b1-b2ae321921c1": {
     "المهام": "Tasks"
+  },
+  "75b54dc7-d5d2-5d8c-afed-f336510fc5d6": {
+    "آخر من عدّل": "Updated by"
   },
   "75bd6d0c-43b6-50d0-9619-d5e9b8ac29c0": {
     "آخر تعديل": "Updated at"
@@ -2672,6 +2823,9 @@
   },
   "76690bd1-ed55-57a8-be06-2383ee4f4723": {
     "آخر من عدّل": "Updated by"
+  },
+  "7676fbd6-bfc4-55be-a8a4-26fefdcd4657": {
+    "سجّله": "Created by"
   },
   "76a6b911-1087-5f63-ba8e-02ed75aca96e": {
     "بوستات الجروبات tied to the GroupPost": "Related group posts"
@@ -2694,6 +2848,9 @@
   },
   "76f8f5d4-7eb2-58b8-8caa-86031f101c21": {
     "Media وسيط": "Media item"
+  },
+  "773a406b-724e-5160-baa5-29b79a9f9f3f": {
+    "ReleasePlan خطة نشر": "Release plan"
   },
   "77a3f830-9b56-5ae4-8acd-f0e0a7f1fccc": {
     "السوق": "Market"
@@ -2739,6 +2896,11 @@
   "799b5ea7-8e38-5f0d-b285-2c1a4b092f5e": {
     "Media وسيط": "Media item"
   },
+  "79b76251-71ae-5b17-b671-0f7f699b42c0": {
+    "حملات التسويق": "Marketing campaigns",
+    "حملة تسويق": "Marketing campaign",
+    "خطة تصوير عرض ومتابعته من غير نشر": "Plan a listing shoot and track follow-up without publishing"
+  },
   "79d1908a-fef0-5c6f-ab74-9a274b30de42": {
     "رسايل": "Messages",
     "عدد الرسايل اللي جت من البوست. مثال: ٣": "Messages from this post"
@@ -2750,6 +2912,9 @@
   "7a0ddb55-1bc9-5514-955b-7ddc9b3aea93": {
     "البوستات اللي في جروبات مختلفة وفيها نفس الإعلان. مثال: نفس البوست في جروبين": "Copies of this ad in other groups",
     "بوستات الجروبات": "Group posts"
+  },
+  "7a1d493f-630c-593d-ba9f-f963ee3a36c4": {
+    "البيانات": "Details"
   },
   "7a27f442-38c9-59aa-ab35-83a1062fd48f": {
     "سؤال نوع العقار": "Property type question",
@@ -2766,6 +2931,9 @@
   },
   "7aa54081-b2aa-5fb4-8afa-81e7eb21758e": {
     "Deal صفقة": "Deal"
+  },
+  "7ab74859-c7ff-5ba9-8bb6-65765a1e654f": {
+    "خطط النشر tied to the ReleasePlan": "Related release plans"
   },
   "7abdb245-e7bd-5626-9755-6d94d9fa1213": {
     "سجّله": "Created by"
@@ -2868,6 +3036,9 @@
     "وافق إزاي": "Consent method",
     "وافق على رسايل واتساب إزاي. مثال: في مكالمة": "How the person agreed to WhatsApp messages",
     "وش لوش": "In person"
+  },
+  "7f75973d-a928-5c14-bcd1-cee097764da9": {
+    "تاريخ الحذف": "Deleted at"
   },
   "7f845d55-846b-5e14-9a7f-cd221e65de0a": {
     "السعر اللي البايع عايزه قبل ما يتعمل عرض. مثال: ٢٬٥٠٠٬٠٠٠ جنيه": "Seller’s target before creating a listing",
@@ -2974,6 +3145,9 @@
   "84317cd4-211f-52e7-9bab-73b64edcc77c": {
     "ListingShare مشاركة مع مكتب": "Office share"
   },
+  "8449c221-75fa-5eaf-a933-bb909139c1b9": {
+    "تاريخ التسجيل": "Created at"
+  },
   "84540335-6837-531f-a530-b90f6a3abfc4": {
     "الملفات": "Files"
   },
@@ -3000,6 +3174,9 @@
   },
   "8527ac26-c837-5dda-9110-2d111f297537": {
     "الصفقات": "Deals"
+  },
+  "852b1e28-7a9f-59fe-a93f-0d982a6e5495": {
+    "حملات التسويق": "Marketing campaigns"
   },
   "85519017-6c65-5a5b-a16e-2828ee04356c": {
     "المدة (دقايق)": "Duration (minutes)",
@@ -3029,6 +3206,9 @@
   },
   "85dff9c3-8fde-5430-a434-cef522c16eca": {
     "تاريخ الحذف": "Deleted at"
+  },
+  "85e4ca24-7ace-5194-8be8-9a49a12671f6": {
+    "قرارات التصوير tied to the ShootDecision": "Related shoot decisions"
   },
   "85f41f00-c3a2-551f-8fa3-6536fa5083e2": {
     "أقصى مقدم": "Maximum down payment",
@@ -3100,8 +3280,15 @@
   "89a17d5d-aee5-59b1-aa2c-6f55c38607d5": {
     "المكالمات tied to the Call": "Related calls"
   },
+  "89abc7af-d412-5906-b20d-e03be241da6a": {
+    "خطط النشر tied to the ReleasePlan": "Related release plans"
+  },
   "89ba03fc-4ee4-5c80-8807-8c39e9ca5401": {
     "النشاط": "Activity"
+  },
+  "89ff9223-20b8-5fed-9790-ad2a6d59eae4": {
+    "نسخة خطة التصوير": "Shoot brief revision",
+    "رقم بيزيد مع حفظ خطة التصوير عشان نحافظ على تعديل كل واحد. مثال: ٢": "Increases with each save to protect both operators’ edits"
   },
   "8a2813de-c5a2-5680-a6a0-2c92b40da491": {
     "CallVariable متغير في مكالمة": "Call variable"
@@ -3116,9 +3303,16 @@
     "الجروب": "Group",
     "الجروب اللي البوست جه منه. مثال: عقارات دسوق للبيع والإيجار": "Source group"
   },
+  "8abc03b8-c264-5efa-abd5-6b50d3ffcd85": {
+    "تاريخ التسجيل": "Created at"
+  },
   "8ad8f915-b65f-518d-bf92-731359d7c445": {
     "أي حاجة تتفكر عن الصفقة. مثال: المشتري هيدفع العمولة بعد التسليم": "Notes about the deal",
     "ملاحظات": "Notes"
+  },
+  "8ae2f06b-9782-5b90-96c5-45fcc70afa6b": {
+    "إيه اللي معطّلنا": "Blocker",
+    "السبب اللي مأخّر الخطوة الجاية. مثال: مستنيين المفتاح": "What is holding up the next step, such as waiting for a key"
   },
   "8af69af3-d9d2-557f-83c2-5f77c0b3f891": {
     "الشخص اللي بعتلنا الشخص ده. مثال: محمود": "Person who made this referral",
@@ -3133,6 +3327,9 @@
   "8b4489f7-93ef-523b-8b0e-51b30554c3f0": {
     "البايع": "Seller"
   },
+  "8b4de22b-9e1c-5364-a91e-d5bc5fc4e231": {
+    "الملفات": "Files"
+  },
   "8b5e5cb2-acea-5e31-92c3-90330feab40d": {
     "الضمانات الأربعة": "Four guarantees"
   },
@@ -3145,6 +3342,9 @@
   "8bc17296-3515-53f9-8fc1-e684088c4940": {
     "المكالمات اللي اتعملت مع الشخص. مثال: مكالمة أحمد ١٤ ديسمبر": "Calls with this person",
     "مكالماته": "Calls"
+  },
+  "8bc43c1b-349a-5a5b-83bc-6b4fced62cc3": {
+    "سجّله": "Created by"
   },
   "8bd42126-6b30-5d66-a9bb-f860678889de": {
     "الوصول للأرض": "Road access",
@@ -3189,6 +3389,9 @@
   },
   "8cf47c58-8700-5552-8bc6-f7bf7f5d7fb8": {
     "الملاحظات": "Notes"
+  },
+  "8d0630a8-762c-5905-b3b0-9af4a9f59c19": {
+    "ShootDecision قرار تصوير": "Shoot decision"
   },
   "8d1d5e79-4588-5035-922b-0f077f3ea62c": {
     "العقار": "Property",
@@ -3285,6 +3488,9 @@
   "90a812b1-59a2-5258-a739-4fc1b13dc0d8": {
     "الأوض": "Rooms",
     "عدد الأوض (من غير الريسبشن). مثال: ٣": "Room count excluding reception"
+  },
+  "90b59807-ce6b-52e1-a2b2-3c90315271c6": {
+    "الملاحظات": "Notes"
   },
   "91129406-8c2e-58de-8f74-9ac1a1f99991": {
     "مشاهدات العروض tied to the ListingSeen": "Related listing views"
@@ -3414,6 +3620,9 @@
     "شراء": "Buy",
     "شراء ولا إيجار": "Buy or rent"
   },
+  "96c2a3c4-319c-5576-88c0-ef080471116e": {
+    "التسويق": "Marketing"
+  },
   "96f88010-9402-5f78-b9d2-045e734e3e9a": {
     "استثمار": "Investment",
     "العقار للسكن ولا للاستثمار. مثال: سكن": "Use as a home or investment",
@@ -3432,6 +3641,9 @@
   },
   "9762beca-c58b-51bf-af64-213d804212af": {
     "المكالمات tied to the Call": "Related calls"
+  },
+  "9771d381-e31a-54a9-bc28-83dd0d94c7a8": {
+    "الملاحظات": "Notes"
   },
   "978c3dec-470a-558d-a0a9-594180cc40f9": {
     "المساحة بالمتر المربع زي ما الإعلان كاتبها. مثال: ١٢٠": "Size in square metres as advertised",
@@ -3535,6 +3747,9 @@
   "9b524dc6-aa75-58f5-8293-a202a66eb8ba": {
     "المعاينات اللي الشخص وداها. مثال: معاينة شقة شارع الجيش ١٥ ديسمبر": "Viewings led by this person",
     "معاينات وداها": "Viewings led"
+  },
+  "9b786161-b05d-5d24-b18e-48b8d24e55b1": {
+    "قرارات التصوير tied to the ShootDecision": "Related shoot decisions"
   },
   "9b7f0523-fc65-5bbd-81de-571a8cb0b349": {
     "الفلوس": "Money"
@@ -3647,6 +3862,9 @@
     "كل قد إيه المالك بيرفع البوست بتاعه. مثال: كل أسبوع": "How often the owner reposts",
     "كل يوم": "Daily",
     "نادراً": "Rarely"
+  },
+  "a07bf290-35b6-5c04-aab6-c0fe79bc71bd": {
+    "مفتاح سري لتأكيد اعتماد ملفات المونتاج. استخدم ٣٢ بايت عشوائية بترميز سداسي عشري": "Secret key for export approvals. Use 32 random bytes encoded as hex"
   },
   "a09112e6-abe4-5f9d-b25c-16aa231f8221": {
     "عقارات مختلفة": "Distinct properties",
@@ -3856,6 +4074,9 @@
   "aa86d834-289c-5f8e-a3de-9224619ed783": {
     "الملفات": "Files"
   },
+  "aa90e6fb-23da-5a5d-95c6-73b12f19eed4": {
+    "قرارات التصوير tied to the ShootDecision": "Related shoot decisions"
+  },
   "aa9ab1f3-9455-521b-9ab4-67f6fb03a807": {
     "مرجع تلقائي لمنع حجز نفس الميعاد مرتين من المكالمة. مثال: 7c1e9a2b-4d3f-4b6a-8e5c-1f2a3b4c5d6e": "Automatic reference to prevent duplicate bookings from a call",
     "مرجع ميعاد الوسيط": "Agent appointment reference"
@@ -3957,6 +4178,14 @@
     "ظاهر": "Visible",
     "محسوب: لا لو المكالمة أو المتغير في سلة المحذوفات. مثال: نعم": "False if the call or variable is in the bin"
   },
+  "aec29580-bc0e-503e-a681-0db6ecfb1790": {
+    "الملاحظات": "Notes"
+  },
+  "aec68ec8-ae8a-5adc-8ef7-232455f925cf": {
+    "قرار تصوير": "Shoot decision",
+    "قرارات التصوير": "Shoot decisions",
+    "اقتراح التصوير ونتيجة التجربة": "Shoot recommendation and experiment outcome"
+  },
   "aed47d91-4f7d-5eee-98ae-d52b1e9c1df4": {
     "DealVariable متغير في صفقة": "Deal variable"
   },
@@ -3973,6 +4202,9 @@
   },
   "afc8768f-26cb-5f6b-a644-1aedab17c75c": {
     "محسوب": "Calculated"
+  },
+  "aff8217a-12ce-5d54-ad10-54047c7efe1c": {
+    "سجّله": "Created by"
   },
   "b01aa547-95ad-50ea-9cb2-a1c298616f22": {
     "عمولة البايع %": "Seller commission %",
@@ -3998,6 +4230,10 @@
     "اتحصّل من البايع": "Collected from seller",
     "محسوب كل ٥ دقايق من الدفعات، متعدلوش. مثال: ٢٠٬٠٠٠ جنيه": "Calculated from payments every five minutes. Do not edit"
   },
+  "b09afe00-3932-5f09-b0b9-5411d773c639": {
+    "رقم النسخة": "Revision",
+    "رقم بيزيد مع كل تعديل عشان نحافظ على آخر تغيير. مثال: ٢": "Increases with each edit to protect the latest changes"
+  },
   "b0bd1f70-a764-5624-8944-20e599ad1b67": {
     "تاريخ الحذف": "Deleted at"
   },
@@ -4007,6 +4243,9 @@
   },
   "b0d606af-5171-5fa7-b292-0f0e0593c628": {
     "الملفات": "Files"
+  },
+  "b130d1b9-45db-5d9e-aed6-78e7f11bbec8": {
+    "حملات التسويق tied to the MarketingCampaign": "Related marketing campaigns"
   },
   "b133d2f8-4ccb-5b45-81fb-c0efd6f8f3f1": {
     "الجروبات tied to the Group": "Related groups"
@@ -4023,6 +4262,9 @@
   "b16c270e-3f3c-5938-b07f-12e7b8c80629": {
     "بيانات المعاينة": "Viewing details"
   },
+  "b1cf7f6f-c7f5-525f-a56f-4117cca8168c": {
+    "النشاط": "Activity"
+  },
   "b1ea4584-8fbd-5448-b96f-2e78e017196a": {
     "المهام": "Tasks"
   },
@@ -4031,6 +4273,9 @@
   },
   "b24b82f3-dad5-5e82-baac-d025b3e48214": {
     "رمز التحقق اللي بتختاره لرابط استقبال تعليقات الصفحة في إعدادات فيسبوك": "Verification token you choose for the Page comments webhook in Facebook settings."
+  },
+  "b27467f1-ebe9-5c31-bb34-c6ac22bfe644": {
+    "ShootDecision قرار تصوير": "Shoot decision"
   },
   "b2772820-db05-50f4-a356-31ffd9facca0": {
     "الأرقام": "Metrics"
@@ -4062,6 +4307,9 @@
   },
   "b31126fb-084c-5449-941e-0ff99b8ef986": {
     "المكالمات tied to the Call": "Related calls"
+  },
+  "b3115482-8ea6-503f-bebc-47e80a1ee65d": {
+    "التسويق": "Marketing"
   },
   "b351b35b-9491-5733-aba7-b427c233dced": {
     "تاريخ الحذف": "Deleted at"
@@ -4198,6 +4446,9 @@
   },
   "b8e8d7e4-494f-50ca-84a3-d4a58320d9ec": {
     "الملفات": "Files"
+  },
+  "b8fba845-0acb-500d-b0cd-774e897ccb8f": {
+    "تاريخ التسجيل": "Created at"
   },
   "b9038edc-133b-5a4c-af7b-345504cf0573": {
     "Group جروب": "Group"
@@ -4413,6 +4664,9 @@
     "محتاج تأكيد": "Needs confirmation",
     "محجوز": "Reserved"
   },
+  "c0ca0852-a234-56e1-b0b0-158f73c5acef": {
+    "صفحة حملة التسويق": "Marketing campaign page"
+  },
   "c1111d64-d836-564c-a31d-535c02c85ea9": {
     "مفتاح خدمة تحويل الصوت لكلام. فاضي: الخط بيطلب الكلام مكتوب": "Speech-to-text API key. If blank, the broker line asks for text instead."
   },
@@ -4439,6 +4693,9 @@
   },
   "c28c9ced-4701-5d04-b0fa-7791d3a2a375": {
     "الوسيط": "Agent"
+  },
+  "c2fd37f3-af8b-5e58-a1a2-995ff48a0129": {
+    "النشاط": "Activity"
   },
   "c317cef9-ba82-52db-a0fd-a1e34e246d41": {
     "كل المشاركات": "All shares"
@@ -4555,6 +4812,13 @@
   },
   "c922af4e-e06b-561e-8c93-8926eb4cde37": {
     "مالك كلمنا: فورم بيسجّل المالك والعقار والعرض مرة واحدة": "Record owner, property and listing together"
+  },
+  "c94d2b19-9f54-5067-b917-d8a46148a778": {
+    "رقم المسؤول": "Assignee ID",
+    "رقم عضو الفريق المسؤول عن الخطوة الجاية. مثال: 5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a": "Workspace member responsible for the next step"
+  },
+  "c9a8af14-e22b-5d6e-858b-31bfbdaebc91": {
+    "التسويق": "Marketing"
   },
   "c9b136d1-22b5-5cd2-99df-2e7ae602a574": {
     "المهام": "Tasks"
@@ -4680,6 +4944,9 @@
     "بوست من جروب فيسبوك: طلب أو عرض أو سمسار": "Request, offer or agent post from a Facebook group",
     "بوستات الجروبات": "Group posts"
   },
+  "cf9f5eb3-b85d-560d-9e54-c83f7246347f": {
+    "حملات التسويق tied to the MarketingCampaign": "Related marketing campaigns"
+  },
   "cfabadac-ae61-5c04-9f5c-bc4b93195e2f": {
     "تاريخ التسجيل": "Created at"
   },
@@ -4715,6 +4982,9 @@
   },
   "d11882f4-ee08-5036-b15d-2106589a6b84": {
     "الملفات": "Files"
+  },
+  "d11cec39-a288-537a-9945-e636c1144588": {
+    "خطة النشر": "Release plan"
   },
   "d12a8e9a-fc9f-5928-a861-0f706513b819": {
     "طلبات ربط فيسبوك tied to the FacebookConsent": "Related Facebook connection requests"
@@ -4786,6 +5056,9 @@
   },
   "d371ea6e-86ff-508b-9908-6d108d8b0e52": {
     "متغيرات الصفقات tied to the DealVariable": "Related deal variables"
+  },
+  "d3794e11-d792-5f81-a17e-8bc4ed9af521": {
+    "حملات التسويق tied to the MarketingCampaign": "Related marketing campaigns"
   },
   "d3ada1ba-b31f-59f0-ba81-34ff671b3e98": {
     "تعليقات الصفحة tied to the PageComment": "Related Page comments"
@@ -4933,6 +5206,9 @@
   "db9c2d7f-0656-5a83-b29d-810662471f6d": {
     "صفحة منطقة الطلب": "Requested area page"
   },
+  "dbed1794-5ae2-5093-bd99-3f2dfae9dfb3": {
+    "الرئيسية": "Overview"
+  },
   "dbfe91d4-01c4-5d43-a754-9b6f97b24ea0": {
     "الصفقات حسب التحصيل": "Deals by payment status"
   },
@@ -4970,6 +5246,9 @@
   "dd6b1c2b-7992-5db6-9f01-4761c80afd90": {
     "تاريخ الحذف": "Deleted at"
   },
+  "dde47db7-37d2-5ce0-9334-3337b0960299": {
+    "MarketingCampaign حملة تسويق": "Marketing campaign"
+  },
   "ddee692f-212d-5c64-89f4-c9bfdbcdbd7b": {
     "احتمال سمسار": "Agent likelihood",
     "ضعيف": "Low",
@@ -4984,6 +5263,9 @@
   "de5bc7ab-f7eb-574c-be59-e2271e8838d5": {
     "الرئيسية": "Overview"
   },
+  "de61e992-8859-52b7-8281-d2b37cd57320": {
+    "قرار التصوير": "Shoot decision"
+  },
   "de6b0f49-4dfa-5464-90d9-ceddcf765284": {
     "صفحة المشاهدة": "Listing view page"
   },
@@ -4996,6 +5278,9 @@
   "df3877dd-5454-569b-9858-422e8a03862a": {
     "النص زي ما وصل، بيتمسح عند التعديل أو الحذف. مثال: بكام؟": "Original text, cleared on edit or deletion",
     "نص التعليق": "Comment text"
+  },
+  "df3a0cb4-f9a7-5e11-9965-910db1165ce7": {
+    "حملات التسويق": "Marketing campaigns"
   },
   "df3e1251-7130-5009-89b0-53a316862988": {
     "آخر من عدّل": "Updated by"
@@ -5049,6 +5334,9 @@
   "e139e381-02cf-56e1-8696-ba8e64a9f9ec": {
     "تاريخ التسجيل": "Created at"
   },
+  "e13d7d70-b218-5576-82e4-f44871787eb9": {
+    "التسويق": "Marketing"
+  },
   "e169b308-55f7-5055-81ed-6e21542a1357": {
     "النشاط": "Activity"
   },
@@ -5067,11 +5355,17 @@
     "مستني السعر": "Awaiting price",
     "مش واخدين منه": "No commission"
   },
+  "e1b731cc-e098-547b-ac23-5bcc7899a90b": {
+    "النشاط": "Activity"
+  },
   "e1c48a05-0cb6-5427-8a7c-af05fb05e2f3": {
     "النشاط": "Activity"
   },
   "e1c87c09-bb46-5666-a7a8-32005e24762e": {
     "فيديوهات العرض": "Listing videos"
+  },
+  "e1f29088-331f-52cd-8b06-447c3b3ea5a1": {
+    "المهام": "Tasks"
   },
   "e20640a7-e0e5-520a-ba18-b0f33d6dd511": {
     "آخر حالة لتعليق على منشور صفحة المكتب": "Latest status of a comment on an office Page post",
@@ -5178,6 +5472,10 @@
   "e5d0ae72-1302-53d8-b53a-95202fc4ea86": {
     "البيانات": "Details"
   },
+  "e5d5b79a-4566-52c1-b42e-900c76aa277b": {
+    "مدخلات الخطة": "Plan inputs",
+    "الهدف والافتراضات وقت الموافقة، عدّلها من الهدف الشهري. مثال: عدد الفيديوهات في التصويرة": "Target and assumptions at acceptance, including releases per shoot. Edit them in Monthly target."
+  },
   "e5e7b3a8-1f26-5594-bec1-dccb7a1c59f4": {
     "العقارات tied to the Property": "Related properties"
   },
@@ -5225,8 +5523,20 @@
   "e746cfc6-dc2e-57a6-8ead-dbff0d10d056": {
     "الملفات": "Files"
   },
+  "e789ad06-dc7a-56d7-8db9-3066c38f3072": {
+    "الحملة وصلت لفين. تغيير المرحلة مش بينشر حاجة. مثال: مونتاج": "Current stage. Changing it never publishes anything",
+    "المرحلة": "Stage",
+    "خطة": "Plan",
+    "متابعة": "Follow-up",
+    "مجدول": "Scheduled",
+    "مراجعة": "Review",
+    "مونتاج": "Editing"
+  },
   "e7b93082-2134-55c1-8df3-d5fffe34be11": {
     "المهام": "Tasks"
+  },
+  "e7cf9fdc-baad-5b5c-9543-9c30c865f42a": {
+    "النشاط": "Activity"
   },
   "e7dd49de-bed5-5ad7-b9dc-92d260fa7971": {
     "آخر من عدّل": "Updated by"
@@ -5365,6 +5675,9 @@
   "ed24e5f3-a3a3-5703-8eec-3d0dded1921f": {
     "الملفات": "Files"
   },
+  "ed28be44-616d-5d25-86d0-fc9cf0948ccf": {
+    "MarketingCampaign حملة تسويق": "Marketing campaign"
+  },
   "ed40c389-22b0-5976-b112-109b124d52e1": {
     "أسئلة أنواع العقارات tied to the TypeQuestion": "Attachments for this property type question"
   },
@@ -5430,6 +5743,10 @@
   },
   "efd6d0a6-a261-5f77-aad6-3d7a4c74b370": {
     "تاريخ الحذف": "Deleted at"
+  },
+  "efe97218-2e8d-5763-8e3f-189bca49baed": {
+    "حملات التسويق": "Marketing campaigns",
+    "خطط تصوير العرض. مثال: بيع شقة وسط البلد": "Plans for photographing or filming the listing"
   },
   "f00f9ad9-fe96-5676-a626-60969a0449c9": {
     "تاريخ الحذف": "Deleted at"
@@ -5509,11 +5826,17 @@
   "f3ddc628-5848-57cc-a736-854ec1d9cd87": {
     "النشاط": "Activity"
   },
+  "f3e75803-9279-5a67-9787-0ba9d851ff92": {
+    "الملاحظات": "Notes"
+  },
   "f4c670c0-056c-54e8-ba52-0b805f3993a9": {
     "آخر تعديل": "Updated at"
   },
   "f4ed9e3c-3f3a-52eb-ae9e-77b9c9ff0c3f": {
     "بيانات العقار": "Property details"
+  },
+  "f4f4e276-98a1-5171-84e0-c4079b00500f": {
+    "النشاط": "Activity"
   },
   "f4f64e1d-562a-59c4-9200-945d86b5b472": {
     "العقار على ناصية ولا لأ. مثال: متعلّم لو ناصية": "Whether this is a corner property",
@@ -5534,6 +5857,9 @@
   "f5f6c73f-4d1b-5629-8839-e97eaa225c23": {
     "البوست أو الإعلان اللي جاب العميل ده، بيتختار باليد. مثال: إعلان شقق التجمع ديسمبر": "Manually select the post or ad that brought this client",
     "جه من بوست": "Source post"
+  },
+  "f5fe9971-a6f5-56c8-b31b-6ead4a2ea9ef": {
+    "العرض": "Listing"
   },
   "f6511648-8aeb-5a1a-9008-719e646e50b2": {
     "اسم بيتكتب لوحده من رقم التعليق. مثال: تعليق 456_789": "Name generated from the comment ID",
@@ -5560,6 +5886,10 @@
   },
   "f6eebe70-5799-56ca-86aa-6aabc95c0e39": {
     "طلبات ربط فيسبوك tied to the FacebookConsent": "Related Facebook connection requests"
+  },
+  "f7431109-6bd6-59ad-8bfe-e941042331cc": {
+    "اسم العرض وقت بداية الحملة. مثال: بيع شقة وسط البلد": "Listing name when the campaign started",
+    "الحملة": "Campaign"
   },
   "f7442e2c-3003-5853-a1e5-738a18f3c906": {
     "App secret بتاع تطبيق Meta، بيتأكد بيه إن الرسالة جاية من واتساب. فاضي: مفيش رسالة بتتقبل": "Meta app secret used to verify that messages come from WhatsApp. If blank, no messages are accepted."
@@ -5597,6 +5927,10 @@
   "f8a11e74-63d8-5d27-9541-0c7c02434d8b": {
     "ListingSeen مشاهدة عرض": "Listing view"
   },
+  "f8fdf65b-57ab-5bb5-a1f5-45bfeea3ea85": {
+    "العرض": "Listing",
+    "العرض المقترح. مثال: شقة وسط البلد": "Suggested listing, for example the Downtown flat"
+  },
   "f96b6f8b-bb8a-56d3-9e07-8a82dabeb5f8": {
     "تاريخ التسجيل": "Created at"
   },
@@ -5631,6 +5965,9 @@
   },
   "f9b8ca3f-3821-5baa-86be-f2500615df2e": {
     "جاهز لفيفيا": "Ready for Vivia"
+  },
+  "f9b9f2e1-0fd5-563e-82de-ed73dd1029fb": {
+    "الرئيسية": "Overview"
   },
   "f9bbc933-4ad0-5c55-9d03-c56bc0013037": {
     "نصيب المكاتب الشريكة": "Partner office shares"
@@ -5814,6 +6151,10 @@
   "ff712490-3c5d-5121-810a-5df82f9ab910": {
     "المهام": "Tasks"
   },
+  "ff7b0a8c-56b6-575b-8462-596e82f2407f": {
+    "الشهر": "Month",
+    "شهر الخطة بتوقيت القاهرة. مثال: 2026-12": "Cairo month of the plan, for example 2026-12"
+  },
   "ff8b07ce-434b-52f5-b070-16480cef0cb9": {
     "المناطق": "Areas",
     "المناطق اللي عايز يسكن فيها. مثال: الحي الشرقي": "Preferred areas"
@@ -5825,5 +6166,8 @@
   "ffd6125f-18c3-5890-abe6-2b1c519d0a13": {
     "متوسط سعر المتر": "Average price per m²",
     "محسوب كل ليلة: الوسيط لأسعار البيع للمتر في آخر ١٨٠ يوم. الإيجار مش بيتحسب. مثال: ٢٠٬٠٠٠ جنيه": "Nightly median sale price per m² over 180 days, excluding rentals"
+  },
+  "ffe609cc-8272-5690-a20b-4ae038545e6b": {
+    "المهام": "Tasks"
   }
 }

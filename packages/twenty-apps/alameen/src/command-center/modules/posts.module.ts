@@ -45,6 +45,8 @@ export const posts = defineModule({
     marketNote: job('نوت السوق', { function: LOGIC_FUNCTION.marketNote }),
   },
   writes: [
+    'marketingCampaign.*', // Manual planning on the board.
+    'shootDecision.*', // Manual decisions and experiment follow-up.
     'listing.postUpload', // post-upload
     'media.*', // post-upload: one media per uploaded file
     'media.post',

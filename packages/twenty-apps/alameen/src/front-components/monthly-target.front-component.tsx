@@ -5,10 +5,12 @@ import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
 import { CollectionGap } from 'src/front-components/collection-gap';
 import { InventoryPanel } from 'src/front-components/inventory-gap';
+import { ReleasePlan } from 'src/front-components/release-plan';
 import { type InventoryGap } from 'src/jobs/inventory-gap';
 import { callRoute } from 'src/front-components/app-route';
 import { MONTHLY_TARGET_FRONT_COMPONENT } from 'src/ids';
 import { type Source, type Rate } from 'src/jobs/monthly-plan';
+import { type ReleaseState } from 'src/jobs/accepted-release';
 import { type CollectionReport } from 'src/jobs/collection-gap';
 import { type MonthRow } from 'src/jobs/monthly-target';
 
@@ -119,7 +121,8 @@ const MonthByMonth = ({ months }: { months: MonthRow[] }) => {
   );
 };
 
-const Report = ({ report, inventoryGap, refresh }: {
+const Report = ({ report, inventoryGap, release, refresh }: {
+  release: ReleaseState;
   report: CollectionReport;
   inventoryGap: InventoryGap | null;
   refresh: () => void;
@@ -264,6 +267,8 @@ const Report = ({ report, inventoryGap, refresh }: {
           </Step>
         </div>}
       </div>
+      <ReleasePlan key={JSON.stringify([report.month, report.day, target, plan.gap, plan.mode, assumptions, release.revision, release.canAccept])}
+        report={report} release={release} />
       {inventoryGap && <InventoryPanel gap={inventoryGap} held={plan.held} />}
       <MonthByMonth months={report.months} />
     </>
@@ -272,7 +277,7 @@ const Report = ({ report, inventoryGap, refresh }: {
 
 const MonthlyTargetWidget = () => {
   const { dir, t } = useOfficeLanguage();
-  type Response = { report: CollectionReport | null; inventoryGap: InventoryGap | null };
+  type Response = { report: null } | { report: CollectionReport; inventoryGap: InventoryGap | null; release: ReleaseState };
   const [response, setResponse] = useState<Response | undefined | 'failed'>(undefined);
   const report = response === 'failed' ? 'failed' : response?.report;
 
@@ -300,7 +305,7 @@ const MonthlyTargetWidget = () => {
       {report === null ? <span style={styles.muted}>{t('الهدف الشهري مش متاح ليك', 'You do not have access to the monthly target')}</span> : null}
       {report === 'failed' ? <span style={styles.muted}>{t('مقدرتش أحمل الهدف الشهري، جرب تعمل refresh', 'Could not load the monthly target. Refresh the page.')}</span> : null}
       {response && response !== 'failed' && response.report && (
-        <Report report={response.report} inventoryGap={response.inventoryGap} refresh={() => setRevision((value) => value + 1)} />
+        <Report report={response.report} inventoryGap={response.inventoryGap} release={response.release} refresh={() => setRevision((value) => value + 1)} />
       )}
     </div>
   );

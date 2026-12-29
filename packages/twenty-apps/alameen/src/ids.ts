@@ -142,6 +142,7 @@ export const LISTING = objectIds('listing', [
   'sourcedBy',
   'deals',
   'viewings',
+  'marketingCampaigns',
   // #114: the موثّق badge. Our visit photo and its time, Mohamed's approval of it (when, and which visit), and the
   // derived end date.
   'visitPhoto',
@@ -193,6 +194,8 @@ export const OPS_EVENT = objectIds('opsEvent', [
 
 // A person's skip or snooze of one decision, written only by the decisions queue (src/decisions).
 export const DECISION_MARK = objectIds('decisionMark', [...DEFAULT, 'action', 'until', 'version']);
+export const RELEASE_PLAN = objectIds('releasePlan', [...DEFAULT, 'version']);
+export const SHOOT_DECISION = objectIds('shootDecision', [...DEFAULT, 'version']);
 // A call, WhatsApp chat or meeting with a Person: what came of it and which script, offer and funnel we used.
 export const CALL = objectIds('call', [
   ...DEFAULT,
@@ -305,6 +308,11 @@ export const LOGIC_FUNCTION = {
   listingGallery: uid('logicFunction.listingGallery'),
   officeNightly: uid('logicFunction.officeNightly'),
   newListings: uid('logicFunction.newListings'),
+  marketingReleases: uid('logicFunction.marketingReleases'),
+  marketingEnquiries: uid('logicFunction.marketingEnquiries'),
+  marketingMedia: uid('logicFunction.marketingMedia'),
+  marketingCampaigns: uid('logicFunction.marketingCampaigns'),
+  shootBrief: uid('logicFunction.shootBrief'),
   newListingsSeen: uid('logicFunction.newListingsSeen'),
   buyerPriority: uid('logicFunction.buyerPriority'),
   contactPermission: uid('logicFunction.contactPermission'),
@@ -352,6 +360,11 @@ export const PROPERTY_BUYERS_WAITING_FRONT_COMPONENT = uid('frontComponent.prope
 
 // One row per (listing, user): the user opened the listing, so it leaves their جديد strip.
 export const LISTING_SEEN = objectIds('listingSeen', [...DEFAULT, 'listing', 'userId', 'seenAt']);
+
+export const MARKETING_CAMPAIGN = objectIds('marketingCampaign', [
+  ...DEFAULT, 'listing', 'assigneeId', 'dueDate', 'blocker', 'mediaHistory', 'mediaRevision', 'releasePlan', 'releaseRevision', 'stage', 'revision',
+  'shootBrief', 'briefRevision',
+]);
 
 // Fields we add to Twenty's own Person object.
 export const PERSON = {
@@ -845,7 +858,10 @@ export const APP_OBJECTS = {
   viewing: VIEWING,
   deal: DEAL,
   dealPayment: DEAL_PAYMENT,
+  releasePlan: RELEASE_PLAN,
+  shootDecision: SHOOT_DECISION,
   listingSeen: LISTING_SEEN,
+  marketingCampaign: MARKETING_CAMPAIGN,
   media: MEDIA,
   post: POST,
   pageComment: PAGE_COMMENT,
