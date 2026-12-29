@@ -35,3 +35,4 @@
 2026-12-28T15:59:58Z	autopilot-08-campaign-board	verify	end	scoped3	cloud	codex		pass scoped head=279e6460ccb5dc444fac53ed36e17ef5e386d337 base=e85d12bb068aed5c9523d81165e7da3a063a9e39
 2026-12-28T15:59:58Z	autopilot-08-campaign-board	catchup	end	evidence	cloud	codex		captured for lead, ledger after merge
 2026-12-28T16:02:21Z	autopilot-08-campaign-board	ready	point		laptop	codex		pr=380 head=279e6460ccb5dc444fac53ed36e17ef5e386d337
+2026-12-29T02:17:15Z	autopilot-08-campaign-board	merge	point		laptop	codex		pr=389 head=38f9092b24fcc32a05aff628200133e3fd9f73c9
