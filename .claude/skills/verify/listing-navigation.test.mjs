@@ -132,6 +132,15 @@ test('a listing keeps identical names linked to the right roles and never guesse
   assert.match(find('price-history').textContent, /ناشر البوست الأصلي · مش معروف/);
 });
 
+test('an integration name is not a human recorder', async t => {
+  const { window, go, find } = await setup(t, '/prior');
+  window.card.data.listing.createdBy = { name: 'Integration key', source: 'API' };
+  await go(listing);
+  const text = find('listing-attribution').textContent;
+  assert.doesNotMatch(text, /Integration key/);
+  assert.match(text, /تسجيل آلي/);
+});
+
 test('browser Back and Forward follow the rendered price layers on the same URL', { timeout: 5000 }, async t => {
   const { document, find, click, traverse, history, window, router } = await setup(t, listing);
   const url = window.location.href;
@@ -293,3 +302,21 @@ for (const method of ['Escape', 'click']) {
     assert.equal(document.activeElement?.dataset.testid, 'area-toggle');
   });
 }
+
+test('Back restores the area calculation even when the offer opens on a signed contract', async t => {
+  const { window, go, click, find, traverse } = await setup(t, '/prior');
+  const money = { amountMicros: 1800000000000, currencyCode: 'EGP' };
+  const { data, reference } = window.card;
+  Object.assign(data.listing, { id: 'offer', propertyId: 'flat', askingPrice: money });
+  data.home = { id: 'flat', sizeM2: 120, propertyType: 'APARTMENT' };
+  data.deals = [{ id: 'contract', stage: 'CONTRACT_SIGNED', soldPrice: money, listingId: 'offer', propertyId: 'flat' }];
+  reference.total = 1680000;
+  await go(listing);
+  await click('brief-area');
+  await click('area-toggle');
+  await go('/prior');
+  await traverse('back');
+  assert.ok(find('area-audit'));
+  assert.equal(find('brief-area').getAttribute('aria-pressed'), 'true');
+  assert.equal(find('area-audit').closest('[hidden]'), null);
+});

@@ -39,7 +39,7 @@ const script = buildSync({
 
 const card = {
   sources: {
-    listing: { name: 'شقة وسط البلد', dealType: 'SALE', status: 'UNCONFIRMED', askingPrice: { amountMicros: 2100000000000, currencyCode: 'EGP' } },
+    listing: { id: 'listing', name: 'شقة وسط البلد', dealType: 'SALE', status: 'UNCONFIRMED', askingPrice: { amountMicros: 2100000000000, currencyCode: 'EGP' } },
     area: { name: 'وسط البلد' }, home: { id: 'subject', sizeM2: 120 }, deals: [], originals: [], promotions: [], quotes: [],
   },
   comparisons: { records: 9, subject: 0, comparable: 9, groups: [], located: true, valuation: {
@@ -73,7 +73,7 @@ async function render(t, replies, remote = false) {
   const find = (id) => document.querySelector('[data-testid="' + id + '"]');
   const click = (element) => act(async () => { element.click(); });
   const escape = (element) => act(() => { element.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-  await act(window.mount);
+  await act(async () => window.mount());
   return { find, click, escape, document };
 }
 
@@ -81,13 +81,13 @@ test('folded answer uses the nearest boundary and both explanations return to th
   const { find, click, escape, document } = await render(t, [card]);
   assert.match(find('owner-answer').textContent, /1,440,000.*1,920,000.*180,000/);
   assert.doesNotMatch(find('owner-answer').textContent, /420,000|2.9/);
-  assert.match(find('area-reference').textContent, /20.*إعادة الحساب.*2.9.*مش في/);
+  assert.doesNotMatch(find('area-reference').textContent, /إعادة الحساب/);
   const button = find('price-toggle');
   await click(button);
   assert.match(find('owner-answer').textContent, /14,000 × 120 ≈ 1,680,000/);
   const area = find('area-reference').querySelector('button');
   await click(area);
-  assert.match(find('area-audit').textContent, /سجل الحساب ناقص/);
+  assert.match(find('area-audit').textContent, /20.*إعادة الحساب.*2.9.*مش في.*سجل الحساب ناقص/);
   await escape(find('area-audit'));
   assert.equal(document.activeElement, area);
   await escape(find('price-history'));
@@ -96,6 +96,12 @@ test('folded answer uses the nearest boundary and both explanations return to th
   await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'تحديث'));
   assert.ok(document.querySelector('[role=alert]'));
   assert.equal(find('owner-answer'), null);
+});
+
+test('a market range stays beside the ask when there is no signed or area amount', async (t) => {
+  const { find } = await render(t, [{ ...card, reference: null }]);
+  assert.match(find('brief-range').textContent, /1,440,000–1,920,000/);
+  assert.match(find('owner-answer').textContent, /2,100,000.*1,920,000.*180,000/);
 });
 
 test('thin evidence and unavailable sources never turn into a seller estimate', async (t) => {
@@ -152,3 +158,28 @@ for (const [ask, signed, words] of [[1900000, '+100,000', 'أعلى'], [1700000,
     assert.match(gap.textContent, /مش سعر بيع مؤكد/);
   });
 }
+
+test('the signed source is the linked contract, even with an identical office quote', async (t) => {
+  const amount = { amountMicros: 1750000000000, currencyCode: 'EGP' };
+  const sources = {
+    ...card.sources,
+    listing: { ...card.sources.listing, id: 'listing', propertyId: 'subject', status: 'AVAILABLE',
+      lastConfirmedAt: new Date().toISOString(), askingPrice: { ...amount, amountMicros: 1800000000000 } },
+    home: { ...card.sources.home, propertyType: 'APARTMENT' },
+    quotes: [{ price: amount, source: 'OTHER_OFFICE' }],
+    deals: [{ id: 'signed', listingId: 'listing', propertyId: 'subject', stage: 'CONTRACT_SIGNED', soldPrice: amount }],
+  };
+  const { find, click, document } = await render(t, [{ ...card, sources }]);
+  assert.doesNotMatch(find('brief-say').textContent, /1,750|1,800/);
+  assert.equal(find('signed-evidence').getAttribute('href'), '/object/deal/signed');
+  assert.match(find('price-difference').textContent, /\+50,000/);
+  await click(find('brief-area'));
+  assert.equal(find('signed-evidence'), null);
+  assert.match(find('area-reference').textContent, /14,583 جنيه للمتر × 120 م² = 1,749,960/);
+  assert.match(find('price-difference').textContent, /\+50,040/);
+  await click(find('brief-signed'));
+  assert.equal(find('area-reference').closest('[hidden]').style.display, 'none');
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'تحديث'));
+  assert.ok(document.querySelector('[role=alert]'));
+  assert.doesNotMatch(document.body.textContent, /1,800,000|1,750,000|50,000/);
+});
