@@ -1,0 +1,15 @@
+2026-12-29T22:51:33Z	repair-09-preview-position	intake	start		cloud	codex		ui=yes
+2026-12-29T22:51:33Z	repair-09-preview-position	handoff	skip		cloud	codex		explicit no handoff
+2026-12-29T22:51:45Z	repair-09-preview-position	intake	end		cloud	codex		ui=yes
+2026-12-29T22:51:45Z	repair-09-preview-position	build	start	baseline	cloud	codex		
+2026-12-29T23:11:11Z	repair-09-preview-position	build	end	baseline	cloud	codex		pass
+2026-12-29T23:11:11Z	repair-09-preview-position	verify	start	negative	cloud	codex		
+2026-12-29T23:13:16Z	repair-09-preview-position	design	start	arena-db3268b53fc5d8a6b85e	cloud	codex		ui=yes
+2026-12-29T23:13:48Z	repair-09-preview-position	verify	end	negative	cloud	codex		failed reproduced 743 to 724 on 52964bd8bf0f0348253cb8d35f0111e1a9412f72
+2026-12-29T23:16:15Z	repair-09-preview-position	design	end	arena-db3268b53fc5d8a6b85e	cloud	codex		arena=3/3 base=A proof=2ab891d52df094cc3bb8187a7760a4d85c138e85cf7774f33ea37983124d0fa6
+2026-12-29T23:16:15Z	repair-09-preview-position	build	start	fix	cloud	codex		
+2026-12-29T23:17:54Z	repair-09-preview-position	build	end	fix	cloud	codex		pass head=e5f0d1141ec4c71b3f79027a37d3473bc4b84401
+2026-12-29T23:17:54Z	repair-09-preview-position	review	start	independent	cloud	codex		
+2026-12-29T23:23:32Z	repair-09-preview-position	review	end	independent	cloud	codex		pass head=e5f0d1141ec4c71b3f79027a37d3473bc4b84401 base=52964bd8bf0f0348253cb8d35f0111e1a9412f72
+2026-12-29T23:29:16Z	repair-09-preview-position	verify	start	scoped	cloud	codex		
+2026-12-29T23:40:33Z	repair-09-preview-position	verify	end	scoped	cloud	codex		pass scoped head=e5f0d1141ec4c71b3f79027a37d3473bc4b84401 base=52964bd8bf0f0348253cb8d35f0111e1a9412f72
