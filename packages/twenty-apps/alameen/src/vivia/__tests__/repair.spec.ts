@@ -86,6 +86,12 @@ describe('listing repair', () => {
     expect(listing.viviaMissing).toEqual(['FLOOR', 'EDITED_VIDEO', 'CONFIRMED']);
   });
 
+  it.each([null, '   '])('distinguishes an internal attachment named %j from an absent clip', async name => {
+    const { media, run } = fixture();
+    media.push({ ...media[0], kind: 'VIDEO', stage: 'EDITED', visibility: 'INTERNAL', ...{ name } });
+    expect(await run({ action: 'read', listingId })).toMatchObject({ checklist: { internalClip: '' } });
+  });
+
   it('keeps each answer when switching type, and refuses stale or inapplicable edits', async () => {
     const { run, property, writes } = fixture();
     const change = (prior: string, value: string) => run({ ...floor, field: 'propertyType', propertyType: prior, prior, value });

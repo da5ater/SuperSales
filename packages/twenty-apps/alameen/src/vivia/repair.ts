@@ -49,6 +49,7 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess, now: Date
     `{ listingId: { eq: "${listingId}" } }`) : [];
   const score = canCalculate ? readiness(listing, property ?? null, media, now) : null;
   const videos = clips ? media.filter(m => isClip(m, listingId) && m.file?.length) : [];
+  const internal = videos.find(m => m.visibility === 'INTERNAL');
   const applicable = readinessItems(property?.propertyType, !!property);
   const editable = facts.filter((field) => property && (field === 'propertyType' || typeFacts(property.propertyType).includes(field)) &&
     viewer.canUpdateField(PROPERTY.object, PROPERTY.field[field]));
@@ -64,7 +65,7 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess, now: Date
     viviaMissing: score?.missing ?? (listing.viviaMissing ?? []).filter((item) => applicable.includes(item)),
     ...(clips && {
       publicClips: videos.filter(m => m.visibility === 'PUBLIC' && m.checksum?.trim()).map(mediaOption),
-      internalClip: videos.find(m => m.visibility === 'INTERNAL')?.name ?? null,
+      internalClip: internal ? internal.name?.trim() ?? '' : null,
     }),
     english: viewer.locale?.startsWith('en'), property: property ? {
       id: property.id, propertyType: property.propertyType, floor: property.floor, rooms: property.rooms,

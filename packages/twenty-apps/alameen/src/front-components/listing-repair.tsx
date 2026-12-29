@@ -157,7 +157,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           refresh?.();
         } else {
           const changed = current.propertyType !== original.propertyType || current[draft.field] !== original[draft.field];
-          if (changed) setProgressive(false);
+          setProgressive(false);
           setRecovery(changed ? 'conflict' : null);
           setFailed(true);
           setMessage(changed ? t('القيمة اتغيّرت. الغِ التعديل عشان تشوف القيمة الجديدة.', 'The value changed. Cancel the edit to see the new value.') : t('التعديل لسه مش ظاهر. تقدر تحفظ تاني.', 'Your change is not visible yet. You can save again.'));
@@ -231,6 +231,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   const unanswered = property ? missingTypeFacts(property.propertyType, property) : [];
   const fields: Fact[] = ['propertyType', ...(progressive ? unanswered.slice(0, 1) : applicable)];
   const typeLabel = widgetLabel(PROPERTY_TYPES.find(([key]) => key === property?.propertyType)?.[1] ?? '', en);
+  const clipName = (name: string) => name?.trim() || t('فيديو من غير اسم', 'Untitled video');
   const reason = (field: ReadinessItem) => {
     switch (field) {
       case 'PROPERTY': return t('اربط العقار عشان فيفيا تراجع تفاصيله.', 'Link a property so Vivia can check its details.');
@@ -243,7 +244,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
       case 'FIVE_PHOTOS': return t('فيفيا محتاجة ٥ صور عامة مختلفة للعرض.', 'Vivia needs five distinct public photos to show the listing.');
       case 'EDITED_VIDEO': return data?.internalClip === null
         ? t('مفيش فيديو متعدل مرفوع للعرض. ارفعه عشان تراجعه قبل المشاركة.', 'No edited video attached. Upload one to review before sharing.')
-        : data?.internalClip !== undefined ? <>{t('داخلي فقط · راجع الفيديو قبل إتاحته للعملاء. ', 'Internal only · Review before allowing customer access. ')}<bdi>{data.internalClip}</bdi></>
+        : data?.internalClip !== undefined ? <>{t('داخلي فقط · راجع الفيديو قبل إتاحته للعملاء. ', 'Internal only · Review before allowing customer access. ')}<bdi>{clipName(data.internalClip)}</bdi></>
         : t('الفيديو المتعدل لازم يكون متاح للعملاء.', 'Customers need access to an edited video.');
       default: return t('صورة عامة للجزء ده بتوضح تفاصيل العقار للعميل.', 'A public photo of this view helps buyers inspect the property.');
     }
@@ -380,7 +381,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         };
         const controls: { key: string; text: ReactNode; click: () => void; clip?: GapOption }[] = [{
           key: opener,
-          text: video && data.internalClip
+          text: video && data.internalClip != null
             ? (active ? t('إقفل مراجعة الفيديو المتعدل', 'Close edited video review') : t('راجع الفيديو المتعدل', 'Review edited video'))
             : (active ? t('إقفل', 'Close') : '○') + ' ' + widgetLabel(label, en) + (needsProperty ? t(' · اربط العقار الأول', ' · Link a property first') : ''),
           click: () => { if (active) closeGap('toggle'); else void request('options', undefined, needsProperty ? 'PROPERTY' : gapKey); },
@@ -389,9 +390,9 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
           if (media && gap.canUpload) controls.push({ key: 'upload', text: gapKey === 'EDITED_VIDEO' ? t('ارفع فيديو متعدل', 'Upload edited video') : t('ضيف صورة للعرض', 'Add listing photo'),
             click: () => void request('prepareMedia', undefined, gapKey) });
           for (const item of gap.items) {
-            if (media) controls.push({ key: 'review-' + item.id, clip: video ? item : undefined, text: <>{t('راجع ', 'Review ')}<bdi>{item.name || t('الملف', 'file')}</bdi>{!item.usable && t(' · محتاج ملف وبصمة', ' · File and fingerprint required')}</>,
+            if (media) controls.push({ key: 'review-' + item.id, clip: video ? item : undefined, text: <>{t('راجع ', 'Review ')}<bdi>{video ? clipName(item.name) : item.name || t('الملف', 'file')}</bdi>{!item.usable && t(' · محتاج ملف وبصمة', ' · File and fingerprint required')}</>,
               click: () => video ? void openMedia(item.id, 'repair-review-' + item.id) : void navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: item.id }) });
-            if (!media || item.usable) controls.push({ key: 'save-' + item.id, text: media ? <>{t('خلي الملف عام لفيفيا', 'Make file public for Vivia')} · <bdi>{item.name}</bdi></> : gapKey === 'FINISHING' || gapKey === 'PAPERS' ? widgetLabel(item.name, en) : <bdi>{item.name}</bdi>,
+            if (!media || item.usable) controls.push({ key: 'save-' + item.id, text: media ? <>{t('خلي الملف عام لفيفيا', 'Make file public for Vivia')} · <bdi>{video ? clipName(item.name) : item.name}</bdi></> : gapKey === 'FINISHING' || gapKey === 'PAPERS' ? widgetLabel(item.name, en) : <bdi>{item.name}</bdi>,
               click: () => void request('saveGap', undefined, gapKey, item) });
           }
           if (numeric) controls.push({ key: 'save-amount', text: t('حفظ', 'Save'),
@@ -443,7 +444,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
         );
       })}
       {data?.publicClips?.map(clip => <div key={clip.id} style={row}>
-        <strong><bdi>{clip.name}</bdi></strong>
+        <strong><bdi>{clipName(clip.name)}</bdi></strong>
         <span>{t('متاح للعملاء. إلغاء الإذن هيرجّع الفيديو داخلي للعرض ده.', 'Customers can view this video. Revoking access makes it internal again.')}</span>
         <button type="button" style={button} disabled={busy || editingValue} onClick={() => void request('revokeMedia', undefined, 'EDITED_VIDEO', clip)}>
           {t('إلغاء إذن العملاء', 'Revoke customer access')}

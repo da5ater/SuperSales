@@ -844,3 +844,28 @@ test('a concurrent floor save keeps the progressive draft cancellable and reveal
   assert.equal(field('progressive').disabled, false);
   assert.equal(calls.filter(([, body]) => body.action === 'save').length, 1);
 });
+
+test('a newly missing floor cannot hide a recoverable room draft', async (t) => {
+  const { click, save, document } = await openReview(t, [
+    queue('14/16'), checked(2), new Error('offline'), checked(),
+  ]);
+  const field = key => document.querySelector('[data-testid="repair-' + key + '"]');
+  await click('الناقص سؤال بسؤال');
+  assert.equal(field('floor'), null);
+  await save('rooms', '٣');
+  await click('راجع تاني');
+  assert.equal(field('rooms').value, '٣');
+  assert.equal(field('save').disabled, false);
+  await click('إلغاء');
+  assert.equal(field('floor').disabled, false);
+  assert.equal(field('rooms').value, '');
+});
+
+test('an untitled internal video still offers review', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { internalClip: '', viviaMissing: ['EDITED_VIDEO'] });
+  const { button, document } = await openReview(t, [queue('15/16'), sample]);
+  assert.ok(button('راجع الفيديو المتعدل'));
+  assert.match(document.body.textContent, /فيديو من غير اسم/);
+  assert.doesNotMatch(document.body.textContent, /مفيش فيديو متعدل/);
+});
