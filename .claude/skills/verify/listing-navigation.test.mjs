@@ -43,9 +43,27 @@ const script = buildSync({
         </div>
       </div>;
     };
+    const Call = () => {
+      const [request, setRequest] = React.useState('downtown');
+      const [member, setMember] = React.useState(1);
+      const [brief, setBrief] = React.useState(true);
+      const ref = useRef(null);
+      return <section ref={ref} onKeyDown={handlePriceHistoryKeyDown}>
+        <ListingNavigation key={member} container={ref} widgetId="widget" />
+        <div data-testid="call-panel">
+          <button data-testid="call-request-downtown" aria-pressed={request === 'downtown'} onClick={() => setRequest('downtown')} />
+          <button data-testid="call-request-other" aria-pressed={request === 'other'} onClick={() => setRequest('other')} />
+          <button data-testid="change-member" onClick={() => setMember(member + 1)} />
+          <button data-testid="call-price" onClick={() => setBrief(!brief)} />
+          <textarea data-testid="call-note" />
+          {brief && <DeferredSummary />}
+        </div>
+      </section>;
+    };
     const Widget = () => {
       const ref = useRef(null);
       const { pathname, hash } = useLocation();
+      if (hash === '#call') return <Call />;
       if (hash === '#preview') return <section ref={ref}>
         <ListingNavigation container={ref} widgetId="gallery" />
         <Preview id="first" /><Preview id="second" />
@@ -412,3 +430,59 @@ test('Back restores the area calculation even when the offer opens on a signed c
   assert.equal(find('brief-area').getAttribute('aria-pressed'), 'true');
   assert.equal(find('area-audit').closest('[hidden]'), null);
 });
+
+
+for (const path of [today, '/object/person/hala']) {
+  test(path + ' keeps the mounted call draft through price Back, Forward and Escape', { timeout: 5000 }, async t => {
+    const { document, find, click, press, wait, traverse, history, window } = await setup(t, path + '?view=buyer#call');
+    const url = window.location.href;
+    const start = history.state.idx;
+    const draft = 'Downtown • راجع العقد';
+    find('call-note').value = draft;
+    await click('price-toggle');
+    await click('area-toggle');
+    assert.equal(history.state.idx, start + 2);
+    assert.ok(!JSON.stringify(history.state).includes(draft));
+    await traverse('back');
+    assert.ok(find('price-history'));
+    assert.equal(find('area-audit'), null);
+    assert.equal(document.activeElement, find('area-toggle'));
+    await traverse('back');
+    assert.equal(find('price-history'), null);
+    assert.equal(document.activeElement, find('price-toggle'));
+    assert.equal(window.location.href, url);
+    await traverse('forward');
+    await traverse('forward');
+    assert.ok(find('area-audit'));
+    await press(find('area-audit'), 'Escape');
+    await wait(() => history.state.idx === start + 1);
+    await click('price-toggle');
+    await wait(() => history.state.idx === start);
+    assert.equal(find('call-note').value, draft);
+    await traverse('back');
+    assert.equal(window.location.pathname, '/prior');
+    await traverse('forward');
+    assert.equal(find('call-note').value, '');
+    await traverse('forward');
+    assert.equal(find('price-history'), null);
+  });
+}
+
+for (const change of ['call-price', 'call-request-other', 'change-member']) {
+  test('Forward ignores stale price layers after ' + change, { timeout: 5000 }, async t => {
+    const { find, click, traverse, history } = await setup(t, today + '#call');
+    const start = history.state.idx;
+    await click('price-toggle');
+    assert.equal(history.state.idx, start + 1);
+    await traverse('back');
+    await click(change);
+    if (change === 'call-price') await click(change);
+    await traverse('forward');
+    assert.equal(find('price-history'), null);
+    await click('area-toggle');
+    assert.equal(history.state.idx, start + 2);
+    await traverse('back');
+    assert.equal(find('area-audit'), null);
+    assert.equal(find('price-history'), null);
+  });
+}
