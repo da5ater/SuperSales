@@ -1,5 +1,4 @@
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { i18n } from '@lingui/core';
 import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { isValidLocale } from 'twenty-shared/utils';
 import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
@@ -54,7 +53,7 @@ export const MinimalMetadataLoadEffect = () => {
       const language = isValidLocale(locale) ? locale : SOURCE_LOCALE;
       const [result] = await Promise.all([
         loadMinimalMetadata(isCurrent),
-        i18n.locale !== language && dynamicActivate(language),
+        dynamicActivate(language),
       ]);
       if (!result || !isCurrent()) return;
 

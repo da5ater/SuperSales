@@ -16,6 +16,8 @@ import { MinimalMetadataLoadEffect } from '@/metadata-store/effect-components/Mi
 import { isMinimalMetadataReadyState } from '@/metadata-store/states/isMinimalMetadataReadyState';
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { FIND_MANY_OBJECT_METADATA_ITEMS } from '@/object-metadata/graphql/queries';
+import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
+import { i18n } from '@lingui/core';
 import { act, render, waitFor } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import { type DocumentNode } from 'graphql';
@@ -94,7 +96,7 @@ const respond = (name: string, delay?: Promise<void>) => {
           getViews: [],
           getPageLayouts: [],
           commandMenuItems: [],
-          findManyFrontComponents: [],
+          frontComponents: [],
           findManyLogicFunctions: [],
         },
       };
@@ -174,5 +176,36 @@ it('holds the title until its field exists and discards a late previous answer',
     finish();
     await delay;
   });
+  expect(store.get(navigation).current).toEqual([{ name: 'Today' }]);
+});
+
+it('supersedes a pending catalog even when returning to the visible language', async () => {
+  i18n.load('en', {});
+  i18n.activate('en');
+  respond('Today');
+  const { store } = start('member', 'en');
+  await waitFor(() => expect(store.get(ready)).toBe(true));
+  const activate = jest.mocked(dynamicActivate);
+  activate.mockClear();
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  activate.mockReturnValueOnce(pending);
+  const select = (locale: string) =>
+    act(() => {
+      store.set(currentWorkspaceMemberState.atom, {
+        id: 'member',
+        locale,
+      } as CurrentWorkspaceMember);
+    });
+  select('ar-SA');
+  select('en');
+  expect(activate.mock.calls).toEqual([['ar-SA'], ['en']]);
+  await act(async () => {
+    finish();
+    await pending;
+  });
+  await waitFor(() => expect(store.get(ready)).toBe(true));
   expect(store.get(navigation).current).toEqual([{ name: 'Today' }]);
 });
