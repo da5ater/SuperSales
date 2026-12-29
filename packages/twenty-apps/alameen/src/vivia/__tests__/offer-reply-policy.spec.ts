@@ -27,6 +27,8 @@ describe('per-offer permission', () => {
 
   it('accepts ground floor, confirmed price and only the permitted edited clip', () => {
     expect(decideOfferClaim(target, complete, { field: 'floor' })).toBe('allow');
+    const overflow = { ...complete, permittedFacts: { ...complete.permittedFacts, floor: 2147483648 } };
+    expect(decideOfferClaim(target, overflow, { field: 'floor' })).toBe('unknown-floor');
     expect(decideOfferClaim(target, complete, { field: 'askingPrice' })).toBe('allow');
     expect(decideOfferClaim(target, complete, { field: 'video', id: 'edited' })).toBe('allow');
     expect(decideOfferClaim(target, complete, { field: 'video', id: 'private' })).toBe('no-public-video');
@@ -44,6 +46,7 @@ describe('per-offer permission', () => {
 
   it('requires the exact named consequence and makes cancellation a no-op', () => {
     expect(changeOfferPolicy(target, offer, { type: 'cancel' })).toEqual({ result: 'cancelled' });
+    expect(changeOfferPolicy(target, { ...offer, available: false }, withdraw).result).toBe('unavailable');
     expect(changeOfferPolicy(target, offer, { ...withdraw, confirmedName: 'Garden rental' }).result).toBe('confirmation-required');
     expect(changeOfferPolicy(target, { ...offer, canManage: false }, withdraw).result).toBe('forbidden');
     expect(changeOfferPolicy(target, offer, withdraw)).toEqual({ result: 'change', choice: 'withdrawn', stopMarketing: true });

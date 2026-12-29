@@ -26,6 +26,7 @@ export const changeOfferPolicy = (
   }
   switch (action.type) {
     case 'withdraw':
+      if (live.available !== true) return { result: 'unavailable' } as const;
       if (!present(live.name) || action.confirmedName !== live.name || action.stopMarketingAndReplies !== true) {
         return { result: 'confirmation-required' } as const;
       }
@@ -68,7 +69,7 @@ export const decideOfferClaim = (expected: Target, live: ReplyContext, claim: Cl
     case 'sizeM2':
       return facts.sizeM2 !== null && Number.isFinite(facts.sizeM2) && facts.sizeM2 > 0 ? 'allow' : 'unknown-size';
     case 'floor':
-      return facts.floor !== null && Number.isInteger(facts.floor) && facts.floor >= 0 ? 'allow' : 'unknown-floor';
+      return facts.floor !== null && Number.isInteger(facts.floor) && facts.floor >= 0 && facts.floor <= 2147483647 ? 'allow' : 'unknown-floor';
     case 'askingPrice': {
       const price = facts.askingPrice;
       return price?.currencyCode === 'EGP' && Number.isSafeInteger(price.amountMicros) && price.amountMicros > 0
