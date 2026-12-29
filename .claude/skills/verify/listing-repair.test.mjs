@@ -347,18 +347,27 @@ test('the video action offers only reviewed attachments and refreshes Today afte
 test('an operator asks and accepts twice from Today without losing the question source', async (t) => {
   const sample = checked();
   Object.assign(sample.checklist, { canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: true });
-  const item = { id: 'q', version: '1', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
-  const pending = { rows: [item], pendingId: 'q', reply: 'الدور لسه مش متأكد عندي.' };
+  const item = { id: 'q', version: '1', topic: 'floor', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
+  const pending = { rows: [item], pendingId: 'q', pendingToken: 'q-token', reply: 'الدور لسه مش متأكد عندي.' };
   const accepted = { rows: [{ ...item, waiters: [{ conversation: 'one', words: [item.question], owner: 'محمود' }] }] };
-  const { click, button, document } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, accepted, pending, accepted]);
+  const { click, button, document, calls } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, pending, accepted, pending, accepted]);
   await click('راجع الأسئلة');
+  const accept = 'اطلب من المكتب تأكيد الدور';
+  await click('اسأل فيفيا');
+  assert.match(button(accept).closest('[role="status"]').textContent, /الدور كام؟/);
+  const beforeDecline = calls.length;
+  await click('رفض');
+  assert.equal(calls.length, beforeDecline);
+  assert.equal(button(accept), undefined);
+  assert.match(document.body.textContent, /مفيش متابعة جديدة ومفيش رسالة اتبعتت/);
   for (let i = 0; i < 2; i++) {
     await click('اسأل فيفيا');
     assert.match(document.body.textContent, /الدور لسه مش متأكد/);
-    await click('آه، اتأكد لي');
+    await click(accept);
+    assert.equal(calls.at(-1)[1].value.version, 'q-token');
     assert.ok(button('افتح مصدر السؤال'));
     assert.equal(document.body.textContent.match(/متابعة مفتوحة/g)?.length, 1);
-    assert.match(document.body.textContent, /المسؤول محمود/);
+    assert.match(document.body.textContent, /متابعة مفتوحة · الدور كام؟ · المسؤول محمود/);
   }
 });
 

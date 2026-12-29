@@ -282,14 +282,27 @@ export const listingMediaSteps = ({ FRONT, SERVER, DEV, shot }) => {
         const questions = async () => (await graphql(OURS, `{ listingQuestions(filter: { listingId: { eq: "${listing.id}" } }) {
           edges { node { id question answer answerApproval reviewState } } } }`)).listingQuestions.edges.map(({ node }) => node);
         await action('Review questions');
-        for (let i = 0; i < 2; i++) {
+        const askOffice = 'Ask the office to confirm the floor';
+        const askFloor = async () => {
           await action('Ask Vivia');
-          await action('Yes, check for me');
+          await panel.getByRole('status').filter({ hasText: 'Which floor is it on?' })
+            .getByRole('button', { name: askOffice, exact: true }).waitFor();
+        };
+        await askFloor();
+        await action('Decline');
+        await panel.getByText('No new follow-up. No message sent.', { exact: true }).waitFor();
+        if ((await questions()).some((q) => JSON.parse(q.reviewState).waiters.some((w) => w.owner))) throw new Error('decline assigned a follow-up');
+        for (let i = 0; i < 2; i++) {
+          await askFloor();
+          await action(askOffice);
+          await panel.getByRole('button', { name: askOffice, exact: true }).waitFor({ state: 'hidden' });
           await panel.getByText(/Open follow-up/).waitFor();
         }
         const pending = await questions();
         const waiters = JSON.parse(pending[0].reviewState).waiters;
         if (pending.length !== 1 || waiters.length !== 1 || !waiters[0].owner || waiters[0].resolvedAt) throw new Error('duplicate or unowned follow-up');
+        if (!waiters[0].ownerName) throw new Error('missing follow-up assignee name');
+        await panel.getByText(`Open follow-up · Which floor is it on? · Assigned to ${waiters[0].ownerName}`, { exact: true }).waitFor();
         await shot(page, 'listing-question-followup');
         await action('Can I pay in installments over 5 years?');
         await action('Ask Vivia');
