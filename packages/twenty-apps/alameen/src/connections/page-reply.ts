@@ -13,7 +13,7 @@ import { sameUpdate, textRevision } from 'src/vivia/update-guards';
 
 type Api = Pick<ReturnType<typeof createApi>, 'readWhereIn' | 'readAll' | 'updateByValue'>;
 type Comment = { id: string; updatedAt: string; pageKey: string; postKey: string; commentKey: string; commentText: string; status: string; replyState: string | null };
-type Post = { id: string; updatedAt: string; caption: string | null; listing: (Listing & { name?: string | null }) | null; externalPostId: string; channel: string; status: string };
+type Post = { id: string; updatedAt: string; caption: string | null; listing: (Listing & { name?: string | null; deletedAt: string | null }) | null; externalPostId: string; channel: string; status: string };
 type Env = Readonly<Record<string, string | undefined>>;
 const changed = { message: 'البيانات اتغيّرت، راجع المعاينة من جديد' };
 const unknown = { message: 'النتيجة مش مؤكدة، راجع الردود قبل أي محاولة تانية' };
@@ -83,10 +83,11 @@ export const reviewReply = async (api: Api, env: Env, body: Record<string, unkno
   }
   const draft = async (): Promise<Review> => {
     if (await offSwitch(api, switchesCovering(vivia, 'listingReadiness'))) return { message: 'فيفيا متوقفة، راجع مفتاح التشغيل' };
-    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status updatedAt caption listing { id name propertyId status updatedAt property { id deletedAt } limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
+    // Twenty omits the nested property unless the parent listing selects deletedAt.
+    const posts = await api.readWhereIn<Post>('posts', 'id externalPostId channel status updatedAt caption listing { id deletedAt name propertyId status updatedAt property { id deletedAt } limitedReplies lastConfirmedAt installmentYears askingPrice { amountMicros currencyCode } }',
       'externalPostId', [q.postKey], 'channel: { eq: FB_PAGE } status: { eq: PUBLISHED }');
     const post = posts[0];
-    if (posts.length !== 1 || post.externalPostId !== q.postKey || post.status !== 'PUBLISHED' || post.channel !== 'FB_PAGE' || !post.listing) return { message: 'راجع ربط البوست المنشور بعرض واحد' };
+    if (posts.length !== 1 || post.externalPostId !== q.postKey || post.status !== 'PUBLISHED' || post.channel !== 'FB_PAGE' || post.listing?.deletedAt !== null) return { message: 'راجع ربط البوست المنشور بعرض واحد' };
     const mapping = configured ? pageMapping(q, post, post.listing) : uid(JSON.stringify([q.postKey, post.id, post.listing.id, post.listing.name]));
     if (body.mapping !== mapping) return { message: 'ربط البوست اتغيّر، حدّث اليوم وراجع العرض' };
     const evidence = await api.readWhereIn<Evidence>('listingQuestions', 'id listingId question answer answerApproval', 'listingId', [post.listing.id], 'answerApproval: { is: NOT_NULL }');

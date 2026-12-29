@@ -76,11 +76,14 @@ const fixture = async (consent?: string) => {
   const row = { id: parent, post: { id: comment.postKey }, message: comment.commentText, can_comment: true, paused: false,
     takeover: false, optedOut: false, replies: [] as Record<string, unknown>[], loseAck: false };
   stand.trial.parents.set(parent, row);
-  const post = { id: randomUUID(), updatedAt: new Date().toISOString(), listing: listing(), caption, status: 'PUBLISHED', channel: 'FB_PAGE', externalPostId: comment.postKey };
+  const post = { id: randomUUID(), updatedAt: new Date().toISOString(), listing: { ...listing(), deletedAt: null as string | null }, caption, status: 'PUBLISHED', channel: 'FB_PAGE', externalPostId: comment.postKey };
   const posts = [post];
   const control = { stop: false };
   const api = {
-    readWhereIn: async <T>(name: string) => (name === 'pageComments' ? [{ ...comment }] : name === 'posts' ? posts : []) as T[],
+    readWhereIn: async <T>(name: string, fields: string) => {
+      if (name === 'posts') expect(fields).toMatch(/listing \{[^{}]*deletedAt[^{}]*property \{ id deletedAt \}/);
+      return (name === 'pageComments' ? [{ ...comment }] : name === 'posts' ? posts : []) as T[];
+    },
     readAll: async <T>(_name: string, _fields: string, filter?: string) => (control.stop ? [{ id: filter?.match(/[a-f0-9-]{36}/)?.[0], off: true }] : []) as T[],
     updateByValue: async <T>(_name: string, _plural: string, changes: readonly { value: T }[], _data: unknown, guard = '') => {
       if (comment.replyState ? !guard.includes(JSON.stringify(comment.replyState)) : !guard.includes('NOT_NULL')) return 0;
@@ -234,6 +237,12 @@ describe('local Page trial', () => {
       Object.assign(post.listing, listing(), change);
       expect(pageAnswer('بكام؟', post.listing, caption, [], new Date(), []).text).toBeUndefined();
     }
+  });
+  it('withholds the price when a published post still references a deleted offer', async () => {
+    const { post, run, stand } = await fixture();
+    post.listing.deletedAt = new Date().toISOString();
+    expect((await run()).text).toBeUndefined();
+    expect(stand.trial.access.posts).toBe(0);
   });
   it('races two approvals, then replays one nested receipt', async () => {
     const { run, issue, stand } = await fixture();
