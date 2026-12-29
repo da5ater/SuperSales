@@ -1,0 +1,22 @@
+2026-12-29T21:31:42Z	repair-09-video-escape	intake	start		cloud	codex		ui=yes #394 Part of #390
+2026-12-29T21:31:42Z	repair-09-video-escape	handoff	skip		cloud	codex		Mohamed requested NO HANDOFF
+2026-12-29T21:32:56Z	repair-09-video-escape	intake	end		cloud	codex		ui=yes base=6dc480dcfc6d76396b591962c4070fbf59ee552d #399 overlap avoid shared widget files
+2026-12-29T21:33:25Z	repair-09-video-escape	decision	point		cloud	codex		Session effort unavailable|Uniform medium inherited model per Cloud default|0
+2026-12-29T21:33:25Z	repair-09-video-escape	design	start	arena-8c5dacdace68c0bc5d6f	cloud	codex		ui=yes
+2026-12-29T21:37:54Z	repair-09-video-escape	design	end	arena-8c5dacdace68c0bc5d6f	cloud	codex		arena=3/3 base=C proof=10d2ce20ba618819014f8c4ea2e659b2f11a93d8531611b8d5cc4dc9a9acfd5e
+2026-12-29T21:48:39Z	repair-09-video-escape	build	start		cloud	codex		builder /root/builder. Reproduced installed EN 1440 input draft 7 erased Escape while panel remains. Focus anchor then loaded Open.
+2026-12-29T21:49:22Z	repair-09-video-escape	build	end		cloud	codex		79446c2de86019d09f8182f3b6118158a286e92d
+2026-12-29T21:49:22Z	repair-09-video-escape	review	start		cloud	codex		79446c2de86019d09f8182f3b6118158a286e92d
+2026-12-29T21:49:22Z	repair-09-video-escape	verify	start		cloud	codex		79446c2de86019d09f8182f3b6118158a286e92d
+2026-12-29T21:53:43Z	repair-09-video-escape	review	end		cloud	codex		/root/audit no blocking findings on 79446c2de86019d09f8182f3b6118158a286e92d
+2026-12-29T21:53:43Z	repair-09-video-escape	ci	point		cloud	codex		draft #400 skipped scope checks alameen-desktop-jobs alameen-app
+2026-12-29T22:04:37Z	repair-09-video-escape	verify	end		cloud	codex		18/18 plus signed-in matrix 79446c2de86019d09f8182f3b6118158a286e92d
+2026-12-29T22:04:37Z	repair-09-video-escape	base	start		cloud	codex		lead requests #399 merge
+2026-12-29T22:04:38Z	repair-09-video-escape	base	end		cloud	codex		635aec642cc524282a3ec248faf19dbdc3ca20e1
+2026-12-29T22:04:38Z	repair-09-video-escape	review	start		cloud	codex		635aec642cc524282a3ec248faf19dbdc3ca20e1
+2026-12-29T22:04:38Z	repair-09-video-escape	verify	start		cloud	codex		635aec642cc524282a3ec248faf19dbdc3ca20e1
+2026-12-29T22:07:35Z	repair-09-video-escape	review	end		cloud	codex		/root/integrated_review no findings 635aec642cc524282a3ec248faf19dbdc3ca20e1
+2026-12-29T22:09:33Z	repair-09-video-escape	ci	point		cloud	codex		draft #400 635aec642cc524282a3ec248faf19dbdc3ca20e1 skipped scope checks alameen-desktop-jobs alameen-app
+2026-12-29T22:22:14Z	repair-09-video-escape	verify	end		cloud	codex		24/24 10 signed-in probes 105 frontend 18 repair 635aec642cc524282a3ec248faf19dbdc3ca20e1
+2026-12-29T22:25:59Z	repair-09-video-escape	verify	start	scoped	laptop	codex		Lead rechecks 24 installed steps, cleanup and independently observed buyer call and video paths
+2026-12-29T22:26:10Z	repair-09-video-escape	verify	end	scoped	laptop	codex		pass scoped head=635aec642cc524282a3ec248faf19dbdc3ca20e1 base=0af83b8842b1756db6ee228971e4492a6bc774ff
