@@ -125,11 +125,20 @@ export const ListingNavigation = ({
     const escape = (event: KeyboardEvent) => {
       if (
         event.key !== 'Escape' ||
-        state?.recordPanels ||
         !(event.target instanceof Element) ||
         !event.target.closest('[data-testid="repair-preview"]')
       )
         return;
+      if (state?.recordPanels) {
+        // The panel can leave DOM focus on its opener. Route Escape through
+        // Back once, before the worker and document shortcuts both run.
+        const repair = state.recordPanels.layers?.at(-1)?.opener?.repair;
+        const offer = event.target.closest<HTMLElement>(repairSelector);
+        if (!repair || repair.listing !== offer?.dataset.testid) return;
+        event.stopPropagation();
+        if (!event.repeat) navigate(-1);
+        return;
+      }
       event.stopPropagation();
       event.target
         .closest('[data-testid="repair-preview"]')
