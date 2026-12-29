@@ -64,7 +64,10 @@ export const ListingNavigation = ({
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
 
-  const [previewOrigin, setPreviewOrigin] = useState<string>();
+  const [previewOrigin, setPreviewOrigin] = useState<{
+    fromKey: string;
+    listing: string;
+  }>();
 
   useEffect(() => {
     const root = container.current;
@@ -73,8 +76,24 @@ export const ListingNavigation = ({
     const { pathname, search, hash, state, key } = location;
     const preview = state?.repairPreview;
     const tracked = preview?.widgetId === widgetId;
-    let returning = action === 'POP' && previewOrigin === key;
-    if (tracked) setPreviewOrigin(preview.fromKey);
+    let returning = action === 'POP' && previewOrigin?.fromKey === key;
+    const repairSelector = '[data-testid^="listing-repair-"]';
+    const listing = returning
+      ? previewOrigin?.listing
+      : tracked
+        ? preview.listing
+        : undefined;
+    let row = listing
+      ? Array.from(root.querySelectorAll<HTMLElement>(repairSelector)).find(
+          (item) => item.dataset.testid === listing,
+        )
+      : undefined;
+    const close = () =>
+      row?.querySelector<HTMLButtonElement>(
+        '[data-testid="repair-preview-close"]',
+      );
+    let wasOpen = !!close();
+    if (!returning) setPreviewOrigin(tracked ? preview : undefined);
 
     const focus = (element?: HTMLElement | null) => {
       element?.focus({ preventScroll: true });
@@ -82,6 +101,15 @@ export const ListingNavigation = ({
     };
     const jump = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
+      if (
+        event.target.closest(
+          'button[data-testid="repair-preview-open"],button[data-testid="repair-preview-close"]',
+        )
+      ) {
+        row = event.target.closest<HTMLElement>(repairSelector) ?? undefined;
+        wasOpen = !!close();
+        return;
+      }
       const button = event.target.closest<HTMLButtonElement>(
         'button[data-testid^="repair-jump-"]',
       );
@@ -94,10 +122,6 @@ export const ListingNavigation = ({
         ),
       );
     };
-    const close = () =>
-      root.querySelector<HTMLButtonElement>(
-        '[data-testid="repair-preview-close"]',
-      );
     const escape = (event: KeyboardEvent) => {
       if (
         event.key !== 'Escape' ||
@@ -107,23 +131,28 @@ export const ListingNavigation = ({
       )
         return;
       event.stopPropagation();
-      close()?.click();
+      event.target
+        .closest('[data-testid="repair-preview"]')
+        ?.querySelector<HTMLButtonElement>(
+          '[data-testid="repair-preview-close"]',
+        )
+        ?.click();
     };
 
     let moving = false;
-    let wasOpen = !!close();
     const sync = () => {
-      if (moving || state?.recordPanels) return;
+      if (moving || state?.recordPanels || !row) return;
+      const current = tracked && row.dataset.testid === preview.listing;
       const toggle = close();
       if (!toggle) {
         if (wasOpen) {
-          const opener = root.querySelector<HTMLButtonElement>(
+          const opener = row.querySelector<HTMLButtonElement>(
             '[data-testid="repair-preview-open"]',
           );
           if (opener?.disabled) return;
           focus(opener);
-          if (!tracked) setPreviewOrigin(undefined);
-          if (tracked) {
+          if (!current) setPreviewOrigin(tracked ? preview : undefined);
+          if (current) {
             moving = true;
             navigate(-1);
           }
@@ -140,21 +169,28 @@ export const ListingNavigation = ({
       if (wasOpen) return;
       wasOpen = true;
       focus(
-        root.querySelector<HTMLElement>(
+        row.querySelector<HTMLElement>(
           '[data-testid="repair-preview-player"]',
         ) ??
-          root.querySelector<HTMLElement>(
-            '[data-testid="repair-preview-upload"]',
+          row.querySelector<HTMLElement>(
+            '[data-testid="repair-preview-upload"]:enabled',
           ) ??
           toggle,
       );
-      if (!tracked) {
+      if (!current) {
         moving = true;
         navigate(
           { pathname, search, hash },
           {
             preventScrollReset: true,
-            state: { ...state, repairPreview: { widgetId, fromKey: key } },
+            state: {
+              ...state,
+              repairPreview: {
+                widgetId,
+                fromKey: key,
+                listing: row.dataset.testid,
+              },
+            },
           },
         );
       }
@@ -166,6 +202,7 @@ export const ListingNavigation = ({
       attributeFilter: ['data-testid', 'disabled'],
     });
     if (returning && wasOpen) sync();
+    else if (returning) setPreviewOrigin(tracked ? preview : undefined);
     root.addEventListener('click', jump, true);
     root.addEventListener('keydown', escape, true);
     return () => {

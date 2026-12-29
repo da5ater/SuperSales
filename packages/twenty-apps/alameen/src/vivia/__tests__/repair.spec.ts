@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { switchId } from 'src/command-center/jobs';
-import { PROPERTY } from 'src/ids';
+import { MEDIA, PROPERTY } from 'src/ids';
 import { NO_ACCESS } from 'src/roles/viewer';
 import { repairListing, type RepairRequest } from 'src/vivia/repair';
 
@@ -49,7 +49,7 @@ function fixture(relink?: 'duringSwitch' | 'afterWrite') {
 
 describe('listing repair', () => {
   it('checks a blank score, saves ground and rooms, and reopens after expiry, clear and media changes', async () => {
-    const { run, listing, property, media, writes } = fixture();
+    const { api, run, listing, property, media, writes } = fixture();
     expect(await run({ action: 'read', listingId })).toMatchObject({ checklist: {
       viviaProgress: 13 / 16, viviaMissing: ['ROOMS', 'FLOOR', 'EDITED_VIDEO'], internalClip: null,
     } });
@@ -76,9 +76,20 @@ describe('listing repair', () => {
     expect(await run({ action: 'read', listingId })).toMatchObject({ checklist: {
       internalClip: 'Garden 13 · VIDEO', viviaProgress: 14 / 16, viviaMissing: ['FLOOR', 'EDITED_VIDEO'],
     } });
+    const restricted = { ...operator, canReadField: (_object: string, field: string) => field !== MEDIA.field.file };
+    const review = await repairListing(api, restricted, { action: 'read', listingId }, now);
+    expect(review).toMatchObject({ ok: true });
+    expect(review).not.toHaveProperty('checklist.internalClip');
+    expect(JSON.stringify(review)).not.toContain('Garden 13');
     listing.lastConfirmedAt = '2026-11-01T00:00:00Z';
     await run();
     expect(listing.viviaMissing).toEqual(['FLOOR', 'EDITED_VIDEO', 'CONFIRMED']);
+  });
+
+  it.each([null, '   '])('distinguishes an internal attachment named %j from an absent clip', async name => {
+    const { media, run } = fixture();
+    media.push({ ...media[0], kind: 'VIDEO', stage: 'EDITED', visibility: 'INTERNAL', ...{ name } });
+    expect(await run({ action: 'read', listingId })).toMatchObject({ checklist: { internalClip: '' } });
   });
 
   it('keeps each answer when switching type, and refuses stale or inapplicable edits', async () => {

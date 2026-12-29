@@ -353,12 +353,16 @@ test('preview and Escape keep a floor draft and its original save guard', async 
 test('the video action offers only reviewed attachments and refreshes Today after saving', async (t) => {
   const sample = checked(0, 3);
   Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
-  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true, previewUrl: 'https://office.test/garden.mp4' }], version: 'one' };
+  sample.checklist.internalClip = 'Garden 13 · VIDEO';
+  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: sample.checklist.internalClip, usable: true, previewUrl: 'https://office.test/garden.mp4' }], version: 'one' };
   const ready = { ...sample, checklist: { ...sample.checklist, viviaProgress: 1, viviaReady: true, viviaMissing: [] } };
   const { click, document, button } = await openReview(t, [queue('15/16'), sample, { ...sample, options }, ready, queue('16/16')]);
-  await click('ناقص فيديو متعدل');
+  assert.equal(button('ناقص فيديو متعدل'), undefined);
+  assert.match(document.body.textContent, /Garden 13 · VIDEO/);
+  await click('راجع الفيديو المتعدل');
+  assert.ok(button('إقفل مراجعة الفيديو المتعدل'));
   assert.match(document.body.textContent, /محتاج ملف وبصمة/);
-  assert.ok(button('راجع جولة'));
+  assert.ok(button('راجع Garden 13 · VIDEO'));
   assert.equal(document.querySelector('video[controls]').src, 'https://office.test/garden.mp4');
   assert.match(document.body.textContent, /مفيش إرسال أو نشر/);
   assert.equal([...document.querySelectorAll('button')].filter((b) => b.textContent.includes('خلي الملف عام')).length, 1);
@@ -820,4 +824,48 @@ test('an offer needs fresh confirmation, fees stay with the wish and a closed re
   assert.equal(find('call-note').value, 'حافظ على الملاحظة');
   assert.equal(find('call-save').disabled, false);
   assert.equal(find('viewing-book'), null);
+});
+
+test('a concurrent floor save keeps the progressive draft cancellable and reveals the saved value', async (t) => {
+  const { click, save, document, calls } = await openReview(t, [
+    queue('13/16'), checked(), { ok: false, reason: 'changed' }, checked(4),
+  ]);
+  const field = key => document.querySelector('[data-testid="repair-' + key + '"]');
+  await click('الناقص سؤال بسؤال');
+  assert.equal(field('rooms'), null);
+  await save('floor', '٠');
+  await click('راجع تاني');
+  assert.match(document.body.textContent, /القيمة اتغيّرت/);
+  assert.equal(field('floor').value, '٠');
+  assert.equal(field('save').disabled, true);
+  await click('إلغاء');
+  assert.equal(field('floor').value, '4');
+  assert.equal(field('rooms').disabled, false);
+  assert.equal(field('progressive').disabled, false);
+  assert.equal(calls.filter(([, body]) => body.action === 'save').length, 1);
+});
+
+test('a newly missing floor cannot hide a recoverable room draft', async (t) => {
+  const { click, save, document } = await openReview(t, [
+    queue('14/16'), checked(2), new Error('offline'), checked(),
+  ]);
+  const field = key => document.querySelector('[data-testid="repair-' + key + '"]');
+  await click('الناقص سؤال بسؤال');
+  assert.equal(field('floor'), null);
+  await save('rooms', '٣');
+  await click('راجع تاني');
+  assert.equal(field('rooms').value, '٣');
+  assert.equal(field('save').disabled, false);
+  await click('إلغاء');
+  assert.equal(field('floor').disabled, false);
+  assert.equal(field('rooms').value, '');
+});
+
+test('an untitled internal video still offers review', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { internalClip: '', viviaMissing: ['EDITED_VIDEO'] });
+  const { button, document } = await openReview(t, [queue('15/16'), sample]);
+  assert.ok(button('راجع الفيديو المتعدل'));
+  assert.match(document.body.textContent, /فيديو من غير اسم/);
+  assert.doesNotMatch(document.body.textContent, /مفيش فيديو متعدل/);
 });
