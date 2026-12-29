@@ -6,8 +6,8 @@ import { typeFacts } from 'src/fields/type-facts';
 import { LISTING, LISTING_B9, MEDIA, OPS_SWITCH, PROPERTY } from 'src/ids';
 import { type createApi } from 'src/jobs/api';
 import { sameUpdate, textRevision } from 'src/vivia/update-guards';
-import { readinessItems } from 'src/vivia/readiness';
-import { repairGap } from 'src/vivia/gap-actions';
+import { readiness, readinessItems, type ReadinessListing, type ReadinessProperty } from 'src/vivia/readiness';
+import { canManageMedia, type Candidate, isClip, mediaOption, repairGap } from 'src/vivia/gap-actions';
 import { previewReply, repliesEnabled } from 'src/vivia/limited-replies';
 import { runReadiness } from 'src/jobs/readiness-run';
 import { mayRead, type ViewerAccess } from 'src/roles/viewer';
@@ -31,14 +31,24 @@ const factGuard = (property: Property, field: Fact) => {
   return `${type} ${textRevision(field, property[field])}`;
 };
 
-const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<Checklist | null> => {
+const read = async (api: Api, listingId: string, viewer: ViewerAccess, now: Date): Promise<Checklist | null> => {
   const canReadReplies = viewer.canReadField(LISTING.object, LISTING_B9.limitedReplies);
-  const fields = 'id updatedAt propertyId viviaReady viviaMissing viviaProgress viviaCheckedAt lastConfirmedAt' + (canReadReplies ? ' limitedReplies' : '');
-  const [listing] = await api.readAll<Listing>('listings', fields, `{ id: { eq: "${listingId}" } }`);
+  const canCalculate = viewer.canReadField(LISTING.object, LISTING.field.askingPrice) &&
+    [PROPERTY.field.area, PROPERTY.field.sizeM2, PROPERTY.field.finishing, PROPERTY.field.licenceStatus].every(id => viewer.canReadField(PROPERTY.object, id)) &&
+    [MEDIA.field.visibility, MEDIA.field.kind, MEDIA.field.stage, MEDIA.field.file, MEDIA.field.listing, MEDIA.field.shot, MEDIA.field.checksum].every(id => viewer.canReadField(MEDIA.object, id));
+  const clips = canCalculate && canManageMedia(viewer) &&
+    [LISTING_B9.viviaReady, LISTING_B9.viviaMissing, LISTING_B9.viviaProgress, LISTING_B9.viviaCheckedAt].every(id => viewer.canUpdateField(LISTING.object, id));
+  const fields = (canCalculate ? 'askingPrice { amountMicros } ' : '') + (viewer.canReadField(LISTING.object, LISTING.field.name) ? 'name ' : '') + 'id updatedAt propertyId viviaReady viviaMissing viviaProgress viviaCheckedAt lastConfirmedAt' + (canReadReplies ? ' limitedReplies' : '');
+  const [listing] = await api.readAll<Listing & ReadinessListing & { name?: string }>('listings', fields, `{ id: { eq: "${listingId}" } }`);
   if (!listing) return null;
   const [property] = listing.propertyId
-    ? await api.readAll<Property>('properties', 'id ' + facts.join(' '), `{ id: { eq: "${listing.propertyId}" } }`)
+    ? await api.readAll<Property & ReadinessProperty>('properties', 'id ' + facts.join(' ') + (canCalculate ? ' area { id } sizeM2 finishing licenceStatus' : ''), `{ id: { eq: "${listing.propertyId}" } }`)
     : [];
+  const media = canCalculate ? await api.readAll<Candidate>('medias',
+    (clips ? 'name updatedAt ' : '') + 'id listingId visibility kind stage shot checksum deletedAt file { fileId }',
+    `{ listingId: { eq: "${listingId}" } }`) : [];
+  const score = canCalculate ? readiness(listing, property ?? null, media, now) : null;
+  const videos = clips ? media.filter(m => isClip(m, listingId) && m.file?.length) : [];
   const applicable = readinessItems(property?.propertyType, !!property);
   const editable = facts.filter((field) => property && (field === 'propertyType' || typeFacts(property.propertyType).includes(field)) &&
     viewer.canUpdateField(PROPERTY.object, PROPERTY.field[field]));
@@ -48,9 +58,18 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
     }
   }
   return {
-    ...listing,
-    viviaMissing: (listing.viviaMissing ?? []).filter((item) => applicable.includes(item)),
-    english: viewer.locale?.startsWith('en'), property: property ?? null, editable,
+    id: listing.id, updatedAt: listing.updatedAt, propertyId: listing.propertyId, name: listing.name,
+    viviaCheckedAt: listing.viviaCheckedAt, lastConfirmedAt: listing.lastConfirmedAt,
+    viviaReady: score?.ready ?? listing.viviaReady, viviaProgress: score?.progress ?? listing.viviaProgress,
+    viviaMissing: score?.missing ?? (listing.viviaMissing ?? []).filter((item) => applicable.includes(item)),
+    ...(clips && {
+      publicClips: videos.filter(m => m.visibility === 'PUBLIC' && m.checksum?.trim()).map(mediaOption),
+      internalClip: videos.find(m => m.visibility === 'INTERNAL')?.name ?? null,
+    }),
+    english: viewer.locale?.startsWith('en'), property: property ? {
+      id: property.id, propertyType: property.propertyType, floor: property.floor, rooms: property.rooms,
+      frontage: property.frontage, permittedUse: property.permittedUse, irrigation: property.irrigation, roadAccess: property.roadAccess,
+    } : null, editable,
     limitedReplies: canReadReplies && listing.limitedReplies ? listing.limitedReplies : null,
     repliesEnabled: canReadReplies && repliesEnabled(listing),
     canManageReplies: canReadReplies && viewer.canUpdateField(LISTING.object, LISTING_B9.limitedReplies),
@@ -59,7 +78,7 @@ const read = async (api: Api, listingId: string, viewer: ViewerAccess): Promise<
 
 export const repairListing = async (api: Api, viewer: ViewerAccess, request: RepairRequest, now: Date): Promise<RepairResult> => {
   const { listingId, action, field, value, prior } = request;
-  const gap = action === 'options' || action === 'saveGap' || action === 'prepareMedia';
+  const gap = action === 'options' || action === 'saveGap' || action === 'prepareMedia' || action === 'revokeMedia';
   const permission = action === 'enableReplies' || action === 'revokeReplies';
   if (typeof listingId !== 'string' || !uuid.test(listingId) || (!gap && !permission && action !== 'preview' && action !== 'read' && action !== 'check' && action !== 'save')) {
     return { ok: false, reason: 'invalid' };
@@ -68,7 +87,7 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
       !viewer.canReadField(LISTING.object, LISTING.field.property) ||
       !facts.every((key) => viewer.canReadField(PROPERTY.object, PROPERTY.field[key]))) return { ok: false, reason: 'access' };
 
-  const before = await read(api, listingId, viewer);
+  const before = await read(api, listingId, viewer, now);
   if (!before) return { ok: false, reason: 'changed' };
   if (action === 'read') return { ok: true, checklist: before, saved: false, checked: false };
   if (action === 'preview') {
@@ -92,7 +111,7 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
     try {
       const count = await api.updateByValue('Listing', 'Listings', [{ id: listingId, value }], (limitedReplies) => ({ limitedReplies }), guard);
       if (count !== 1) return { ok: false, reason: 'changed' };
-      const checklist = await read(api, listingId, viewer);
+      const checklist = await read(api, listingId, viewer, now);
       if (checklist?.limitedReplies !== value || checklist.repliesEnabled !== enable) return { ok: false, reason: 'changed' };
       return { ok: true, checklist, saved: false, checked: false };
     } catch {
@@ -128,7 +147,7 @@ export const repairListing = async (api: Api, viewer: ViewerAccess, request: Rep
 
   try {
     const result = await runReadiness(api, [listingId], now, true);
-    const checklist = await read(api, listingId, viewer);
+    const checklist = await read(api, listingId, viewer, now);
     if ((action === 'save' || (gap && field !== 'PROPERTY')) && checklist?.propertyId !== request.propertyId) return { ok: false, reason: 'savedRelinked' };
     if (!checklist) return { ok: false, reason: 'changed' };
     if (action === 'save' && isFact(field) && checklist.property?.[field] !== value) {
