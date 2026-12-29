@@ -25,9 +25,31 @@ const script = buildSync({
       window.showSummary = () => setReady(true);
       return ready ? <Summary {...window.card} /> : null;
     };
+    const Preview = ({ id }) => {
+      const [expanded, setExpanded] = React.useState(false);
+      return <div data-testid={'listing-repair-' + id}>
+        {['floor', 'rooms'].map(field => <label key={field}>
+          <button data-testid={'repair-jump-' + field}>{field}</button>
+          <input data-testid={'repair-' + field} />
+        </label>)}
+        <div data-testid={expanded ? 'repair-preview' : undefined}>
+          <button data-testid={expanded ? 'repair-preview-close' : 'repair-preview-open'}
+            onClick={() => setExpanded(!expanded)}>video</button>
+          {expanded && <button data-testid="repair-review-clip" onKeyDown={event => {
+            if (event.key === 'Escape') setExpanded(false);
+          }}>Review Garden 13</button>}
+          {expanded && window.clip && <video tabIndex={0} controls data-testid="repair-preview-player" />}
+          {expanded && <button disabled={window.lockUpload} data-testid="repair-preview-upload">Upload edited video</button>}
+        </div>
+      </div>;
+    };
     const Widget = () => {
       const ref = useRef(null);
       const { pathname, hash } = useLocation();
+      if (hash === '#preview') return <section ref={ref}>
+        <ListingNavigation container={ref} widgetId="gallery" />
+        <Preview id="first" /><Preview id="second" />
+      </section>;
       if (pathname === '/object/listing/tabs') return <>
         <Link to="#post" data-testid="post-tab">البوست</Link>
         <Link to="#vivia" data-testid="vivia-tab">فيفيا</Link>
@@ -302,6 +324,76 @@ for (const method of ['Escape', 'click']) {
     assert.equal(document.activeElement?.dataset.testid, 'area-toggle');
   });
 }
+
+for (const path of ['/object/listing/one#preview', '/page/today#preview']) {
+  test('repair jumps and returns on ' + path, { timeout: 5000 }, async t => {
+    const { document, find, click, press, wait, traverse, history, window } = await setup(t, path);
+    const start = history.state.idx;
+    for (const field of ['floor', 'rooms']) {
+      await click('repair-jump-' + field);
+      assert.equal(document.activeElement, find('repair-' + field));
+    }
+    find('repair-rooms').value = '٣';
+    for (const method of ['back', 'Escape']) {
+      window.clip = method === 'Escape';
+      await click('repair-preview-open');
+      await wait(() => history.state.idx === start + 1);
+      assert.equal(document.activeElement, find(window.clip ? 'repair-preview-player' : 'repair-preview-upload'));
+      if (method === 'back') await traverse('back');
+      else await press(document.activeElement, 'Escape');
+      await wait(() => history.state.idx === start && find('repair-preview-open'));
+      assert.equal(document.activeElement, find('repair-preview-open'));
+      assert.equal(find('repair-rooms').value, '٣');
+      assert.equal(window.location.pathname + window.location.hash, path);
+    }
+  });
+}
+
+for (const method of ['back', 'Escape']) {
+  test(method + ' targets the second Today offer with one or both previews open', { timeout: 5000 }, async t => {
+    const { act, document, find, press, wait, traverse, history, window } = await setup(t, today + '#preview');
+    window.clip = true;
+    const control = (offer, action) => find('listing-repair-' + offer).querySelector('[data-testid="repair-preview-' + action + '"]');
+    for (const both of [false, true]) {
+      if (both) await act(async () => control('first', 'open').click());
+      const start = history.state.idx;
+      await act(async () => control('second', 'open').click());
+      assert.ok(document.activeElement === control('second', 'player'));
+      if (method === 'back') await traverse('back');
+      else await press(document.activeElement, 'Escape');
+      await wait(() => history.state.idx === start && control('second', 'open'));
+      assert.ok(document.activeElement === control('second', 'open'));
+      assert.ok(control('first', both ? 'close' : 'open'));
+    }
+  });
+}
+
+test('an absent video with a draft focuses Close when Upload is disabled', async t => {
+  const { document, find, click, window } = await setup(t, today + '#preview');
+  window.lockUpload = true;
+  await click('repair-preview-open');
+  assert.ok(find('repair-preview-upload').disabled);
+  assert.ok(document.activeElement === find('repair-preview-close'));
+});
+
+test('Escape on the focused Review button dismisses only the native media panel', { timeout: 5000 }, async t => {
+  const { act, click, document, find, history, press, router, wait } = await setup(t, today + '#preview');
+  await click('repair-preview-open');
+  const start = history.state.idx;
+  const review = find('repair-review-clip');
+  review.focus();
+  const layer = { objectNameSingular: 'media', opener: { repair: { button: review.dataset.testid, listing: 'listing-repair-first' } } };
+  await act(async () => router.navigate(today + '#preview', {
+    state: { ...router.state.location.state, recordPanels: { layers: [layer] } },
+  }));
+  let globalEscapes = 0;
+  document.addEventListener('keydown', () => { globalEscapes++; });
+  await press(review, 'Escape');
+  assert.equal(globalEscapes, 0);
+  await wait(() => history.state.idx === start);
+  assert.ok(review.isConnected && document.activeElement === review);
+  assert.ok(find('repair-preview-close'));
+});
 
 test('Back restores the area calculation even when the offer opens on a signed contract', async t => {
   const { window, go, click, find, traverse } = await setup(t, '/prior');

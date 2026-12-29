@@ -52,6 +52,14 @@ export const ListingQuestions = ({ listingId, propertyType, revision, disabled, 
       onSaving?.(false);
     }
   };
+  const followUp = {
+    floor: t('اطلب من المكتب تأكيد الدور', 'Ask the office to confirm the floor'),
+    rooms: t('اطلب من المكتب تأكيد عدد الأوض', 'Ask the office to confirm the room count'),
+    size: t('اطلب من المكتب تأكيد المساحة', 'Ask the office to confirm the size'),
+    terms: t('اطلب من المكتب تأكيد شروط التقسيط', 'Ask the office to confirm the installment terms'),
+    gas: t('اطلب من المكتب تأكيد وجود عداد الغاز', 'Ask the office to confirm the gas meter'),
+  };
+  const questionLabel = (q: Board['rows'][number]) => q.topic ? widgetLabel(prompts[q.topic], en) : q.question;
   const locked = busy || disabled;
   const question = board?.rows.find((q) => q.id === board.pendingId);
   return <div dir={dir} style={{ direction: dir, display: 'grid', gap: 8, overflowWrap: 'anywhere' }}>
@@ -86,9 +94,19 @@ export const ListingQuestions = ({ listingId, propertyType, revision, disabled, 
             onClick={() => void send({ op: 'record', words, viewingId: selected.id, buyerId: selected.buyerId })}>{t('سجل متابعة داخلية', 'Log internal follow-up')}</button>
         </>}
       </div>}
-      {board.reply && <div role="status"><bdi>{board.reply}</bdi>
-        {question && <button type="button" style={button} disabled={locked}
-          onClick={() => void send({ op: 'accept', id: question.id, version: board.pendingToken, conversation })}>{t('آه، اتأكد لي', 'Yes, check for me')}</button>}
+      {board.reply && <div role="status">
+        {question && <div><strong><bdi>{questionLabel(question)}</bdi></strong></div>}
+        <bdi>{board.reply}</bdi>
+        {question && <div style={row}>
+          <button type="button" style={button} disabled={locked}
+            onClick={() => void send({ op: 'accept', id: question.id, version: board.pendingToken, conversation })}>
+            {question.topic ? followUp[question.topic] : t('اطلب من المكتب مراجعة السؤال ده', 'Ask the office to check this question')}
+          </button>
+          <button type="button" style={button} disabled={locked} onClick={() => setBoard({
+            ...board, pendingId: '', pendingToken: '',
+            reply: t('مفيش متابعة جديدة ومفيش رسالة اتبعتت.', 'No new follow-up. No message sent.'),
+          })}>{t('رفض', 'Decline')}</button>
+        </div>}
       </div>}
       <div style={row}>
         <span>{t('لو الإجابة ناقصة، راجع', 'For missing answers, check with')} {widgetLabel(board.to, en)} {t('· من غير تواصل تلقائي', '· No automatic contact')}</span>
@@ -107,7 +125,11 @@ export const ListingQuestions = ({ listingId, propertyType, revision, disabled, 
           {q.waiters.map((w) => <div key={w.conversation} style={row}>
             <span><bdi>{w.viewingId ? w.label : w.person ? w.label.replace(/^محادثة /, t('محادثة ', 'Conversation ')) : widgetLabel(w.label, en)}</bdi> · <bdi>{w.words.join(' / ')}</bdi></span>
             {w.person && <button type="button" style={button} onClick={() => void open('person', w.person!)}>{t('صاحب السؤال', 'Asked by')}</button>}
-            {w.owner && <strong>{w.resolvedAt ? <>{t('✓ تمت المتابعة · ', '✓ Follow-up completed · ')}<bdi>{w.resolution}</bdi></> : t('متابعة مفتوحة', 'Open follow-up')} {t('· المسؤول', '· Assigned to')} <bdi>{w.owner}</bdi></strong>}
+            {w.owner && <strong>
+              {w.resolvedAt ? <>{t('✓ تمت المتابعة · ', '✓ Follow-up completed · ')}<bdi>{w.resolution}</bdi></>
+                : <>{t('متابعة مفتوحة', 'Open follow-up')} · <bdi>{questionLabel(q)}</bdi></>}
+              {' '}{t('· المسؤول', '· Assigned to')} <bdi>{w.owner}</bdi>
+            </strong>}
             {w.viewingId && <button type="button" style={button} onClick={() => void open('viewing', w.viewingId!)}>{t('مصدر المتابعة', 'Follow-up source')}</button>}
             {w.person && !w.viewingId && <span>{t('مرجع الرسالة ·', 'Message reference ·')} <bdi>{w.sources.join(' / ')}</bdi></span>}
             {w.owner && !w.resolvedAt && (!q.topic || w.viewingId) && <div style={row}>

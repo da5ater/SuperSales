@@ -5,7 +5,7 @@ import { repliesEnabled } from 'src/vivia/limited-replies';
 
 export type Listing = {
   id: string; propertyId: string; status: string; updatedAt: string; lastConfirmedAt: string;
-  viviaReady: boolean; limitedReplies: string | null; installmentYears: number | null;
+  property: { id: string; deletedAt: string | null } | null; limitedReplies: string | null; installmentYears: number | null;
   askingPrice: { amountMicros: string | number; currencyCode: string } | null;
 };
 export type Evidence = Parameters<typeof approved>[0];
@@ -26,9 +26,9 @@ export const pageQuestion = (words: string) => {
 export const pageAnswer = (
   words: string, listing: Listing, caption: string | null, evidence: Evidence[], now: Date, identity: string[],
 ): Review => {
-  if (!listing.propertyId || listing.status !== 'AVAILABLE') return { message: 'راجع ربط العقار وحالة العرض المتاح' };
+  if (!listing.propertyId || listing.property?.id !== listing.propertyId || listing.property.deletedAt !== null || listing.status !== 'AVAILABLE') return { message: 'راجع ربط العقار وحالة العرض المتاح' };
   if (!(new Date(listing.lastConfirmedAt) > staleBefore(now) && new Date(listing.lastConfirmedAt) <= now)) return { message: 'التأكيد قديم أو ناقص، أكّد العرض تاني' };
-  if (!listing.viviaReady && !repliesEnabled(listing)) return { message: 'كمّل بيانات العرض أو فعّل الردود المحدودة' };
+  if (!repliesEnabled(listing)) return { message: 'فيفيا موقوفة للعرض ده. راجع إذن الرد بالمعلومات المؤكدة.' };
   const question = pageQuestion(words);
   let text: string;
   let source: string;

@@ -27,14 +27,15 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
   }),
 }));
 
-const click = { recordId: 'post-1', properties: { before: { status: 'DRAFT' }, after: { status: 'PUBLISHING' } } };
+const updatedAt = '2026-12-29T01:00:00Z';
+const click = { recordId: 'post-1', properties: { before: { status: 'DRAFT' }, after: { status: 'PUBLISHING', listingId: 'offer', updatedAt } } };
 const run = (payload: object) => postPublish.config.handler(payload as Parameters<typeof postPublish.config.handler>[0]);
 
 describe('post-publish with النشر التلقائي off', () => {
   const sent: string[] = [];
   beforeEach(() => {
     sent.length = 0;
-    Object.assign(twenty, { autoPostingOff: true, post: { id: 'post-1', status: 'PUBLISHING', publishStartedAt: null }, writes: [] });
+    Object.assign(twenty, { autoPostingOff: true, post: { id: 'post-1', status: 'PUBLISHING', updatedAt, publishStartedAt: null }, writes: [] });
     vi.stubEnv('FB_PAGE_ID', '42');
     vi.stubEnv('FB_PAGE_TOKEN', 'tok');
     vi.stubEnv('FB_GRAPH_URL', 'http://graph.test');
@@ -59,6 +60,14 @@ describe('post-publish with النشر التلقائي off', () => {
     twenty.post = { id: 'post-1', status: 'PUBLISHED' };
     expect(await run({ recordId: 'post-1', properties: { before: { status: 'PUBLISHING' }, after: { status: 'PUBLISHED' } } })).toEqual({ paused: 'posts.autoPosting' });
     expect(twenty.writes).toEqual([]);
+  });
+
+  it('does not treat a detached queued offer as a standalone market note', async () => {
+    twenty.autoPostingOff = false;
+    Object.assign(twenty.post, { postType: 'TEXT', listingId: null, listing: null });
+    await run(click);
+    expect(sent).toEqual([]);
+    expect(twenty.post.status).toBe('DRAFT');
   });
 
   it('claims and sends the post once the switch is back on', async () => {

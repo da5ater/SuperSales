@@ -2,31 +2,35 @@
 // problems, offers the caption to copy for the groups, and its approve publishes (moves the post to PUBLISHING;
 // the post-publish function does the rest). Edit opens the post, where Mohamed changes the caption. A text post
 // (the monthly market note, #111) has no files and is named by its own name, as it is about no listing.
+import { randomUUID } from 'node:crypto';
+
 import { type DecisionItem, type DecisionSpec } from 'src/command-center/contract';
 import { pageQuestion } from 'src/command-center/posts/page-question';
 import { about, toPrice } from 'src/command-center/crm/labels';
-import { LISTING, MEDIA, POST } from 'src/ids';
+import { LISTING, MEDIA, POST, uid } from 'src/ids';
 import { type Money } from 'src/jobs/api';
-import { draftVersion } from 'src/posts/draft';
+import { sameUpdate } from 'src/vivia/update-guards';
 import { facebookConfig, NOT_CONNECTED } from 'src/posts/facebook';
-import { STALE_PUBLISHING_MS } from 'src/posts/publish-run';
+import { CHECK_OFFER, MEDIA_FIELDS, OFFER_FIELDS, publishable, publishRevision, type PublishTarget, type ReviewedMedia, STALE_PUBLISHING_MS } from 'src/posts/publish-run';
 
-type DraftRow = {
+type DraftRow = PublishTarget & {
   id: string;
   name: string | null;
   status: string;
-  postType: string;
   caption: string | null;
   publishError: string | null;
   createdAt: string;
   updatedAt: string;
   listing: { name: string | null; askingPrice: Money } | null;
 };
-type DraftMediaRow = { id: string; postId: string; kind: string; durationSeconds: number | null; specIssues: string | null };
+type DraftMediaRow = { id: string; postId: string; updatedAt: string; kind: string; durationSeconds: number | null; specIssues: string | null };
 
 const SHAPE: Record<string, string> = { REEL: 'ريل', VIDEO: 'فيديو', PHOTO: 'صورة', CAROUSEL: 'صور' };
 
-const POST_FIELDS = 'id name status postType caption publishError createdAt updatedAt listing { name askingPrice { amountMicros currencyCode } }';
+const POST_FIELDS = `id name status postType caption publishError createdAt updatedAt listingId listing { ${OFFER_FIELDS} name askingPrice { amountMicros currencyCode } }`;
+const REVIEW_FIELDS = `${MEDIA_FIELDS} postId durationSeconds specIssues file { fileId label extension }`;
+const version = (post: DraftRow, media: ReviewedMedia[]) =>
+  uid(JSON.stringify([post.status, post.updatedAt, post.publishError, publishRevision(post, media)]));
 
 // A draft, or a publish that has been running long enough to have died.
 const staleFilter = (now: Date) =>
@@ -49,7 +53,7 @@ export const draftDetail = (post: Pick<DraftRow, 'postType' | 'status' | 'publis
     ...(media.length === 0 && post.postType !== 'TEXT' ? ['مفيش ملفات'] : []),
     ...issues.map((issue) => `⚠️ ${issue}`),
     ...(post.status === 'PUBLISHING' ? ['⚠️ النشر وقف في النص: بص على الصفحة قبل ما تنشر تاني'] : []),
-    ...(post.publishError ? [`❌ ${post.publishError}`] : []),
+    ...(post.publishError && !post.publishError.startsWith('review:') ? [`❌ ${post.publishError}`] : []),
   ].join(' · ');
 };
 
@@ -62,51 +66,44 @@ export const POSTS_DECISIONS: Record<'post.ready' | 'page.question', DecisionSpe
     approve: {
       label: 'انشر على الصفحة',
       // Checked here too, so a page that is not connected answers at the click and the post stays a draft.
-      run: async (api, recordId, now) => {
+      run: async (api, recordId, now, seen) => {
         if (!facebookConfig(process.env)) return NOT_CONNECTED;
-        const [media, [post]] = await Promise.all([
-          api.readAll<{ id: string }>('medias', 'id', `{ postId: { eq: ${JSON.stringify(recordId)} } }`),
-          api.readWhereIn<{ postType: string }>('posts', 'postType', 'id', [recordId]),
-        ]);
-        if (!media.length && post?.postType !== 'TEXT') return 'البوست ده مفيهوش ملفات';
-        // Only the status and the last error: a claim stamp is cleared where a post goes back to DRAFT, never here,
-        // where a second click could wipe the stamp of a run already sending.
-        const move = (status: string) =>
-          api.gql('mutation($id: UUID!, $data: PostUpdateInput!) { updatePost(id: $id, data: $data) { id } }', {
-            id: recordId,
-            data: { status, publishError: null },
-          });
         const id = `{ id: { eq: ${JSON.stringify(recordId)} } }`;
-        const open = await api.readAll<{ id: string; status: string; updatedAt: string }>('posts', 'id status updatedAt', `{ and: [${id}, ${openFilter(now)}] }`);
-        if (!open.length) return false;
-        if (open[0].status === 'PUBLISHING') {
-          // A dead run's post goes back to DRAFT first: only a move from DRAFT starts the publish function. The
-          // move is guarded on the time it was read, so of two clicks on one stale row only one goes on. Postgres
-          // keeps microseconds and the read gives milliseconds, so the guard is that millisecond, not an equality.
-          const read = Date.parse(open[0].updatedAt);
-          const within = `{ updatedAt: { gte: ${JSON.stringify(new Date(read).toISOString())} } }, { updatedAt: { lt: ${JSON.stringify(new Date(read + 1).toISOString())} } }`;
-          const { updatePosts } = await api.gql<{ updatePosts: { id: string }[] }>(
-            `mutation($data: PostUpdateInput!) { updatePosts(filter: { and: [${id}, { status: { eq: PUBLISHING } }, ${within}] }, data: $data) { id } }`,
-            { data: { status: 'DRAFT', publishStartedAt: null } },
+        const [media, [post]] = await Promise.all([
+          api.readAll<ReviewedMedia>('medias', REVIEW_FIELDS, `{ postId: { eq: ${JSON.stringify(recordId)} } }`),
+          api.readAll<DraftRow>('posts', POST_FIELDS, `{ and: [${id}, ${openFilter(now)}] }`),
+        ]);
+        if (!post) return false;
+        if (!publishable(post, now) || (seen && seen.version !== version(post, media))) return CHECK_OFFER;
+        if (!media.length && post.postType !== 'TEXT') return 'البوست ده مفيهوش ملفات';
+
+        // Twenty re-reads through the same filter to emit the event. Match our unique result
+        // as well as the reviewed revision. The worker clears this marker when it settles.
+        const move = async (from: string, revision: string, status: string) => {
+          const marker = `review:${publishRevision(post, media)}:${randomUUID()}`;
+          const filter = `{ id: { eq: ${JSON.stringify(recordId)} }, or: [
+            { status: { eq: ${from} }, ${sameUpdate(revision)} },
+            { status: { eq: ${status} }, publishError: { in: ["${marker}"] } }
+          ] }`;
+          const { updatePosts } = await api.gql<{ updatePosts: { id: string; updatedAt: string }[] }>(
+            `mutation($data: PostUpdateInput!) { updatePosts(filter: ${filter}, data: $data) { id updatedAt } }`,
+            { data: { status, publishError: marker, ...(status === 'DRAFT' && { publishStartedAt: null }) } },
           );
-          if (!updatePosts.length) return false;
-        }
-        // Written by id, not through a filter on status: Twenty re-reads a filtered update's rows with the same
-        // filter, finds none once status changed, and sends no event, so the publish would never start. Two
-        // clicks at once both write PUBLISHING; the second changes nothing, and only a change starts a run.
-        await move('PUBLISHING');
-        return true;
+          return updatePosts[0];
+        };
+        const draft = post.status === 'PUBLISHING' ? await move('PUBLISHING', post.updatedAt, 'DRAFT') : post;
+        return !!draft && !!await move('DRAFT', draft.updatedAt, 'PUBLISHING');
       },
     },
     read: async (api, now) => {
       const posts = await api.readAll<DraftRow>('posts', POST_FIELDS, openFilter(now));
-      const media = await api.readWhereIn<DraftMediaRow>('medias', 'id postId kind durationSeconds specIssues', 'postId', posts.map((p) => p.id));
-      return posts.map((post): DecisionItem => {
+      const media = await api.readWhereIn<DraftMediaRow & ReviewedMedia>('medias', REVIEW_FIELDS, 'postId', posts.map((p) => p.id));
+      return posts.filter(post => publishable(post, now)).map((post): DecisionItem => {
         const own = media.filter((m) => m.postId === post.id);
         return {
           recordId: post.id,
           // What he saw: the caption, the files and the last error; a stale publish is another version.
-          version: `${post.status === 'PUBLISHING' ? 'stale-' : ''}${draftVersion(post.caption, own.map((m) => m.id), post.publishError)}`,
+          version: version(post, own),
           line: about('بوست جاهز للصفحة', post.listing?.name ?? post.name ?? ''),
           detail: draftDetail(post, own),
           money: toPrice(post.listing?.askingPrice ?? null),

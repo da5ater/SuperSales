@@ -1,3 +1,4 @@
+import { StandaloneRecordPanels } from '@/page-layout/components/StandaloneRecordPanels';
 import { useParams } from 'react-router-dom';
 
 import { SidePanelToggleButton } from '@/side-panel/components/SidePanelToggleButton';
@@ -33,6 +34,8 @@ export const RecordShowPage = () => {
     parameters.objectRecordId ?? '',
   );
 
+  const Container =
+    objectNameSingular === 'listing' ? StandaloneRecordPanels : PageContainer;
   const recordShowComponentInstanceId =
     computeRecordShowComponentInstanceId(objectRecordId);
 
@@ -46,7 +49,7 @@ export const RecordShowPage = () => {
         <CommandMenuComponentInstanceContext.Provider
           value={{ instanceId: recordShowComponentInstanceId }}
         >
-          <PageContainer>
+          <Container>
             <RecordShowPageTitle
               objectNameSingular={objectNameSingular}
               objectRecordId={objectRecordId}
@@ -77,7 +80,7 @@ export const RecordShowPage = () => {
                 />
               </TimelineActivityContext.Provider>
             </MainContainerLayoutWithSidePanel>
-          </PageContainer>
+          </Container>
         </CommandMenuComponentInstanceContext.Provider>
       </ContextStoreComponentInstanceContext.Provider>
     </RecordComponentInstanceContextsWrapper>

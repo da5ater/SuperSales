@@ -5,7 +5,7 @@ import { NO_ACCESS } from 'src/roles/viewer';
 import { approvalWindow, type Board, type Command, prompts } from 'src/vivia/answer';
 import { buildViviaContext } from 'src/vivia/context';
 import { type InboundPolicy } from 'src/vivia/limited-replies';
-import { inboundQuestion, questionReview } from 'src/vivia/question-review';
+import { inboundQuestion, questionReview, reviewerName } from 'src/vivia/question-review';
 
 const now = new Date('2026-12-23T00:00:00Z');
 const viewer = { canRead: () => true, canReadField: () => true, canUpdate: () => true, canUpdateField: () => true };
@@ -60,6 +60,28 @@ function fixture() {
 const target = (q: Board['rows'][number]) => ({ id: q.id, version: q.version });
 const approve = { op: 'approve', decision: 'yes', source: 'owner', evidence: 'private number 01234567' } as const;
 describe('listing questions', () => {
+  it('assigns a blank-profile user by their workspace name only once', async () => {
+    const { api, ask, rows } = fixture();
+    const user = { firstName: '', lastName: '', workspaceMember: {
+      userWorkspaceId: owner.id, name: { firstName: 'حساب', lastName: 'الاختبار' },
+    } };
+    expect(reviewerName(user, 'another-member')).toBe('');
+    expect(reviewerName({ ...user, workspaceMember: null, firstName: 'Mona' }, owner.id)).toBe('Mona');
+    const pending = await ask(prompts.floor);
+    const accept = (name: string) => questionReview(api, viewer, owner.id, id, {
+      op: 'accept', id: pending.pendingId, version: pending.pendingToken, revision, propertyId, conversation: 'أ',
+    }, () => now, name);
+    const result = await accept(reviewerName(user, owner.id));
+    if ('error' in result) throw new Error(result.error);
+    expect(result.rows.find(q => q.id === pending.pendingId)?.waiters).toEqual([
+      expect.objectContaining({ owner: 'حساب الاختبار' }),
+    ]);
+    const saved = rows.find(q => q.id === pending.pendingId)!.reviewState!;
+    expect(JSON.parse(saved).waiters[0]).toMatchObject({ owner: owner.id, ownerName: 'حساب الاختبار' });
+    await accept('Changed name');
+    expect(rows.find(q => q.id === pending.pendingId)?.reviewState).toBe(saved);
+  });
+
   it('does not reuse hidden answers or open irrelevant follow-ups when a flat changes type', async () => {
     const { property, ask, context, rows, inbound, run } = fixture();
     Object.assign(property, { propertyType: 'AGRICULTURAL_LAND', floor: 0 });
@@ -218,6 +240,18 @@ describe('listing questions', () => {
       policy: async () => { current = new Date(+now + approvalWindow); return policy; },
     }, { op: 'ask', words: prompts.terms }, () => current);
     expect(response?.reply).toContain('لسه معنديش إجابة مؤكدة');
+  });
+
+  it('withholds an inbound response if a pause lands during a follow-up write', async () => {
+    const { api, listing, inbound, rows } = fixture();
+    const create = api.createMany;
+    api.createMany = async (...args) => {
+      const result = await create(...args);
+      listing.limitedReplies = 'off:paused';
+      return result;
+    };
+    expect(await inbound('one', { op: 'ask', words: prompts.floor })).toBeNull();
+    expect(rows.filter(q => q.question === prompts.floor)).toHaveLength(1);
   });
 
   it('rejects non-operators, forged conversations, stale facts and revoked grants', async () => {

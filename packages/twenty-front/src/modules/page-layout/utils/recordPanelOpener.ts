@@ -9,11 +9,12 @@ const panelSelector = '[data-side-panel], ' + mobilePanel;
 type RecordPanelOpener = {
   widgetId: string;
   rowId?: string;
-  href: string;
+  href?: string;
+  repair?: { button: string; listing: string };
   offsets: { id?: string; top: number; left: number }[];
 };
 
-const scrollParents = (anchor: HTMLAnchorElement) => {
+const scrollParents = (anchor: HTMLElement) => {
   const parents = [];
   for (let node = anchor.parentElement; node; node = node.parentElement) {
     if (
@@ -37,7 +38,18 @@ export const captureRecordPanelOpener = (
   nested: boolean,
 ): RecordPanelOpener | undefined => {
   const widgetId = widget(anchor);
-  if (!(anchor instanceof HTMLAnchorElement) || !widgetId) return;
+  if (!widgetId) return;
+
+  const listing = anchor.closest<HTMLElement>(
+    '[data-testid^="listing-repair-"]',
+  )?.dataset.testid;
+  const target =
+    anchor instanceof HTMLAnchorElement
+      ? { href: anchor.href }
+      : anchor instanceof HTMLButtonElement && listing && anchor.dataset.testid
+        ? { button: anchor.dataset.testid, listing }
+        : undefined;
+  if (!target) return;
 
   const rowId = row(anchor);
   const panel = anchor.closest(panelSelector);
@@ -45,8 +57,11 @@ export const captureRecordPanelOpener = (
     if (!panel) return;
   } else if (
     panel ||
-    !rowId ||
-    !anchor.closest('[id^="record-table-viewings-"]')
+    ('href' in target &&
+      (!rowId ||
+        !anchor.closest(
+          '[id^="record-table-viewings-"], [id^="record-table-medias-"]',
+        )))
   ) {
     return;
   }
@@ -54,7 +69,7 @@ export const captureRecordPanelOpener = (
   return {
     widgetId,
     rowId,
-    href: anchor.href,
+    ...('href' in target ? { href: target.href } : { repair: target }),
     offsets: scrollParents(anchor).map((node) => ({
       id: node.id || undefined,
       top: node.scrollTop,
@@ -80,7 +95,7 @@ export const restoreRecordPanelOpener = (
         : root;
   const controller = new AbortController();
   const { signal } = controller;
-  let restored: HTMLAnchorElement | undefined;
+  let restored: HTMLElement | undefined;
   const observer = new MutationObserver(restore);
   const resizeObserver =
     typeof ResizeObserver === 'undefined'
@@ -111,15 +126,26 @@ export const restoreRecordPanelOpener = (
       }
       return;
     }
+    const { repair } = opener;
     const anchor = restored?.isConnected
       ? restored
-      : Array.from(scope.querySelectorAll<HTMLAnchorElement>('a[href]')).find(
-          (link) =>
-            link.href === opener.href &&
-            widget(link) === opener.widgetId &&
-            row(link) === opener.rowId &&
-            Boolean(link.closest(panelSelector)) === nested,
-        );
+      : repair
+        ? scope.querySelector<HTMLButtonElement>(
+            '[data-widget-id="' +
+              CSS.escape(opener.widgetId) +
+              '"] [data-testid="' +
+              CSS.escape(repair.listing) +
+              '"] button[data-testid="' +
+              CSS.escape(repair.button) +
+              '"]',
+          )
+        : Array.from(scope.querySelectorAll<HTMLAnchorElement>('a[href]')).find(
+            (link) =>
+              link.href === opener.href &&
+              widget(link) === opener.widgetId &&
+              row(link) === opener.rowId &&
+              Boolean(link.closest(panelSelector)) === nested,
+          );
     if (
       active &&
       active !== root.ownerDocument.body &&

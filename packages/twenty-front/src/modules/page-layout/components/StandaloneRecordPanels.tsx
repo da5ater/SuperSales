@@ -1,4 +1,7 @@
-import { RecordPanelNavigationContext } from '@/page-layout/contexts/RecordPanelNavigationContext';
+import {
+  type RecordPanelNavigation,
+  RecordPanelNavigationContext,
+} from '@/page-layout/contexts/RecordPanelNavigationContext';
 import {
   captureRecordPanelOpener,
   restoreRecordPanelOpener,
@@ -75,7 +78,19 @@ export const StandaloneRecordPanels = ({
     setAwaitingPageCleanup(false);
   }, []);
 
-  const activateChip = (anchor: HTMLElement, activate: () => void) => {
+  const activateChip: RecordPanelNavigation = (...args) => {
+    const [trigger, activate] = args;
+    const anchor =
+      trigger instanceof HTMLElement
+        ? trigger
+        : root.current?.querySelector<HTMLButtonElement>(
+            '[data-testid="listing-repair-' +
+              CSS.escape(trigger.listingId) +
+              '"] button[data-testid="' +
+              CSS.escape(trigger.control) +
+              '"]',
+          );
+    if (!anchor) return;
     const before = store.get(sidePanelNavigationStackState.atom);
     const nested =
       before.length === 1 && shown?.pageIds[0] === before[0].pageId;
@@ -84,7 +99,19 @@ export const StandaloneRecordPanels = ({
         ? captureRecordPanelOpener(anchor, nested)
         : undefined;
 
-    activate();
+    const mediaId = !(trigger instanceof HTMLElement)
+      ? trigger.mediaId
+      : pathname.startsWith('/object/listing/') &&
+          opener?.rowId &&
+          anchor instanceof HTMLAnchorElement &&
+          anchor.pathname === '/object/media/' + opener.rowId
+        ? opener.rowId
+        : undefined;
+    if (mediaId) {
+      openRecordInSidePanel({ objectNameSingular: 'media', recordId: mediaId });
+    } else {
+      activate?.();
+    }
 
     if (!opener) return;
     const after = store.get(sidePanelNavigationStackState.atom);
@@ -107,7 +134,9 @@ export const StandaloneRecordPanels = ({
       !objectNameSingular ||
       (nested
         ? !['wish', 'call', 'listing'].includes(objectNameSingular)
-        : objectNameSingular !== CoreObjectNameSingular.Person)
+        : mediaId
+          ? objectNameSingular !== 'media'
+          : objectNameSingular !== CoreObjectNameSingular.Person)
     )
       return;
 

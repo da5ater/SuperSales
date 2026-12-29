@@ -4,7 +4,7 @@ import { MEDIA } from 'src/ids';
 import { buildRole } from 'src/roles/build-role';
 import { NO_ACCESS, toViewerAccess } from 'src/roles/viewer';
 import { type Checklist } from 'src/vivia/checklist';
-import { repairGap } from 'src/vivia/gap-actions';
+import { mediaOption, repairGap } from 'src/vivia/gap-actions';
 import { type ReadinessItem } from 'src/vivia/readiness';
 
 const now = new Date('2026-12-23T12:00:00Z');
@@ -34,7 +34,8 @@ function fixture(field: ReadinessItem) {
       return { createMedia: { id: 'file' } } as T;
     },
   };
-  const run = (value: unknown, action = 'saveGap', prior = now.toISOString(), viewer: typeof NO_ACCESS = operator) =>
+  const initialVersion = field === 'EDITED_VIDEO' ? mediaOption(media).version : now.toISOString();
+  const run = (value: unknown, action = 'saveGap', prior = initialVersion, viewer: typeof NO_ACCESS = operator) =>
     repairGap(api, viewer, before, { action, propertyId: before.propertyId, field, value, prior }, now);
   return { run, media, writes, before };
 }
@@ -116,6 +117,32 @@ describe('checklist actions', () => {
     expect(await run('file', 'saveGap', now.toISOString(), NO_ACCESS)).toMatchObject({ reason: 'access' });
     expect(await run('file')).toBe('saved');
     expect(writes[1]).toEqual(['Media', 'file', { visibility: 'PUBLIC' }, expect.stringContaining('listingId: { eq: "one" }')]);
+  });
+
+  it('shows only the reviewed version and refuses a replacement even within the same millisecond', async () => {
+    const { media, run, writes } = fixture('EDITED_VIDEO');
+    const previewUrl = 'https://office.test/files/garden.mp4';
+    Object.assign(media.file[0], { url: previewUrl });
+    const result = await run(null, 'options');
+    expect(result).toMatchObject({ options: { items: [{ id: 'file', previewUrl }] } });
+    if (result === 'saved' || !result.ok) throw new Error('Missing clip');
+    const version = result.options!.items[0].version;
+    media.file = [{ fileId: 'replacement' }];
+    expect(await run('file', 'saveGap', version)).toMatchObject({ reason: 'changed' });
+    expect(await run('file', 'options', undefined, { ...operator, canReadField: () => false })).toEqual({ ok: false, reason: 'access' });
+    expect(writes).toEqual([]);
+  });
+
+  it('revokes only the selected public clip even when nothing is missing', async () => {
+    const { media, before, run, writes } = fixture('EDITED_VIDEO');
+    before.viviaMissing = [];
+    media.visibility = 'PUBLIC';
+    const prior = mediaOption(media).version;
+    expect(await run('file', 'revokeMedia', prior, NO_ACCESS)).toMatchObject({ reason: 'access' });
+    expect(await run('file', 'revokeMedia', 'old')).toMatchObject({ reason: 'changed' });
+    expect(await run('other', 'revokeMedia', prior)).toMatchObject({ reason: 'changed' });
+    expect(await run('file', 'revokeMedia', prior)).toBe('saved');
+    expect(writes).toEqual([['Media', 'file', { visibility: 'INTERNAL' }, expect.stringContaining('visibility: { eq: PUBLIC }')]]);
   });
 
   it('matches a shot before offering a photo', async () => {
