@@ -71,6 +71,12 @@ if (!PLAN_ONLY) {
       body: JSON.stringify({ query, variables }),
     });
     const body = await res.json();
+    // An API key gets 100 requests a minute and a real vault needs more: wait the limit out rather than stop halfway.
+    if (body.errors?.some((e) => e.message.startsWith('Limit reached'))) {
+      console.log('(API key rate limit: waiting a minute)');
+      await new Promise((resolve) => setTimeout(resolve, 61_000));
+      return gql(query, variables);
+    }
     if (body.errors?.length) throw new Error(`graphql: ${body.errors.map((e) => e.message).join(' | ')}`);
     return body.data;
   };
