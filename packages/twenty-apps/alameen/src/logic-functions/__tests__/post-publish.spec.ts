@@ -27,7 +27,7 @@ vi.mock('src/jobs/api', async (importOriginal) => ({
   }),
 }));
 
-const click = { recordId: 'post-1', properties: { before: { status: 'DRAFT' }, after: { status: 'PUBLISHING' } } };
+const click = { recordId: 'post-1', properties: { before: { status: 'DRAFT' }, after: { status: 'PUBLISHING', listingId: 'offer' } } };
 const run = (payload: object) => postPublish.config.handler(payload as Parameters<typeof postPublish.config.handler>[0]);
 
 describe('post-publish with النشر التلقائي off', () => {
@@ -59,6 +59,14 @@ describe('post-publish with النشر التلقائي off', () => {
     twenty.post = { id: 'post-1', status: 'PUBLISHED' };
     expect(await run({ recordId: 'post-1', properties: { before: { status: 'PUBLISHING' }, after: { status: 'PUBLISHED' } } })).toEqual({ paused: 'posts.autoPosting' });
     expect(twenty.writes).toEqual([]);
+  });
+
+  it('does not treat a detached queued offer as a standalone market note', async () => {
+    twenty.autoPostingOff = false;
+    Object.assign(twenty.post, { postType: 'TEXT', listingId: null, listing: null });
+    await run(click);
+    expect(sent).toEqual([]);
+    expect(twenty.post.status).toBe('DRAFT');
   });
 
   it('claims and sends the post once the switch is back on', async () => {

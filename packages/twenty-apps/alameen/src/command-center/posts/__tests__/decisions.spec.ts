@@ -10,9 +10,11 @@ const NOW = new Date('2026-12-10T12:00:00Z');
 // The post as approve reads it (a draft, or a publish stale or still running) and every status it writes.
 // `taken`: another click already moved the stale post, so the guarded move back to DRAFT finds nothing.
 const fakeApi = (status: string, stale: boolean, media = [{ id: 'm1' }], taken = false, postType = 'PHOTO') => {
+  const listing = { id: 'offer', propertyId: 'property', status: 'AVAILABLE', deletedAt: null };
+  const target = postType === 'TEXT' ? { listingId: null, listing: null } : { listingId: listing.id, listing };
   const moves: string[] = [];
   const api = {
-    readWhereIn: vi.fn(async () => [{ postType }]),
+    readWhereIn: vi.fn(async () => [{ postType, ...target }]),
     readAll: vi.fn(async (object: string) =>
       object === 'medias' ? media : status === 'DRAFT' || (status === 'PUBLISHING' && stale) ? [{ id: 'post-1', status, updatedAt: '2026-12-10T11:00:00Z' }] : [],
     ),
@@ -29,12 +31,21 @@ const fakeApi = (status: string, stale: boolean, media = [{ id: 'm1' }], taken =
       return { updatePost: { id: variables.id } };
     }),
   } as unknown as Api;
-  return { api, moves };
+  return { api, moves, listing };
 };
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe('post.ready approve', () => {
+  it('does not queue a withdrawn offer', async () => {
+    vi.stubEnv('FB_PAGE_ID', '42');
+    vi.stubEnv('FB_PAGE_TOKEN', 'tok');
+    const { api, listing, moves } = fakeApi('DRAFT', false);
+    listing.status = 'WITHDRAWN';
+    expect(await approve(api, 'post-1', NOW)).not.toBe(true);
+    expect(moves).toEqual([]);
+  });
+
   it('moves a draft to publishing', async () => {
     vi.stubEnv('FB_PAGE_ID', '42');
     vi.stubEnv('FB_PAGE_TOKEN', 'tok');

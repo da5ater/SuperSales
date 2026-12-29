@@ -9,13 +9,12 @@ import { LISTING, MEDIA, POST } from 'src/ids';
 import { type Money } from 'src/jobs/api';
 import { draftVersion } from 'src/posts/draft';
 import { facebookConfig, NOT_CONNECTED } from 'src/posts/facebook';
-import { STALE_PUBLISHING_MS } from 'src/posts/publish-run';
+import { CHECK_OFFER, publishable, type PublishTarget, STALE_PUBLISHING_MS, TARGET_FIELDS } from 'src/posts/publish-run';
 
-type DraftRow = {
+type DraftRow = PublishTarget & {
   id: string;
   name: string | null;
   status: string;
-  postType: string;
   caption: string | null;
   publishError: string | null;
   createdAt: string;
@@ -26,7 +25,8 @@ type DraftMediaRow = { id: string; postId: string; kind: string; durationSeconds
 
 const SHAPE: Record<string, string> = { REEL: 'ريل', VIDEO: 'فيديو', PHOTO: 'صورة', CAROUSEL: 'صور' };
 
-const POST_FIELDS = 'id name status postType caption publishError createdAt updatedAt listing { name askingPrice { amountMicros currencyCode } }';
+const POST_FIELDS = 'id name status postType caption publishError createdAt updatedAt listingId listing { id propertyId status deletedAt name askingPrice { amountMicros currencyCode } }';
+const targetVersion = (post: PublishTarget) => `${post.listingId ?? ''}:${post.listing?.propertyId ?? ''}:`;
 
 // A draft, or a publish that has been running long enough to have died.
 const staleFilter = (now: Date) =>
@@ -62,13 +62,14 @@ export const POSTS_DECISIONS: Record<'post.ready' | 'page.question', DecisionSpe
     approve: {
       label: 'انشر على الصفحة',
       // Checked here too, so a page that is not connected answers at the click and the post stays a draft.
-      run: async (api, recordId, now) => {
+      run: async (api, recordId, now, seen) => {
         if (!facebookConfig(process.env)) return NOT_CONNECTED;
         const [media, [post]] = await Promise.all([
           api.readAll<{ id: string }>('medias', 'id', `{ postId: { eq: ${JSON.stringify(recordId)} } }`),
-          api.readWhereIn<{ postType: string }>('posts', 'postType', 'id', [recordId]),
+          api.readWhereIn<PublishTarget>('posts', TARGET_FIELDS, 'id', [recordId]),
         ]);
-        if (!media.length && post?.postType !== 'TEXT') return 'البوست ده مفيهوش ملفات';
+        if (!post || !publishable(post) || (seen && !seen.version.startsWith(targetVersion(post)))) return CHECK_OFFER;
+        if (!media.length && post.postType !== 'TEXT') return 'البوست ده مفيهوش ملفات';
         // Only the status and the last error: a claim stamp is cleared where a post goes back to DRAFT, never here,
         // where a second click could wipe the stamp of a run already sending.
         const move = (status: string) =>
@@ -101,12 +102,12 @@ export const POSTS_DECISIONS: Record<'post.ready' | 'page.question', DecisionSpe
     read: async (api, now) => {
       const posts = await api.readAll<DraftRow>('posts', POST_FIELDS, openFilter(now));
       const media = await api.readWhereIn<DraftMediaRow>('medias', 'id postId kind durationSeconds specIssues', 'postId', posts.map((p) => p.id));
-      return posts.map((post): DecisionItem => {
+      return posts.filter(publishable).map((post): DecisionItem => {
         const own = media.filter((m) => m.postId === post.id);
         return {
           recordId: post.id,
           // What he saw: the caption, the files and the last error; a stale publish is another version.
-          version: `${post.status === 'PUBLISHING' ? 'stale-' : ''}${draftVersion(post.caption, own.map((m) => m.id), post.publishError)}`,
+          version: `${targetVersion(post)}${post.status === 'PUBLISHING' ? 'stale-' : ''}${draftVersion(post.caption, own.map((m) => m.id), post.publishError)}`,
           line: about('بوست جاهز للصفحة', post.listing?.name ?? post.name ?? ''),
           detail: draftDetail(post, own),
           money: toPrice(post.listing?.askingPrice ?? null),

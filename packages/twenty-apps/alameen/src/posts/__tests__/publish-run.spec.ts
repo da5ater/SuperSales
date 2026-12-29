@@ -8,12 +8,14 @@ const ENV = { FB_PAGE_ID: '42', FB_PAGE_TOKEN: 'tok', FB_GRAPH_URL: 'http://grap
 
 // A post and its files as Twenty holds them, and every write the run makes.
 const fakeApi = (post: { status: string; postType: string; caption?: string }, media: { id: string; kind: string }[], claimed = true) => {
+  const listing = { id: 'offer', propertyId: 'property', status: 'AVAILABLE', deletedAt: null };
+  const target = post.postType === 'TEXT' ? { listingId: null, listing: null } : { listingId: listing.id, listing };
   const writes: { query: string; data: unknown }[] = [];
   const mediaWrites: unknown[] = [];
   const api = {
-    readWhereIn: vi.fn(async () => [{ id: 'post-1', caption: 'كلام', ...post }]),
+    readWhereIn: vi.fn(async () => [{ id: 'post-1', caption: 'كلام', ...target, listing: target.listing && { ...target.listing }, ...post }]),
     readAll: vi.fn(async () =>
-      media.map((m, index) => ({ ...m, createdAt: `2026-12-10T10:0${index}:00Z`, file: [{ label: `${m.id}.${m.kind === 'VIDEO' ? 'mp4' : 'jpg'}`, url: `http://server.test/file/${m.id}?token=t` }] })),
+      media.map((m, index) => ({ listingId: target.listingId, ...m, createdAt: `2026-12-10T10:0${index}:00Z`, file: [{ label: `${m.id}.${m.kind === 'VIDEO' ? 'mp4' : 'jpg'}`, url: `http://server.test/file/${m.id}?token=t` }] })),
     ),
     gql: vi.fn(async (query: string, variables: { data: unknown }) => {
       // The run's claim on the post, then its settling write.
@@ -26,7 +28,7 @@ const fakeApi = (post: { status: string; postType: string; caption?: string }, m
       return changes.length;
     }),
   } as unknown as Api;
-  return { api, writes, mediaWrites };
+  return { api, writes, mediaWrites, listing };
 };
 
 // Twenty's file downloads (openFile uses the global fetch) and the Graph API on one fake.
@@ -50,6 +52,28 @@ afterEach(() => {
 });
 
 describe('handlePublish', () => {
+  it.each(['withdraw', 'relink'])('stops before the feed when an offer changes during upload: %s', async (change) => {
+    const { api, writes, mediaWrites, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    const { graphFetch, graphCalls } = fakeNetwork(() => {
+      if (change === 'withdraw') listing.status = 'WITHDRAWN';
+      else listing.propertyId = 'replacement';
+      return { id: 'ph' };
+    });
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([expect.stringMatching(/\/photos$/)]);
+    expect(writes[0].data).toMatchObject({ status: 'DRAFT' });
+    expect(mediaWrites).toEqual([]);
+  });
+
+  it('never uploads for a withdrawn offer', async () => {
+    const { api, listing } = fakeApi({ status: 'PUBLISHING', postType: 'PHOTO' }, [{ id: 'p1', kind: 'PHOTO' }]);
+    listing.status = 'WITHDRAWN';
+    const { graphFetch, graphCalls } = fakeNetwork(() => ({}));
+    expect(await handlePublish(api, 'post-1', ENV, graphFetch)).toMatchObject({ outcome: 'failed' });
+    expect(graphCalls).toEqual([]);
+    expect(api.readAll).not.toHaveBeenCalled();
+  });
+
   it('posts the photos, records the link and makes the files published and public', async () => {
     const { api, writes, mediaWrites } = fakeApi({ status: 'PUBLISHING', postType: 'CAROUSEL' }, [{ id: 'p1', kind: 'PHOTO' }, { id: 'p2', kind: 'PHOTO' }]);
     const { graphFetch, graphCalls } = fakeNetwork((url) => (url.includes('/feed') ? { id: '42_1' } : url.includes('/photos') ? { id: 'ph' } : { permalink_url: 'https://www.facebook.com/42/posts/1' }));

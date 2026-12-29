@@ -12,8 +12,21 @@ import { fileType, openFile } from 'src/posts/files';
 export const PUBLISH_TIMEOUT_SECONDS = 900;
 export const STALE_PUBLISHING_MS = (PUBLISH_TIMEOUT_SECONDS + 5 * 60) * 1000;
 
-type PostRow = { id: string; status: string; postType: string; caption: string | null };
-type MediaRow = { id: string; kind: string; createdAt: string; file: { label: string; extension?: string | null; url?: string | null }[] | null };
+export type PublishTarget = {
+  postType: string;
+  listingId: string | null;
+  listing: { id: string; propertyId: string | null; status: string; deletedAt: string | null } | null;
+};
+export const TARGET_FIELDS = 'postType listingId listing { id propertyId status deletedAt }';
+export const CHECK_OFFER = 'راجع ربط العقار وحالة العرض المتاح';
+
+// Standalone market notes are text only. A missing or hidden relation on an offer is never a market note.
+export const publishable = ({ postType, listingId, listing }: PublishTarget) =>
+  listingId === null ? listing === null && postType === 'TEXT' :
+    !!listingId && listing?.id === listingId && !!listing.propertyId && listing.deletedAt === null && listing.status === 'AVAILABLE';
+
+type PostRow = PublishTarget & { id: string; status: string; caption: string | null };
+type MediaRow = { id: string; listingId: string | null; kind: string; createdAt: string; file: { label: string; extension?: string | null; url?: string | null }[] | null };
 
 export const isPublishStart = (before: string | undefined, after: string | undefined) => before === 'DRAFT' && after === 'PUBLISHING';
 
@@ -51,7 +64,10 @@ const asUpload = (media: MediaRow): Upload => {
   };
 };
 
-export const handlePublish = async (api: Api, postId: string, env: Readonly<Record<string, string | undefined>>, fetchImpl: typeof fetch = fetch) => {
+export const handlePublish = async (
+  api: Api, postId: string, env: Readonly<Record<string, string | undefined>>, fetchImpl: typeof fetch = fetch,
+  queued?: { listingId?: string | null },
+) => {
   const started = Date.now();
   const log = (outcome: string, extra: object = {}) => {
     const summary = { postId, outcome, ...extra, ms: Date.now() - started };
@@ -59,7 +75,8 @@ export const handlePublish = async (api: Api, postId: string, env: Readonly<Reco
     return summary;
   };
 
-  const post = (await api.readWhereIn<PostRow>('posts', 'id status postType caption', 'id', [postId]))[0];
+  const read = async () => (await api.readWhereIn<PostRow>('posts', 'id status caption ' + TARGET_FIELDS, 'id', [postId]))[0];
+  const post = await read();
   if (!post || post.status !== 'PUBLISHING') return log('skip');
   // One run per publish: the first to stamp the post sends it. A replayed trigger or a second run finds the
   // stamp and sends nothing; the stamp goes when the post is a draft again.
@@ -74,12 +91,13 @@ export const handlePublish = async (api: Api, postId: string, env: Readonly<Reco
     return log('failed', { reason });
   };
 
+  if (!publishable(post) || (queued && queued.listingId !== post.listingId)) return fail(CHECK_OFFER);
   const config = facebookConfig(env);
   if (!config) return fail(NOT_CONNECTED);
 
   // Nothing has gone to Facebook yet: an error here gives the claim back, so Twenty's retry of this trigger runs.
   const media = (
-    await api.readAll<MediaRow>('medias', 'id kind createdAt file { label extension url }', `{ postId: { eq: ${JSON.stringify(postId)} } }`).catch(async (error: unknown) => {
+    await api.readAll<MediaRow>('medias', 'id listingId kind createdAt file { label extension url }', `{ postId: { eq: ${JSON.stringify(postId)} } }`).catch(async (error: unknown) => {
       await settle(api, postId, { publishStartedAt: null });
       throw error;
     })
@@ -89,7 +107,22 @@ export const handlePublish = async (api: Api, postId: string, env: Readonly<Reco
   const videos = media.filter((m) => m.kind === 'VIDEO');
   const photos = media.filter((m) => m.kind === 'PHOTO');
   const message = post.caption ?? '';
-  const facebook = createFacebook(config, fetchImpl);
+  if (media.some((item) => item.listingId !== post.listingId)) return fail(CHECK_OFFER);
+  // File transfers may take minutes. Recheck even between an unpublished upload and its final feed post.
+  const facebook = createFacebook(config, async (url, init) => {
+    if (init?.method === 'POST') {
+      try {
+        const live = await read();
+        if (!live || live.id !== postId || live.status !== 'PUBLISHING' || !publishable(live) ||
+            live.listingId !== post.listingId || live.listing?.propertyId !== post.listing?.propertyId ||
+            live.postType !== post.postType || live.caption !== post.caption) throw new Error(CHECK_OFFER);
+      } catch (error) {
+        if (init.body instanceof ReadableStream) await init.body.cancel();
+        throw error;
+      }
+    }
+    return fetchImpl(url, init);
+  });
 
   let published: Published;
   try {

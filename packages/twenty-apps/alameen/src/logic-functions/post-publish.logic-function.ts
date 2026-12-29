@@ -18,7 +18,8 @@ const handler = async (payload: Partial<DatabaseEventPayload>) => {
   if (!payload.recordId) return { skipped: 'no record' };
   const postId = publishStart(payload);
   if (!postId) return { skipped: 'not a publish' };
-  return handlePublish(createApi(), postId, process.env);
+  const { after } = (payload.properties ?? {}) as { after?: { listingId?: string | null } };
+  return handlePublish(createApi(), postId, process.env, fetch, { listingId: after?.listingId });
 };
 
 // With النشر التلقائي off the click is refused: the post goes back to a draft, to be published once it is on.
