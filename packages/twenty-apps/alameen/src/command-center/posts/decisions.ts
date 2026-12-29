@@ -21,11 +21,11 @@ type DraftRow = PublishTarget & {
   updatedAt: string;
   listing: { name: string | null; askingPrice: Money } | null;
 };
-type DraftMediaRow = { id: string; postId: string; kind: string; durationSeconds: number | null; specIssues: string | null };
+type DraftMediaRow = { id: string; postId: string; updatedAt: string; kind: string; durationSeconds: number | null; specIssues: string | null };
 
 const SHAPE: Record<string, string> = { REEL: 'ريل', VIDEO: 'فيديو', PHOTO: 'صورة', CAROUSEL: 'صور' };
 
-const POST_FIELDS = 'id name status postType caption publishError createdAt updatedAt listingId listing { id propertyId status deletedAt name askingPrice { amountMicros currencyCode } }';
+const POST_FIELDS = 'id name status postType caption publishError createdAt updatedAt listingId listing { id propertyId status deletedAt updatedAt name askingPrice { amountMicros currencyCode } }';
 const targetVersion = (post: PublishTarget) => `${post.listingId ?? ''}:${post.listing?.propertyId ?? ''}:`;
 
 // A draft, or a publish that has been running long enough to have died.
@@ -101,13 +101,13 @@ export const POSTS_DECISIONS: Record<'post.ready' | 'page.question', DecisionSpe
     },
     read: async (api, now) => {
       const posts = await api.readAll<DraftRow>('posts', POST_FIELDS, openFilter(now));
-      const media = await api.readWhereIn<DraftMediaRow>('medias', 'id postId kind durationSeconds specIssues', 'postId', posts.map((p) => p.id));
+      const media = await api.readWhereIn<DraftMediaRow>('medias', 'id postId updatedAt kind durationSeconds specIssues', 'postId', posts.map((p) => p.id));
       return posts.filter(publishable).map((post): DecisionItem => {
         const own = media.filter((m) => m.postId === post.id);
         return {
           recordId: post.id,
           // What he saw: the caption, the files and the last error; a stale publish is another version.
-          version: `${targetVersion(post)}${post.status === 'PUBLISHING' ? 'stale-' : ''}${draftVersion(post.caption, own.map((m) => m.id), post.publishError)}`,
+          version: `${targetVersion(post)}${post.status === 'PUBLISHING' ? 'stale-' : ''}${draftVersion(post.caption, own.map((m) => m.id + ':' + m.updatedAt), post.publishError)}`,
           line: about('بوست جاهز للصفحة', post.listing?.name ?? post.name ?? ''),
           detail: draftDetail(post, own),
           money: toPrice(post.listing?.askingPrice ?? null),

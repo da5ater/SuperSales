@@ -15,9 +15,9 @@ export const STALE_PUBLISHING_MS = (PUBLISH_TIMEOUT_SECONDS + 5 * 60) * 1000;
 export type PublishTarget = {
   postType: string;
   listingId: string | null;
-  listing: { id: string; propertyId: string | null; status: string; deletedAt: string | null } | null;
+  listing: { id: string; propertyId: string | null; status: string; deletedAt: string | null; updatedAt: string } | null;
 };
-export const TARGET_FIELDS = 'postType listingId listing { id propertyId status deletedAt }';
+export const TARGET_FIELDS = 'postType listingId listing { id propertyId status deletedAt updatedAt }';
 export const CHECK_OFFER = 'راجع ربط العقار وحالة العرض المتاح';
 
 // Standalone market notes are text only. A missing or hidden relation on an offer is never a market note.
@@ -25,8 +25,10 @@ export const publishable = ({ postType, listingId, listing }: PublishTarget) =>
   listingId === null ? listing === null && postType === 'TEXT' :
     !!listingId && listing?.id === listingId && !!listing.propertyId && listing.deletedAt === null && listing.status === 'AVAILABLE';
 
-type PostRow = PublishTarget & { id: string; status: string; caption: string | null };
-type MediaRow = { id: string; listingId: string | null; kind: string; createdAt: string; file: { label: string; extension?: string | null; url?: string | null }[] | null };
+type PostRow = PublishTarget & { id: string; updatedAt: string; status: string; caption: string | null };
+type MediaRow = { id: string; listingId: string | null; kind: string; createdAt: string; updatedAt: string;
+  shot: string | null; deletedAt: string | null; stage: string; visibility: string; checksum: string | null;
+  file: { fileId: string; label: string; extension?: string | null; url?: string | null }[] | null };
 
 export const isPublishStart = (before: string | undefined, after: string | undefined) => before === 'DRAFT' && after === 'PUBLISHING';
 
@@ -66,7 +68,7 @@ const asUpload = (media: MediaRow): Upload => {
 
 export const handlePublish = async (
   api: Api, postId: string, env: Readonly<Record<string, string | undefined>>, fetchImpl: typeof fetch = fetch,
-  queued?: { listingId?: string | null },
+  queued?: { listingId?: string | null; updatedAt?: string },
 ) => {
   const started = Date.now();
   const log = (outcome: string, extra: object = {}) => {
@@ -75,7 +77,7 @@ export const handlePublish = async (
     return summary;
   };
 
-  const read = async () => (await api.readWhereIn<PostRow>('posts', 'id status caption ' + TARGET_FIELDS, 'id', [postId]))[0];
+  const read = async () => (await api.readWhereIn<PostRow>('posts', 'id status updatedAt caption ' + TARGET_FIELDS, 'id', [postId]))[0];
   const post = await read();
   if (!post || post.status !== 'PUBLISHING') return log('skip');
   // One run per publish: the first to stamp the post sends it. A replayed trigger or a second run finds the
@@ -91,31 +93,52 @@ export const handlePublish = async (
     return log('failed', { reason });
   };
 
-  if (!publishable(post) || (queued && queued.listingId !== post.listingId)) return fail(CHECK_OFFER);
+  // Use the trigger timestamp, never the later claim stamp. An edit in the same millisecond is ambiguous.
+  const approvedAt = Date.parse(queued ? queued.updatedAt ?? '' : post.updatedAt);
+  const eligible = (row: PostRow) => publishable(row) && (!row.listing || Date.parse(row.listing.updatedAt) < approvedAt);
+  if (!eligible(post) || (queued && (queued.listingId !== post.listingId || approvedAt !== Date.parse(post.updatedAt)))) {
+    return fail(CHECK_OFFER);
+  }
   const config = facebookConfig(env);
   if (!config) return fail(NOT_CONNECTED);
 
   // Nothing has gone to Facebook yet: an error here gives the claim back, so Twenty's retry of this trigger runs.
-  const media = (
-    await api.readAll<MediaRow>('medias', 'id listingId kind createdAt file { label extension url }', `{ postId: { eq: ${JSON.stringify(postId)} } }`).catch(async (error: unknown) => {
-      await settle(api, postId, { publishStartedAt: null });
-      throw error;
-    })
-  )
-    .filter((m) => (m.file?.length ?? 0) > 0 && m.file![0].url)
+  const readMedia = async () => (await api.readAll<MediaRow>('medias',
+    'id listingId kind createdAt updatedAt deletedAt shot stage visibility checksum file { fileId label extension url }',
+    `{ postId: { eq: ${JSON.stringify(postId)} } }`))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const media = await readMedia().catch(async (error: unknown) => {
+    await settle(api, postId, { publishStartedAt: null });
+    throw error;
+  });
+  // Approval covers the selected edited uploads, including the office's as-yet internal files.
+  // Never include documents, paper scans, raw footage or an attachment edited after that decision.
+  const approved = (item: MediaRow) => item.listingId === post.listingId && item.deletedAt === null &&
+    Date.parse(item.updatedAt) < approvedAt && item.stage === 'EDITED' && item.shot !== undefined && item.shot !== 'PAPERS' &&
+    (item.visibility === 'INTERNAL' || item.visibility === 'PUBLIC') && !!item.checksum?.trim() &&
+    (item.kind === 'PHOTO' || item.kind === 'VIDEO') && item.file?.length === 1 && !!item.file[0].fileId &&
+    !!item.file[0].url && fileType(item.file[0].label, item.file[0].extension).kind === item.kind;
+  if (!media.every(approved)) return fail(CHECK_OFFER);
   const videos = media.filter((m) => m.kind === 'VIDEO');
   const photos = media.filter((m) => m.kind === 'PHOTO');
   const message = post.caption ?? '';
-  if (media.some((item) => item.listingId !== post.listingId)) return fail(CHECK_OFFER);
+  const recheck = async () => {
+    const [live, files] = await Promise.all([read(), readMedia()]);
+    if (!live || live.id !== postId || live.status !== 'PUBLISHING' || !eligible(live) ||
+        live.listingId !== post.listingId || live.listing?.propertyId !== post.listing?.propertyId ||
+        live.postType !== post.postType || live.caption !== post.caption ||
+        files.length !== media.length || !files.every((item, index) => {
+          const original = media[index];
+          return approved(item) && item.id === original.id && item.updatedAt === original.updatedAt &&
+            item.file?.[0].fileId === original.file?.[0].fileId && item.checksum === original.checksum &&
+            item.kind === original.kind && item.visibility === original.visibility;
+        })) throw new Error(CHECK_OFFER);
+  };
   // File transfers may take minutes. Recheck even between an unpublished upload and its final feed post.
   const facebook = createFacebook(config, async (url, init) => {
     if (init?.method === 'POST') {
       try {
-        const live = await read();
-        if (!live || live.id !== postId || live.status !== 'PUBLISHING' || !publishable(live) ||
-            live.listingId !== post.listingId || live.listing?.propertyId !== post.listing?.propertyId ||
-            live.postType !== post.postType || live.caption !== post.caption) throw new Error(CHECK_OFFER);
+        await recheck();
       } catch (error) {
         if (init.body instanceof ReadableStream) await init.body.cancel();
         throw error;
@@ -147,9 +170,11 @@ export const handlePublish = async (
   // with a warning to check the Page; one that died after recording it would leave its files unpublished.
   const sent = (post.postType === 'TEXT' ? [] : post.postType === 'REEL' || post.postType === 'VIDEO' ? videos.slice(0, 1) : photos).map((m) => m.id);
   // The post is live on the Page now: a failed flip is logged and never keeps it from being recorded.
-  const flipError = await api
-    .updateByValue('Media', 'Medias', sent.map((id) => ({ id, value: true })), () => ({ stage: 'PUBLISHED', visibility: 'PUBLIC' }))
-    .then(() => null)
+  const flipError = await recheck()
+    .then(() => api.updateByValue('Media', 'Medias', sent.map((id) => ({ id, value: true })),
+      () => ({ stage: 'PUBLISHED', visibility: 'PUBLIC' }),
+      `postId: { eq: "${postId}" } listingId: { eq: "${post.listingId}" } updatedAt: { lt: "${new Date(approvedAt).toISOString()}" }`))
+    .then((count) => count === sent.length ? null : CHECK_OFFER)
     .catch((error: unknown) => String(error).slice(0, 200));
   const recorded = await settle(api, postId, {
     status: 'PUBLISHED',
