@@ -1,0 +1,30 @@
+2026-12-29T18:34:59Z	repair-09-buyer-brief	intake	start		laptop	codex		
+2026-12-29T18:34:59Z	repair-09-buyer-brief	handoff	skip		laptop	codex		Mohamed declined handoff
+2026-12-29T18:36:35Z	repair-09-buyer-brief	intake	end		cloud	codex		pinned fixtures and permissions checked
+2026-12-29T18:36:35Z	repair-09-buyer-brief	design	start		cloud	codex		
+2026-12-29T18:36:35Z	repair-09-buyer-brief	decision	point		cloud	codex		How to handle signed deal on available listing?|Confirm availability before offering. Keep recorded amounts separately labelled.|0
+2026-12-29T18:39:44Z	repair-09-buyer-brief	design	end		cloud	codex		A 9 B 7 C 8. Graft B divider and C question. No eligible cross-family judge.
+2026-12-29T18:39:44Z	repair-09-buyer-brief	build	start		cloud	codex		
+2026-12-29T18:49:22Z	repair-09-buyer-brief	design	start	fresh	cloud	codex		Replacement UI instruction. Prior private work frozen unselected.
+2026-12-29T18:49:43Z	repair-09-buyer-brief	design	end	fresh	cloud	codex		superseded
+2026-12-29T18:49:43Z	repair-09-buyer-brief	intake	start	ui2	cloud	codex		ui=yes
+2026-12-29T18:49:43Z	repair-09-buyer-brief	intake	end	ui2	cloud	codex		ui=yes
+2026-12-29T18:49:43Z	repair-09-buyer-brief	design	start	arena-518a640c37b7dabda413	cloud	codex		ui=yes
+2026-12-29T18:55:10Z	repair-09-buyer-brief	design	end	arena-518a640c37b7dabda413	cloud	codex		arena=3/3 base=C proof=ffc4fe52e6021d437dd3ad0ce0ce34c165c47d63513e996b856473163f803a59
+2026-12-29T18:56:52Z	repair-09-buyer-brief	build	end		cloud	codex		head=adef9d3ffa06aa6d5eeb0db87ab9343ca0bc254f
+2026-12-29T18:56:52Z	repair-09-buyer-brief	review	start	adef	cloud	codex		head=adef9d3ffa06aa6d5eeb0db87ab9343ca0bc254f
+2026-12-29T18:56:53Z	repair-09-buyer-brief	verify	start	adef	cloud	codex		head=adef9d3ffa06aa6d5eeb0db87ab9343ca0bc254f
+2026-12-29T19:00:53Z	repair-09-buyer-brief	review	end	adef	cloud	codex		change requested: stale alternative comparison
+2026-12-29T19:00:53Z	repair-09-buyer-brief	verify	end	adef	cloud	codex		superseded
+2026-12-29T19:00:53Z	repair-09-buyer-brief	build	start	fix1	cloud	codex		gate cached comparisons
+2026-12-29T19:00:53Z	repair-09-buyer-brief	build	end	fix1	cloud	codex		head=2d509080bf9b8cdd8097eba6dbaec5fea8295a61
+2026-12-29T19:00:53Z	repair-09-buyer-brief	review	start	fix1	cloud	codex		head=2d509080bf9b8cdd8097eba6dbaec5fea8295a61
+2026-12-29T19:00:53Z	repair-09-buyer-brief	verify	start	fix1	cloud	codex		head=2d509080bf9b8cdd8097eba6dbaec5fea8295a61
+2026-12-29T19:02:07Z	repair-09-buyer-brief	review	end	fix1	cloud	codex		pass head=2d509080bf9b8cdd8097eba6dbaec5fea8295a61
+2026-12-29T19:17:02Z	repair-09-buyer-brief	verify	end	fix1	cloud	codex		failed: inactive area visible and viewing question unrecognized
+2026-12-29T19:17:02Z	repair-09-buyer-brief	build	start	fix2	cloud	codex		installed buyer and price corrections
+2026-12-29T19:17:03Z	repair-09-buyer-brief	build	end	fix2	cloud	codex		head=fbe1cab6d006ae13e0847ed4163d535e59fceb56
+2026-12-29T19:17:03Z	repair-09-buyer-brief	review	start	fix2	cloud	codex		head=fbe1cab6d006ae13e0847ed4163d535e59fceb56
+2026-12-29T19:17:03Z	repair-09-buyer-brief	verify	start	fix2	cloud	codex		head=fbe1cab6d006ae13e0847ed4163d535e59fceb56
+2026-12-29T19:18:06Z	repair-09-buyer-brief	review	end	fix2	cloud	codex		pass head=fbe1cab6d006ae13e0847ed4163d535e59fceb56
+2026-12-29T19:39:56Z	repair-09-buyer-brief	verify	end	fix2	cloud	codex		pass head=fbe1cab6d006ae13e0847ed4163d535e59fceb56
