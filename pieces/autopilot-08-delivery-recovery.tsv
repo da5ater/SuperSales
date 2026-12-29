@@ -20,3 +20,4 @@
 2026-12-28T18:56:44Z	autopilot-08-delivery-recovery	ci	skip	draft	cloud	codex		four skipped draft jobs; lead only
 2026-12-28T18:56:46Z	autopilot-08-delivery-recovery	catchup	skip		cloud	codex		draft only, lead registers after merge
 2026-12-28T18:59:44Z	autopilot-08-delivery-recovery	ready	point		laptop	codex		pr=385 head=f92a193874f1986762d360b1b0255918f01e9198
+2026-12-29T02:17:28Z	autopilot-08-delivery-recovery	merge	point		laptop	codex		pr=389 head=38f9092b24fcc32a05aff628200133e3fd9f73c9
