@@ -376,7 +376,8 @@ export const Summary = ({ question, data, reload, comparisons, reference }: {
   );
 };
 
-export const Load = ({ id, refreshCall, expected, question }: {
+export const Load = ({ id, refreshCall, expected, question, onMatch }: {
+  onMatch?: () => void;
   question?: string;
   id: string;
   refreshCall?: () => void;
@@ -398,13 +399,18 @@ export const Load = ({ id, refreshCall, expected, question }: {
       });
     return () => { active = false; };
   }, [id, attempt]);
+  const listing = data?.sources.listing;
+  const price = amount(listing?.askingPrice ?? null);
+  const total = typeof price === 'number' && price <= 0 ? null : price;
+  const matches = listing && listing.id === id && (!expected ||
+    (expected.dealType === listing.dealType && expected.propertyId === listing.propertyId && expected.total === total));
+  useEffect(() => {
+    if (matches) onMatch?.();
+  }, [matches, onMatch]);
   if (data === undefined) return <div dir={dir} style={{ direction: dir }} role="status">{t('بنحمّل الأسعار…', 'Loading prices…')}</div>;
   if (!data) return <div role="alert" dir={dir} style={{ direction: dir }}>{failed ? t('تعذر تحديث العرض. راجع الاتصال قبل ما تقول السعر.', 'Refresh failed. Check the connection before quoting.') : t('الأسعار مش متاحة دلوقتي.', 'Prices are currently unavailable.')} <button type="button" onClick={refreshCall ?? reload}>{t('جرّب تاني', 'Try again')}</button></div>;
-  const { listing } = data.sources;
-  const price = amount(listing.askingPrice);
-  const total = typeof price === 'number' && price <= 0 ? null : price;
-  if (expected && (expected.dealType !== listing.dealType || expected.propertyId !== listing.propertyId || expected.total !== total)) {
-    return <div role="alert">{t('العرض اتغيّر. حدّث بيانات المكالمة قبل ما تقول السعر.', 'The offer changed. Refresh the call before quoting.')}</div>;
+  if (!matches) {
+    return <div role="alert">{t('العرض اتغيّر. حدّث بيانات المكالمة قبل ما تقول السعر.', 'The offer changed. Refresh the call before quoting.')} <button type="button" onClick={refreshCall ?? reload}>{t('تحديث', 'Refresh')}</button></div>;
   }
   return <Summary question={question} data={data.sources} comparisons={data.comparisons} reference={data.reference} reload={refreshCall ?? reload} />;
 };

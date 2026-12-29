@@ -86,7 +86,7 @@ async function openReview(t, replies, expand = true) {
     callRoute: async (path, body) => {
       if (path === '/price-sources') {
         calls.push([path, body]);
-        return { sources: null };
+        return window.priceReply ?? { sources: null };
       }
       if (path === '/family-intake') { window.familyReads = (window.familyReads ?? 0) + 1; return { ok: true, items: [] }; }
       if (path === '/type-questions') return { propertyId: 'flat', questions: [] };
@@ -672,6 +672,11 @@ test('a lost Page delivery response stays uncertain after a claim refresh', asyn
   assert.equal(button('هرد بنفسي'), undefined);
 });
 
+const listingReply = (total) => ({ sources: {
+  listing: { id: 'flat', propertyId: 'home', name: 'شقة', askingPrice: { currencyCode: 'EGP', amountMicros: total * 1e6 } },
+  home: null, deals: null, quotes: null, promotions: null, originals: null,
+} });
+
 test('a board call keeps both notes, selected flat and takeover across refresh, failed save and guarded exit', async (t) => {
   const item = { ...queue('').items[0], key: 'buyer', open: { subject: 'person', id: 'buyer' }, line: 'هالة', type: 'followUp.due' };
   const flat = { id: 'flat', name: 'شقة', live: true, kind: 'listing', status: 'NEW', fit: 'EXACT', propertyId: 'home', listingId: 'flat', total: 1900000, date: '2026-01-01' };
@@ -695,6 +700,13 @@ test('a board call keeps both notes, selected flat and takeover across refresh, 
   await press('call-listing-flat');
   assert.ok(calls.some(([path, body]) => path === '/price-sources' && body.listingId === 'flat' && body.compare));
   assert.match(find('call-panel').textContent, /الأسعار مش متاحة/);
+  assert.doesNotMatch(find('call-panel').textContent, /200,000|1,900,000/);
+  window.priceReply = listingReply(1600000);
+  await press('call-price');
+  await press('call-price');
+  assert.match(find('call-panel').textContent, /العرض اتغيّر/);
+  assert.doesNotMatch(find('call-panel').textContent, /200,000|1,900,000/);
+  window.priceReply = listingReply(1900000);
   await press('call-stop-other');
   await type('call-note', 'المصعد');
   await press('call-request-land');
@@ -775,6 +787,7 @@ test('an offer needs fresh confirmation, fees stay with the wish and a closed re
     find(key).value = value;
     find(key).dispatchEvent(new window.Event('input', { bubbles: true }));
   });
+  window.priceReply = listingReply(1900000);
   for (const key of ['decision-call-buyer', 'call-start', 'call-listing-flat', 'call-stop-flat']) await press(key);
   await type('call-note', 'حافظ على الملاحظة');
   await type('viewing-agreement', '650');

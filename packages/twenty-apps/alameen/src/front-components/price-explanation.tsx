@@ -70,7 +70,7 @@ export const AreaReference = ({ reference, size, open, onToggle, toggle }: {
       {t('مرجع المنطقة ·', 'Area reference ·')} {number(value)} {t('جنيه للمتر ·', 'EGP/m² ·')} {open ? t('رجوع للعرض', 'Back to listing') : t('اتحسب إزاي؟', 'How was this calculated?')}
     </button>
     <div>{t('للمراجعة بس · ممكن يجمع إعلانات وصفقات وممكن يشمل نفس العقار. مش احتمال البيع.', 'For review only. The reference can include ads, deals and this property. It does not predict a sale.')}</div>
-    {total !== null && <div>{t('مرجع المساحة ·', 'Reference for this size ·')} <bdi dir="ltr">{number(value)} × {number(size)} = {number(total)}</bdi> {t('جنيه', 'EGP')}</div>}
+    {total !== null && <div>{t('مرجع المساحة ·', 'Reference for this size ·')} <bdi dir="ltr">{number(value)} {t('جنيه للمتر', 'EGP/m²')} × {number(size)} {t('م²', 'm²')} = {number(total)}</bdi> {t('جنيه', 'EGP')}</div>}
     {open && <div data-testid="area-audit" style={{ maxHeight: '36vh', overflowY: 'auto' }} tabIndex={0}>
       <div>{t('فرق المطلوب الحالي عن المرجع ·', 'Current asking price vs. reference ·')} {gap === null ? t('مش متاح', 'Unavailable') : <strong style={{ background: '#edf8f7', color: '#124942' }}>{signed(gap)}{t('٪', '%')} {gap > 0 ? t('أعلى', 'higher') : gap < 0 ? t('أقل', 'lower') : t('مساوي', 'equal')}</strong>}</div>
       {storedGap !== gap && <div>{t('القائمة مستنية إعادة الحساب · الفرق المحفوظ', 'Pending recalculation · Saved difference')} {storedGap === null ? t('مش متاح', 'Unavailable') : <>{signed(storedGap)}{t('٪', '%')}</>}</div>}

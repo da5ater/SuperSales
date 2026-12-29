@@ -39,7 +39,7 @@ const script = buildSync({
 
 const card = {
   sources: {
-    listing: { name: 'شقة وسط البلد', dealType: 'SALE', status: 'UNCONFIRMED', askingPrice: { amountMicros: 2100000000000, currencyCode: 'EGP' } },
+    listing: { id: 'listing', name: 'شقة وسط البلد', dealType: 'SALE', status: 'UNCONFIRMED', askingPrice: { amountMicros: 2100000000000, currencyCode: 'EGP' } },
     area: { name: 'وسط البلد' }, home: { id: 'subject', sizeM2: 120 }, deals: [], originals: [], promotions: [], quotes: [],
   },
   comparisons: { records: 9, subject: 0, comparable: 9, groups: [], located: true, valuation: {
@@ -157,11 +157,11 @@ test('the signed source is the linked contract, even with an identical office qu
   const amount = { amountMicros: 1750000000000, currencyCode: 'EGP' };
   const sources = {
     ...card.sources,
-    listing: { ...card.sources.listing, id: 'offer', propertyId: 'subject', status: 'AVAILABLE',
+    listing: { ...card.sources.listing, id: 'listing', propertyId: 'subject', status: 'AVAILABLE',
       lastConfirmedAt: new Date().toISOString(), askingPrice: { ...amount, amountMicros: 1800000000000 } },
     home: { ...card.sources.home, propertyType: 'APARTMENT' },
     quotes: [{ price: amount, source: 'OTHER_OFFICE' }],
-    deals: [{ id: 'signed', listingId: 'offer', propertyId: 'subject', stage: 'CONTRACT_SIGNED', soldPrice: amount }],
+    deals: [{ id: 'signed', listingId: 'listing', propertyId: 'subject', stage: 'CONTRACT_SIGNED', soldPrice: amount }],
   };
   const { find, click, document } = await render(t, [{ ...card, sources }]);
   assert.doesNotMatch(find('brief-say').textContent, /1,750|1,800/);
@@ -169,7 +169,7 @@ test('the signed source is the linked contract, even with an identical office qu
   assert.match(find('price-difference').textContent, /\+50,000/);
   await click(find('brief-area'));
   assert.equal(find('signed-evidence'), null);
-  assert.match(find('area-reference').textContent, /14,583 × 120 = 1,749,960/);
+  assert.match(find('area-reference').textContent, /14,583 جنيه للمتر × 120 م² = 1,749,960/);
   assert.match(find('price-difference').textContent, /\+50,040/);
   await click(find('brief-signed'));
   assert.ok(find('area-reference').closest('[hidden]'));
