@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   useBlocker,
   useLocation,
@@ -63,6 +63,106 @@ export const ListingNavigation = ({
   const navigate = useNavigate();
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
+
+  const previewOrigin = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    const root = container.current;
+    if (!root) return;
+
+    const { pathname, search, hash, state, key } = location;
+    const preview = state?.repairPreview;
+    const tracked = preview?.widgetId === widgetId;
+    const returning = action === 'POP' && previewOrigin.current === key;
+    previewOrigin.current = tracked ? preview.fromKey : undefined;
+
+    const focus = (element?: HTMLElement | null) => {
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    const jump = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest<HTMLButtonElement>(
+        'button[data-testid^="repair-jump-"]',
+      );
+      const field = button?.dataset.testid?.slice('repair-jump-'.length);
+      if (field !== 'floor' && field !== 'rooms') return;
+      const repair = button?.closest('[data-testid^="listing-repair-"]');
+      focus(
+        repair?.querySelector<HTMLInputElement>(
+          '[data-testid="repair-' + field + '"]',
+        ),
+      );
+    };
+    const close = () =>
+      root.querySelector<HTMLButtonElement>(
+        '[data-testid="repair-preview-close"]',
+      );
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        state?.recordPanels ||
+        !(event.target instanceof Element) ||
+        !event.target.closest('[data-testid="repair-preview"]')
+      )
+        return;
+      event.stopPropagation();
+      close()?.click();
+    };
+
+    let moving = false;
+    let wasOpen = !!close();
+    const sync = () => {
+      if (moving || state?.recordPanels) return;
+      const toggle = close();
+      if (!toggle) {
+        if (wasOpen) {
+          focus(root.querySelector('[data-testid="repair-preview-open"]'));
+          if (tracked) {
+            moving = true;
+            navigate(-1);
+          }
+        }
+        wasOpen = false;
+        return;
+      }
+      if (wasOpen || toggle.disabled) return;
+      wasOpen = true;
+      focus(
+        root.querySelector<HTMLElement>(
+          '[data-testid="repair-preview-player"]',
+        ) ??
+          root.querySelector<HTMLElement>(
+            '[data-testid="repair-preview-upload"]',
+          ) ??
+          toggle,
+      );
+      if (!tracked) {
+        moving = true;
+        navigate(
+          { pathname, search, hash },
+          {
+            preventScrollReset: true,
+            state: { ...state, repairPreview: { widgetId, fromKey: key } },
+          },
+        );
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-testid', 'disabled'],
+    });
+    if (returning && wasOpen) close()?.click();
+    root.addEventListener('click', jump, true);
+    root.addEventListener('keydown', escape, true);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener('click', jump, true);
+      root.removeEventListener('keydown', escape, true);
+    };
+  }, [action, container, location, navigate, widgetId]);
 
   useEffect(() => {
     const root = container.current;

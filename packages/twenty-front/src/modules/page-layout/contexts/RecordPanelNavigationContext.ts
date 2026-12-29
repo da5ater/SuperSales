@@ -1,8 +1,9 @@
 import { createContext } from 'react';
 
-type RecordPanelNavigation = (
-  trigger: HTMLElement,
-  activate: () => void,
+export type RecordPanelNavigation = (
+  ...args:
+    | [trigger: HTMLElement, activate: () => void]
+    | [repair: { listingId: string; control: string; mediaId: string }]
 ) => void;
 
 export const RecordPanelNavigationContext =

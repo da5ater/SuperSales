@@ -19,18 +19,22 @@ export const useQueryVariablesFromParentView = ({
     flattenedFieldMetadataItemsSelector,
   );
 
-  const contextStoreRecordShowParentView = useAtomComponentStateValue(
+  const parent = useAtomComponentStateValue(
     contextStoreRecordShowParentViewComponentState,
     MAIN_CONTEXT_STORE_INSTANCE_ID,
   );
 
   const { filterValueDependencies } = useFilterValueDependencies();
 
+  // A relation table and its host record can be visible at the same time.
+  const view =
+    parent?.parentViewObjectNameSingular === objectMetadataItem.nameSingular
+      ? parent
+      : undefined;
   const { filter, orderBy } = getQueryVariablesFromFiltersAndSorts({
-    recordFilterGroups:
-      contextStoreRecordShowParentView?.parentViewFilterGroups ?? [],
-    recordFilters: contextStoreRecordShowParentView?.parentViewFilters ?? [],
-    recordSorts: contextStoreRecordShowParentView?.parentViewSorts ?? [],
+    recordFilterGroups: view?.parentViewFilterGroups ?? [],
+    recordFilters: view?.parentViewFilters ?? [],
+    recordSorts: view?.parentViewSorts ?? [],
     objectMetadataItem,
     objectMetadataItems,
     fieldMetadataItems: flattenedFieldMetadataItems,
