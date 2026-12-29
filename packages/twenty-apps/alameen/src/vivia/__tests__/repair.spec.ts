@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { switchId } from 'src/command-center/jobs';
-import { MEDIA, PROPERTY } from 'src/ids';
+import { LISTING, MEDIA, PROPERTY } from 'src/ids';
 import { NO_ACCESS } from 'src/roles/viewer';
 import { repairListing, type RepairRequest } from 'src/vivia/repair';
 
@@ -13,7 +13,7 @@ const floor = { listingId, action: 'save', propertyId, propertyType: 'APARTMENT'
 
 function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const listing = {
-    id: listingId, updatedAt: now.toISOString(), propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
+    id: listingId, status: 'AVAILABLE', name: 'Garden sale', updatedAt: now.toISOString(), propertyId, askingPrice: { amountMicros: 500 }, lastConfirmedAt: now.toISOString(),
     viviaReady: false, viviaMissing: [] as string[], viviaProgress: null as number | null,
   };
   const property = {
@@ -27,7 +27,7 @@ function fixture(relink?: 'duringSwitch' | 'afterWrite') {
   const tables: Record<string, { id: string }[]> = { listings: [listing], properties: [property], medias: media, opsSwitches: switches };
   const writes: unknown[] = [];
   const api: Parameters<typeof repairListing>[0] = {
-    gql: async <T>() => structuredClone({ listing: { ...listing, property, status: 'AVAILABLE' }, medias: { edges: [] } }) as T,
+    gql: async <T>() => structuredClone({ listing: { ...listing, property }, medias: { edges: [] } }) as T,
     readAll: async <T>(plural: string) => {
       if (relink === 'duringSwitch' && plural === 'opsSwitches') listing.propertyId = 'another-property';
       return structuredClone(tables[plural]) as T[];
@@ -43,7 +43,7 @@ function fixture(relink?: 'duringSwitch' | 'afterWrite') {
       return changes.length;
     },
   };
-  const run = (request: RepairRequest = { action: 'check', listingId }) => repairListing(api, operator, request, now);
+  const run = (request: RepairRequest = { action: 'check', listingId }) => repairListing(api, operator, request, now, 'seat');
   return { run, listing, property, media, writes, api, switches };
 }
 
@@ -169,7 +169,47 @@ describe('listing repair', () => {
 });
 
 describe('limited reply permission', () => {
-  const enable = { listingId, action: 'enableReplies', propertyId, prior: null };
+  const enable = { listingId, action: 'enableReplies', propertyId, prior: null, replyScope: 'seat', updatedAt: now.toISOString(), status: 'AVAILABLE' };
+
+  const withdraw = { ...enable, action: 'withdrawOffer', confirmedName: 'Garden sale', stopMarketingAndReplies: true };
+
+  it('withdraws just the named offer in one guarded write and recovers paused for office confirmation', async () => {
+    const { run, writes, property } = fixture();
+    const original = structuredClone(property);
+    const granted = await run(enable);
+    if (!granted.ok) throw new Error(granted.reason);
+    const prior = granted.checklist.limitedReplies;
+    const removed = await run({ ...withdraw, prior });
+    if (!removed.ok) throw new Error(removed.reason);
+    expect(removed.checklist).toMatchObject({ status: 'WITHDRAWN', repliesEnabled: false, limitedReplies: expect.stringMatching(/^off:/) });
+    expect(writes[1]).toEqual([listingId, { limitedReplies: removed.checklist.limitedReplies, status: 'WITHDRAWN' },
+      expect.stringContaining(`limitedReplies: { eq: "${prior}" } propertyId: { eq: "${propertyId}" } status: { eq: AVAILABLE } name: { eq: "Garden sale" }`)]);
+    const withdrawn = { ...enable, status: 'WITHDRAWN', prior: removed.checklist.limitedReplies };
+    expect(await run(withdrawn)).toEqual({ ok: false, reason: 'changed' });
+    const recovered = await run({ ...withdrawn, action: 'recoverOffer' });
+    if (!recovered.ok) throw new Error(recovered.reason);
+    expect(recovered.checklist).toMatchObject({ status: 'UNCONFIRMED', repliesEnabled: false });
+    expect(recovered.checklist.limitedReplies).not.toBe(withdrawn.prior);
+    expect(await run({ ...enable, status: 'UNCONFIRMED', prior: recovered.checklist.limitedReplies })).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toHaveLength(3);
+    expect(property).toEqual(original);
+  });
+
+  it('rejects incomplete confirmation, stale snapshots, expired grants and restricted seats', async () => {
+    const { api, run, writes, listing } = fixture();
+    for (const change of [
+      { stopMarketingAndReplies: false }, { confirmedName: 'Garden rental' }, { propertyId: listingId },
+      { replyScope: 'foreign' }, { status: 'SOLD' }, { updatedAt: 'stale' }, { prior: 'off:old' },
+    ]) expect(await run({ ...withdraw, ...change })).toMatchObject({ ok: false });
+    const seat = { ...operator, canUpdateField: (_object: string, field: string) => field !== LISTING.field.status };
+    expect(await repairListing(api, seat, withdraw, now, 'seat')).toEqual({ ok: false, reason: 'access' });
+    expect(await repairListing(api, operator, withdraw, now, null)).toEqual({ ok: false, reason: 'access' });
+    listing.lastConfirmedAt = '2020-01-01';
+    expect(await run(enable)).toEqual({ ok: false, reason: 'changed' });
+    listing.status = 'SOLD';
+    expect(await run({ ...withdraw, status: 'SOLD' })).toEqual({ ok: false, reason: 'changed' });
+    expect(writes).toEqual([]);
+  });
 
   it.each([null, ''])('guards the SQL NULL first grant when Twenty reads %j and rejects replay after revoke', async (initial) => {
     const { run, listing, writes, switches } = fixture();
@@ -182,12 +222,12 @@ describe('limited reply permission', () => {
     if (!result.ok) throw new Error(result.reason);
     expect(result.checklist.repliesEnabled).toBe(true);
     const revision = result.checklist.limitedReplies;
-    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `and: [{ updatedAt: { gte: "${now.toISOString()}" } }, { updatedAt: { lt: "${new Date(+now + 1).toISOString()}" } }] or: [{ not: { limitedReplies: { is: NOT_NULL } } }, { limitedReplies: { in: [""] } }] propertyId: { eq: "${propertyId}" }`]]);
+    expect(writes).toEqual([[listingId, { limitedReplies: revision }, `and: [{ updatedAt: { gte: "${now.toISOString()}" } }, { updatedAt: { lt: "${new Date(+now + 1).toISOString()}" } }] or: [{ not: { limitedReplies: { is: NOT_NULL } } }, { limitedReplies: { in: [""] } }] propertyId: { eq: "${propertyId}" } status: { eq: AVAILABLE }`]]);
     switches.push({ id: switchId('vivia', 'vivia'), off: true });
-    const revoke = await run({ listingId, action: 'revokeReplies', prior: revision });
+    const revoke = await run({ ...enable, action: 'revokeReplies', prior: revision });
     if (!revoke.ok) throw new Error(revoke.reason);
     expect(revoke.checklist.repliesEnabled).toBe(false);
-    expect(writes[1]).toEqual([listingId, { limitedReplies: revoke.checklist.limitedReplies }, `limitedReplies: { eq: "${revision}" }`]);
+    expect(writes[1]).toEqual([listingId, { limitedReplies: revoke.checklist.limitedReplies }, expect.stringContaining(`limitedReplies: { eq: "${revision}" } propertyId: { eq: "${propertyId}" } status: { eq: AVAILABLE }`)]);
     expect(revoke.checklist.limitedReplies).toMatch(/^off:/);
     expect(await run(firstEnable)).toEqual({ ok: false, reason: 'changed' });
     expect(await run({ ...enable, prior: revoke.checklist.limitedReplies })).toEqual({ ok: false, reason: 'paused' });
@@ -230,7 +270,7 @@ describe('limited reply permission', () => {
     listing.lastConfirmedAt = new Date().toISOString();
     switches.push({ id: switchId('vivia', 'vivia'), off: true });
     expect(await run(preview)).toMatchObject(blocked);
-    await run({ listingId, action: 'revokeReplies', prior: grant.checklist.limitedReplies });
+    await run({ ...enable, action: 'revokeReplies', prior: grant.checklist.limitedReplies });
     switches.length = 0;
     expect(await run(preview)).toMatchObject(blocked);
     expect(writes).toHaveLength(2);
@@ -239,7 +279,7 @@ describe('limited reply permission', () => {
   it('rejects access loss, a different property and a lost compare-and-set', async () => {
     const { api, run, writes } = fixture();
     for (const viewer of [NO_ACCESS, { ...operator, canUpdateField: () => false }]) {
-      expect(await repairListing(api, viewer, enable, now)).toEqual({ ok: false, reason: 'access' });
+      expect(await repairListing(api, viewer, enable, now, 'seat')).toEqual({ ok: false, reason: 'access' });
     }
     expect(await run({ ...enable, propertyId: listingId })).toEqual({ ok: false, reason: 'changed' });
     api.updateByValue = async () => 0;
