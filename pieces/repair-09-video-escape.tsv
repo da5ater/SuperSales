@@ -20,3 +20,4 @@
 2026-12-29T22:22:14Z	repair-09-video-escape	verify	end		cloud	codex		24/24 10 signed-in probes 105 frontend 18 repair 635aec642cc524282a3ec248faf19dbdc3ca20e1
 2026-12-29T22:25:59Z	repair-09-video-escape	verify	start	scoped	laptop	codex		Lead rechecks 24 installed steps, cleanup and independently observed buyer call and video paths
 2026-12-29T22:26:10Z	repair-09-video-escape	verify	end	scoped	laptop	codex		pass scoped head=635aec642cc524282a3ec248faf19dbdc3ca20e1 base=0af83b8842b1756db6ee228971e4492a6bc774ff
+2026-12-29T22:26:24Z	repair-09-video-escape	ready	point		laptop	codex		pr=400 head=635aec642cc524282a3ec248faf19dbdc3ca20e1
