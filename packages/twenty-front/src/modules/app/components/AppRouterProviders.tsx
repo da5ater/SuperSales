@@ -37,7 +37,9 @@ import { type PropsWithChildren, StrictMode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { getPageTitleFromPath } from '~/utils/title-utils';
 
-const WorkspaceMetadata = ({ children }: PropsWithChildren) => (
+type WorkspaceMetadataProps = PropsWithChildren;
+
+const WorkspaceMetadata = ({ children }: WorkspaceMetadataProps) => (
   <AppErrorBoundary FallbackComponent={AppFullScreenErrorFallback}>
     <MinimalMetadataLoadEffect />
     <MinimalMetadataGater>{children}</MinimalMetadataGater>

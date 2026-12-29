@@ -16,7 +16,9 @@ const create = {
 } as CommandMenuItemFieldsFragment;
 
 const context = (labelSingular?: string) =>
-  ({ objectMetadataItem: { labelSingular } }) as CommandMenuContextApi;
+  ({
+    objectMetadataItem: { labelSingular },
+  }) as unknown as CommandMenuContextApi;
 
 beforeEach(() => {
   i18n.load('ar-SA', arabic);
