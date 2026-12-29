@@ -126,6 +126,7 @@ const Row = ({ onCall, jobs, refreshHealth, editLock, entry, now, busy, onAct, o
       {entry.commentUrl && entry.pageReview && <PageReview configured id={entry.recordId} mapping={entry.pageReview} version={entry.pageReview} />}
       {entry.commentUrl && entry.trialReply && <PageReview key={entry.trialReviewKey ?? entry.version} id={entry.recordId} mapping={entry.trialReply} version={entry.version} />}
       {repairing && <div style={{ flexBasis: '100%' }}><ListingRepair listingId={entry.open.id} refresh={refresh}
+        repairKey={entry.type === 'listing.question' ? entry.key : undefined}
         onEditing={lock} onSaving={(saving) => setBusy(entry.key, saving)} onWarning={(message) => warn(entry, message)} /></div>}
     </div>
   );

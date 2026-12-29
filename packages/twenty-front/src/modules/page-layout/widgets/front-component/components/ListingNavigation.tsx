@@ -64,6 +64,163 @@ export const ListingNavigation = ({
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
 
+  const [previewOrigin, setPreviewOrigin] = useState<{
+    fromKey: string;
+    listing: string;
+  }>();
+
+  useEffect(() => {
+    const root = container.current;
+    if (!root) return;
+
+    const { pathname, search, hash, state, key } = location;
+    const preview = state?.repairPreview;
+    const tracked = preview?.widgetId === widgetId;
+    let returning = action === 'POP' && previewOrigin?.fromKey === key;
+    const repairSelector = '[data-testid^="listing-repair-"]';
+    const listing = returning
+      ? previewOrigin?.listing
+      : tracked
+        ? preview.listing
+        : undefined;
+    let row = listing
+      ? Array.from(root.querySelectorAll<HTMLElement>(repairSelector)).find(
+          (item) => item.dataset.testid === listing,
+        )
+      : undefined;
+    const close = () =>
+      row?.querySelector<HTMLButtonElement>(
+        '[data-testid="repair-preview-close"]',
+      );
+    let wasOpen = !!close();
+    if (!returning) setPreviewOrigin(tracked ? preview : undefined);
+
+    const focus = (element?: HTMLElement | null) => {
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    const jump = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (
+        event.target.closest(
+          'button[data-testid="repair-preview-open"],button[data-testid="repair-preview-close"]',
+        )
+      ) {
+        row = event.target.closest<HTMLElement>(repairSelector) ?? undefined;
+        wasOpen = !!close();
+        return;
+      }
+      const button = event.target.closest<HTMLButtonElement>(
+        'button[data-testid^="repair-jump-"]',
+      );
+      const field = button?.dataset.testid?.slice('repair-jump-'.length);
+      if (field !== 'floor' && field !== 'rooms') return;
+      const repair = button?.closest('[data-testid^="listing-repair-"]');
+      focus(
+        repair?.querySelector<HTMLInputElement>(
+          '[data-testid="repair-' + field + '"]',
+        ),
+      );
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        !(event.target instanceof Element) ||
+        !event.target.closest('[data-testid="repair-preview"]')
+      )
+        return;
+      if (state?.recordPanels) {
+        // The panel can leave DOM focus on its opener. Route Escape through
+        // Back once, before the worker and document shortcuts both run.
+        const repair = state.recordPanels.layers?.at(-1)?.opener?.repair;
+        const offer = event.target.closest<HTMLElement>(repairSelector);
+        if (!repair || repair.listing !== offer?.dataset.testid) return;
+        event.stopPropagation();
+        if (!event.repeat) navigate(-1);
+        return;
+      }
+      event.stopPropagation();
+      event.target
+        .closest('[data-testid="repair-preview"]')
+        ?.querySelector<HTMLButtonElement>(
+          '[data-testid="repair-preview-close"]',
+        )
+        ?.click();
+    };
+
+    let moving = false;
+    const sync = () => {
+      if (moving || state?.recordPanels || !row) return;
+      const current = tracked && row.dataset.testid === preview.listing;
+      const toggle = close();
+      if (!toggle) {
+        if (wasOpen) {
+          const opener = row.querySelector<HTMLButtonElement>(
+            '[data-testid="repair-preview-open"]',
+          );
+          if (opener?.disabled) return;
+          focus(opener);
+          if (!current) setPreviewOrigin(tracked ? preview : undefined);
+          if (current) {
+            moving = true;
+            navigate(-1);
+          }
+        }
+        wasOpen = false;
+        return;
+      }
+      if (toggle.disabled) return;
+      if (returning) {
+        returning = false;
+        toggle.click();
+        return;
+      }
+      if (wasOpen) return;
+      wasOpen = true;
+      focus(
+        row.querySelector<HTMLElement>(
+          '[data-testid="repair-preview-player"]',
+        ) ??
+          row.querySelector<HTMLElement>(
+            '[data-testid="repair-preview-upload"]:enabled',
+          ) ??
+          toggle,
+      );
+      if (!current) {
+        moving = true;
+        navigate(
+          { pathname, search, hash },
+          {
+            preventScrollReset: true,
+            state: {
+              ...state,
+              repairPreview: {
+                widgetId,
+                fromKey: key,
+                listing: row.dataset.testid,
+              },
+            },
+          },
+        );
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-testid', 'disabled'],
+    });
+    if (returning && wasOpen) sync();
+    else if (returning) setPreviewOrigin(tracked ? preview : undefined);
+    root.addEventListener('click', jump, true);
+    root.addEventListener('keydown', escape, true);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener('click', jump, true);
+      root.removeEventListener('keydown', escape, true);
+    };
+  }, [action, container, location, navigate, previewOrigin, widgetId]);
+
   useEffect(() => {
     const root = container.current;
     if (!root) return;

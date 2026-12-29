@@ -82,7 +82,10 @@ async function openReview(t, replies, expand = true) {
       return () => {};
     }, apiUrl: () => '',
     defineFrontComponent: ({ component }) => component, uid: () => '',
-    enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async () => { throw new Error('denied'); },
+    enqueueSnackbar: () => {}, AppPath: { RecordShowPage: 'record' }, navigate: async (...args) => {
+      if (window.onNavigate) return window.onNavigate(...args);
+      throw new Error('denied');
+    },
     callRoute: async (path, body) => {
       if (path === '/price-sources') {
         calls.push([path, body]);
@@ -333,15 +336,42 @@ test('a host input without a controlled value preserves edits on rerender', asyn
   assert.equal(input.value, '5');
 });
 
+test('preview and Escape keep a floor draft and its original save guard', async (t) => {
+  const sample = checked();
+  sample.checklist.viviaMissing = ['FLOOR', 'ROOMS', 'EDITED_VIDEO'];
+  const options = { canUpload: true, items: [{ id: 'video', name: 'جولة', usable: true, previewUrl: 'https://office.test/garden.mp4' }] };
+  const { click, edit, document, window, act, calls, button } = await openReview(t, [
+    queue('13/16'), sample, { ...checked(4), options }, checked(0), queue('14/16'),
+  ]);
+  const input = await edit('floor', '٠');
+  await click('ناقص فيديو متعدل');
+  assert.equal(document.querySelector('video').src, 'https://office.test/garden.mp4');
+  assert.equal(button('خلي الملف عام').disabled, true);
+  assert.equal(button('ارفع فيديو متعدل').disabled, true);
+  const review = button('راجع جولة');
+  assert.equal(review.disabled, false);
+  await act(() => review.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(document.querySelector('video'), null);
+  assert.equal(input.value, '٠');
+  await click('حفظ');
+  assert.equal(calls.find(([, body]) => body.action === 'save')[1].prior, null);
+});
+
 test('the video action offers only reviewed attachments and refreshes Today after saving', async (t) => {
   const sample = checked(0, 3);
   Object.assign(sample.checklist, { viviaProgress: 15 / 16, viviaReady: false, viviaMissing: ['EDITED_VIDEO'] });
-  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: 'جولة', usable: true }], version: 'one' };
+  sample.checklist.internalClip = 'Garden 13 · VIDEO';
+  const options = { canUpload: true, items: [{ id: 'pending', name: 'ناقص' }, { id: 'video', name: sample.checklist.internalClip, usable: true, previewUrl: 'https://office.test/garden.mp4' }], version: 'one' };
   const ready = { ...sample, checklist: { ...sample.checklist, viviaProgress: 1, viviaReady: true, viviaMissing: [] } };
   const { click, document, button } = await openReview(t, [queue('15/16'), sample, { ...sample, options }, ready, queue('16/16')]);
-  await click('ناقص فيديو متعدل');
+  assert.equal(button('ناقص فيديو متعدل'), undefined);
+  assert.match(document.body.textContent, /Garden 13 · VIDEO/);
+  await click('راجع الفيديو المتعدل');
+  assert.ok(button('إقفل مراجعة الفيديو المتعدل'));
   assert.match(document.body.textContent, /محتاج ملف وبصمة/);
-  assert.ok(button('راجع جولة'));
+  assert.ok(button('راجع Garden 13 · VIDEO'));
+  assert.equal(document.querySelector('video[controls]').src, 'https://office.test/garden.mp4');
+  assert.match(document.body.textContent, /مفيش إرسال أو نشر/);
   assert.equal([...document.querySelectorAll('button')].filter((b) => b.textContent.includes('خلي الملف عام')).length, 1);
   await click('خلي الملف عام');
   assert.match(document.body.textContent, /16\/16/);
@@ -351,18 +381,27 @@ test('the video action offers only reviewed attachments and refreshes Today afte
 test('an operator asks and accepts twice from Today without losing the question source', async (t) => {
   const sample = checked();
   Object.assign(sample.checklist, { canManageReplies: true, limitedReplies: 'on:one', repliesEnabled: true });
-  const item = { id: 'q', version: '1', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
-  const pending = { rows: [item], pendingId: 'q', reply: 'الدور لسه مش متأكد عندي.' };
+  const item = { id: 'q', version: '1', topic: 'floor', question: 'الدور كام؟', origin: 'محادثة تجريبية', waiters: [] };
+  const pending = { rows: [item], pendingId: 'q', pendingToken: 'q-token', reply: 'الدور لسه مش متأكد عندي.' };
   const accepted = { rows: [{ ...item, waiters: [{ conversation: 'one', words: [item.question], owner: 'محمود' }] }] };
-  const { click, button, document } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, accepted, pending, accepted]);
+  const { click, button, document, calls } = await openReview(t, [queue('13/16'), sample, { rows: [] }, pending, pending, accepted, pending, accepted]);
   await click('راجع الأسئلة');
+  const accept = 'اطلب من المكتب تأكيد الدور';
+  await click('اسأل فيفيا');
+  assert.match(button(accept).closest('[role="status"]').textContent, /الدور كام؟/);
+  const beforeDecline = calls.length;
+  await click('رفض');
+  assert.equal(calls.length, beforeDecline);
+  assert.equal(button(accept), undefined);
+  assert.match(document.body.textContent, /مفيش متابعة جديدة ومفيش رسالة اتبعتت/);
   for (let i = 0; i < 2; i++) {
     await click('اسأل فيفيا');
     assert.match(document.body.textContent, /الدور لسه مش متأكد/);
-    await click('آه، اتأكد لي');
+    await click(accept);
+    assert.equal(calls.at(-1)[1].value.version, 'q-token');
     assert.ok(button('افتح مصدر السؤال'));
     assert.equal(document.body.textContent.match(/متابعة مفتوحة/g)?.length, 1);
-    assert.match(document.body.textContent, /المسؤول محمود/);
+    assert.match(document.body.textContent, /متابعة مفتوحة · الدور كام؟ · المسؤول محمود/);
   }
 });
 
@@ -808,4 +847,76 @@ test('an offer needs fresh confirmation, fees stay with the wish and a closed re
   assert.equal(find('call-note').value, 'حافظ على الملاحظة');
   assert.equal(find('call-save').disabled, false);
   assert.equal(find('viewing-book'), null);
+});
+
+test('a concurrent floor save keeps the progressive draft cancellable and reveals the saved value', async (t) => {
+  const { click, save, document, calls } = await openReview(t, [
+    queue('13/16'), checked(), { ok: false, reason: 'changed' }, checked(4),
+  ]);
+  const field = key => document.querySelector('[data-testid="repair-' + key + '"]');
+  await click('الناقص سؤال بسؤال');
+  assert.equal(field('rooms'), null);
+  await save('floor', '٠');
+  await click('راجع تاني');
+  assert.match(document.body.textContent, /القيمة اتغيّرت/);
+  assert.equal(field('floor').value, '٠');
+  assert.equal(field('save').disabled, true);
+  await click('إلغاء');
+  assert.equal(field('floor').value, '4');
+  assert.equal(field('rooms').disabled, false);
+  assert.equal(field('progressive').disabled, false);
+  assert.equal(calls.filter(([, body]) => body.action === 'save').length, 1);
+});
+
+test('a newly missing floor cannot hide a recoverable room draft', async (t) => {
+  const { click, save, document } = await openReview(t, [
+    queue('14/16'), checked(2), new Error('offline'), checked(),
+  ]);
+  const field = key => document.querySelector('[data-testid="repair-' + key + '"]');
+  await click('الناقص سؤال بسؤال');
+  assert.equal(field('floor'), null);
+  await save('rooms', '٣');
+  await click('راجع تاني');
+  assert.equal(field('rooms').value, '٣');
+  assert.equal(field('save').disabled, false);
+  await click('إلغاء');
+  assert.equal(field('floor').disabled, false);
+  assert.equal(field('rooms').value, '');
+});
+
+test('an untitled internal video still offers review', async (t) => {
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { internalClip: '', viviaMissing: ['EDITED_VIDEO'] });
+  const { button, document } = await openReview(t, [queue('15/16'), sample]);
+  assert.ok(button('راجع الفيديو المتعدل'));
+  assert.match(document.body.textContent, /فيديو من غير اسم/);
+  assert.doesNotMatch(document.body.textContent, /مفيش فيديو متعدل/);
+});
+
+test('Today routes media back to each question separately for the same offer', async (t) => {
+  const list = queue('15/16');
+  for (const id of ['question-a', 'question-b']) {
+    list.items.push({ ...list.items[0], key: 'listing.question:' + id, type: 'listing.question', recordId: id });
+  }
+  list.total = list.items.length;
+  const sample = checked(0, 3);
+  Object.assign(sample.checklist, { internalClip: 'Garden 13 · VIDEO', viviaMissing: ['EDITED_VIDEO'] });
+  const options = { ...sample, options: { items: [{ id: 'video', name: sample.checklist.internalClip, usable: true }] } };
+  const { act, window, document, calls } = await openReview(t, [list, sample, sample, sample, options, options, options], false);
+  const find = (id, root = document) => root.querySelector('[data-testid="' + id + '"]');
+  const rows = ['one', 'question-a', 'question-b'];
+  for (const id of rows) await act(() => find('decision-repair-' + id).click());
+  let opener;
+  window.onNavigate = (_path, _params, _query, { state }) => {
+    opener = find(state.repairControl, find('listing-repair-' + state.repairListingId));
+  };
+  for (const id of rows) {
+    const row = find('decision-repair-' + id).closest('[data-testid^="decision-"]:not(button)');
+    await act(() => find('repair-preview-open', row).click());
+    const review = find('repair-review-video', row);
+    await act(() => review.click());
+    assert.equal(opener, review);
+  }
+  const requests = calls.filter(([path]) => path === '/listing-repair');
+  assert.deepEqual(requests.map(([, body]) => body.listingId), Array(6).fill('one'));
 });
