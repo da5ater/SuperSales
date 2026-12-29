@@ -11,6 +11,8 @@ import { CaptchaProvider } from '@/captcha/components/CaptchaProvider';
 import { ClientConfigProvider } from '@/client-config/components/ClientConfigProvider';
 import { ClientConfigProviderEffect } from '@/client-config/components/ClientConfigProviderEffect';
 import { MainContextStoreProvider } from '@/context-store/components/MainContextStoreProvider';
+import { AppErrorBoundary } from '@/error-handler/components/AppErrorBoundary';
+import { AppFullScreenErrorFallback } from '@/error-handler/components/AppFullScreenErrorFallback';
 import { ErrorMessageEffect } from '@/error-handler/components/ErrorMessageEffect';
 import { PromiseRejectionEffect } from '@/error-handler/components/PromiseRejectionEffect';
 import { MinimalMetadataLoadEffect } from '@/metadata-store/effect-components/MinimalMetadataLoadEffect';
@@ -31,9 +33,16 @@ import { UserThemeProviderEffect } from '@/ui/theme/components/UserThemeProvider
 import { PageFavicon } from '@/ui/utilities/page-favicon/components/PageFavicon';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
 import { WorkspaceProviderEffect } from '@/workspace/components/WorkspaceProviderEffect';
-import { StrictMode } from 'react';
+import { type PropsWithChildren, StrictMode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { getPageTitleFromPath } from '~/utils/title-utils';
+
+const WorkspaceMetadata = ({ children }: PropsWithChildren) => (
+  <AppErrorBoundary FallbackComponent={AppFullScreenErrorFallback}>
+    <MinimalMetadataLoadEffect />
+    <MinimalMetadataGater>{children}</MinimalMetadataGater>
+  </AppErrorBoundary>
+);
 
 export const AppRouterProviders = () => {
   const { pathname } = useLocation();
@@ -44,12 +53,11 @@ export const AppRouterProviders = () => {
       <BaseThemeProvider>
         <ClientConfigProviderEffect />
         <UserMetadataProviderInitialEffect />
-        <MinimalMetadataLoadEffect />
         <WorkspaceProviderEffect />
         <ClientConfigProvider>
           <CaptchaProvider>
             <SignOutOnOtherTabSignOutEffect />
-            <MinimalMetadataGater>
+            <WorkspaceMetadata>
               <AuthProvider>
                 <ApolloCoreProvider>
                   <ApolloAdminProvider>
@@ -85,7 +93,7 @@ export const AppRouterProviders = () => {
                   </ApolloAdminProvider>
                 </ApolloCoreProvider>
               </AuthProvider>
-            </MinimalMetadataGater>
+            </WorkspaceMetadata>
           </CaptchaProvider>
         </ClientConfigProvider>
       </BaseThemeProvider>

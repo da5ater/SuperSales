@@ -13,8 +13,10 @@ export const metadataScopeSelector = createAtomSelector<
 >({
   key: 'metadataScopeSelector',
   get: ({ get }) => {
-    if (!get(tokenPairState)) return null;
     const user = get(currentUserState);
+    // Sign-out clears the token before the browser leaves the current record.
+    // Keep it unmounted while its metadata is being discarded.
+    if (!get(tokenPairState)) return user ? undefined : null;
     if (!get(isCurrentUserLoadedState) || !user) return undefined;
 
     const workspace = get(currentWorkspaceState);

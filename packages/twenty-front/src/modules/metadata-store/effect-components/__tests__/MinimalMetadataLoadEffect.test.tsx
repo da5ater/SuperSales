@@ -132,6 +132,39 @@ it.each([
   },
 );
 
+it('keeps the departing record gated until sign-out navigation', async () => {
+  respond('Today');
+  const { store } = start('member', 'en');
+  await waitFor(() => expect(store.get(ready)).toBe(true));
+  expect(store.get(fields).current).toHaveLength(1);
+
+  act(() => {
+    store.set(tokenPairState.atom, null);
+  });
+  expect(store.get(fields).current).toEqual([]);
+  expect(store.get(ready)).toBe(false);
+
+  // A new anonymous session must still reach the sign-in redirect.
+  act(() => {
+    store.set(currentUserState.atom, null);
+  });
+  expect(store.get(ready)).toBe(true);
+});
+
+it('allows onboarding without workspace metadata', async () => {
+  respond('Today');
+  const { store } = start('member', 'en');
+  await waitFor(() => expect(store.get(ready)).toBe(true));
+  act(() => {
+    store.set(currentWorkspaceState.atom, {
+      id: 'next-office',
+      activationStatus: WorkspaceActivationStatus.ONGOING_CREATION,
+    } as CurrentWorkspace);
+  });
+  expect(store.get(fields).current).toEqual([]);
+  expect(store.get(ready)).toBe(true);
+});
+
 it('keeps the matching tab snapshot on reload', async () => {
   respond('Today');
   const first = start('member', 'en');
