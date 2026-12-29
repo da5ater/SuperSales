@@ -13,22 +13,35 @@ __metadata:
   linkType: hard
 
 "@ai-sdk/amazon-bedrock@npm:^4.0.97":
-  version: 4.0.97
-  resolution: "@ai-sdk/amazon-bedrock@npm:4.0.97"
+  version: 4.0.226
+  resolution: "@ai-sdk/amazon-bedrock@npm:4.0.226"
   dependencies:
-    "@ai-sdk/anthropic": "npm:3.0.72"
-    "@ai-sdk/provider": "npm:3.0.9"
-    "@ai-sdk/provider-utils": "npm:4.0.24"
+    "@ai-sdk/anthropic": "npm:3.0.148"
+    "@ai-sdk/openai": "npm:3.0.149"
+    "@ai-sdk/provider": "npm:3.0.19"
+    "@ai-sdk/provider-utils": "npm:4.0.69"
     "@smithy/eventstream-codec": "npm:^4.0.1"
     "@smithy/util-utf8": "npm:^4.0.0"
     aws4fetch: "npm:^1.0.20"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/f084b27c7b004925295be58f7b13e9a0c9d6c4d1df4c7317f90fe946deb3e695dff73564d84a0556ea638aa4ba7ba577b2a781626fc5f343d2d632033a5dd749
+  checksum: 10c0/e1c11deff47467d76acb1e7c5f1478f55aaa84ea73002964f6c9af8ec8471fc900f7ad3c4f5e01f5a803da359b563aad3f1ac8d337e35372a4bdf0af9a770ce0
   languageName: node
   linkType: hard
 
-"@ai-sdk/anthropic@npm:3.0.72, @ai-sdk/anthropic@npm:^3.0.72":
+"@ai-sdk/anthropic@npm:3.0.148":
+  version: 3.0.148
+  resolution: "@ai-sdk/anthropic@npm:3.0.148"
+  dependencies:
+    "@ai-sdk/provider": "npm:3.0.19"
+    "@ai-sdk/provider-utils": "npm:4.0.69"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/ca451170e513c9fa09c38f7a4d1c0377f51eddd591282a0b065863777881a88fa6bdaacd625e5ae04b1faef9cfac61c6dbb54030492d0f2f3ec48f68dfb07d40
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/anthropic@npm:^3.0.72":
   version: 3.0.72
   resolution: "@ai-sdk/anthropic@npm:3.0.72"
   dependencies:
@@ -102,6 +115,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ai-sdk/openai@npm:3.0.149":
+  version: 3.0.149
+  resolution: "@ai-sdk/openai@npm:3.0.149"
+  dependencies:
+    "@ai-sdk/provider": "npm:3.0.19"
+    "@ai-sdk/provider-utils": "npm:4.0.69"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/023defebd5f9fc2d143612f127a7259c6f095be9e054b8d2db1c2a3c72760f303a27b717dd335861ed6f4e311fd6bd563434e76c17d75893432e95b206b7280c
+  languageName: node
+  linkType: hard
+
 "@ai-sdk/openai@npm:3.0.54, @ai-sdk/openai@npm:^3.0.54":
   version: 3.0.54
   resolution: "@ai-sdk/openai@npm:3.0.54"
@@ -137,6 +162,29 @@ __metadata:
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
   checksum: 10c0/43473a865313118bcafbe8d4b5ab37e5c10036da8ba975af9808f2d1b8dfac5747a5ec8da06788fc135eeb045ef51f3e068293f4cefe53ce8eb98db514e68915
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/provider-utils@npm:4.0.69":
+  version: 4.0.69
+  resolution: "@ai-sdk/provider-utils@npm:4.0.69"
+  dependencies:
+    "@ai-sdk/provider": "npm:3.0.19"
+    "@standard-schema/spec": "npm:^1.1.0"
+    eventsource-parser: "npm:^3.1.1"
+    undici: "npm:^6.28.0"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/2ee9caddef7595088eea1fb88e609c67897c560e6acb3771cb4909eb81d2f0155fab52dbc2eecae064b2fbcb8919d9c637ed6422929484d21693c70bb3d3d1f9
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/provider@npm:3.0.19":
+  version: 3.0.19
+  resolution: "@ai-sdk/provider@npm:3.0.19"
+  dependencies:
+    json-schema: "npm:^0.4.0"
+  checksum: 10c0/f77fcae35b7e388704a2594d59eb2d89bb2311c1b8c794937bcb2dfcd566fc83a870bbe0e03d96349539e465e69cce29ce9b3cdf32b708304a09830c0a459ea5
   languageName: node
   linkType: hard
 
@@ -34712,6 +34760,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"eventsource-parser@npm:^3.1.1":
+  version: 3.1.1
+  resolution: "eventsource-parser@npm:3.1.1"
+  checksum: 10c0/dd3236c61140587253dcaaf947de528ac0e7371caffdc53c77afaeee36a17661f00e251a6ea16af56c99be5ac138303e67b5d750630e7c41b02e3564e8ad8c44
+  languageName: node
+  linkType: hard
+
 "evp_bytestokey@npm:^1.0.0, evp_bytestokey@npm:^1.0.3":
   version: 1.0.3
   resolution: "evp_bytestokey@npm:1.0.3"
@@ -56671,6 +56726,13 @@ __metadata:
   dependencies:
     "@fastify/busboy": "npm:^2.0.0"
   checksum: 10c0/e4e4d631ca54ee0ad82d2e90e7798fa00a106e27e6c880687e445cc2f13b4bc87c5eba2a88c266c3eecffb18f26e227b778412da74a23acc374fca7caccec49b
+  languageName: node
+  linkType: hard
+
+"undici@npm:^6.28.0":
+  version: 6.29.2
+  resolution: "undici@npm:6.29.2"
+  checksum: 10c0/40b4a86b81214203447e51cba89a6185ff2fb9fe5b75cf0b00b2a4121e9016f90497e432508d63dd0aa1bf3d703572c5939a212bb27b06dbae6c8cd46094bc13
   languageName: node
   linkType: hard
 
