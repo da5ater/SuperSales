@@ -8,11 +8,11 @@ import { sessionAction, trialHealth, trialOrigin } from 'src/connections/trial';
 import { uid } from 'src/ids';
 import { answers, approvalWindow, prompts } from 'src/vivia/answer';
 
-const listing = (): Listing => {
+const listing = (): Listing & { deletedAt: string | null } => {
   const id = randomUUID();
   const propertyId = randomUUID();
   return {
-    id, propertyId, property: { id: propertyId, deletedAt: null }, status: 'AVAILABLE', lastConfirmedAt: new Date().toISOString(), updatedAt: '1',
+    id, deletedAt: null, propertyId, property: { id: propertyId, deletedAt: null }, status: 'AVAILABLE', lastConfirmedAt: new Date().toISOString(), updatedAt: '1',
     limitedReplies: `on:${id}:${propertyId}:${randomUUID()}`, installmentYears: null, askingPrice: { amountMicros: '1500000000000', currencyCode: 'EGP' },
   };
 };
@@ -76,7 +76,7 @@ const fixture = async (consent?: string) => {
   const row = { id: parent, post: { id: comment.postKey }, message: comment.commentText, can_comment: true, paused: false,
     takeover: false, optedOut: false, replies: [] as Record<string, unknown>[], loseAck: false };
   stand.trial.parents.set(parent, row);
-  const post = { id: randomUUID(), updatedAt: new Date().toISOString(), listing: { ...listing(), deletedAt: null as string | null }, caption, status: 'PUBLISHED', channel: 'FB_PAGE', externalPostId: comment.postKey };
+  const post = { id: randomUUID(), updatedAt: new Date().toISOString(), listing: listing(), caption, status: 'PUBLISHED', channel: 'FB_PAGE', externalPostId: comment.postKey };
   const posts = [post];
   const control = { stop: false };
   const api = {
