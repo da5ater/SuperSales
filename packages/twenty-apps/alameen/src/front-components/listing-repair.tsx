@@ -39,8 +39,9 @@ const isMedia = (gap: ReadinessItem) => gap === 'EDITED_VIDEO' || gap === 'FIVE_
 
 type Draft = { field: Fact; text: string };
 
-export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarning }: {
+export const ListingRepair = ({ listingId, repairKey = listingId, refresh, onSaving, onEditing, onWarning }: {
   listingId: string;
+  repairKey?: string;
   refresh?: () => void;
   onEditing?: (editing: boolean) => void;
   onSaving?: (saving: boolean) => void;
@@ -93,7 +94,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   };
 
   const openMedia = (id: string, repairControl: string) =>
-    navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: id }, undefined, { state: { repairListingId: listingId, repairControl } });
+    navigate(AppPath.RecordShowPage, { objectNameSingular: 'media', objectRecordId: id }, undefined, { state: { repairListingId: repairKey, repairControl } });
 
   const request = async (action: 'read' | 'check' | 'save' | 'preview' | 'enableReplies' | 'revokeReplies' | 'withdrawOffer' | 'recoverOffer' | 'options' | 'saveGap' | 'prepareMedia' | 'revokeMedia',
     edit?: Draft, field?: ReadinessItem, choice?: GapOption | number | true) => {
@@ -305,7 +306,7 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
   };
 
   return (
-    <div dir={dir} data-testid={`listing-repair-${listingId}`} style={{ direction: dir, display: 'flex', flexDirection: 'column', minWidth: 0, gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
+    <div dir={dir} data-testid={`listing-repair-${repairKey}`} style={{ direction: dir, display: 'flex', flexDirection: 'column', minWidth: 0, gap: 9, padding: 10, border: '1px solid #94a3b8', borderRadius: 8 }}>
       {data && <div style={{ ...row, lineHeight: 1.45 }}>
         <strong style={{ ...full, fontSize: 18 }}><bdi>{data.name || listingId}</bdi></strong>
         <strong role="status" style={full}>{withdrawn ? t('العرض اتسحب', 'Offer withdrawn')
