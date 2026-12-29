@@ -65,7 +65,14 @@ export const limitedReplyFacts = async (
       listing.propertyId !== grant.propertyId || !listing.property || listing.property.id !== grant.propertyId ||
       listing.property.deletedAt !== null || listing.status !== 'AVAILABLE') return null;
 
-  if (!await eligible(policy)) return null;
+  if (typeof policy === 'function') {
+    if (!await eligible(policy)) return null;
+    const [live] = await api.readAll<Permission & { status: string; lastConfirmedAt: string }>(
+      'listings', 'id limitedReplies propertyId status lastConfirmedAt', filter,
+    );
+    if (live?.id !== listingId || live.limitedReplies !== grant.limitedReplies || live.propertyId !== grant.propertyId ||
+        live.status !== 'AVAILABLE' || live.lastConfirmedAt !== listing.lastConfirmedAt) return null;
+  }
   const now = clock();
   const context = buildViviaContext({ listing, property: listing.property, media, posts: [], questions: listingQuestions?.edges.map(({ node }) => node) ?? [] }, now);
   if (context.readiness.missing.includes('CONFIRMED') || new Date(listing.lastConfirmedAt) > now) return null;

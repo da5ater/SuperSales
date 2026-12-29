@@ -220,6 +220,18 @@ describe('listing questions', () => {
     expect(response?.reply).toContain('لسه معنديش إجابة مؤكدة');
   });
 
+  it('withholds an inbound response if a pause lands during a follow-up write', async () => {
+    const { api, listing, inbound, rows } = fixture();
+    const create = api.createMany;
+    api.createMany = async (...args) => {
+      const result = await create(...args);
+      listing.limitedReplies = 'off:paused';
+      return result;
+    };
+    expect(await inbound('one', { op: 'ask', words: prompts.floor })).toBeNull();
+    expect(rows.filter(q => q.question === prompts.floor)).toHaveLength(1);
+  });
+
   it('rejects non-operators, forged conversations, stale facts and revoked grants', async () => {
     const { api, run, listing, ask } = fixture();
     expect(await questionReview(api, NO_ACCESS, owner.id, id, { op: 'read' }, () => now, owner.name)).toHaveProperty('error');

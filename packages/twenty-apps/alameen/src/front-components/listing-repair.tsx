@@ -509,8 +509,8 @@ export const ListingRepair = ({ listingId, refresh, onSaving, onEditing, onWarni
             {(confirming ? [withdrawKey, withdrawKey === 'cancel' ? 'confirm' : 'cancel'] : [withdrawKey]).map(key => {
               const confirm = confirming && key !== withdrawKey;
               return <button key={key} type="button" disabled={busy || (editingValue && (!confirming || confirm))}
-                style={confirm ? { ...button, color: '#fff', background: '#a5211a', borderColor: '#a5211a' }
-                  : confirming ? button : { ...button, color: '#991b1b', background: '#fff', borderColor: '#ef9999' }}
+                style={confirm ? { ...button, color: '#fff', background: '#a5211a', border: '1px solid #a5211a' }
+                  : confirming ? button : { ...button, color: '#991b1b', background: '#fff', border: '1px solid #ef9999' }}
                 onKeyDown={event => { if (event.key === 'Escape' && confirming && !busy) dismiss(key); }}
                 onClick={() => {
                   if (!confirming) setConfirmation(data);
