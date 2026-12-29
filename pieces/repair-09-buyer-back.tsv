@@ -1,0 +1,20 @@
+2026-12-29T20:50:02Z	repair-09-buyer-back	intake	start		cloud	codex		ui=yes Part of #391 09.2 buyer-back; draft only
+2026-12-29T20:50:02Z	repair-09-buyer-back	handoff	skip		cloud	codex		Mohamed requested NO HANDOFF
+2026-12-29T20:51:59Z	repair-09-buyer-back	decision	point		cloud	codex		Arena effort unavailable|Use medium for all three per cloud owner default; inherit parent model|0
+2026-12-29T21:09:45Z	repair-09-buyer-back	intake	end		cloud	codex		ui=yes confirmed Hala Back leaves Today idx=3 to 2 without entries. #397 merged.
+2026-12-29T21:09:45Z	repair-09-buyer-back	design	start	arena-31bf419088dbf297fd4a	cloud	codex		ui=yes
+2026-12-29T21:12:32Z	repair-09-buyer-back	design	end	arena-31bf419088dbf297fd4a	cloud	codex		arena=3/3 base=C proof=67e00049ab8ec44bd6e36befbeeb6c2ff8fdb0f6fc71569eb975480958849cfd
+2026-12-29T21:12:32Z	repair-09-buyer-back	build	start		cloud	codex		Scoped host and regression tests
+2026-12-29T21:15:14Z	repair-09-buyer-back	build	end		cloud	codex		28/28 navigation head=e00de516e4f58cab16008db9de1be9bd5dc18748
+2026-12-29T21:15:14Z	repair-09-buyer-back	review	start	initial	cloud	codex		
+2026-12-29T21:15:14Z	repair-09-buyer-back	verify	start	scoped	cloud	codex		
+2026-12-29T21:28:19Z	repair-09-buyer-back	review	end	initial	cloud	codex		pass /root/audit head=e00de516e4f58cab16008db9de1be9bd5dc18748
+2026-12-29T21:28:19Z	repair-09-buyer-back	verify	end	scoped	cloud	codex		failed no-state-useref ListingNavigation.tsx:67 head=e00de516e4f58cab16008db9de1be9bd5dc18748
+2026-12-29T21:28:19Z	repair-09-buyer-back	fix	start	round1	cloud	codex		Use per-mount identity tracker, no lint override
+2026-12-29T21:30:07Z	repair-09-buyer-back	fix	end	round1	cloud	codex		typed lint formatting 28/28 passed head=f75d9fa32805029be1aaa2d21cdb3d672a14f944
+2026-12-29T21:30:07Z	repair-09-buyer-back	review	start	revised	cloud	codex		
+2026-12-29T21:30:07Z	repair-09-buyer-back	verify	start	revised	cloud	codex		
+2026-12-29T21:37:35Z	repair-09-buyer-back	review	end	revised	cloud	codex		pass /root/audit head=f75d9fa32805029be1aaa2d21cdb3d672a14f944 base=6dc480dcfc6d76396b591962c4070fbf59ee552d
+2026-12-29T21:52:43Z	repair-09-buyer-back	verify	end	revised	cloud	codex		pass scoped head=f75d9fa32805029be1aaa2d21cdb3d672a14f944 base=6dc480dcfc6d76396b591962c4070fbf59ee552d
+2026-12-29T21:52:43Z	repair-09-buyer-back	ci	skip		cloud	codex		Draft jobs skipped; lead owns promotion. head=f75d9fa32805029be1aaa2d21cdb3d672a14f944
+2026-12-29T21:52:43Z	repair-09-buyer-back	catchup	skip		cloud	codex		Lead only after merge; notes prepared
