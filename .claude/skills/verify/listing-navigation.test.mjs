@@ -25,9 +25,9 @@ const script = buildSync({
       window.showSummary = () => setReady(true);
       return ready ? <Summary {...window.card} /> : null;
     };
-    const Preview = () => {
+    const Preview = ({ id }) => {
       const [expanded, setExpanded] = React.useState(false);
-      return <div data-testid="listing-repair-example">
+      return <div data-testid={'listing-repair-' + id}>
         {['floor', 'rooms'].map(field => <label key={field}>
           <button data-testid={'repair-jump-' + field}>{field}</button>
           <input data-testid={'repair-' + field} />
@@ -36,7 +36,7 @@ const script = buildSync({
           <button data-testid={expanded ? 'repair-preview-close' : 'repair-preview-open'}
             onClick={() => setExpanded(!expanded)}>video</button>
           {expanded && window.clip && <video tabIndex={0} controls data-testid="repair-preview-player" />}
-          {expanded && <button data-testid="repair-preview-upload">Upload edited video</button>}
+          {expanded && <button disabled={window.lockUpload} data-testid="repair-preview-upload">Upload edited video</button>}
         </div>
       </div>;
     };
@@ -45,7 +45,7 @@ const script = buildSync({
       const { pathname, hash } = useLocation();
       if (hash === '#preview') return <section ref={ref}>
         <ListingNavigation container={ref} widgetId="gallery" />
-        <Preview />
+        <Preview id="first" /><Preview id="second" />
       </section>;
       if (pathname === '/object/listing/tabs') return <>
         <Link to="#post" data-testid="post-tab">البوست</Link>
@@ -336,3 +336,30 @@ for (const path of ['/object/listing/one#preview', '/page/today#preview']) {
     }
   });
 }
+
+for (const method of ['back', 'Escape']) {
+  test(method + ' targets the second Today offer with one or both previews open', { timeout: 5000 }, async t => {
+    const { act, document, find, press, wait, traverse, history, window } = await setup(t, today + '#preview');
+    window.clip = true;
+    const control = (offer, action) => find('listing-repair-' + offer).querySelector('[data-testid="repair-preview-' + action + '"]');
+    for (const both of [false, true]) {
+      if (both) await act(async () => control('first', 'open').click());
+      const start = history.state.idx;
+      await act(async () => control('second', 'open').click());
+      assert.ok(document.activeElement === control('second', 'player'));
+      if (method === 'back') await traverse('back');
+      else await press(document.activeElement, 'Escape');
+      await wait(() => history.state.idx === start && control('second', 'open'));
+      assert.ok(document.activeElement === control('second', 'open'));
+      assert.ok(control('first', both ? 'close' : 'open'));
+    }
+  });
+}
+
+test('an absent video with a draft focuses Close when Upload is disabled', async t => {
+  const { document, find, click, window } = await setup(t, today + '#preview');
+  window.lockUpload = true;
+  await click('repair-preview-open');
+  assert.ok(find('repair-preview-upload').disabled);
+  assert.ok(document.activeElement === find('repair-preview-close'));
+});
