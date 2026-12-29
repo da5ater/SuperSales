@@ -340,11 +340,28 @@ test('preview and Escape keep a floor draft and its original save guard', async 
   const sample = checked();
   sample.checklist.viviaMissing = ['FLOOR', 'ROOMS', 'EDITED_VIDEO'];
   const options = { canUpload: true, items: [{ id: 'video', name: 'جولة', usable: true, previewUrl: 'https://office.test/garden.mp4' }] };
+  const pending = Promise.withResolvers();
   const { click, edit, document, window, act, calls, button } = await openReview(t, [
-    queue('13/16'), sample, { ...checked(4), options }, checked(0), queue('14/16'),
+    queue('13/16'), sample, pending.promise, { ...checked(4), options }, checked(0), queue('14/16'),
   ]);
   const input = await edit('floor', '٠');
-  await click('ناقص فيديو متعدل');
+  const hint = [...document.querySelectorAll('[role="status"]')].find((node) => node.textContent.includes('Escape'));
+  const opener = button('ناقص فيديو متعدل');
+  await act(() => opener.click());
+  assert.ok(hint.isConnected);
+  const style = window.getComputedStyle(hint);
+  assert.equal(style.visibility, 'hidden');
+  assert.notEqual(style.display, 'none');
+  assert.equal(input.value, '٠');
+  assert.equal(input.readOnly, true);
+  for (const action of [opener, button('حفظ'), button('إلغاء')]) assert.ok(action.disabled);
+
+  await act(async () => pending.reject(new Error('offline')));
+  assert.equal(window.getComputedStyle(hint).visibility, 'visible');
+  assert.equal(input.value, '٠');
+  assert.equal(input.readOnly, false);
+  assert.equal(opener.disabled, false);
+  await act(() => opener.click());
   assert.equal(document.querySelector('video').src, 'https://office.test/garden.mp4');
   assert.equal(button('خلي الملف عام').disabled, true);
   assert.equal(button('ارفع فيديو متعدل').disabled, true);
