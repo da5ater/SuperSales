@@ -11,5 +11,5 @@ export type MinimalView = GeneratedMinimalView;
 export type MinimalMetadata = GeneratedMinimalMetadata;
 
 export type FindMinimalMetadataQuery = {
-  minimalMetadata: MinimalMetadata;
+  minimalMetadata: Pick<MinimalMetadata, 'collectionHashes'>;
 };

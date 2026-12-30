@@ -1,5 +1,5 @@
 import { InMemoryCache } from '@apollo/client';
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ApolloFactory, type Options } from '@/apollo/services/apollo.factory';
@@ -18,7 +18,6 @@ import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomStat
 import { AppPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { REACT_APP_SERVER_BASE_URL } from '~/config';
-import { useUpdateEffect } from '~/hooks/useUpdateEffect';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
 export const useApolloFactory = (options: Partial<Options> = {}) => {
@@ -118,19 +117,19 @@ export const useApolloFactory = (options: Partial<Options> = {}) => {
     enqueueErrorSnackBar,
   ]);
 
-  useUpdateEffect(() => {
+  useLayoutEffect(() => {
     if (isDefined(apolloRef.current)) {
       apolloRef.current.updateWorkspaceMember(currentWorkspaceMember);
     }
   }, [currentWorkspaceMember]);
 
-  useUpdateEffect(() => {
+  useLayoutEffect(() => {
     if (isDefined(apolloRef.current)) {
       apolloRef.current.updateCurrentWorkspace(currentWorkspace);
     }
   }, [currentWorkspace]);
 
-  useUpdateEffect(() => {
+  useLayoutEffect(() => {
     if (isDefined(apolloRef.current)) {
       apolloRef.current.updateAppVersion(appVersion);
     }

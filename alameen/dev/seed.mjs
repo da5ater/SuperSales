@@ -10,11 +10,10 @@
 // (accounts.json `verify`, an Admin) joins the same way once, so verify runs never touch Mohamed's or Dad's
 // language. On a dev stack only (ALAMEEN_TEST_LOGINS=1, set by up.sh) the agent and the outside agent join too and each joiner gets
 // its accounts.json role: Dad شريك, the agent مندوب (#82), the outside agent وسيط من برّه (#117).
-// Each member starts in its accounts.json locale; a workspace made before Arabic was the default is moved to it
-// once (marker .run/arabic-default-<workspaceId>), so a later English pick in the app stays.
+// Locale is a signup default. An existing member owns their choice, including after a restore.
 // Run by up.sh after app.sh. Usage: seed.mjs [--ids]   (--ids only prints the ids the handoff needs and writes nothing)
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
@@ -26,7 +25,6 @@ const DEV = dirname(fileURLToPath(import.meta.url));
 // ALAMEEN_BACKEND=native: the desktop shell's env file and state dir (lib.sh); otherwise alameen/dev/.env and .run.
 const NATIVE = process.env.ALAMEEN_BACKEND === 'native';
 const env = Object.fromEntries(readFileSync(NATIVE ? process.env.ALAMEEN_ENV_FILE : join(DEV, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s)));
-const RUN = NATIVE ? env.RUN_DIR : join(DEV, '.run');
 const SERVER = `http://localhost:${env.SERVER_PORT}`;
 const FRONT = `http://localhost:${env.FRONT_PORT}`;
 // ALAMEEN_ACCOUNTS: a box's own logins (alameen/server/deploy.sh), same shape as accounts.json.
@@ -163,18 +161,6 @@ for (const person of JOINERS.filter((p) => p.role && (TEST_LOGINS || !p.role.sta
   await call('metadata', ownerToken, 'mutation($m: UUID!, $r: UUID!) { updateWorkspaceMemberRole(workspaceMemberId: $m, roleId: $r) { id } }',
     { m: present.get(person.email), r: role.id });
   said.push(`${person.email} is now ${role.label}`);
-}
-
-// Once per workspace: Mohamed and Dad in their accounts.json language. Never again, so a later pick stays.
-const arabicMarker = join(RUN, `arabic-default-${WORKSPACE}`);
-if (!existsSync(arabicMarker)) {
-  for (const person of [ours.owner, ours.dad]) {
-    await metadata('mutation($i: UpdateWorkspaceMemberSettingsInput!) { updateWorkspaceMemberSettings(input: $i) }',
-      { i: { workspaceMemberId: present.get(person.email), update: { locale: person.locale } } });
-  }
-  mkdirSync(dirname(arabicMarker), { recursive: true });
-  writeFileSync(arabicMarker, `${new Date().toISOString()}\n`);
-  said.push(`${ours.owner.email} and ${ours.dad.email} set to ${ours.owner.locale} (once for this workspace)`);
 }
 
 const app = (await metadata('{ findManyApplications { id name } }')).findManyApplications.find((a) => a.name === 'عقارات الأمين');

@@ -54,14 +54,23 @@ const hasOverlap = (
 
 export const useLoadStaleMetadataEntities = () => {
   const client = useApolloClient();
-  const { replaceDraft, applyChanges } = useUpdateMetadataStoreDraft();
+  const { replaceDraft: writeDraft, applyChanges } =
+    useUpdateMetadataStoreDraft();
 
   const loadStaleMetadataEntities = useCallback(
-    async (staleEntityKeys: MetadataEntityKey[]) => {
+    async (staleEntityKeys: MetadataEntityKey[], isCurrent: () => boolean) => {
       if (staleEntityKeys.length === 0) {
         return;
       }
 
+      const pending: Array<() => void> = [];
+      const replaceDraft: typeof writeDraft = (key, data) => {
+        pending.push(() => writeDraft(key, data));
+      };
+      const options = {
+        fetchPolicy: 'no-cache',
+        context: { queryDeduplication: false },
+      } as const;
       const fetchPromises: Promise<void>[] = [];
 
       if (hasOverlap(staleEntityKeys, OBJECTS_GROUP_KEYS)) {
@@ -69,9 +78,12 @@ export const useLoadStaleMetadataEntities = () => {
           client
             .query<ObjectMetadataItemsQuery>({
               query: FIND_MANY_OBJECT_METADATA_ITEMS,
-              fetchPolicy: 'network-only',
+              ...options,
             })
             .then((result) => {
+              if (!result.data?.objects.edges.length) {
+                throw new Error('Missing object metadata');
+              }
               const { flatObjects, flatFields, flatIndexes } =
                 splitObjectMetadataGqlResponse(result.data);
 
@@ -88,17 +100,17 @@ export const useLoadStaleMetadataEntities = () => {
             client.query({
               query: FindAllViewsDocument,
               variables: { viewTypes: INDEX_VIEW_TYPES },
-              fetchPolicy: 'network-only',
+              ...options,
             }),
             client.query({
               query: FindFieldsWidgetViewsDocument,
               variables: { viewTypes: FIELDS_WIDGET_VIEW_TYPES },
-              fetchPolicy: 'network-only',
+              ...options,
             }),
             client.query({
               query: FindTableWidgetViewsDocument,
               variables: { viewTypes: TABLE_WIDGET_VIEW_TYPES },
-              fetchPolicy: 'network-only',
+              ...options,
             }),
           ]).then(
             ([
@@ -106,10 +118,18 @@ export const useLoadStaleMetadataEntities = () => {
               fieldsWidgetViewsResult,
               tableWidgetViewsResult,
             ]) => {
+              if (
+                !indexViewsResult.data?.getViews ||
+                !fieldsWidgetViewsResult.data?.getViews ||
+                !tableWidgetViewsResult.data?.getViews
+              ) {
+                throw new Error('Incomplete view metadata');
+              }
+
               const allViews = [
-                ...(indexViewsResult.data?.getViews ?? []),
-                ...(fieldsWidgetViewsResult.data?.getViews ?? []),
-                ...(tableWidgetViewsResult.data?.getViews ?? []),
+                ...indexViewsResult.data.getViews,
+                ...fieldsWidgetViewsResult.data.getViews,
+                ...tableWidgetViewsResult.data.getViews,
               ];
 
               const {
@@ -139,11 +159,11 @@ export const useLoadStaleMetadataEntities = () => {
           client
             .query({
               query: FindAllRecordPageLayoutsDocument,
-              fetchPolicy: 'network-only',
+              ...options,
             })
             .then((result) => {
               if (!isDefined(result.data?.getPageLayouts)) {
-                return;
+                throw new Error('Incomplete metadata response');
               }
 
               const transformed =
@@ -167,11 +187,11 @@ export const useLoadStaleMetadataEntities = () => {
           client
             .query({
               query: FindManyLogicFunctionsDocument,
-              fetchPolicy: 'network-only',
+              ...options,
             })
             .then((result) => {
               if (!isDefined(result.data?.findManyLogicFunctions)) {
-                return;
+                throw new Error('Incomplete metadata response');
               }
 
               replaceDraft(
@@ -187,11 +207,11 @@ export const useLoadStaleMetadataEntities = () => {
           client
             .query({
               query: FindManyNavigationMenuItemsDocument,
-              fetchPolicy: 'network-only',
+              ...options,
             })
             .then((result) => {
               if (!isDefined(result.data?.navigationMenuItems)) {
-                return;
+                throw new Error('Incomplete metadata response');
               }
 
               replaceDraft(
@@ -207,11 +227,11 @@ export const useLoadStaleMetadataEntities = () => {
           client
             .query({
               query: FindManyCommandMenuItemsDocument,
-              fetchPolicy: 'network-only',
+              ...options,
             })
             .then((result) => {
               if (!isDefined(result.data?.commandMenuItems)) {
-                return;
+                throw new Error('Incomplete metadata response');
               }
 
               replaceDraft('commandMenuItems', result.data.commandMenuItems);
@@ -224,11 +244,11 @@ export const useLoadStaleMetadataEntities = () => {
           client
             .query({
               query: FindManyFrontComponentsDocument,
-              fetchPolicy: 'network-only',
+              ...options,
             })
             .then((result) => {
               if (!isDefined(result.data?.frontComponents)) {
-                return;
+                throw new Error('Incomplete metadata response');
               }
 
               replaceDraft('frontComponents', result.data.frontComponents);
@@ -237,9 +257,11 @@ export const useLoadStaleMetadataEntities = () => {
       }
 
       await Promise.all(fetchPromises);
+      if (!isCurrent()) return;
+      for (const write of pending) write();
       applyChanges();
     },
-    [client, replaceDraft, applyChanges],
+    [client, writeDraft, applyChanges],
   );
 
   return { loadStaleMetadataEntities };
