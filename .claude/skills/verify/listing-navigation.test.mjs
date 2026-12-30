@@ -128,8 +128,10 @@ async function setup(t, path) {
       requests.push([route, body.action]);
       if (route === '/decisions') return { total: 1, items: [{ key: 'one', recordId: 'one', module: 'vivia',
         type: 'listing.notReady', line: 'flat', money: {}, open: { subject: 'listing', id: 'one' } }] };
+      if (body.action === 'options') return window.videoOptions;
       if (body.action === 'save') floor = body.value;
-      return { ok: true, saved: body.action === 'save', checklist: { property: { id: 'flat', propertyType: 'APARTMENT', floor, rooms: null }, editable: ['floor', 'rooms'] } };
+      return { ok: true, saved: body.action === 'save', checklist: { property: { id: 'flat', propertyType: 'APARTMENT', floor, rooms: null }, editable: ['floor', 'rooms'],
+        viviaMissing: window.videoOptions ? ['EDITED_VIDEO'] : [] } };
     },
   });
   window.eval(script);
@@ -423,6 +425,35 @@ for (const method of ['back', 'Escape']) {
       assert.equal(document.activeElement, opener());
       assert.deepEqual(offsets(), [moved ? 4350 : 4421, 1125]);
     }
+  });
+}
+
+for (const moved of [false, true]) {
+  test('pending video options ' + (moved ? 'keep a deliberate scroll' : 'ignore layout drift'), async t => {
+    const { act, click, document, find, traverse, window } = await setup(t, today);
+    const options = Promise.withResolvers();
+    window.videoOptions = options.promise;
+    await click('decision-repair-one');
+    const input = find('repair-floor');
+    await act(async () => {
+      input.value = '٧';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    const list = document.querySelector('section');
+    list.style.overflowY = 'auto';
+    list.scrollTop = 1170;
+    await click('repair-preview-open');
+    assert.ok(find('repair-preview-open').disabled);
+    if (moved) list.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -95, bubbles: true }));
+    list.scrollTop = 1075;
+    await act(async () => options.resolve({ ok: true, options: {
+      items: [{ id: 'clip', name: 'Garden 13', previewUrl: '/garden.mp4' }],
+    } }));
+    assert.ok(find('repair-preview-player'));
+    await traverse('back');
+    assert.equal(document.activeElement.dataset.testid, 'repair-preview-open');
+    assert.equal(find('repair-floor').value, '٧');
+    assert.equal(list.scrollTop, moved ? 1075 : 1170);
   });
 }
 
