@@ -53,6 +53,40 @@ const readLayer = (summary: HTMLElement): Layer => {
 const depth = { closed: 0, price: 1, audit: 1, both: 2 };
 const hasPrice = (layer: Layer) => layer === 'price' || layer === 'both';
 
+const capturePreviewScroll = (row: HTMLElement) => {
+  const offsets = [];
+  for (let node = row.parentElement; node; node = node.parentElement) {
+    if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) {
+      const top = node.scrollTop;
+      offsets.push({ node, top, opened: top });
+    }
+  }
+  return offsets;
+};
+
+// Loading can reflow the row. Keep the click position unless the operator
+// interacted with the scroll region before the player was ready.
+const watchPreviewScroll = (
+  offsets: ReturnType<typeof capturePreviewScroll>,
+) => {
+  const region = offsets.at(-1)?.node;
+  const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
+  let interrupted = false;
+  const interrupt = () => {
+    interrupted = true;
+  };
+  for (const type of events) {
+    region?.addEventListener(type, interrupt, { capture: true, passive: true });
+  }
+  return () => {
+    for (const type of events)
+      region?.removeEventListener(type, interrupt, true);
+    if (interrupted) {
+      for (const offset of offsets) offset.top = offset.node.scrollTop;
+    }
+  };
+};
+
 const createCallTracker = () => {
   let current:
     | { summary: HTMLElement; request: Element | null; id: string }
@@ -84,6 +118,9 @@ export const ListingNavigation = ({
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
   const [trackCall] = useState(createCallTracker);
+  const [previewScroll] = useState(
+    () => new WeakMap<HTMLElement, ReturnType<typeof capturePreviewScroll>>(),
+  );
 
   const [previewOrigin, setPreviewOrigin] = useState<{
     fromKey: string;
@@ -114,12 +151,14 @@ export const ListingNavigation = ({
         '[data-testid="repair-preview-close"]',
       );
     let wasOpen = !!close();
+    let restoreScroll: ReturnType<typeof capturePreviewScroll> = [];
     if (!returning) setPreviewOrigin(tracked ? preview : undefined);
 
     const focus = (element?: HTMLElement | null) => {
       element?.focus({ preventScroll: true });
       element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
+    let stopWatching: (() => void) | undefined;
     const jump = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
       if (
@@ -129,6 +168,23 @@ export const ListingNavigation = ({
       ) {
         row = event.target.closest<HTMLElement>(repairSelector) ?? undefined;
         wasOpen = !!close();
+        if (!row) return;
+        if (!wasOpen) {
+          stopWatching?.();
+          const offsets = capturePreviewScroll(row);
+          previewScroll.set(row, offsets);
+          stopWatching = watchPreviewScroll(offsets);
+          restoreScroll = [];
+          return;
+        }
+        // Keep any movement since revealing the player, before the browser
+        // clamps the list and re-anchors the surrounding page on collapse.
+        const offsets = previewScroll.get(row) ?? [];
+        restoreScroll = offsets.some(
+          ({ node, opened }) => node.scrollTop !== opened,
+        )
+          ? capturePreviewScroll(row)
+          : offsets;
         return;
       }
       const button = event.target.closest<HTMLButtonElement>(
@@ -161,6 +217,7 @@ export const ListingNavigation = ({
         return;
       }
       event.stopPropagation();
+      if (event.repeat) return;
       event.target
         .closest('[data-testid="repair-preview"]')
         ?.querySelector<HTMLButtonElement>(
@@ -175,11 +232,18 @@ export const ListingNavigation = ({
       const current = tracked && row.dataset.testid === preview.listing;
       const toggle = close();
       if (!toggle) {
+        const opener = row.querySelector<HTMLButtonElement>(
+          '[data-testid="repair-preview-open"]',
+        );
+        if (opener?.disabled) return;
+        stopWatching?.();
+        stopWatching = undefined;
         if (wasOpen) {
-          const opener = row.querySelector<HTMLButtonElement>(
-            '[data-testid="repair-preview-open"]',
-          );
-          if (opener?.disabled) return;
+          for (const { node, top } of restoreScroll) {
+            if (opener && node.contains(opener)) node.scrollTop = top;
+          }
+          restoreScroll = [];
+          previewScroll.delete(row);
           focus(opener);
           if (!current) setPreviewOrigin(tracked ? preview : undefined);
           if (current) {
@@ -198,6 +262,8 @@ export const ListingNavigation = ({
       }
       if (wasOpen) return;
       wasOpen = true;
+      stopWatching?.();
+      stopWatching = undefined;
       focus(
         row.querySelector<HTMLElement>(
           '[data-testid="repair-preview-player"]',
@@ -207,6 +273,9 @@ export const ListingNavigation = ({
           ) ??
           toggle,
       );
+      for (const offset of previewScroll.get(row) ?? []) {
+        offset.opened = offset.node.scrollTop;
+      }
       if (!current) {
         moving = true;
         navigate(
@@ -231,16 +300,25 @@ export const ListingNavigation = ({
       subtree: true,
       attributeFilter: ['data-testid', 'disabled'],
     });
+    root.addEventListener('click', jump, true);
     if (returning && wasOpen) sync();
     else if (returning) setPreviewOrigin(tracked ? preview : undefined);
-    root.addEventListener('click', jump, true);
     root.addEventListener('keydown', escape, true);
     return () => {
       observer.disconnect();
+      stopWatching?.();
       root.removeEventListener('click', jump, true);
       root.removeEventListener('keydown', escape, true);
     };
-  }, [action, container, location, navigate, previewOrigin, widgetId]);
+  }, [
+    action,
+    container,
+    location,
+    navigate,
+    previewOrigin,
+    previewScroll,
+    widgetId,
+  ]);
 
   useEffect(() => {
     const root = container.current;
