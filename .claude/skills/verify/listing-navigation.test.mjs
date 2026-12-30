@@ -435,7 +435,7 @@ test('an absent video with a draft focuses Close when Upload is disabled', async
 });
 
 test('Escape on the focused Review button dismisses only the native media panel', { timeout: 5000 }, async t => {
-  const { act, click, document, find, history, press, router, wait } = await setup(t, today + '#preview');
+  const { act, click, document, find, history, press, router, wait, window } = await setup(t, today + '#preview');
   await click('repair-preview-open');
   const start = history.state.idx;
   const review = find('repair-review-clip');
@@ -450,6 +450,9 @@ test('Escape on the focused Review button dismisses only the native media panel'
   assert.equal(globalEscapes, 0);
   await wait(() => history.state.idx === start);
   assert.ok(review.isConnected && document.activeElement === review);
+  await act(async () => review.dispatchEvent(new window.KeyboardEvent('keydown', {
+    key: 'Escape', bubbles: true, repeat: true,
+  })));
   assert.ok(find('repair-preview-close'));
 });
 
