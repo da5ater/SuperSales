@@ -1,0 +1,56 @@
+2026-12-29T18:35:23Z	repair-09-account-language	intake	start		laptop	codex		393
+2026-12-29T18:35:23Z	repair-09-account-language	handoff	skip		laptop	codex		Explicit NO HANDOFF
+2026-12-29T18:36:43Z	repair-09-account-language	intake	end		cloud	codex		Scoped 393 1,5-9 dispatch
+2026-12-29T18:36:43Z	repair-09-account-language	design	start		cloud	codex		Arena same apartment
+2026-12-29T18:36:43Z	repair-09-account-language	decision	point		cloud	codex		VM guard|Missing PSI use exclusive fallback|0
+2026-12-29T18:49:44Z	repair-09-account-language	design	end		cloud	codex		superseded
+2026-12-29T18:49:45Z	repair-09-account-language	intake	start	revised	cloud	codex		ui=yes
+2026-12-29T18:49:45Z	repair-09-account-language	intake	end	revised	cloud	codex		ui=yes
+2026-12-29T18:49:45Z	repair-09-account-language	design	start	arena-cd1010e5f498ed15eaf7	cloud	codex		ui=yes
+2026-12-29T19:12:36Z	repair-09-account-language	incident	start	queue	cloud	codex		direct09 pre-live exclusive guard timeout 1800s
+2026-12-29T19:12:37Z	repair-09-account-language	incident	end	queue	cloud	codex		requeue after existing build
+2026-12-29T19:42:22Z	repair-09-account-language	design	end	arena-cd1010e5f498ed15eaf7	cloud	codex		arena=3/3 base=C proof=18fdfc7aa3a6fa936f71ce917e3b556b04b7bc44ef5b41e544b10bf8c8c57b42
+2026-12-29T19:42:22Z	repair-09-account-language	build	start	feature	cloud	codex		Team scoped metadata and seed defaults
+2026-12-29T19:47:02Z	repair-09-account-language	build	end	feature	cloud	codex		Draft 398 head=85e978e5ef22b67375891f58f4354cb7a75bfd96
+2026-12-29T19:47:02Z	repair-09-account-language	review	start	head1	cloud	codex		audit checks live
+2026-12-29T19:48:23Z	repair-09-account-language	review	end	head1	cloud	codex		failed 85e978e5 switch back before catalog resolved
+2026-12-29T19:48:23Z	repair-09-account-language	fix	start	catalog	cloud	codex		Supersede pending activation even on same locale
+2026-12-29T19:50:52Z	repair-09-account-language	fix	end	catalog	cloud	codex		7/7 bootstrap checks after correcting fixture frontComponents
+2026-12-29T19:50:52Z	repair-09-account-language	base	start	pricing	cloud	codex		b855309f2ee786b1514bc0dc256f573e3e631e5c
+2026-12-29T19:50:55Z	repair-09-account-language	base	end	pricing	cloud	codex		merged b855309f2ee786b1514bc0dc256f573e3e631e5c head=82ff366b467cc36dc453fa8f8df9f8d6d34f0c1a
+2026-12-29T19:50:55Z	repair-09-account-language	review	start	head2	cloud	codex		pricing and switch back
+2026-12-29T19:54:50Z	repair-09-account-language	review	end	head2	cloud	codex		approved 82ff366b467cc36dc453fa8f8df9f8d6d34f0c1a /root/audit
+2026-12-29T19:54:50Z	repair-09-account-language	verify	start	scoped	cloud	codex		head=82ff366b467cc36dc453fa8f8df9f8d6d34f0c1a base=b855309f2ee786b1514bc0dc256f573e3e631e5c steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
+2026-12-29T19:55:50Z	repair-09-account-language	verify	end	scoped	cloud	codex		blocked before live by typed lint
+2026-12-29T19:55:50Z	repair-09-account-language	fix	start	lint	cloud	codex		metadata scope and explicit boolean
+2026-12-29T19:56:03Z	repair-09-account-language	fix	end	lint	cloud	codex		46f95671822330045ca14adedd2b2d4bc6770b35
+2026-12-29T19:56:03Z	repair-09-account-language	review	start	head3	cloud	codex		lint followup
+2026-12-29T20:25:54Z	repair-09-account-language	verify	start	live46	cloud	codex		head=46f95671822330045ca14adedd2b2d4bc6770b35 base=b855309f2ee786b1514bc0dc256f573e3e631e5c steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
+2026-12-29T20:28:06Z	repair-09-account-language	review	end	head3	cloud	codex		/root/audit approved 46f95671822330045ca14adedd2b2d4bc6770b35 against b855309f2ee786b1514bc0dc256f573e3e631e5c; #395 parent filter independent
+2026-12-29T21:17:18Z	repair-09-account-language	verify	end	live46	cloud	codex		pass scoped head=46f95671822330045ca14adedd2b2d4bc6770b35 base=b855309f2ee786b1514bc0dc256f573e3e631e5c steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles independent logout and cold recovery failed
+2026-12-29T21:17:21Z	repair-09-account-language	base	start	replies	cloud	codex		6dc480dcfc6d76396b591962c4070fbf59ee552d
+2026-12-29T21:17:22Z	repair-09-account-language	base	end	replies	cloud	codex		head=362e930d7abc3033365405cdc69cefc5b26baa1f base=6dc480dcfc6d76396b591962c4070fbf59ee552d
+2026-12-29T21:17:22Z	repair-09-account-language	fix	start	logout	cloud	codex		Gate departing user, native recovery, standard Arabic add label
+2026-12-29T21:18:12Z	repair-09-account-language	fix	end	logout	cloud	codex		head=3eca6b3da338ffe0aa1f668935c5a31a59536a91 targeted 12 pass
+2026-12-29T21:18:12Z	repair-09-account-language	review	start	combined	cloud	codex		3eca6b3da338ffe0aa1f668935c5a31a59536a91
+2026-12-29T21:18:49Z	repair-09-account-language	verify	start	combined	cloud	codex		head=3eca6b3da338ffe0aa1f668935c5a31a59536a91 base=6dc480dcfc6d76396b591962c4070fbf59ee552d steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
+2026-12-29T21:25:25Z	repair-09-account-language	verify	end	combined	cloud	codex		blocked before live, prop type lint and fixture types
+2026-12-29T21:25:25Z	repair-09-account-language	review	end	combined	cloud	codex		check findings, superseded before audit
+2026-12-29T21:25:25Z	repair-09-account-language	fix	start	props	cloud	codex		Type-only fixes
+2026-12-29T21:25:29Z	repair-09-account-language	fix	end	props	cloud	codex		head=0dd79256f44bf117e0605a787e8a4c7255c85471
+2026-12-29T21:25:29Z	repair-09-account-language	review	start	final	cloud	codex		0dd79256f44bf117e0605a787e8a4c7255c85471
+2026-12-29T21:26:08Z	repair-09-account-language	verify	start	final	cloud	codex		head=0dd79256f44bf117e0605a787e8a4c7255c85471 base=6dc480dcfc6d76396b591962c4070fbf59ee552d steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
+2026-12-29T21:40:07Z	repair-09-account-language	review	end	final	cloud	codex		/root/audit approved 0dd79256f44bf117e0605a787e8a4c7255c85471 vs 6dc480dcfc6d76396b591962c4070fbf59ee552d
+2026-12-29T22:39:23Z	repair-09-account-language	verify	end	final	cloud	codex		pass scoped head=0dd79256f44bf117e0605a787e8a4c7255c85471 base=6dc480dcfc6d76396b591962c4070fbf59ee552d steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
+2026-12-29T22:39:24Z	repair-09-account-language	base	start	panels	cloud	codex		52964bd8bf0f0348253cb8d35f0111e1a9412f72
+2026-12-29T22:39:28Z	repair-09-account-language	base	end	panels	cloud	codex		b1de2f00d4d8a4b3173012fb78c80cc73cbd3398
+2026-12-29T22:39:28Z	repair-09-account-language	review	start	panels	cloud	codex		b1de2f00d4d8a4b3173012fb78c80cc73cbd3398
+2026-12-29T22:39:49Z	repair-09-account-language	verify	start	scoped	cloud	codex		head=b1de2f00d4d8a4b3173012fb78c80cc73cbd3398 base=52964bd8bf0f0348253cb8d35f0111e1a9412f72 steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
+2026-12-29T22:57:19Z	repair-09-account-language	review	end	panels	cloud	codex		/root/audit approved b1de2f00d4d8a4b3173012fb78c80cc73cbd3398 vs 52964bd8bf0f0348253cb8d35f0111e1a9412f72
+2026-12-29T23:49:43Z	repair-09-account-language	verify	end	scoped	cloud	codex		incomplete head=b1de2f00d4d8a4b3173012fb78c80cc73cbd3398 base=52964bd8bf0f0348253cb8d35f0111e1a9412f72 cold 5s misses, buyer selector, superseded by #401 before adapter
+2026-12-29T23:49:43Z	repair-09-account-language	base	start	hint	cloud	codex		c451ccd337cc248e44c5dfe6e5d85f2f746873ec
+2026-12-29T23:49:46Z	repair-09-account-language	base	end	hint	cloud	codex		0bd9fc4ee24ac7c31a3480168088e17d72a030b1
+2026-12-29T23:49:46Z	repair-09-account-language	review	start	hint	cloud	codex		0bd9fc4ee24ac7c31a3480168088e17d72a030b1
+2026-12-29T23:50:33Z	repair-09-account-language	verify	start	scoped	cloud	codex		head=0bd9fc4ee24ac7c31a3480168088e17d72a030b1 base=c451ccd337cc248e44c5dfe6e5d85f2f746873ec steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
+2026-12-29T23:50:56Z	repair-09-account-language	review	end	hint	cloud	codex		/root/audit approved 0bd9fc4ee24ac7c31a3480168088e17d72a030b1 vs c451ccd337cc248e44c5dfe6e5d85f2f746873ec; patch id matches
+2026-12-30T00:24:58Z	repair-09-account-language	verify	end	scoped	cloud	codex		pass scoped head=0bd9fc4ee24ac7c31a3480168088e17d72a030b1 base=c451ccd337cc248e44c5dfe6e5d85f2f746873ec
