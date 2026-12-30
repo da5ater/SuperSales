@@ -2,3 +2,4 @@
 2026-12-29T18:30:09Z	batch-09	handoff	skip	b09-guide	laptop	codex		No per-PR handoff requested
 2026-12-29T18:33:28Z	batch-09	intake	end	b09-intake	laptop	codex		Batch 09 launch. Four issues, 29 mapped lines
 2026-12-29T18:33:30Z	batch-09	build	start	b09-work	laptop	codex		Cloud owners for four approved Stage 1 repairs
+2026-12-30T02:54:52Z	batch-09	build	end	b09-work	laptop	codex		All 8 merged into develop, d1fbbc08e. Verified 29 references and 4 independent replays. CI and shared builds passed. Grant closed.
