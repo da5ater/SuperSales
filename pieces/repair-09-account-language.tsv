@@ -54,3 +54,4 @@
 2026-12-29T23:50:33Z	repair-09-account-language	verify	start	scoped	cloud	codex		head=0bd9fc4ee24ac7c31a3480168088e17d72a030b1 base=c451ccd337cc248e44c5dfe6e5d85f2f746873ec steps=sign-in,listing-tab-focus,record-tabs,arabic-rtl,personal-language,family-intake,roles-agent-menu,roles-agent-no-bottom-price,roles-agent-api,roles-agent-no-settings,roles-outsider-listing,roles-outsider-api,roles-brother-sees-both,cleanup-roles
 2026-12-29T23:50:56Z	repair-09-account-language	review	end	hint	cloud	codex		/root/audit approved 0bd9fc4ee24ac7c31a3480168088e17d72a030b1 vs c451ccd337cc248e44c5dfe6e5d85f2f746873ec; patch id matches
 2026-12-30T00:24:58Z	repair-09-account-language	verify	end	scoped	cloud	codex		pass scoped head=0bd9fc4ee24ac7c31a3480168088e17d72a030b1 base=c451ccd337cc248e44c5dfe6e5d85f2f746873ec
+2026-12-30T01:00:13Z	repair-09-account-language	ready	point		laptop	codex		pr=398 head=0bd9fc4ee24ac7c31a3480168088e17d72a030b1
