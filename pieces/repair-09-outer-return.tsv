@@ -1,0 +1,21 @@
+2026-12-30T01:03:09Z	repair-09-outer-return	intake	start		cloud	codex		ui=yes
+2026-12-30T01:03:09Z	repair-09-outer-return	handoff	skip		cloud	codex		Explicit user opt-out
+2026-12-30T01:03:38Z	repair-09-outer-return	intake	end		cloud	codex		ui=yes
+2026-12-30T01:04:21Z	repair-09-outer-return	decision	point		cloud	codex		Session effort unavailable|Use cloud owner default medium for identical Arena runners, inherited model|0
+2026-12-30T01:14:16Z	repair-09-outer-return	base	start	merged398	cloud	codex		
+2026-12-30T01:14:17Z	repair-09-outer-return	base	end	merged398	cloud	codex		head=e60cfb9b9efe3f31e9d456b08218b11532e259bb
+2026-12-30T01:22:36Z	repair-09-outer-return	design	start	arena-a2628602896a358cd81c	cloud	codex		ui=yes
+2026-12-30T01:25:18Z	repair-09-outer-return	design	end	arena-a2628602896a358cd81c	cloud	codex		superseded
+2026-12-30T01:25:18Z	repair-09-outer-return	design	start	arena-92f4724588c1f4e56a79	cloud	codex		ui=yes
+2026-12-30T01:28:09Z	repair-09-outer-return	design	end	arena-92f4724588c1f4e56a79	cloud	codex		arena=3/3 base=C proof=1ddf8fd26f84ed45636fa7a95137d495076fa43e6c58e935a06c7e8cf0e80cda
+2026-12-30T01:28:09Z	repair-09-outer-return	build	start	outer	cloud	codex		
+2026-12-30T01:32:04Z	repair-09-outer-return	build	end	outer	cloud	codex		head=8ab283bb6ad89c543d95d9fad1d133c149933e13
+2026-12-30T01:32:04Z	repair-09-outer-return	review	start	independent	cloud	codex		
+2026-12-30T01:35:33Z	repair-09-outer-return	review	end	independent	cloud	codex		failed head=8ab283bb6ad89c543d95d9fad1d133c149933e13
+2026-12-30T01:35:33Z	repair-09-outer-return	fix	start	loading	cloud	codex		Preserve deliberate scroll while options are loading, prove all exits with deferred options
+2026-12-30T01:40:42Z	repair-09-outer-return	fix	end	loading	cloud	codex		head=1cfa0632adcfee91f29993ff970dc6569d9d0f73
+2026-12-30T01:40:42Z	repair-09-outer-return	review	start	corrected	cloud	codex		
+2026-12-30T01:43:24Z	repair-09-outer-return	review	end	corrected	cloud	codex		pass head=1cfa0632adcfee91f29993ff970dc6569d9d0f73
+2026-12-30T01:43:24Z	repair-09-outer-return	verify	start	scoped	cloud	codex		
+2026-12-30T01:55:39Z	repair-09-outer-return	verify	end	scoped	cloud	codex		pass scoped head=1cfa0632adcfee91f29993ff970dc6569d9d0f73 base=e60cfb9b9efe3f31e9d456b08218b11532e259bb
+2026-12-30T01:55:39Z	repair-09-outer-return	ci	skip		cloud	codex		Draft runs skipped on GitHub, pending lead promotion head=1cfa0632adcfee91f29993ff970dc6569d9d0f73
