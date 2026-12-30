@@ -53,6 +53,17 @@ const readLayer = (summary: HTMLElement): Layer => {
 const depth = { closed: 0, price: 1, audit: 1, both: 2 };
 const hasPrice = (layer: Layer) => layer === 'price' || layer === 'both';
 
+const capturePreviewScroll = (row: HTMLElement) => {
+  const offsets = [];
+  for (let node = row.parentElement; node; node = node.parentElement) {
+    if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) {
+      const top = node.scrollTop;
+      offsets.push({ node, top, opened: top });
+    }
+  }
+  return offsets;
+};
+
 const createCallTracker = () => {
   let current:
     | { summary: HTMLElement; request: Element | null; id: string }
@@ -84,6 +95,9 @@ export const ListingNavigation = ({
   const action = useNavigationType();
   const [dirty, setDirty] = useState(false);
   const [trackCall] = useState(createCallTracker);
+  const [previewScroll] = useState(
+    () => new WeakMap<HTMLElement, ReturnType<typeof capturePreviewScroll>>(),
+  );
 
   const [previewOrigin, setPreviewOrigin] = useState<{
     fromKey: string;
@@ -114,6 +128,7 @@ export const ListingNavigation = ({
         '[data-testid="repair-preview-close"]',
       );
     let wasOpen = !!close();
+    let restoreScroll: ReturnType<typeof capturePreviewScroll> = [];
     if (!returning) setPreviewOrigin(tracked ? preview : undefined);
 
     const focus = (element?: HTMLElement | null) => {
@@ -129,6 +144,20 @@ export const ListingNavigation = ({
       ) {
         row = event.target.closest<HTMLElement>(repairSelector) ?? undefined;
         wasOpen = !!close();
+        if (!row) return;
+        if (!wasOpen) {
+          previewScroll.set(row, capturePreviewScroll(row));
+          restoreScroll = [];
+          return;
+        }
+        // Keep any movement since revealing the player, before the browser
+        // clamps the list and re-anchors the surrounding page on collapse.
+        const offsets = previewScroll.get(row) ?? [];
+        restoreScroll = offsets.some(
+          ({ node, opened }) => node.scrollTop !== opened,
+        )
+          ? capturePreviewScroll(row)
+          : offsets;
         return;
       }
       const button = event.target.closest<HTMLButtonElement>(
@@ -161,6 +190,7 @@ export const ListingNavigation = ({
         return;
       }
       event.stopPropagation();
+      if (event.repeat) return;
       event.target
         .closest('[data-testid="repair-preview"]')
         ?.querySelector<HTMLButtonElement>(
@@ -180,6 +210,11 @@ export const ListingNavigation = ({
             '[data-testid="repair-preview-open"]',
           );
           if (opener?.disabled) return;
+          for (const { node, top } of restoreScroll) {
+            if (opener && node.contains(opener)) node.scrollTop = top;
+          }
+          restoreScroll = [];
+          previewScroll.delete(row);
           focus(opener);
           if (!current) setPreviewOrigin(tracked ? preview : undefined);
           if (current) {
@@ -207,6 +242,9 @@ export const ListingNavigation = ({
           ) ??
           toggle,
       );
+      for (const offset of previewScroll.get(row) ?? []) {
+        offset.opened = offset.node.scrollTop;
+      }
       if (!current) {
         moving = true;
         navigate(
@@ -231,16 +269,24 @@ export const ListingNavigation = ({
       subtree: true,
       attributeFilter: ['data-testid', 'disabled'],
     });
+    root.addEventListener('click', jump, true);
     if (returning && wasOpen) sync();
     else if (returning) setPreviewOrigin(tracked ? preview : undefined);
-    root.addEventListener('click', jump, true);
     root.addEventListener('keydown', escape, true);
     return () => {
       observer.disconnect();
       root.removeEventListener('click', jump, true);
       root.removeEventListener('keydown', escape, true);
     };
-  }, [action, container, location, navigate, previewOrigin, widgetId]);
+  }, [
+    action,
+    container,
+    location,
+    navigate,
+    previewOrigin,
+    previewScroll,
+    widgetId,
+  ]);
 
   useEffect(() => {
     const root = container.current;
