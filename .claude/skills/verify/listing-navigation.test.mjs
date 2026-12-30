@@ -386,6 +386,46 @@ for (const method of ['back', 'Escape']) {
   });
 }
 
+for (const method of ['back', 'Escape']) {
+  test(method + ' restores both Today scroll positions unless the operator moved', { timeout: 5000 }, async t => {
+    const { act, document, find, history, press, traverse, wait, window } = await setup(t, today + '#preview');
+    window.clip = true;
+    const row = find('listing-repair-second');
+    const list = row.parentElement;
+    const page = list.parentElement;
+    list.style.overflowY = page.style.overflowY = 'auto';
+    const offsets = () => [list.scrollTop, page.scrollTop];
+
+    // JSDOM has no layout. Model the player's nearest scroll, then the inner
+    // clamp and outer scroll anchoring observed when the preview collapses.
+    window.HTMLElement.prototype.scrollIntoView = function () {
+      if (this.dataset.testid === 'repair-preview-player') list.scrollTop += 124;
+    };
+    row.addEventListener('click', event => {
+      if (event.target.dataset.testid === 'repair-preview-close') {
+        list.scrollTop = Math.min(list.scrollTop, 4427);
+        page.scrollTop = 1216;
+      }
+    });
+
+    const opener = () => row.querySelector('[data-testid="repair-preview-open"]');
+    const start = history.state.idx;
+    for (const moved of [false, true]) {
+      list.scrollTop = 4421;
+      page.scrollTop = 1125;
+      await act(async () => opener().click());
+      await wait(() => history.state.idx === start + 1);
+      assert.deepEqual(offsets(), [4545, 1125]);
+      if (moved) list.scrollTop -= 195;
+      if (method === 'back') await traverse('back');
+      else await press(document.activeElement, 'Escape');
+      await wait(() => history.state.idx === start && opener());
+      assert.equal(document.activeElement, opener());
+      assert.deepEqual(offsets(), [moved ? 4350 : 4421, 1125]);
+    }
+  });
+}
+
 test('an absent video with a draft focuses Close when Upload is disabled', async t => {
   const { document, find, click, window } = await setup(t, today + '#preview');
   window.lockUpload = true;
