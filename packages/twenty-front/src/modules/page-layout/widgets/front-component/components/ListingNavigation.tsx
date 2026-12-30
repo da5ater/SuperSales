@@ -64,6 +64,29 @@ const capturePreviewScroll = (row: HTMLElement) => {
   return offsets;
 };
 
+// Loading can reflow the row. Keep the click position unless the operator
+// interacted with the scroll region before the player was ready.
+const watchPreviewScroll = (
+  offsets: ReturnType<typeof capturePreviewScroll>,
+) => {
+  const region = offsets.at(-1)?.node;
+  const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
+  let interrupted = false;
+  const interrupt = () => {
+    interrupted = true;
+  };
+  for (const type of events) {
+    region?.addEventListener(type, interrupt, { capture: true, passive: true });
+  }
+  return () => {
+    for (const type of events)
+      region?.removeEventListener(type, interrupt, true);
+    if (interrupted) {
+      for (const offset of offsets) offset.top = offset.node.scrollTop;
+    }
+  };
+};
+
 const createCallTracker = () => {
   let current:
     | { summary: HTMLElement; request: Element | null; id: string }
@@ -135,6 +158,7 @@ export const ListingNavigation = ({
       element?.focus({ preventScroll: true });
       element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
+    let stopWatching: (() => void) | undefined;
     const jump = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
       if (
@@ -146,7 +170,10 @@ export const ListingNavigation = ({
         wasOpen = !!close();
         if (!row) return;
         if (!wasOpen) {
-          previewScroll.set(row, capturePreviewScroll(row));
+          stopWatching?.();
+          const offsets = capturePreviewScroll(row);
+          previewScroll.set(row, offsets);
+          stopWatching = watchPreviewScroll(offsets);
           restoreScroll = [];
           return;
         }
@@ -205,11 +232,13 @@ export const ListingNavigation = ({
       const current = tracked && row.dataset.testid === preview.listing;
       const toggle = close();
       if (!toggle) {
+        const opener = row.querySelector<HTMLButtonElement>(
+          '[data-testid="repair-preview-open"]',
+        );
+        if (opener?.disabled) return;
+        stopWatching?.();
+        stopWatching = undefined;
         if (wasOpen) {
-          const opener = row.querySelector<HTMLButtonElement>(
-            '[data-testid="repair-preview-open"]',
-          );
-          if (opener?.disabled) return;
           for (const { node, top } of restoreScroll) {
             if (opener && node.contains(opener)) node.scrollTop = top;
           }
@@ -233,6 +262,8 @@ export const ListingNavigation = ({
       }
       if (wasOpen) return;
       wasOpen = true;
+      stopWatching?.();
+      stopWatching = undefined;
       focus(
         row.querySelector<HTMLElement>(
           '[data-testid="repair-preview-player"]',
@@ -275,6 +306,7 @@ export const ListingNavigation = ({
     root.addEventListener('keydown', escape, true);
     return () => {
       observer.disconnect();
+      stopWatching?.();
       root.removeEventListener('click', jump, true);
       root.removeEventListener('keydown', escape, true);
     };
